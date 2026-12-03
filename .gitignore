@@ -1,0 +1,37 @@
+# Build output
+.gradle/
+build/
+*/build/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+xcuserdata/
+DerivedData/
+
+# Secrets and machine-local configuration: never committed (docs/PROMPT.md 2.4)
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+*.cer
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
+
+# Python
+__pycache__/
