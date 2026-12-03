@@ -6,7 +6,6 @@ import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import com.starucation.core.demo.DemoProgressStore
-import com.starucation.core.session.TokenStore
 import java.io.File
 import java.security.GeneralSecurityException
 import kotlin.io.encoding.Base64
@@ -56,12 +55,6 @@ class SecureStore(context: Context, private val fileName: String) {
     fun clear() {
         dir.listFiles()?.filter { it.name.startsWith("$fileName-") }?.forEach { it.delete() }
     }
-}
-
-class KeystoreTokenStore(private val store: SecureStore) : TokenStore {
-    override fun read(schoolKey: String) = store.read("token:$schoolKey")
-    override fun write(schoolKey: String, token: String) = store.write("token:$schoolKey", token)
-    override fun delete(schoolKey: String) = store.delete("token:$schoolKey")
 }
 
 class EncryptedDemoProgressStore(private val store: SecureStore) : DemoProgressStore {

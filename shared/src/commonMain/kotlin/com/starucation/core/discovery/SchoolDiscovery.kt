@@ -25,7 +25,8 @@ class SchoolAddress private constructor(val origin: String) {
         fun parse(input: String, allowLocalHosts: Boolean = false): SchoolAddress? {
             var text = input.trim()
             if (text.isEmpty() || text.length > 253 + 16) return null
-            if (text.any { it.isWhitespace() || it.code < 0x20 }) return null
+            // ASCII only: Unicode look-alikes (and case-folding tricks such as the Kelvin sign) are refused.
+            if (text.any { it.isWhitespace() || it.code < 0x20 || it.code > 0x7E }) return null
             val lower = text.lowercase()
             when {
                 lower.startsWith("https://") -> text = text.substring(8)
@@ -36,9 +37,9 @@ class SchoolAddress private constructor(val origin: String) {
             if ('@' in authority || authority.isEmpty()) return null
             val host = authority.substringBefore(':').lowercase().trimEnd('.')
             val port = authority.substringAfter(':', "").takeIf { ':' in authority }
-            if (port != null) {
-                val p = port.toIntOrNull() ?: return null
-                if (p !in 1..65535) return null
+            val portNumber = port?.let {
+                if (!it.all(Char::isDigit) || it.startsWith('0')) return null
+                it.toIntOrNull()?.takeIf { p -> p in 1..65535 } ?: return null
             }
             val isLocal = host == "localhost" || host.endsWith(".localhost") || host.endsWith(".test")
             if (isLocal && !allowLocalHosts) return null
@@ -46,7 +47,7 @@ class SchoolAddress private constructor(val origin: String) {
             if (!isLocal && labels.size < 2) return null
             if (labels.any { !HOST_LABEL.matches(it) }) return null
             if (labels.last().all { it.isDigit() }) return null // IPv4 literal
-            val origin = "https://" + host + (port?.let { ":$it" } ?: "")
+            val origin = "https://" + host + (portNumber?.takeIf { it != 443 }?.let { ":$it" } ?: "")
             return SchoolAddress(origin)
         }
     }

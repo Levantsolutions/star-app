@@ -87,6 +87,17 @@ android {
     }
 }
 
+// A release build without pinned bundle keys or the public address would ship with the nightly update off.
+// Fail it rather than ship that by accident (docs/RUNBOOK.md, "Build configuration").
+val releaseKeys = setting("STARUCATION_BUNDLE_PUBLIC_KEYS")
+val releaseAddress = setting("STARUCATION_PLATFORM_PUBLIC_ADDRESS")
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(releaseKeys.isNotBlank()) { "STARUCATION_BUNDLE_PUBLIC_KEYS is not set for a release build" }
+        check(releaseAddress.isNotBlank()) { "STARUCATION_PLATFORM_PUBLIC_ADDRESS is not set for a release build" }
+    }
+}
+
 // Push is wired only when the owner has placed google-services.json locally or in CI (never committed).
 if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.google.services.get().pluginId)

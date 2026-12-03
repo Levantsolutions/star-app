@@ -5,7 +5,6 @@ import android.os.Build
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.starucation.app.platform.EncryptedDemoProgressStore
-import com.starucation.app.platform.KeystoreTokenStore
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
 import com.starucation.app.push.AppEvent
@@ -56,20 +55,26 @@ class AppGraph(private val context: Context) {
 
     private val sessionStore = SecureStore(context, "session")
     private val demoStore = SecureStore(context, "demo")
-    val tokens = KeystoreTokenStore(sessionStore)
+    private val pendingStore = SecureStore(context, "pending")
     val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     val bundles = FileBundleStore(context)
     private val pinned: PinnedKeys? = parsePinnedKeys(BuildConfig.BUNDLE_PUBLIC_KEYS)
         .takeIf { it.isNotEmpty() }?.let(::PinnedKeys)
 
+    /** False in builds with no pinned keys or no public address: the update never fetches, bundled copies stay in use. */
+    val updatesEnabled: Boolean = pinned != null && SchoolAddress.parse(BuildConfig.PLATFORM_PUBLIC_ADDRESS) != null
+
     /**
-     * The nightly update. With no pinned keys configured (local builds) every
-     * bundle is rejected as UNKNOWN_KEY and the bundled copies stay in use.
+     * The nightly update. Without pinned keys nothing is fetched at all; the checker's
+     * placeholder key is random, never a fixed or weak value, and is never consulted.
      */
     val updater = ConfigUpdater(
-        fetcher = BundleFetcher { kind -> fetchPublicBundle(kind) },
-        checker = BundleChecker(pinned ?: PinnedKeys(mapOf("none" to ByteArray(32))), TinkSignatureVerifier),
+        fetcher = BundleFetcher { kind -> if (updatesEnabled) fetchPublicBundle(kind) else null },
+        checker = BundleChecker(
+            pinned ?: PinnedKeys(mapOf("unused" to ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })),
+            TinkSignatureVerifier,
+        ),
         store = bundles,
         nowMillis = System::currentTimeMillis,
     )
@@ -95,9 +100,9 @@ class AppGraph(private val context: Context) {
 
     /** Newest valid demo data: the update's bundle if any, otherwise the copy bundled with this release. */
     fun demoDataset(): DemoDataset {
-        bundles.current(BundleKind.DEMO)?.let { stored ->
-            try { return DemoDataset.parse(stored.payloadText) } catch (e: JsonShapeException) { /* fall back */ }
-        }
+        try {
+            bundles.current(BundleKind.DEMO)?.let { return DemoDataset.parse(it.payloadText) }
+        } catch (e: JsonShapeException) { /* fall back to the bundled copy */ }
         return DemoDataset.parse(context.assets.open("demo-v1.json").bufferedReader().use { it.readText() })
     }
 
@@ -129,15 +134,42 @@ class AppGraph(private val context: Context) {
         }.toString())
     }
 
-    /** Sign-out order from section 11: platform sign-out, device, push token, token, cache, downloads. */
+    /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
+    fun clearSession() = sessionStore.delete("sessions")
+
+    /**
+     * Sign-out (section 11): unregister this device while the token still works, then end every
+     * session on the platform, delete the push token and wipe local data. If the platform cannot
+     * be reached, the token is kept in a pending entry and sign-out is retried at the next start,
+     * so it does not stay valid on the server unnoticed.
+     */
     suspend fun signOut(s: SchoolSession) {
         val api = api(s.school)
-        api.signOut(s.token)            // ends every session of the account and removes this device
-        api.unregisterDevice(s.token)   // harmless if the platform already removed it
+        api.unregisterDevice(s.token)
+        val ended = api.signOut(s.token) is ApiResult.Ok
         if (firebaseReady()) runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
         sessionStore.clear()
+        if (!ended) pendingStore.write("pending-sign-out", buildJsonObject {
+            put("origin", s.school.origin); put("token", s.token)
+        }.toString())
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+    }
+
+    /** Retries a sign-out that could not reach the platform. Called at app start. */
+    fun retryPendingSignOut() {
+        val text = pendingStore.read("pending-sign-out") ?: return
+        scope.launch {
+            try {
+                val j = parseObject(text)
+                val school = SchoolAddress.parse(j.str("origin"), BuildConfig.ALLOW_LOCAL_HOSTS)
+                val r = school?.let { api(it).signOut(j.str("token")) }
+                // Done when it worked, the token is already invalid, or the entry is unreadable.
+                if (r == null || r is ApiResult.Ok || (r as? ApiResult.Failed)?.error == com.starucation.core.api.ApiError.SignInAgain) {
+                    pendingStore.delete("pending-sign-out")
+                }
+            } catch (e: JsonShapeException) { pendingStore.delete("pending-sign-out") }
+        }
     }
 
     // ---- push -------------------------------------------------------------

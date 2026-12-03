@@ -120,11 +120,10 @@ fun CheckingScreen() {
 @Composable
 fun ConfirmSchoolScreen(vm: AppViewModel, s: Screen.ConfirmSchool) {
     FormScreen(stringResource(R.string.discovery_confirm_title), onBack = vm::backToWelcome) {
-        val body = when (s.source) {
-            DiscoverySource.INVITATION_LINK -> stringResource(R.string.discovery_confirm_invitation)
-            else -> stringResource(R.string.discovery_confirm_address, s.school.host)
-        }
-        Text(body, style = MaterialTheme.typography.bodyLarge)
+        // The address is always shown, also for invitation links, so a forged link cannot hide where the password goes.
+        if (s.source == DiscoverySource.INVITATION_LINK) Text(stringResource(R.string.discovery_confirm_invitation), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.discovery_confirm_address, s.school.host), style = MaterialTheme.typography.titleMedium)
+        Notice(stringResource(R.string.discovery_confirm_check), NoticeTone.WARNING)
         PrimaryButton(stringResource(R.string.two_step_verify), { vm.schoolConfirmed(s) })
     }
 }

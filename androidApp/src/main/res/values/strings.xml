@@ -25,6 +25,7 @@
     <string name="discovery_confirm_title">Is this the right place?</string>
     <string name="discovery_confirm_invitation">You are signing in through the invitation you opened.</string>
     <string name="discovery_confirm_address">You are signing in at %1$s.</string>
+    <string name="discovery_confirm_check">Only continue if this is your school\'s address. If you are not sure, ask your school.</string>
     <string name="discovery_short_code_unavailable">School codes are not available yet. Use your invitation link or your school\'s web address.</string>
 
     <!-- Sign-in -->

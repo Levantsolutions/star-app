@@ -25,6 +25,7 @@
     <string name="discovery_confirm_title">هل هذا هو المكان الصحيح؟</string>
     <string name="discovery_confirm_invitation">تسجلون الدخول عبر الدعوة التي فتحتموها.</string>
     <string name="discovery_confirm_address">تسجلون الدخول على %1$s.</string>
+    <string name="discovery_confirm_check">تابعوا فقط إذا كان هذا عنوان مدرستكم. إذا لم تكونوا متأكدين، اسألوا المدرسة.</string>
     <string name="discovery_short_code_unavailable">رموز المدارس غير متاحة بعد. استخدموا رابط الدعوة أو عنوان موقع المدرسة.</string>
 
     <string name="sign_in_title">تسجيل الدخول</string>

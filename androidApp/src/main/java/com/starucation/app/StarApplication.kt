@@ -11,8 +11,8 @@ class StarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
-        // Must run before any bundle is read: counts an unconfirmed start and rolls back after two.
-        graph.updater.onAppStart()
+        // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
+        graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)
         if (UpdateSchedule.isStale(graph.bundles.state.lastSuccessMillis, System.currentTimeMillis())) {
             UpdateScheduling.runSoon(this)

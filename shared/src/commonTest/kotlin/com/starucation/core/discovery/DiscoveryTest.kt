@@ -10,6 +10,7 @@ class DiscoveryTest {
         assertEquals("https://school.example.org", SchoolAddress.parse(" School.Example.org/login ")?.origin)
         assertEquals("https://school.example.org", SchoolAddress.parse("https://school.example.org/")?.origin)
         assertEquals("https://school.example.org:8443", SchoolAddress.parse("school.example.org:8443")?.origin)
+        assertEquals("https://school.example.org", SchoolAddress.parse("school.example.org:443")?.origin)
     }
 
     @Test
@@ -18,7 +19,7 @@ class DiscoveryTest {
             "http://school.example.org", "ftp://school.example.org", "https://user:pw@school.example.org",
             "https://evil.example@school.example.org", "localhost", "https://192.168.1.10", "school",
             "https://-bad.example.org", "javascript:alert(1)", "https://school.example.org:99999", "",
-            "https://exa mple.org",
+            "https://exa mple.org", "https://\u212Aids.example.org", "school.example.org:+443", "school.example.org:0443",
         ).forEach { assertNull(SchoolAddress.parse(it), it) }
     }
 

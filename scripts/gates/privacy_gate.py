@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Privacy gate (docs/PROMPT.md 2.3, 2.4 and 19.3).
 
-- Every library in gradle/libs.versions.toml is on config/approved-dependencies.txt, each line
-  naming the decision record that approved it. A new library (and so any new network-using
-  library) fails the build until the owner approves it and a decision record is added.
+- Every library is on config/approved-dependencies.txt, each line naming the decision record that
+  approved it. Libraries are read from gradle/libs.versions.toml (both `module =` and
+  `group =, name =` forms) and from direct "group:artifact:version" coordinates in build scripts.
 - Analytics, advertising, attribution and tracking SDKs always fail, approved or not.
-- Android permissions are limited to config/allowed-permissions.txt.
+- Android permissions are limited to config/allowed-permissions.txt. Manifests are parsed as XML.
+  With --merged-manifest (CI, after a build) permissions added by libraries are checked too.
 - Secret files are never tracked: keystores, google-services.json, GoogleService-Info.plist,
   local.properties, .env files, service-account files, signing certificates.
 """
+import argparse
 import re
+import xml.etree.ElementTree as ET
 
 from common import ROOT, finish, read_text, rel, tracked_files
 
@@ -20,24 +23,53 @@ DENY = ["firebase-analytics", "firebase-crashlytics", "firebase-perf", "firebase
         "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io",
         "mixpanel", "amplitude", "segment", "braze", "onesignal", "newrelic", "datadog", "bugsnag",
         "sentry", "instabug", "flurry", "appcenter", "smartlook", "fullstory", "hotjar"]
+# Permissions libraries add for their own internal use, reviewed and accepted (docs/DECISIONS.md D-023).
+LIBRARY_INTERNAL = {
+    "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.FOREGROUND_SERVICE", "com.google.android.c2dm.permission.RECEIVE",
+    "com.starucation.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    "com.starucation.app.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+}
 SECRET_NAMES = re.compile(r"(^|/)(google-services\.json|GoogleService-Info\.plist|local\.properties|\.env(\..*)?|"
                           r".*\.(jks|keystore|p12|p8|pem|mobileprovision|cer)|.*service-account.*\.json)$")
 MODULE = re.compile(r'module\s*=\s*"([^"]+)"')
-PERMISSION = re.compile(r'<uses-permission[^>]*android:name="([^"]+)"([^>]*)>')
+GROUP_NAME = re.compile(r'group\s*=\s*"([^"]+)"\s*,\s*name\s*=\s*"([^"]+)"')
+DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
+TOOLS_NS = "{http://schemas.android.com/tools}"
 
 
 def listed(path):
     return {line.split()[0] for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
 
 
+def manifest_permissions(path):
+    """Permissions a manifest requests, from the parsed XML, minus tools:node="remove"."""
+    root = ET.parse(path).getroot()
+    out = []
+    for tag in ("uses-permission", "uses-permission-sdk-23"):
+        for el in root.iter(tag):
+            if el.get(TOOLS_NS + "node") != "remove":
+                out.append(el.get(ANDROID_NS + "name"))
+    return out
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--merged-manifest", action="append", default=[])
+    args = ap.parse_args()
     problems = []
+
     approved = listed(APPROVED)
-    approved_lines = [l for l in APPROVED.read_text().splitlines() if l.strip() and not l.startswith("#")]
-    for line in approved_lines:
-        if "D-" not in line:
+    for line in APPROVED.read_text().splitlines():
+        if line.strip() and not line.startswith("#") and "D-" not in line:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
-    for module in MODULE.findall(TOML.read_text()):
+
+    toml = TOML.read_text()
+    modules = MODULE.findall(toml) + [f"{g}:{n}" for g, n in GROUP_NAME.findall(toml)]
+    for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
+        modules += DIRECT.findall(read_text(kts) or "")
+    for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
         if any(d in module.lower() for d in DENY):
@@ -49,9 +81,7 @@ def main() -> None:
         if SECRET_NAMES.search(r):
             problems.append(f"secret file must not be tracked: {r}")
         if path.name == "AndroidManifest.xml":
-            for name, rest in PERMISSION.findall(read_text(path) or ""):
-                if 'tools:node="remove"' in rest:
-                    continue
+            for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
         if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
@@ -59,6 +89,12 @@ def main() -> None:
             for d in DENY:
                 if f'"{d}' in low or f":{d}" in low:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
+
+    for merged in args.merged_manifest:
+        for name in manifest_permissions(merged):
+            if name not in allowed and name not in LIBRARY_INTERNAL:
+                problems.append(f"merged manifest: permission added by a library: {name}")
+
     finish("Privacy gate", problems)
 
 

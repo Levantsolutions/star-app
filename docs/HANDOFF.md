@@ -16,11 +16,12 @@ Updated 2026-12-03. Start every session here (docs/PROMPT.md 22). Keep under 80 
 
 | Check | Result |
 |---|---|
-| Shared core tests (61) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Shared core tests (62) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Repository gates (name, palette, strings, no-AI, privacy) | Executed, all pass; each also shown to fail on a planted violation |
 | Gradle build, detekt, Android lint, Compose UI tests | Not executed: the build session had no Android SDK and no Maven access. First CI run on the PR is the first real build |
 | Secret scan (gitleaks) | Not executed locally; runs in CI |
 | Accessibility checks, device runs, Arabic and 200% UI passes | Not executed |
+| Independent security review (reviewer agent) | Executed: 12 findings; 11 fixed in this PR, rest listed in docs/SECURITY.md |
 
 ## Unverified contract details (check against the platform's `docs/mobile/openapi.yaml`)
 

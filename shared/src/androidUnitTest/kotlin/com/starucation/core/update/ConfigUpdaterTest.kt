@@ -37,7 +37,8 @@ class ConfigUpdaterTest {
 
     private fun envelope(kind: BundleKind, payload: String, version: Long, signer: java.security.PrivateKey = pair.private, keyId: String = "k1", schema: Int = 1): String {
         val bytes = payload.toByteArray()
-        val sig = Signature.getInstance("Ed25519").run { initSign(signer); update(bytes); sign() }
+        val message = SignedEnvelope.signedMessage(kind, schema, version, keyId, bytes)
+        val sig = Signature.getInstance("Ed25519").run { initSign(signer); update(message); sign() }
         val b64 = Base64.getEncoder()
         return """{"kind":"${kind.key}","schema":$schema,"version":$version,"keyId":"$keyId","payload":"${b64.encodeToString(bytes)}","signature":"${b64.encodeToString(sig)}"}"""
     }
@@ -124,6 +125,35 @@ class ConfigUpdaterTest {
     }
 
     @Test
+    fun raisedVersionCannotBeReplayed() {
+        // An attacker resends a genuine old payload with a higher version: the signature no longer matches.
+        val old = envelope(BundleKind.APP_CONFIG, appConfig, 1)
+        val replay = old.replace("\"version\":1,", "\"version\":9223372036854775807,")
+        assertEquals(Rejection.BAD_SIGNATURE, (checker.check(BundleKind.APP_CONFIG, replay, 5) as Checked.Rejected).reason)
+    }
+
+    @Test
+    fun weakKeysCannotBePinned() {
+        assertTrue(runCatching { PinnedKeys(mapOf("none" to ByteArray(32))) }.isFailure)
+        val one = ByteArray(32).also { it[0] = 1 }
+        assertTrue(runCatching { PinnedKeys(mapOf("one" to one)) }.isFailure)
+        assertTrue(PinnedKeys.isWeakKey(ByteArray(32).also { it[31] = 0x80.toByte() }))
+        assertFalse(PinnedKeys.isWeakKey(rawPublic))
+    }
+
+    @Test
+    fun rolledBackVersionIsNeverReapplied() = runSuspend {
+        val store = MemoryStore()
+        val updater = ConfigUpdater({ if (it == BundleKind.APP_CONFIG) envelope(it, appConfig, 5) else null }, checker, store, nowMillis = { 0 })
+        updater.run(metered = false)
+        repeat(3) { updater.onAppStart() }
+        assertNull(store.current(BundleKind.APP_CONFIG))
+        val again = updater.run(metered = false)
+        assertEquals(Rejection.ROLLED_BACK, again.rejected[BundleKind.APP_CONFIG])
+        assertNull(store.current(BundleKind.APP_CONFIG))
+    }
+
+    @Test
     fun cleanStartClearsTheWatch() = runSuspend {
         val store = MemoryStore()
         val updater = ConfigUpdater({ if (it == BundleKind.APP_CONFIG) envelope(it, appConfig, 5) else null }, checker, store, nowMillis = { 0 })
@@ -173,7 +203,11 @@ class ConfigUpdaterTest {
         override fun commit(bundles: List<StoredBundle>) {
             previous = current; current = current + bundles.associateBy { it.kind }; commits++
         }
-        override fun rollback(): Boolean { val p = previous ?: return false; current = p; previous = null; return true }
+        override fun rollback(): List<StoredBundle> {
+            val p = previous ?: return emptyList()
+            val removed = current.values.filter { p[it.kind] != it }
+            current = p; previous = null; return removed
+        }
         override var state = UpdaterState()
     }
 }

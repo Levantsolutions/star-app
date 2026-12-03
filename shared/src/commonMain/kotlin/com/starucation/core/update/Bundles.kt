@@ -42,7 +42,9 @@ enum class BundleKind(
  *  "signature":"<base64 Ed25519 signature over the exact payload bytes>"}
  * ```
  *
- * Signing the raw payload bytes avoids any JSON canonicalisation question.
+ * The signature covers a fixed header with kind, schema, version and keyId, then the
+ * exact payload bytes ([signedMessage]), so none of those fields can be swapped or
+ * replayed with a raised version. Raw bytes avoid any JSON canonicalisation question.
  */
 data class SignedEnvelope(
     val kind: BundleKind,
@@ -52,6 +54,9 @@ data class SignedEnvelope(
     val payload: ByteArray,
     val signature: ByteArray,
 ) {
+    /** The exact bytes the platform signs: header line, then the payload. */
+    fun signedMessage(): ByteArray = signedMessage(kind, schema, version, keyId, payload)
+
     override fun equals(other: Any?): Boolean = other is SignedEnvelope && kind == other.kind &&
         schema == other.schema && version == other.version && keyId == other.keyId &&
         payload.contentEquals(other.payload) && signature.contentEquals(other.signature)
@@ -59,6 +64,9 @@ data class SignedEnvelope(
     override fun hashCode(): Int = (kind.hashCode() * 31 + version.hashCode()) * 31 + payload.contentHashCode()
 
     companion object {
+        fun signedMessage(kind: BundleKind, schema: Int, version: Long, keyId: String, payload: ByteArray): ByteArray =
+            "starucation-bundle/1\n${kind.key}\n$schema\n$version\n$keyId\n".encodeToByteArray() + payload
+
         @OptIn(ExperimentalEncodingApi::class)
         fun parse(text: String): SignedEnvelope {
             val json = parseObject(text)
@@ -94,7 +102,30 @@ class PinnedKeys(private val keys: Map<String, ByteArray>) {
     init {
         require(keys.size in 1..2) { "pin one current key and at most one rotation key" }
         require(keys.values.all { it.size == 32 }) { "Ed25519 public keys are 32 bytes" }
+        require(keys.values.none(::isWeakKey)) { "weak (small-order) public key" }
     }
 
     fun key(id: String): ByteArray? = keys[id]
+
+    companion object {
+        /**
+         * Small-order Ed25519 points (libsodium's blocklist, sign bit cleared). A signature
+         * can be forged for any message under such a key, so they are never pinned.
+         */
+        private val SMALL_ORDER = listOf(
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0100000000000000000000000000000000000000000000000000000000000000",
+            "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+            "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+            "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+            "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        )
+
+        fun isWeakKey(key: ByteArray): Boolean {
+            val masked = key.copyOf().also { it[31] = (it[31].toInt() and 0x7F).toByte() }
+            val hex = masked.joinToString("") { ((it.toInt() and 0xFF) or 0x100).toString(16).substring(1) }
+            return hex in SMALL_ORDER
+        }
+    }
 }

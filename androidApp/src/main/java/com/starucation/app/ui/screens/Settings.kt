@@ -51,6 +51,7 @@ import com.starucation.core.update.BundleStore
 import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.UpdateSummary
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.text.DateFormat
 import java.util.Date
 
@@ -139,7 +140,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
                 if (!checking) {
                     checking = true
                     scope.launch {
-                        summary = updater.run(metered = metered())
+                        summary = com.starucation.app.update.UpdateScheduling.lock.withLock { updater.run(metered = metered()) }
                         lastSuccess = bundles.state.lastSuccessMillis
                         checking = false
                     }

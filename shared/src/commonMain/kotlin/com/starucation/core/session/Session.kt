@@ -29,15 +29,8 @@ data class SchoolSession(
  */
 data class ReturnPoint(val route: String, val draftKey: String?)
 
-/** Secure token storage. Android: Keystore-backed encrypted storage. iOS: Keychain. */
-interface TokenStore {
-    fun read(schoolKey: String): String?
-    fun write(schoolKey: String, token: String)
-    fun delete(schoolKey: String)
-}
-
 /** What the app must do on sign-out, in order (sections 5.2.5 and 11). */
-enum class SignOutStep { CALL_PLATFORM_SIGN_OUT, UNREGISTER_DEVICE, DELETE_PUSH_TOKEN, DELETE_TOKEN, WIPE_SCHOOL_CACHE, WIPE_DOWNLOADS }
+enum class SignOutStep { UNREGISTER_DEVICE, CALL_PLATFORM_SIGN_OUT, DELETE_PUSH_TOKEN, DELETE_TOKEN, WIPE_SCHOOL_CACHE, WIPE_DOWNLOADS }
 
 val SIGN_OUT_STEPS: List<SignOutStep> = SignOutStep.entries.toList()
 

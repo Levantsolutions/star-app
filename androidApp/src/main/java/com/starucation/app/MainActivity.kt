@@ -7,7 +7,6 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
-import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +67,6 @@ class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by viewModels()
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
     private val graph get() = (application as StarApplication).graph
-    private var backgroundedAt = 0L
     private val locked = mutableStateOf(false)
 
     override fun attachBaseContext(base: Context) {
@@ -79,29 +79,46 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Counts this start before any bundle is read; rolls back after two starts that never drew a frame.
+        if (savedInstanceState == null) graph.updater.onAppStart()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        intent?.dataString?.let(vm::openLink)
+        if (savedInstanceState == null) handleLink(intent)
+        // Cold start with a restored session: lock if the app was away long enough (also after process death).
+        if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
         setContent { Root() }
-        graph.updater.confirmCleanStart()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let(vm::openLink)
+        handleLink(intent)
+    }
+
+    /** A link is used once, then cleared so recreating the activity never replays it. */
+    private fun handleLink(intent: Intent?) {
+        val link = intent?.dataString ?: return
+        intent.data = null
+        vm.openLink(link)
     }
 
     override fun onStop() {
         super.onStop()
-        backgroundedAt = SystemClock.elapsedRealtime()
+        // Wall-clock time, saved, so the lock also works after the process is killed in the background.
+        prefs.edit().putLong("backgroundedAt", System.currentTimeMillis()).apply()
     }
 
     override fun onStart() {
         super.onStart()
         if (UpdateSchedule.isStale(graph.bundles.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
-        val signedIn = vm.screen.value is Screen.Signed
-        val away = backgroundedAt != 0L && SystemClock.elapsedRealtime() - backgroundedAt >= LOCK_AFTER_MILLIS
-        if (signedIn && away && appLockOn()) { locked.value = true; askToUnlock() }
+        if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
+        if (locked.value) askToUnlock()
+    }
+
+    private fun awayLongEnough(): Boolean {
+        val at = prefs.getLong("backgroundedAt", 0L)
+        val now = System.currentTimeMillis()
+        // A clock set backwards counts as away, so changing the time cannot skip the lock.
+        return at != 0L && (now - at >= LOCK_AFTER_MILLIS || now < at)
     }
 
     // ---- preferences --------------------------------------------------------
@@ -145,13 +162,23 @@ class MainActivity : FragmentActivity() {
         val screen by vm.screen.collectAsState()
         var theme by remember { mutableStateOf(theme()) }
         val isLocked by locked
+        // Confirms a clean start only after the first frame is drawn with the current bundles.
+        LaunchedEffect(Unit) { withFrameNanos { }; graph.updater.confirmCleanStart() }
         val role = when (val s = screen) {
             is Screen.Signed -> s.session.me.role
             else -> null
         }
         StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar") {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
-            if (isLocked) Box(Modifier.fillMaxSize()) else when (val s = screen) {
+            if (isLocked) {
+                // Nothing of the session shows while locked; the button asks again if the prompt was cancelled.
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    com.starucation.app.ui.components.PrimaryButton(
+                        androidx.compose.ui.res.stringResource(R.string.settings_app_lock), ::askToUnlock,
+                        Modifier.padding(com.starucation.app.ui.theme.StarSpace.xl),
+                    )
+                }
+            } else when (val s = screen) {
                 Screen.Welcome -> WelcomeScreen(vm)
                 is Screen.EnterAddress -> EnterAddressScreen(vm, s)
                 is Screen.EnterSignInId -> EnterSignInIdScreen(vm, s)

@@ -61,7 +61,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- discovery ---------------------------------------------------------
 
+    /**
+     * Invitation links are only followed from the welcome and discovery screens. A link tapped
+     * while signed in or in the demo is ignored, so a link cannot pose as "sign in again".
+     */
     fun openLink(link: String) {
+        val here = screen.value
+        val idle = here is Screen.Welcome || here is Screen.EnterAddress || here is Screen.EnterSignInId || here is Screen.ShortCodeUnavailable
+        if (!idle) return
         val school = schoolFromInvitationLink(link, BuildConfig.ALLOW_LOCAL_HOSTS) ?: return
         confirm(school, DiscoverySource.INVITATION_LINK, signInId = null)
     }
@@ -161,7 +168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). */
     fun sessionEnded(session: SchoolSession, place: ReturnPoint?) {
         returnPoint = place
-        graph.tokens.delete(session.storageKey)
+        graph.clearSession()
         flow = SignInFlow(graph.api(session.school), System::currentTimeMillis)
         _screen.value = Screen.SignIn(session.school, prefill = null, again = true)
     }

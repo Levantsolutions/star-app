@@ -22,7 +22,7 @@ DEPENDENCY_PATTERNS_B64 = [
     "Z29vZ2xlLWdlbmVyYXRpdmVhaQ==",
     "ZmlyZWJhc2UtdmVydGV4YWk=",
     "ZmlyZWJhc2UtYWk=",
-    "Z2VucmVhdGl2ZWFp",
+    "Z2VuZXJhdGl2ZWFp",
     "bGFuZ2NoYWlu",
     "bGxhbWE=",
     "bWVkaWFwaXBlLnRhc2tzLmdlbmFp",

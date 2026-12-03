@@ -32,12 +32,10 @@ jobs:
         env:
           RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '' }}
         run: scripts/gates/run_all.sh "$RANGE"
-      - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
-          GITLEAKS_ENABLE_SUMMARY: true
+      - name: Secret scan (gitleaks CLI; the GitHub Action needs a paid licence for organisation repositories)
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
+          git /repo --redact --no-banner --exit-code 1
 
   build:
     needs: gates
@@ -54,6 +52,10 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Lint, detekt, unit and contract tests, debug build
         run: ./gradlew --no-daemon detekt :shared:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Permissions in the merged manifest (includes those added by libraries)
+        run: >
+          python3 scripts/gates/privacy_gate.py
+          --merged-manifest androidApp/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
       - name: Keep test reports (short retention)
         if: failure()
         uses: actions/upload-artifact@v4
