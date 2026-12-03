@@ -1,0 +1,55 @@
+package com.starucation.core.data
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.MobileApi
+import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.Module
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Me
+import com.starucation.core.model.NotificationPage
+
+/**
+ * The production data source. It calls only routes in the app contract.
+ * Features whose routes are not open to the app token answer
+ * [ApiError.NotOpenToApp]; the capability engine keeps them hidden in real mode.
+ */
+class PlatformSource(
+    private val api: MobileApi,
+    private val token: () -> String,
+    private val today: () -> CalendarDate,
+    /** Returns the capability answer once the endpoint exists (APIs needed #2); null until then. */
+    private val capabilityFetcher: (suspend () -> ApiResult<CapabilityAnswer>)? = null,
+) : SchoolDataSource {
+    override val mode = SchoolDataSource.Mode.PLATFORM
+
+    override suspend fun me(): ApiResult<Me> = api.me(token())
+
+    override suspend fun capabilities(): ApiResult<CapabilityAnswer> =
+        capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())
+
+    override suspend fun children(): ApiResult<List<Child>> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    /** On contract v1, Today shows unread notifications only. Other items join as their routes open. */
+    override suspend fun today(childId: String?): ApiResult<TodaySnapshot> =
+        when (val page = api.notifications(token(), limit = 1, unreadOnly = true)) {
+            is ApiResult.Failed -> page
+            is ApiResult.Ok -> {
+                val unread = page.value.unread
+                val items = if (unread > 0) listOf(
+                    TodayItem(
+                        kind = TodayItem.Kind.UNREAD_NOTIFICATIONS, id = "notifications",
+                        title = "", detail = null, count = unread, target = Module.NOTIFICATIONS,
+                    )
+                ) else emptyList()
+                ApiResult.Ok(TodaySnapshot(today(), items, emptyList()))
+            }
+        }
+
+    override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> =
+        api.notifications(token(), before, limit, unreadOnly)
+
+    override suspend fun markRead(ids: List<String>): ApiResult<Unit> = api.markRead(token(), ids)
+
+    override suspend fun markAllRead(): ApiResult<Unit> = api.markAllRead(token())
+}

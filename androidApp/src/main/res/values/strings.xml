@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English wording. Provisional until aligned with the platform catalogue messages/en.json
+  (docs/TRANSLATION-PLAN.md). The strings gate checks that values-ar has exactly the same keys.
+-->
+<resources>
+    <string name="app_name" translatable="false">STARUCATION</string>
+    <string name="powered_by">Powered by LDS</string>
+
+    <!-- Welcome and school discovery -->
+    <string name="welcome_title">Your school, on your phone</string>
+    <string name="welcome_body">Open the invitation your school sent you, or find your school below.</string>
+    <string name="welcome_sign_in_id">Sign in with my email or sign-in ID</string>
+    <string name="welcome_school_code">Enter a school code</string>
+    <string name="welcome_school_address">Enter your school\'s web address</string>
+    <string name="welcome_invitation_hint">Tip: the link in your school\'s invitation email opens the app at the right school.</string>
+    <string name="welcome_explore_demo">Explore a demo school</string>
+    <string name="discovery_address_label">School web address</string>
+    <string name="discovery_address_hint">For example: school.example.org</string>
+    <string name="discovery_address_invalid">That does not look like a school web address. Check it and try again.</string>
+    <string name="discovery_sign_in_id_label">Email or sign-in ID</string>
+    <string name="discovery_sign_in_id_no_school">We could not find a school from that. Enter your school\'s web address instead.</string>
+    <string name="discovery_checking">Checking your school…</string>
+    <string name="discovery_not_a_school">We could not reach a STARUCATION school at that address. Check it and try again.</string>
+    <string name="discovery_confirm_title">Is this the right place?</string>
+    <string name="discovery_confirm_invitation">You are signing in through the invitation you opened.</string>
+    <string name="discovery_confirm_address">You are signing in at %1$s.</string>
+    <string name="discovery_short_code_unavailable">School codes are not available yet. Use your invitation link or your school\'s web address.</string>
+
+    <!-- Sign-in -->
+    <string name="sign_in_title">Sign in</string>
+    <string name="sign_in_email_label">Email or sign-in ID</string>
+    <string name="sign_in_password_label">Password</string>
+    <string name="sign_in_show_password">Show password</string>
+    <string name="sign_in_hide_password">Hide password</string>
+    <string name="sign_in_button">Sign in</string>
+    <string name="sign_in_wrong">The email, sign-in ID or password is not right. Try again.</string>
+    <string name="sign_in_again_title">Please sign in again</string>
+    <string name="sign_in_again_body">For your safety you were signed out. Your draft is kept and you will return to where you were.</string>
+    <string name="privacy_notice">How your school uses your data</string>
+    <string name="two_step_title">Enter your code</string>
+    <string name="two_step_body">Open your authenticator app and type the 6-digit code.</string>
+    <string name="two_step_code_label">6-digit code</string>
+    <string name="two_step_use_recovery">Use a recovery code instead</string>
+    <string name="two_step_use_authenticator">Use my authenticator app instead</string>
+    <string name="two_step_recovery_label">Recovery code</string>
+    <string name="two_step_verify">Continue</string>
+    <plurals name="two_step_wrong">
+        <item quantity="one">That code is not right. You can try %d more time.</item>
+        <item quantity="other">That code is not right. You can try %d more times.</item>
+    </plurals>
+    <string name="two_step_ended">That sign-in took too long or had too many tries. Start again with your password.</string>
+    <string name="two_step_few_codes">You have only a few recovery codes left. You can make new ones on your school\'s website.</string>
+    <string name="start_again">Start again</string>
+
+    <!-- Refusal screens (section 5.2) -->
+    <string name="refusal_platform_title">This app is for schools</string>
+    <string name="refusal_platform_body">This account is not a school account. Please use the website.</string>
+    <string name="refusal_student_title">Students use the web for now</string>
+    <string name="refusal_student_body">Please sign in on your school\'s website. The app is coming for students soon.</string>
+    <string name="refusal_closed_title">This school\'s account is not active</string>
+    <string name="refusal_closed_body">If you think this is a mistake, contact your school.</string>
+    <string name="refusal_two_step_title">Set up two-step sign-in first</string>
+    <string name="refusal_two_step_body">Open your school\'s website to set it up, then come back here to sign in.</string>
+    <string name="refusal_password_title">Change your password first</string>
+    <string name="refusal_password_body">Open your school\'s website to change it, then come back here to sign in.</string>
+    <string name="refusal_unknown_title">You cannot sign in right now</string>
+    <string name="refusal_unknown_body">Please contact your school for help.</string>
+    <string name="open_school_website">Open the school website</string>
+
+    <!-- Problems -->
+    <string name="problem_offline">No connection. Check your internet, then try again.</string>
+    <string name="problem_busy">Too many tries. Wait a moment, then try again.</string>
+    <string name="problem_server">The school\'s service is not answering. Try again in a few minutes.</string>
+    <string name="problem_generic">Something went wrong. Try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="last_updated">Last updated %1$s</string>
+
+    <!-- Today -->
+    <string name="today_title">Today</string>
+    <string name="today_all_clear">Nothing needs you right now.</string>
+    <string name="today_due">Due %1$s</string>
+    <string name="today_to_sign">To sign</string>
+    <string name="today_to_fill">To fill in</string>
+    <string name="today_to_pay">To pay</string>
+    <plurals name="today_unread_messages">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
+    <plurals name="today_unread_notifications">
+        <item quantity="one">%d new notification</item>
+        <item quantity="other">%d new notifications</item>
+    </plurals>
+    <plurals name="today_approvals">
+        <item quantity="one">%d approval waiting for you</item>
+        <item quantity="other">%d approvals waiting for you</item>
+    </plurals>
+    <string name="today_lessons">Today\'s lessons</string>
+    <string name="today_lesson_time">%1$s to %2$s</string>
+    <string name="raise_concern">Raise a concern</string>
+    <string name="child_switcher">Showing: %1$s. Change child</string>
+
+    <!-- Modules -->
+    <string name="module_today">Today</string>
+    <string name="module_notifications">Notifications</string>
+    <string name="module_messages">Messages</string>
+    <string name="module_chat">Chat</string>
+    <string name="module_announcements">Announcements</string>
+    <string name="module_calendar">Calendar</string>
+    <string name="module_timetable">Timetable</string>
+    <string name="module_homework">Homework</string>
+    <string name="module_attendance">Attendance</string>
+    <string name="module_grades">Grades</string>
+    <string name="module_documents">Documents</string>
+    <string name="module_forms">Forms</string>
+    <string name="module_policies">Policies</string>
+    <string name="module_signatures">To sign</string>
+    <string name="module_send_for_signature">Send for signature</string>
+    <string name="module_fees">Fees</string>
+    <string name="module_expenses">Expense claims</string>
+    <string name="module_expense_approvals">Expense approvals</string>
+    <string name="module_leave">Leave</string>
+    <string name="module_hr">My work profile</string>
+    <string name="module_safeguarding_raise">Raise a concern</string>
+    <string name="module_safeguarding_handle">Concerns to handle</string>
+    <string name="module_approvals">Approvals</string>
+    <string name="module_reports">Reports</string>
+    <string name="module_classes">Classes</string>
+    <string name="nav_more">More</string>
+    <string name="more_search">Search</string>
+    <string name="more_web_only">This is set up on the web by your school\'s administrator.</string>
+    <string name="module_screen_pending">This part of the app opens when your school\'s platform makes it available.</string>
+
+    <!-- Notifications -->
+    <string name="notifications_mark_all">Mark all as read</string>
+    <string name="notifications_empty">No notifications yet.</string>
+    <string name="notifications_unread">Unread</string>
+    <string name="load_more">Show more</string>
+
+    <!-- Top bar -->
+    <string name="cd_messages">Messages</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_theme">Theme</string>
+    <string name="cd_profile">Profile and settings</string>
+    <string name="cd_back">Back</string>
+    <plurals name="cd_unread_badge">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="badge_overflow" translatable="false">99+</string>
+    <string name="theme_classic">Classic</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_plum">Plum</string>
+    <string name="theme_graphite">Graphite</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_language">Language</string>
+    <string name="language_en">English</string>
+    <string name="language_ar">العربية</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_os">Choose which notifications you get in your phone\'s settings.</string>
+    <string name="settings_open_os_settings">Open phone settings</string>
+    <string name="settings_app_lock">Lock the app</string>
+    <string name="settings_app_lock_body">Ask for your fingerprint, face or PIN after 5 minutes away.</string>
+    <string name="settings_devices">Signed-in devices</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_about">About</string>
+    <string name="settings_check_updates">Check for updates now</string>
+    <string name="settings_up_to_date">Up to date</string>
+    <string name="settings_updated">Updated: %1$s</string>
+    <string name="settings_update_failed">Could not check for updates. Try again later.</string>
+    <string name="settings_last_update">Last update: %1$s</string>
+    <string name="settings_never_updated">Not updated yet</string>
+    <string name="settings_versions">App %1$s · Contract %2$s</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_body">This signs you out on all your devices and removes this school\'s data from this phone.</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="bundle_strings">wording</string>
+    <string name="bundle_brand">brand</string>
+    <string name="bundle_app_config">settings</string>
+    <string name="bundle_demo">demo data</string>
+
+    <!-- Special states -->
+    <string name="update_required_title">Please update the app</string>
+    <string name="update_required_body">This version no longer works with your school. Update it from the store to carry on.</string>
+    <string name="update_open_store">Open the store</string>
+    <string name="maintenance_banner">Some parts of the app are paused for maintenance.</string>
+    <string name="offline_banner">You are offline. Showing what was saved on this phone.</string>
+    <string name="rooted_warning">This phone\'s security settings have been changed. Your school data may be less safe on it.</string>
+
+    <!-- Demo mode -->
+    <string name="demo_badge">Demo</string>
+    <string name="demo_choose_school">Choose a demo school</string>
+    <string name="demo_choose_role">Choose a role</string>
+    <string name="demo_intro">Everything in the demo is made up. Nothing leaves this phone.</string>
+    <string name="demo_switch_role">Switch role</string>
+    <string name="demo_end">End demo</string>
+    <string name="demo_reset">Reset demo</string>
+    <string name="demo_reset_done">The demo is back to the start.</string>
+    <string name="demo_reset_by_update">The demo data was updated, so the demo started again.</string>
+    <string name="demo_payment_note">Demo: no payment is taken</string>
+    <string name="demo_pay">Pay</string>
+    <string name="demo_paid">Paid (demo)</string>
+    <string name="demo_done">Done (demo)</string>
+    <string name="role_principal">Principal</string>
+    <string name="role_vice_principal">Vice principal</string>
+    <string name="role_board">Board member</string>
+    <string name="role_staff">Staff</string>
+    <string name="role_teacher">Teacher</string>
+    <string name="role_guardian">Parent or guardian</string>
+    <string name="role_student">Student</string>
+
+    <!-- Months, short, for dates such as "2 Sep 2026" -->
+    <string-array name="months_short">
+        <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item>
+        <item>Jul</item><item>Aug</item><item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item>
+    </string-array>
+
+    <!-- Push (content-free, section 15) -->
+    <string name="push_channel_name">School notifications</string>
+    <string name="push_body">You have new notifications.</string>
+</resources>

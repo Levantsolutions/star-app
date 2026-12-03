@@ -1,0 +1,36 @@
+# Libraries the app may use. One per line: Maven coordinate (group:artifact), then the decision
+# record that approved it (docs/DECISIONS.md). The privacy gate fails on anything not listed here.
+# Adding a line needs an owner-approved decision record (docs/PROMPT.md 19.3).
+org.jetbrains.kotlinx:kotlinx-coroutines-core                D-004 Kotlin Multiplatform core
+org.jetbrains.kotlinx:kotlinx-coroutines-android             D-004
+org.jetbrains.kotlinx:kotlinx-coroutines-play-services       D-004 awaits Firebase tasks
+org.jetbrains.kotlinx:kotlinx-serialization-json             D-004 JSON tree parsing
+io.ktor:ktor-client-core                                     D-004 networking (named in the prompt, section 10)
+io.ktor:ktor-client-okhttp                                   D-004
+io.ktor:ktor-client-darwin                                   D-004 iOS engine (M8)
+org.jetbrains.kotlin:kotlin-test                             D-004 tests only
+androidx.core:core-ktx                                       D-005 Android UI stack (section 10)
+androidx.activity:activity-compose                           D-005
+androidx.lifecycle:lifecycle-runtime-compose                 D-005
+androidx.lifecycle:lifecycle-viewmodel-compose               D-005
+androidx.lifecycle:lifecycle-process                         D-005
+androidx.navigation:navigation-compose                       D-005
+androidx.compose:compose-bom                                 D-005
+androidx.compose.ui:ui                                       D-005
+androidx.compose.ui:ui-tooling-preview                       D-005
+androidx.compose.ui:ui-tooling                               D-005 debug builds only
+androidx.compose.material3:material3                         D-005
+androidx.compose.material:material-icons-extended            D-005
+androidx.compose.ui:ui-test-junit4                           D-005 tests only
+androidx.compose.ui:ui-test-manifest                         D-005 tests only
+androidx.datastore:datastore-preferences                     D-007 encrypted storage (section 10)
+com.google.crypto.tink:tink-android                          D-007 encryption at rest and bundle signatures
+androidx.work:work-runtime-ktx                               D-008 nightly update scheduling (section 9.2)
+androidx.browser:browser                                     D-009 Custom Tabs for hosted checkout and web-only steps
+androidx.biometric:biometric                                 D-010 optional app lock (section 11)
+com.google.firebase:firebase-bom                             D-011 FCM, an approved vendor (section 24)
+com.google.firebase:firebase-messaging                       D-011
+junit:junit                                                  D-005 tests only
+androidx.test:runner                                         D-005 tests only
+androidx.test.ext:junit                                      D-005 tests only
+com.google.android.apps.common.testing.accessibility.framework:accessibility-test-framework  D-005 accessibility tests (section 19.1)

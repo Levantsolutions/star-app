@@ -1,0 +1,24 @@
+# Detekt on top of its defaults. Compose functions are PascalCase and take many parameters.
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ["Composable"]
+complexity:
+  LongParameterList:
+    ignoreAnnotated: ["Composable"]
+    functionThreshold: 8
+  LongMethod:
+    threshold: 120
+  CyclomaticComplexMethod:
+    threshold: 25
+  TooManyFunctions:
+    thresholdInFiles: 25
+    thresholdInClasses: 25
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 160
+  ReturnCount:
+    max: 4
+  WildcardImport:
+    active: true

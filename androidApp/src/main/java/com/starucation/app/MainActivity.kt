@@ -1,0 +1,215 @@
+package com.starucation.app
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.os.LocaleList
+import android.os.SystemClock
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.starucation.app.push.AppEvent
+import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Screen
+import com.starucation.app.ui.screens.ChallengeEndedScreen
+import com.starucation.app.ui.screens.CheckingScreen
+import com.starucation.app.ui.screens.ConfirmSchoolScreen
+import com.starucation.app.ui.screens.DemoBar
+import com.starucation.app.ui.screens.DemoPickerScreen
+import com.starucation.app.ui.screens.EnterAddressScreen
+import com.starucation.app.ui.screens.EnterSignInIdScreen
+import com.starucation.app.ui.screens.RefusalScreen
+import com.starucation.app.ui.screens.SettingsActions
+import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.Shell
+import com.starucation.app.ui.screens.ShellModel
+import com.starucation.app.ui.screens.ShortCodeUnavailableScreen
+import com.starucation.app.ui.screens.SignInScreen
+import com.starucation.app.ui.screens.TwoStepScreen
+import com.starucation.app.ui.screens.WelcomeScreen
+import com.starucation.app.ui.screens.roleName
+import com.starucation.app.ui.theme.StarTheme
+import com.starucation.app.ui.theme.StarThemeName
+import com.starucation.app.ui.theme.StarThemes
+import com.starucation.app.update.UpdateScheduling
+import com.starucation.core.capability.Module
+import com.starucation.core.model.Role
+import com.starucation.core.update.AppConfig
+import com.starucation.core.update.BundleKind
+import com.starucation.core.update.UpdateSchedule
+import java.util.Locale
+
+/**
+ * The single activity. Language and theme switch at once (section 4.3); the theme
+ * choice is not personal data and is kept in plain preferences.
+ */
+class MainActivity : FragmentActivity() {
+    private val vm: AppViewModel by viewModels()
+    private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+    private val graph get() = (application as StarApplication).graph
+    private var backgroundedAt = 0L
+    private val locked = mutableStateOf(false)
+
+    override fun attachBaseContext(base: Context) {
+        // Before Android 13 there is no per-app language setting; apply the saved choice here.
+        val tag = base.getSharedPreferences("ui", MODE_PRIVATE).getString("language", null)
+        if (tag != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val config = Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }
+            super.attachBaseContext(base.createConfigurationContext(config))
+        } else super.attachBaseContext(base)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        intent?.dataString?.let(vm::openLink)
+        setContent { Root() }
+        graph.updater.confirmCleanStart()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let(vm::openLink)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        backgroundedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (UpdateSchedule.isStale(graph.bundles.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
+        val signedIn = vm.screen.value is Screen.Signed
+        val away = backgroundedAt != 0L && SystemClock.elapsedRealtime() - backgroundedAt >= LOCK_AFTER_MILLIS
+        if (signedIn && away && appLockOn()) { locked.value = true; askToUnlock() }
+    }
+
+    // ---- preferences --------------------------------------------------------
+
+    private fun theme(): StarThemeName =
+        prefs.getString("theme", null)?.let { n -> StarThemeName.entries.firstOrNull { it.name == n } } ?: StarThemes.default
+
+    private fun currentLanguage(): String = resources.configuration.locales[0].language.takeIf { it == "ar" } ?: "en"
+
+    private fun setLanguage(tag: String) {
+        prefs.edit().putString("language", tag).apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
+        } else recreate()
+    }
+
+    /** Default on for administrators and staff, off for guardians and students (section 11). */
+    private fun appLockOn(role: Role? = (vm.screen.value as? Screen.Signed)?.session?.me?.role): Boolean =
+        prefs.getBoolean("appLock", role != null && role != Role.GUARDIAN && role != Role.STUDENT)
+
+    private fun askToUnlock() {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { locked.value = false }
+        })
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle(getString(R.string.settings_app_lock))
+                .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+                .build(),
+        )
+    }
+
+    private fun killSwitches(): Set<Module> = try {
+        graph.bundles.current(BundleKind.APP_CONFIG)?.let { AppConfig.parse(it.payloadText).killSwitches }.orEmpty()
+    } catch (e: Exception) { emptySet() }
+
+    // ---- UI -----------------------------------------------------------------
+
+    @Composable
+    private fun Root() {
+        val screen by vm.screen.collectAsState()
+        var theme by remember { mutableStateOf(theme()) }
+        val isLocked by locked
+        val role = when (val s = screen) {
+            is Screen.Signed -> s.session.me.role
+            else -> null
+        }
+        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar") {
+            val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
+            if (isLocked) Box(Modifier.fillMaxSize()) else when (val s = screen) {
+                Screen.Welcome -> WelcomeScreen(vm)
+                is Screen.EnterAddress -> EnterAddressScreen(vm, s)
+                is Screen.EnterSignInId -> EnterSignInIdScreen(vm, s)
+                Screen.ShortCodeUnavailable -> ShortCodeUnavailableScreen(vm)
+                Screen.Checking -> CheckingScreen()
+                is Screen.ConfirmSchool -> ConfirmSchoolScreen(vm, s)
+                is Screen.SignIn -> SignInScreen(vm, s)
+                is Screen.TwoStep -> TwoStepScreen(vm, s)
+                is Screen.ChallengeEnded -> ChallengeEndedScreen(vm, s)
+                is Screen.Refused -> RefusalScreen(vm, s)
+                Screen.DemoPicker -> DemoPickerScreen(vm)
+                is Screen.Signed -> SignedShell(s, theme, onTheme)
+                is Screen.Demo -> DemoShell(s, theme, onTheme)
+            }
+        }
+    }
+
+    @Composable
+    private fun SignedShell(s: Screen.Signed, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
+        val scope = rememberCoroutineScope()
+        val model = remember(s.session.token) {
+            ShellModel(s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(s.session, null) })
+        }
+        LaunchedEffect(model) { graph.events.collect { if (it == AppEvent.RefreshNotifications) model.refreshAll() } }
+        var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
+        Shell(
+            model = model, theme = theme, onTheme = onTheme, demoBar = null,
+            settings = { padding ->
+                SettingsScreen(
+                    padding,
+                    SettingsActions(
+                        language = currentLanguage(), onLanguage = ::setLanguage,
+                        theme = theme, onTheme = onTheme,
+                        appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
+                        schoolOrigin = s.session.school.origin,
+                        onSignOut = { vm.signOut(s.session) },
+                    ),
+                    graph.updater, graph.bundles, graph::isMetered,
+                )
+            },
+        )
+    }
+
+    @Composable
+    private fun DemoShell(s: Screen.Demo, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
+        val scope = rememberCoroutineScope()
+        val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}) }
+        val data = remember { vm.demoDataset() }
+        val persona = data.personas.first { it.id == s.personaId }
+        val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)
+        Shell(
+            model = model, theme = theme, onTheme = onTheme,
+            demoBar = { DemoBar(label, vm::switchDemoRole, { vm.resetDemo(s.personaId) }, vm::endDemo) },
+            settings = null, // no profile or account screen in the demo (owner decision 185)
+        )
+    }
+
+    companion object {
+        const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
+    }
+}

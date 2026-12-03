@@ -1,0 +1,2478 @@
+{
+ "schema": 1,
+ "schools": [
+  {
+   "id": "river",
+   "name": "Starucation River School",
+   "language": "en",
+   "rtl": false,
+   "timeZone": "Europe/London",
+   "currency": "GBP",
+   "theme": "classic",
+   "modules": [
+    "today",
+    "notifications",
+    "messages",
+    "chat",
+    "announcements",
+    "calendar",
+    "timetable",
+    "homework",
+    "attendance",
+    "grades",
+    "documents",
+    "forms",
+    "policies",
+    "signatures",
+    "send_for_signature",
+    "fees",
+    "expenses",
+    "expense_approvals",
+    "leave",
+    "hr",
+    "safeguarding_raise",
+    "safeguarding_handle",
+    "approvals",
+    "reports",
+    "classes"
+   ]
+  },
+  {
+   "id": "lycee",
+   "name": "Starucation Lycée",
+   "language": "fr",
+   "rtl": false,
+   "timeZone": "Europe/Paris",
+   "currency": "EUR",
+   "theme": "ocean",
+   "modules": [
+    "today",
+    "notifications",
+    "messages",
+    "chat",
+    "announcements",
+    "calendar",
+    "timetable",
+    "homework",
+    "attendance",
+    "grades",
+    "documents",
+    "forms",
+    "policies",
+    "signatures",
+    "send_for_signature",
+    "fees",
+    "expenses",
+    "expense_approvals",
+    "leave",
+    "hr",
+    "safeguarding_raise",
+    "safeguarding_handle",
+    "approvals",
+    "reports",
+    "classes"
+   ]
+  },
+  {
+   "id": "arabic",
+   "name": "مدرسة ستاريوكيشن العربية",
+   "language": "ar",
+   "rtl": true,
+   "timeZone": "Asia/Amman",
+   "currency": "JOD",
+   "theme": "classic",
+   "modules": [
+    "today",
+    "notifications",
+    "messages",
+    "chat",
+    "announcements",
+    "calendar",
+    "timetable",
+    "homework",
+    "attendance",
+    "grades",
+    "documents",
+    "forms",
+    "policies",
+    "signatures",
+    "send_for_signature",
+    "fees",
+    "expenses",
+    "expense_approvals",
+    "leave",
+    "hr",
+    "safeguarding_raise",
+    "safeguarding_handle",
+    "approvals",
+    "reports",
+    "classes"
+   ]
+  }
+ ],
+ "personas": [
+  {
+   "id": "river-principal",
+   "schoolId": "river",
+   "role": "PRINCIPAL",
+   "name": "Dr Imogen Hartwell",
+   "children": []
+  },
+  {
+   "id": "river-viceprincipal",
+   "schoolId": "river",
+   "role": "VICEPRINCIPAL",
+   "name": "Rowan Ashby",
+   "children": []
+  },
+  {
+   "id": "river-board",
+   "schoolId": "river",
+   "role": "BOARD",
+   "name": "Margaret Pell",
+   "children": []
+  },
+  {
+   "id": "river-staff",
+   "schoolId": "river",
+   "role": "STAFF",
+   "name": "Tobias Wren",
+   "children": []
+  },
+  {
+   "id": "river-teacher",
+   "schoolId": "river",
+   "role": "TEACHER",
+   "name": "Clara Fenwick",
+   "children": []
+  },
+  {
+   "id": "river-guardian",
+   "schoolId": "river",
+   "role": "GUARDIAN",
+   "name": "Daniel Morrow",
+   "children": [
+    "river-child-1",
+    "river-child-2"
+   ]
+  },
+  {
+   "id": "river-student",
+   "schoolId": "river",
+   "role": "STUDENT",
+   "name": "Ella Morrow",
+   "children": []
+  },
+  {
+   "id": "lycee-principal",
+   "schoolId": "lycee",
+   "role": "PRINCIPAL",
+   "name": "Hélène Marchand",
+   "children": []
+  },
+  {
+   "id": "lycee-viceprincipal",
+   "schoolId": "lycee",
+   "role": "VICEPRINCIPAL",
+   "name": "Julien Lefort",
+   "children": []
+  },
+  {
+   "id": "lycee-board",
+   "schoolId": "lycee",
+   "role": "BOARD",
+   "name": "Odile Garnier",
+   "children": []
+  },
+  {
+   "id": "lycee-staff",
+   "schoolId": "lycee",
+   "role": "STAFF",
+   "name": "Bastien Roux",
+   "children": []
+  },
+  {
+   "id": "lycee-teacher",
+   "schoolId": "lycee",
+   "role": "TEACHER",
+   "name": "Camille Duret",
+   "children": []
+  },
+  {
+   "id": "lycee-guardian",
+   "schoolId": "lycee",
+   "role": "GUARDIAN",
+   "name": "Sophie Delaunay",
+   "children": [
+    "lycee-child-1",
+    "lycee-child-2"
+   ]
+  },
+  {
+   "id": "lycee-student",
+   "schoolId": "lycee",
+   "role": "STUDENT",
+   "name": "Léo Delaunay",
+   "children": []
+  },
+  {
+   "id": "arabic-principal",
+   "schoolId": "arabic",
+   "role": "PRINCIPAL",
+   "name": "د. سلمى الخطيب",
+   "children": []
+  },
+  {
+   "id": "arabic-viceprincipal",
+   "schoolId": "arabic",
+   "role": "VICEPRINCIPAL",
+   "name": "يوسف النجار",
+   "children": []
+  },
+  {
+   "id": "arabic-board",
+   "schoolId": "arabic",
+   "role": "BOARD",
+   "name": "ليلى حداد",
+   "children": []
+  },
+  {
+   "id": "arabic-staff",
+   "schoolId": "arabic",
+   "role": "STAFF",
+   "name": "كريم العلي",
+   "children": []
+  },
+  {
+   "id": "arabic-teacher",
+   "schoolId": "arabic",
+   "role": "TEACHER",
+   "name": "رنا منصور",
+   "children": []
+  },
+  {
+   "id": "arabic-guardian",
+   "schoolId": "arabic",
+   "role": "GUARDIAN",
+   "name": "عمر الحسن",
+   "children": [
+    "arabic-child-1",
+    "arabic-child-2"
+   ]
+  },
+  {
+   "id": "arabic-student",
+   "schoolId": "arabic",
+   "role": "STUDENT",
+   "name": "زينة الحسن",
+   "children": []
+  }
+ ],
+ "children": [
+  {
+   "id": "river-child-1",
+   "schoolId": "river",
+   "name": "Ella Morrow",
+   "className": "Year 7 Kestrel"
+  },
+  {
+   "id": "river-child-2",
+   "schoolId": "river",
+   "name": "Finn Morrow",
+   "className": "Year 4 Otter"
+  },
+  {
+   "id": "lycee-child-1",
+   "schoolId": "lycee",
+   "name": "Léo Delaunay",
+   "className": "Seconde B"
+  },
+  {
+   "id": "lycee-child-2",
+   "schoolId": "lycee",
+   "name": "Inès Delaunay",
+   "className": "Sixième A"
+  },
+  {
+   "id": "arabic-child-1",
+   "schoolId": "arabic",
+   "name": "زينة الحسن",
+   "className": "الصف السابع أ"
+  },
+  {
+   "id": "arabic-child-2",
+   "schoolId": "arabic",
+   "name": "آدم الحسن",
+   "className": "الصف الرابع ب"
+  }
+ ],
+ "lessons": [
+  {
+   "for": "river-child-1",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathematics",
+   "room": "M12",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-1",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "English",
+   "room": "E3",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-1",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Science",
+   "room": "Lab 2",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-1",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "History",
+   "room": "H1",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-1",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Art",
+   "room": "Studio",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-1",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "Physical Education",
+   "room": "Sports Hall",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Science",
+   "room": "Lab 2",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "History",
+   "room": "H1",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Art",
+   "room": "Studio",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "Physical Education",
+   "room": "Sports Hall",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Mathematics",
+   "room": "M12",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-child-2",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "English",
+   "room": "E3",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathematics",
+   "room": "M12",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "English",
+   "room": "E3",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Science",
+   "room": "Lab 2",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "History",
+   "room": "H1",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Art",
+   "room": "Studio",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-student",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "Physical Education",
+   "room": "Sports Hall",
+   "teacher": "Clara Fenwick"
+  },
+  {
+   "for": "river-teacher",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathematics",
+   "room": "M12",
+   "teacher": null
+  },
+  {
+   "for": "river-teacher",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "English",
+   "room": "E3",
+   "teacher": null
+  },
+  {
+   "for": "river-teacher",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Science",
+   "room": "Lab 2",
+   "teacher": null
+  },
+  {
+   "for": "river-teacher",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "History",
+   "room": "H1",
+   "teacher": null
+  },
+  {
+   "for": "river-teacher",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Art",
+   "room": "Studio",
+   "teacher": null
+  },
+  {
+   "for": "river-teacher",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "Physical Education",
+   "room": "Sports Hall",
+   "teacher": null
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathématiques",
+   "room": "B204",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "Français",
+   "room": "A101",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Physique-chimie",
+   "room": "Labo 1",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "Histoire-géographie",
+   "room": "C12",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Anglais",
+   "room": "A105",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-1",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "EPS",
+   "room": "Gymnase",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Physique-chimie",
+   "room": "Labo 1",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "Histoire-géographie",
+   "room": "C12",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Anglais",
+   "room": "A105",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "EPS",
+   "room": "Gymnase",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Mathématiques",
+   "room": "B204",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-child-2",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "Français",
+   "room": "A101",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathématiques",
+   "room": "B204",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "Français",
+   "room": "A101",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Physique-chimie",
+   "room": "Labo 1",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "Histoire-géographie",
+   "room": "C12",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Anglais",
+   "room": "A105",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-student",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "EPS",
+   "room": "Gymnase",
+   "teacher": "Camille Duret"
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "Mathématiques",
+   "room": "B204",
+   "teacher": null
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "Français",
+   "room": "A101",
+   "teacher": null
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "Physique-chimie",
+   "room": "Labo 1",
+   "teacher": null
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "Histoire-géographie",
+   "room": "C12",
+   "teacher": null
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "Anglais",
+   "room": "A105",
+   "teacher": null
+  },
+  {
+   "for": "lycee-teacher",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "EPS",
+   "room": "Gymnase",
+   "teacher": null
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "الرياضيات",
+   "room": "٢٠١",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "اللغة العربية",
+   "room": "١٠٤",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "العلوم",
+   "room": "المختبر",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "اللغة الإنجليزية",
+   "room": "٢٠٣",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "التربية الفنية",
+   "room": "المرسم",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-1",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "التربية الرياضية",
+   "room": "الملعب",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "العلوم",
+   "room": "المختبر",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "اللغة الإنجليزية",
+   "room": "٢٠٣",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "التربية الفنية",
+   "room": "المرسم",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "التربية الرياضية",
+   "room": "الملعب",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "الرياضيات",
+   "room": "٢٠١",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-child-2",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "اللغة العربية",
+   "room": "١٠٤",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "الرياضيات",
+   "room": "٢٠١",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "اللغة العربية",
+   "room": "١٠٤",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "العلوم",
+   "room": "المختبر",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "اللغة الإنجليزية",
+   "room": "٢٠٣",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "التربية الفنية",
+   "room": "المرسم",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-student",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "التربية الرياضية",
+   "room": "الملعب",
+   "teacher": "رنا منصور"
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "08:30",
+   "end": "09:15",
+   "subject": "الرياضيات",
+   "room": "٢٠١",
+   "teacher": null
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "09:20",
+   "end": "10:05",
+   "subject": "اللغة العربية",
+   "room": "١٠٤",
+   "teacher": null
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "10:25",
+   "end": "11:10",
+   "subject": "العلوم",
+   "room": "المختبر",
+   "teacher": null
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "11:15",
+   "end": "12:00",
+   "subject": "اللغة الإنجليزية",
+   "room": "٢٠٣",
+   "teacher": null
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "13:00",
+   "end": "13:45",
+   "subject": "التربية الفنية",
+   "room": "المرسم",
+   "teacher": null
+  },
+  {
+   "for": "arabic-teacher",
+   "start": "13:50",
+   "end": "14:35",
+   "subject": "التربية الرياضية",
+   "room": "الملعب",
+   "teacher": null
+  }
+ ],
+ "homework": [
+  {
+   "id": "river-child-1-hw-1",
+   "for": "river-child-1",
+   "subject": "Mathematics",
+   "title": "Fractions worksheet, page 14",
+   "dueInDays": 1
+  },
+  {
+   "id": "river-child-1-hw-2",
+   "for": "river-child-1",
+   "subject": "English",
+   "title": "Read chapter 3 and write a summary",
+   "dueInDays": 2
+  },
+  {
+   "id": "river-child-1-hw-3",
+   "for": "river-child-1",
+   "subject": "Science",
+   "title": "Label the parts of a plant cell",
+   "dueInDays": 4
+  },
+  {
+   "id": "river-student-hw-1",
+   "for": "river-student",
+   "subject": "Mathematics",
+   "title": "Fractions worksheet, page 14",
+   "dueInDays": 1
+  },
+  {
+   "id": "river-student-hw-2",
+   "for": "river-student",
+   "subject": "English",
+   "title": "Read chapter 3 and write a summary",
+   "dueInDays": 2
+  },
+  {
+   "id": "river-student-hw-3",
+   "for": "river-student",
+   "subject": "Science",
+   "title": "Label the parts of a plant cell",
+   "dueInDays": 4
+  },
+  {
+   "id": "river-child-2-hw-1",
+   "for": "river-child-2",
+   "subject": "English",
+   "title": "Read chapter 3 and write a summary",
+   "dueInDays": 3
+  },
+  {
+   "id": "lycee-child-1-hw-1",
+   "for": "lycee-child-1",
+   "subject": "Mathématiques",
+   "title": "Exercices 4 à 9, page 52",
+   "dueInDays": 1
+  },
+  {
+   "id": "lycee-child-1-hw-2",
+   "for": "lycee-child-1",
+   "subject": "Français",
+   "title": "Commentaire de texte, Victor Hugo",
+   "dueInDays": 3
+  },
+  {
+   "id": "lycee-child-1-hw-3",
+   "for": "lycee-child-1",
+   "subject": "Anglais",
+   "title": "Préparer un exposé de deux minutes",
+   "dueInDays": 5
+  },
+  {
+   "id": "lycee-student-hw-1",
+   "for": "lycee-student",
+   "subject": "Mathématiques",
+   "title": "Exercices 4 à 9, page 52",
+   "dueInDays": 1
+  },
+  {
+   "id": "lycee-student-hw-2",
+   "for": "lycee-student",
+   "subject": "Français",
+   "title": "Commentaire de texte, Victor Hugo",
+   "dueInDays": 3
+  },
+  {
+   "id": "lycee-student-hw-3",
+   "for": "lycee-student",
+   "subject": "Anglais",
+   "title": "Préparer un exposé de deux minutes",
+   "dueInDays": 5
+  },
+  {
+   "id": "lycee-child-2-hw-1",
+   "for": "lycee-child-2",
+   "subject": "Français",
+   "title": "Commentaire de texte, Victor Hugo",
+   "dueInDays": 3
+  },
+  {
+   "id": "arabic-child-1-hw-1",
+   "for": "arabic-child-1",
+   "subject": "الرياضيات",
+   "title": "حل تمارين الكسور، صفحة ٢٢",
+   "dueInDays": 1
+  },
+  {
+   "id": "arabic-child-1-hw-2",
+   "for": "arabic-child-1",
+   "subject": "اللغة العربية",
+   "title": "كتابة فقرة عن فصل الشتاء",
+   "dueInDays": 2
+  },
+  {
+   "id": "arabic-child-1-hw-3",
+   "for": "arabic-child-1",
+   "subject": "العلوم",
+   "title": "رسم دورة الماء في الطبيعة",
+   "dueInDays": 6
+  },
+  {
+   "id": "arabic-student-hw-1",
+   "for": "arabic-student",
+   "subject": "الرياضيات",
+   "title": "حل تمارين الكسور، صفحة ٢٢",
+   "dueInDays": 1
+  },
+  {
+   "id": "arabic-student-hw-2",
+   "for": "arabic-student",
+   "subject": "اللغة العربية",
+   "title": "كتابة فقرة عن فصل الشتاء",
+   "dueInDays": 2
+  },
+  {
+   "id": "arabic-student-hw-3",
+   "for": "arabic-student",
+   "subject": "العلوم",
+   "title": "رسم دورة الماء في الطبيعة",
+   "dueInDays": 6
+  },
+  {
+   "id": "arabic-child-2-hw-1",
+   "for": "arabic-child-2",
+   "subject": "اللغة العربية",
+   "title": "كتابة فقرة عن فصل الشتاء",
+   "dueInDays": 3
+  }
+ ],
+ "notifications": [
+  {
+   "id": "river-principal-n-1",
+   "for": "river-principal",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-principal-n-2",
+   "for": "river-principal",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-principal-n-3",
+   "for": "river-principal",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-principal-n-4",
+   "for": "river-principal",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-viceprincipal-n-1",
+   "for": "river-viceprincipal",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-viceprincipal-n-2",
+   "for": "river-viceprincipal",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-viceprincipal-n-3",
+   "for": "river-viceprincipal",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-viceprincipal-n-4",
+   "for": "river-viceprincipal",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-board-n-1",
+   "for": "river-board",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-board-n-2",
+   "for": "river-board",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-board-n-3",
+   "for": "river-board",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-board-n-4",
+   "for": "river-board",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-staff-n-1",
+   "for": "river-staff",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-staff-n-2",
+   "for": "river-staff",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-staff-n-3",
+   "for": "river-staff",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-staff-n-4",
+   "for": "river-staff",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-teacher-n-1",
+   "for": "river-teacher",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-teacher-n-2",
+   "for": "river-teacher",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-teacher-n-3",
+   "for": "river-teacher",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-teacher-n-4",
+   "for": "river-teacher",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-guardian-n-1",
+   "for": "river-guardian",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-guardian-n-2",
+   "for": "river-guardian",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-guardian-n-3",
+   "for": "river-guardian",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-guardian-n-4",
+   "for": "river-guardian",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "river-student-n-1",
+   "for": "river-student",
+   "title": "New message from Clara Fenwick",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "river-student-n-2",
+   "for": "river-student",
+   "title": "Trip consent form is ready to sign",
+   "body": null,
+   "hoursAgo": 5,
+   "read": false
+  },
+  {
+   "id": "river-student-n-3",
+   "for": "river-student",
+   "title": "Spring term fees are now due",
+   "body": null,
+   "hoursAgo": 26,
+   "read": true
+  },
+  {
+   "id": "river-student-n-4",
+   "for": "river-student",
+   "title": "Sports day moved to Friday",
+   "body": null,
+   "hoursAgo": 50,
+   "read": true
+  },
+  {
+   "id": "lycee-principal-n-1",
+   "for": "lycee-principal",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-principal-n-2",
+   "for": "lycee-principal",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-principal-n-3",
+   "for": "lycee-principal",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-viceprincipal-n-1",
+   "for": "lycee-viceprincipal",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-viceprincipal-n-2",
+   "for": "lycee-viceprincipal",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-viceprincipal-n-3",
+   "for": "lycee-viceprincipal",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-board-n-1",
+   "for": "lycee-board",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-board-n-2",
+   "for": "lycee-board",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-board-n-3",
+   "for": "lycee-board",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-staff-n-1",
+   "for": "lycee-staff",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-staff-n-2",
+   "for": "lycee-staff",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-staff-n-3",
+   "for": "lycee-staff",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-teacher-n-1",
+   "for": "lycee-teacher",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-teacher-n-2",
+   "for": "lycee-teacher",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-teacher-n-3",
+   "for": "lycee-teacher",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-guardian-n-1",
+   "for": "lycee-guardian",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-guardian-n-2",
+   "for": "lycee-guardian",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-guardian-n-3",
+   "for": "lycee-guardian",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "lycee-student-n-1",
+   "for": "lycee-student",
+   "title": "Nouveau message de Camille Duret",
+   "body": null,
+   "hoursAgo": 2,
+   "read": false
+  },
+  {
+   "id": "lycee-student-n-2",
+   "for": "lycee-student",
+   "title": "Autorisation de sortie à signer",
+   "body": null,
+   "hoursAgo": 8,
+   "read": false
+  },
+  {
+   "id": "lycee-student-n-3",
+   "for": "lycee-student",
+   "title": "Facture du deuxième trimestre",
+   "body": null,
+   "hoursAgo": 30,
+   "read": true
+  },
+  {
+   "id": "arabic-principal-n-1",
+   "for": "arabic-principal",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-principal-n-2",
+   "for": "arabic-principal",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-principal-n-3",
+   "for": "arabic-principal",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-viceprincipal-n-1",
+   "for": "arabic-viceprincipal",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-viceprincipal-n-2",
+   "for": "arabic-viceprincipal",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-viceprincipal-n-3",
+   "for": "arabic-viceprincipal",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-board-n-1",
+   "for": "arabic-board",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-board-n-2",
+   "for": "arabic-board",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-board-n-3",
+   "for": "arabic-board",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-staff-n-1",
+   "for": "arabic-staff",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-staff-n-2",
+   "for": "arabic-staff",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-staff-n-3",
+   "for": "arabic-staff",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-teacher-n-1",
+   "for": "arabic-teacher",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-teacher-n-2",
+   "for": "arabic-teacher",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-teacher-n-3",
+   "for": "arabic-teacher",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-guardian-n-1",
+   "for": "arabic-guardian",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-guardian-n-2",
+   "for": "arabic-guardian",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-guardian-n-3",
+   "for": "arabic-guardian",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  },
+  {
+   "id": "arabic-student-n-1",
+   "for": "arabic-student",
+   "title": "رسالة جديدة من رنا منصور",
+   "body": null,
+   "hoursAgo": 1,
+   "read": false
+  },
+  {
+   "id": "arabic-student-n-2",
+   "for": "arabic-student",
+   "title": "نموذج إذن الرحلة جاهز للتوقيع",
+   "body": null,
+   "hoursAgo": 6,
+   "read": false
+  },
+  {
+   "id": "arabic-student-n-3",
+   "for": "arabic-student",
+   "title": "رسوم الفصل الثاني مستحقة",
+   "body": null,
+   "hoursAgo": 28,
+   "read": true
+  }
+ ],
+ "messages": [
+  {
+   "id": "river-principal-m-1",
+   "for": "river-principal",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-principal-m-2",
+   "for": "river-principal",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-principal-m-3",
+   "for": "river-principal",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-viceprincipal-m-1",
+   "for": "river-viceprincipal",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-viceprincipal-m-2",
+   "for": "river-viceprincipal",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-viceprincipal-m-3",
+   "for": "river-viceprincipal",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-board-m-1",
+   "for": "river-board",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-board-m-2",
+   "for": "river-board",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-board-m-3",
+   "for": "river-board",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-staff-m-1",
+   "for": "river-staff",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-staff-m-2",
+   "for": "river-staff",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-staff-m-3",
+   "for": "river-staff",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-teacher-m-1",
+   "for": "river-teacher",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-teacher-m-2",
+   "for": "river-teacher",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-teacher-m-3",
+   "for": "river-teacher",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-guardian-m-1",
+   "for": "river-guardian",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-guardian-m-2",
+   "for": "river-guardian",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-guardian-m-3",
+   "for": "river-guardian",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "river-student-m-1",
+   "for": "river-student",
+   "from": "Clara Fenwick",
+   "subject": "Ella's reading this week",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "river-student-m-2",
+   "for": "river-student",
+   "from": "School office",
+   "subject": "Lost property reminder",
+   "hoursAgo": 30,
+   "unread": true
+  },
+  {
+   "id": "river-student-m-3",
+   "for": "river-student",
+   "from": "Rowan Ashby",
+   "subject": "Parents' evening times",
+   "hoursAgo": 72,
+   "unread": false
+  },
+  {
+   "id": "lycee-principal-m-1",
+   "for": "lycee-principal",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-principal-m-2",
+   "for": "lycee-principal",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-viceprincipal-m-1",
+   "for": "lycee-viceprincipal",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-viceprincipal-m-2",
+   "for": "lycee-viceprincipal",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-board-m-1",
+   "for": "lycee-board",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-board-m-2",
+   "for": "lycee-board",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-staff-m-1",
+   "for": "lycee-staff",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-staff-m-2",
+   "for": "lycee-staff",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-teacher-m-1",
+   "for": "lycee-teacher",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-teacher-m-2",
+   "for": "lycee-teacher",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-guardian-m-1",
+   "for": "lycee-guardian",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-guardian-m-2",
+   "for": "lycee-guardian",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "lycee-student-m-1",
+   "for": "lycee-student",
+   "from": "Camille Duret",
+   "subject": "Conseil de classe",
+   "hoursAgo": 3,
+   "unread": true
+  },
+  {
+   "id": "lycee-student-m-2",
+   "for": "lycee-student",
+   "from": "Vie scolaire",
+   "subject": "Absence du 2 décembre",
+   "hoursAgo": 40,
+   "unread": false
+  },
+  {
+   "id": "arabic-principal-m-1",
+   "for": "arabic-principal",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-principal-m-2",
+   "for": "arabic-principal",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-viceprincipal-m-1",
+   "for": "arabic-viceprincipal",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-viceprincipal-m-2",
+   "for": "arabic-viceprincipal",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-board-m-1",
+   "for": "arabic-board",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-board-m-2",
+   "for": "arabic-board",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-staff-m-1",
+   "for": "arabic-staff",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-staff-m-2",
+   "for": "arabic-staff",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-teacher-m-1",
+   "for": "arabic-teacher",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-teacher-m-2",
+   "for": "arabic-teacher",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-guardian-m-1",
+   "for": "arabic-guardian",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-guardian-m-2",
+   "for": "arabic-guardian",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  },
+  {
+   "id": "arabic-student-m-1",
+   "for": "arabic-student",
+   "from": "رنا منصور",
+   "subject": "تقدم زينة في القراءة",
+   "hoursAgo": 2,
+   "unread": true
+  },
+  {
+   "id": "arabic-student-m-2",
+   "for": "arabic-student",
+   "from": "إدارة المدرسة",
+   "subject": "موعد اجتماع أولياء الأمور",
+   "hoursAgo": 48,
+   "unread": false
+  }
+ ],
+ "invoices": [
+  {
+   "id": "river-child-1-inv-1",
+   "for": "river-child-1",
+   "title": "Spring term tuition",
+   "amountMinor": 245000,
+   "currency": "GBP",
+   "dueInDays": 6,
+   "paid": false
+  },
+  {
+   "id": "river-child-2-inv-1",
+   "for": "river-child-2",
+   "title": "Spring term tuition",
+   "amountMinor": 245000,
+   "currency": "GBP",
+   "dueInDays": 7,
+   "paid": false
+  },
+  {
+   "id": "lycee-child-1-inv-1",
+   "for": "lycee-child-1",
+   "title": "Frais de demi-pension, 2e trimestre",
+   "amountMinor": 31200,
+   "currency": "EUR",
+   "dueInDays": 6,
+   "paid": false
+  },
+  {
+   "id": "lycee-child-2-inv-1",
+   "for": "lycee-child-2",
+   "title": "Frais de demi-pension, 2e trimestre",
+   "amountMinor": 31200,
+   "currency": "EUR",
+   "dueInDays": 7,
+   "paid": false
+  },
+  {
+   "id": "arabic-child-1-inv-1",
+   "for": "arabic-child-1",
+   "title": "رسوم الفصل الثاني",
+   "amountMinor": 450500,
+   "currency": "JOD",
+   "dueInDays": 6,
+   "paid": false
+  },
+  {
+   "id": "arabic-child-2-inv-1",
+   "for": "arabic-child-2",
+   "title": "رسوم الفصل الثاني",
+   "amountMinor": 450500,
+   "currency": "JOD",
+   "dueInDays": 7,
+   "paid": false
+  }
+ ],
+ "signRequests": [
+  {
+   "id": "river-child-1-sign-1",
+   "for": "river-child-1",
+   "title": "Museum trip consent, 14 Feb",
+   "dueInDays": 3
+  },
+  {
+   "id": "river-teacher-sign-1",
+   "for": "river-teacher",
+   "title": "Supplier agreement, cleaning",
+   "dueInDays": 5
+  },
+  {
+   "id": "river-staff-sign-1",
+   "for": "river-staff",
+   "title": "Supplier agreement, cleaning",
+   "dueInDays": 5
+  },
+  {
+   "id": "lycee-child-1-sign-1",
+   "for": "lycee-child-1",
+   "title": "Autorisation de sortie, musée d'Orsay",
+   "dueInDays": 3
+  },
+  {
+   "id": "lycee-teacher-sign-1",
+   "for": "lycee-teacher",
+   "title": "Formation, 2 jours",
+   "dueInDays": 5
+  },
+  {
+   "id": "lycee-staff-sign-1",
+   "for": "lycee-staff",
+   "title": "Formation, 2 jours",
+   "dueInDays": 5
+  },
+  {
+   "id": "arabic-child-1-sign-1",
+   "for": "arabic-child-1",
+   "title": "إذن رحلة إلى المتحف",
+   "dueInDays": 3
+  },
+  {
+   "id": "arabic-teacher-sign-1",
+   "for": "arabic-teacher",
+   "title": "عقد صيانة المختبر",
+   "dueInDays": 5
+  },
+  {
+   "id": "arabic-staff-sign-1",
+   "for": "arabic-staff",
+   "title": "عقد صيانة المختبر",
+   "dueInDays": 5
+  }
+ ],
+ "forms": [
+  {
+   "id": "river-guardian-form-1",
+   "for": "river-guardian",
+   "title": "Dietary needs update",
+   "dueInDays": 10
+  },
+  {
+   "id": "lycee-guardian-form-1",
+   "for": "lycee-guardian",
+   "title": "Fiche d'urgence 2026-2027",
+   "dueInDays": 10
+  },
+  {
+   "id": "arabic-guardian-form-1",
+   "for": "arabic-guardian",
+   "title": "تحديث بيانات التواصل مع العائلة",
+   "dueInDays": 10
+  }
+ ],
+ "expenseClaims": [
+  {
+   "id": "river-teacher-exp-1",
+   "for": "river-teacher",
+   "title": "Science club materials",
+   "amountMinor": 4250,
+   "currency": "GBP",
+   "status": "submitted"
+  },
+  {
+   "id": "river-teacher-exp-2",
+   "for": "river-teacher",
+   "title": "Train fare, teacher training",
+   "amountMinor": 1890,
+   "currency": "GBP",
+   "status": "approved"
+  },
+  {
+   "id": "river-staff-exp-1",
+   "for": "river-staff",
+   "title": "Science club materials",
+   "amountMinor": 4250,
+   "currency": "GBP",
+   "status": "submitted"
+  },
+  {
+   "id": "river-staff-exp-2",
+   "for": "river-staff",
+   "title": "Train fare, teacher training",
+   "amountMinor": 1890,
+   "currency": "GBP",
+   "status": "approved"
+  },
+  {
+   "id": "lycee-teacher-exp-1",
+   "for": "lycee-teacher",
+   "title": "Matériel de laboratoire",
+   "amountMinor": 12990,
+   "currency": "EUR",
+   "status": "submitted"
+  },
+  {
+   "id": "lycee-staff-exp-1",
+   "for": "lycee-staff",
+   "title": "Matériel de laboratoire",
+   "amountMinor": 12990,
+   "currency": "EUR",
+   "status": "submitted"
+  },
+  {
+   "id": "arabic-teacher-exp-1",
+   "for": "arabic-teacher",
+   "title": "مستلزمات نادي العلوم",
+   "amountMinor": 35750,
+   "currency": "JOD",
+   "status": "submitted"
+  },
+  {
+   "id": "arabic-staff-exp-1",
+   "for": "arabic-staff",
+   "title": "مستلزمات نادي العلوم",
+   "amountMinor": 35750,
+   "currency": "JOD",
+   "status": "submitted"
+  }
+ ],
+ "leave": [
+  {
+   "id": "river-teacher-leave-1",
+   "for": "river-teacher",
+   "type": "Training day",
+   "startInDays": 9,
+   "days": 1,
+   "status": "approved"
+  },
+  {
+   "id": "river-teacher-leave-2",
+   "for": "river-teacher",
+   "type": "Personal leave",
+   "startInDays": 21,
+   "days": 2,
+   "status": "pending"
+  },
+  {
+   "id": "river-staff-leave-1",
+   "for": "river-staff",
+   "type": "Training day",
+   "startInDays": 9,
+   "days": 1,
+   "status": "approved"
+  },
+  {
+   "id": "river-staff-leave-2",
+   "for": "river-staff",
+   "type": "Personal leave",
+   "startInDays": 21,
+   "days": 2,
+   "status": "pending"
+  },
+  {
+   "id": "lycee-teacher-leave-1",
+   "for": "lycee-teacher",
+   "type": "Formation",
+   "startInDays": 12,
+   "days": 2,
+   "status": "pending"
+  },
+  {
+   "id": "lycee-staff-leave-1",
+   "for": "lycee-staff",
+   "type": "Formation",
+   "startInDays": 12,
+   "days": 2,
+   "status": "pending"
+  },
+  {
+   "id": "arabic-teacher-leave-1",
+   "for": "arabic-teacher",
+   "type": "إجازة تدريب",
+   "startInDays": 7,
+   "days": 1,
+   "status": "approved"
+  },
+  {
+   "id": "arabic-staff-leave-1",
+   "for": "arabic-staff",
+   "type": "إجازة تدريب",
+   "startInDays": 7,
+   "days": 1,
+   "status": "approved"
+  }
+ ],
+ "approvals": [
+  {
+   "id": "river-principal-appr-1",
+   "for": "river-principal",
+   "kind": "expense",
+   "title": "Science club materials",
+   "requestedBy": "Clara Fenwick",
+   "amountMinor": 4250,
+   "currency": "GBP"
+  },
+  {
+   "id": "river-principal-appr-2",
+   "for": "river-principal",
+   "kind": "leave",
+   "title": "Personal leave, 2 days",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-principal-appr-3",
+   "for": "river-principal",
+   "kind": "signature",
+   "title": "Supplier agreement, cleaning",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-viceprincipal-appr-1",
+   "for": "river-viceprincipal",
+   "kind": "expense",
+   "title": "Science club materials",
+   "requestedBy": "Clara Fenwick",
+   "amountMinor": 4250,
+   "currency": "GBP"
+  },
+  {
+   "id": "river-viceprincipal-appr-2",
+   "for": "river-viceprincipal",
+   "kind": "leave",
+   "title": "Personal leave, 2 days",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-viceprincipal-appr-3",
+   "for": "river-viceprincipal",
+   "kind": "signature",
+   "title": "Supplier agreement, cleaning",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-board-appr-1",
+   "for": "river-board",
+   "kind": "expense",
+   "title": "Science club materials",
+   "requestedBy": "Clara Fenwick",
+   "amountMinor": 4250,
+   "currency": "GBP"
+  },
+  {
+   "id": "river-board-appr-2",
+   "for": "river-board",
+   "kind": "leave",
+   "title": "Personal leave, 2 days",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-board-appr-3",
+   "for": "river-board",
+   "kind": "signature",
+   "title": "Supplier agreement, cleaning",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-staff-appr-1",
+   "for": "river-staff",
+   "kind": "expense",
+   "title": "Science club materials",
+   "requestedBy": "Clara Fenwick",
+   "amountMinor": 4250,
+   "currency": "GBP"
+  },
+  {
+   "id": "river-staff-appr-2",
+   "for": "river-staff",
+   "kind": "leave",
+   "title": "Personal leave, 2 days",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "river-staff-appr-3",
+   "for": "river-staff",
+   "kind": "signature",
+   "title": "Supplier agreement, cleaning",
+   "requestedBy": "Tobias Wren"
+  },
+  {
+   "id": "lycee-principal-appr-1",
+   "for": "lycee-principal",
+   "kind": "expense",
+   "title": "Matériel de laboratoire",
+   "requestedBy": "Camille Duret",
+   "amountMinor": 12990,
+   "currency": "EUR"
+  },
+  {
+   "id": "lycee-principal-appr-2",
+   "for": "lycee-principal",
+   "kind": "leave",
+   "title": "Formation, 2 jours",
+   "requestedBy": "Camille Duret"
+  },
+  {
+   "id": "lycee-viceprincipal-appr-1",
+   "for": "lycee-viceprincipal",
+   "kind": "expense",
+   "title": "Matériel de laboratoire",
+   "requestedBy": "Camille Duret",
+   "amountMinor": 12990,
+   "currency": "EUR"
+  },
+  {
+   "id": "lycee-viceprincipal-appr-2",
+   "for": "lycee-viceprincipal",
+   "kind": "leave",
+   "title": "Formation, 2 jours",
+   "requestedBy": "Camille Duret"
+  },
+  {
+   "id": "lycee-board-appr-1",
+   "for": "lycee-board",
+   "kind": "expense",
+   "title": "Matériel de laboratoire",
+   "requestedBy": "Camille Duret",
+   "amountMinor": 12990,
+   "currency": "EUR"
+  },
+  {
+   "id": "lycee-board-appr-2",
+   "for": "lycee-board",
+   "kind": "leave",
+   "title": "Formation, 2 jours",
+   "requestedBy": "Camille Duret"
+  },
+  {
+   "id": "lycee-staff-appr-1",
+   "for": "lycee-staff",
+   "kind": "expense",
+   "title": "Matériel de laboratoire",
+   "requestedBy": "Camille Duret",
+   "amountMinor": 12990,
+   "currency": "EUR"
+  },
+  {
+   "id": "lycee-staff-appr-2",
+   "for": "lycee-staff",
+   "kind": "leave",
+   "title": "Formation, 2 jours",
+   "requestedBy": "Camille Duret"
+  },
+  {
+   "id": "arabic-principal-appr-1",
+   "for": "arabic-principal",
+   "kind": "expense",
+   "title": "مستلزمات نادي العلوم",
+   "requestedBy": "رنا منصور",
+   "amountMinor": 35750,
+   "currency": "JOD"
+  },
+  {
+   "id": "arabic-principal-appr-2",
+   "for": "arabic-principal",
+   "kind": "signature",
+   "title": "عقد صيانة المختبر",
+   "requestedBy": "كريم العلي"
+  },
+  {
+   "id": "arabic-viceprincipal-appr-1",
+   "for": "arabic-viceprincipal",
+   "kind": "expense",
+   "title": "مستلزمات نادي العلوم",
+   "requestedBy": "رنا منصور",
+   "amountMinor": 35750,
+   "currency": "JOD"
+  },
+  {
+   "id": "arabic-viceprincipal-appr-2",
+   "for": "arabic-viceprincipal",
+   "kind": "signature",
+   "title": "عقد صيانة المختبر",
+   "requestedBy": "كريم العلي"
+  },
+  {
+   "id": "arabic-board-appr-1",
+   "for": "arabic-board",
+   "kind": "expense",
+   "title": "مستلزمات نادي العلوم",
+   "requestedBy": "رنا منصور",
+   "amountMinor": 35750,
+   "currency": "JOD"
+  },
+  {
+   "id": "arabic-board-appr-2",
+   "for": "arabic-board",
+   "kind": "signature",
+   "title": "عقد صيانة المختبر",
+   "requestedBy": "كريم العلي"
+  },
+  {
+   "id": "arabic-staff-appr-1",
+   "for": "arabic-staff",
+   "kind": "expense",
+   "title": "مستلزمات نادي العلوم",
+   "requestedBy": "رنا منصور",
+   "amountMinor": 35750,
+   "currency": "JOD"
+  },
+  {
+   "id": "arabic-staff-appr-2",
+   "for": "arabic-staff",
+   "kind": "signature",
+   "title": "عقد صيانة المختبر",
+   "requestedBy": "كريم العلي"
+  }
+ ]
+}

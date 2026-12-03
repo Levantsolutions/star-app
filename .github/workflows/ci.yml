@@ -1,0 +1,101 @@
+# CI for the STARUCATION mobile app (docs/PROMPT.md 19.2).
+# Actions minutes are paid and shared: drafts are skipped, runs are cancelled when superseded,
+# Gradle is cached, artifacts are kept briefly, and there are no scheduled workflows.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Repository gates (name, palette, strings, no-AI, privacy)
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '' }}
+        run: scripts/gates/run_all.sh "$RANGE"
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+          GITLEAKS_ENABLE_SUMMARY: true
+
+  build:
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Lint, detekt, unit and contract tests, debug build
+        run: ./gradlew --no-daemon detekt :shared:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Keep test reports (short retention)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: "**/build/reports/"
+          retention-days: 3
+
+  release:
+    # Release builds start only from a version tag and need the owner's secrets (docs/RUNBOOK.md).
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Restore Firebase config and upload key from the secret store
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+        run: |
+          [ -n "$GOOGLE_SERVICES_JSON_B64" ] && echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > androidApp/google-services.json || true
+          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+      - name: Signed release bundle
+        env:
+          STARUCATION_PLATFORM_PUBLIC_ADDRESS: ${{ vars.STARUCATION_PLATFORM_PUBLIC_ADDRESS }}
+          STARUCATION_BUNDLE_PUBLIC_KEYS: ${{ vars.STARUCATION_BUNDLE_PUBLIC_KEYS }}
+          STARUCATION_VERSION_NAME: ${{ github.ref_name }}
+          STARUCATION_VERSION_CODE: ${{ github.run_number }}
+          UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :androidApp:bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-aab
+          path: androidApp/build/outputs/bundle/release/*.aab
+          retention-days: 7

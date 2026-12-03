@@ -1,0 +1,174 @@
+package com.starucation.core.demo
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.Module
+import com.starucation.core.data.Child
+import com.starucation.core.data.Lesson
+import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.TodayItem
+import com.starucation.core.data.TodaySnapshot
+import com.starucation.core.format.plusDays
+import com.starucation.core.json.parseObject
+import com.starucation.core.json.arrOrEmpty
+import com.starucation.core.json.strings
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Me
+import com.starucation.core.model.NotificationItem
+import com.starucation.core.model.NotificationPage
+import com.starucation.core.model.Role
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+
+/** Small key-value storage on the device, encrypted by the platform layer. Demo data never leaves it. */
+interface DemoProgressStore {
+    fun load(): String?
+    fun save(json: String)
+    fun clear()
+}
+
+/**
+ * What the person has done in the demo: items read, signed, paid, submitted,
+ * decided. Kept on the device until "Reset demo" (section 0.1.3).
+ */
+class DemoProgress(private val store: DemoProgressStore) {
+    private val done: MutableSet<String> = load()
+
+    fun isDone(id: String) = id in done
+
+    fun markDone(ids: Collection<String>) {
+        done += ids
+        store.save(buildJsonObject { put("done", JsonArray(done.sorted().map { JsonPrimitive(it) })) }.toString())
+    }
+
+    fun reset() {
+        done.clear()
+        store.clear()
+    }
+
+    private fun load(): MutableSet<String> = try {
+        store.load()?.let { parseObject(it).arrOrEmpty("done").strings().toMutableSet() } ?: mutableSetOf()
+    } catch (e: Exception) {
+        mutableSetOf()
+    }
+}
+
+/**
+ * The demo data source. No network calls and no platform sign-in: the demo
+ * session is a persona chosen on the device. Payments are simulated and
+ * marked "Demo: no payment is taken" by the screen.
+ */
+class DemoSource(
+    private val data: DemoDataset,
+    private val progress: DemoProgress,
+    private val personaId: String,
+    private val today: () -> CalendarDate,
+    private val nowIso: (hoursAgo: Int) -> String,
+) : SchoolDataSource {
+    override val mode = SchoolDataSource.Mode.DEMO
+
+    private val persona = data.personas.first { it.id == personaId }
+    private val school = data.school(persona.schoolId)
+
+    override suspend fun me(): ApiResult<Me> = ApiResult.Ok(
+        Me(persona.id, persona.name, persona.role, school.name, expiresAt = "")
+    )
+
+    override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
+        val modules = school.modules.filter { roleMayUse(persona.role, it) }.toSet()
+        return ApiResult.Ok(
+            CapabilityAnswer(modules, modules, modules, demoActions(persona.role), school.language, school.timeZone, school.theme, "demo")
+        )
+    }
+
+    override suspend fun children(): ApiResult<List<Child>> = ApiResult.Ok(
+        persona.children.map { id -> data.children.first { it.id == id } }.map { Child(it.id, it.name, it.className) }
+    )
+
+    override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
+        if (childId != null && childId !in persona.children) return ApiResult.Failed(ApiError.NotFound)
+        val subject = childId ?: if (persona.role == Role.GUARDIAN) persona.children.firstOrNull() ?: persona.id else persona.id
+        val date = today()
+        val items = buildList {
+            data.homework.filter { it.forId == subject && !progress.isDone(it.id) && it.dueInDays in 0..7 }
+                .sortedBy { it.dueInDays }
+                .forEach { add(TodayItem(TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subject, due = date.plusDays(it.dueInDays), target = Module.HOMEWORK)) }
+
+            val unreadMessages = data.messages.count { it.forId == persona.id && it.unread && !progress.isDone(it.id) }
+            if (unreadMessages > 0) add(TodayItem(TodayItem.Kind.UNREAD_MESSAGES, "messages", "", null, unreadMessages, target = Module.MESSAGES))
+
+            data.signRequests.filter { (it.forId == persona.id || it.forId == subject) && !progress.isDone(it.id) }
+                .forEach { add(TodayItem(TodayItem.Kind.TO_SIGN, it.id, it.title, null, due = it.dueInDays?.let(date::plusDays), target = Module.SIGNATURES)) }
+
+            data.forms.filter { (it.forId == persona.id || it.forId == subject) && !progress.isDone(it.id) }
+                .forEach { add(TodayItem(TodayItem.Kind.FORM_TO_FILL, it.id, it.title, null, due = it.dueInDays?.let(date::plusDays), target = Module.FORMS)) }
+
+            if (persona.role != Role.STUDENT) {
+                data.invoices.filter { it.forId == subject && !it.paid && !progress.isDone(it.id) }
+                    .forEach { add(TodayItem(TodayItem.Kind.TO_PAY, it.id, it.title, null, due = date.plusDays(it.dueInDays), amount = it.amount, target = Module.FEES)) }
+            }
+
+            val waiting = data.approvals.count { it.forId == persona.id && !progress.isDone(it.id) }
+            if (waiting > 0) add(TodayItem(TodayItem.Kind.APPROVALS_WAITING, "approvals", "", null, waiting, target = Module.APPROVALS))
+
+            val unreadNotes = data.notifications.count { it.forId == persona.id && !it.read && !progress.isDone(it.id) }
+            if (unreadNotes > 0) add(TodayItem(TodayItem.Kind.UNREAD_NOTIFICATIONS, "notifications", "", null, unreadNotes, target = Module.NOTIFICATIONS))
+        }
+        val lessons = data.lessons.filter { it.forId == subject }
+            .sortedBy { it.start }
+            .map { Lesson(it.start, it.end, it.subject, it.room, it.teacher) }
+        return ApiResult.Ok(TodaySnapshot(date, items, lessons))
+    }
+
+    override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> {
+        val mine = data.notifications.filter { it.forId == persona.id }.sortedBy { it.hoursAgo }
+        val items = mine.map {
+            NotificationItem(it.id, it.title, it.body, nowIso(it.hoursAgo), it.read || progress.isDone(it.id), link = null)
+        }.filter { !unreadOnly || !it.read }
+        val start = if (before == null) 0 else items.indexOfFirst { it.id == before } + 1
+        val page = items.drop(start).take(limit)
+        val next = if (start + limit < items.size) page.lastOrNull()?.id else null
+        return ApiResult.Ok(NotificationPage(page, items.count { !it.read }, next))
+    }
+
+    override suspend fun markRead(ids: List<String>): ApiResult<Unit> {
+        progress.markDone(ids); return ApiResult.Ok(Unit)
+    }
+
+    override suspend fun markAllRead(): ApiResult<Unit> {
+        progress.markDone(data.notifications.filter { it.forId == persona.id }.map { it.id }); return ApiResult.Ok(Unit)
+    }
+
+    /** Simulated payment: no gateway, no card, nothing leaves the device. */
+    fun simulatePayment(invoiceId: String): Boolean {
+        val invoice = data.invoices.firstOrNull { it.id == invoiceId } ?: return false
+        if (persona.role == Role.STUDENT) return false
+        progress.markDone(listOf(invoice.id)); return true
+    }
+
+    fun markDone(id: String) = progress.markDone(listOf(id))
+
+    companion object {
+        /** Section 4.1, as the demo applies it. Real mode reads permissions from the platform instead. */
+        fun roleMayUse(role: Role, module: Module): Boolean = when (module) {
+            Module.FEES -> role == Role.GUARDIAN || role == Role.STAFF || role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL
+            Module.EXPENSES, Module.LEAVE, Module.HR, Module.APPROVALS ->
+                role != Role.GUARDIAN && role != Role.STUDENT
+            Module.EXPENSE_APPROVALS -> role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL || role == Role.BOARD || role == Role.STAFF
+            Module.SEND_FOR_SIGNATURE -> role == Role.STAFF || role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL
+            Module.SAFEGUARDING_HANDLE -> role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL
+            Module.CLASSES -> role == Role.TEACHER
+            Module.HOMEWORK, Module.GRADES, Module.ATTENDANCE -> role != Role.BOARD && role != Role.STAFF
+            Module.REPORTS -> role != Role.GUARDIAN && role != Role.STUDENT
+            Module.CHAT -> role != Role.GUARDIAN
+            else -> true
+        }
+
+        private fun demoActions(role: Role): Set<String> = buildSet {
+            if (role == Role.TEACHER) { add("attendance.take"); add("homework.set"); add("grades.enter"); add("announcements.post") }
+            if (role == Role.STAFF || role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL) add("announcements.post")
+        }
+    }
+}
