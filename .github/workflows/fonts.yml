@@ -1,18 +1,15 @@
-# Import fonts: converts the platform's OFL fonts (WOFF2) to Android TrueType resources and opens a
-# draft PR with them. Manual only (Actions tab, "Import fonts", "Run workflow"). Nothing runs on
-# anyone's computer. Setup: docs/RUNBOOK.md, "GitHub settings".
+# Import fonts: puts the app's three OFL fonts (Plus Jakarta Sans, Nunito, Noto Sans Arabic) into the
+# app, as the original unmodified files from the public google/fonts repository, pinned to one commit
+# and checked by SHA-256 (scripts/fonts/google-fonts.lock). Manual only: Actions tab, "Import fonts",
+# "Run workflow". No secrets and no token beyond the workflow's own.
 #
-# Needs two repository secrets. Both are secrets, not variables, so GitHub masks them in the run log
-# (the platform repository's name must not appear in this repository or its logs):
-# - PLATFORM_REPOSITORY: owner/name of the platform repository;
-# - PLATFORM_READ_TOKEN: a fine-grained token for that one repository, Contents read-only, expiring in
-#   90 days or less (renewal: docs/RUNBOOK.md).
-#
-# Three jobs, so no third-party code ever runs next to a secret or a write token:
-# - fetch: holds the read token, runs only GitHub's own actions and shell, hands on the font files;
-# - convert: no secrets, read-only; fontTools and brotli come from Ubuntu's signed archive, not PyPI;
-# - propose: installs nothing, runs the repository's own gates, pushes a branch, opens a draft PR.
-# CI cost rules (ci.yml header) apply: concurrency, artifacts kept 1 to 3 days, no schedule.
+# Two jobs:
+# - fetch: read-only; downloads and checks the files with the repository's own script (Python standard
+#   library only) and runs the name gate before keeping anything;
+# - propose: installs nothing; runs the gates and pushes the result to a new branch fonts/import-<run>.
+#   The pull request is opened from that branch by the operator, so the workflow needs no permission to
+#   create or approve pull requests.
+# CI cost rules (ci.yml header) apply: concurrency, short artifact retention, no schedule.
 name: Import fonts
 
 on:
@@ -30,75 +27,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check the secrets are set
-        env:
-          PLATFORM_REPOSITORY: ${{ secrets.PLATFORM_REPOSITORY }}
-          PLATFORM_READ_TOKEN: ${{ secrets.PLATFORM_READ_TOKEN }}
-        run: |
-          if [ -z "$PLATFORM_REPOSITORY" ] || [ -z "$PLATFORM_READ_TOKEN" ]; then
-            echo "::error::Set the repository secrets PLATFORM_REPOSITORY and PLATFORM_READ_TOKEN (docs/RUNBOOK.md, GitHub settings)."
-            exit 1
-          fi
-      - name: Read the platform's fonts (read-only token, not kept on disk)
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ secrets.PLATFORM_REPOSITORY }}
-          token: ${{ secrets.PLATFORM_READ_TOKEN }}
-          path: platform
-          # Font files and their licences only, found by file name wherever they are kept.
-          sparse-checkout: |
-            *.woff2
-            OFL-*.txt
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Keep only the fonts, their licences and the source commit
-        run: |
-          mkdir fonts-in
-          # Only the faces the app uses, with their licences (D-043). Each must exist exactly once.
-          for f in plus-jakarta-sans.woff2 nunito.woff2 noto-sans-arabic.woff2 \
-                   OFL-PlusJakartaSans.txt OFL-Nunito.txt OFL-NotoSansArabic.txt; do
-            found=$(find platform -path platform/.git -prune -o -type f -name "$f" -print)
-            if [ "$(printf '%s\n' "$found" | grep -c .)" != 1 ]; then
-              echo "::error::Expected exactly one $f in the platform repository."
-              exit 1
-            fi
-            cp "$found" fonts-in/
-          done
-          git -C platform rev-parse --short HEAD > fonts-in/COMMIT
-          rm -rf platform
-      - name: Explain a failed read
-        if: failure()
-        run: echo "::error::Could not read the platform's fonts. The likely cause is PLATFORM_READ_TOKEN expired, revoked or not approved, or PLATFORM_REPOSITORY wrong. Renew it as docs/RUNBOOK.md says (When the token expires)."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fonts-in
-          path: fonts-in/
-          if-no-files-found: error
-          retention-days: 1
-
-  convert:
-    needs: fetch
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: fonts-in
-          path: ${{ runner.temp }}/fonts-in
-      - name: Install fontTools and brotli from Ubuntu's archive
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends python3-fonttools python3-brotli
-      - name: Convert
-        env:
-          SRC: ${{ runner.temp }}/fonts-in
-        run: /usr/bin/python3 scripts/fonts/import_fonts.py "$SRC" "$(cat "$SRC/COMMIT")"
+      - name: Download and check the pinned files
+        run: python3 scripts/fonts/import_fonts.py
       - name: Name gate before anything is kept
         run: |
           git add -N androidApp/src/main/res/font androidApp/src/main/assets/licences
           python3 scripts/gates/name_gate.py
-      - name: Keep the converted fonts (3 days)
+      - name: Keep the fonts (1 day)
         uses: actions/upload-artifact@v4
         with:
           name: fonts
@@ -106,15 +44,14 @@ jobs:
             androidApp/src/main/res/font/
             androidApp/src/main/assets/licences/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
 
   propose:
-    needs: convert
+    needs: fetch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write        # push the fonts branch
-      pull-requests: write   # open the draft PR
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -126,9 +63,8 @@ jobs:
           git add androidApp/src/main/res/font androidApp/src/main/assets/licences
           scripts/gates/run_all.sh ""
           git status --short
-      - name: Commit to a branch and open a draft PR
+      - name: Commit to a branch
         env:
-          GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.ref_name }}
           BRANCH: fonts/import-${{ github.run_number }}
           RUN: ${{ github.run_number }}
@@ -140,13 +76,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git commit -m "Add the platform's OFL fonts as Android resources" \
-            -m "Converted from WOFF2 to TrueType unchanged by the Import fonts workflow, run $RUN. Source commit and glyph counts: androidApp/src/main/assets/licences/FONTS-SOURCE.txt."
+          git commit -m "Add the app's OFL fonts from google/fonts" \
+            -m "Original files, unmodified, pinned and checked by the Import fonts workflow, run $RUN. Details: androidApp/src/main/assets/licences/FONTS-SOURCE.txt."
           git push origin "$BRANCH"
-          body="Fonts converted by the Import fonts workflow (run $RUN). Details: androidApp/src/main/assets/licences/FONTS-SOURCE.txt.
-
-          This PR is a draft, so CI has not run yet. To run it, click **Ready for review**."
-          if ! gh pr create --draft --base "$BASE" --head "$BRANCH" \
-               --title "Add the platform's OFL fonts" --body "$body"; then
-            echo "::warning::The branch $BRANCH was pushed, but GitHub did not let the workflow open the PR. Turn on 'Allow GitHub Actions to create and approve pull requests' (docs/RUNBOOK.md), or open the PR from the branch page."
-          fi
+          echo "::notice::Pushed $BRANCH. Open a pull request from it into $BASE."

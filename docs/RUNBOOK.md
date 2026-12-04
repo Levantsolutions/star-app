@@ -2,79 +2,45 @@
 
 For a person operating the app. Nothing here needs Claude or any AI service.
 
-## GitHub settings (the owner's only set-up; nothing runs on a computer)
+## GitHub settings
 
-All builds run in GitHub Actions. The "Import fonts" and "Dev APK" workflows appear under the
-Actions tab once PR #1 is merged into `main`. Each step below is done in a web browser on github.com.
+All builds run in GitHub Actions. Claude does the GitHub work (PRs, merges, workflow runs, settings); the owner
+does nothing in GitHub. Where GitHub refuses an action, Claude reports the exact refusal and stops on that step.
 
 **star-app is public** (owner decision, 2026-12-04). What that means:
 
 - **Actions minutes:** standard GitHub-hosted runners are free for public repositories. The cost rules stay
   (drafts skipped, cancel-in-progress, caches, short artifact retention, no schedules, no macOS).
 - **Run logs and artifacts are public.** Anyone can read run logs, and anyone signed in to GitHub can download
-  artifacts while they are kept. So the Dev host and the platform repository's name are **secrets** (GitHub
-  masks secrets in logs), and the Dev APK is kept 1 day.
+  artifacts while they are kept. So the Dev host is a **secret** (GitHub masks secrets in logs), and the Dev APK
+  is kept 1 day.
 - **Docs are public.** This repository names platform features, not platform internals; details of the platform
   and of planned work live in the platform's own repository.
 
-**1. Dev host (repository secret `STARUCATION_DEV_HOST`)**
+**What the workflows need**
 
-1. Open https://github.com/Levantsolutions/star-app and click **Settings** (top bar).
-2. In the left menu, under **Security**, click **Secrets and variables**, then **Actions**.
-3. Click the **Secrets** tab, then **New repository secret**.
-4. Name: `STARUCATION_DEV_HOST`. Secret: the Dev host as `https://` plus the host name, lower case, with no path and no trailing slash.
-5. Click **Add secret**.
+| Setting | Where | Needed by |
+|---|---|---|
+| Repository secret `STARUCATION_DEV_HOST`: `https://` plus the Dev host, lower case, no path, no trailing slash | Settings, Secrets and variables, Actions, Secrets | Dev APK. No variable of that name; the workflow reads only the secret |
+| Workflow token may write contents | Granted per job in the workflow file (`contents: write` on "Import fonts", push of its branch only) | Import fonts |
+| "Allow GitHub Actions to create and approve pull requests": **off** | Settings, Actions, General | Nothing: workflows push a branch and the PR is opened by the operator, so no workflow can approve a PR |
 
-If a repository **variable** of that name was created earlier, delete it: **Variables** tab, the bin icon beside
-`STARUCATION_DEV_HOST`. The workflow reads only the secret. The host is still inside every Dev APK, which any
-signed-in GitHub user can download for the 1 day the artifact is kept. PR builds never receive the host. Without
-it, a Dev build reaches no server (`dev-host-not-set.invalid`), never production.
+The Dev host is inside every Dev APK. PR builds never receive it. Without it, a Dev build reaches no server
+(`dev-host-not-set.invalid`), never production.
 
 Dev has login protection at its edge on purpose, so a Dev APK's calls to the Dev host are refused there until
 the platform provides an access path for the app (docs/APIS-NEEDED.md #18). The app then shows "Can't reach the
 school service. Try again later." Until then, test with "Explore a demo school"; a Dev APK is useful only for
 checking install, screens and demo mode.
 
-**2. Platform font source (two repository secrets, for "Import fonts")**
+**Running the workflows**
 
-1. Create the token. It must be a **fine-grained** token (never a classic token), for **the platform repository
-   only**, with **Contents: Read-only** and an expiry of **90 days or less**. The platform repository is the one
-   whose `owner/name` goes into the `PLATFORM_REPOSITORY` secret in step 3; its name is not written in this
-   repository because of the name rule. Steps: your avatar, **Settings**, **Developer settings**, **Personal
-   access tokens**, **Fine-grained tokens**, **Generate new token**. Token name: `star-app font import`.
-   Resource owner: Levantsolutions. Expiration: 90 days or less (a custom date is fine). Repository access:
-   **Only select repositories**, then the platform repository and nothing else. Repository permissions:
-   **Contents: Read-only**; GitHub adds **Metadata: Read-only** by itself; leave everything else at
-   **No access**. Click **Generate token** and copy it (GitHub shows it once). If the organisation requires
-   approval of fine-grained tokens, approve it under the organisation's settings.
-2. Back in star-app: **Settings**, **Secrets and variables**, **Actions**, **Secrets** tab, **New repository secret**.
-   Name `PLATFORM_READ_TOKEN`, value the token. **Add secret**.
-3. **New repository secret** again: name `PLATFORM_REPOSITORY`, value the platform repository as `owner/name`. **Add secret**.
-   It is a secret, not a variable, so GitHub masks it in run logs.
-
-**When the token expires.** GitHub emails the token's owner a few days before. An expired token affects
-nothing but "Import fonts": its first job stops at "Read the platform's fonts" and the run's last
-step says the token is the likely cause. To renew: your avatar, **Settings**, **Developer settings**,
-**Personal access tokens**, **Fine-grained tokens**, open `star-app font import`, **Regenerate token**,
-pick a new expiry of 90 days or less, **Regenerate token**, copy it. Then in star-app: **Settings**,
-**Secrets and variables**, **Actions**, **Secrets** tab, the pencil beside `PLATFORM_READ_TOKEN`, paste,
-**Update secret**. If the token is lost or may have leaked, delete it on the same page and create a new
-one as in step 1. A token is needed only when the platform changes its fonts, so it can also stay expired
-until then.
-
-**3. Let workflows open draft PRs**
-
-**Settings**, **Actions**, **General**, section **Workflow permissions**: tick **Allow GitHub Actions to create
-and approve pull requests**, then **Save**. If it is greyed out, the organisation's **Settings**, **Actions**,
-**General** must allow it first. Without it, "Import fonts" still pushes its branch and says so in the run.
-
-**4. Run them**
-
-- Fonts: **Actions**, **Import fonts**, **Run workflow**, branch `main`, **Run workflow**. It converts the platform's
-  fonts, runs the gates, keeps the files as a 3-day artifact and opens a draft PR. Open that PR and click
-  **Ready for review**: that starts CI. Merge when green. Run it again only when the platform changes its fonts.
-- Dev APK: **Actions**, **Dev APK**, **Run workflow**, pick the branch. The APK is under **Artifacts** on the run
-  page for 1 day. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
+- **Import fonts** (Actions, Import fonts, Run workflow, branch `main`): downloads the three fonts pinned in
+  `scripts/fonts/google-fonts.lock` from the public google/fonts repository, checks each SHA-256 and licence,
+  runs the gates and pushes branch `fonts/import-<run>`. Open a PR from that branch; merge when CI is green. To
+  move to newer fonts, change the lock file in a PR first (new commit and hashes). No token or secret is needed.
+- **Dev APK** (Actions, Dev APK, Run workflow, pick the branch): the APK is under Artifacts on the run page for
+  1 day. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
 
 ## Build settings
 
