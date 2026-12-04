@@ -53,4 +53,9 @@ class PlatformSource(
     override suspend fun markRead(ids: List<String>): ApiResult<Unit> = api.markRead(token(), ids).map { }
 
     override suspend fun markAllRead(): ApiResult<Unit> = api.markAllRead(token()).map { }
+
+    /** E-signature is not open to the app token yet (APIS-NEEDED #1); the capability engine hides it. */
+    override suspend fun documentsToSign(): ApiResult<List<SignRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 }

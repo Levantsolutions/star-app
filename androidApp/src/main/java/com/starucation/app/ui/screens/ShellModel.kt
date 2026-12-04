@@ -7,6 +7,7 @@ import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodaySnapshot
 import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationItem
@@ -31,6 +32,9 @@ data class ShellState(
     val notifications: Load<List<NotificationItem>> = Load.Loading,
     val unread: Int = 0,
     val nextCursor: String? = null,
+    val signRequests: Load<List<SignRequest>> = Load.Loading,
+    /** The document just signed, for the confirmation line. */
+    val justSigned: String? = null,
 )
 
 /**
@@ -102,6 +106,26 @@ class ShellModel(
 
     fun markAllRead() = scope.launch {
         if (source.markAllRead() is ApiResult.Ok) { refreshNotifications(); refreshToday() }
+    }
+
+    suspend fun refreshSignRequests() {
+        val r = source.documentsToSign()
+        _state.value = _state.value.copy(signRequests = r.toLoad(_state.value.signRequests))
+    }
+
+    /** One document, one tap: signing is the person's own act and is never done in bulk. */
+    fun sign(id: String) = scope.launch {
+        when (val r = source.sign(id)) {
+            is ApiResult.Ok -> {
+                _state.value = _state.value.copy(justSigned = id)
+                refreshSignRequests()
+                refreshToday()
+            }
+            is ApiResult.Failed -> {
+                handle(r.error)
+                _state.value = _state.value.copy(signRequests = Load.Failed(r.error))
+            }
+        }
     }
 
     private fun <T> ApiResult<T>.orHandle(): T? = when (this) {

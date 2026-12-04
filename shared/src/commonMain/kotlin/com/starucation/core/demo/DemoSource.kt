@@ -8,6 +8,7 @@ import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
 import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodayItem
 import com.starucation.core.data.TodaySnapshot
 import com.starucation.core.format.isoDayOfWeek
@@ -152,6 +153,29 @@ class DemoSource(
 
     override suspend fun markAllRead(): ApiResult<Unit> {
         progress.markDone(data.notifications.filter { it.forId == persona.id }.map { it.id }); return ApiResult.Ok(Unit)
+    }
+
+    /** The person's own documents, and their children's for a guardian (a student's are their own). */
+    private fun signers(): Set<String> = setOfNotNull(persona.id, persona.pupilId) + persona.children
+
+    override suspend fun documentsToSign(): ApiResult<List<SignRequest>> {
+        val date = today()
+        val names = data.children.associate { it.id to it.name }
+        val mine = data.signRequests.filter { it.forId in signers() }.map {
+            SignRequest(
+                id = it.id, title = it.title,
+                childName = if (persona.role == Role.GUARDIAN) names[it.forId] else null,
+                due = it.dueInDays?.let(date::plusDays), signed = progress.isDone(it.id),
+            )
+        }
+        return ApiResult.Ok(mine.sortedWith(compareBy<SignRequest> { it.signed }.thenBy(nullsLast()) { it.due }))
+    }
+
+    /** Simulated signature: recorded on the device only. */
+    override suspend fun sign(id: String): ApiResult<Unit> {
+        val request = data.signRequests.firstOrNull { it.id == id && it.forId in signers() } ?: return ApiResult.Failed(ApiError.NotFound)
+        progress.markDone(listOf(request.id))
+        return ApiResult.Ok(Unit)
     }
 
     /** Simulated payment: no gateway, no card, nothing leaves the device. */
