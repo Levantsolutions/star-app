@@ -106,6 +106,8 @@ fun Shell(
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf<Tab>(Tab.Feature(Module.TODAY)) }
+    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
+    var focus by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
@@ -157,8 +159,9 @@ fun Shell(
             Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
             Tab.More -> MoreScreen(padding, role, model) { tab = Tab.Feature(it) }
             is Tab.Feature -> when (t.module) {
-                Module.TODAY -> TodayScreen(padding, model, role, onOpen = { tab = Tab.Feature(it) })
+                Module.TODAY -> TodayScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
                 Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
+                Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
                 else -> ModulePendingScreen(padding, t.module)
             }
         }
@@ -211,7 +214,7 @@ private fun TopBar(
 }
 
 @Composable
-fun TodayScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module) -> Unit) {
+fun TodayScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
     val state by model.state.collectAsState()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -241,19 +244,19 @@ fun TodayScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (
                     if (snap.items.isEmpty()) item { CenteredMessage(stringResource(R.string.today_all_clear)) }
                     items(snap.items, key = { it.kind.name + it.id }) { item ->
                         val (title, detail, label) = todayText(item, months)
-                        ActionRow(title, detail, label, onClick = { onOpen(item.target) })
+                        ActionRow(title, detail, label, onClick = { onOpen(item.target, item.id) })
                     }
                     if (snap.lessons.isNotEmpty()) {
                         item { SectionTitle(stringResource(R.string.today_lessons)) }
                         items(snap.lessons) { l ->
                             ActionRow(l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
-                                stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE) })
+                                stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) })
                         }
                     }
                 }
             }
             if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
-                QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE) })
+                QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
             }
         }
     }

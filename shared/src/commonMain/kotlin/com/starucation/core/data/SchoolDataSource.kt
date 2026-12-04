@@ -24,10 +24,19 @@ interface SchoolDataSource {
     suspend fun markRead(ids: List<String>): ApiResult<Unit>
     suspend fun markAllRead(): ApiResult<Unit>
 
+    /** Documents waiting for the person's signature (theirs or a child's), unsigned first. */
+    suspend fun documentsToSign(): ApiResult<List<SignRequest>>
+
+    /** Signs one document. The signature is the person's own act, so it is never done in bulk. */
+    suspend fun sign(id: String): ApiResult<Unit>
+
     enum class Mode { PLATFORM, DEMO }
 }
 
 data class Child(val id: String, val name: String, val className: String?)
+
+/** A document to sign. [childName] is set when a guardian signs for a child. */
+data class SignRequest(val id: String, val title: String, val childName: String?, val due: CalendarDate?, val signed: Boolean)
 
 /** "What needs me now?" for one person (or one child, for guardians). */
 data class TodaySnapshot(

@@ -101,4 +101,32 @@ class DemoDatasetTest {
         val broken = text.replace("\"role\": \"BOARD\"", "\"role\": \"TEACHER\"")
         assertTrue(runCatching { DemoDataset.parse(broken) }.isFailure)
     }
+
+    @Test
+    fun guardianSignsThePermissionSlipInTwoTaps() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        // Tap 1: the Today item names the document and opens it.
+        val item = (s.today(null) as ApiResult.Ok).value.items.single { it.kind == TodayItem.Kind.TO_SIGN }
+        assertEquals(Module.SIGNATURES, item.target)
+        val request = (s.documentsToSign() as ApiResult.Ok).value.single { it.id == item.id }
+        assertFalse(request.signed)
+        assertEquals("river-pup-5", data.children.first { it.name == request.childName }.id)
+        // Tap 2: sign.
+        assertTrue(s.sign(item.id) is ApiResult.Ok)
+        assertTrue((s.documentsToSign() as ApiResult.Ok).value.single { it.id == item.id }.signed)
+        assertFalse((s.today(null) as ApiResult.Ok).value.items.any { it.id == item.id })
+        // Kept on the device until the demo is reset.
+        assertTrue((source("river-guardian", store).documentsToSign() as ApiResult.Ok).value.single { it.id == item.id }.signed)
+    }
+
+    @Test
+    fun nobodySignsSomeoneElsesDocument() = runSuspend {
+        val s = source("river-guardian")
+        assertTrue(s.sign("river-office-sign-1") is ApiResult.Failed)
+        assertTrue(s.sign("lycee-pup-1-sign-1") is ApiResult.Failed)
+        val office = (source("river-office").documentsToSign() as ApiResult.Ok).value
+        assertEquals(listOf("river-office-sign-1"), office.map { it.id })
+        assertEquals(null, office.single().childName)
+    }
 }

@@ -31,3 +31,4 @@ machine-translated silently.
 - الاعتمادات for "Approvals" (from اعتماد).
 - الإبلاغ عن مخاوف for "Raise a concern".
 - ملفي الوظيفي for "My work profile".
+- بخصوص %1$s for "For <child>" on a document a guardian signs for a child.
