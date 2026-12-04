@@ -1,0 +1,61 @@
+# Handoff
+
+Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22). The demo list below takes it past 80 lines, at the owner's request.
+
+## Current work
+
+- PR #1, branch `feat/m0-m1-foundations`: M0 foundations, M1 Android shell, demo mode, owner review items of 2026-12-04.
+- No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041): fonts and Dev builds are GitHub Actions jobs.
+- star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
+- Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
+
+## Blockers
+
+- **App-config keys are not published yet.** The platform does not publish the public verification keys for the signed app config yet (APIS-NEEDED #15). Until it does, the nightly update stays off in every build and release builds cannot be made (the build refuses an empty `STARUCATION_CONFIG_KEYS`). This is not an owner step.
+- **Dev is closed to the app at its edge, on purpose.** Dev has login protection at its edge, so every real-mode call from a Dev build is refused there; the app shows "Can't reach the school service. Try again later." Testing against Dev waits for APIS-NEEDED #18; the protection stays on. Demo mode is the way to test until then.
+- **Native sign-in is available only on Dev.** Release builds cannot sign in until the platform switches it on for those environments (APIS-NEEDED #4).
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Shared core tests (74) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
+| Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
+| Import fonts and Dev APK workflows | Not executed: manual, need the settings in docs/RUNBOOK.md and the workflows on `main` |
+| Device runs, Compose UI tests, accessibility, Arabic and 200% text | Not executed |
+
+## Waiting on others
+
+- Platform: APIS-NEEDED #4, #15 and #18 first, then the rest of the list.
+- Owner: GitHub settings in docs/RUNBOOK.md; when native sign-in opens beyond Dev, students on the app, session renewal.
+
+## Demo data: the platform's set and what the app adds
+
+The copy in `shared/demo/platform/` is the platform's demo generator output from platform `main` at c6d4e99, anchor day 2026-12-07; re-checked on 2026-12-04. Taken as is: the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
+
+Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per school in its data language (English / French / Arabic):
+
+| Record | For | Values |
+|---|---|---|
+| Vice principal persona | `{school}-vice` | Ms Laila Brennan / Mme Claire Vasseur / أ. سامر الحداد |
+| Board member persona | `{school}-board` | Mr Owen Hartley / M. Henri Lacombe / د. منى العطار |
+| Guardian and student persona ids | `{school}-guardian`, `{school}-student` | Names from the platform family; ids are the app's |
+| Homework, 3 per child of the guardian (due in days) | each child | Reading log, chapter 4 (1); Fractions practice sheet (2); Plant cell diagram (4) / Exercices 4 à 9, page 52 (1); Lecture du chapitre 3 (3); Préparer un exposé de deux minutes (5) / حل تمارين الكسور، صفحة 22 (1); كتابة فقرة عن فصل الشتاء (2); رسم دورة الماء في الطبيعة (6). Subject: the child's first, second and third timetable lessons |
+| Signature request, due in 3 days | first child | Museum trip consent / Autorisation de sortie au musée / إذن رحلة إلى المتحف |
+| Form, due in 10 days | guardian | Dietary needs update / Fiche d'urgence / تحديث بيانات التواصل مع العائلة |
+| Signature request, due in 5 days | teacher, office | Cleaning services agreement / Contrat d'entretien des locaux / عقد صيانة المختبر |
+| Expense claims (minor units) | teacher, office | Science club materials 4250 submitted, Train fare, teacher training 1890 approved / Matériel de laboratoire 12990 submitted / مستلزمات نادي العلوم 35750 submitted |
+| Leave (starts in days, length, status) | teacher, office | Training day +9, 1, approved; Personal leave +21, 2, pending / Formation +12, 2, pending / إجازة تدريب +7, 1, approved |
+| Approvals, 3 each | principal, vice principal, board, office | the first expense claim, from the teacher; leave "Personal leave, 2 days" / "Formation, 2 jours" / "إجازة تدريب، يوم واحد", from the office; the staff signature request, from the office |
+
+Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:25, 10:30, 11:25, 13:00, 45 minutes each); announcements as notifications for every persona, the newest two unread; messages to their addressees, unread if under 120 hours old; the guardian's invoice as its outstanding amount; themes (River and the Arabic school Classic navy, Lycée Ocean).
+
+## Next items, in order
+
+1. Owner merges PR #1, sets the GitHub settings, runs "Import fonts", then marks its PR ready.
+2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
+3. Capability-driven screens as the platform ships them.
+4. Demo screens for the section 14 journeys on `DemoSource`.
+5. The next security controls from the brief (sections 11 and 18), as the screens that need them arrive.
+6. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).

@@ -1,0 +1,2279 @@
+{
+ "school": {
+  "key": "river",
+  "name": "Starucation River School",
+  "ui": "en",
+  "data": "en",
+  "currency": "CAD",
+  "timeZone": "America/Vancouver",
+  "locale": "en-CA",
+  "termFeeMinor": 185000
+ },
+ "today": "2026-12-07",
+ "days": [
+  "2026-11-17",
+  "2026-11-18",
+  "2026-11-19",
+  "2026-11-20",
+  "2026-11-23",
+  "2026-11-24",
+  "2026-11-25",
+  "2026-11-26",
+  "2026-11-27",
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-07"
+ ],
+ "principal": {
+  "id": "river-principal",
+  "name": "Ms Helen Ashford"
+ },
+ "office": {
+  "id": "river-office",
+  "name": "Mr Daniel Price"
+ },
+ "teachers": [
+  {
+   "id": "river-tch-1",
+   "name": "Ms Chloe Grant",
+   "subjectId": "river-sub-1"
+  },
+  {
+   "id": "river-tch-2",
+   "name": "Mr Amelia Lambert",
+   "subjectId": "river-sub-2"
+  },
+  {
+   "id": "river-tch-3",
+   "name": "Ms Leo Brooks",
+   "subjectId": "river-sub-3"
+  },
+  {
+   "id": "river-tch-4",
+   "name": "Mr Eli Hayes",
+   "subjectId": "river-sub-4"
+  },
+  {
+   "id": "river-tch-5",
+   "name": "Ms Ruby Kim",
+   "subjectId": "river-sub-5"
+  },
+  {
+   "id": "river-tch-6",
+   "name": "Mr Nora Brooks",
+   "subjectId": "river-sub-6"
+  }
+ ],
+ "subjects": [
+  {
+   "id": "river-sub-1",
+   "name": "Mathematics"
+  },
+  {
+   "id": "river-sub-2",
+   "name": "English"
+  },
+  {
+   "id": "river-sub-3",
+   "name": "Science"
+  },
+  {
+   "id": "river-sub-4",
+   "name": "Social Studies"
+  },
+  {
+   "id": "river-sub-5",
+   "name": "Art"
+  },
+  {
+   "id": "river-sub-6",
+   "name": "Physical Education"
+  }
+ ],
+ "classes": [
+  {
+   "id": "river-cls-1",
+   "name": "Grade 3A",
+   "teacherId": "river-tch-1",
+   "room": "Room 101"
+  },
+  {
+   "id": "river-cls-2",
+   "name": "Grade 3B",
+   "teacherId": "river-tch-2",
+   "room": "Room 102"
+  },
+  {
+   "id": "river-cls-3",
+   "name": "Grade 4A",
+   "teacherId": "river-tch-3",
+   "room": "Room 103"
+  },
+  {
+   "id": "river-cls-4",
+   "name": "Grade 4B",
+   "teacherId": "river-tch-4",
+   "room": "Room 104"
+  },
+  {
+   "id": "river-cls-5",
+   "name": "Grade 5A",
+   "teacherId": "river-tch-5",
+   "room": "Room 105"
+  },
+  {
+   "id": "river-cls-6",
+   "name": "Grade 5B",
+   "teacherId": "river-tch-6",
+   "room": "Room 106"
+  }
+ ],
+ "families": [
+  {
+   "id": "river-fam-1",
+   "name": "Carter family",
+   "guardian": "Lucas Carter"
+  },
+  {
+   "id": "river-fam-2",
+   "name": "Bennett family",
+   "guardian": "Nora Bennett"
+  },
+  {
+   "id": "river-fam-3",
+   "name": "Hughes family",
+   "guardian": "Chloe Hughes"
+  },
+  {
+   "id": "river-fam-4",
+   "name": "Morgan family",
+   "guardian": "Chloe Morgan"
+  },
+  {
+   "id": "river-fam-5",
+   "name": "Patel family",
+   "guardian": "Leo Patel"
+  },
+  {
+   "id": "river-fam-6",
+   "name": "Nguyen family",
+   "guardian": "Liam Nguyen"
+  },
+  {
+   "id": "river-fam-7",
+   "name": "Brooks family",
+   "guardian": "Isla Brooks"
+  },
+  {
+   "id": "river-fam-8",
+   "name": "Fraser family",
+   "guardian": "Maya Fraser"
+  },
+  {
+   "id": "river-fam-9",
+   "name": "Kim family",
+   "guardian": "Nora Kim"
+  },
+  {
+   "id": "river-fam-10",
+   "name": "Ross family",
+   "guardian": "Lucas Ross"
+  },
+  {
+   "id": "river-fam-11",
+   "name": "Wallace family",
+   "guardian": "Ivy Wallace"
+  },
+  {
+   "id": "river-fam-12",
+   "name": "Lambert family",
+   "guardian": "Amelia Lambert"
+  },
+  {
+   "id": "river-fam-13",
+   "name": "Hayes family",
+   "guardian": "Sam Hayes"
+  },
+  {
+   "id": "river-fam-14",
+   "name": "Doyle family",
+   "guardian": "Noah Doyle"
+  },
+  {
+   "id": "river-fam-15",
+   "name": "Grant family",
+   "guardian": "Jack Grant"
+  },
+  {
+   "id": "river-fam-16",
+   "name": "Reid family",
+   "guardian": "Chloe Reid"
+  },
+  {
+   "id": "river-fam-17",
+   "name": "Shaw family",
+   "guardian": "Amelia Shaw"
+  },
+  {
+   "id": "river-fam-18",
+   "name": "Lowe family",
+   "guardian": "Sam Lowe"
+  }
+ ],
+ "pupils": [
+  {
+   "id": "river-pup-1",
+   "name": "Amelia Carter",
+   "classId": "river-cls-1",
+   "familyId": "river-fam-1"
+  },
+  {
+   "id": "river-pup-2",
+   "name": "Lucas Carter",
+   "classId": "river-cls-4",
+   "familyId": "river-fam-1"
+  },
+  {
+   "id": "river-pup-3",
+   "name": "Olivia Bennett",
+   "classId": "river-cls-2",
+   "familyId": "river-fam-2"
+  },
+  {
+   "id": "river-pup-4",
+   "name": "Owen Bennett",
+   "classId": "river-cls-5",
+   "familyId": "river-fam-2"
+  },
+  {
+   "id": "river-pup-5",
+   "name": "Ava Hughes",
+   "classId": "river-cls-3",
+   "familyId": "river-fam-3"
+  },
+  {
+   "id": "river-pup-6",
+   "name": "Leo Hughes",
+   "classId": "river-cls-6",
+   "familyId": "river-fam-3"
+  },
+  {
+   "id": "river-pup-7",
+   "name": "Maya Morgan",
+   "classId": "river-cls-4",
+   "familyId": "river-fam-4"
+  },
+  {
+   "id": "river-pup-8",
+   "name": "Finn Morgan",
+   "classId": "river-cls-1",
+   "familyId": "river-fam-4"
+  },
+  {
+   "id": "river-pup-9",
+   "name": "Chloe Patel",
+   "classId": "river-cls-5",
+   "familyId": "river-fam-5"
+  },
+  {
+   "id": "river-pup-10",
+   "name": "Theo Patel",
+   "classId": "river-cls-2",
+   "familyId": "river-fam-5"
+  },
+  {
+   "id": "river-pup-11",
+   "name": "Isla Nguyen",
+   "classId": "river-cls-6",
+   "familyId": "river-fam-6"
+  },
+  {
+   "id": "river-pup-12",
+   "name": "Jack Nguyen",
+   "classId": "river-cls-3",
+   "familyId": "river-fam-6"
+  },
+  {
+   "id": "river-pup-13",
+   "name": "Grace Brooks",
+   "classId": "river-cls-1",
+   "familyId": "river-fam-7"
+  },
+  {
+   "id": "river-pup-14",
+   "name": "Ruby Fraser",
+   "classId": "river-cls-2",
+   "familyId": "river-fam-8"
+  },
+  {
+   "id": "river-pup-15",
+   "name": "Hazel Kim",
+   "classId": "river-cls-3",
+   "familyId": "river-fam-9"
+  },
+  {
+   "id": "river-pup-16",
+   "name": "Nora Ross",
+   "classId": "river-cls-4",
+   "familyId": "river-fam-10"
+  },
+  {
+   "id": "river-pup-17",
+   "name": "Zoe Wallace",
+   "classId": "river-cls-5",
+   "familyId": "river-fam-11"
+  },
+  {
+   "id": "river-pup-18",
+   "name": "Ivy Lambert",
+   "classId": "river-cls-6",
+   "familyId": "river-fam-12"
+  },
+  {
+   "id": "river-pup-19",
+   "name": "Amelia Hayes",
+   "classId": "river-cls-1",
+   "familyId": "river-fam-13"
+  },
+  {
+   "id": "river-pup-20",
+   "name": "Olivia Doyle",
+   "classId": "river-cls-2",
+   "familyId": "river-fam-14"
+  },
+  {
+   "id": "river-pup-21",
+   "name": "Ava Grant",
+   "classId": "river-cls-3",
+   "familyId": "river-fam-15"
+  },
+  {
+   "id": "river-pup-22",
+   "name": "Maya Reid",
+   "classId": "river-cls-4",
+   "familyId": "river-fam-16"
+  },
+  {
+   "id": "river-pup-23",
+   "name": "Chloe Shaw",
+   "classId": "river-cls-5",
+   "familyId": "river-fam-17"
+  },
+  {
+   "id": "river-pup-24",
+   "name": "Isla Lowe",
+   "classId": "river-cls-6",
+   "familyId": "river-fam-18"
+  }
+ ],
+ "timetable": [
+  {
+   "id": "river-cls-1-d0-p1",
+   "classId": "river-cls-1",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d0-p2",
+   "classId": "river-cls-1",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d0-p3",
+   "classId": "river-cls-1",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d0-p4",
+   "classId": "river-cls-1",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-1-d0-p5",
+   "classId": "river-cls-1",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d1-p1",
+   "classId": "river-cls-1",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d1-p2",
+   "classId": "river-cls-1",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d1-p3",
+   "classId": "river-cls-1",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-1-d1-p4",
+   "classId": "river-cls-1",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d1-p5",
+   "classId": "river-cls-1",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d2-p1",
+   "classId": "river-cls-1",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d2-p2",
+   "classId": "river-cls-1",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d2-p3",
+   "classId": "river-cls-1",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d2-p4",
+   "classId": "river-cls-1",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d2-p5",
+   "classId": "river-cls-1",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d3-p1",
+   "classId": "river-cls-1",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-1-d3-p2",
+   "classId": "river-cls-1",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d3-p3",
+   "classId": "river-cls-1",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d3-p4",
+   "classId": "river-cls-1",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d3-p5",
+   "classId": "river-cls-1",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-1-d4-p1",
+   "classId": "river-cls-1",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d4-p2",
+   "classId": "river-cls-1",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d4-p3",
+   "classId": "river-cls-1",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d4-p4",
+   "classId": "river-cls-1",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-1-d4-p5",
+   "classId": "river-cls-1",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-2-d0-p1",
+   "classId": "river-cls-2",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d0-p2",
+   "classId": "river-cls-2",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d0-p3",
+   "classId": "river-cls-2",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d0-p4",
+   "classId": "river-cls-2",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-2-d0-p5",
+   "classId": "river-cls-2",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d1-p1",
+   "classId": "river-cls-2",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d1-p2",
+   "classId": "river-cls-2",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d1-p3",
+   "classId": "river-cls-2",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-2-d1-p4",
+   "classId": "river-cls-2",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d1-p5",
+   "classId": "river-cls-2",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d2-p1",
+   "classId": "river-cls-2",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d2-p2",
+   "classId": "river-cls-2",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d2-p3",
+   "classId": "river-cls-2",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d2-p4",
+   "classId": "river-cls-2",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d2-p5",
+   "classId": "river-cls-2",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d3-p1",
+   "classId": "river-cls-2",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-2-d3-p2",
+   "classId": "river-cls-2",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d3-p3",
+   "classId": "river-cls-2",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d3-p4",
+   "classId": "river-cls-2",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d3-p5",
+   "classId": "river-cls-2",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-2-d4-p1",
+   "classId": "river-cls-2",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d4-p2",
+   "classId": "river-cls-2",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d4-p3",
+   "classId": "river-cls-2",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d4-p4",
+   "classId": "river-cls-2",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-2-d4-p5",
+   "classId": "river-cls-2",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-3-d0-p1",
+   "classId": "river-cls-3",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d0-p2",
+   "classId": "river-cls-3",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d0-p3",
+   "classId": "river-cls-3",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d0-p4",
+   "classId": "river-cls-3",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-3-d0-p5",
+   "classId": "river-cls-3",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d1-p1",
+   "classId": "river-cls-3",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d1-p2",
+   "classId": "river-cls-3",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d1-p3",
+   "classId": "river-cls-3",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-3-d1-p4",
+   "classId": "river-cls-3",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d1-p5",
+   "classId": "river-cls-3",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d2-p1",
+   "classId": "river-cls-3",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d2-p2",
+   "classId": "river-cls-3",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d2-p3",
+   "classId": "river-cls-3",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d2-p4",
+   "classId": "river-cls-3",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d2-p5",
+   "classId": "river-cls-3",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d3-p1",
+   "classId": "river-cls-3",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-3-d3-p2",
+   "classId": "river-cls-3",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d3-p3",
+   "classId": "river-cls-3",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d3-p4",
+   "classId": "river-cls-3",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d3-p5",
+   "classId": "river-cls-3",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-3-d4-p1",
+   "classId": "river-cls-3",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d4-p2",
+   "classId": "river-cls-3",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d4-p3",
+   "classId": "river-cls-3",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d4-p4",
+   "classId": "river-cls-3",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-3-d4-p5",
+   "classId": "river-cls-3",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-4-d0-p1",
+   "classId": "river-cls-4",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d0-p2",
+   "classId": "river-cls-4",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d0-p3",
+   "classId": "river-cls-4",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d0-p4",
+   "classId": "river-cls-4",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-2"
+  },
+  {
+   "id": "river-cls-4-d0-p5",
+   "classId": "river-cls-4",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d1-p1",
+   "classId": "river-cls-4",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d1-p2",
+   "classId": "river-cls-4",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d1-p3",
+   "classId": "river-cls-4",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-4-d1-p4",
+   "classId": "river-cls-4",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d1-p5",
+   "classId": "river-cls-4",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d2-p1",
+   "classId": "river-cls-4",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d2-p2",
+   "classId": "river-cls-4",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d2-p3",
+   "classId": "river-cls-4",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d2-p4",
+   "classId": "river-cls-4",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d2-p5",
+   "classId": "river-cls-4",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d3-p1",
+   "classId": "river-cls-4",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-4-d3-p2",
+   "classId": "river-cls-4",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d3-p3",
+   "classId": "river-cls-4",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d3-p4",
+   "classId": "river-cls-4",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d3-p5",
+   "classId": "river-cls-4",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-4-d4-p1",
+   "classId": "river-cls-4",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d4-p2",
+   "classId": "river-cls-4",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d4-p3",
+   "classId": "river-cls-4",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d4-p4",
+   "classId": "river-cls-4",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-4-d4-p5",
+   "classId": "river-cls-4",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-5-d0-p1",
+   "classId": "river-cls-5",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d0-p2",
+   "classId": "river-cls-5",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d0-p3",
+   "classId": "river-cls-5",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d0-p4",
+   "classId": "river-cls-5",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-3"
+  },
+  {
+   "id": "river-cls-5-d0-p5",
+   "classId": "river-cls-5",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d1-p1",
+   "classId": "river-cls-5",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d1-p2",
+   "classId": "river-cls-5",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d1-p3",
+   "classId": "river-cls-5",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-5-d1-p4",
+   "classId": "river-cls-5",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d1-p5",
+   "classId": "river-cls-5",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d2-p1",
+   "classId": "river-cls-5",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d2-p2",
+   "classId": "river-cls-5",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d2-p3",
+   "classId": "river-cls-5",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d2-p4",
+   "classId": "river-cls-5",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d2-p5",
+   "classId": "river-cls-5",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d3-p1",
+   "classId": "river-cls-5",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-5-d3-p2",
+   "classId": "river-cls-5",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d3-p3",
+   "classId": "river-cls-5",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d3-p4",
+   "classId": "river-cls-5",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d3-p5",
+   "classId": "river-cls-5",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-5-d4-p1",
+   "classId": "river-cls-5",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d4-p2",
+   "classId": "river-cls-5",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d4-p3",
+   "classId": "river-cls-5",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d4-p4",
+   "classId": "river-cls-5",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-5-d4-p5",
+   "classId": "river-cls-5",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-6-d0-p1",
+   "classId": "river-cls-6",
+   "day": 0,
+   "period": 1,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d0-p2",
+   "classId": "river-cls-6",
+   "day": 0,
+   "period": 2,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d0-p3",
+   "classId": "river-cls-6",
+   "day": 0,
+   "period": 3,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d0-p4",
+   "classId": "river-cls-6",
+   "day": 0,
+   "period": 4,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-4"
+  },
+  {
+   "id": "river-cls-6-d0-p5",
+   "classId": "river-cls-6",
+   "day": 0,
+   "period": 5,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d1-p1",
+   "classId": "river-cls-6",
+   "day": 1,
+   "period": 1,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d1-p2",
+   "classId": "river-cls-6",
+   "day": 1,
+   "period": 2,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d1-p3",
+   "classId": "river-cls-6",
+   "day": 1,
+   "period": 3,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-6-d1-p4",
+   "classId": "river-cls-6",
+   "day": 1,
+   "period": 4,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d1-p5",
+   "classId": "river-cls-6",
+   "day": 1,
+   "period": 5,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d2-p1",
+   "classId": "river-cls-6",
+   "day": 2,
+   "period": 1,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d2-p2",
+   "classId": "river-cls-6",
+   "day": 2,
+   "period": 2,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d2-p3",
+   "classId": "river-cls-6",
+   "day": 2,
+   "period": 3,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d2-p4",
+   "classId": "river-cls-6",
+   "day": 2,
+   "period": 4,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d2-p5",
+   "classId": "river-cls-6",
+   "day": 2,
+   "period": 5,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d3-p1",
+   "classId": "river-cls-6",
+   "day": 3,
+   "period": 1,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-1"
+  },
+  {
+   "id": "river-cls-6-d3-p2",
+   "classId": "river-cls-6",
+   "day": 3,
+   "period": 2,
+   "subjectId": "river-sub-2",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d3-p3",
+   "classId": "river-cls-6",
+   "day": 3,
+   "period": 3,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d3-p4",
+   "classId": "river-cls-6",
+   "day": 3,
+   "period": 4,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d3-p5",
+   "classId": "river-cls-6",
+   "day": 3,
+   "period": 5,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-5"
+  },
+  {
+   "id": "river-cls-6-d4-p1",
+   "classId": "river-cls-6",
+   "day": 4,
+   "period": 1,
+   "subjectId": "river-sub-3",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d4-p2",
+   "classId": "river-cls-6",
+   "day": 4,
+   "period": 2,
+   "subjectId": "river-sub-4",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d4-p3",
+   "classId": "river-cls-6",
+   "day": 4,
+   "period": 3,
+   "subjectId": "river-sub-5",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d4-p4",
+   "classId": "river-cls-6",
+   "day": 4,
+   "period": 4,
+   "subjectId": "river-sub-6",
+   "teacherId": "river-tch-6"
+  },
+  {
+   "id": "river-cls-6-d4-p5",
+   "classId": "river-cls-6",
+   "day": 4,
+   "period": 5,
+   "subjectId": "river-sub-1",
+   "teacherId": "river-tch-6"
+  }
+ ],
+ "attendance": {
+  "2026-11-17|river-pup-1": "present",
+  "2026-11-17|river-pup-2": "present",
+  "2026-11-17|river-pup-3": "present",
+  "2026-11-17|river-pup-4": "present",
+  "2026-11-17|river-pup-5": "present",
+  "2026-11-17|river-pup-6": "present",
+  "2026-11-17|river-pup-7": "present",
+  "2026-11-17|river-pup-8": "present",
+  "2026-11-17|river-pup-9": "late",
+  "2026-11-17|river-pup-10": "present",
+  "2026-11-17|river-pup-11": "present",
+  "2026-11-17|river-pup-12": "present",
+  "2026-11-17|river-pup-13": "present",
+  "2026-11-17|river-pup-14": "present",
+  "2026-11-17|river-pup-15": "present",
+  "2026-11-17|river-pup-16": "present",
+  "2026-11-17|river-pup-17": "present",
+  "2026-11-17|river-pup-18": "present",
+  "2026-11-17|river-pup-19": "present",
+  "2026-11-17|river-pup-20": "present",
+  "2026-11-17|river-pup-21": "present",
+  "2026-11-17|river-pup-22": "present",
+  "2026-11-17|river-pup-23": "present",
+  "2026-11-17|river-pup-24": "present",
+  "2026-11-18|river-pup-1": "present",
+  "2026-11-18|river-pup-2": "present",
+  "2026-11-18|river-pup-3": "late",
+  "2026-11-18|river-pup-4": "present",
+  "2026-11-18|river-pup-5": "present",
+  "2026-11-18|river-pup-6": "present",
+  "2026-11-18|river-pup-7": "present",
+  "2026-11-18|river-pup-8": "present",
+  "2026-11-18|river-pup-9": "present",
+  "2026-11-18|river-pup-10": "present",
+  "2026-11-18|river-pup-11": "present",
+  "2026-11-18|river-pup-12": "late",
+  "2026-11-18|river-pup-13": "present",
+  "2026-11-18|river-pup-14": "present",
+  "2026-11-18|river-pup-15": "present",
+  "2026-11-18|river-pup-16": "present",
+  "2026-11-18|river-pup-17": "present",
+  "2026-11-18|river-pup-18": "present",
+  "2026-11-18|river-pup-19": "present",
+  "2026-11-18|river-pup-20": "present",
+  "2026-11-18|river-pup-21": "present",
+  "2026-11-18|river-pup-22": "present",
+  "2026-11-18|river-pup-23": "present",
+  "2026-11-18|river-pup-24": "present",
+  "2026-11-19|river-pup-1": "absent",
+  "2026-11-19|river-pup-2": "late",
+  "2026-11-19|river-pup-3": "present",
+  "2026-11-19|river-pup-4": "present",
+  "2026-11-19|river-pup-5": "present",
+  "2026-11-19|river-pup-6": "present",
+  "2026-11-19|river-pup-7": "present",
+  "2026-11-19|river-pup-8": "present",
+  "2026-11-19|river-pup-9": "present",
+  "2026-11-19|river-pup-10": "present",
+  "2026-11-19|river-pup-11": "present",
+  "2026-11-19|river-pup-12": "present",
+  "2026-11-19|river-pup-13": "present",
+  "2026-11-19|river-pup-14": "absent",
+  "2026-11-19|river-pup-15": "present",
+  "2026-11-19|river-pup-16": "late",
+  "2026-11-19|river-pup-17": "present",
+  "2026-11-19|river-pup-18": "present",
+  "2026-11-19|river-pup-19": "present",
+  "2026-11-19|river-pup-20": "present",
+  "2026-11-19|river-pup-21": "present",
+  "2026-11-19|river-pup-22": "present",
+  "2026-11-19|river-pup-23": "present",
+  "2026-11-19|river-pup-24": "present",
+  "2026-11-20|river-pup-1": "present",
+  "2026-11-20|river-pup-2": "present",
+  "2026-11-20|river-pup-3": "present",
+  "2026-11-20|river-pup-4": "present",
+  "2026-11-20|river-pup-5": "present",
+  "2026-11-20|river-pup-6": "present",
+  "2026-11-20|river-pup-7": "late",
+  "2026-11-20|river-pup-8": "present",
+  "2026-11-20|river-pup-9": "present",
+  "2026-11-20|river-pup-10": "present",
+  "2026-11-20|river-pup-11": "absent",
+  "2026-11-20|river-pup-12": "present",
+  "2026-11-20|river-pup-13": "absent",
+  "2026-11-20|river-pup-14": "present",
+  "2026-11-20|river-pup-15": "present",
+  "2026-11-20|river-pup-16": "present",
+  "2026-11-20|river-pup-17": "present",
+  "2026-11-20|river-pup-18": "absent",
+  "2026-11-20|river-pup-19": "present",
+  "2026-11-20|river-pup-20": "present",
+  "2026-11-20|river-pup-21": "present",
+  "2026-11-20|river-pup-22": "present",
+  "2026-11-20|river-pup-23": "present",
+  "2026-11-20|river-pup-24": "present",
+  "2026-11-23|river-pup-1": "present",
+  "2026-11-23|river-pup-2": "present",
+  "2026-11-23|river-pup-3": "present",
+  "2026-11-23|river-pup-4": "present",
+  "2026-11-23|river-pup-5": "present",
+  "2026-11-23|river-pup-6": "present",
+  "2026-11-23|river-pup-7": "present",
+  "2026-11-23|river-pup-8": "present",
+  "2026-11-23|river-pup-9": "present",
+  "2026-11-23|river-pup-10": "present",
+  "2026-11-23|river-pup-11": "present",
+  "2026-11-23|river-pup-12": "present",
+  "2026-11-23|river-pup-13": "present",
+  "2026-11-23|river-pup-14": "present",
+  "2026-11-23|river-pup-15": "present",
+  "2026-11-23|river-pup-16": "present",
+  "2026-11-23|river-pup-17": "present",
+  "2026-11-23|river-pup-18": "present",
+  "2026-11-23|river-pup-19": "present",
+  "2026-11-23|river-pup-20": "present",
+  "2026-11-23|river-pup-21": "present",
+  "2026-11-23|river-pup-22": "present",
+  "2026-11-23|river-pup-23": "present",
+  "2026-11-23|river-pup-24": "absent",
+  "2026-11-24|river-pup-1": "present",
+  "2026-11-24|river-pup-2": "present",
+  "2026-11-24|river-pup-3": "present",
+  "2026-11-24|river-pup-4": "present",
+  "2026-11-24|river-pup-5": "present",
+  "2026-11-24|river-pup-6": "late",
+  "2026-11-24|river-pup-7": "present",
+  "2026-11-24|river-pup-8": "present",
+  "2026-11-24|river-pup-9": "present",
+  "2026-11-24|river-pup-10": "present",
+  "2026-11-24|river-pup-11": "present",
+  "2026-11-24|river-pup-12": "present",
+  "2026-11-24|river-pup-13": "present",
+  "2026-11-24|river-pup-14": "present",
+  "2026-11-24|river-pup-15": "present",
+  "2026-11-24|river-pup-16": "present",
+  "2026-11-24|river-pup-17": "present",
+  "2026-11-24|river-pup-18": "present",
+  "2026-11-24|river-pup-19": "present",
+  "2026-11-24|river-pup-20": "present",
+  "2026-11-24|river-pup-21": "present",
+  "2026-11-24|river-pup-22": "present",
+  "2026-11-24|river-pup-23": "late",
+  "2026-11-24|river-pup-24": "present",
+  "2026-11-25|river-pup-1": "present",
+  "2026-11-25|river-pup-2": "present",
+  "2026-11-25|river-pup-3": "present",
+  "2026-11-25|river-pup-4": "present",
+  "2026-11-25|river-pup-5": "present",
+  "2026-11-25|river-pup-6": "present",
+  "2026-11-25|river-pup-7": "present",
+  "2026-11-25|river-pup-8": "present",
+  "2026-11-25|river-pup-9": "present",
+  "2026-11-25|river-pup-10": "present",
+  "2026-11-25|river-pup-11": "present",
+  "2026-11-25|river-pup-12": "present",
+  "2026-11-25|river-pup-13": "present",
+  "2026-11-25|river-pup-14": "present",
+  "2026-11-25|river-pup-15": "present",
+  "2026-11-25|river-pup-16": "present",
+  "2026-11-25|river-pup-17": "present",
+  "2026-11-25|river-pup-18": "present",
+  "2026-11-25|river-pup-19": "present",
+  "2026-11-25|river-pup-20": "present",
+  "2026-11-25|river-pup-21": "present",
+  "2026-11-25|river-pup-22": "present",
+  "2026-11-25|river-pup-23": "present",
+  "2026-11-25|river-pup-24": "present",
+  "2026-11-26|river-pup-1": "present",
+  "2026-11-26|river-pup-2": "absent",
+  "2026-11-26|river-pup-3": "present",
+  "2026-11-26|river-pup-4": "present",
+  "2026-11-26|river-pup-5": "present",
+  "2026-11-26|river-pup-6": "present",
+  "2026-11-26|river-pup-7": "present",
+  "2026-11-26|river-pup-8": "present",
+  "2026-11-26|river-pup-9": "present",
+  "2026-11-26|river-pup-10": "present",
+  "2026-11-26|river-pup-11": "late",
+  "2026-11-26|river-pup-12": "present",
+  "2026-11-26|river-pup-13": "present",
+  "2026-11-26|river-pup-14": "present",
+  "2026-11-26|river-pup-15": "present",
+  "2026-11-26|river-pup-16": "present",
+  "2026-11-26|river-pup-17": "late",
+  "2026-11-26|river-pup-18": "present",
+  "2026-11-26|river-pup-19": "present",
+  "2026-11-26|river-pup-20": "present",
+  "2026-11-26|river-pup-21": "present",
+  "2026-11-26|river-pup-22": "present",
+  "2026-11-26|river-pup-23": "present",
+  "2026-11-26|river-pup-24": "present",
+  "2026-11-27|river-pup-1": "present",
+  "2026-11-27|river-pup-2": "present",
+  "2026-11-27|river-pup-3": "present",
+  "2026-11-27|river-pup-4": "present",
+  "2026-11-27|river-pup-5": "present",
+  "2026-11-27|river-pup-6": "present",
+  "2026-11-27|river-pup-7": "present",
+  "2026-11-27|river-pup-8": "present",
+  "2026-11-27|river-pup-9": "absent",
+  "2026-11-27|river-pup-10": "late",
+  "2026-11-27|river-pup-11": "present",
+  "2026-11-27|river-pup-12": "present",
+  "2026-11-27|river-pup-13": "present",
+  "2026-11-27|river-pup-14": "present",
+  "2026-11-27|river-pup-15": "present",
+  "2026-11-27|river-pup-16": "present",
+  "2026-11-27|river-pup-17": "present",
+  "2026-11-27|river-pup-18": "present",
+  "2026-11-27|river-pup-19": "present",
+  "2026-11-27|river-pup-20": "present",
+  "2026-11-27|river-pup-21": "present",
+  "2026-11-27|river-pup-22": "present",
+  "2026-11-27|river-pup-23": "present",
+  "2026-11-27|river-pup-24": "present",
+  "2026-11-30|river-pup-1": "present",
+  "2026-11-30|river-pup-2": "present",
+  "2026-11-30|river-pup-3": "present",
+  "2026-11-30|river-pup-4": "absent",
+  "2026-11-30|river-pup-5": "present",
+  "2026-11-30|river-pup-6": "present",
+  "2026-11-30|river-pup-7": "present",
+  "2026-11-30|river-pup-8": "present",
+  "2026-11-30|river-pup-9": "present",
+  "2026-11-30|river-pup-10": "present",
+  "2026-11-30|river-pup-11": "present",
+  "2026-11-30|river-pup-12": "present",
+  "2026-11-30|river-pup-13": "present",
+  "2026-11-30|river-pup-14": "absent",
+  "2026-11-30|river-pup-15": "present",
+  "2026-11-30|river-pup-16": "present",
+  "2026-11-30|river-pup-17": "present",
+  "2026-11-30|river-pup-18": "present",
+  "2026-11-30|river-pup-19": "present",
+  "2026-11-30|river-pup-20": "present",
+  "2026-11-30|river-pup-21": "present",
+  "2026-11-30|river-pup-22": "present",
+  "2026-11-30|river-pup-23": "present",
+  "2026-11-30|river-pup-24": "present",
+  "2026-12-01|river-pup-1": "present",
+  "2026-12-01|river-pup-2": "late",
+  "2026-12-01|river-pup-3": "present",
+  "2026-12-01|river-pup-4": "present",
+  "2026-12-01|river-pup-5": "present",
+  "2026-12-01|river-pup-6": "present",
+  "2026-12-01|river-pup-7": "present",
+  "2026-12-01|river-pup-8": "present",
+  "2026-12-01|river-pup-9": "late",
+  "2026-12-01|river-pup-10": "present",
+  "2026-12-01|river-pup-11": "present",
+  "2026-12-01|river-pup-12": "present",
+  "2026-12-01|river-pup-13": "late",
+  "2026-12-01|river-pup-14": "present",
+  "2026-12-01|river-pup-15": "present",
+  "2026-12-01|river-pup-16": "present",
+  "2026-12-01|river-pup-17": "present",
+  "2026-12-01|river-pup-18": "present",
+  "2026-12-01|river-pup-19": "present",
+  "2026-12-01|river-pup-20": "present",
+  "2026-12-01|river-pup-21": "late",
+  "2026-12-01|river-pup-22": "present",
+  "2026-12-01|river-pup-23": "present",
+  "2026-12-01|river-pup-24": "present",
+  "2026-12-02|river-pup-1": "present",
+  "2026-12-02|river-pup-2": "present",
+  "2026-12-02|river-pup-3": "present",
+  "2026-12-02|river-pup-4": "absent",
+  "2026-12-02|river-pup-5": "present",
+  "2026-12-02|river-pup-6": "present",
+  "2026-12-02|river-pup-7": "present",
+  "2026-12-02|river-pup-8": "present",
+  "2026-12-02|river-pup-9": "absent",
+  "2026-12-02|river-pup-10": "present",
+  "2026-12-02|river-pup-11": "present",
+  "2026-12-02|river-pup-12": "present",
+  "2026-12-02|river-pup-13": "present",
+  "2026-12-02|river-pup-14": "present",
+  "2026-12-02|river-pup-15": "late",
+  "2026-12-02|river-pup-16": "present",
+  "2026-12-02|river-pup-17": "present",
+  "2026-12-02|river-pup-18": "present",
+  "2026-12-02|river-pup-19": "present",
+  "2026-12-02|river-pup-20": "present",
+  "2026-12-02|river-pup-21": "present",
+  "2026-12-02|river-pup-22": "present",
+  "2026-12-02|river-pup-23": "present",
+  "2026-12-02|river-pup-24": "present",
+  "2026-12-03|river-pup-1": "present",
+  "2026-12-03|river-pup-2": "present",
+  "2026-12-03|river-pup-3": "present",
+  "2026-12-03|river-pup-4": "present",
+  "2026-12-03|river-pup-5": "present",
+  "2026-12-03|river-pup-6": "present",
+  "2026-12-03|river-pup-7": "present",
+  "2026-12-03|river-pup-8": "absent",
+  "2026-12-03|river-pup-9": "present",
+  "2026-12-03|river-pup-10": "present",
+  "2026-12-03|river-pup-11": "present",
+  "2026-12-03|river-pup-12": "present",
+  "2026-12-03|river-pup-13": "present",
+  "2026-12-03|river-pup-14": "present",
+  "2026-12-03|river-pup-15": "present",
+  "2026-12-03|river-pup-16": "present",
+  "2026-12-03|river-pup-17": "present",
+  "2026-12-03|river-pup-18": "present",
+  "2026-12-03|river-pup-19": "present",
+  "2026-12-03|river-pup-20": "present",
+  "2026-12-03|river-pup-21": "present",
+  "2026-12-03|river-pup-22": "present",
+  "2026-12-03|river-pup-23": "present",
+  "2026-12-03|river-pup-24": "present",
+  "2026-12-04|river-pup-1": "present",
+  "2026-12-04|river-pup-2": "present",
+  "2026-12-04|river-pup-3": "present",
+  "2026-12-04|river-pup-4": "present",
+  "2026-12-04|river-pup-5": "present",
+  "2026-12-04|river-pup-6": "present",
+  "2026-12-04|river-pup-7": "present",
+  "2026-12-04|river-pup-8": "present",
+  "2026-12-04|river-pup-9": "present",
+  "2026-12-04|river-pup-10": "present",
+  "2026-12-04|river-pup-11": "present",
+  "2026-12-04|river-pup-12": "present",
+  "2026-12-04|river-pup-13": "present",
+  "2026-12-04|river-pup-14": "present",
+  "2026-12-04|river-pup-15": "present",
+  "2026-12-04|river-pup-16": "present",
+  "2026-12-04|river-pup-17": "present",
+  "2026-12-04|river-pup-18": "present",
+  "2026-12-04|river-pup-19": "present",
+  "2026-12-04|river-pup-20": "present",
+  "2026-12-04|river-pup-21": "present",
+  "2026-12-04|river-pup-22": "present",
+  "2026-12-04|river-pup-23": "present",
+  "2026-12-04|river-pup-24": "late"
+ },
+ "assessments": [
+  {
+   "id": "river-cls-1-asm-1",
+   "classId": "river-cls-1",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "river-cls-1-asm-2",
+   "classId": "river-cls-1",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "river-cls-2-asm-1",
+   "classId": "river-cls-2",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "river-cls-2-asm-2",
+   "classId": "river-cls-2",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "river-cls-3-asm-1",
+   "classId": "river-cls-3",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "river-cls-3-asm-2",
+   "classId": "river-cls-3",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "river-cls-4-asm-1",
+   "classId": "river-cls-4",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "river-cls-4-asm-2",
+   "classId": "river-cls-4",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "river-cls-5-asm-1",
+   "classId": "river-cls-5",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "river-cls-5-asm-2",
+   "classId": "river-cls-5",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "river-cls-6-asm-1",
+   "classId": "river-cls-6",
+   "subjectId": "river-sub-1",
+   "title": "Fractions quiz",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "river-cls-6-asm-2",
+   "classId": "river-cls-6",
+   "subjectId": "river-sub-2",
+   "title": "Reading response",
+   "max": 20,
+   "date": "2026-12-01"
+  }
+ ],
+ "scores": {
+  "river-cls-1-asm-1|river-pup-1": 15,
+  "river-cls-1-asm-1|river-pup-8": 15,
+  "river-cls-1-asm-1|river-pup-13": 12,
+  "river-cls-1-asm-1|river-pup-19": 19,
+  "river-cls-1-asm-2|river-pup-1": 11,
+  "river-cls-1-asm-2|river-pup-8": 13,
+  "river-cls-1-asm-2|river-pup-13": 10,
+  "river-cls-1-asm-2|river-pup-19": 18,
+  "river-cls-2-asm-1|river-pup-3": 10,
+  "river-cls-2-asm-1|river-pup-10": 11,
+  "river-cls-2-asm-1|river-pup-14": 13,
+  "river-cls-2-asm-1|river-pup-20": 19,
+  "river-cls-2-asm-2|river-pup-3": 15,
+  "river-cls-2-asm-2|river-pup-10": 13,
+  "river-cls-2-asm-2|river-pup-14": 16,
+  "river-cls-2-asm-2|river-pup-20": 13,
+  "river-cls-3-asm-1|river-pup-5": 13,
+  "river-cls-3-asm-1|river-pup-12": 19,
+  "river-cls-3-asm-1|river-pup-15": 16,
+  "river-cls-3-asm-1|river-pup-21": 19,
+  "river-cls-3-asm-2|river-pup-5": 16,
+  "river-cls-3-asm-2|river-pup-12": 20,
+  "river-cls-3-asm-2|river-pup-15": 18,
+  "river-cls-3-asm-2|river-pup-21": 19,
+  "river-cls-4-asm-1|river-pup-2": 11,
+  "river-cls-4-asm-1|river-pup-7": 10,
+  "river-cls-4-asm-1|river-pup-16": 20,
+  "river-cls-4-asm-1|river-pup-22": 15,
+  "river-cls-4-asm-2|river-pup-2": 12,
+  "river-cls-4-asm-2|river-pup-7": 11,
+  "river-cls-4-asm-2|river-pup-16": 16,
+  "river-cls-4-asm-2|river-pup-22": 13,
+  "river-cls-5-asm-1|river-pup-4": 17,
+  "river-cls-5-asm-1|river-pup-9": 13,
+  "river-cls-5-asm-1|river-pup-17": 14,
+  "river-cls-5-asm-1|river-pup-23": 11,
+  "river-cls-5-asm-2|river-pup-4": 15,
+  "river-cls-5-asm-2|river-pup-9": 10,
+  "river-cls-5-asm-2|river-pup-17": 11,
+  "river-cls-5-asm-2|river-pup-23": 16,
+  "river-cls-6-asm-1|river-pup-6": 20,
+  "river-cls-6-asm-1|river-pup-11": 14,
+  "river-cls-6-asm-1|river-pup-18": 14,
+  "river-cls-6-asm-1|river-pup-24": 12,
+  "river-cls-6-asm-2|river-pup-6": 16,
+  "river-cls-6-asm-2|river-pup-11": 17,
+  "river-cls-6-asm-2|river-pup-18": 11,
+  "river-cls-6-asm-2|river-pup-24": 12
+ },
+ "invoices": [
+  {
+   "id": "river-inv-1",
+   "familyId": "river-fam-1",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 370000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-2",
+   "familyId": "river-fam-2",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-3",
+   "familyId": "river-fam-3",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-4",
+   "familyId": "river-fam-4",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 370000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-5",
+   "familyId": "river-fam-5",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-6",
+   "familyId": "river-fam-6",
+   "label": "Term 2 tuition",
+   "amountMinor": 370000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-7",
+   "familyId": "river-fam-7",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-8",
+   "familyId": "river-fam-8",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 92500,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-9",
+   "familyId": "river-fam-9",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-10",
+   "familyId": "river-fam-10",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-11",
+   "familyId": "river-fam-11",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 92500,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-12",
+   "familyId": "river-fam-12",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-13",
+   "familyId": "river-fam-13",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-14",
+   "familyId": "river-fam-14",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 92500,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-15",
+   "familyId": "river-fam-15",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-16",
+   "familyId": "river-fam-16",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 185000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-17",
+   "familyId": "river-fam-17",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 92500,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "river-inv-18",
+   "familyId": "river-fam-18",
+   "label": "Term 2 tuition",
+   "amountMinor": 185000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  }
+ ],
+ "events": [
+  {
+   "id": "river-evt-1",
+   "date": "2026-12-02",
+   "title": "Picture day"
+  },
+  {
+   "id": "river-evt-2",
+   "date": "2026-12-10",
+   "title": "Parent-teacher evening"
+  },
+  {
+   "id": "river-evt-3",
+   "date": "2026-12-17",
+   "title": "Science fair"
+  },
+  {
+   "id": "river-evt-4",
+   "date": "2026-12-24",
+   "title": "Winter concert"
+  },
+  {
+   "id": "river-evt-5",
+   "date": "2026-12-31",
+   "title": "Last day of term"
+  }
+ ],
+ "messages": [
+  {
+   "id": "river-msg-1",
+   "fromId": "river-tch-1",
+   "to": "class:river-cls-1",
+   "subject": "Field trip forms",
+   "body": "Please return the signed forms for the museum visit by Wednesday.",
+   "at": "2026-12-06T14:00:00.000Z"
+  },
+  {
+   "id": "river-msg-2",
+   "fromId": "river-principal",
+   "to": "families",
+   "subject": "Reading at home",
+   "body": "Twenty minutes of reading each evening makes a real difference this term.",
+   "at": "2026-12-03T16:00:00.000Z"
+  },
+  {
+   "id": "river-msg-3",
+   "fromId": "river-principal",
+   "to": "staff",
+   "subject": "Staff meeting",
+   "body": "Short meeting in the library at 3:15 on Thursday to plan the science fair.",
+   "at": "2026-12-05T13:00:00.000Z"
+  }
+ ],
+ "announcements": [
+  {
+   "id": "river-ann-1",
+   "title": "Science fair entries",
+   "body": "Projects are due on the Friday before the fair. Each class will have a table in the gym.",
+   "at": "2026-12-06T15:00:00.000Z"
+  },
+  {
+   "id": "river-ann-2",
+   "title": "Winter concert",
+   "body": "Families are welcome. Doors open thirty minutes before the start.",
+   "at": "2026-12-03T15:00:00.000Z"
+  },
+  {
+   "id": "river-ann-3",
+   "title": "Library hours",
+   "body": "The library now stays open until four on Tuesdays and Thursdays.",
+   "at": "2026-11-30T15:00:00.000Z"
+  }
+ ]
+}

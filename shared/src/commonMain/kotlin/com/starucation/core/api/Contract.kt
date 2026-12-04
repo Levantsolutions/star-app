@@ -1,0 +1,39 @@
+package com.starucation.core.api
+
+import com.starucation.core.net.HttpMethod
+
+/**
+ * The routes open to the app token, contract v1 (docs/PROMPT.md section 5).
+ *
+ * This list is the only place routes are written down. The client refuses to
+ * call anything else, and the contract test checks this list against the
+ * platform's machine-readable contract once it is available to the build
+ * (see docs/HANDOFF.md). New routes join here only when the platform contract
+ * lists them; screens for planned routes switch on through the capability
+ * answer, not by editing this list in a hurry.
+ */
+data class Route(val method: HttpMethod, val path: String)
+
+object ContractV1 {
+    const val VERSION = "1"
+
+    val SIGN_IN = Route(HttpMethod.POST, "/api/auth/native/sign-in")
+    val SECOND_STEP = Route(HttpMethod.POST, "/api/auth/native/second-step")
+    val SIGN_OUT = Route(HttpMethod.POST, "/api/auth/native/sign-out")
+
+    val ME = Route(HttpMethod.GET, "/api/v1/mobile/me")
+    val NOTIFICATIONS = Route(HttpMethod.GET, "/api/v1/mobile/notifications")
+    val NOTIFICATIONS_READ = Route(HttpMethod.POST, "/api/v1/mobile/notifications/read")
+    val DEVICE_PUT = Route(HttpMethod.PUT, "/api/v1/mobile/device")
+    val DEVICE_DELETE = Route(HttpMethod.DELETE, "/api/v1/mobile/device")
+
+    val routes: Set<Route> = setOf(
+        SIGN_IN, SECOND_STEP, SIGN_OUT,
+        ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
+    )
+
+    /** Notification page size bounds from the contract. */
+    val NOTIFICATION_LIMIT = 1..50
+    const val NOTIFICATION_LIMIT_DEFAULT = 20
+    val MARK_READ_IDS = 1..100
+}

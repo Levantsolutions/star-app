@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- StarTheme.kt looks the fonts up by name, so the resource shrinker cannot see them used. Keep them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@font/plus_jakarta_sans,@font/nunito,@font/noto_sans_arabic" />

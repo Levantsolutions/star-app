@@ -1,0 +1,35 @@
+# Security controls in place
+
+The controls implemented in this repository's code and CI as of 2026-12-04 (M0 and M1), measured
+against OWASP MASVS Level 2. This file lists what is in place; planned work is tracked with the
+platform team.
+
+| Area | Control |
+|---|---|
+| Storage | Session token sealed with Tink AES-256-GCM under an Android Keystore key, bound to its entry name, in `noBackupFilesDir` |
+| Storage | Backup and device transfer disabled (`allowBackup=false`, extraction rules exclude everything) |
+| Storage | Sign-out unregisters the device, ends the sessions (retried at the next start if offline), deletes the push token and wipes the session store, cache and downloads |
+| Crypto | Signed app config: Ed25519 over the payload bytes against the environment's pinned current and next public keys, each bound to the one epoch it signs; small-order keys refused; type, environment and key id checked inside the signed bytes; versions never go lower; expired and rolled-back configs refused; demo file checked by SHA-256; atomic, serialised apply; rollback after two starts that never drew a frame |
+| Crypto | Config keys are public verification keys only. No private key is ever in the app, this repository or GitHub settings; the platform signs and keeps its private keys |
+| Auth | Bearer token only, never cookies. A 401 from the platform ends the session and keeps drafts and place |
+| Auth | A redirect or refusal from in front of the platform (no contract JSON error) reads "Can't reach the school service. Try again later.", never as a wrong password; the session is kept and no sign-in attempt is used up |
+| Auth | Two-step codes support paste and OS autofill; password managers are not blocked |
+| Auth | Two-step challenge expiry (5 minutes) and attempts (5) tracked in the app |
+| Network | TLS only; cleartext disabled in the network security config; system trust store |
+| Network | Fixed hosts only: app.starucation.com in release builds, the Dev host in Dev builds only. No host is ever taken from the person, a link, an invitation, a QR code or an API answer; no school name or list is shown before sign-in |
+| Network | No redirects followed; no cookie store; no HTTP cache; timeouts on every request; only contract routes callable |
+| Network | Retries only for idempotent requests; 429 honours Retry-After |
+| Platform | Optional app lock (BiometricPrompt or device credential) after 5 minutes away, also after the process is killed |
+| Platform | Permissions limited to an allow-list checked on the merged manifest. `USE_FINGERPRINT`, added by androidx.biometric, is limited to Android 8.0 and 8.1 (`maxSdkVersion` 27) and CI checks the limit |
+| Privacy | No analytics, ads or tracking SDKs; the privacy gate enforces it |
+| Privacy | Push payloads are content-free; unknown payloads are ignored |
+| Privacy | Crash reporting off; a redactor is ready for an approved vendor |
+| Privacy | Logs and `toString()` of requests, responses and sessions never show tokens, bodies or query strings |
+| Resilience | User-written text in notifications shown as plain text, bidi controls stripped, automatic direction |
+| Code | Name, secret (gitleaks), palette, strings, no-AI, privacy and CI gates on every ready PR |
+| Code | R8 minification for release builds |
+| Code | Secrets: the Dev host, the platform repository's name and its read token are repository secrets, masked in this public repository's run logs; PR builds never receive the Dev host. The platform token is fine-grained, read-only on one repository, 90 days or less |
+| Code | The font workflow runs third-party code (Ubuntu's fontTools) only in a job with no secrets and read-only access, and runs the name gate before keeping any file |
+| Code | Dev APK artifacts are kept 1 day |
+
+An independent reviewer reads every security-sensitive change before it is merged.

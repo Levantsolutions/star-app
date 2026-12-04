@@ -1,0 +1,2279 @@
+{
+ "school": {
+  "key": "arabic",
+  "name": "مدرسة ستاريوكيشن العربية",
+  "ui": "ar",
+  "data": "ar",
+  "currency": "QAR",
+  "timeZone": "Asia/Qatar",
+  "locale": "en-AE",
+  "termFeeMinor": 750000
+ },
+ "today": "2026-12-07",
+ "days": [
+  "2026-11-17",
+  "2026-11-18",
+  "2026-11-19",
+  "2026-11-20",
+  "2026-11-23",
+  "2026-11-24",
+  "2026-11-25",
+  "2026-11-26",
+  "2026-11-27",
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-07"
+ ],
+ "principal": {
+  "id": "arabic-principal",
+  "name": "أ. هالة المنصور"
+ },
+ "office": {
+  "id": "arabic-office",
+  "name": "أ. باسل العطار"
+ },
+ "teachers": [
+  {
+   "id": "arabic-tch-1",
+   "name": "أ. هدى الكيلاني",
+   "subjectId": "arabic-sub-1"
+  },
+  {
+   "id": "arabic-tch-2",
+   "name": "أ. سلمى القاسم",
+   "subjectId": "arabic-sub-2"
+  },
+  {
+   "id": "arabic-tch-3",
+   "name": "أ. ريم الصباغ",
+   "subjectId": "arabic-sub-3"
+  },
+  {
+   "id": "arabic-tch-4",
+   "name": "أ. هدى القاسم",
+   "subjectId": "arabic-sub-4"
+  },
+  {
+   "id": "arabic-tch-5",
+   "name": "أ. لمى العمري",
+   "subjectId": "arabic-sub-5"
+  },
+  {
+   "id": "arabic-tch-6",
+   "name": "أ. سارة الزين",
+   "subjectId": "arabic-sub-6"
+  }
+ ],
+ "subjects": [
+  {
+   "id": "arabic-sub-1",
+   "name": "الرياضيات"
+  },
+  {
+   "id": "arabic-sub-2",
+   "name": "اللغة العربية"
+  },
+  {
+   "id": "arabic-sub-3",
+   "name": "العلوم"
+  },
+  {
+   "id": "arabic-sub-4",
+   "name": "الدراسات الاجتماعية"
+  },
+  {
+   "id": "arabic-sub-5",
+   "name": "الفنون"
+  },
+  {
+   "id": "arabic-sub-6",
+   "name": "التربية البدنية"
+  }
+ ],
+ "classes": [
+  {
+   "id": "arabic-cls-1",
+   "name": "الصف الثالث أ",
+   "teacherId": "arabic-tch-1",
+   "room": "القاعة 101"
+  },
+  {
+   "id": "arabic-cls-2",
+   "name": "الصف الثالث ب",
+   "teacherId": "arabic-tch-2",
+   "room": "القاعة 102"
+  },
+  {
+   "id": "arabic-cls-3",
+   "name": "الصف الرابع أ",
+   "teacherId": "arabic-tch-3",
+   "room": "القاعة 103"
+  },
+  {
+   "id": "arabic-cls-4",
+   "name": "الصف الرابع ب",
+   "teacherId": "arabic-tch-4",
+   "room": "القاعة 104"
+  },
+  {
+   "id": "arabic-cls-5",
+   "name": "الصف الخامس أ",
+   "teacherId": "arabic-tch-5",
+   "room": "القاعة 105"
+  },
+  {
+   "id": "arabic-cls-6",
+   "name": "الصف الخامس ب",
+   "teacherId": "arabic-tch-6",
+   "room": "القاعة 106"
+  }
+ ],
+ "families": [
+  {
+   "id": "arabic-fam-1",
+   "name": "عائلة الحسن",
+   "guardian": "رهف الحسن"
+  },
+  {
+   "id": "arabic-fam-2",
+   "name": "عائلة الخطيب",
+   "guardian": "آدم الخطيب"
+  },
+  {
+   "id": "arabic-fam-3",
+   "name": "عائلة العلي",
+   "guardian": "ريم العلي"
+  },
+  {
+   "id": "arabic-fam-4",
+   "name": "عائلة النجار",
+   "guardian": "مازن النجار"
+  },
+  {
+   "id": "arabic-fam-5",
+   "name": "عائلة الحداد",
+   "guardian": "طارق الحداد"
+  },
+  {
+   "id": "arabic-fam-6",
+   "name": "عائلة السيد",
+   "guardian": "ياسين السيد"
+  },
+  {
+   "id": "arabic-fam-7",
+   "name": "عائلة الشامي",
+   "guardian": "آدم الشامي"
+  },
+  {
+   "id": "arabic-fam-8",
+   "name": "عائلة القاسم",
+   "guardian": "سارة القاسم"
+  },
+  {
+   "id": "arabic-fam-9",
+   "name": "عائلة الزين",
+   "guardian": "مازن الزين"
+  },
+  {
+   "id": "arabic-fam-10",
+   "name": "عائلة الأحمد",
+   "guardian": "ياسين الأحمد"
+  },
+  {
+   "id": "arabic-fam-11",
+   "name": "عائلة البكري",
+   "guardian": "سارة البكري"
+  },
+  {
+   "id": "arabic-fam-12",
+   "name": "عائلة الحلبي",
+   "guardian": "طارق الحلبي"
+  },
+  {
+   "id": "arabic-fam-13",
+   "name": "عائلة الساعدي",
+   "guardian": "ليان الساعدي"
+  },
+  {
+   "id": "arabic-fam-14",
+   "name": "عائلة العمري",
+   "guardian": "علي العمري"
+  },
+  {
+   "id": "arabic-fam-15",
+   "name": "عائلة الكيلاني",
+   "guardian": "خالد الكيلاني"
+  },
+  {
+   "id": "arabic-fam-16",
+   "name": "عائلة الصباغ",
+   "guardian": "نور الصباغ"
+  },
+  {
+   "id": "arabic-fam-17",
+   "name": "عائلة الرفاعي",
+   "guardian": "رهف الرفاعي"
+  },
+  {
+   "id": "arabic-fam-18",
+   "name": "عائلة الطحان",
+   "guardian": "يوسف الطحان"
+  }
+ ],
+ "pupils": [
+  {
+   "id": "arabic-pup-1",
+   "name": "يوسف الحسن",
+   "classId": "arabic-cls-1",
+   "familyId": "arabic-fam-1"
+  },
+  {
+   "id": "arabic-pup-2",
+   "name": "نور الحسن",
+   "classId": "arabic-cls-4",
+   "familyId": "arabic-fam-1"
+  },
+  {
+   "id": "arabic-pup-3",
+   "name": "عمر الخطيب",
+   "classId": "arabic-cls-2",
+   "familyId": "arabic-fam-2"
+  },
+  {
+   "id": "arabic-pup-4",
+   "name": "جنى الخطيب",
+   "classId": "arabic-cls-5",
+   "familyId": "arabic-fam-2"
+  },
+  {
+   "id": "arabic-pup-5",
+   "name": "آدم العلي",
+   "classId": "arabic-cls-3",
+   "familyId": "arabic-fam-3"
+  },
+  {
+   "id": "arabic-pup-6",
+   "name": "هدى العلي",
+   "classId": "arabic-cls-6",
+   "familyId": "arabic-fam-3"
+  },
+  {
+   "id": "arabic-pup-7",
+   "name": "خالد النجار",
+   "classId": "arabic-cls-4",
+   "familyId": "arabic-fam-4"
+  },
+  {
+   "id": "arabic-pup-8",
+   "name": "رهف النجار",
+   "classId": "arabic-cls-1",
+   "familyId": "arabic-fam-4"
+  },
+  {
+   "id": "arabic-pup-9",
+   "name": "حمزة الحداد",
+   "classId": "arabic-cls-5",
+   "familyId": "arabic-fam-5"
+  },
+  {
+   "id": "arabic-pup-10",
+   "name": "تالا الحداد",
+   "classId": "arabic-cls-2",
+   "familyId": "arabic-fam-5"
+  },
+  {
+   "id": "arabic-pup-11",
+   "name": "علي السيد",
+   "classId": "arabic-cls-6",
+   "familyId": "arabic-fam-6"
+  },
+  {
+   "id": "arabic-pup-12",
+   "name": "دانة السيد",
+   "classId": "arabic-cls-3",
+   "familyId": "arabic-fam-6"
+  },
+  {
+   "id": "arabic-pup-13",
+   "name": "زيد الشامي",
+   "classId": "arabic-cls-1",
+   "familyId": "arabic-fam-7"
+  },
+  {
+   "id": "arabic-pup-14",
+   "name": "سليم القاسم",
+   "classId": "arabic-cls-2",
+   "familyId": "arabic-fam-8"
+  },
+  {
+   "id": "arabic-pup-15",
+   "name": "كريم الزين",
+   "classId": "arabic-cls-3",
+   "familyId": "arabic-fam-9"
+  },
+  {
+   "id": "arabic-pup-16",
+   "name": "ياسين الأحمد",
+   "classId": "arabic-cls-4",
+   "familyId": "arabic-fam-10"
+  },
+  {
+   "id": "arabic-pup-17",
+   "name": "مازن البكري",
+   "classId": "arabic-cls-5",
+   "familyId": "arabic-fam-11"
+  },
+  {
+   "id": "arabic-pup-18",
+   "name": "طارق الحلبي",
+   "classId": "arabic-cls-6",
+   "familyId": "arabic-fam-12"
+  },
+  {
+   "id": "arabic-pup-19",
+   "name": "يوسف الساعدي",
+   "classId": "arabic-cls-1",
+   "familyId": "arabic-fam-13"
+  },
+  {
+   "id": "arabic-pup-20",
+   "name": "عمر العمري",
+   "classId": "arabic-cls-2",
+   "familyId": "arabic-fam-14"
+  },
+  {
+   "id": "arabic-pup-21",
+   "name": "آدم الكيلاني",
+   "classId": "arabic-cls-3",
+   "familyId": "arabic-fam-15"
+  },
+  {
+   "id": "arabic-pup-22",
+   "name": "خالد الصباغ",
+   "classId": "arabic-cls-4",
+   "familyId": "arabic-fam-16"
+  },
+  {
+   "id": "arabic-pup-23",
+   "name": "حمزة الرفاعي",
+   "classId": "arabic-cls-5",
+   "familyId": "arabic-fam-17"
+  },
+  {
+   "id": "arabic-pup-24",
+   "name": "علي الطحان",
+   "classId": "arabic-cls-6",
+   "familyId": "arabic-fam-18"
+  }
+ ],
+ "timetable": [
+  {
+   "id": "arabic-cls-1-d0-p1",
+   "classId": "arabic-cls-1",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d0-p2",
+   "classId": "arabic-cls-1",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d0-p3",
+   "classId": "arabic-cls-1",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d0-p4",
+   "classId": "arabic-cls-1",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-1-d0-p5",
+   "classId": "arabic-cls-1",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d1-p1",
+   "classId": "arabic-cls-1",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d1-p2",
+   "classId": "arabic-cls-1",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d1-p3",
+   "classId": "arabic-cls-1",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-1-d1-p4",
+   "classId": "arabic-cls-1",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d1-p5",
+   "classId": "arabic-cls-1",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d2-p1",
+   "classId": "arabic-cls-1",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d2-p2",
+   "classId": "arabic-cls-1",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d2-p3",
+   "classId": "arabic-cls-1",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d2-p4",
+   "classId": "arabic-cls-1",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d2-p5",
+   "classId": "arabic-cls-1",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d3-p1",
+   "classId": "arabic-cls-1",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-1-d3-p2",
+   "classId": "arabic-cls-1",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d3-p3",
+   "classId": "arabic-cls-1",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d3-p4",
+   "classId": "arabic-cls-1",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d3-p5",
+   "classId": "arabic-cls-1",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-1-d4-p1",
+   "classId": "arabic-cls-1",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d4-p2",
+   "classId": "arabic-cls-1",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d4-p3",
+   "classId": "arabic-cls-1",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d4-p4",
+   "classId": "arabic-cls-1",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-1-d4-p5",
+   "classId": "arabic-cls-1",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-2-d0-p1",
+   "classId": "arabic-cls-2",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d0-p2",
+   "classId": "arabic-cls-2",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d0-p3",
+   "classId": "arabic-cls-2",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d0-p4",
+   "classId": "arabic-cls-2",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-2-d0-p5",
+   "classId": "arabic-cls-2",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d1-p1",
+   "classId": "arabic-cls-2",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d1-p2",
+   "classId": "arabic-cls-2",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d1-p3",
+   "classId": "arabic-cls-2",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-2-d1-p4",
+   "classId": "arabic-cls-2",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d1-p5",
+   "classId": "arabic-cls-2",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d2-p1",
+   "classId": "arabic-cls-2",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d2-p2",
+   "classId": "arabic-cls-2",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d2-p3",
+   "classId": "arabic-cls-2",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d2-p4",
+   "classId": "arabic-cls-2",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d2-p5",
+   "classId": "arabic-cls-2",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d3-p1",
+   "classId": "arabic-cls-2",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-2-d3-p2",
+   "classId": "arabic-cls-2",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d3-p3",
+   "classId": "arabic-cls-2",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d3-p4",
+   "classId": "arabic-cls-2",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d3-p5",
+   "classId": "arabic-cls-2",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-2-d4-p1",
+   "classId": "arabic-cls-2",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d4-p2",
+   "classId": "arabic-cls-2",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d4-p3",
+   "classId": "arabic-cls-2",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d4-p4",
+   "classId": "arabic-cls-2",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-2-d4-p5",
+   "classId": "arabic-cls-2",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-3-d0-p1",
+   "classId": "arabic-cls-3",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d0-p2",
+   "classId": "arabic-cls-3",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d0-p3",
+   "classId": "arabic-cls-3",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d0-p4",
+   "classId": "arabic-cls-3",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-3-d0-p5",
+   "classId": "arabic-cls-3",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d1-p1",
+   "classId": "arabic-cls-3",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d1-p2",
+   "classId": "arabic-cls-3",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d1-p3",
+   "classId": "arabic-cls-3",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-3-d1-p4",
+   "classId": "arabic-cls-3",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d1-p5",
+   "classId": "arabic-cls-3",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d2-p1",
+   "classId": "arabic-cls-3",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d2-p2",
+   "classId": "arabic-cls-3",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d2-p3",
+   "classId": "arabic-cls-3",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d2-p4",
+   "classId": "arabic-cls-3",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d2-p5",
+   "classId": "arabic-cls-3",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d3-p1",
+   "classId": "arabic-cls-3",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-3-d3-p2",
+   "classId": "arabic-cls-3",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d3-p3",
+   "classId": "arabic-cls-3",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d3-p4",
+   "classId": "arabic-cls-3",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d3-p5",
+   "classId": "arabic-cls-3",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-3-d4-p1",
+   "classId": "arabic-cls-3",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d4-p2",
+   "classId": "arabic-cls-3",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d4-p3",
+   "classId": "arabic-cls-3",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d4-p4",
+   "classId": "arabic-cls-3",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-3-d4-p5",
+   "classId": "arabic-cls-3",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-4-d0-p1",
+   "classId": "arabic-cls-4",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d0-p2",
+   "classId": "arabic-cls-4",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d0-p3",
+   "classId": "arabic-cls-4",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d0-p4",
+   "classId": "arabic-cls-4",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-2"
+  },
+  {
+   "id": "arabic-cls-4-d0-p5",
+   "classId": "arabic-cls-4",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d1-p1",
+   "classId": "arabic-cls-4",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d1-p2",
+   "classId": "arabic-cls-4",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d1-p3",
+   "classId": "arabic-cls-4",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-4-d1-p4",
+   "classId": "arabic-cls-4",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d1-p5",
+   "classId": "arabic-cls-4",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d2-p1",
+   "classId": "arabic-cls-4",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d2-p2",
+   "classId": "arabic-cls-4",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d2-p3",
+   "classId": "arabic-cls-4",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d2-p4",
+   "classId": "arabic-cls-4",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d2-p5",
+   "classId": "arabic-cls-4",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d3-p1",
+   "classId": "arabic-cls-4",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-4-d3-p2",
+   "classId": "arabic-cls-4",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d3-p3",
+   "classId": "arabic-cls-4",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d3-p4",
+   "classId": "arabic-cls-4",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d3-p5",
+   "classId": "arabic-cls-4",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-4-d4-p1",
+   "classId": "arabic-cls-4",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d4-p2",
+   "classId": "arabic-cls-4",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d4-p3",
+   "classId": "arabic-cls-4",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d4-p4",
+   "classId": "arabic-cls-4",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-4-d4-p5",
+   "classId": "arabic-cls-4",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-5-d0-p1",
+   "classId": "arabic-cls-5",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d0-p2",
+   "classId": "arabic-cls-5",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d0-p3",
+   "classId": "arabic-cls-5",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d0-p4",
+   "classId": "arabic-cls-5",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-3"
+  },
+  {
+   "id": "arabic-cls-5-d0-p5",
+   "classId": "arabic-cls-5",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d1-p1",
+   "classId": "arabic-cls-5",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d1-p2",
+   "classId": "arabic-cls-5",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d1-p3",
+   "classId": "arabic-cls-5",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-5-d1-p4",
+   "classId": "arabic-cls-5",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d1-p5",
+   "classId": "arabic-cls-5",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d2-p1",
+   "classId": "arabic-cls-5",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d2-p2",
+   "classId": "arabic-cls-5",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d2-p3",
+   "classId": "arabic-cls-5",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d2-p4",
+   "classId": "arabic-cls-5",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d2-p5",
+   "classId": "arabic-cls-5",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d3-p1",
+   "classId": "arabic-cls-5",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-5-d3-p2",
+   "classId": "arabic-cls-5",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d3-p3",
+   "classId": "arabic-cls-5",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d3-p4",
+   "classId": "arabic-cls-5",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d3-p5",
+   "classId": "arabic-cls-5",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-5-d4-p1",
+   "classId": "arabic-cls-5",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d4-p2",
+   "classId": "arabic-cls-5",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d4-p3",
+   "classId": "arabic-cls-5",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d4-p4",
+   "classId": "arabic-cls-5",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-5-d4-p5",
+   "classId": "arabic-cls-5",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-6-d0-p1",
+   "classId": "arabic-cls-6",
+   "day": 0,
+   "period": 1,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d0-p2",
+   "classId": "arabic-cls-6",
+   "day": 0,
+   "period": 2,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d0-p3",
+   "classId": "arabic-cls-6",
+   "day": 0,
+   "period": 3,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d0-p4",
+   "classId": "arabic-cls-6",
+   "day": 0,
+   "period": 4,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-4"
+  },
+  {
+   "id": "arabic-cls-6-d0-p5",
+   "classId": "arabic-cls-6",
+   "day": 0,
+   "period": 5,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d1-p1",
+   "classId": "arabic-cls-6",
+   "day": 1,
+   "period": 1,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d1-p2",
+   "classId": "arabic-cls-6",
+   "day": 1,
+   "period": 2,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d1-p3",
+   "classId": "arabic-cls-6",
+   "day": 1,
+   "period": 3,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-6-d1-p4",
+   "classId": "arabic-cls-6",
+   "day": 1,
+   "period": 4,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d1-p5",
+   "classId": "arabic-cls-6",
+   "day": 1,
+   "period": 5,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d2-p1",
+   "classId": "arabic-cls-6",
+   "day": 2,
+   "period": 1,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d2-p2",
+   "classId": "arabic-cls-6",
+   "day": 2,
+   "period": 2,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d2-p3",
+   "classId": "arabic-cls-6",
+   "day": 2,
+   "period": 3,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d2-p4",
+   "classId": "arabic-cls-6",
+   "day": 2,
+   "period": 4,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d2-p5",
+   "classId": "arabic-cls-6",
+   "day": 2,
+   "period": 5,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d3-p1",
+   "classId": "arabic-cls-6",
+   "day": 3,
+   "period": 1,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-1"
+  },
+  {
+   "id": "arabic-cls-6-d3-p2",
+   "classId": "arabic-cls-6",
+   "day": 3,
+   "period": 2,
+   "subjectId": "arabic-sub-2",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d3-p3",
+   "classId": "arabic-cls-6",
+   "day": 3,
+   "period": 3,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d3-p4",
+   "classId": "arabic-cls-6",
+   "day": 3,
+   "period": 4,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d3-p5",
+   "classId": "arabic-cls-6",
+   "day": 3,
+   "period": 5,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-5"
+  },
+  {
+   "id": "arabic-cls-6-d4-p1",
+   "classId": "arabic-cls-6",
+   "day": 4,
+   "period": 1,
+   "subjectId": "arabic-sub-3",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d4-p2",
+   "classId": "arabic-cls-6",
+   "day": 4,
+   "period": 2,
+   "subjectId": "arabic-sub-4",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d4-p3",
+   "classId": "arabic-cls-6",
+   "day": 4,
+   "period": 3,
+   "subjectId": "arabic-sub-5",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d4-p4",
+   "classId": "arabic-cls-6",
+   "day": 4,
+   "period": 4,
+   "subjectId": "arabic-sub-6",
+   "teacherId": "arabic-tch-6"
+  },
+  {
+   "id": "arabic-cls-6-d4-p5",
+   "classId": "arabic-cls-6",
+   "day": 4,
+   "period": 5,
+   "subjectId": "arabic-sub-1",
+   "teacherId": "arabic-tch-6"
+  }
+ ],
+ "attendance": {
+  "2026-11-17|arabic-pup-1": "present",
+  "2026-11-17|arabic-pup-2": "present",
+  "2026-11-17|arabic-pup-3": "present",
+  "2026-11-17|arabic-pup-4": "present",
+  "2026-11-17|arabic-pup-5": "present",
+  "2026-11-17|arabic-pup-6": "present",
+  "2026-11-17|arabic-pup-7": "present",
+  "2026-11-17|arabic-pup-8": "present",
+  "2026-11-17|arabic-pup-9": "present",
+  "2026-11-17|arabic-pup-10": "absent",
+  "2026-11-17|arabic-pup-11": "present",
+  "2026-11-17|arabic-pup-12": "present",
+  "2026-11-17|arabic-pup-13": "present",
+  "2026-11-17|arabic-pup-14": "present",
+  "2026-11-17|arabic-pup-15": "present",
+  "2026-11-17|arabic-pup-16": "present",
+  "2026-11-17|arabic-pup-17": "present",
+  "2026-11-17|arabic-pup-18": "present",
+  "2026-11-17|arabic-pup-19": "absent",
+  "2026-11-17|arabic-pup-20": "present",
+  "2026-11-17|arabic-pup-21": "present",
+  "2026-11-17|arabic-pup-22": "late",
+  "2026-11-17|arabic-pup-23": "present",
+  "2026-11-17|arabic-pup-24": "present",
+  "2026-11-18|arabic-pup-1": "present",
+  "2026-11-18|arabic-pup-2": "present",
+  "2026-11-18|arabic-pup-3": "present",
+  "2026-11-18|arabic-pup-4": "present",
+  "2026-11-18|arabic-pup-5": "present",
+  "2026-11-18|arabic-pup-6": "present",
+  "2026-11-18|arabic-pup-7": "present",
+  "2026-11-18|arabic-pup-8": "present",
+  "2026-11-18|arabic-pup-9": "present",
+  "2026-11-18|arabic-pup-10": "present",
+  "2026-11-18|arabic-pup-11": "present",
+  "2026-11-18|arabic-pup-12": "present",
+  "2026-11-18|arabic-pup-13": "present",
+  "2026-11-18|arabic-pup-14": "present",
+  "2026-11-18|arabic-pup-15": "present",
+  "2026-11-18|arabic-pup-16": "present",
+  "2026-11-18|arabic-pup-17": "present",
+  "2026-11-18|arabic-pup-18": "present",
+  "2026-11-18|arabic-pup-19": "present",
+  "2026-11-18|arabic-pup-20": "present",
+  "2026-11-18|arabic-pup-21": "present",
+  "2026-11-18|arabic-pup-22": "late",
+  "2026-11-18|arabic-pup-23": "present",
+  "2026-11-18|arabic-pup-24": "present",
+  "2026-11-19|arabic-pup-1": "present",
+  "2026-11-19|arabic-pup-2": "present",
+  "2026-11-19|arabic-pup-3": "present",
+  "2026-11-19|arabic-pup-4": "present",
+  "2026-11-19|arabic-pup-5": "present",
+  "2026-11-19|arabic-pup-6": "present",
+  "2026-11-19|arabic-pup-7": "present",
+  "2026-11-19|arabic-pup-8": "present",
+  "2026-11-19|arabic-pup-9": "present",
+  "2026-11-19|arabic-pup-10": "present",
+  "2026-11-19|arabic-pup-11": "absent",
+  "2026-11-19|arabic-pup-12": "present",
+  "2026-11-19|arabic-pup-13": "present",
+  "2026-11-19|arabic-pup-14": "present",
+  "2026-11-19|arabic-pup-15": "present",
+  "2026-11-19|arabic-pup-16": "present",
+  "2026-11-19|arabic-pup-17": "present",
+  "2026-11-19|arabic-pup-18": "present",
+  "2026-11-19|arabic-pup-19": "present",
+  "2026-11-19|arabic-pup-20": "present",
+  "2026-11-19|arabic-pup-21": "present",
+  "2026-11-19|arabic-pup-22": "present",
+  "2026-11-19|arabic-pup-23": "late",
+  "2026-11-19|arabic-pup-24": "present",
+  "2026-11-20|arabic-pup-1": "present",
+  "2026-11-20|arabic-pup-2": "present",
+  "2026-11-20|arabic-pup-3": "present",
+  "2026-11-20|arabic-pup-4": "present",
+  "2026-11-20|arabic-pup-5": "present",
+  "2026-11-20|arabic-pup-6": "present",
+  "2026-11-20|arabic-pup-7": "present",
+  "2026-11-20|arabic-pup-8": "present",
+  "2026-11-20|arabic-pup-9": "present",
+  "2026-11-20|arabic-pup-10": "present",
+  "2026-11-20|arabic-pup-11": "present",
+  "2026-11-20|arabic-pup-12": "late",
+  "2026-11-20|arabic-pup-13": "present",
+  "2026-11-20|arabic-pup-14": "present",
+  "2026-11-20|arabic-pup-15": "present",
+  "2026-11-20|arabic-pup-16": "present",
+  "2026-11-20|arabic-pup-17": "present",
+  "2026-11-20|arabic-pup-18": "present",
+  "2026-11-20|arabic-pup-19": "absent",
+  "2026-11-20|arabic-pup-20": "present",
+  "2026-11-20|arabic-pup-21": "present",
+  "2026-11-20|arabic-pup-22": "absent",
+  "2026-11-20|arabic-pup-23": "present",
+  "2026-11-20|arabic-pup-24": "present",
+  "2026-11-23|arabic-pup-1": "present",
+  "2026-11-23|arabic-pup-2": "present",
+  "2026-11-23|arabic-pup-3": "present",
+  "2026-11-23|arabic-pup-4": "present",
+  "2026-11-23|arabic-pup-5": "present",
+  "2026-11-23|arabic-pup-6": "present",
+  "2026-11-23|arabic-pup-7": "present",
+  "2026-11-23|arabic-pup-8": "present",
+  "2026-11-23|arabic-pup-9": "present",
+  "2026-11-23|arabic-pup-10": "present",
+  "2026-11-23|arabic-pup-11": "present",
+  "2026-11-23|arabic-pup-12": "present",
+  "2026-11-23|arabic-pup-13": "present",
+  "2026-11-23|arabic-pup-14": "present",
+  "2026-11-23|arabic-pup-15": "present",
+  "2026-11-23|arabic-pup-16": "present",
+  "2026-11-23|arabic-pup-17": "present",
+  "2026-11-23|arabic-pup-18": "present",
+  "2026-11-23|arabic-pup-19": "present",
+  "2026-11-23|arabic-pup-20": "late",
+  "2026-11-23|arabic-pup-21": "present",
+  "2026-11-23|arabic-pup-22": "late",
+  "2026-11-23|arabic-pup-23": "present",
+  "2026-11-23|arabic-pup-24": "present",
+  "2026-11-24|arabic-pup-1": "present",
+  "2026-11-24|arabic-pup-2": "present",
+  "2026-11-24|arabic-pup-3": "present",
+  "2026-11-24|arabic-pup-4": "present",
+  "2026-11-24|arabic-pup-5": "present",
+  "2026-11-24|arabic-pup-6": "present",
+  "2026-11-24|arabic-pup-7": "absent",
+  "2026-11-24|arabic-pup-8": "present",
+  "2026-11-24|arabic-pup-9": "present",
+  "2026-11-24|arabic-pup-10": "present",
+  "2026-11-24|arabic-pup-11": "present",
+  "2026-11-24|arabic-pup-12": "late",
+  "2026-11-24|arabic-pup-13": "present",
+  "2026-11-24|arabic-pup-14": "present",
+  "2026-11-24|arabic-pup-15": "present",
+  "2026-11-24|arabic-pup-16": "present",
+  "2026-11-24|arabic-pup-17": "present",
+  "2026-11-24|arabic-pup-18": "present",
+  "2026-11-24|arabic-pup-19": "present",
+  "2026-11-24|arabic-pup-20": "present",
+  "2026-11-24|arabic-pup-21": "present",
+  "2026-11-24|arabic-pup-22": "present",
+  "2026-11-24|arabic-pup-23": "present",
+  "2026-11-24|arabic-pup-24": "present",
+  "2026-11-25|arabic-pup-1": "present",
+  "2026-11-25|arabic-pup-2": "present",
+  "2026-11-25|arabic-pup-3": "present",
+  "2026-11-25|arabic-pup-4": "present",
+  "2026-11-25|arabic-pup-5": "present",
+  "2026-11-25|arabic-pup-6": "late",
+  "2026-11-25|arabic-pup-7": "present",
+  "2026-11-25|arabic-pup-8": "present",
+  "2026-11-25|arabic-pup-9": "present",
+  "2026-11-25|arabic-pup-10": "present",
+  "2026-11-25|arabic-pup-11": "present",
+  "2026-11-25|arabic-pup-12": "present",
+  "2026-11-25|arabic-pup-13": "present",
+  "2026-11-25|arabic-pup-14": "present",
+  "2026-11-25|arabic-pup-15": "present",
+  "2026-11-25|arabic-pup-16": "present",
+  "2026-11-25|arabic-pup-17": "present",
+  "2026-11-25|arabic-pup-18": "present",
+  "2026-11-25|arabic-pup-19": "present",
+  "2026-11-25|arabic-pup-20": "present",
+  "2026-11-25|arabic-pup-21": "present",
+  "2026-11-25|arabic-pup-22": "present",
+  "2026-11-25|arabic-pup-23": "present",
+  "2026-11-25|arabic-pup-24": "present",
+  "2026-11-26|arabic-pup-1": "present",
+  "2026-11-26|arabic-pup-2": "present",
+  "2026-11-26|arabic-pup-3": "late",
+  "2026-11-26|arabic-pup-4": "present",
+  "2026-11-26|arabic-pup-5": "present",
+  "2026-11-26|arabic-pup-6": "present",
+  "2026-11-26|arabic-pup-7": "present",
+  "2026-11-26|arabic-pup-8": "present",
+  "2026-11-26|arabic-pup-9": "late",
+  "2026-11-26|arabic-pup-10": "present",
+  "2026-11-26|arabic-pup-11": "present",
+  "2026-11-26|arabic-pup-12": "present",
+  "2026-11-26|arabic-pup-13": "present",
+  "2026-11-26|arabic-pup-14": "present",
+  "2026-11-26|arabic-pup-15": "present",
+  "2026-11-26|arabic-pup-16": "present",
+  "2026-11-26|arabic-pup-17": "present",
+  "2026-11-26|arabic-pup-18": "present",
+  "2026-11-26|arabic-pup-19": "present",
+  "2026-11-26|arabic-pup-20": "present",
+  "2026-11-26|arabic-pup-21": "present",
+  "2026-11-26|arabic-pup-22": "present",
+  "2026-11-26|arabic-pup-23": "present",
+  "2026-11-26|arabic-pup-24": "present",
+  "2026-11-27|arabic-pup-1": "present",
+  "2026-11-27|arabic-pup-2": "present",
+  "2026-11-27|arabic-pup-3": "present",
+  "2026-11-27|arabic-pup-4": "present",
+  "2026-11-27|arabic-pup-5": "present",
+  "2026-11-27|arabic-pup-6": "present",
+  "2026-11-27|arabic-pup-7": "present",
+  "2026-11-27|arabic-pup-8": "present",
+  "2026-11-27|arabic-pup-9": "present",
+  "2026-11-27|arabic-pup-10": "present",
+  "2026-11-27|arabic-pup-11": "present",
+  "2026-11-27|arabic-pup-12": "present",
+  "2026-11-27|arabic-pup-13": "present",
+  "2026-11-27|arabic-pup-14": "present",
+  "2026-11-27|arabic-pup-15": "present",
+  "2026-11-27|arabic-pup-16": "present",
+  "2026-11-27|arabic-pup-17": "present",
+  "2026-11-27|arabic-pup-18": "present",
+  "2026-11-27|arabic-pup-19": "present",
+  "2026-11-27|arabic-pup-20": "present",
+  "2026-11-27|arabic-pup-21": "present",
+  "2026-11-27|arabic-pup-22": "present",
+  "2026-11-27|arabic-pup-23": "present",
+  "2026-11-27|arabic-pup-24": "present",
+  "2026-11-30|arabic-pup-1": "present",
+  "2026-11-30|arabic-pup-2": "absent",
+  "2026-11-30|arabic-pup-3": "present",
+  "2026-11-30|arabic-pup-4": "present",
+  "2026-11-30|arabic-pup-5": "present",
+  "2026-11-30|arabic-pup-6": "present",
+  "2026-11-30|arabic-pup-7": "present",
+  "2026-11-30|arabic-pup-8": "present",
+  "2026-11-30|arabic-pup-9": "present",
+  "2026-11-30|arabic-pup-10": "present",
+  "2026-11-30|arabic-pup-11": "present",
+  "2026-11-30|arabic-pup-12": "present",
+  "2026-11-30|arabic-pup-13": "late",
+  "2026-11-30|arabic-pup-14": "present",
+  "2026-11-30|arabic-pup-15": "present",
+  "2026-11-30|arabic-pup-16": "present",
+  "2026-11-30|arabic-pup-17": "present",
+  "2026-11-30|arabic-pup-18": "present",
+  "2026-11-30|arabic-pup-19": "present",
+  "2026-11-30|arabic-pup-20": "present",
+  "2026-11-30|arabic-pup-21": "present",
+  "2026-11-30|arabic-pup-22": "present",
+  "2026-11-30|arabic-pup-23": "present",
+  "2026-11-30|arabic-pup-24": "present",
+  "2026-12-01|arabic-pup-1": "present",
+  "2026-12-01|arabic-pup-2": "present",
+  "2026-12-01|arabic-pup-3": "present",
+  "2026-12-01|arabic-pup-4": "present",
+  "2026-12-01|arabic-pup-5": "present",
+  "2026-12-01|arabic-pup-6": "present",
+  "2026-12-01|arabic-pup-7": "present",
+  "2026-12-01|arabic-pup-8": "present",
+  "2026-12-01|arabic-pup-9": "present",
+  "2026-12-01|arabic-pup-10": "present",
+  "2026-12-01|arabic-pup-11": "present",
+  "2026-12-01|arabic-pup-12": "present",
+  "2026-12-01|arabic-pup-13": "present",
+  "2026-12-01|arabic-pup-14": "present",
+  "2026-12-01|arabic-pup-15": "present",
+  "2026-12-01|arabic-pup-16": "present",
+  "2026-12-01|arabic-pup-17": "absent",
+  "2026-12-01|arabic-pup-18": "present",
+  "2026-12-01|arabic-pup-19": "present",
+  "2026-12-01|arabic-pup-20": "present",
+  "2026-12-01|arabic-pup-21": "present",
+  "2026-12-01|arabic-pup-22": "present",
+  "2026-12-01|arabic-pup-23": "present",
+  "2026-12-01|arabic-pup-24": "present",
+  "2026-12-02|arabic-pup-1": "present",
+  "2026-12-02|arabic-pup-2": "present",
+  "2026-12-02|arabic-pup-3": "late",
+  "2026-12-02|arabic-pup-4": "present",
+  "2026-12-02|arabic-pup-5": "present",
+  "2026-12-02|arabic-pup-6": "present",
+  "2026-12-02|arabic-pup-7": "present",
+  "2026-12-02|arabic-pup-8": "absent",
+  "2026-12-02|arabic-pup-9": "present",
+  "2026-12-02|arabic-pup-10": "present",
+  "2026-12-02|arabic-pup-11": "present",
+  "2026-12-02|arabic-pup-12": "present",
+  "2026-12-02|arabic-pup-13": "late",
+  "2026-12-02|arabic-pup-14": "present",
+  "2026-12-02|arabic-pup-15": "present",
+  "2026-12-02|arabic-pup-16": "present",
+  "2026-12-02|arabic-pup-17": "present",
+  "2026-12-02|arabic-pup-18": "present",
+  "2026-12-02|arabic-pup-19": "present",
+  "2026-12-02|arabic-pup-20": "present",
+  "2026-12-02|arabic-pup-21": "present",
+  "2026-12-02|arabic-pup-22": "present",
+  "2026-12-02|arabic-pup-23": "present",
+  "2026-12-02|arabic-pup-24": "late",
+  "2026-12-03|arabic-pup-1": "present",
+  "2026-12-03|arabic-pup-2": "present",
+  "2026-12-03|arabic-pup-3": "present",
+  "2026-12-03|arabic-pup-4": "present",
+  "2026-12-03|arabic-pup-5": "present",
+  "2026-12-03|arabic-pup-6": "present",
+  "2026-12-03|arabic-pup-7": "present",
+  "2026-12-03|arabic-pup-8": "present",
+  "2026-12-03|arabic-pup-9": "present",
+  "2026-12-03|arabic-pup-10": "present",
+  "2026-12-03|arabic-pup-11": "present",
+  "2026-12-03|arabic-pup-12": "absent",
+  "2026-12-03|arabic-pup-13": "present",
+  "2026-12-03|arabic-pup-14": "present",
+  "2026-12-03|arabic-pup-15": "present",
+  "2026-12-03|arabic-pup-16": "present",
+  "2026-12-03|arabic-pup-17": "present",
+  "2026-12-03|arabic-pup-18": "present",
+  "2026-12-03|arabic-pup-19": "present",
+  "2026-12-03|arabic-pup-20": "present",
+  "2026-12-03|arabic-pup-21": "late",
+  "2026-12-03|arabic-pup-22": "present",
+  "2026-12-03|arabic-pup-23": "present",
+  "2026-12-03|arabic-pup-24": "present",
+  "2026-12-04|arabic-pup-1": "present",
+  "2026-12-04|arabic-pup-2": "present",
+  "2026-12-04|arabic-pup-3": "present",
+  "2026-12-04|arabic-pup-4": "present",
+  "2026-12-04|arabic-pup-5": "present",
+  "2026-12-04|arabic-pup-6": "present",
+  "2026-12-04|arabic-pup-7": "present",
+  "2026-12-04|arabic-pup-8": "present",
+  "2026-12-04|arabic-pup-9": "present",
+  "2026-12-04|arabic-pup-10": "present",
+  "2026-12-04|arabic-pup-11": "present",
+  "2026-12-04|arabic-pup-12": "present",
+  "2026-12-04|arabic-pup-13": "present",
+  "2026-12-04|arabic-pup-14": "present",
+  "2026-12-04|arabic-pup-15": "present",
+  "2026-12-04|arabic-pup-16": "present",
+  "2026-12-04|arabic-pup-17": "present",
+  "2026-12-04|arabic-pup-18": "present",
+  "2026-12-04|arabic-pup-19": "present",
+  "2026-12-04|arabic-pup-20": "present",
+  "2026-12-04|arabic-pup-21": "present",
+  "2026-12-04|arabic-pup-22": "absent",
+  "2026-12-04|arabic-pup-23": "present",
+  "2026-12-04|arabic-pup-24": "present"
+ },
+ "assessments": [
+  {
+   "id": "arabic-cls-1-asm-1",
+   "classId": "arabic-cls-1",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "arabic-cls-1-asm-2",
+   "classId": "arabic-cls-1",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "arabic-cls-2-asm-1",
+   "classId": "arabic-cls-2",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "arabic-cls-2-asm-2",
+   "classId": "arabic-cls-2",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "arabic-cls-3-asm-1",
+   "classId": "arabic-cls-3",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "arabic-cls-3-asm-2",
+   "classId": "arabic-cls-3",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "arabic-cls-4-asm-1",
+   "classId": "arabic-cls-4",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "arabic-cls-4-asm-2",
+   "classId": "arabic-cls-4",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "arabic-cls-5-asm-1",
+   "classId": "arabic-cls-5",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "arabic-cls-5-asm-2",
+   "classId": "arabic-cls-5",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "arabic-cls-6-asm-1",
+   "classId": "arabic-cls-6",
+   "subjectId": "arabic-sub-1",
+   "title": "اختبار الكسور",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "arabic-cls-6-asm-2",
+   "classId": "arabic-cls-6",
+   "subjectId": "arabic-sub-2",
+   "title": "فهم المقروء",
+   "max": 20,
+   "date": "2026-12-01"
+  }
+ ],
+ "scores": {
+  "arabic-cls-1-asm-1|arabic-pup-1": 10,
+  "arabic-cls-1-asm-1|arabic-pup-8": 12,
+  "arabic-cls-1-asm-1|arabic-pup-13": 13,
+  "arabic-cls-1-asm-1|arabic-pup-19": 12,
+  "arabic-cls-1-asm-2|arabic-pup-1": 15,
+  "arabic-cls-1-asm-2|arabic-pup-8": 11,
+  "arabic-cls-1-asm-2|arabic-pup-13": 17,
+  "arabic-cls-1-asm-2|arabic-pup-19": 18,
+  "arabic-cls-2-asm-1|arabic-pup-3": 10,
+  "arabic-cls-2-asm-1|arabic-pup-10": 15,
+  "arabic-cls-2-asm-1|arabic-pup-14": 20,
+  "arabic-cls-2-asm-1|arabic-pup-20": 20,
+  "arabic-cls-2-asm-2|arabic-pup-3": 16,
+  "arabic-cls-2-asm-2|arabic-pup-10": 10,
+  "arabic-cls-2-asm-2|arabic-pup-14": 12,
+  "arabic-cls-2-asm-2|arabic-pup-20": 11,
+  "arabic-cls-3-asm-1|arabic-pup-5": 14,
+  "arabic-cls-3-asm-1|arabic-pup-12": 19,
+  "arabic-cls-3-asm-1|arabic-pup-15": 11,
+  "arabic-cls-3-asm-1|arabic-pup-21": 15,
+  "arabic-cls-3-asm-2|arabic-pup-5": 13,
+  "arabic-cls-3-asm-2|arabic-pup-12": 18,
+  "arabic-cls-3-asm-2|arabic-pup-15": 19,
+  "arabic-cls-3-asm-2|arabic-pup-21": 14,
+  "arabic-cls-4-asm-1|arabic-pup-2": 20,
+  "arabic-cls-4-asm-1|arabic-pup-7": 14,
+  "arabic-cls-4-asm-1|arabic-pup-16": 20,
+  "arabic-cls-4-asm-1|arabic-pup-22": 15,
+  "arabic-cls-4-asm-2|arabic-pup-2": 17,
+  "arabic-cls-4-asm-2|arabic-pup-7": 19,
+  "arabic-cls-4-asm-2|arabic-pup-16": 15,
+  "arabic-cls-4-asm-2|arabic-pup-22": 15,
+  "arabic-cls-5-asm-1|arabic-pup-4": 15,
+  "arabic-cls-5-asm-1|arabic-pup-9": 17,
+  "arabic-cls-5-asm-1|arabic-pup-17": 20,
+  "arabic-cls-5-asm-1|arabic-pup-23": 17,
+  "arabic-cls-5-asm-2|arabic-pup-4": 19,
+  "arabic-cls-5-asm-2|arabic-pup-9": 19,
+  "arabic-cls-5-asm-2|arabic-pup-17": 16,
+  "arabic-cls-5-asm-2|arabic-pup-23": 20,
+  "arabic-cls-6-asm-1|arabic-pup-6": 11,
+  "arabic-cls-6-asm-1|arabic-pup-11": 19,
+  "arabic-cls-6-asm-1|arabic-pup-18": 16,
+  "arabic-cls-6-asm-1|arabic-pup-24": 20,
+  "arabic-cls-6-asm-2|arabic-pup-6": 10,
+  "arabic-cls-6-asm-2|arabic-pup-11": 14,
+  "arabic-cls-6-asm-2|arabic-pup-18": 13,
+  "arabic-cls-6-asm-2|arabic-pup-24": 17
+ },
+ "invoices": [
+  {
+   "id": "arabic-inv-1",
+   "familyId": "arabic-fam-1",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 1500000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-2",
+   "familyId": "arabic-fam-2",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-3",
+   "familyId": "arabic-fam-3",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-4",
+   "familyId": "arabic-fam-4",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 1500000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-5",
+   "familyId": "arabic-fam-5",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-6",
+   "familyId": "arabic-fam-6",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 1500000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-7",
+   "familyId": "arabic-fam-7",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-8",
+   "familyId": "arabic-fam-8",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 375000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-9",
+   "familyId": "arabic-fam-9",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-10",
+   "familyId": "arabic-fam-10",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-11",
+   "familyId": "arabic-fam-11",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 375000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-12",
+   "familyId": "arabic-fam-12",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-13",
+   "familyId": "arabic-fam-13",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-14",
+   "familyId": "arabic-fam-14",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 375000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-15",
+   "familyId": "arabic-fam-15",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-16",
+   "familyId": "arabic-fam-16",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 750000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-17",
+   "familyId": "arabic-fam-17",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 375000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "arabic-inv-18",
+   "familyId": "arabic-fam-18",
+   "label": "رسوم الفصل الثاني",
+   "amountMinor": 750000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  }
+ ],
+ "events": [
+  {
+   "id": "arabic-evt-1",
+   "date": "2026-12-02",
+   "title": "يوم التصوير المدرسي"
+  },
+  {
+   "id": "arabic-evt-2",
+   "date": "2026-12-10",
+   "title": "لقاء أولياء الأمور والمعلمين"
+  },
+  {
+   "id": "arabic-evt-3",
+   "date": "2026-12-17",
+   "title": "معرض العلوم"
+  },
+  {
+   "id": "arabic-evt-4",
+   "date": "2026-12-24",
+   "title": "الحفل الشتوي"
+  },
+  {
+   "id": "arabic-evt-5",
+   "date": "2026-12-31",
+   "title": "آخر يوم في الفصل"
+  }
+ ],
+ "messages": [
+  {
+   "id": "arabic-msg-1",
+   "fromId": "arabic-tch-1",
+   "to": "class:arabic-cls-1",
+   "subject": "نماذج الرحلة",
+   "body": "نرجو إعادة نماذج الموافقة على زيارة المتحف موقعة قبل يوم الأربعاء.",
+   "at": "2026-12-06T14:00:00.000Z"
+  },
+  {
+   "id": "arabic-msg-2",
+   "fromId": "arabic-principal",
+   "to": "families",
+   "subject": "القراءة في البيت",
+   "body": "عشرون دقيقة من القراءة كل مساء تصنع فرقا حقيقيا هذا الفصل.",
+   "at": "2026-12-03T16:00:00.000Z"
+  },
+  {
+   "id": "arabic-msg-3",
+   "fromId": "arabic-principal",
+   "to": "staff",
+   "subject": "اجتماع المعلمين",
+   "body": "اجتماع قصير في المكتبة يوم الخميس الساعة 3:15 للتحضير لمعرض العلوم.",
+   "at": "2026-12-05T13:00:00.000Z"
+  }
+ ],
+ "announcements": [
+  {
+   "id": "arabic-ann-1",
+   "title": "مشاركات معرض العلوم",
+   "body": "تسلم المشاريع يوم الجمعة الذي يسبق المعرض، ولكل صف طاولة في الصالة الرياضية.",
+   "at": "2026-12-06T15:00:00.000Z"
+  },
+  {
+   "id": "arabic-ann-2",
+   "title": "الحفل الشتوي",
+   "body": "نرحب بالعائلات، وتفتح الأبواب قبل البدء بثلاثين دقيقة.",
+   "at": "2026-12-03T15:00:00.000Z"
+  },
+  {
+   "id": "arabic-ann-3",
+   "title": "ساعات المكتبة",
+   "body": "تبقى المكتبة مفتوحة حتى الرابعة يومي الثلاثاء والخميس.",
+   "at": "2026-11-30T15:00:00.000Z"
+  }
+ ]
+}

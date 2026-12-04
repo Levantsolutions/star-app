@@ -1,0 +1,85 @@
+{
+  "$schema": "./star-tokens.schema.json",
+  "name": "STARUCATION mobile tokens",
+  "version": "2.1.0",
+  "source": "STARUCATION Brand Book v2.1 (3 Dec 2026). The platform's brand tokens are the source of truth.",
+  "color": {
+    "canvas": "#F8F9FA",
+    "surface": "#FFFFFF",
+    "surfaceMuted": "#F1F5F9",
+    "ink": "#0F172A",
+    "textMuted": "#475569",
+    "textFaint": "#5B6577",
+    "line": "#E2E8F0",
+    "divider": "#94A3B8",
+
+    "emerald": "#065F46",
+    "emeraldSurface": "#ECFDF5",
+    "emeraldBorder": "#047857",
+
+    "amberCta": "#B45309",
+    "amberHover": "#92400E",
+    "amberActive": "#78350F",
+    "amberSurface": "#FFF7ED",
+
+    "warning": "#713F12",
+    "warningSurface": "#FEFCE8",
+    "warningBorder": "#A16207",
+    "error": "#991B1B",
+    "errorSurface": "#FEF2F2",
+    "errorBorder": "#B91C1C",
+
+    "onDark": "#F8F9FA",
+    "onDarkSlate": "#CBD5E1",
+    "onDarkMint": "#6EE7B7",
+    "ldsOnBlue": "#ECFDF5",
+
+    "coral": "#962A10",
+    "coralSurface": "#FFF1EE",
+    "coralBorder": "#E0533D",
+    "sun": "#FACC15",
+    "sunSurface": "#FEF9C3",
+    "sunBorder": "#EAB308"
+  },
+  "surfaceOnly": ["line", "divider", "coralBorder", "sun", "sunSurface", "sunBorder"],
+  "tags": {
+    "blue":    { "text": "#1E40AF", "soft": "#DBEAFE" },
+    "emerald": { "text": "#064E3B", "soft": "#D1FAE5" },
+    "violet":  { "text": "#6B21A8", "soft": "#F3E8FF" },
+    "rose":    { "text": "#881337", "soft": "#FFE4E6" },
+    "amber":   { "text": "#78350F", "soft": "#FEF3C7" },
+    "teal":    { "text": "#134E4A", "soft": "#CCFBF1" },
+    "fuchsia": { "text": "#701A75", "soft": "#FAE8FF" },
+    "cyan":    { "text": "#164E63", "soft": "#CFFAFE" }
+  },
+  "themes": {
+    "classic":  { "brand": "#1E3A8A", "brandHover": "#172554", "brandSoft": "#EEF2FF", "onDarkMuted": "#BFDBFE" },
+    "ocean":    { "brand": "#0C4A6E", "brandHover": "#082F49", "brandSoft": "#F0F9FF", "onDarkMuted": "#E0F2FE" },
+    "plum":     { "brand": "#5B21B6", "brandHover": "#4C1D95", "brandSoft": "#F5F3FF", "onDarkMuted": "#EDE9FE" },
+    "graphite": { "brand": "#334155", "brandHover": "#1E293B", "brandSoft": "#EEF2F7", "onDarkMuted": "#E2E8F0" }
+  },
+  "defaultTheme": "classic",
+  "type": {
+    "fonts": {
+      "ui": "Plus Jakarta Sans",
+      "family": "Nunito",
+      "arabic": "Noto Sans Arabic",
+      "editorial": "Playfair Display",
+      "lockup": "Cinzel"
+    },
+    "scale": {
+      "display":  { "size": 28, "lineHeight": 36, "weight": 700 },
+      "title":    { "size": 22, "lineHeight": 30, "weight": 700 },
+      "heading":  { "size": 18, "lineHeight": 26, "weight": 700 },
+      "body":     { "size": 16, "lineHeight": 24, "weight": 400 },
+      "bodyStrong": { "size": 16, "lineHeight": 24, "weight": 600 },
+      "label":    { "size": 14, "lineHeight": 20, "weight": 600 },
+      "caption":  { "size": 13, "lineHeight": 18, "weight": 500 },
+      "button":   { "size": 18, "lineHeight": 24, "weight": 700 }
+    }
+  },
+  "space": { "xxs": 2, "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 32, "xxxl": 48 },
+  "radius": { "sm": 6, "md": 8, "lg": 12, "xl": 16, "pill": 999 },
+  "elevation": { "none": 0, "card": 1, "sheet": 3, "dialog": 6 },
+  "touch": { "minDp": 48, "minPt": 44 }
+}

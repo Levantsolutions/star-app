@@ -1,0 +1,127 @@
+package com.starucation.app.ui.screens
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.CapabilityEngine
+import com.starucation.core.capability.Module
+import com.starucation.core.data.Child
+import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.TodaySnapshot
+import com.starucation.core.model.Me
+import com.starucation.core.model.NotificationItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/** Loading state of one piece of a screen. Screens show skeletons, never spinners, while LOADING. */
+sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data class Ready<T>(val value: T, val refreshedAtMillis: Long) : Load<T>
+    data class Failed(val error: ApiError) : Load<Nothing>
+}
+
+data class ShellState(
+    val me: Me? = null,
+    val engine: CapabilityEngine = CapabilityEngine(CapabilityAnswer.contractV1Only()),
+    val children: List<Child> = emptyList(),
+    val selectedChild: String? = null,
+    val today: Load<TodaySnapshot> = Load.Loading,
+    val notifications: Load<List<NotificationItem>> = Load.Loading,
+    val unread: Int = 0,
+    val nextCursor: String? = null,
+)
+
+/**
+ * State for the signed-in (or demo) shell. Built once per data source; every screen
+ * reads fresh data on open and on pull-to-refresh, and refreshes on push (section 8).
+ */
+class ShellModel(
+    private val source: SchoolDataSource,
+    private val scope: CoroutineScope,
+    private val killSwitches: () -> Set<Module>,
+    private val onSignInAgain: () -> Unit,
+    private val onUpdateRequired: () -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val _state = MutableStateFlow(ShellState())
+    val state: StateFlow<ShellState> = _state
+    val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
+
+    fun start() {
+        scope.launch {
+            val me = source.me().orHandle() ?: return@launch
+            val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
+            val children = (source.children() as? ApiResult.Ok)?.value.orEmpty()
+            _state.value = _state.value.copy(
+                me = me, engine = CapabilityEngine(caps, killSwitches()), children = children,
+                selectedChild = children.firstOrNull()?.id,
+            )
+            refreshToday()
+            refreshNotifications()
+        }
+    }
+
+    fun selectChild(id: String) {
+        _state.value = _state.value.copy(selectedChild = id, today = Load.Loading)
+        scope.launch { refreshToday() }
+    }
+
+    fun refreshAll() { scope.launch { refreshToday(); refreshNotifications() } }
+
+    suspend fun refreshToday() {
+        val r = source.today(_state.value.selectedChild)
+        _state.value = _state.value.copy(today = r.toLoad(_state.value.today))
+    }
+
+    suspend fun refreshNotifications() {
+        when (val r = source.notifications(null, PAGE, false)) {
+            is ApiResult.Ok -> _state.value = _state.value.copy(
+                notifications = Load.Ready(r.value.items, now()), unread = r.value.unread, nextCursor = r.value.next,
+            )
+            is ApiResult.Failed -> { handle(r.error); _state.value = _state.value.copy(notifications = keepOrFail(_state.value.notifications, r.error)) }
+        }
+    }
+
+    fun loadMoreNotifications() {
+        val cursor = _state.value.nextCursor ?: return
+        val current = (_state.value.notifications as? Load.Ready)?.value ?: return
+        scope.launch {
+            val r = source.notifications(cursor, PAGE, false)
+            if (r is ApiResult.Ok) _state.value = _state.value.copy(
+                notifications = Load.Ready(current + r.value.items, now()), nextCursor = r.value.next,
+            ) else if (r is ApiResult.Failed) handle(r.error)
+        }
+    }
+
+    fun markRead(ids: List<String>) = scope.launch {
+        if (ids.isEmpty()) return@launch
+        if (source.markRead(ids.take(100)) is ApiResult.Ok) refreshNotifications()
+    }
+
+    fun markAllRead() = scope.launch {
+        if (source.markAllRead() is ApiResult.Ok) { refreshNotifications(); refreshToday() }
+    }
+
+    private fun <T> ApiResult<T>.orHandle(): T? = when (this) {
+        is ApiResult.Ok -> value
+        is ApiResult.Failed -> { handle(error); null }
+    }
+
+    private fun handle(error: ApiError) {
+        if (error == ApiError.SignInAgain) onSignInAgain()
+        if (error == ApiError.UpdateRequired) onUpdateRequired()
+    }
+
+    private fun <T> ApiResult<T>.toLoad(previous: Load<T>): Load<T> = when (this) {
+        is ApiResult.Ok -> Load.Ready(value, now())
+        is ApiResult.Failed -> { handle(error); keepOrFail(previous, error) }
+    }
+
+    /** Offline: keep what is on screen, marked with its time, rather than blanking it. */
+    private fun <T> keepOrFail(previous: Load<T>, error: ApiError): Load<T> =
+        if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
+
+    companion object { const val PAGE = 20 }
+}

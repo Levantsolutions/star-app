@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Window theme only; every screen is drawn by Compose with StarTheme. Light theme only until the platform has dark tokens. -->
+    <style name="Theme.Starucation" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/star_canvas</item>
+        <item name="android:statusBarColor">@color/star_brand</item>
+        <item name="android:navigationBarColor">@color/star_canvas</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>
