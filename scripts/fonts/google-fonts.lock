@@ -1,0 +1,12 @@
+# The fonts bundled in the app: original, unmodified files from the public google/fonts repository,
+# pinned to one commit and checked by SHA-256 (scripts/fonts/import_fonts.py, "Import fonts" workflow).
+# All three are SIL OFL 1.1 with no Reserved Font Name; each licence text ships beside them.
+# To update: pick a new google/fonts commit, replace the commit and every hash, open a PR.
+commit 4662aa00aa3cbe69de11428b65ead922c2ab9683
+# sha256                                                          path in google/fonts                               file in androidApp/src/main
+89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8  ofl/plusjakartasans/PlusJakartaSans[wght].ttf      res/font/plus_jakarta_sans.ttf
+995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99  ofl/plusjakartasans/OFL.txt                        assets/licences/OFL-PlusJakartaSans.txt
+bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207  ofl/nunito/Nunito[wght].ttf                        res/font/nunito.ttf
+580df76c95a1ec5ab878ceb25bb3d85c6a076804e9c970c8c6972aea775fdf65  ofl/nunito/OFL.txt                                 assets/licences/OFL-Nunito.txt
+63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e  ofl/notosansarabic/NotoSansArabic[wdth,wght].ttf  res/font/noto_sans_arabic.ttf
+07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96  ofl/notosansarabic/OFL.txt                         assets/licences/OFL-NotoSansArabic.txt

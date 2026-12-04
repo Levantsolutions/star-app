@@ -18,7 +18,7 @@ from this README and [docs/RUNBOOK.md](docs/RUNBOOK.md) alone; nothing here need
 | `design/tokens/` | The design token file. Colours used anywhere in the app come from here |
 | `scripts/gates/` | Repository gates: name, palette, strings, no-AI, privacy |
 | `scripts/tokens/` | Generates Kotlin and Android colour code from the token file |
-| `scripts/fonts/` | Converts the platform's fonts for Android; run only by the "Import fonts" workflow |
+| `scripts/fonts/` | Pins and imports the app's fonts from google/fonts; run only by the "Import fonts" workflow |
 | `scripts/local-core/` | Compiles and tests the shared core without Gradle or Maven access |
 | `config/` | Approved dependencies, allowed permissions, brand palette, detekt rules |
 | `docs/` | Brief, handoff, decisions, API requests, security, runbook, translation plan |
@@ -42,7 +42,7 @@ scripts/local-core/run-core-tests.sh /path/to/gradle-home
 ```
 
 The owner needs none of this: CI builds every PR, and the manual "Dev APK" and "Import fonts"
-workflows make Dev builds and import the platform's fonts in GitHub Actions. The owner's only set-up
+workflows make Dev builds and import the app's fonts in GitHub Actions. The owner's only set-up
 is a few GitHub settings ([docs/RUNBOOK.md](docs/RUNBOOK.md), "GitHub settings").
 
 Build configuration (the Dev host, app-config public keys, signing, Firebase) comes from environment

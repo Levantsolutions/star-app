@@ -4,10 +4,11 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 
 ## Current work
 
-- PR #1, branch `feat/m0-m1-foundations`: M0 foundations, M1 Android shell, demo mode, owner review items of 2026-12-04.
-- No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041): fonts and Dev builds are GitHub Actions jobs.
+- PR #1 (M0 foundations, M1 Android shell, demo mode) merged into `main` on 2026-12-04 (squash).
+- PR #2: fonts from google/fonts, pinned by commit and SHA-256, no token (D-047).
+- No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041), and Claude does all GitHub work (D-047): PRs one at a time, CI green before each merge.
 - star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
-- Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
+- Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, original files from google/fonts, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
 
 ## Blockers
 
@@ -53,7 +54,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Owner merges PR #1, sets the GitHub settings, runs "Import fonts", then marks its PR ready.
+1. Claude runs "Import fonts", opens and merges its PR, and runs "Dev APK" once the `STARUCATION_DEV_HOST` secret exists.
 2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 3. Capability-driven screens as the platform ships them.
 4. Demo screens for the section 14 journeys on `DemoSource`.

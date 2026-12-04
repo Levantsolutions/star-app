@@ -1,68 +1,88 @@
 #!/usr/bin/env python3
-"""Imports the platform's bundled OFL fonts into the Android app.
+"""Imports the app's three fonts, unmodified, from the public google/fonts repository.
 
-The platform ships its faces as WOFF2 files with their OFL licence texts. Android
-resources need TrueType, so this converts the three faces the app uses back to TTF unchanged (no subsetting, every
-name and licence record kept), checks the result, and copies the OFL licence texts beside them.
+Reads scripts/fonts/google-fonts.lock (one google/fonts commit, then a SHA-256, a path in google/fonts
+and a destination per file), downloads each file at that commit, refuses any file whose SHA-256 differs,
+refuses a licence that is not SIL OFL 1.1 or that reserves a font name, and writes the files under
+androidApp/src/main unchanged: TrueType fonts to res/font (only the file name changes, as Android
+resource names require), licence texts to assets/licences, plus FONTS-SOURCE.txt. Python standard
+library only; no third-party code runs. The app finds the fonts at run time (StarTheme.kt, StarFonts).
 
-It runs only in the "Import fonts" GitHub Actions workflow (.github/workflows/fonts.yml), which
-opens a draft PR with the result. Nothing runs on anyone's computer, and the app build itself
-never downloads fonts (docs/PROMPT.md 13.1). The app picks the fonts up at run time
-(StarTheme.kt, StarFonts); without them it uses the system sans-serif.
+It runs in the "Import fonts" GitHub Actions workflow (.github/workflows/fonts.yml). Nothing runs on
+the owner's computer.
 
-Usage: python3 scripts/fonts/import_fonts.py <folder with the font and licence files> <platform-commit>
-Needs fontTools with brotli; the workflow installs Ubuntu's python3-fonttools and python3-brotli.
+Usage: python3 scripts/fonts/import_fonts.py [--from <local google/fonts checkout at that commit>]
 """
+import argparse
+import hashlib
 import pathlib
-import shutil
 import sys
-
-from fontTools.ttLib import TTFont
+import urllib.parse
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FONT_DIR = ROOT / "androidApp" / "src" / "main" / "res" / "font"
-LICENCE_DIR = ROOT / "androidApp" / "src" / "main" / "assets" / "licences"
-
-# platform file -> (Android resource name, licence file). StarTheme.kt reads these names.
-# Only the faces the app uses, all SIL OFL 1.1 with no Reserved Font Name, so a converted copy may keep
-# its name (D-043). Playfair Display reserves its name and is not bundled; Cinzel is not used by the app.
-FACES = {
-    "plus-jakarta-sans.woff2": ("plus_jakarta_sans", "OFL-PlusJakartaSans.txt"),
-    "nunito.woff2": ("nunito", "OFL-Nunito.txt"),
-    "noto-sans-arabic.woff2": ("noto_sans_arabic", "OFL-NotoSansArabic.txt"),
-}
+LOCK = ROOT / "scripts" / "fonts" / "google-fonts.lock"
+DEST = ROOT / "androidApp" / "src" / "main"
+RAW = "https://raw.githubusercontent.com/google/fonts/{commit}/{path}"
+MAX_BYTES = 4 * 1024 * 1024
 
 
-def convert(src: pathlib.Path, dest: pathlib.Path) -> str:
-    font = TTFont(src)
-    glyphs = len(font.getGlyphOrder())
-    font.flavor = None  # WOFF2 -> plain TrueType, glyphs and tables unchanged
-    font.save(dest)
-    check = TTFont(dest)
-    if check.flavor is not None or len(check.getGlyphOrder()) != glyphs:
-        raise SystemExit(f"{dest.name}: conversion changed the font")
-    axes = [a.axisTag for a in check["fvar"].axes] if "fvar" in check else []
-    return f"{glyphs} glyphs, axes {','.join(axes) or 'none'}"
+def read_lock() -> tuple[str, list[tuple[str, str, str]]]:
+    commit, files = "", []
+    for line in LOCK.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if not parts or parts[0].startswith("#"):
+            continue
+        if parts[0] == "commit" and len(parts) == 2:
+            commit = parts[1]
+        elif len(parts) == 3:
+            files.append((parts[0], parts[1], parts[2]))
+        else:
+            raise SystemExit(f"google-fonts.lock: cannot read line: {line}")
+    if len(commit) != 40 or not all(c in "0123456789abcdef" for c in commit):
+        raise SystemExit("google-fonts.lock: the commit must be a full 40-character SHA")
+    return commit, files
+
+
+def fetch(commit: str, path: str, local: pathlib.Path | None) -> bytes:
+    if local is not None:
+        return (local / path).read_bytes()
+    url = RAW.format(commit=commit, path=urllib.parse.quote(path))
+    with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 (fixed https host)
+        data = response.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise SystemExit(f"{path}: larger than expected")
+    return data
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
-        print(__doc__)
-        return 2
-    src = pathlib.Path(sys.argv[1])
-    FONT_DIR.mkdir(parents=True, exist_ok=True)
-    LICENCE_DIR.mkdir(parents=True, exist_ok=True)
-    lines = [f"Fonts converted from the platform repository at commit {sys.argv[2]}.",
-             "Each WOFF2 file was converted to TrueType unchanged (scripts/fonts/import_fonts.py).", ""]
-    for file, (name, licence) in FACES.items():
-        text = (src / licence).read_text(encoding="utf-8")
-        if "SIL Open Font License, Version 1.1" not in text or "with Reserved Font Name" in text:
-            raise SystemExit(f"{licence}: not OFL 1.1 without a Reserved Font Name; stop and ask the owner")
-        info = convert(src / file, FONT_DIR / f"{name}.ttf")
-        shutil.copy(src / licence, LICENCE_DIR / licence)
-        print(f"{file} -> res/font/{name}.ttf ({info}), licence {licence}")
-        lines.append(f"{file} -> res/font/{name}.ttf ({info}), licence {licence}")
-    (LICENCE_DIR / "FONTS-SOURCE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from", dest="local", type=pathlib.Path, help="local google/fonts checkout at the pinned commit")
+    args = ap.parse_args()
+    commit, files = read_lock()
+    lines = [f"Original files from https://github.com/google/fonts at commit {commit}, unmodified.",
+             "Each was checked against its SHA-256 in scripts/fonts/google-fonts.lock.", ""]
+    out: list[tuple[pathlib.Path, bytes]] = []
+    for sha, path, dest in files:
+        if not (dest.startswith("res/font/") and dest.endswith(".ttf")) and not dest.startswith("assets/licences/OFL-"):
+            raise SystemExit(f"{dest}: unexpected destination")
+        data = fetch(commit, path, args.local)
+        got = hashlib.sha256(data).hexdigest()
+        if got != sha:
+            raise SystemExit(f"{path}: SHA-256 {got} does not match the lock; stop and check")
+        if dest.startswith("assets/licences/"):
+            text = data.decode("utf-8")
+            if "SIL Open Font License, Version 1.1" not in text or "with Reserved Font Name" in text:
+                raise SystemExit(f"{path}: not OFL 1.1 without a Reserved Font Name; stop and ask the owner")
+        elif data[:4] not in (b"\x00\x01\x00\x00", b"true"):
+            raise SystemExit(f"{path}: not a TrueType font")
+        out.append((DEST / dest, data))
+        lines.append(f"{sha}  {path} -> {dest}")
+        print(f"ok  {path} -> {dest}")
+    for target, data in out:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    (DEST / "assets" / "licences" / "FONTS-SOURCE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0
 
 
