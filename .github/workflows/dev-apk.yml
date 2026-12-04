@@ -2,9 +2,11 @@
 # Manual only (Actions tab, "Dev APK", "Run workflow", pick the branch). Nothing runs on anyone's computer.
 # Reads repository variables (docs/RUNBOOK.md, "GitHub settings"):
 # - STARUCATION_DEV_HOST (required): https://<Dev host>. A repository secret of the same name wins over the
-#   variable and is masked in this public repository's run log; a variable's value is shown there;
+#   variable and is masked in the run log; a variable's value is shown there (to people with access);
 # - STARUCATION_DEV_CONFIG_ENV, STARUCATION_DEV_CONFIG_KEYS (optional): public verification keys only.
 # PR builds in ci.yml do not get the Dev host; they build against dev-host-not-set.invalid.
+# Dev is behind Netlify team login protection, so real-mode calls are refused at the edge until the
+# platform answers docs/APIS-NEEDED.md #18; test with the demo until then.
 # CI cost rules (ci.yml header) apply: concurrency, Gradle cache, artifact kept 3 days, no schedule.
 name: Dev APK
 

@@ -3,9 +3,10 @@
 # anyone's computer. Setup: docs/RUNBOOK.md, "GitHub settings".
 #
 # Needs two repository secrets. Both are secrets, not variables, so GitHub masks them in the run log
-# (this repository is public, and the platform repository's name must not appear here):
+# (the platform repository's name must not appear in this repository or its logs):
 # - PLATFORM_REPOSITORY: owner/name of the platform repository;
-# - PLATFORM_READ_TOKEN: a fine-grained token with Contents read-only on that one repository.
+# - PLATFORM_READ_TOKEN: a fine-grained token for that one repository, Contents read-only, expiring in
+#   90 days or less (renewal: docs/RUNBOOK.md).
 #
 # Three jobs, so no third-party code ever runs next to a secret or a write token:
 # - fetch: holds the read token, runs only GitHub's own actions and shell, hands on the font files;
@@ -49,9 +50,16 @@ jobs:
       - name: Keep only the fonts, their licences and the source commit
         run: |
           mkdir fonts-in
-          cp platform/app/fonts/*.woff2 platform/app/fonts/OFL-*.txt fonts-in/
+          # Only the faces the app uses, with their licences (D-043).
+          for f in plus-jakarta-sans.woff2 nunito.woff2 noto-sans-arabic.woff2 \
+                   OFL-PlusJakartaSans.txt OFL-Nunito.txt OFL-NotoSansArabic.txt; do
+            cp "platform/app/fonts/$f" fonts-in/
+          done
           git -C platform rev-parse --short HEAD > fonts-in/COMMIT
           rm -rf platform
+      - name: Explain a failed read
+        if: failure()
+        run: echo "::error::Could not read the platform's fonts. The likely cause is PLATFORM_READ_TOKEN expired, revoked or not approved, or PLATFORM_REPOSITORY wrong. Renew it as docs/RUNBOOK.md says (When the token expires)."
       - uses: actions/upload-artifact@v4
         with:
           name: fonts-in

@@ -6,11 +6,14 @@ Updated 2026-12-04 (third session). Start every session here (docs/PROMPT.md 22)
 
 - PR #1, branch `feat/m0-m1-foundations`: M0 foundations, M1 Android shell, demo mode, owner review items of 2026-12-04.
 - No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041): fonts and Dev builds are GitHub Actions jobs.
+- star-app is private from 2026-12-04 (D-042): Actions minutes and artifact storage count against the plan; costs in docs/RUNBOOK.md.
+- Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
 - The earlier assumptions were replaced with the platform's contract, wording, glossary, fonts and demo data in the second session (D-033 to D-040).
 
 ## Blockers
 
 - **App-config keys do not exist yet.** The platform's key export is part of MOBILE-API-2 (platform PR #770, not merged). Until it lands there are no public verification keys to pin, so the nightly update stays off in every build and release builds cannot be made (the build refuses an empty `STARUCATION_CONFIG_KEYS`). This is not an owner step.
+- **Dev is closed to the app at the edge.** Dev sits behind Netlify team login protection on purpose, so every real-mode call from a Dev build (sign-in, `/api/v1/mobile/*`, app config) is refused at the edge with 401, which the app shows as the generic sign-in refusal. Real-mode Dev testing waits for the platform's answer to APIS-NEEDED #18; the protection stays on. Demo mode is the way to test until then.
 - **Native sign-in exists only on Dev.** The platform has no setting for it today (APIS-NEEDED #4). Release builds cannot sign in until the requested Control Plane switch exists and is on.
 
 ## Checks
@@ -25,7 +28,7 @@ Updated 2026-12-04 (third session). Start every session here (docs/PROMPT.md 22)
 
 ## Waiting on others
 
-- Platform: MOBILE-API-2 (PR #770) with the key export, feature key list, `sig` encoding, `brand` shape, `env` names, demo path (APIS-NEEDED #2, #15); the Control Plane switch (APIS-NEEDED #4).
+- Platform: MOBILE-API-2 (PR #770) with the key export, feature key list, `sig` encoding, `brand` shape, `env` names, demo path (APIS-NEEDED #2, #15); the Control Plane switch (APIS-NEEDED #4); a Dev access path behind Netlify protection (APIS-NEEDED #18).
 - Owner: GitHub settings in docs/RUNBOOK.md; Q0 (when native sign-in opens beyond Dev), Q4 (students), Q6 (renewal).
 
 ## Demo data: the platform's set and what the app adds
@@ -56,3 +59,4 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 3. Step 1.1 screens as the platform ships it: capabilities, step-up, notification routes.
 4. Demo screens for the section 14 journeys on `DemoSource`.
 5. Offline cache (section 18), rooted-device warning, FLAG_SECURE helper.
+6. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).

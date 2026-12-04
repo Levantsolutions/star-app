@@ -7,6 +7,24 @@ For a person operating the app. Nothing here needs Claude or any AI service.
 All builds run in GitHub Actions. The "Import fonts" and "Dev APK" workflows appear under the
 Actions tab once PR #1 is merged into `main`. Each step below is done in a web browser on github.com.
 
+**star-app is private** (owner decision, 2026-12-04). What that changes:
+
+- **Actions minutes count.** Public repositories run free; private ones use the organisation plan's included
+  minutes, then paid minutes. Linux only, at 1 minute per minute; no macOS job (10 times the rate) until the owner
+  approves one. Measured on PR #1 (GitHub rounds each job up to a whole minute): CI about 5 billed minutes per
+  run (gates 1, build 4), and only for non-draft PRs. Dev APK about 5 minutes and Import fonts about 3 minutes,
+  only when started by hand. Nothing runs on a schedule. Each push to a ready PR starts a run, and a newer push
+  cancels the older run.
+- **Storage counts.** Artifacts count towards the plan's storage; every artifact here is kept 1 to 3 days. The
+  Gradle and pip caches are GitHub's free 10 GB cache per repository.
+- **Artifacts are private.** Only people with read access to star-app can see run logs or download artifacts,
+  the Dev APK included. Anyone you send a Dev APK to needs read access to star-app, or you download it and
+  pass it on yourself.
+- **Logs are private.** Run logs are visible only to people with access to star-app. Variables still print in
+  logs and secrets are still masked.
+- **Branch protection.** On GitHub's Free plan, rules that protect `main` in a private repository need a paid
+  plan (Team or above). "No direct commits to `main`" (D-036) is then a working rule, not a setting GitHub enforces.
+
 **1. Dev host (repository variable `STARUCATION_DEV_HOST`)**
 
 1. Open https://github.com/Levantsolutions/star-app and click **Settings** (top bar).
@@ -15,24 +33,42 @@ Actions tab once PR #1 is merged into `main`. Each step below is done in a web b
 4. Name: `STARUCATION_DEV_HOST`. Value: the Dev host as `https://` plus the host name, lower case, with no path and no trailing slash.
 5. Click **Add variable**.
 
-The repository is public, and GitHub prints a variable's value in the Dev APK run log, which anyone can
-read. The Dev host's name holds the platform's earlier name, so the safer choice is a **secret** with the
-same name: in step 3 use the **Secrets** tab and **New repository secret** instead. The workflow reads the
-secret first, then the variable, and GitHub masks a secret in the log. Either way the host is inside the
-Dev APK, and the APK artifact can be downloaded by any signed-in GitHub user for 3 days. PR builds never
-receive the host. Without it, a Dev build reaches no server (`dev-host-not-set.invalid`), never production.
+GitHub prints a variable's value in the Dev APK run log, which only people with access to star-app can
+read. If you prefer it masked there too, create it as a **secret** with the same name instead (step 3,
+**Secrets** tab, **New repository secret**); the workflow reads the secret first, then the variable. Either
+way the host is inside the Dev APK. PR builds never receive the host. Without it, a Dev build reaches no
+server (`dev-host-not-set.invalid`), never production.
+
+Dev is behind Netlify team login protection on purpose, so a Dev APK's calls to the Dev host are refused at
+the edge until the platform provides an access path for the app (docs/APIS-NEEDED.md #18). Until then, test
+with "Explore a demo school"; a Dev APK is useful only for checking install, screens and demo mode.
 
 **2. Platform font source (two repository secrets, for "Import fonts")**
 
-1. Create a read-only token: your avatar, **Settings**, **Developer settings**, **Personal access tokens**,
-   **Fine-grained tokens**, **Generate new token**. Resource owner: Levantsolutions. Expiration: 30 days.
-   Repository access: **Only select repositories**, the platform repository. Repository permissions:
-   **Contents: Read-only** (Metadata read-only is added by GitHub). Click **Generate token** and copy it.
-   If the organisation requires approval of tokens, approve it under the organisation's settings.
+1. Create the token. It must be a **fine-grained** token (never a classic token), for **the platform repository
+   only**, with **Contents: Read-only** and an expiry of **90 days or less**. The platform repository is the one
+   whose `owner/name` goes into the `PLATFORM_REPOSITORY` secret in step 3; its name is not written in this
+   repository because of the name rule. Steps: your avatar, **Settings**, **Developer settings**, **Personal
+   access tokens**, **Fine-grained tokens**, **Generate new token**. Token name: `star-app font import`.
+   Resource owner: Levantsolutions. Expiration: 90 days or less (a custom date is fine). Repository access:
+   **Only select repositories**, then the platform repository and nothing else. Repository permissions:
+   **Contents: Read-only**; GitHub adds **Metadata: Read-only** by itself; leave everything else at
+   **No access**. Click **Generate token** and copy it (GitHub shows it once). If the organisation requires
+   approval of fine-grained tokens, approve it under the organisation's settings.
 2. Back in star-app: **Settings**, **Secrets and variables**, **Actions**, **Secrets** tab, **New repository secret**.
    Name `PLATFORM_READ_TOKEN`, value the token. **Add secret**.
 3. **New repository secret** again: name `PLATFORM_REPOSITORY`, value the platform repository as `owner/name`. **Add secret**.
-   It is a secret, not a variable, so GitHub masks it in the public run logs.
+   It is a secret, not a variable, so GitHub masks it in run logs.
+
+**When the token expires.** GitHub emails the token's owner a few days before. An expired token affects
+nothing but "Import fonts": its first job stops at "Read the platform's font folder" and the run's last
+step says the token is the likely cause. To renew: your avatar, **Settings**, **Developer settings**,
+**Personal access tokens**, **Fine-grained tokens**, open `star-app font import`, **Regenerate token**,
+pick a new expiry of 90 days or less, **Regenerate token**, copy it. Then in star-app: **Settings**,
+**Secrets and variables**, **Actions**, **Secrets** tab, the pencil beside `PLATFORM_READ_TOKEN`, paste,
+**Update secret**. If the token is lost or may have leaked, delete it on the same page and create a new
+one as in step 1. A token is needed only when the platform changes its fonts, so it can also stay expired
+until then.
 
 **3. Let workflows open draft PRs**
 
@@ -54,7 +90,7 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 
 | Name | Where | Used for |
 |---|---|---|
-| `STARUCATION_DEV_HOST` | Repository variable, or a secret of the same name (masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed (its name holds the platform's earlier name) |
+| `STARUCATION_DEV_HOST` | Repository variable, or a secret of the same name (also masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed (its name holds the platform's earlier name) |
 | `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Repository variables, optional | Dev builds: app-config environment name (default `dev`) and pinned keys |
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |
