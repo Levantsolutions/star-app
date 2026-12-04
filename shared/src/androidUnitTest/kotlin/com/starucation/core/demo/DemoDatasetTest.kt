@@ -3,6 +3,7 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
+import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.TodayItem
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
@@ -128,5 +129,25 @@ class DemoDatasetTest {
         val office = (source("river-office").documentsToSign() as ApiResult.Ok).value
         assertEquals(listOf("river-office-sign-1"), office.map { it.id })
         assertEquals(null, office.single().childName)
+    }
+
+    @Test
+    fun guardianPaysAFeeAndSeesTheReceipt() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val item = (s.today(null) as ApiResult.Ok).value.items.single { it.kind == TodayItem.Kind.TO_PAY }
+        assertEquals(Module.FEES, item.target)
+        val invoice = (s.fees() as ApiResult.Ok).value.single { it.id == item.id }
+        assertFalse(invoice.paid)
+        val step = (s.checkout(item.id) as ApiResult.Ok).value
+        val receipt = (step as CheckoutStep.Simulated).receipt
+        assertEquals(invoice.amount, receipt.amount)
+        val after = (source("river-guardian", store).fees() as ApiResult.Ok).value.single { it.id == item.id }
+        assertEquals(receipt, after.receipt)
+        assertFalse((s.today(null) as ApiResult.Ok).value.items.any { it.id == item.id })
+        // Paying twice is refused, and nobody pays another family's invoice.
+        assertTrue(s.checkout(item.id) is ApiResult.Failed)
+        assertTrue(source("river-office").checkout(item.id) is ApiResult.Failed)
+        assertTrue(source("river-student").fees() is ApiResult.Failed)
     }
 }

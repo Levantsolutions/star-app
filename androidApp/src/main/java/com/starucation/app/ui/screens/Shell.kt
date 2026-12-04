@@ -162,6 +162,7 @@ fun Shell(
                 Module.TODAY -> TodayScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
                 Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
                 Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
+                Module.FEES -> FeesScreen(padding, model, focus)
                 else -> ModulePendingScreen(padding, t.module)
             }
         }

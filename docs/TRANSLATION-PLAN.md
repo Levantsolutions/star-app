@@ -32,3 +32,4 @@ machine-translated silently.
 - الإبلاغ عن مخاوف for "Raise a concern".
 - ملفي الوظيفي for "My work profile".
 - بخصوص %1$s for "For <child>" on a document a guardian signs for a child.
+- Fees: لا توجد رسوم مستحقة ("No fees are due."), the demo payment notice, and the receipt line, built from the platform's دُفع and إيصال.
