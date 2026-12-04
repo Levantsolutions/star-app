@@ -12,8 +12,7 @@ does nothing in GitHub. Where GitHub refuses an action, Claude reports the exact
 - **Actions minutes:** standard GitHub-hosted runners are free for public repositories. The cost rules stay
   (drafts skipped, cancel-in-progress, caches, short artifact retention, no schedules, no macOS).
 - **Run logs and artifacts are public.** Anyone can read run logs, and anyone signed in to GitHub can download
-  artifacts while they are kept. So the Dev host is a **secret** (GitHub masks secrets in logs), and the Dev APK
-  is kept 1 day.
+  artifacts while they are kept. So the Dev host is masked in the Dev APK run's log, and the Dev APK is kept 1 day.
 - **Docs are public.** This repository names platform features, not platform internals; details of the platform
   and of planned work live in the platform's own repository.
 
@@ -21,7 +20,7 @@ does nothing in GitHub. Where GitHub refuses an action, Claude reports the exact
 
 | Setting | Where | Needed by |
 |---|---|---|
-| Repository secret `STARUCATION_DEV_HOST`: `https://` plus the Dev host, lower case, no path, no trailing slash | Settings, Secrets and variables, Actions, Secrets | Dev APK. No variable of that name; the workflow reads only the secret |
+| Dev host: the `dev_host` input of each Dev APK run (`https://` plus the host name, lower case, no path, no trailing slash). A repository secret `STARUCATION_DEV_HOST`, if it ever exists, overrides the input | Typed when starting the run | Dev APK. Never committed; masked in the run log |
 | Workflow token may write contents | Granted per job in the workflow file (`contents: write` on "Import fonts", push of its branch only) | Import fonts |
 | "Allow GitHub Actions to create and approve pull requests": **off** | Settings, Actions, General | Nothing: workflows push a branch and the PR is opened by the operator, so no workflow can approve a PR |
 
@@ -39,7 +38,7 @@ checking install, screens and demo mode.
   `scripts/fonts/google-fonts.lock` from the public google/fonts repository, checks each SHA-256 and licence,
   runs the gates and pushes branch `fonts/import-<run>`. Open a PR from that branch; merge when CI is green. To
   move to newer fonts, change the lock file in a PR first (new commit and hashes). No token or secret is needed.
-- **Dev APK** (Actions, Dev APK, Run workflow, pick the branch): the APK is under Artifacts on the run page for
+- **Dev APK** (Actions, Dev APK, Run workflow, pick the branch, enter the Dev host): the APK is under Artifacts on the run page for
   1 day. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
 
 ## Build settings
@@ -48,7 +47,7 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 
 | Name | Where | Used for |
 |---|---|---|
-| `STARUCATION_DEV_HOST` | Repository secret (masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed |
+| `STARUCATION_DEV_HOST` | Set by the Dev APK workflow from its `dev_host` input (or the optional secret) | Dev builds only: the Dev host, `https://<host>`. Never committed |
 | `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Repository variables, optional (public values) | Dev builds: app-config environment name (default `dev`) and pinned keys |
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |
