@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Added by androidx.biometric; used only by its fingerprint fallback on Android 8.0 and 8.1 (D-023).
+         tools:node="replace" keeps the limit when the library's own declaration is merged. -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" android:maxSdkVersion="27" tools:node="replace" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 

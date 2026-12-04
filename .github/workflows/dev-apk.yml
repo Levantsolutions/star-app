@@ -1,0 +1,53 @@
+# Dev APK: builds a Dev (debug) build that talks to the Dev host, for installing on a test phone.
+# Manual only (Actions tab, "Dev APK", "Run workflow", pick the branch). Nothing runs on anyone's computer.
+# Reads repository variables (docs/RUNBOOK.md, "GitHub settings"):
+# - STARUCATION_DEV_HOST (required): https://<Dev host>. A repository secret of the same name wins over the
+#   variable and is masked in this public repository's run log; a variable's value is shown there;
+# - STARUCATION_DEV_CONFIG_ENV, STARUCATION_DEV_CONFIG_KEYS (optional): public verification keys only.
+# PR builds in ci.yml do not get the Dev host; they build against dev-host-not-set.invalid.
+# CI cost rules (ci.yml header) apply: concurrency, Gradle cache, artifact kept 3 days, no schedule.
+name: Dev APK
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: dev-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dev-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the Dev host is set
+        env:
+          STARUCATION_DEV_HOST: ${{ secrets.STARUCATION_DEV_HOST || vars.STARUCATION_DEV_HOST }}
+        # Same rule as ApiHost.parseOrigin: https, host name only, no path, port or trailing slash.
+        run: |
+          if [[ ! "$STARUCATION_DEV_HOST" =~ ^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then
+            echo "::error::Set the repository variable STARUCATION_DEV_HOST to https://<Dev host>, lower case, with no path or trailing slash (docs/RUNBOOK.md, GitHub settings)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Dev build
+        env:
+          STARUCATION_DEV_HOST: ${{ secrets.STARUCATION_DEV_HOST || vars.STARUCATION_DEV_HOST }}
+          STARUCATION_DEV_CONFIG_ENV: ${{ vars.STARUCATION_DEV_CONFIG_ENV }}
+          STARUCATION_DEV_CONFIG_KEYS: ${{ vars.STARUCATION_DEV_CONFIG_KEYS }}
+        run: ./gradlew --no-daemon :androidApp:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 3

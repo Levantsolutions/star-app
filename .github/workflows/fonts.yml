@@ -1,0 +1,135 @@
+# Import fonts: converts the platform's OFL fonts (WOFF2) to Android TrueType resources and opens a
+# draft PR with them. Manual only (Actions tab, "Import fonts", "Run workflow"). Nothing runs on
+# anyone's computer. Setup: docs/RUNBOOK.md, "GitHub settings".
+#
+# Needs two repository secrets. Both are secrets, not variables, so GitHub masks them in the run log
+# (this repository is public, and the platform repository's name must not appear here):
+# - PLATFORM_REPOSITORY: owner/name of the platform repository;
+# - PLATFORM_READ_TOKEN: a fine-grained token with Contents read-only on that one repository.
+#
+# Three jobs, so no third-party code ever runs next to a secret or a write token:
+# - fetch: holds the read token, runs only GitHub's own actions and shell, hands on the font files;
+# - convert: no secrets, read-only; fontTools and brotli come from Ubuntu's signed archive, not PyPI;
+# - propose: installs nothing, runs the repository's own gates, pushes a branch, opens a draft PR.
+# CI cost rules (ci.yml header) apply: concurrency, artifacts kept 1 to 3 days, no schedule.
+name: Import fonts
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: fonts-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the secrets are set
+        env:
+          PLATFORM_REPOSITORY: ${{ secrets.PLATFORM_REPOSITORY }}
+          PLATFORM_READ_TOKEN: ${{ secrets.PLATFORM_READ_TOKEN }}
+        run: |
+          if [ -z "$PLATFORM_REPOSITORY" ] || [ -z "$PLATFORM_READ_TOKEN" ]; then
+            echo "::error::Set the repository secrets PLATFORM_REPOSITORY and PLATFORM_READ_TOKEN (docs/RUNBOOK.md, GitHub settings)."
+            exit 1
+          fi
+      - name: Read the platform's font folder (read-only token, not kept on disk)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.PLATFORM_REPOSITORY }}
+          token: ${{ secrets.PLATFORM_READ_TOKEN }}
+          path: platform
+          sparse-checkout: app/fonts
+          persist-credentials: false
+      - name: Keep only the fonts, their licences and the source commit
+        run: |
+          mkdir fonts-in
+          cp platform/app/fonts/*.woff2 platform/app/fonts/OFL-*.txt fonts-in/
+          git -C platform rev-parse --short HEAD > fonts-in/COMMIT
+          rm -rf platform
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fonts-in
+          path: fonts-in/
+          if-no-files-found: error
+          retention-days: 1
+
+  convert:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fonts-in
+          path: ${{ runner.temp }}/platform/app/fonts
+      - name: Install fontTools and brotli from Ubuntu's archive
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends python3-fonttools python3-brotli
+      - name: Convert
+        env:
+          SRC: ${{ runner.temp }}/platform
+        run: /usr/bin/python3 scripts/fonts/import_fonts.py "$SRC" "$(cat "$SRC/app/fonts/COMMIT")"
+      - name: Name gate before anything is kept
+        run: |
+          git add -N androidApp/src/main/res/font androidApp/src/main/assets/licences
+          python3 scripts/gates/name_gate.py
+      - name: Keep the converted fonts (3 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fonts
+          path: |
+            androidApp/src/main/res/font/
+            androidApp/src/main/assets/licences/
+          if-no-files-found: error
+          retention-days: 3
+
+  propose:
+    needs: convert
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # push the fonts branch
+      pull-requests: write   # open the draft PR
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fonts
+          path: androidApp/src/main
+      - name: Repository gates on the result
+        run: |
+          git add androidApp/src/main/res/font androidApp/src/main/assets/licences
+          scripts/gates/run_all.sh ""
+          git status --short
+      - name: Commit to a branch and open a draft PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+          BRANCH: fonts/import-${{ github.run_number }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if git diff --cached --quiet; then
+            echo "The fonts in $BASE are already up to date. Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "Add the platform's OFL fonts as Android resources" \
+            -m "Converted from WOFF2 to TrueType unchanged by the Import fonts workflow, run $RUN. Source commit and glyph counts: androidApp/src/main/assets/licences/FONTS-SOURCE.txt."
+          git push origin "$BRANCH"
+          body="Fonts converted by the Import fonts workflow (run $RUN). Details: androidApp/src/main/assets/licences/FONTS-SOURCE.txt.
+
+          This PR is a draft, so CI has not run yet. To run it, click **Ready for review**."
+          if ! gh pr create --draft --base "$BASE" --head "$BRANCH" \
+               --title "Add the platform's OFL fonts" --body "$body"; then
+            echo "::warning::The branch $BRANCH was pushed, but GitHub did not let the workflow open the PR. Turn on 'Allow GitHub Actions to create and approve pull requests' (docs/RUNBOOK.md), or open the PR from the branch page."
+          fi

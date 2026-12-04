@@ -94,6 +94,10 @@ def main() -> None:
         for name in manifest_permissions(merged):
             if name not in allowed and name not in LIBRARY_INTERNAL:
                 problems.append(f"merged manifest: permission added by a library: {name}")
+        # USE_FINGERPRINT is allowed only for Android 8.0 and 8.1 (D-023): the merged manifest must keep the limit.
+        for el in ET.parse(merged).getroot().iter("uses-permission"):
+            if el.get(ANDROID_NS + "name") == "android.permission.USE_FINGERPRINT" and el.get(ANDROID_NS + "maxSdkVersion") != "27":
+                problems.append("merged manifest: USE_FINGERPRINT must have maxSdkVersion 27")
 
     finish("Privacy gate", problems)
 

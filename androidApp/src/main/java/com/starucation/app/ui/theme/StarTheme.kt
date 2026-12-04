@@ -1,13 +1,19 @@
 package com.starucation.app.ui.theme
 
+import android.annotation.SuppressLint
+import android.content.Context
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -17,19 +23,35 @@ import androidx.compose.ui.unit.sp
  * Themes repaint only the accent family (brand, hover, soft, on-dark muted).
  *
  * Fonts: Plus Jakarta Sans (interface), Nunito (family and student screens) and
- * Noto Sans Arabic (Arabic) are bundled OFL fonts. Until the font files are added to
- * res/font (docs/HANDOFF.md, owner action: copy from the platform's app/fonts), the
- * system sans-serif is used so the build stays green.
+ * Noto Sans Arabic (Arabic) are the platform's OFL fonts. The "Import fonts" workflow
+ * (.github/workflows/fonts.yml) converts them into res/font through a PR. They are looked up
+ * by name at run time, so the app builds and runs with the system sans-serif until they arrive.
  */
 data class StarPalette(val accent: ThemeAccentColors)
 
 val LocalStarPalette = staticCompositionLocalOf { StarPalette(StarThemes.accents.getValue(StarThemes.default)) }
 val LocalFamilyFace = staticCompositionLocalOf { false }
 
+@Immutable
+data class StarFontSet(val ui: FontFamily, val family: FontFamily, val arabic: FontFamily)
+
 object StarFonts {
-    val ui: FontFamily = FontFamily.SansSerif
-    val family: FontFamily = FontFamily.SansSerif
-    val arabic: FontFamily = FontFamily.SansSerif
+    // Resource names written by scripts/fonts/import_fonts.py; res/raw/keep.xml keeps them in release builds.
+    private const val UI = "plus_jakarta_sans"
+    private const val FAMILY = "nunito"
+    private const val ARABIC = "noto_sans_arabic"
+    private val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+
+    fun load(context: Context): StarFontSet =
+        StarFontSet(ui = find(context, UI), family = find(context, FAMILY), arabic = find(context, ARABIC))
+
+    // Looked up by name because the files arrive through the Import fonts PR, after this code.
+    // Each face is one variable font; Compose sets its weight axis from the FontWeight (API 26+).
+    @SuppressLint("DiscouragedApi")
+    private fun find(context: Context, name: String): FontFamily {
+        val id = context.resources.getIdentifier(name, "font", context.packageName)
+        return if (id == 0) FontFamily.SansSerif else FontFamily(weights.map { Font(id, it) })
+    }
 }
 
 private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorScheme(
@@ -83,10 +105,12 @@ private fun typography(family: FontFamily): Typography {
 @Composable
 fun StarTheme(theme: StarThemeName, familyFace: Boolean, arabic: Boolean, content: @Composable () -> Unit) {
     val accent = StarThemes.accents.getValue(theme)
+    val context = LocalContext.current
+    val fonts = remember(context) { StarFonts.load(context) }
     val family = when {
-        arabic -> StarFonts.arabic
-        familyFace -> StarFonts.family
-        else -> StarFonts.ui
+        arabic -> fonts.arabic
+        familyFace -> fonts.family
+        else -> fonts.ui
     }
     CompositionLocalProvider(LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace) {
         MaterialTheme(colorScheme = colorScheme(accent), typography = typography(family), content = content)

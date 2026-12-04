@@ -30,7 +30,9 @@ def main() -> None:
         text = read_text(path)
         if text is None:
             data = path.read_bytes() if path.exists() else b""
-            if WORD.encode() in data.lower():
+            # Font name tables and some binary formats store text as UTF-16, so check both encodings.
+            lowered = data.lower()
+            if WORD.encode() in lowered or WORD.encode("utf-16-be") in lowered:
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
         for n, line in enumerate(text.splitlines(), 1):
