@@ -87,6 +87,8 @@ class DemoSource(
         persona.children.map { id -> data.children.first { it.id == id } }.map { Child(it.id, it.name, it.className) }
     )
 
+    // One flat list of what needs the person today; each line is a simple filter, kept together to read as the screen does.
+    @Suppress("CyclomaticComplexMethod")
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
         if (childId != null && childId !in persona.children) return ApiResult.Failed(ApiError.NotFound)
         val subject = childId ?: when (persona.role) {

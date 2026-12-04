@@ -7,11 +7,14 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
-/** Runs a suspend block whose fakes never actually suspend. Works on every target without coroutine test libraries. */
-fun <T> runSuspend(block: suspend () -> T): T {
-    var result: Result<T>? = null
+/**
+ * Runs a suspend block whose fakes never actually suspend. Works on every target without coroutine
+ * test libraries. Returns Unit, so `@Test fun x() = runSuspend { ... }` stays a void method (JUnit).
+ */
+fun runSuspend(block: suspend () -> Unit) {
+    var result: Result<Unit>? = null
     block.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
-    return checkNotNull(result) { "block suspended; fakes must answer at once" }.getOrThrow()
+    checkNotNull(result) { "block suspended; fakes must answer at once" }.getOrThrow()
 }
 
 /** Answers requests from a queue and records what was sent. */

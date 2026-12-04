@@ -70,6 +70,8 @@ data class ConfigVersion(val epoch: Long, val seq: Long) : Comparable<ConfigVers
  * rolled-back versions, and expiry. Unverified bytes are never parsed as a bundle.
  */
 class ConfigChecker(val keys: PinnedKeys, private val verifier: SignatureVerifier) {
+    // One early return per failed check, in the design's order: the verifier fails closed at each step.
+    @Suppress("ReturnCount")
     fun check(raw: String, held: ConfigVersion?, blocked: Set<ConfigVersion>, nowMillis: Long): Checked {
         if (raw.length > MAX_ANSWER_CHARS) return Checked.Rejected(Rejection.MALFORMED)
         val signed = try { SignedConfig.parse(raw) } catch (ignored: Exception) { return Checked.Rejected(Rejection.MALFORMED) }

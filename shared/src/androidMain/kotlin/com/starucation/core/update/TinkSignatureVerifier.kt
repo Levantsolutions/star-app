@@ -9,7 +9,7 @@ object TinkSignatureVerifier : SignatureVerifier {
         try {
             Ed25519Verify(publicKey).verify(signature, message)
             true
-        } catch (e: GeneralSecurityException) {
+        } catch (ignored: GeneralSecurityException) {
             false
         }
 }

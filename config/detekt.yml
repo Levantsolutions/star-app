@@ -9,6 +9,8 @@ naming:
 complexity:
   LongParameterList:
     ignoreAnnotated: ["Composable"]
+    # Test builders take many named defaults on purpose.
+    excludes: ["**/commonTest/**", "**/androidUnitTest/**", "**/androidTest/**", "**/test/**"]
     functionThreshold: 8
     constructorThreshold: 10
   LongMethod:
