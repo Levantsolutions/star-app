@@ -17,7 +17,7 @@ class StarMessagingService : FirebaseMessagingService() {
         val graph = (application as StarApplication).graph
         when (parsePush(message.data)) {
             PushMessage.NewNotifications -> graph.events.tryEmit(AppEvent.RefreshNotifications)
-            PushMessage.ConfigChanged -> UpdateScheduling.runSoon(this)
+            PushMessage.ConfigChanged -> UpdateScheduling.runAfterPush(this)
             PushMessage.Ignored -> Unit
         }
     }

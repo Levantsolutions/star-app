@@ -1,7 +1,7 @@
 package com.starucation.core.api
 
 import com.starucation.core.FakeTransport
-import com.starucation.core.discovery.SchoolAddress
+import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.NetworkUnavailable
@@ -16,9 +16,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class MobileApiTest {
-    private val school = SchoolAddress.parse("https://river.example.org")!!
+    private val host = ApiHost.production
     private val delays = mutableListOf<Long>()
-    private fun api(t: FakeTransport) = MobileApi(t, school, delay = { delays += it })
+    private fun api(t: FakeTransport) = MobileApi(t, host, "0.1.0", delay = { delays += it })
 
     private val meJson = """{"user":{"id":"u1","name":"Alex Example","role":"GUARDIAN","schoolName":"Sample"},"expiresAt":"2026-12-03T20:00:00Z","extra":1}"""
 
@@ -29,7 +29,8 @@ class MobileApiTest {
         val me = assertIs<ApiResult.Ok<*>>(result).value as com.starucation.core.model.Me
         assertEquals(Role.GUARDIAN, me.role)
         val req = t.sent.single()
-        assertEquals("https://river.example.org/api/v1/mobile/me", req.url)
+        assertEquals("https://app.starucation.com/api/v1/mobile/me", req.url)
+        assertEquals("0.1.0", req.headers["X-App-Version"])
         assertEquals("Bearer tok", req.headers["Authorization"])
         assertFalse(req.headers.keys.any { it.equals("Cookie", ignoreCase = true) })
         assertEquals("no-store", req.headers["Cache-Control"])
@@ -111,30 +112,44 @@ class MobileApiTest {
 
     @Test
     fun notificationsQueryAndBounds() = runSuspend {
-        val t = FakeTransport(ok("""{"items":[{"id":"n1","title":"T","createdAt":"2026-12-03T10:00:00Z","read":false}],"unread":4,"next":"n1"}"""))
+        val t = FakeTransport(ok("""{"items":[{"id":"n1","type":"fee.due","body":"T","link":null,"readAt":null,"createdAt":"2026-12-03T10:00:00Z"}],"unread":4,"next":"n1"}"""))
         val page = (api(t).notifications("tok", before = "a b", limit = 10, unreadOnly = true) as ApiResult.Ok).value
         assertEquals(4, page.unread)
-        assertEquals("https://river.example.org/api/v1/mobile/notifications?before=a%20b&limit=10&unread=1", t.sent.single().url)
+        assertEquals("https://app.starucation.com/api/v1/mobile/notifications?before=a%20b&limit=10&unread=1", t.sent.single().url)
         assertFailsWith<IllegalArgumentException> { runSuspend { api(FakeTransport()).notifications("tok", limit = 51) } }
         assertFailsWith<IllegalArgumentException> { runSuspend { api(FakeTransport()).markRead("tok", emptyList()) } }
     }
 
     @Test
     fun deviceRegistrationBody() = runSuspend {
-        val t = FakeTransport(status(204, ""))
+        val t = FakeTransport(ok("""{"ok":true,"expiresAt":"2027-01-02T00:00:00Z"}"""))
         assertEquals(ApiResult.Ok(Unit), api(t).registerDevice("tok", DevicePlatform.ANDROID, "fcm", "1.0.0"))
         assertEquals(HttpMethod.PUT, t.sent.single().method)
         assertEquals("""{"platform":"android","token":"fcm","appVersion":"1.0.0"}""", t.sent.single().body)
     }
 
     @Test
-    fun confirmSchoolNeedsJson401WithoutCredentials() = runSuspend {
-        val t = FakeTransport(status(401, """{"error":"unauthorized"}"""))
-        assertEquals(MobileApi.SchoolCheck.CONFIRMED, api(t).confirmSchool())
-        assertFalse("Authorization" in t.sent.single().headers)
-        assertEquals(MobileApi.SchoolCheck.NOT_A_SCHOOL, api(FakeTransport(status(404))).confirmSchool())
-        assertEquals(MobileApi.SchoolCheck.NOT_A_SCHOOL, api(FakeTransport(status(401, "<html>"))).confirmSchool())
-        assertEquals(MobileApi.SchoolCheck.NOT_A_SCHOOL, api(FakeTransport(ok("{}"))).confirmSchool())
+    fun secondStepRestartEndsTheChallenge() = runSuspend {
+        assertEquals(SecondStepAnswer.ChallengeEnded, api(FakeTransport(status(401, """{"error":"x","restart":true}"""))).secondStep("c", "1"))
+        assertEquals(SecondStepAnswer.WrongCode, api(FakeTransport(status(401, """{"error":"bad"}"""))).secondStep("c", "1"))
+    }
+
+    @Test
+    fun meAcceptsNullExpiryAndRefusesStudentRole() = runSuspend {
+        val me = (api(FakeTransport(ok(meJson.replace("\"2026-12-03T20:00:00Z\"", "null")))).me("tok") as ApiResult.Ok).value
+        assertEquals(null, me.expiresAt)
+        assertEquals(ApiResult.Failed(ApiError.Unexpected), api(FakeTransport(ok(meJson.replace("GUARDIAN", "STUDENT")))).me("tok"))
+    }
+
+    @Test
+    fun markReadReturnsUnreadCount() = runSuspend {
+        val t = FakeTransport(ok("""{"ok":true,"marked":2,"unread":3}"""))
+        assertEquals(ApiResult.Ok(3), api(t).markRead("tok", listOf("a", "b")))
+    }
+
+    @Test
+    fun tooOldAppIsTold() = runSuspend {
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), api(FakeTransport(status(426, """{"error":"x","code":"app_update_required"}"""))).me("tok"))
     }
 
     @Test

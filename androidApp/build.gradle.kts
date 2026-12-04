@@ -30,16 +30,15 @@ android {
         versionName = setting("STARUCATION_VERSION_NAME", "0.1.0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Public address of the platform for the public update bundles (section 9). Configuration, not code.
-        buildConfigField("String", "PLATFORM_PUBLIC_ADDRESS", quoted(setting("STARUCATION_PLATFORM_PUBLIC_ADDRESS")))
-        // Pinned Ed25519 public keys for update bundles: "keyId:base64,keyId:base64" (current + rotation).
-        buildConfigField("String", "BUNDLE_PUBLIC_KEYS", quoted(setting("STARUCATION_BUNDLE_PUBLIC_KEYS")))
+        // Release builds talk only to app.starucation.com (core ApiHost.PRODUCTION); no host is configurable here.
+        buildConfigField("String", "DEV_HOST", quoted(""))
+        // App config (MOBILE-API-2 decision 16): the environment name signed into every bundle, and the pinned
+        // Ed25519 public keys "kid:base64,kid:base64" (current and next) exported from the Control Plane.
+        buildConfigField("String", "CONFIG_ENV", quoted(setting("STARUCATION_CONFIG_ENV", "production")))
+        buildConfigField("String", "CONFIG_PUBLIC_KEYS", quoted(setting("STARUCATION_CONFIG_KEYS")))
         // "Explore a demo school" can be switched off per build (section 0.1.3).
         buildConfigField("boolean", "DEMO_ENABLED", setting("STARUCATION_DEMO_ENABLED", "true"))
         buildConfigField("String", "CONTRACT_VERSION", quoted("1"))
-        buildConfigField("boolean", "ALLOW_LOCAL_HOSTS", "false")
-        // Prefilled school address for development builds only. Supplied by the owner; never committed.
-        buildConfigField("String", "DEV_SCHOOL_ADDRESS", quoted(""))
     }
 
     // Upload key from the build service's secret store or the owner's machine; never committed.
@@ -56,8 +55,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            buildConfigField("boolean", "ALLOW_LOCAL_HOSTS", "true")
-            buildConfigField("String", "DEV_SCHOOL_ADDRESS", quoted(setting("STARUCATION_DEV_SCHOOL_ADDRESS")))
+            // Dev builds only: the Dev host, e.g. "https://<dev host>". Supplied by the owner as configuration and
+            // never written in this repository (docs/PROMPT.md 2.1 and 5.1). Empty means production.
+            buildConfigField("String", "DEV_HOST", quoted(setting("STARUCATION_DEV_HOST")))
+            buildConfigField("String", "CONFIG_ENV", quoted(setting("STARUCATION_DEV_CONFIG_ENV", "dev")))
+            buildConfigField("String", "CONFIG_PUBLIC_KEYS", quoted(setting("STARUCATION_DEV_CONFIG_KEYS")))
         }
         release {
             isMinifyEnabled = true
@@ -87,14 +89,12 @@ android {
     }
 }
 
-// A release build without pinned bundle keys or the public address would ship with the nightly update off.
+// A release build without pinned config keys would ship with the nightly update off.
 // Fail it rather than ship that by accident (docs/RUNBOOK.md, "Build configuration").
-val releaseKeys = setting("STARUCATION_BUNDLE_PUBLIC_KEYS")
-val releaseAddress = setting("STARUCATION_PLATFORM_PUBLIC_ADDRESS")
+val releaseKeys = setting("STARUCATION_CONFIG_KEYS")
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
-        check(releaseKeys.isNotBlank()) { "STARUCATION_BUNDLE_PUBLIC_KEYS is not set for a release build" }
-        check(releaseAddress.isNotBlank()) { "STARUCATION_PLATFORM_PUBLIC_ADDRESS is not set for a release build" }
+        check(releaseKeys.isNotBlank()) { "STARUCATION_CONFIG_KEYS is not set for a release build" }
     }
 }
 

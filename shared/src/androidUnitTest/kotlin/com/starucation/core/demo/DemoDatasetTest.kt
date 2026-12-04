@@ -26,12 +26,16 @@ class DemoDatasetTest {
     }
 
     private fun source(personaId: String, store: Memory = Memory()) =
-        DemoSource(data, DemoProgress(store), personaId, today = { CalendarDate(2026, 12, 3) }, nowIso = { "2026-12-03T10:00:00Z" })
+        DemoSource(data, DemoProgress(store), personaId, today = { CalendarDate(2026, 12, 7) }, nowIso = { "2026-12-03T10:00:00Z" })
 
     @Test
     fun threeSchoolsEveryRole() {
         assertEquals(listOf("river", "lycee", "arabic"), data.schools.map { it.id })
         assertTrue(data.schools.single { it.id == "arabic" }.rtl)
+        assertEquals(listOf("CAD", "EUR", "QAR"), data.schools.map { it.currency })
+        assertEquals("مدرسة ستاريوكيشن العربية", data.schools.single { it.id == "arabic" }.name)
+        // The glossary's retired word for family, kept out of the dataset (stored escaped so the strings gate stays clean).
+        assertFalse(text.contains("\u0627\u0644\u0623\u0633\u0631\u0629"))
         data.schools.forEach { s -> assertEquals(Role.entries.toSet(), data.personasOf(s.id).map { it.role }.toSet()) }
     }
 
@@ -49,8 +53,8 @@ class DemoDatasetTest {
     @Test
     fun childSwitcherOnlyForOwnChildren() = runSuspend {
         val s = source("river-guardian")
-        assertTrue(s.today("river-child-2") is ApiResult.Ok)
-        assertTrue(s.today("lycee-child-1") is ApiResult.Failed)
+        assertTrue(s.today("river-pup-6") is ApiResult.Ok)
+        assertTrue(s.today("lycee-pup-5") is ApiResult.Failed)
     }
 
     @Test
@@ -60,7 +64,7 @@ class DemoDatasetTest {
         assertFalse(today.items.any { it.kind == TodayItem.Kind.TO_PAY })
         val engine = CapabilityEngine((s.capabilities() as ApiResult.Ok).value)
         assertFalse(engine.isVisibleFor(Role.STUDENT, Module.FEES))
-        assertFalse(s.simulatePayment("river-child-1-inv-1"))
+        assertFalse(s.simulatePayment("river-inv-3"))
     }
 
     @Test
@@ -73,18 +77,18 @@ class DemoDatasetTest {
     fun progressPersistsUntilReset() = runSuspend {
         val store = Memory()
         val s = source("river-guardian", store)
-        assertTrue(s.simulatePayment("river-child-1-inv-1"))
+        assertTrue(s.simulatePayment("river-inv-3"))
         val again = source("river-guardian", store)
         val items = (again.today(null) as ApiResult.Ok).value.items
-        assertFalse(items.any { it.id == "river-child-1-inv-1" })
+        assertFalse(items.any { it.id == "river-inv-3" })
         DemoProgress(store).reset()
         val fresh = (source("river-guardian", store).today(null) as ApiResult.Ok).value.items
-        assertTrue(fresh.any { it.id == "river-child-1-inv-1" })
+        assertTrue(fresh.any { it.id == "river-inv-3" })
     }
 
     @Test
     fun notificationsPageAndMarkRead() = runSuspend {
-        val s = source("lycee-teacher")
+        val s = source(data.personasOf("lycee").first { it.role == Role.TEACHER }.id)
         val page = (s.notifications(null, 2, false) as ApiResult.Ok).value
         assertEquals(2, page.items.size)
         assertEquals(2, page.unread)

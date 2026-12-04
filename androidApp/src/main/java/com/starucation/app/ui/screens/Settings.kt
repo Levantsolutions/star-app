@@ -46,9 +46,9 @@ import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
-import com.starucation.core.update.BundleKind
-import com.starucation.core.update.BundleStore
+import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
+import com.starucation.core.update.UpdateOutcome
 import com.starucation.core.update.UpdateSummary
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -67,7 +67,7 @@ data class SettingsActions(
 )
 
 @Composable
-fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUpdater, bundles: BundleStore, metered: () -> Boolean) {
+fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUpdater?, bundles: ConfigStore, metered: () -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var summary by remember { mutableStateOf<UpdateSummary?>(null) }
@@ -124,7 +124,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         item { BrandLockup(onBlue = false) }
         item { Text(stringResource(R.string.settings_versions, BuildConfig.VERSION_NAME, BuildConfig.CONTRACT_VERSION), style = MaterialTheme.typography.bodyMedium) }
         item {
-            val bundleLine = BundleKind.entries.joinToString(" · ") { k -> bundleName(k) + " " + (bundles.current(k)?.version?.toString() ?: "0") }
+            val bundleLine = stringResource(R.string.settings_config_version, bundles.current()?.version?.toString() ?: stringResource(R.string.settings_config_builtin))
             Text(bundleLine, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
         item {
@@ -140,7 +140,8 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
                 if (!checking) {
                     checking = true
                     scope.launch {
-                        summary = com.starucation.app.update.UpdateScheduling.lock.withLock { updater.run(metered = metered()) }
+                        summary = updater?.let { u -> com.starucation.app.update.UpdateScheduling.lock.withLock { u.run(metered = metered()) } }
+                            ?: UpdateSummary(UpdateOutcome.FAILED)
                         lastSuccess = bundles.state.lastSuccessMillis
                         checking = false
                     }
@@ -149,10 +150,10 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         }
         summary?.let { s ->
             item {
-                when {
-                    s.upToDate -> Notice(stringResource(R.string.settings_up_to_date), NoticeTone.SUCCESS)
-                    s.applied.isNotEmpty() -> Notice(stringResource(R.string.settings_updated, s.applied.map { bundleNameText(it) }.joinToString()), NoticeTone.SUCCESS)
-                    else -> Notice(stringResource(R.string.settings_update_failed), NoticeTone.WARNING)
+                when (s.outcome) {
+                    UpdateOutcome.UP_TO_DATE -> Notice(stringResource(R.string.settings_up_to_date), NoticeTone.SUCCESS)
+                    UpdateOutcome.UPDATED -> Notice(stringResource(R.string.settings_updated), NoticeTone.SUCCESS)
+                    UpdateOutcome.REJECTED, UpdateOutcome.FAILED -> Notice(stringResource(R.string.settings_update_failed), NoticeTone.WARNING)
                 }
             }
         }
@@ -171,15 +172,3 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
     }
 }
 
-@Composable
-private fun bundleName(k: BundleKind) = bundleNameText(k)
-
-@Composable
-private fun bundleNameText(k: BundleKind): String = stringResource(
-    when (k) {
-        BundleKind.APP_CONFIG -> R.string.bundle_app_config
-        BundleKind.STRINGS -> R.string.bundle_strings
-        BundleKind.BRAND -> R.string.bundle_brand
-        BundleKind.DEMO -> R.string.bundle_demo
-    }
-)

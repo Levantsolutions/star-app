@@ -14,7 +14,7 @@ class StarApplication : Application() {
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
         graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)
-        if (UpdateSchedule.isStale(graph.bundles.state.lastSuccessMillis, System.currentTimeMillis())) {
+        if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) {
             UpdateScheduling.runSoon(this)
         }
     }

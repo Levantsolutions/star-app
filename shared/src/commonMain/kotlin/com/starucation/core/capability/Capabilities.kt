@@ -4,6 +4,9 @@ import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arrOrEmpty
 import com.starucation.core.json.objOrNull
 import com.starucation.core.json.parseObject
+import com.starucation.core.json.bool
+import com.starucation.core.json.long
+import com.starucation.core.json.obj
 import com.starucation.core.json.str
 import com.starucation.core.json.strOrNull
 import com.starucation.core.json.strings
@@ -42,82 +45,80 @@ enum class Module(val key: String) {
     }
 }
 
+/** Read and write access to one feature, as the platform answers it. */
+data class Access(val read: Boolean, val write: Boolean)
+
 /**
- * What the platform says this person, at this school, may see.
- * Comes from the capability endpoint (APIs needed #2). Until that endpoint
- * exists, [CapabilityAnswer.contractV1Only] is used: it opens only what contract
- * v1 serves and decides nothing about permissions itself.
+ * What the platform says this person, at this school, may use: the answer of
+ * `GET /api/v1/mobile/capabilities` (MOBILE-API-2 decision 4, contract step 1.1):
+ * `{ contract: { version, steps[] }, minAppVersion: { android, ios }, role,
+ *    features: { <key>: { read, write } }, stepUp, uploads: { maxBytes, maxFiles, types },
+ *    school: { name, timeZone, locale, currency } }`.
+ * The server computes `features` from the role, permissions and the school's modules, and a
+ * feature that is off is absent. The app never adds to it.
+ *
+ * Feature key names are the platform's `NATIVE_FEATURES` table, defined in slice 1.1; until
+ * that lands, the app's [Module.key] values are the expected names (docs/APIS-NEEDED.md #2).
  */
 data class CapabilityAnswer(
-    /** Modules the platform allows for this role and person. */
-    val allowedModules: Set<Module>,
-    /** Modules the school has switched on. */
-    val schoolModules: Set<Module>,
-    /** Modules whose routes are open to the app token. */
-    val openToApp: Set<Module>,
-    /** Fine-grained actions, e.g. "announcements.post", "attendance.take". */
-    val actions: Set<String>,
-    val schoolLanguage: String?,
-    val schoolTimeZone: String?,
-    val theme: String?,
+    val features: Map<Module, Access>,
     val contractVersion: String,
+    val steps: Set<String> = emptySet(),
+    val schoolName: String? = null,
+    val schoolTimeZone: String? = null,
+    val schoolLocale: String? = null,
+    val schoolCurrency: String? = null,
+    val uploadMaxBytes: Long? = null,
 ) {
     companion object {
         /**
-         * Today's real-mode answer: the five v1 data routes back Today (with
-         * notifications only), notifications and settings. Raising a concern needs
-         * its route opened before it can show in real mode.
+         * Before the capability endpoint exists, real mode shows only what contract v1 serves:
+         * Today (with notifications) and Notifications. Nothing is guessed.
          */
-        fun contractV1Only(): CapabilityAnswer {
-            val v1 = setOf(Module.TODAY, Module.NOTIFICATIONS)
-            return CapabilityAnswer(v1, v1, v1, emptySet(), null, null, null, "1")
-        }
+        fun contractV1Only(): CapabilityAnswer = CapabilityAnswer(
+            features = mapOf(Module.TODAY to Access(true, false), Module.NOTIFICATIONS to Access(true, true)),
+            contractVersion = "1",
+        )
 
-        /**
-         * PROPOSED SHAPE, pending the platform (docs/APIS-NEEDED.md #2):
-         * `{contractVersion, modules:{allowed:[], school:[], app:[]}, actions:[], school:{language, timeZone, theme}}`.
-         * Unknown module keys are ignored so the platform can add modules before the app knows them.
-         */
         fun parse(text: String): CapabilityAnswer {
             val json = parseObject(text)
-            val modules = json.objOrNull("modules") ?: throw JsonShapeException("missing modules")
-            fun set(name: String) = modules.arrOrEmpty(name).strings().mapNotNull(Module::fromKey).toSet()
+            val contract = json.obj("contract")
+            val features = json.obj("features").mapNotNull { (key, value) ->
+                val module = Module.fromKey(key) ?: return@mapNotNull null // unknown feature: ignored
+                val o = value as? kotlinx.serialization.json.JsonObject ?: throw JsonShapeException("feature is not an object")
+                module to Access(o.bool("read"), o.bool("write"))
+            }.toMap()
             val school = json.objOrNull("school")
             return CapabilityAnswer(
-                allowedModules = set("allowed"),
-                schoolModules = set("school"),
-                openToApp = set("app"),
-                actions = json.arrOrEmpty("actions").strings().toSet(),
-                schoolLanguage = school?.strOrNull("language"),
+                features = features + (Module.TODAY to Access(true, false)),
+                contractVersion = contract.str("version"),
+                steps = contract.arrOrEmpty("steps").strings().toSet(),
+                schoolName = school?.strOrNull("name"),
                 schoolTimeZone = school?.strOrNull("timeZone"),
-                theme = school?.strOrNull("theme"),
-                contractVersion = json.str("contractVersion"),
+                schoolLocale = school?.strOrNull("locale"),
+                schoolCurrency = school?.strOrNull("currency"),
+                uploadMaxBytes = json.objOrNull("uploads")?.let { u -> u["maxBytes"]?.let { u.long("maxBytes") } },
             )
         }
     }
 }
 
 /**
- * Decides what the app shows. A module is shown only when the platform allows
- * it for the person, the school has it on, and its API is open to the app
- * (section 4). Kill switches from the nightly update pause a module on top.
- * The engine never grants anything the answer does not.
+ * Decides what the app shows: a feature the answer grants for reading, not paused by a
+ * kill switch from the app config. The engine never grants anything the answer does not,
+ * and every route still authorises on its own.
  */
 class CapabilityEngine(
     private val answer: CapabilityAnswer,
     private val killSwitches: Set<Module> = emptySet(),
 ) {
-    /** In demo mode the answer comes from the demo dataset's own capability block; the rules are the same. */
-    fun isVisible(module: Module): Boolean {
-        if (module in killSwitches) return false
-        return module in answer.allowedModules && module in answer.schoolModules && module in answer.openToApp
-    }
+    fun isVisible(module: Module): Boolean = module !in killSwitches && answer.features[module]?.read == true
 
-    fun can(action: String): Boolean = action in answer.actions
+    fun canWrite(module: Module): Boolean = isVisible(module) && answer.features[module]?.write == true
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
-    /** Students never see fees, whatever any answer says (platform rule, section 4.1 and 16). */
+    /** Students never see fees, whatever any answer says (platform rule CS-22). */
     fun isVisibleFor(role: Role, module: Module): Boolean {
         if (role == Role.STUDENT && module == Module.FEES) return false
         return isVisible(module)

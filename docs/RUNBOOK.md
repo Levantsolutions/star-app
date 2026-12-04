@@ -8,12 +8,14 @@ Set these as environment variables, or in `local.properties` at the repository r
 
 | Name | Used for | Who sets it |
 |---|---|---|
-| `STARUCATION_DEV_SCHOOL_ADDRESS` | Prefilled school address in debug builds | Owner |
-| `STARUCATION_PLATFORM_PUBLIC_ADDRESS` | Public address for the nightly update bundles | Owner |
-| `STARUCATION_BUNDLE_PUBLIC_KEYS` | Pinned Ed25519 public keys, `keyId:base64,keyId:base64` (current, rotation) | Owner, from the platform |
+| `STARUCATION_DEV_HOST` | Dev builds only: the Dev host as `https://<host>`. Never committed (its name holds the platform's earlier name) | Owner |
+| `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Dev builds: the app-config environment name (default `dev`) and its pinned keys `kid:base64,kid:base64` | Owner, from the Control Plane key export |
+| `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Release builds: environment name (default `production`) and pinned keys. A release build fails without keys | Owner |
 | `STARUCATION_DEMO_ENABLED` | `false` hides "Explore a demo school" | Owner |
 | `STARUCATION_VERSION_NAME`, `STARUCATION_VERSION_CODE` | Version | Release pipeline |
 | `UPLOAD_STORE_FILE`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` | Upload key for release builds | Owner, in the build service's secret store |
+
+Release builds always talk to app.starucation.com; no setting changes that.
 
 `androidApp/google-services.json` (Firebase) is placed by the owner locally or restored by CI from
 the `GOOGLE_SERVICES_JSON_B64` secret. Without it the app builds and runs, with push off.
@@ -28,7 +30,7 @@ the `GOOGLE_SERVICES_JSON_B64` secret. Without it the app builds and runs, with 
 
 ## Rotating keys
 
-- **Bundle signing keys:** the platform publishes bundles signed with the new key while the app pins both old and new (`STARUCATION_BUNDLE_PUBLIC_KEYS` holds two). Release an app with both keys, wait for adoption, then drop the old key in a later release.
+- **App-config keys:** the app pins the platform's `current` and `next` key per environment. Activating `next` on the platform starts a new epoch the app accepts at once; the following app release pins the new pair. If a key is compromised, activate `next`, publish, and raise `minAppVersion`.
 - **Upload key:** follow Google Play's upload key reset; update the four `UPLOAD_*` secrets.
 - **Push:** rotate the Firebase server credentials on the platform; the app needs no change. Device tokens re-register on every app start.
 
@@ -41,13 +43,13 @@ the `GOOGLE_SERVICES_JSON_B64` secret. Without it the app builds and runs, with 
 
 ## Feature kill switches
 
-Publish an app-config bundle whose `killSwitches` lists module keys (for example `fees`). The
-module is hidden at the next update. Remove the key and publish again to restore it.
+Publish an app config whose `kill` object sets a feature to `false` (for example `"fees": false`). The
+feature is hidden at the next update; a switch can only hide, never grant. Publish again without it to restore.
 
 ## Incidents
 
-1. **Sign-in broken for everyone:** check native sign-in is enabled on the environment (routes answer 404 when it is not). The app shows "We could not reach a STARUCATION school".
-2. **A bad wording or brand bundle went out:** publish a corrected bundle with a higher version. Devices that crash twice roll back on their own.
+1. **Sign-in broken for everyone:** check native sign-in is enabled on the environment (routes answer 404 when it is not). The app says signing in from the app is not available here yet.
+2. **A bad app config went out:** publish a corrected one (higher `seq`). Devices that fail to start twice roll back on their own and never reapply that version.
 3. **A feature misbehaves:** add it to `killSwitches` in app-config and publish.
 4. **Suspected token leak:** ask the platform to revoke sessions for the account; sign-out on any device also ends every session of the account.
 5. **Push flood or wrong push content:** the app ignores any push that is not exactly the content-free format; disable sending on the platform.

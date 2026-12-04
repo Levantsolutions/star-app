@@ -35,7 +35,6 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter>
@@ -43,13 +42,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Verified App Links on starucation.com only (section 10). No custom URL scheme carries data. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="starucation.com" android:pathPrefix="/app/" />
-            </intent-filter>
+            <!--
+              No link carries a host or data into the app (owner decision of 2026-12-03). Verified App Links for
+              the fee checkout return (MOBILE-API-2 decision 10, step 1.5) are added with that step.
+            -->
         </activity>
 
         <service

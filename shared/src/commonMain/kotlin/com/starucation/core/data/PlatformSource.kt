@@ -3,6 +3,7 @@ package com.starucation.core.data
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.model.CalendarDate
@@ -49,7 +50,7 @@ class PlatformSource(
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> =
         api.notifications(token(), before, limit, unreadOnly)
 
-    override suspend fun markRead(ids: List<String>): ApiResult<Unit> = api.markRead(token(), ids)
+    override suspend fun markRead(ids: List<String>): ApiResult<Unit> = api.markRead(token(), ids).map { }
 
-    override suspend fun markAllRead(): ApiResult<Unit> = api.markAllRead(token())
+    override suspend fun markAllRead(): ApiResult<Unit> = api.markAllRead(token()).map { }
 }

@@ -75,8 +75,9 @@ data class DemoDataset(
         val schoolIds = schools.map { it.id }.toSet()
         val ids = (personas.map { it.id } + children.map { it.id })
         if (ids.size != ids.toSet().size) throw JsonShapeException("duplicate demo id")
-        val known = ids.toSet()
+        val known = ids.toSet() + children.map { it.id }
         personas.forEach { p ->
+            if (p.role == Role.STUDENT && p.pupilId == null) throw JsonShapeException("student persona needs a pupil")
             if (p.schoolId !in schoolIds) throw JsonShapeException("persona in unknown school")
             if (p.children.any { it !in known }) throw JsonShapeException("unknown child")
         }
@@ -91,25 +92,28 @@ data class DemoDataset(
     }
 }
 
+/** [language] is the interface language; [dataLanguage] the records' (the Lycée: English labels, French data). */
 data class DemoSchool(
-    val id: String, val name: String, val language: String, val rtl: Boolean,
+    val id: String, val name: String, val language: String, val dataLanguage: String, val rtl: Boolean,
     val timeZone: String, val currency: String, val theme: String, val modules: Set<Module>,
 ) {
     companion object {
         fun from(o: JsonObject) = DemoSchool(
-            id = o.str("id"), name = o.str("name"), language = o.str("language"), rtl = o.boolOrFalse("rtl"),
+            id = o.str("id"), name = o.str("name"), language = o.str("language"),
+            dataLanguage = o.strOrNull("dataLanguage") ?: o.str("language"), rtl = o.boolOrFalse("rtl"),
             timeZone = o.str("timeZone"), currency = o.str("currency"), theme = o.str("theme"),
             modules = o.arr("modules").strings().mapNotNull(Module::fromKey).toSet(),
         )
     }
 }
 
-data class DemoPersona(val id: String, val schoolId: String, val role: Role, val name: String, val children: List<String>) {
+/** A student persona sees the records of [pupilId], one of the platform dataset's pupils. */
+data class DemoPersona(val id: String, val schoolId: String, val role: Role, val name: String, val children: List<String>, val pupilId: String? = null) {
     companion object {
         fun from(o: JsonObject) = DemoPersona(
             id = o.str("id"), schoolId = o.str("schoolId"),
             role = Role.fromWire(o.str("role")) ?: throw JsonShapeException("unknown role"),
-            name = o.str("name"), children = o.arrOrEmpty("children").strings(),
+            name = o.str("name"), children = o.arrOrEmpty("children").strings(), pupilId = o.strOrNull("pupilId"),
         )
     }
 }
@@ -120,9 +124,10 @@ data class DemoChild(val id: String, val schoolId: String, val name: String, val
     }
 }
 
-data class DemoLesson(val forId: String, val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
+/** [weekday] is ISO: Monday 1 to Friday 5, from the platform's five-day timetable. */
+data class DemoLesson(val forId: String, val weekday: Int, val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
     companion object {
-        fun from(o: JsonObject) = DemoLesson(o.str("for"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"))
+        fun from(o: JsonObject) = DemoLesson(o.str("for"), o.int("weekday"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"))
     }
 }
 

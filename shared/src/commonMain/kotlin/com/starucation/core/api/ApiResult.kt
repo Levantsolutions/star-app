@@ -23,6 +23,9 @@ sealed interface ApiError {
     data class Server(val status: Int) : ApiError
     data object Offline : ApiError
 
+    /** 426 `app_update_required` (MOBILE-API-2 decision 3): show the update screen. */
+    data object UpdateRequired : ApiError
+
     /** The answer did not match the contract. Never shown raw to the user. */
     data object Unexpected : ApiError
 

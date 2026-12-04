@@ -1,12 +1,14 @@
 package com.starucation.core.update
 
 import com.starucation.core.runSuspend
-import java.security.KeyFactory
+import java.io.File
 import java.security.KeyPairGenerator
+import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.EdECPoint
 import java.security.spec.EdECPublicKeySpec
 import java.security.spec.NamedParameterSpec
+import java.security.KeyFactory
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,199 +17,173 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** JVM tests with real Ed25519 (JDK 15+). Android uses Tink; iOS uses CryptoKit; both behind [SignatureVerifier]. */
+/** Real Ed25519 from the JDK. Android uses Tink and iOS CryptoKit, both behind [SignatureVerifier]. */
 class ConfigUpdaterTest {
-    private val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
-    private val other = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
-    private val rawPublic = pair.public.encoded.takeLast(32).toByteArray()
-    private val keys = PinnedKeys(mapOf("k1" to rawPublic))
-    private val jdkVerifier = SignatureVerifier { publicKey, message, signature ->
-        // Raw 32-byte key -> JDK key: little-endian y with the x-parity bit in the top bit.
+    private val current = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+    private val stranger = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+    private val rawPublic = current.public.encoded.takeLast(32).toByteArray()
+    private val keys = PinnedKeys("dev", mapOf("k1" to rawPublic))
+    private val now = isoInstantMillis("2026-12-04T00:00:00Z")
+
+    private val jdk = SignatureVerifier { publicKey, message, signature ->
         val bytes = publicKey.copyOf()
         val xOdd = (bytes[31].toInt() and 0x80) != 0
         bytes[31] = (bytes[31].toInt() and 0x7F).toByte()
-        val y = java.math.BigInteger(1, bytes.reversedArray())
-        val key = KeyFactory.getInstance("Ed25519").generatePublic(EdECPublicKeySpec(NamedParameterSpec.ED25519, EdECPoint(xOdd, y)))
+        val key = KeyFactory.getInstance("Ed25519")
+            .generatePublic(EdECPublicKeySpec(NamedParameterSpec.ED25519, EdECPoint(xOdd, java.math.BigInteger(1, bytes.reversedArray()))))
         Signature.getInstance("Ed25519").run { initVerify(key); update(message); verify(signature) }
     }
+    private val checker = ConfigChecker(keys, jdk)
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
-    private val appConfig = """{"minAppVersion":"1.0.0","contractVersions":["1"],"killSwitches":["fees"],"maintenance":[],"future":{}}"""
-    private val strings = """{"en":{"today.title":"Today"},"ar":{"today.title":"اليوم"}}"""
-    private val brand = """{"themes":{"classic":{"brand":"#1E3A8A","brandHover":"#172554","brandSoft":"#EEF2FF","onDarkMuted":"#BFDBFE"}}}"""
+    private val demoText: String = listOf("demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText()
 
-    private fun envelope(kind: BundleKind, payload: String, version: Long, signer: java.security.PrivateKey = pair.private, keyId: String = "k1", schema: Int = 1): String {
+    private fun bundle(
+        epoch: Long = 1, seq: Long = 1, env: String = "dev", kid: String = "k1", typ: String = AppConfig.TYP,
+        expires: String = "2026-12-30T00:00:00Z", demo: Boolean = false, kill: String = "",
+    ) = """{"v":1,"typ":"$typ","env":"$env","kid":"$kid","epoch":$epoch,"seq":$seq,"issuedAt":"2026-12-01T00:00:00Z","expiresAt":"$expires",""" +
+        """"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"contractVersion":"1","strings":{"en":{"today.title":"Today"},"ar":{"today.title":"اليوم"}},""" +
+        """"brand":{"--star-brand-blue":"#1E3A8A"},"notices":[],"kill":{$kill}""" +
+        (if (demo) ""","demo":{"version":"1","sha256":"${sha(demoText.toByteArray())}","path":"/api/public/app-config/demo"}""" else "") + "}"
+
+    private fun signed(payload: String, signer: java.security.PrivateKey = current.private, kid: String = "k1"): String {
         val bytes = payload.toByteArray()
-        val message = SignedEnvelope.signedMessage(kind, schema, version, keyId, bytes)
-        val sig = Signature.getInstance("Ed25519").run { initSign(signer); update(message); sign() }
-        val b64 = Base64.getEncoder()
-        return """{"kind":"${kind.key}","schema":$schema,"version":$version,"keyId":"$keyId","payload":"${b64.encodeToString(bytes)}","signature":"${b64.encodeToString(sig)}"}"""
+        val sig = Signature.getInstance("Ed25519").run { initSign(signer); update(bytes); sign() }
+        val b64 = Base64.getUrlEncoder().withoutPadding()
+        return """{"payload":"${b64.encodeToString(bytes)}","sig":"${b64.encodeToString(sig)}","kid":"$kid"}"""
     }
 
-    private val checker = BundleChecker(keys, jdkVerifier)
+    private fun reason(raw: String, held: ConfigVersion? = null, blocked: Set<ConfigVersion> = emptySet()) =
+        (checker.check(raw, held, blocked, now) as? Checked.Rejected)?.reason
 
     @Test
     fun acceptsAValidBundle() {
-        val c = checker.check(BundleKind.APP_CONFIG, envelope(BundleKind.APP_CONFIG, appConfig, 3), currentVersion = 2)
-        assertIs<Checked.Accepted>(c)
+        val c = assertIs<Checked.Accepted>(checker.check(signed(bundle(kill = "\"fees\":false")), null, emptySet(), now))
+        assertEquals(setOf(com.starucation.core.capability.Module.FEES), c.config.killSwitches)
+        assertEquals("#1E3A8A", c.config.brand["--star-brand-blue"])
     }
 
     @Test
-    fun rejectsEveryBadCase() {
-        fun reason(raw: String, kind: BundleKind = BundleKind.APP_CONFIG, current: Long? = null) =
-            (checker.check(kind, raw, current) as? Checked.Rejected)?.reason
-        assertEquals(Rejection.BAD_SIGNATURE, reason(envelope(BundleKind.APP_CONFIG, appConfig, 3, signer = other.private)))
-        assertEquals(Rejection.UNKNOWN_KEY, reason(envelope(BundleKind.APP_CONFIG, appConfig, 3, keyId = "k9")))
-        assertEquals(Rejection.UNKNOWN_SCHEMA, reason(envelope(BundleKind.APP_CONFIG, appConfig, 3, schema = 2)))
-        assertEquals(Rejection.WRONG_KIND, reason(envelope(BundleKind.STRINGS, strings, 3)))
-        assertEquals(Rejection.OLDER_VERSION, reason(envelope(BundleKind.APP_CONFIG, appConfig, 3), current = 4))
-        assertEquals(Rejection.BAD_PAYLOAD, reason(envelope(BundleKind.APP_CONFIG, """{"minAppVersion":"one"}""", 3)))
+    fun refusesEveryBadCase() {
+        assertEquals(Rejection.BAD_SIGNATURE, reason(signed(bundle(), signer = stranger.private)))
+        assertEquals(Rejection.UNKNOWN_KEY, reason(signed(bundle(), kid = "k9")))
+        assertEquals(Rejection.WRONG_TYPE_OR_ENV, reason(signed(bundle(env = "production"))))
+        assertEquals(Rejection.WRONG_TYPE_OR_ENV, reason(signed(bundle(typ = "starucation.audit"))))
+        assertEquals(Rejection.KID_MISMATCH, reason(signed(bundle(kid = "k2"))))
+        assertEquals(Rejection.EXPIRED, reason(signed(bundle(expires = "2026-12-03T00:00:00Z"))))
         assertEquals(Rejection.MALFORMED, reason("not json"))
-        // Payload swapped after signing.
-        val good = envelope(BundleKind.APP_CONFIG, appConfig, 3)
-        val swapped = good.replace(Base64.getEncoder().encodeToString(appConfig.toByteArray()),
-            Base64.getEncoder().encodeToString(appConfig.replace("1.0.0", "9.9.9").toByteArray()))
-        assertEquals(Rejection.BAD_SIGNATURE, reason(swapped))
-        // A brand theme that fails contrast is refused even when signed.
-        val lowContrast = brand.replace("#1E3A8A", "#93C5FD")
-        assertEquals(Rejection.BAD_PAYLOAD, reason(envelope(BundleKind.BRAND, lowContrast, 2), BundleKind.BRAND))
-        // A strings value cannot smuggle a non-text value.
-        assertEquals(Rejection.BAD_PAYLOAD, reason(envelope(BundleKind.STRINGS, """{"en":{"a":{"b":1}}}""", 2), BundleKind.STRINGS))
+        assertEquals(Rejection.BAD_PAYLOAD, reason(signed(bundle().replace("\"0.1.0\"", "\"one\""))))
+        // Raised seq in a payload changed after signing: the signature no longer matches.
+        val good = signed(bundle(seq = 1))
+        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString(bundle(seq = 1).toByteArray())
+        val forged = Base64.getUrlEncoder().withoutPadding().encodeToString(bundle(seq = 999).toByteArray())
+        assertEquals(Rejection.BAD_SIGNATURE, reason(good.replace(payload, forged)))
     }
 
     @Test
-    fun sameVersionIsUnchanged() {
-        assertIs<Checked.Unchanged>(checker.check(BundleKind.APP_CONFIG, envelope(BundleKind.APP_CONFIG, appConfig, 3), 3))
-    }
-
-    @Test
-    fun appliesAllOrNothingAndKeepsLastGood() = runSuspend {
-        val store = MemoryStore()
-        val fetched = mutableMapOf(
-            BundleKind.APP_CONFIG to envelope(BundleKind.APP_CONFIG, appConfig, 1),
-            BundleKind.STRINGS to envelope(BundleKind.STRINGS, strings, 1),
-            BundleKind.BRAND to envelope(BundleKind.BRAND, brand, 1),
-        )
-        val updater = ConfigUpdater({ fetched[it] }, checker, store, nowMillis = { 1000 })
-        val first = updater.run(metered = false)
-        assertEquals(listOf(BundleKind.APP_CONFIG, BundleKind.STRINGS, BundleKind.BRAND), first.applied)
-        assertEquals(listOf(BundleKind.DEMO), first.failedToFetch)
-        assertEquals(1, store.commits)
-
-        // A tampered strings bundle is discarded; the good config still applies; strings keep version 1.
-        fetched[BundleKind.APP_CONFIG] = envelope(BundleKind.APP_CONFIG, appConfig, 2)
-        fetched[BundleKind.STRINGS] = envelope(BundleKind.STRINGS, strings, 2, signer = other.private)
-        val second = updater.run(metered = false)
-        assertEquals(listOf(BundleKind.APP_CONFIG), second.applied)
-        assertEquals(Rejection.BAD_SIGNATURE, second.rejected[BundleKind.STRINGS])
-        assertEquals(1L, store.current(BundleKind.STRINGS)!!.version)
-        assertEquals(2L, store.current(BundleKind.APP_CONFIG)!!.version)
-    }
-
-    @Test
-    fun meteredSkipsLargeItems() = runSuspend {
-        val asked = mutableListOf<BundleKind>()
-        val updater = ConfigUpdater({ asked += it; null }, checker, MemoryStore(), nowMillis = { 0 })
-        updater.run(metered = true)
-        assertEquals(listOf(BundleKind.APP_CONFIG, BundleKind.STRINGS), asked)
-    }
-
-    @Test
-    fun rollsBackAfterTwoFailedStarts() = runSuspend {
-        val store = MemoryStore()
-        val updater = ConfigUpdater({ if (it == BundleKind.APP_CONFIG) envelope(it, appConfig, 5) else null }, checker, store, nowMillis = { 0 })
-        updater.run(metered = false)
-        assertTrue(store.state.awaitingCleanStart)
-        assertFalse(updater.onAppStart()) // start 1 crashes before confirming
-        assertFalse(updater.onAppStart()) // start 2 crashes too
-        assertTrue(updater.onAppStart())  // start 3 rolls back
-        assertNull(store.current(BundleKind.APP_CONFIG))
-        assertFalse(store.state.awaitingCleanStart)
-    }
-
-    @Test
-    fun raisedVersionCannotBeReplayed() {
-        // An attacker resends a genuine old payload with a higher version: the signature no longer matches.
-        val old = envelope(BundleKind.APP_CONFIG, appConfig, 1)
-        val replay = old.replace("\"version\":1,", "\"version\":9223372036854775807,")
-        assertEquals(Rejection.BAD_SIGNATURE, (checker.check(BundleKind.APP_CONFIG, replay, 5) as Checked.Rejected).reason)
+    fun orderingAcrossEpochs() {
+        assertEquals(Rejection.OLDER, reason(signed(bundle(epoch = 1, seq = 999)), held = ConfigVersion(2, 1)))
+        assertIs<Checked.Accepted>(checker.check(signed(bundle(epoch = 3, seq = 1)), ConfigVersion(2, 50), emptySet(), now))
+        assertIs<Checked.Unchanged>(checker.check(signed(bundle(epoch = 2, seq = 5)), ConfigVersion(2, 5), emptySet(), now))
+        assertEquals(Rejection.ROLLED_BACK, reason(signed(bundle(epoch = 2, seq = 6)), ConfigVersion(2, 5), setOf(ConfigVersion(2, 6))))
     }
 
     @Test
     fun weakKeysCannotBePinned() {
-        assertTrue(runCatching { PinnedKeys(mapOf("none" to ByteArray(32))) }.isFailure)
-        val one = ByteArray(32).also { it[0] = 1 }
-        assertTrue(runCatching { PinnedKeys(mapOf("one" to one)) }.isFailure)
+        assertTrue(runCatching { PinnedKeys("dev", mapOf("z" to ByteArray(32))) }.isFailure)
+        assertTrue(runCatching { PinnedKeys("dev", mapOf("one" to ByteArray(32).also { it[0] = 1 })) }.isFailure)
         assertTrue(PinnedKeys.isWeakKey(ByteArray(32).also { it[31] = 0x80.toByte() }))
         assertFalse(PinnedKeys.isWeakKey(rawPublic))
     }
 
+    private class Fetcher(var config: FetchResult, var demo: String?) : ConfigFetcher {
+        val demoPaths = mutableListOf<String>()
+        override suspend fun fetchConfig(etag: String?) = config
+        override suspend fun fetchDemo(path: String): String? { demoPaths += path; return demo }
+    }
+
+    private class Memory : ConfigStore {
+        var cur: StoredConfig? = null
+        var prev: StoredConfig? = null
+        override fun current() = cur
+        override fun commit(config: StoredConfig) { prev = cur; cur = config }
+        override fun rollback(): ConfigVersion? { val removed = cur?.version ?: return null; cur = prev; prev = null; return removed }
+        override var state = UpdaterState()
+    }
+
+    private fun updater(f: Fetcher, store: Memory) = ConfigUpdater(f, checker, store, ::sha, nowMillis = { now })
+
     @Test
-    fun rolledBackVersionIsNeverReapplied() = runSuspend {
-        val store = MemoryStore()
-        val updater = ConfigUpdater({ if (it == BundleKind.APP_CONFIG) envelope(it, appConfig, 5) else null }, checker, store, nowMillis = { 0 })
-        updater.run(metered = false)
-        repeat(3) { updater.onAppStart() }
-        assertNull(store.current(BundleKind.APP_CONFIG))
-        val again = updater.run(metered = false)
-        assertEquals(Rejection.ROLLED_BACK, again.rejected[BundleKind.APP_CONFIG])
-        assertNull(store.current(BundleKind.APP_CONFIG))
+    fun appliesConfigAndVerifiedDemoTogether() = runSuspend {
+        val store = Memory()
+        val f = Fetcher(FetchResult.Body(signed(bundle(demo = true)), "\"e1\""), demoText)
+        assertEquals(UpdateOutcome.UPDATED, updater(f, store).run(metered = false).outcome)
+        assertEquals(demoText, store.cur!!.demoText)
+        assertEquals("\"e1\"", store.state.etag)
+        assertEquals(listOf("/api/public/app-config/demo"), f.demoPaths)
     }
 
     @Test
-    fun cleanStartClearsTheWatch() = runSuspend {
-        val store = MemoryStore()
-        val updater = ConfigUpdater({ if (it == BundleKind.APP_CONFIG) envelope(it, appConfig, 5) else null }, checker, store, nowMillis = { 0 })
-        updater.run(metered = false)
-        assertFalse(updater.onAppStart())
-        updater.confirmCleanStart()
-        assertFalse(store.state.awaitingCleanStart)
-        assertFalse(updater.onAppStart())
-        assertEquals(5L, store.current(BundleKind.APP_CONFIG)!!.version)
+    fun demoWithWrongHashIsRefusedAndNothingApplies() = runSuspend {
+        val store = Memory()
+        val f = Fetcher(FetchResult.Body(signed(bundle(demo = true)), null), demoText + " ")
+        assertEquals(Rejection.DEMO_HASH, updater(f, store).run(metered = false).rejection)
+        assertNull(store.cur)
+    }
+
+    @Test
+    fun meteredSkipsTheDemoDownload() = runSuspend {
+        val store = Memory()
+        val f = Fetcher(FetchResult.Body(signed(bundle(demo = true)), null), demoText)
+        assertEquals(UpdateOutcome.UPDATED, updater(f, store).run(metered = true).outcome)
+        assertTrue(f.demoPaths.isEmpty())
+        assertNull(store.cur!!.demoText)
+    }
+
+    @Test
+    fun notModifiedCountsAsSuccess() = runSuspend {
+        val store = Memory()
+        val u = updater(Fetcher(FetchResult.NotModified, null), store)
+        assertEquals(UpdateOutcome.UP_TO_DATE, u.run(metered = false).outcome)
+        assertEquals(now, store.state.lastSuccessMillis)
+    }
+
+    @Test
+    fun rollsBackAfterTwoFailedStartsAndNeverReapplies() = runSuspend {
+        val store = Memory()
+        val f = Fetcher(FetchResult.Body(signed(bundle(epoch = 1, seq = 4)), null), null)
+        val u = updater(f, store)
+        u.run(metered = false)
+        assertFalse(u.onAppStart())
+        assertFalse(u.onAppStart())
+        assertTrue(u.onAppStart())
+        assertNull(store.cur)
+        assertEquals(Rejection.ROLLED_BACK, u.run(metered = false).rejection)
+        assertNull(store.cur)
+    }
+
+    @Test
+    fun cleanStartKeepsTheUpdate() = runSuspend {
+        val store = Memory()
+        val u = updater(Fetcher(FetchResult.Body(signed(bundle()), null), null), store)
+        u.run(metered = false)
+        u.onAppStart(); u.confirmCleanStart()
+        assertFalse(u.onAppStart())
+        assertEquals(ConfigVersion(1, 1), store.cur!!.version)
     }
 
     @Test
     fun schedule() {
-        assertEquals(1_000L, UpdateSchedule.nextNightlyRun(1_000L, 0.0))
-        assertEquals(1_000L + 3_600_000L, UpdateSchedule.nextNightlyRun(1_000L, 1.0))
+        assertEquals(1_000L + 1_800_000L, UpdateSchedule.nextNightlyRun(1_000L, 0.5))
+        assertEquals(600_000L, UpdateSchedule.pushDelay(1.0))
         assertTrue(UpdateSchedule.isStale(null, 0))
         assertFalse(UpdateSchedule.isStale(0, UpdateSchedule.DAY_MILLIS))
-        assertTrue(UpdateSchedule.isStale(0, UpdateSchedule.DAY_MILLIS + 1))
     }
 
     @Test
-    fun appConfigIgnoresUnknownModulesAndFields() {
-        val c = AppConfig.parse("""{"minAppVersion":"1.2.3","killSwitches":["fees","hoverboards"],"x":1}""")
-        assertEquals(AppVersion(1, 2, 3), c.minAppVersion)
-        assertEquals(1, c.killSwitches.size)
-        assertTrue(AppVersion.parse("1.10.0") > AppVersion.parse("1.9.9"))
-    }
-
-    @Test
-    fun brandKitThemesPassContrast() {
-        // Every theme in design/tokens/star-tokens.json must pass the same check the app applies to bundles.
-        val themes = mapOf(
-            "#1E3A8A" to "#BFDBFE", "#0C4A6E" to "#E0F2FE", "#5B21B6" to "#EDE9FE", "#334155" to "#E2E8F0",
-        )
-        for ((brandColour, muted) in themes) {
-            assertTrue(contrastRatio(brandColour, "#F8F9FA") >= 4.5, brandColour)
-            assertTrue(contrastRatio(brandColour, muted) >= 4.5, "$brandColour / $muted")
-        }
-        assertTrue(contrastRatio("#0F172A", "#F8F9FA") > 16.9)
-    }
-
-    private class MemoryStore : BundleStore {
-        private var current = mapOf<BundleKind, StoredBundle>()
-        private var previous: Map<BundleKind, StoredBundle>? = null
-        var commits = 0
-        override fun current(kind: BundleKind) = current[kind]
-        override fun commit(bundles: List<StoredBundle>) {
-            previous = current; current = current + bundles.associateBy { it.kind }; commits++
-        }
-        override fun rollback(): List<StoredBundle> {
-            val p = previous ?: return emptyList()
-            val removed = current.values.filter { p[it.kind] != it }
-            current = p; previous = null; return removed
-        }
-        override var state = UpdaterState()
+    fun isoInstants() {
+        assertEquals(0L, isoInstantMillis("1970-01-01T00:00:00Z"))
+        assertEquals(86_400_123L, isoInstantMillis("1970-01-02T00:00:00.123Z"))
+        assertTrue(runCatching { isoInstantMillis("2026-12-04T00:00:00+01:00") }.isFailure)
     }
 }

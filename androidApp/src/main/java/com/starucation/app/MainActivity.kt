@@ -2,7 +2,6 @@ package com.starucation.app
 
 import android.app.LocaleManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -32,20 +31,16 @@ import com.starucation.app.push.AppEvent
 import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
-import com.starucation.app.ui.screens.CheckingScreen
-import com.starucation.app.ui.screens.ConfirmSchoolScreen
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
-import com.starucation.app.ui.screens.EnterAddressScreen
-import com.starucation.app.ui.screens.EnterSignInIdScreen
 import com.starucation.app.ui.screens.RefusalScreen
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.ShortCodeUnavailableScreen
 import com.starucation.app.ui.screens.SignInScreen
 import com.starucation.app.ui.screens.TwoStepScreen
+import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeScreen
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.StarTheme
@@ -54,8 +49,6 @@ import com.starucation.app.ui.theme.StarThemes
 import com.starucation.app.update.UpdateScheduling
 import com.starucation.core.capability.Module
 import com.starucation.core.model.Role
-import com.starucation.core.update.AppConfig
-import com.starucation.core.update.BundleKind
 import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
 
@@ -80,25 +73,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Counts this start before any bundle is read; rolls back after two starts that never drew a frame.
-        if (savedInstanceState == null) graph.updater.onAppStart()
+        if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handleLink(intent)
         // Cold start with a restored session: lock if the app was away long enough (also after process death).
         if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
         setContent { Root() }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleLink(intent)
-    }
-
-    /** A link is used once, then cleared so recreating the activity never replays it. */
-    private fun handleLink(intent: Intent?) {
-        val link = intent?.dataString ?: return
-        intent.data = null
-        vm.openLink(link)
     }
 
     override fun onStop() {
@@ -109,7 +89,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (UpdateSchedule.isStale(graph.bundles.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
+        if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
         if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
         if (locked.value) askToUnlock()
     }
@@ -151,9 +131,7 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun killSwitches(): Set<Module> = try {
-        graph.bundles.current(BundleKind.APP_CONFIG)?.let { AppConfig.parse(it.payloadText).killSwitches }.orEmpty()
-    } catch (e: Exception) { emptySet() }
+    private fun killSwitches(): Set<Module> = graph.killSwitches()
 
     // ---- UI -----------------------------------------------------------------
 
@@ -163,7 +141,7 @@ class MainActivity : FragmentActivity() {
         var theme by remember { mutableStateOf(theme()) }
         val isLocked by locked
         // Confirms a clean start only after the first frame is drawn with the current bundles.
-        LaunchedEffect(Unit) { withFrameNanos { }; graph.updater.confirmCleanStart() }
+        LaunchedEffect(Unit) { withFrameNanos { }; graph.updater?.confirmCleanStart() }
         val role = when (val s = screen) {
             is Screen.Signed -> s.session.me.role
             else -> null
@@ -180,18 +158,14 @@ class MainActivity : FragmentActivity() {
                 }
             } else when (val s = screen) {
                 Screen.Welcome -> WelcomeScreen(vm)
-                is Screen.EnterAddress -> EnterAddressScreen(vm, s)
-                is Screen.EnterSignInId -> EnterSignInIdScreen(vm, s)
-                Screen.ShortCodeUnavailable -> ShortCodeUnavailableScreen(vm)
-                Screen.Checking -> CheckingScreen()
-                is Screen.ConfirmSchool -> ConfirmSchoolScreen(vm, s)
                 is Screen.SignIn -> SignInScreen(vm, s)
                 is Screen.TwoStep -> TwoStepScreen(vm, s)
-                is Screen.ChallengeEnded -> ChallengeEndedScreen(vm, s)
+                Screen.ChallengeEnded -> ChallengeEndedScreen(vm)
                 is Screen.Refused -> RefusalScreen(vm, s)
                 Screen.DemoPicker -> DemoPickerScreen(vm)
                 is Screen.Signed -> SignedShell(s, theme, onTheme)
                 is Screen.Demo -> DemoShell(s, theme, onTheme)
+                Screen.UpdateRequired -> UpdateRequiredScreen()
             }
         }
     }
@@ -200,7 +174,7 @@ class MainActivity : FragmentActivity() {
     private fun SignedShell(s: Screen.Signed, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
-            ShellModel(s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(s.session, null) })
+            ShellModel(s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(null) }, onUpdateRequired = vm::updateRequired)
         }
         LaunchedEffect(model) { graph.events.collect { if (it == AppEvent.RefreshNotifications) model.refreshAll() } }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
@@ -213,10 +187,10 @@ class MainActivity : FragmentActivity() {
                         language = currentLanguage(), onLanguage = ::setLanguage,
                         theme = theme, onTheme = onTheme,
                         appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
-                        schoolOrigin = s.session.school.origin,
+                        schoolOrigin = vm.webOrigin,
                         onSignOut = { vm.signOut(s.session) },
                     ),
-                    graph.updater, graph.bundles, graph::isMetered,
+                    graph.updater, graph.configStore, graph::isMetered,
                 )
             },
         )
@@ -225,7 +199,7 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun DemoShell(s: Screen.Demo, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
         val scope = rememberCoroutineScope()
-        val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}) }
+        val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {}) }
         val data = remember { vm.demoDataset() }
         val persona = data.personas.first { it.id == s.personaId }
         val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)

@@ -42,6 +42,7 @@ class ShellModel(
     private val scope: CoroutineScope,
     private val killSwitches: () -> Set<Module>,
     private val onSignInAgain: () -> Unit,
+    private val onUpdateRequired: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(ShellState())
@@ -110,6 +111,7 @@ class ShellModel(
 
     private fun handle(error: ApiError) {
         if (error == ApiError.SignInAgain) onSignInAgain()
+        if (error == ApiError.UpdateRequired) onUpdateRequired()
     }
 
     private fun <T> ApiResult<T>.toLoad(previous: Load<T>): Load<T> = when (this) {

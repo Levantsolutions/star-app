@@ -5,8 +5,6 @@ package com.starucation.app.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -38,99 +36,31 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SecondaryButton
-import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.VerticalGap
-import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.Refusal
-import com.starucation.core.discovery.DiscoverySource
-import com.starucation.core.discovery.SchoolAddress
 
+/**
+ * The first screen. No school name, list or address is shown or asked for before sign-in
+ * (owner decision of 2026-12-03, decision 183): the school is known only after sign-in.
+ */
 @Composable
 fun WelcomeScreen(vm: AppViewModel) {
     FormScreen(title = stringResource(R.string.welcome_title), onBack = null) {
         BrandLockup(onBlue = false)
         Text(stringResource(R.string.welcome_body), style = MaterialTheme.typography.bodyLarge)
-        Notice(stringResource(R.string.welcome_invitation_hint), NoticeTone.INFO)
-        SecondaryButton(stringResource(R.string.welcome_sign_in_id), vm::chooseSignInId)
-        SecondaryButton(stringResource(R.string.welcome_school_code), vm::chooseShortCode)
-        SecondaryButton(stringResource(R.string.welcome_school_address), vm::chooseAddress)
+        PrimaryButton(stringResource(R.string.sign_in_title), vm::chooseSignIn)
         if (vm.demoEnabled) {
             VerticalGap()
-            PrimaryButton(stringResource(R.string.welcome_explore_demo), vm::openDemo)
+            SecondaryButton(stringResource(R.string.welcome_explore_demo), vm::openDemo)
         }
-        PrivacyLink(null)
-    }
-}
-
-@Composable
-fun EnterAddressScreen(vm: AppViewModel, s: Screen.EnterAddress) {
-    var text by rememberSaveable { mutableStateOf("") }
-    FormScreen(stringResource(R.string.welcome_school_address), onBack = vm::backToWelcome) {
-        OutlinedTextField(
-            value = text, onValueChange = { text = it.take(300) }, singleLine = true,
-            label = { Text(stringResource(R.string.discovery_address_label)) },
-            supportingText = { Text(stringResource(R.string.discovery_address_hint)) },
-            isError = s.invalid || s.notASchool,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (s.invalid) Notice(stringResource(R.string.discovery_address_invalid), NoticeTone.ERROR)
-        if (s.notASchool) Notice(stringResource(R.string.discovery_not_a_school), NoticeTone.ERROR)
-        PrimaryButton(stringResource(R.string.two_step_verify), { vm.submitAddress(text) }, enabled = text.isNotBlank())
-    }
-}
-
-@Composable
-fun EnterSignInIdScreen(vm: AppViewModel, s: Screen.EnterSignInId) {
-    var text by rememberSaveable { mutableStateOf("") }
-    FormScreen(stringResource(R.string.welcome_sign_in_id), onBack = vm::backToWelcome) {
-        OutlinedTextField(
-            value = text, onValueChange = { text = it.take(254) }, singleLine = true,
-            label = { Text(stringResource(R.string.discovery_sign_in_id_label)) },
-            isError = s.noSchool,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        )
-        if (s.noSchool) {
-            Notice(stringResource(R.string.discovery_sign_in_id_no_school), NoticeTone.WARNING)
-            SecondaryButton(stringResource(R.string.welcome_school_address), vm::chooseAddress)
-        }
-        PrimaryButton(stringResource(R.string.two_step_verify), { vm.submitSignInId(text) }, enabled = text.isNotBlank())
-    }
-}
-
-@Composable
-fun ShortCodeUnavailableScreen(vm: AppViewModel) {
-    FormScreen(stringResource(R.string.welcome_school_code), onBack = vm::backToWelcome) {
-        Notice(stringResource(R.string.discovery_short_code_unavailable), NoticeTone.INFO)
-        PrimaryButton(stringResource(R.string.welcome_school_address), vm::chooseAddress)
-    }
-}
-
-@Composable
-fun CheckingScreen() {
-    FormScreen(stringResource(R.string.discovery_checking), onBack = null) { Skeleton(2) }
-}
-
-/**
- * Reassures with how the person got here (the invitation, or the address they typed),
- * never with a school name before sign-in (owner decision 183).
- */
-@Composable
-fun ConfirmSchoolScreen(vm: AppViewModel, s: Screen.ConfirmSchool) {
-    FormScreen(stringResource(R.string.discovery_confirm_title), onBack = vm::backToWelcome) {
-        // The address is always shown, also for invitation links, so a forged link cannot hide where the password goes.
-        if (s.source == DiscoverySource.INVITATION_LINK) Text(stringResource(R.string.discovery_confirm_invitation), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.discovery_confirm_address, s.school.host), style = MaterialTheme.typography.titleMedium)
-        Notice(stringResource(R.string.discovery_confirm_check), NoticeTone.WARNING)
-        PrimaryButton(stringResource(R.string.two_step_verify), { vm.schoolConfirmed(s) })
+        PrivacyLink(vm.webOrigin)
     }
 }
 
 @Composable
 fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) {
-    var id by rememberSaveable { mutableStateOf(s.prefill.orEmpty()) }
+    var id by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
     FormScreen(stringResource(if (s.again) R.string.sign_in_again_title else R.string.sign_in_title), onBack = vm::backToWelcome) {
@@ -154,9 +84,9 @@ fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) {
         )
         if (s.wrong) Notice(stringResource(R.string.sign_in_wrong), NoticeTone.ERROR)
         s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
-        PrimaryButton(stringResource(R.string.sign_in_button), { vm.signIn(s.school, id, password) },
+        PrimaryButton(stringResource(R.string.sign_in_button), { vm.signIn(id, password) },
             enabled = !s.busy && id.isNotBlank() && password.isNotEmpty())
-        PrivacyLink(s.school)
+        PrivacyLink(vm.webOrigin)
     }
 }
 
@@ -164,7 +94,7 @@ fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) {
 fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
     var code by rememberSaveable { mutableStateOf("") }
     var recovery by rememberSaveable { mutableStateOf(false) }
-    FormScreen(stringResource(R.string.two_step_title), onBack = { vm.startAgain(s.school) }) {
+    FormScreen(stringResource(R.string.two_step_title), onBack = vm::startAgain) {
         if (!recovery) Text(stringResource(R.string.two_step_body), style = MaterialTheme.typography.bodyLarge)
         OutlinedTextField(
             value = code, onValueChange = { code = it.take(64) }, singleLine = true,
@@ -178,7 +108,7 @@ fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
         )
         if (s.wrong) Notice(pluralStringResource(R.plurals.two_step_wrong, s.attemptsLeft, s.attemptsLeft), NoticeTone.ERROR)
         s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
-        PrimaryButton(stringResource(R.string.two_step_verify), { vm.submitCode(s.school, code) }, enabled = !s.busy && code.isNotBlank())
+        PrimaryButton(stringResource(R.string.two_step_verify), { vm.submitCode(code) }, enabled = !s.busy && code.isNotBlank())
         QuietButton(stringResource(if (recovery) R.string.two_step_use_authenticator else R.string.two_step_use_recovery), {
             recovery = !recovery; code = ""
         })
@@ -186,14 +116,14 @@ fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
 }
 
 @Composable
-fun ChallengeEndedScreen(vm: AppViewModel, s: Screen.ChallengeEnded) {
+fun ChallengeEndedScreen(vm: AppViewModel) {
     FormScreen(stringResource(R.string.two_step_title), onBack = vm::backToWelcome) {
         Notice(stringResource(R.string.two_step_ended), NoticeTone.WARNING)
-        PrimaryButton(stringResource(R.string.start_again), { vm.startAgain(s.school) })
+        PrimaryButton(stringResource(R.string.start_again), vm::startAgain)
     }
 }
 
-/** One clear, kind screen per refusal code (section 5.2). */
+/** One clear, kind screen per refusal code of contract v1. Web-only steps open the platform's own address. */
 @Composable
 fun RefusalScreen(vm: AppViewModel, s: Screen.Refused) {
     val (title, body) = when (s.refusal) {
@@ -207,23 +137,29 @@ fun RefusalScreen(vm: AppViewModel, s: Screen.Refused) {
     val context = LocalContext.current
     FormScreen(stringResource(title), onBack = vm::backToWelcome) {
         Text(stringResource(body), style = MaterialTheme.typography.bodyLarge)
-        val opensWeb = s.refusal in setOf(Refusal.STUDENT_WEB_ONLY, Refusal.TWO_STEP_SETUP_REQUIRED, Refusal.PASSWORD_CHANGE_REQUIRED, Refusal.PLATFORM_ACCOUNT)
-        if (opensWeb) PrimaryButton(stringResource(R.string.open_school_website), { openInBrowser(context, s.school.origin) })
+        if (s.refusal != Refusal.UNKNOWN) PrimaryButton(stringResource(R.string.open_school_website), { openInBrowser(context, vm.webOrigin) })
         if (s.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || s.refusal == Refusal.PASSWORD_CHANGE_REQUIRED) {
-            SecondaryButton(stringResource(R.string.start_again), { vm.startAgain(s.school) })
+            SecondaryButton(stringResource(R.string.start_again), vm::startAgain)
         }
     }
 }
 
 @Composable
-fun PrivacyLink(school: SchoolAddress?) {
+fun UpdateRequiredScreen() {
     val context = LocalContext.current
-    if (school != null) {
-        Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-            // Links to the school's own privacy notice (section 11). Path confirmed with the platform before release.
-            QuietButton(stringResource(R.string.privacy_notice), { openInBrowser(context, school.origin + "/privacy") })
-        }
+    FormScreen(stringResource(R.string.update_required_title), onBack = null) {
+        Text(stringResource(R.string.update_required_body), style = MaterialTheme.typography.bodyLarge)
+        PrimaryButton(stringResource(R.string.update_open_store), {
+            openInBrowser(context, "https://play.google.com/store/apps/details?id=com.starucation.app")
+        })
     }
+}
+
+@Composable
+fun PrivacyLink(origin: String) {
+    val context = LocalContext.current
+    // The platform's privacy notice (section 11). Path to be confirmed with the platform before release.
+    QuietButton(stringResource(R.string.privacy_notice), { openInBrowser(context, "$origin/privacy") })
 }
 
 @Composable
@@ -232,13 +168,14 @@ fun problemText(error: ApiError): String = stringResource(
         ApiError.Offline -> R.string.problem_offline
         is ApiError.TooManyRequests -> R.string.problem_busy
         is ApiError.Server -> R.string.problem_server
+        // Outside local, CI and Dev every native route answers 404 until the owner enables native sign-in.
+        ApiError.NotFound -> R.string.problem_not_available
         else -> R.string.problem_generic
     }
 )
 
-/** System browser tab for web-only steps (two-step set-up, password change). Never a WebView with the session. */
+/** System browser tab for web-only steps. Never a WebView carrying the session. */
 fun openInBrowser(context: Context, url: String) {
     if (!url.startsWith("https://")) return
     CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
 }
-

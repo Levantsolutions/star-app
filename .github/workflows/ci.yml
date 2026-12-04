@@ -1,6 +1,11 @@
-# CI for the STARUCATION mobile app (docs/PROMPT.md 19.2).
-# Actions minutes are paid and shared: drafts are skipped, runs are cancelled when superseded,
-# Gradle is cached, artifacts are kept briefly, and there are no scheduled workflows.
+# CI for the STARUCATION mobile app (docs/PROMPT.md 19.2; owner rules of 2026-12-03).
+# Actions minutes are paid and shared. Every workflow in this repository must:
+# - skip draft PRs;
+# - use concurrency with cancel-in-progress;
+# - cache Gradle (setup-gradle) and npm (setup-node with cache: npm) wherever it uses them
+#   (no job uses npm today);
+# - keep artifacts for at most 3 days;
+# - have no iOS or macOS job until the owner approves one, and no scheduled trigger.
 name: CI
 
 on:
@@ -87,8 +92,8 @@ jobs:
           echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
       - name: Signed release bundle
         env:
-          STARUCATION_PLATFORM_PUBLIC_ADDRESS: ${{ vars.STARUCATION_PLATFORM_PUBLIC_ADDRESS }}
-          STARUCATION_BUNDLE_PUBLIC_KEYS: ${{ vars.STARUCATION_BUNDLE_PUBLIC_KEYS }}
+          STARUCATION_CONFIG_ENV: ${{ vars.STARUCATION_CONFIG_ENV }}
+          STARUCATION_CONFIG_KEYS: ${{ vars.STARUCATION_CONFIG_KEYS }}
           STARUCATION_VERSION_NAME: ${{ github.ref_name }}
           STARUCATION_VERSION_CODE: ${{ github.run_number }}
           UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
@@ -100,4 +105,4 @@ jobs:
         with:
           name: release-aab
           path: androidApp/build/outputs/bundle/release/*.aab
-          retention-days: 7
+          retention-days: 3

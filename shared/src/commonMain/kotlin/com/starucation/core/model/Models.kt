@@ -17,6 +17,9 @@ enum class Role(val wire: String) {
 
     companion object {
         fun fromWire(value: String): Role? = entries.firstOrNull { it.wire == value }
+
+        /** Roles contract v1 signs in. Pupils get `student_web_only` (open owner decision); STUDENT exists here for the demo. */
+        val NATIVE: Set<Role> = setOf(PRINCIPAL, VICE_PRINCIPAL, BOARD, STAFF, TEACHER, GUARDIAN)
     }
 }
 
@@ -26,20 +29,24 @@ data class Me(
     val name: String,
     val role: Role,
     val schoolName: String,
-    /** ISO-8601 instant. */
-    val expiresAt: String,
+    /** ISO-8601 instant, or null when the platform sends none. */
+    val expiresAt: String?,
 )
 
+/** Contract v1 `Notification`. `body` is user text: plain text with automatic direction, never HTML. */
 data class NotificationItem(
     val id: String,
-    val title: String,
-    val body: String?,
+    val type: String,
+    val body: String,
+    /** A web path today; MOBILE-API-2 decision 12 adds an app route beside it. */
+    val link: String?,
+    /** ISO-8601 instant, or null while unread. */
+    val readAt: String?,
     /** ISO-8601 instant. */
     val createdAt: String,
-    val read: Boolean,
-    /** Today a web path (APIs needed #11); never opened directly. */
-    val link: String?,
-)
+) {
+    val read: Boolean get() = readAt != null
+}
 
 data class NotificationPage(
     val items: List<NotificationItem>,

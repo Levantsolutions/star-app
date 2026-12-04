@@ -1,9 +1,8 @@
 package com.starucation.core.api
 
-import com.starucation.core.discovery.SchoolAddress
+import com.starucation.core.host.ApiHost
 import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arr
-import com.starucation.core.json.bool
 import com.starucation.core.json.boolOrFalse
 import com.starucation.core.json.int
 import com.starucation.core.json.intOrNull
@@ -16,7 +15,6 @@ import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
 import com.starucation.core.model.Role
-import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.HttpResponse
 import com.starucation.core.net.HttpTransport
@@ -27,19 +25,21 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Answers of the native sign-in routes (section 5.2). */
+/** Answers of `POST /api/auth/native/sign-in` (docs/mobile/API-CONTRACT.md on the platform). */
 sealed interface SignInAnswer {
-    /** The password was right; a second step is required. */
+    /** 401 with `mfaRequired`: the password was right; the code step follows within 5 minutes. */
     data class NeedsSecondStep(val challenge: String) : SignInAnswer
     data class Refused(val refusal: Refusal) : SignInAnswer
+    /** 401 without `mfaRequired`: the one generic message for an unknown account or a wrong password. */
     data object WrongCredentials : SignInAnswer
     data class Failed(val error: ApiError) : SignInAnswer
 }
 
+/** Answers of `POST /api/auth/native/second-step`. */
 sealed interface SecondStepAnswer {
     data class SignedIn(val session: NewSession) : SecondStepAnswer
     data object WrongCode : SecondStepAnswer
-    /** The challenge expired or ran out of attempts: start again from the password. */
+    /** 401 with `restart: true`: the challenge is gone; start again at sign-in. */
     data object ChallengeEnded : SecondStepAnswer
     data class Refused(val refusal: Refusal) : SecondStepAnswer
     data class Failed(val error: ApiError) : SecondStepAnswer
@@ -49,7 +49,7 @@ data class NewSession(val token: String, val expiresAt: String, val me: Me, val 
     override fun toString(): String = "NewSession(token=<redacted>, expiresAt=$expiresAt, role=${me.role})"
 }
 
-/** The 403 codes the contract defines, each with its own friendly screen. */
+/** The 403 codes of contract v1, each with its own screen. `password_change_required` comes after the code. */
 enum class Refusal(val code: String) {
     PLATFORM_ACCOUNT("platform_account"),
     STUDENT_WEB_ONLY("student_web_only"),
@@ -66,12 +66,15 @@ enum class Refusal(val code: String) {
 enum class DevicePlatform(val wire: String) { ANDROID("android"), IOS("ios") }
 
 /**
- * Client for the routes open to the app token. Token handling is the caller's:
- * the client receives it per call and never stores or logs it.
+ * Client for the routes open to the app token, contract v1. It talks only to the build's
+ * fixed [ApiHost]. Token handling is the caller's: the token is passed per call and never
+ * stored or logged here. Every request carries `X-App-Version` (MOBILE-API-2 decision 3;
+ * v1 servers ignore it, later ones answer 426 when the app is too old).
  */
 class MobileApi(
     private val transport: HttpTransport,
-    private val school: SchoolAddress,
+    private val host: ApiHost,
+    private val appVersion: String,
     private val delay: suspend (millis: Long) -> Unit,
     private val maxRetries: Int = 2,
 ) {
@@ -93,8 +96,7 @@ class MobileApi(
                     if (json.boolOrFalse("mfaRequired")) SignInAnswer.NeedsSecondStep(json.str("challenge"))
                     else SignInAnswer.WrongCredentials
                 }
-                403 -> SignInAnswer.Refused(Refusal.fromCode(codeOf(response)))
-                400, 422 -> SignInAnswer.WrongCredentials
+                403 -> SignInAnswer.Refused(Refusal.fromCode(codeOrNull(response)))
                 else -> SignInAnswer.Failed(errorFor(response))
             }
         } catch (e: JsonShapeException) {
@@ -115,20 +117,20 @@ class MobileApi(
             when (response.status) {
                 200 -> {
                     val json = parseObject(response.body)
+                    val expiresAt = json.str("expiresAt")
                     SecondStepAnswer.SignedIn(
                         NewSession(
                             token = json.str("token"),
-                            expiresAt = json.str("expiresAt"),
-                            me = parseUser(json.obj("user"), json.str("expiresAt")),
+                            expiresAt = expiresAt,
+                            me = parseUser(json.obj("user"), expiresAt),
                             recoveryCodesLeft = json.intOrNull("recoveryCodesLeft"),
                         )
                     )
                 }
-                // The contract summary gives no distinct code for an ended challenge, so the
-                // client counts attempts and time itself (SignInFlow). Unverified against
-                // openapi.yaml: see docs/HANDOFF.md, "Unverified contract details".
-                400, 401, 422 -> SecondStepAnswer.WrongCode
-                403 -> SecondStepAnswer.Refused(Refusal.fromCode(codeOf(response)))
+                401 -> if (parseObject(response.body).boolOrFalse("restart")) SecondStepAnswer.ChallengeEnded
+                       else SecondStepAnswer.WrongCode
+                400, 422 -> SecondStepAnswer.WrongCode
+                403 -> SecondStepAnswer.Refused(Refusal.fromCode(codeOrNull(response)))
                 else -> SecondStepAnswer.Failed(errorFor(response))
             }
         } catch (e: JsonShapeException) {
@@ -136,31 +138,14 @@ class MobileApi(
         }
     }
 
-    /** Ends every session of the account and removes this device. */
+    /** Ends every session of the account and removes this sign-in's push device. */
     suspend fun signOut(token: String): ApiResult<Unit> =
         unitCall(ContractV1.SIGN_OUT, token, body = "{}")
-
-    /**
-     * Confirms an address is a STARUCATION school with native sign-in before the
-     * password field is shown (section 8). Interim check until the discovery API
-     * (APIs needed #5): an unauthenticated call to a contract route must answer
-     * 401 with a JSON error body. Sends no credentials and reveals nothing.
-     */
-    suspend fun confirmSchool(): SchoolCheck = when (val r = send(ContractV1.ME, token = null)) {
-        is Sent.Error -> if (r.error == ApiError.Offline) SchoolCheck.OFFLINE else SchoolCheck.NOT_A_SCHOOL
-        is Sent.Response -> {
-            val looksRight = r.response.status == 401 &&
-                try { parseObject(r.response.body); true } catch (e: JsonShapeException) { false }
-            if (looksRight) SchoolCheck.CONFIRMED else SchoolCheck.NOT_A_SCHOOL
-        }
-    }
-
-    enum class SchoolCheck { CONFIRMED, NOT_A_SCHOOL, OFFLINE }
 
     // ---- data routes ---------------------------------------------------
 
     suspend fun me(token: String): ApiResult<Me> = call(ContractV1.ME, token) { json ->
-        parseUser(json.obj("user"), json.str("expiresAt"))
+        parseUser(json.obj("user"), json.strOrNull("expiresAt"))
     }
 
     suspend fun notifications(
@@ -184,14 +169,15 @@ class MobileApi(
         }
     }
 
-    suspend fun markRead(token: String, ids: List<String>): ApiResult<Unit> {
+    /** Returns the account's unread count after marking. */
+    suspend fun markRead(token: String, ids: List<String>): ApiResult<Int> {
         require(ids.size in ContractV1.MARK_READ_IDS) { "1 to 100 ids per call" }
         val body = buildJsonObject { put("ids", JsonArray(ids.map { JsonPrimitive(it) })) }.toString()
-        return unitCall(ContractV1.NOTIFICATIONS_READ, token, body)
+        return call(ContractV1.NOTIFICATIONS_READ, token, body = body) { it.int("unread") }
     }
 
-    suspend fun markAllRead(token: String): ApiResult<Unit> =
-        unitCall(ContractV1.NOTIFICATIONS_READ, token, buildJsonObject { put("all", true) }.toString())
+    suspend fun markAllRead(token: String): ApiResult<Int> =
+        call(ContractV1.NOTIFICATIONS_READ, token, body = buildJsonObject { put("all", true) }.toString()) { it.int("unread") }
 
     suspend fun registerDevice(token: String, platform: DevicePlatform, pushToken: String, appVersion: String?): ApiResult<Unit> {
         val body = buildJsonObject {
@@ -218,8 +204,9 @@ class MobileApi(
             if (body != null) put("Content-Type", "application/json")
             if (token != null) put("Authorization", "Bearer $token")
             put("Cache-Control", "no-store")
+            put("X-App-Version", appVersion)
         }
-        val url = school.origin + route.path + (if (query.isNullOrEmpty()) "" else "?$query")
+        val url = host.origin + route.path + (if (query.isNullOrEmpty()) "" else "?$query")
         val request = HttpRequest(route.method, url, headers, body)
 
         var attempt = 0
@@ -234,6 +221,7 @@ class MobileApi(
             }
             val retryable = route.method.idempotent && attempt < maxRetries
             when {
+                response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {
                     val wait = retryAfterSeconds(response)
                     if (retryable && wait <= MAX_INLINE_RETRY_AFTER_SECONDS) {
@@ -249,8 +237,8 @@ class MobileApi(
         }
     }
 
-    private suspend fun <T> call(route: Route, token: String, query: String? = null, parse: (JsonObject) -> T): ApiResult<T> =
-        when (val r = send(route, token, query = query)) {
+    private suspend fun <T> call(route: Route, token: String, query: String? = null, body: String? = null, parse: (JsonObject) -> T): ApiResult<T> =
+        when (val r = send(route, token, body = body, query = query)) {
             is Sent.Error -> ApiResult.Failed(r.error)
             is Sent.Response -> {
                 val response = r.response
@@ -276,6 +264,7 @@ class MobileApi(
     private fun errorFor(response: HttpResponse): ApiError = when (response.status) {
         401 -> ApiError.SignInAgain
         403 -> ApiError.Forbidden(codeOrNull(response))
+        // Outside local, CI and Dev every native route answers 404 (native sign-in not enabled there yet).
         404 -> ApiError.NotFound
         409 -> ApiError.Conflict(codeOrNull(response))
         400, 422 -> ApiError.Invalid(codeOrNull(response))
@@ -287,8 +276,6 @@ class MobileApi(
     private fun codeOrNull(response: HttpResponse): String? =
         try { parseObject(response.body).strOrNull("code") } catch (e: JsonShapeException) { null }
 
-    private fun codeOf(response: HttpResponse): String? = codeOrNull(response)
-
     companion object {
         const val MAX_INLINE_RETRY_AFTER_SECONDS = 10L
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
@@ -298,26 +285,20 @@ class MobileApi(
         fun retryAfterSeconds(response: HttpResponse): Long =
             response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1, 3600) ?: DEFAULT_RETRY_AFTER_SECONDS
 
-        internal fun parseUser(user: JsonObject, expiresAt: String): Me {
-            val role = Role.fromWire(user.str("role")) ?: throw JsonShapeException("unknown role")
-            return Me(
-                id = user.str("id"),
-                name = user.str("name"),
-                role = role,
-                schoolName = user.str("schoolName"),
-                expiresAt = expiresAt,
-            )
+        /** `User` of contract v1. A role outside the six native roles fails the parse. */
+        internal fun parseUser(user: JsonObject, expiresAt: String?): Me {
+            val role = Role.fromWire(user.str("role"))?.takeIf { it in Role.NATIVE } ?: throw JsonShapeException("role not on the app")
+            return Me(id = user.str("id"), name = user.str("name"), role = role, schoolName = user.str("schoolName"), expiresAt = expiresAt)
         }
 
-        // Item field names are provisional: the contract summary names only {items, unread, next}
-        // and a `link` field. Confirm against docs/mobile/openapi.yaml before release.
+        /** `Notification` of contract v1: `{ id, type, body, link, readAt, createdAt }`. */
         internal fun parseNotification(item: JsonObject): NotificationItem = NotificationItem(
             id = item.str("id"),
-            title = item.str("title"),
-            body = item.strOrNull("body"),
-            createdAt = item.str("createdAt"),
-            read = item.bool("read"),
+            type = item.str("type"),
+            body = item.str("body"),
             link = item.strOrNull("link"),
+            readAt = item.strOrNull("readAt"),
+            createdAt = item.str("createdAt"),
         )
 
         private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"

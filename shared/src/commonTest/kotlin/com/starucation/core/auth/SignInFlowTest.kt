@@ -3,7 +3,7 @@ package com.starucation.core.auth
 import com.starucation.core.FakeTransport
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
-import com.starucation.core.discovery.SchoolAddress
+import com.starucation.core.host.ApiHost
 import com.starucation.core.net.NetworkUnavailable
 import com.starucation.core.ok
 import com.starucation.core.runSuspend
@@ -14,13 +14,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class SignInFlowTest {
-    private val school = SchoolAddress.parse("school.example.org")!!
     private var now = 0L
     private val mfa = status(401, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
     private val wrong = status(401, """{"error":"bad code"}""")
     private val signedIn = ok("""{"token":"T","expiresAt":"2026-12-03T20:00:00Z","user":{"id":"u","name":"N","role":"GUARDIAN","schoolName":"S"},"recoveryCodesLeft":1}""")
 
-    private fun flow(t: FakeTransport) = SignInFlow(MobileApi(t, school, delay = {}), nowMillis = { now })
+    private fun flow(t: FakeTransport) = SignInFlow(MobileApi(t, ApiHost.production, "0.1.0", delay = {}), nowMillis = { now })
 
     @Test
     fun happyPath() = runSuspend {

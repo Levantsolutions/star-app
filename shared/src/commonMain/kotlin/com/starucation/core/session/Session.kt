@@ -1,14 +1,14 @@
 package com.starucation.core.session
 
-import com.starucation.core.discovery.SchoolAddress
+import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me
 
 /**
- * One signed-in school. A guardian with children in two schools has two of these,
- * kept apart: separate token, separate cache, separate drafts (section 8).
+ * One signed-in account. The school is known only from the session (owner decision of
+ * 2026-12-03: one fixed host, no per-school address).
  */
 data class SchoolSession(
-    val school: SchoolAddress,
+    val host: ApiHost,
     val token: String,
     /** Epoch milliseconds, from the platform's `expiresAt`. No refresh token in v1. */
     val expiresAtMillis: Long,
@@ -17,9 +17,9 @@ data class SchoolSession(
     fun isExpired(nowMillis: Long): Boolean = nowMillis >= expiresAtMillis
 
     /** Stable, non-personal key for per-school storage (cache, drafts). Never contains names or IDs. */
-    val storageKey: String get() = "school-" + stableHash(school.origin + "|" + me.id)
+    val storageKey: String get() = "school-" + stableHash(host.origin + "|" + me.id)
 
-    override fun toString(): String = "SchoolSession(${school.host}, role=${me.role}, token=<redacted>)"
+    override fun toString(): String = "SchoolSession(role=${me.role}, token=<redacted>)"
 }
 
 /**

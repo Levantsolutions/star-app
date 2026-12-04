@@ -2,6 +2,7 @@ package com.starucation.core.demo
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
@@ -9,6 +10,7 @@ import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.data.TodayItem
 import com.starucation.core.data.TodaySnapshot
+import com.starucation.core.format.isoDayOfWeek
 import com.starucation.core.format.plusDays
 import com.starucation.core.json.parseObject
 import com.starucation.core.json.arrOrEmpty
@@ -77,10 +79,8 @@ class DemoSource(
     )
 
     override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
-        val modules = school.modules.filter { roleMayUse(persona.role, it) }.toSet()
-        return ApiResult.Ok(
-            CapabilityAnswer(modules, modules, modules, demoActions(persona.role), school.language, school.timeZone, school.theme, "demo")
-        )
+        val features = school.modules.filter { roleMayUse(persona.role, it) }.associateWith { Access(read = true, write = true) }
+        return ApiResult.Ok(CapabilityAnswer(features, "demo", schoolName = school.name, schoolTimeZone = school.timeZone, schoolCurrency = school.currency))
     }
 
     override suspend fun children(): ApiResult<List<Child>> = ApiResult.Ok(
@@ -89,7 +89,11 @@ class DemoSource(
 
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
         if (childId != null && childId !in persona.children) return ApiResult.Failed(ApiError.NotFound)
-        val subject = childId ?: if (persona.role == Role.GUARDIAN) persona.children.firstOrNull() ?: persona.id else persona.id
+        val subject = childId ?: when (persona.role) {
+            Role.GUARDIAN -> persona.children.firstOrNull() ?: persona.id
+            Role.STUDENT -> persona.pupilId ?: persona.id
+            else -> persona.id
+        }
         val date = today()
         val items = buildList {
             data.homework.filter { it.forId == subject && !progress.isDone(it.id) && it.dueInDays in 0..7 }
@@ -116,7 +120,8 @@ class DemoSource(
             val unreadNotes = data.notifications.count { it.forId == persona.id && !it.read && !progress.isDone(it.id) }
             if (unreadNotes > 0) add(TodayItem(TodayItem.Kind.UNREAD_NOTIFICATIONS, "notifications", "", null, unreadNotes, target = Module.NOTIFICATIONS))
         }
-        val lessons = data.lessons.filter { it.forId == subject }
+        val weekday = date.isoDayOfWeek()
+        val lessons = data.lessons.filter { it.forId == subject && it.weekday == weekday }
             .sortedBy { it.start }
             .map { Lesson(it.start, it.end, it.subject, it.room, it.teacher) }
         return ApiResult.Ok(TodaySnapshot(date, items, lessons))
@@ -125,7 +130,8 @@ class DemoSource(
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> {
         val mine = data.notifications.filter { it.forId == persona.id }.sortedBy { it.hoursAgo }
         val items = mine.map {
-            NotificationItem(it.id, it.title, it.body, nowIso(it.hoursAgo), it.read || progress.isDone(it.id), link = null)
+            val read = it.read || progress.isDone(it.id)
+            NotificationItem(it.id, "announcement", it.title, link = null, readAt = if (read) nowIso(0) else null, createdAt = nowIso(it.hoursAgo))
         }.filter { !unreadOnly || !it.read }
         val start = if (before == null) 0 else items.indexOfFirst { it.id == before } + 1
         val page = items.drop(start).take(limit)
@@ -164,11 +170,6 @@ class DemoSource(
             Module.REPORTS -> role != Role.GUARDIAN && role != Role.STUDENT
             Module.CHAT -> role != Role.GUARDIAN
             else -> true
-        }
-
-        private fun demoActions(role: Role): Set<String> = buildSet {
-            if (role == Role.TEACHER) { add("attendance.take"); add("homework.set"); add("grades.enter"); add("announcements.post") }
-            if (role == Role.STAFF || role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL) add("announcements.post")
         }
     }
 }

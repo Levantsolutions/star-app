@@ -1,85 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Arabic wording. Provisional: to be aligned with messages/ar.json and docs/i18n/GLOSSARY-ar.md
-  on the platform, and reviewed by a native speaker (docs/TRANSLATION-PLAN.md).
-  Glossary rules applied: العائلة for family, تحميل for download, تصدير for export,
-  plural or neutral forms when addressing one person of unknown gender.
+  Arabic wording, checked against the platform's docs/i18n/GLOSSARY-ar.md and messages/ar.json:
+  Modern Standard Arabic; buttons as verbal nouns; gender-free forms where they fit, otherwise the
+  generic masculine (glossary 1.9); Western digits (B-I18N-0 decision 7); العائلة for family (the retired word never);
+  تحميل for Download; تصدير for Export; STARUCATION and "Powered by LDS" stay in Latin script in the
+  interface (glossary 1.12) and the Arabic name is ستاريوكيشن where Arabic text names the product.
+  Terms in the owner-approved sheet are used as approved. Still a draft for native review (I18N-2).
 -->
 <resources>
-    <string name="powered_by">Powered by LDS</string>
-
-    <string name="welcome_title">مدرستكم على هاتفكم</string>
-    <string name="welcome_body">افتحوا الدعوة التي أرسلتها المدرسة، أو ابحثوا عن مدرستكم أدناه.</string>
-    <string name="welcome_sign_in_id">تسجيل الدخول بالبريد الإلكتروني أو معرّف الدخول</string>
-    <string name="welcome_school_code">إدخال رمز المدرسة</string>
-    <string name="welcome_school_address">إدخال عنوان موقع المدرسة</string>
-    <string name="welcome_invitation_hint">نصيحة: الرابط في رسالة الدعوة من المدرسة يفتح التطبيق على المدرسة الصحيحة.</string>
+    <string name="welcome_title">مدرستك على هاتفك</string>
+    <string name="welcome_body">يتم تسجيل الدخول بالحساب الذي منحته لك المدرسة. تظهر المدرسة بعد تسجيل الدخول.</string>
     <string name="welcome_explore_demo">استكشاف مدرسة تجريبية</string>
-    <string name="discovery_address_label">عنوان موقع المدرسة</string>
-    <string name="discovery_address_hint">مثال: school.example.org</string>
-    <string name="discovery_address_invalid">لا يبدو هذا عنوان موقع مدرسة. تحققوا منه وحاولوا مرة أخرى.</string>
-    <string name="discovery_sign_in_id_label">البريد الإلكتروني أو معرّف الدخول</string>
-    <string name="discovery_sign_in_id_no_school">لم نتمكن من معرفة المدرسة من ذلك. أدخلوا عنوان موقع المدرسة بدلًا منه.</string>
-    <string name="discovery_checking">جارٍ التحقق من المدرسة…</string>
-    <string name="discovery_not_a_school">لم نتمكن من الوصول إلى مدرسة ستاريوكيشن على هذا العنوان. تحققوا منه وحاولوا مرة أخرى.</string>
-    <string name="discovery_confirm_title">هل هذا هو المكان الصحيح؟</string>
-    <string name="discovery_confirm_invitation">تسجلون الدخول عبر الدعوة التي فتحتموها.</string>
-    <string name="discovery_confirm_address">تسجلون الدخول على %1$s.</string>
-    <string name="discovery_confirm_check">تابعوا فقط إذا كان هذا عنوان مدرستكم. إذا لم تكونوا متأكدين، اسألوا المدرسة.</string>
-    <string name="discovery_short_code_unavailable">رموز المدارس غير متاحة بعد. استخدموا رابط الدعوة أو عنوان موقع المدرسة.</string>
 
     <string name="sign_in_title">تسجيل الدخول</string>
     <string name="sign_in_email_label">البريد الإلكتروني أو معرّف الدخول</string>
     <string name="sign_in_password_label">كلمة المرور</string>
-    <string name="sign_in_show_password">إظهار كلمة المرور</string>
-    <string name="sign_in_hide_password">إخفاء كلمة المرور</string>
+    <string name="sign_in_show_password">إظهار</string>
+    <string name="sign_in_hide_password">إخفاء</string>
     <string name="sign_in_button">تسجيل الدخول</string>
-    <string name="sign_in_wrong">البريد الإلكتروني أو معرّف الدخول أو كلمة المرور غير صحيح. حاولوا مرة أخرى.</string>
-    <string name="sign_in_again_title">يرجى تسجيل الدخول مرة أخرى</string>
-    <string name="sign_in_again_body">تم تسجيل خروجكم حفاظًا على أمانكم. المسودة محفوظة وستعودون إلى حيث كنتم.</string>
-    <string name="privacy_notice">كيف تستخدم المدرسة بياناتكم</string>
-    <string name="two_step_title">أدخلوا الرمز</string>
-    <string name="two_step_body">افتحوا تطبيق المصادقة واكتبوا الرمز المكوّن من 6 أرقام.</string>
-    <string name="two_step_code_label">رمز من 6 أرقام</string>
-    <string name="two_step_use_recovery">استخدام رمز استرداد بدلًا من ذلك</string>
-    <string name="two_step_use_authenticator">استخدام تطبيق المصادقة بدلًا من ذلك</string>
+    <string name="sign_in_wrong">لم يتم التعرّف على بيانات الدخول. يُرجى التحقق من البريد الإلكتروني وكلمة المرور.</string>
+    <string name="sign_in_again_title">يلزم تسجيل الدخول مرة أخرى للمتابعة</string>
+    <string name="sign_in_again_body">تم تسجيل الخروج حفاظًا على الأمان. المسودة محفوظة، وستتم العودة إلى الصفحة نفسها.</string>
+    <string name="privacy_notice">الخصوصية</string>
+    <string name="two_step_title">تسجيل الدخول بخطوتين</string>
+    <string name="two_step_body">يلزم إدخال الرمز من تطبيق المصادقة.</string>
+    <string name="two_step_code_label">الرمز من تطبيق المصادقة</string>
+    <string name="two_step_use_recovery">استخدام رمز الاسترداد بدلًا من ذلك</string>
+    <string name="two_step_use_authenticator">استخدام الرمز من تطبيق المصادقة بدلًا من ذلك</string>
     <string name="two_step_recovery_label">رمز الاسترداد</string>
     <string name="two_step_verify">متابعة</string>
     <plurals name="two_step_wrong">
-        <item quantity="zero">الرمز غير صحيح. لم تعد هناك محاولات.</item>
-        <item quantity="one">الرمز غير صحيح. بقيت محاولة واحدة.</item>
-        <item quantity="two">الرمز غير صحيح. بقيت محاولتان.</item>
-        <item quantity="few">الرمز غير صحيح. بقيت %d محاولات.</item>
-        <item quantity="many">الرمز غير صحيح. بقيت %d محاولة.</item>
-        <item quantity="other">الرمز غير صحيح. بقيت %d محاولة.</item>
+        <item quantity="zero">لم يُقبل هذا الرمز، ولم تتبقَّ محاولات.</item>
+        <item quantity="one">لم يُقبل هذا الرمز. تتبقى محاولة واحدة.</item>
+        <item quantity="two">لم يُقبل هذا الرمز. تتبقى محاولتان.</item>
+        <item quantity="few">لم يُقبل هذا الرمز. تتبقى %d محاولات.</item>
+        <item quantity="many">لم يُقبل هذا الرمز. تتبقى %d محاولةً.</item>
+        <item quantity="other">لم يُقبل هذا الرمز. تتبقى %d محاولة.</item>
     </plurals>
-    <string name="two_step_ended">استغرق تسجيل الدخول وقتًا طويلًا أو تجاوز عدد المحاولات. ابدؤوا من جديد بكلمة المرور.</string>
-    <string name="two_step_few_codes">بقي لديكم عدد قليل من رموز الاسترداد. يمكنكم إنشاء رموز جديدة على موقع المدرسة.</string>
-    <string name="start_again">البدء من جديد</string>
+    <string name="two_step_ended">استغرق تسجيل الدخول وقتًا طويلًا أو تجاوز عدد المحاولات. يلزم البدء من جديد بكلمة المرور.</string>
+    <string name="start_again">العودة إلى تسجيل الدخول</string>
 
-    <string name="refusal_platform_title">هذا التطبيق مخصص للمدارس</string>
-    <string name="refusal_platform_body">هذا الحساب ليس حساب مدرسة. يرجى استخدام الموقع الإلكتروني.</string>
+    <string name="refusal_platform_title">هذا التطبيق مخصّص للمدارس</string>
+    <string name="refusal_platform_body">هذا الحساب ليس حساب مدرسة. يُرجى استخدام الموقع الإلكتروني.</string>
     <string name="refusal_student_title">يستخدم الطلاب الموقع الإلكتروني حاليًا</string>
-    <string name="refusal_student_body">يرجى تسجيل الدخول على موقع المدرسة. التطبيق قادم للطلاب قريبًا.</string>
+    <string name="refusal_student_body">يُرجى تسجيل الدخول من الموقع الإلكتروني. التطبيق قادم للطلاب.</string>
     <string name="refusal_closed_title">حساب هذه المدرسة غير نشط</string>
-    <string name="refusal_closed_body">إذا كنتم تعتقدون أن هذا خطأ، تواصلوا مع المدرسة.</string>
-    <string name="refusal_two_step_title">فعّلوا التحقق بخطوتين أولًا</string>
-    <string name="refusal_two_step_body">افتحوا موقع المدرسة لتفعيله، ثم عودوا إلى هنا لتسجيل الدخول.</string>
-    <string name="refusal_password_title">غيّروا كلمة المرور أولًا</string>
-    <string name="refusal_password_body">افتحوا موقع المدرسة لتغييرها، ثم عودوا إلى هنا لتسجيل الدخول.</string>
-    <string name="refusal_unknown_title">لا يمكنكم تسجيل الدخول الآن</string>
-    <string name="refusal_unknown_body">يرجى التواصل مع المدرسة للمساعدة.</string>
-    <string name="open_school_website">فتح موقع المدرسة</string>
+    <string name="refusal_closed_body">يُرجى تسجيل الدخول من الموقع الإلكتروني، أو التواصل مع المدرسة.</string>
+    <string name="refusal_two_step_title">يلزم أولًا تفعيل تسجيل الدخول بخطوتين</string>
+    <string name="refusal_two_step_body">يتم التفعيل بتطبيق مصادقة من الموقع الإلكتروني، ثم العودة إلى هنا وتسجيل الدخول مرة أخرى.</string>
+    <string name="refusal_password_title">يلزم أولًا تغيير كلمة المرور</string>
+    <string name="refusal_password_body">يتم تغييرها من الموقع الإلكتروني، ثم العودة إلى هنا وتسجيل الدخول مرة أخرى.</string>
+    <string name="refusal_unknown_title">لا يمكن لهذا الحساب تسجيل الدخول حاليًا</string>
+    <string name="refusal_unknown_body">يُرجى التواصل مع المدرسة للمساعدة.</string>
+    <string name="open_school_website">فتح الموقع الإلكتروني</string>
 
-    <string name="problem_offline">لا يوجد اتصال. تحققوا من الإنترنت ثم حاولوا مرة أخرى.</string>
-    <string name="problem_busy">محاولات كثيرة. انتظروا قليلًا ثم حاولوا مرة أخرى.</string>
-    <string name="problem_server">خدمة المدرسة لا تستجيب. حاولوا مرة أخرى بعد دقائق.</string>
-    <string name="problem_generic">حدث خطأ ما. حاولوا مرة أخرى.</string>
-    <string name="try_again">المحاولة مرة أخرى</string>
-    <string name="last_updated">آخر تحديث %1$s</string>
+    <string name="problem_offline">تعذّر الاتصال بالشبكة. يُرجى التحقق من الاتصال والمحاولة مرة أخرى.</string>
+    <string name="problem_busy">محاولات كثيرة. يُرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.</string>
+    <string name="problem_server">الخدمة لا تستجيب. يُرجى المحاولة مرة أخرى بعد بضع دقائق.</string>
+    <string name="problem_not_available">تسجيل الدخول من التطبيق غير متاح هنا بعد.</string>
+    <string name="problem_generic">حدث خطأ. يُرجى المحاولة مرة أخرى.</string>
 
     <string name="today_title">اليوم</string>
-    <string name="today_all_clear">لا شيء يحتاج إليكم الآن.</string>
+    <string name="today_all_clear">لا يوجد ما يحتاج إلى إجراء الآن.</string>
     <string name="today_due">موعد التسليم %1$s</string>
     <string name="today_to_sign">للتوقيع</string>
     <string name="today_to_fill">للتعبئة</string>
@@ -89,34 +71,34 @@
         <item quantity="one">رسالة واحدة غير مقروءة</item>
         <item quantity="two">رسالتان غير مقروءتين</item>
         <item quantity="few">%d رسائل غير مقروءة</item>
-        <item quantity="many">%d رسالة غير مقروءة</item>
+        <item quantity="many">%d رسالةً غير مقروءة</item>
         <item quantity="other">%d رسالة غير مقروءة</item>
     </plurals>
     <plurals name="today_unread_notifications">
-        <item quantity="zero">لا توجد إشعارات جديدة</item>
-        <item quantity="one">إشعار جديد واحد</item>
-        <item quantity="two">إشعاران جديدان</item>
-        <item quantity="few">%d إشعارات جديدة</item>
-        <item quantity="many">%d إشعارًا جديدًا</item>
-        <item quantity="other">%d إشعار جديد</item>
+        <item quantity="zero">لا إشعارات غير مقروءة</item>
+        <item quantity="one">إشعار واحد غير مقروء</item>
+        <item quantity="two">إشعاران غير مقروءين</item>
+        <item quantity="few">%d إشعارات غير مقروءة</item>
+        <item quantity="many">%d إشعارًا غير مقروء</item>
+        <item quantity="other">%d إشعار غير مقروء</item>
     </plurals>
     <plurals name="today_approvals">
-        <item quantity="zero">لا توجد موافقات بانتظاركم</item>
-        <item quantity="one">موافقة واحدة بانتظاركم</item>
-        <item quantity="two">موافقتان بانتظاركم</item>
-        <item quantity="few">%d موافقات بانتظاركم</item>
-        <item quantity="many">%d موافقة بانتظاركم</item>
-        <item quantity="other">%d موافقة بانتظاركم</item>
+        <item quantity="zero">لا توجد طلبات بانتظار الاعتماد</item>
+        <item quantity="one">طلب واحد بانتظار الاعتماد</item>
+        <item quantity="two">طلبان بانتظار الاعتماد</item>
+        <item quantity="few">%d طلبات بانتظار الاعتماد</item>
+        <item quantity="many">%d طلبًا بانتظار الاعتماد</item>
+        <item quantity="other">%d طلب بانتظار الاعتماد</item>
     </plurals>
-    <string name="today_lessons">حصص اليوم</string>
+    <string name="today_lessons">دروس اليوم</string>
     <string name="today_lesson_time">من %1$s إلى %2$s</string>
     <string name="raise_concern">الإبلاغ عن مخاوف</string>
-    <string name="child_switcher">المعروض: %1$s. تغيير الطفل</string>
+    <string name="child_switcher">المعروض: %1$s. تغيير الابن</string>
 
     <string name="module_today">اليوم</string>
     <string name="module_notifications">الإشعارات</string>
     <string name="module_messages">الرسائل</string>
-    <string name="module_chat">الدردشة</string>
+    <string name="module_chat">المراسلة</string>
     <string name="module_announcements">الإعلانات</string>
     <string name="module_calendar">التقويم</string>
     <string name="module_timetable">الجدول الدراسي</string>
@@ -126,22 +108,22 @@
     <string name="module_documents">المستندات</string>
     <string name="module_forms">النماذج</string>
     <string name="module_policies">السياسات</string>
-    <string name="module_signatures">للتوقيع</string>
+    <string name="module_signatures">مستندات للتوقيع</string>
     <string name="module_send_for_signature">إرسال للتوقيع</string>
     <string name="module_fees">الرسوم</string>
-    <string name="module_expenses">طلبات استرداد المصاريف</string>
-    <string name="module_expense_approvals">الموافقة على المصاريف</string>
+    <string name="module_expenses">مصروفاتي</string>
+    <string name="module_expense_approvals">اعتماد المصروفات</string>
     <string name="module_leave">الإجازات</string>
     <string name="module_hr">ملفي الوظيفي</string>
     <string name="module_safeguarding_raise">الإبلاغ عن مخاوف</string>
-    <string name="module_safeguarding_handle">مخاوف للمتابعة</string>
-    <string name="module_approvals">الموافقات</string>
+    <string name="module_safeguarding_handle">الحماية</string>
+    <string name="module_approvals">الاعتمادات</string>
     <string name="module_reports">التقارير</string>
-    <string name="module_classes">الصفوف</string>
+    <string name="module_classes">فصولي</string>
     <string name="nav_more">المزيد</string>
     <string name="more_search">بحث</string>
     <string name="more_web_only">يُعدّ هذا على الموقع الإلكتروني من قِبل مسؤول المدرسة.</string>
-    <string name="module_screen_pending">يُفتح هذا الجزء من التطبيق عندما تتيحه منصة المدرسة.</string>
+    <string name="module_screen_pending">يُفتح هذا الجزء من التطبيق عندما تتيحه المنصة.</string>
 
     <string name="notifications_mark_all">تعليم الكل كمقروء</string>
     <string name="notifications_empty">لا توجد إشعارات بعد.</string>
@@ -151,84 +133,66 @@
     <string name="cd_messages">الرسائل</string>
     <string name="cd_notifications">الإشعارات</string>
     <string name="cd_theme">المظهر</string>
-    <string name="cd_profile">الملف الشخصي والإعدادات</string>
+    <string name="cd_profile">الإعدادات</string>
     <string name="cd_back">رجوع</string>
     <plurals name="cd_unread_badge">
-        <item quantity="zero">لا يوجد غير مقروء</item>
+        <item quantity="zero">لا شيء غير مقروء</item>
         <item quantity="one">واحد غير مقروء</item>
         <item quantity="two">اثنان غير مقروءين</item>
         <item quantity="few">%d غير مقروءة</item>
         <item quantity="many">%d غير مقروء</item>
         <item quantity="other">%d غير مقروء</item>
     </plurals>
-    <string name="theme_classic">كلاسيكي</string>
-    <string name="theme_ocean">محيطي</string>
-    <string name="theme_plum">برقوقي</string>
-    <string name="theme_graphite">رمادي داكن</string>
+    <string name="theme_classic">الكحلي الكلاسيكي</string>
+    <string name="theme_ocean">المحيط</string>
+    <string name="theme_plum">البرقوقي</string>
+    <string name="theme_graphite">الجرافيت</string>
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_language">اللغة</string>
-    <string name="language_en">English</string>
-    <string name="language_ar">العربية</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_notifications">الإشعارات</string>
-    <string name="settings_notifications_os">اختاروا الإشعارات التي تصلكم من إعدادات الهاتف.</string>
+    <string name="settings_notifications_os">يتم اختيار الإشعارات من إعدادات الهاتف.</string>
     <string name="settings_open_os_settings">فتح إعدادات الهاتف</string>
     <string name="settings_app_lock">قفل التطبيق</string>
     <string name="settings_app_lock_body">طلب البصمة أو الوجه أو رمز PIN بعد 5 دقائق من الخروج.</string>
-    <string name="settings_devices">الأجهزة المسجّل دخولها</string>
     <string name="settings_privacy">الخصوصية</string>
     <string name="settings_about">حول التطبيق</string>
     <string name="settings_check_updates">التحقق من التحديثات الآن</string>
-    <string name="settings_up_to_date">التطبيق محدّث</string>
-    <string name="settings_updated">تم التحديث: %1$s</string>
-    <string name="settings_update_failed">تعذّر التحقق من التحديثات. حاولوا لاحقًا.</string>
+    <string name="settings_up_to_date">لا توجد تحديثات جديدة</string>
+    <string name="settings_updated">تم التحديث</string>
+    <string name="settings_update_failed">تعذّر التحقق من التحديثات. يُرجى المحاولة لاحقًا.</string>
     <string name="settings_last_update">آخر تحديث: %1$s</string>
-    <string name="settings_never_updated">لم يُحدَّث بعد</string>
+    <string name="settings_never_updated">لم يتم التحديث بعد</string>
     <string name="settings_versions">التطبيق %1$s · العقد %2$s</string>
+    <string name="settings_config_version">الإعدادات والنصوص: الإصدار %1$s</string>
+    <string name="settings_config_builtin">المدمج</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
     <string name="sign_out_confirm_title">تسجيل الخروج؟</string>
-    <string name="sign_out_confirm_body">سيتم تسجيل خروجكم من جميع أجهزتكم وحذف بيانات هذه المدرسة من هذا الهاتف.</string>
+    <string name="sign_out_confirm_body">يتم تسجيل الخروج من كل الأجهزة، وحذف بيانات المدرسة من هذا الهاتف.</string>
     <string name="cancel">إلغاء</string>
-    <string name="close">إغلاق</string>
-    <string name="bundle_strings">النصوص</string>
-    <string name="bundle_brand">الهوية</string>
-    <string name="bundle_app_config">الإعدادات</string>
-    <string name="bundle_demo">البيانات التجريبية</string>
 
-    <string name="update_required_title">يرجى تحديث التطبيق</string>
-    <string name="update_required_body">هذا الإصدار لم يعد يعمل مع مدرستكم. حدّثوه من المتجر للمتابعة.</string>
+    <string name="update_required_title">يلزم تحديث التطبيق</string>
+    <string name="update_required_body">لم يعد هذا الإصدار يعمل مع المنصة. يلزم تحديثه من المتجر للمتابعة.</string>
     <string name="update_open_store">فتح المتجر</string>
-    <string name="maintenance_banner">بعض أجزاء التطبيق متوقفة مؤقتًا للصيانة.</string>
-    <string name="offline_banner">أنتم غير متصلين. نعرض ما حُفظ على هذا الهاتف.</string>
-    <string name="rooted_warning">تم تغيير إعدادات الأمان في هذا الهاتف. قد تكون بيانات المدرسة أقل أمانًا عليه.</string>
 
     <string name="demo_badge">تجريبي</string>
-    <string name="demo_choose_school">اختاروا مدرسة تجريبية</string>
-    <string name="demo_choose_role">اختاروا دورًا</string>
-    <string name="demo_intro">كل ما في النسخة التجريبية مُختلَق. لا يغادر شيء هذا الهاتف.</string>
+    <string name="demo_choose_school">اختيار مدرسة تجريبية</string>
+    <string name="demo_choose_role">اختيار دور</string>
+    <string name="demo_intro">كل ما في النسخة التجريبية مُختلَق، ولا يغادر شيء منه هذا الهاتف.</string>
     <string name="demo_switch_role">تغيير الدور</string>
     <string name="demo_end">إنهاء التجربة</string>
     <string name="demo_reset">إعادة ضبط التجربة</string>
-    <string name="demo_reset_done">عادت التجربة إلى البداية.</string>
-    <string name="demo_reset_by_update">تم تحديث البيانات التجريبية، لذلك بدأت التجربة من جديد.</string>
-    <string name="demo_payment_note">تجريبي: لا يتم أخذ أي دفعة</string>
-    <string name="demo_pay">دفع</string>
-    <string name="demo_paid">مدفوع (تجريبي)</string>
-    <string name="demo_done">تم (تجريبي)</string>
-    <string name="role_principal">المدير</string>
-    <string name="role_vice_principal">نائب المدير</string>
+    <string name="role_principal">مدير المدرسة</string>
+    <string name="role_vice_principal">نائب مدير المدرسة</string>
     <string name="role_board">عضو مجلس الإدارة</string>
-    <string name="role_staff">الموظفون</string>
+    <string name="role_staff">موظف</string>
     <string name="role_teacher">المعلم</string>
-    <string name="role_guardian">ولي الأمر</string>
+    <string name="role_guardian">وليّ الأمر</string>
     <string name="role_student">الطالب</string>
 
     <string-array name="months_short">
         <item>يناير</item><item>فبراير</item><item>مارس</item><item>أبريل</item><item>مايو</item><item>يونيو</item>
         <item>يوليو</item><item>أغسطس</item><item>سبتمبر</item><item>أكتوبر</item><item>نوفمبر</item><item>ديسمبر</item>
     </string-array>
-
-    <string name="push_channel_name">إشعارات المدرسة</string>
-    <string name="push_body">لديكم إشعارات جديدة.</string>
 </resources>

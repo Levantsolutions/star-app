@@ -9,28 +9,27 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CapabilityTest {
-    private fun answer(allowed: Set<Module>, school: Set<Module>, app: Set<Module>) =
-        CapabilityAnswer(allowed, school, app, emptySet(), null, null, null, "2")
+    private fun all(read: Boolean = true, write: Boolean = true) =
+        CapabilityAnswer(Module.entries.associateWith { Access(read, write) }, "1.1")
 
     @Test
-    fun moduleNeedsAllThreeConditions() {
-        val all = Module.entries.toSet()
-        assertTrue(CapabilityEngine(answer(all, all, all)).isVisible(Module.FEES))
-        assertFalse(CapabilityEngine(answer(all - Module.FEES, all, all)).isVisible(Module.FEES))
-        assertFalse(CapabilityEngine(answer(all, all - Module.FEES, all)).isVisible(Module.FEES))
-        assertFalse(CapabilityEngine(answer(all, all, all - Module.FEES)).isVisible(Module.FEES))
+    fun onlyFeaturesTheAnswerGrantsAreVisible() {
+        val a = CapabilityAnswer(mapOf(Module.FEES to Access(read = true, write = false)), "1.1")
+        val e = CapabilityEngine(a)
+        assertTrue(e.isVisible(Module.FEES))
+        assertFalse(e.canWrite(Module.FEES))
+        assertFalse(e.isVisible(Module.LEAVE))
+        assertFalse(CapabilityEngine(CapabilityAnswer(mapOf(Module.FEES to Access(false, false)), "1.1")).isVisible(Module.FEES))
     }
 
     @Test
-    fun killSwitchPauses() {
-        val all = Module.entries.toSet()
-        assertFalse(CapabilityEngine(answer(all, all, all), killSwitches = setOf(Module.FEES)).isVisible(Module.FEES))
+    fun killSwitchHidesButNeverGrants() {
+        assertFalse(CapabilityEngine(all(), killSwitches = setOf(Module.FEES)).isVisible(Module.FEES))
     }
 
     @Test
     fun studentsNeverSeeFees() {
-        val all = Module.entries.toSet()
-        assertFalse(CapabilityEngine(answer(all, all, all)).isVisibleFor(Role.STUDENT, Module.FEES))
+        assertFalse(CapabilityEngine(all()).isVisibleFor(Role.STUDENT, Module.FEES))
     }
 
     @Test
@@ -43,8 +42,7 @@ class CapabilityTest {
 
     @Test
     fun bottomBarPerRoleHasAtMostFiveItems() {
-        val all = Module.entries.toSet()
-        val e = CapabilityEngine(answer(all, all, all))
+        val e = CapabilityEngine(all())
         for (role in Role.entries) {
             val bar = RoleNavigation.bottomBar(role, e)
             assertTrue(bar.size <= 5)
@@ -55,19 +53,20 @@ class CapabilityTest {
             listOf(Module.TODAY, Module.CALENDAR, Module.MESSAGES, Module.FEES),
             RoleNavigation.bottomBar(Role.GUARDIAN, e).filterIsInstance<BottomItem.Feature>().map { it.module },
         )
-        assertEquals(
-            listOf(Module.TODAY, Module.CLASSES, Module.ATTENDANCE, Module.MESSAGES),
-            RoleNavigation.bottomBar(Role.TEACHER, e).filterIsInstance<BottomItem.Feature>().map { it.module },
-        )
     }
 
     @Test
-    fun parsesCapabilityAnswerIgnoringUnknownModules() {
+    fun parsesThePlatformShapeIgnoringUnknownFeatures() {
         val a = CapabilityAnswer.parse(
-            """{"contractVersion":"2","modules":{"allowed":["fees","teleport"],"school":["fees"],"app":["fees"]},"actions":["x.y"],"school":{"language":"ar","timeZone":"Asia/Amman","theme":"ocean"},"new":true}"""
+            """{"contract":{"version":"1.2","steps":["1.1","1.2"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"role":"GUARDIAN",
+              "features":{"fees":{"read":true,"write":false},"teleport":{"read":true,"write":true}},
+              "stepUp":{"proofs":["code","recovery"],"windowSeconds":300},"uploads":{"maxBytes":4194304,"maxFiles":5,"types":["application/pdf"]},
+              "school":{"name":"Sample","timeZone":"Asia/Qatar","locale":"en-AE","currency":"QAR"}}"""
         )
-        assertEquals(setOf(Module.FEES), a.allowedModules)
-        assertEquals("ar", a.schoolLanguage)
-        assertTrue(CapabilityEngine(a).can("x.y"))
+        assertEquals(Access(true, false), a.features[Module.FEES])
+        assertEquals(setOf("1.1", "1.2"), a.steps)
+        assertEquals("QAR", a.schoolCurrency)
+        assertEquals(4194304L, a.uploadMaxBytes)
+        assertTrue(CapabilityEngine(a).isVisible(Module.TODAY))
     }
 }

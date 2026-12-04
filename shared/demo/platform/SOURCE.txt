@@ -1,0 +1,2 @@
+Copied from the platform repository's lib/demo (PR 769 head af8202d), anchor day 2026-12-07.
+Do not edit by hand; run scripts/demo/sync_platform_demo.mjs.

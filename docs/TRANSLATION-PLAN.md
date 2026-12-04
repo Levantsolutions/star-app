@@ -8,24 +8,26 @@ machine-translated silently.
 
 | Catalogue | State | Next step |
 |---|---|---|
-| English, `androidApp/src/main/res/values/strings.xml` | Written for M1 screens. Provisional | Align every key with the platform's `messages/en.json` |
-| Arabic, `androidApp/src/main/res/values-ar/strings.xml` | Written for M1 screens, all six plural forms. Provisional | Align with `messages/ar.json` and `docs/i18n/GLOSSARY-ar.md`; native-speaker review |
+| English, `androidApp/src/main/res/values/strings.xml` | Uses the platform's wording where `messages/en.json` has the same text (sign-in errors, notifications, themes, roles, menu labels) | Owner review of the app-only strings |
+| Arabic, `androidApp/src/main/res/values-ar/strings.xml` | Checked string by string against `docs/i18n/GLOSSARY-ar.md` and `messages/ar.json` on 2026-12-03; all six plural forms | Native review (I18N-2) |
 | French | Not started | Waits for the platform catalogue |
 
 ## Glossary rules applied
 
-- Product name: ستاريوكيشن (never the misspelt form). The Latin lockup is never translated or mirrored.
-- Family: العائلة, never الأسرة. Download: تحميل. Export: تصدير.
-- One person of unknown gender is addressed with plural forms.
-- The strings gate checks key parity, Arabic plural forms and the two forbidden words.
+- Modern Standard Arabic; buttons as verbal nouns (تسجيل الدخول، متابعة، إلغاء).
+- Gender-free forms where they fit, otherwise the generic masculine (glossary 1.9), replacing the plural address of the first draft.
+- Western digits 0 to 9 (B-I18N-0 decision 7); the demo dataset's Arabic room numbers use them too.
+- Family is العائلة; the retired word is refused by the strings gate. Download تحميل; Export تصدير.
+- Approved terms: مدير المدرسة، نائب مدير المدرسة، عضو مجلس الإدارة، موظف، المعلم، وليّ الأمر، الطالب; الإشعارات، الإعلانات، الجدول الدراسي، الرسوم، النماذج، المستندات، مستندات للتوقيع، فصولي، الحماية، تسجيل الدخول بخطوتين، رمز الاسترداد.
+- Themes as the platform's catalogue: الكحلي الكلاسيكي، المحيط، البرقوقي، الجرافيت.
+- STARUCATION and "Powered by LDS" stay in Latin script in the interface (glossary 1.12); the Arabic product name is ستاريوكيشن, as in the demo school مدرسة ستاريوكيشن العربية.
 
-## Strings that stay in English on purpose
+## Strings that stay untranslated on purpose
 
-- `app_name` (STARUCATION) and `badge_overflow` (99+): marked `translatable="false"`.
-- "Powered by LDS": brand endorsement, kept as artwork text in both languages.
+`app_name`, `powered_by`, `badge_overflow`, `language_en`, `language_ar` are `translatable="false"`.
 
-## Open questions for the glossary owner
+## App-only terms for the glossary owner
 
-- Role names: ولي الأمر for guardian, عضو مجلس الإدارة for board member.
-- Theme names: كلاسيكي، محيطي، برقوقي، رمادي داكن.
-- Safeguarding wording: "الإبلاغ عن مخاوف" for "Raise a concern".
+- الاعتمادات for "Approvals" (from اعتماد, glossary section 10).
+- الإبلاغ عن مخاوف for "Raise a concern".
+- ملفي الوظيفي for "My work profile".

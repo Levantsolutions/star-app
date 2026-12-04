@@ -40,8 +40,8 @@ that ships inside Gradle:
 scripts/local-core/run-core-tests.sh /path/to/gradle-home
 ```
 
-Build configuration (school addresses, bundle keys, signing, Firebase) comes from environment
-variables or an untracked `local.properties`. See [docs/RUNBOOK.md](docs/RUNBOOK.md).
+Build configuration (the Dev host, app-config keys, signing, Firebase) comes from environment
+variables or an untracked `local.properties`. Release builds always talk to app.starucation.com. See [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 ## Rules that never bend
 

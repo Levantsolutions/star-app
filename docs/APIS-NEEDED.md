@@ -1,28 +1,29 @@
 # APIs needed from the platform
 
-The platform team's build queue for the app, ordered by user value (docs/PROMPT.md 7.3). The
-owner passes this to the platform team. When a route appears in the platform's mobile contract,
-the app's capability check switches the matching screens on without an app release.
+The platform team's queue for the app (docs/PROMPT.md 7.3), kept in step with the platform's
+design note MOBILE-API-2 (`docs/design/MOBILE-API-2.md`, platform PR #770, read on 2026-12-03).
+Each row names the MOBILE-API-2 step that answers it. The app is built against those shapes;
+when a step lands in the platform's openapi.yaml, the capability answer switches its screens on.
 
-Items marked "Proposed shape" describe what the app is built against today. The platform decides
-the final shape; the app follows it.
+Status words: **Matches** (the app is built to the design as written), **Differs** (the app needs
+something the design does not say, or says otherwise), **Open** (an owner or coordinator decision).
 
-| # | Need | Why | Priority | Status / proposed shape |
+| # | Need | Priority | MOBILE-API-2 | Status |
 |---|---|---|---|---|
-| 1 | Open the everyday feature APIs (prompt section 6) to the app token, per role, one contract version at a time | The whole app | P0 | Suggested order: notifications deep links (#11), calendar, child view and family week, homework, timetable, messages, forms and slips, e-signature, fees and checkout, approvals, expenses, leave, safeguarding raise |
-| 2 | Capability endpoint: per user, the modules and actions the app may show, plus school language, zone and theme | No permission guessing in the app | P0 | Proposed shape: `{contractVersion, modules:{allowed[], school[], app[]}, actions[], school:{language, timeZone, theme}}`. Module keys as in `shared/.../capability/Capabilities.kt` |
-| 3 | Students on the app (lift `student_web_only`) with an age-appropriate, safeguarding-reviewed policy | The owner requires students on the app | P0, owner decision | App shows the "Students use the web for now" screen today |
-| 4 | Native sign-in enabled on QA, UAT and Production | Going live | P0, owner decision | Native routes answer 404 outside local, CI and Dev |
-| 5 | School discovery that does not leak which schools or accounts exist: invitation link or QR with the school address, and lookup by school short code | A parent must not need to know a URL | P0, security | Today the app can only check that an address answers like a STARUCATION school, which any server can imitate; it shows the host and a warning instead. Proposed link: `https://starucation.com/app/join?school=<https address>`. Short code: returns only the shared sign-in address. The site must host `assetlinks.json` and `apple-app-site-association` |
-| 6 | In-app two-step set-up and password change (native, with step-up) | Parents onboard on the phone only | P1 | App opens the school website in the system browser today |
-| 7 | Session renewal or refresh token, with device binding and revocation | Fewer sign-ins | P1 | |
-| 8 | App-safe step-up for consequential actions (approvals, signing, payments) | Platform rules require step-up | P1 | |
-| 9 | Hosted checkout that returns to the app through a verified app link | Paying fees from the app | P1 | |
-| 10 | Upload from the app (receipts, homework, form attachments) with size and type limits | Expenses, homework | P1 | |
-| 11 | Notification deep links into app screens, not web paths | Today `link` is a web path | P1 | Proposed: add `{module, id}` to each notification item |
-| 12 | Guardians in chat where the school allows | Parent-teacher contact | P2, product decision | |
-| 13 | Devices list: see and revoke my signed-in devices | Account safety | P2 | |
-| 14 | Payslips, report cards, transport, library, cafeteria | Breadth versus the benchmark | P2 and later | Report cards first, then transport |
-| 15 | App-config endpoint for the nightly update: signed, versioned bundles for minimum app version, contract version, wording, brand tokens, demo dataset, notices and kill switches. Public parts carry no school or personal data | The app updates itself without a store release or any AI service | P0 | Proposed route: `GET /api/v1/mobile/app-config/{app-config, strings, brand, demo}` on the platform's public address. Envelope: `{kind, schema, version, keyId, payload, signature}`, Ed25519 over the payload bytes (D-012). Payload shapes in `shared/.../update/Payloads.kt` |
-| 16 | Content-free "config changed" silent push when a new bundle is published | Urgent updates before the next midnight | P1 | Proposed data: `{kind:"config", v:"1"}` |
-| 17 | Read access for the mobile build to `docs/mobile/openapi.yaml`, the wording catalogues, brand files and fonts | Contract tests and catalogue alignment | P0 | The build session could not read the platform repository (docs/HANDOFF.md) |
+| 1 | Everyday feature APIs open to the app token, per role, in versioned steps | P0 | Decisions 1 to 3; steps 1.2 to 1.6 | Matches. The app wants the steps in the design's order: 1.2 family, 1.3 staff approvals, expenses, leave and signing, 1.4 teacher, 1.5 payment return, 1.6 uploads |
+| 2 | Capability endpoint | P0 | Decision 4; step 1.1 | Matches the shape `{contract{version, steps}, minAppVersion, role, features{key:{read,write}}, stepUp, uploads, school{name, timeZone, locale, currency}}`. **Differs:** the feature key names (`NATIVE_FEATURES`) are not listed yet. The app expects these keys: `today, notifications, messages, chat, announcements, calendar, timetable, homework, attendance, grades, documents, forms, policies, signatures, send_for_signature, fees, expenses, expense_approvals, leave, hr, safeguarding_raise, safeguarding_handle, approvals, reports, classes`. Please confirm or send the real list |
+| 3 | Students on the app (lift `student_web_only`) | P0 | Out of scope (Q4) | Open, owner decision |
+| 4 | Native sign-in on QA, UAT and Production | P0 | Out of scope (Q0) | Open, owner decision. Until then every native route answers 404 outside Dev, and release builds (app.starucation.com) cannot sign in |
+| 5 | School discovery without enumeration | P0 | Decision 5; step 1.8 | **Differs: no longer needed by the app.** Owner decision of 2026-12-03: the app talks only to fixed hosts (app.starucation.com; the Dev host in Dev builds) and never takes a host from a link, invitation, QR code or lookup answer; no school name or list before sign-in. Decision 5a (fixed allowed origins) already matches. The short code, QR and lookup route of step 1.8 can be dropped for the app, unless the platform wants them for the web |
+| 6 | Native two-step set-up and password change | P1 | Decisions 6 and 7; step 1.7 | Matches. Until 1.7, the app shows v1's refusal screens and opens the website |
+| 7 | Session renewal bound to the device | P1 | Decision 8; step 1.9 | Matches. Waits for the owner's answer to Q6 |
+| 8 | App-safe step-up | P1 | Decision 9; step 1.1 | Matches (`POST /api/v1/mobile/step-up`, 403 `step_up_required`, repeat once) |
+| 9 | Fee checkout returning to the app | P1 | Decision 10; step 1.5 | Matches. **Differs:** decision 10 returns through a verified app link on starucation.com. The app removed its App Link handling under the owner's fixed-host rule; the return link must carry only an opaque checkout reference that the app then checks against the fixed host (`GET fees/checkout/{ref}`), never a host or amount. App Links come back in step 1.5 for that path only |
+| 10 | Upload from the app | P1 | Decision 11; step 1.6 | Matches (4 MB a file, 5 files, PDF/JPEG/PNG/WebP, HEIC to JPEG, 2,048 px, metadata removed in the app) |
+| 11 | Notification links as app routes | P1 | Decision 12; step 1.1 | Matches (`route: {screen, id?} | null`) |
+| 12 | Guardians in chat | P2 | Not in the steps | Open, product decision |
+| 13 | Devices list | P2 | Not in the steps | Open |
+| 14 | Payslips, report cards, transport, library, cafeteria | P2+ | Not in the steps | Open |
+| 15 | Signed app config for the nightly update | P0 | Decision 16; step 1.1a | Matches, built in the app (docs/DECISIONS.md D-034). **Differs, needs an answer:** (a) the encoding of `sig` (the app reads base64url and plain base64); (b) the exact shape of `brand` (the app accepts a flat object of `--star-*` names to `#RRGGBB`); (c) the `env` values per environment (the app defaults to `dev` in Dev builds and `production` in release builds); (d) the demo file's path and whether it is served with the bundle on the public prefix. The app needs the exported public keys (`current` and `next`) per environment as build configuration |
+| 16 | Config changed push | P1 | Decision 17; step 1.1b | Matches (topic `config-<env>`, data `{kind:"config", v:"1"}`, 0 to 10 minute wait) |
+| 17 | Demo dataset in API shapes | P1 | DEMO-LIVE-3 follow-up DEMO-MOBILE-DATA | Open. The app copies `buildDemoDataset` output today; `lib/demo/api-shapes.ts` would let demo screens use the same parsers as real ones |

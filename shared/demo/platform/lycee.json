@@ -1,0 +1,2279 @@
+{
+ "school": {
+  "key": "lycee",
+  "name": "Starucation Lycée",
+  "ui": "en",
+  "data": "fr",
+  "currency": "EUR",
+  "timeZone": "Europe/Paris",
+  "locale": "en-IE",
+  "termFeeMinor": 160000
+ },
+ "today": "2026-12-07",
+ "days": [
+  "2026-11-17",
+  "2026-11-18",
+  "2026-11-19",
+  "2026-11-20",
+  "2026-11-23",
+  "2026-11-24",
+  "2026-11-25",
+  "2026-11-26",
+  "2026-11-27",
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-07"
+ ],
+ "principal": {
+  "id": "lycee-principal",
+  "name": "Mme Claire Delorme"
+ },
+ "office": {
+  "id": "lycee-office",
+  "name": "M. Julien Arnaud"
+ },
+ "teachers": [
+  {
+   "id": "lycee-tch-1",
+   "name": "Mme Théo Moreau",
+   "subjectId": "lycee-sub-1"
+  },
+  {
+   "id": "lycee-tch-2",
+   "name": "M. Hugo Moreau",
+   "subjectId": "lycee-sub-2"
+  },
+  {
+   "id": "lycee-tch-3",
+   "name": "Mme Hugo Dupont",
+   "subjectId": "lycee-sub-3"
+  },
+  {
+   "id": "lycee-tch-4",
+   "name": "M. Louis Roux",
+   "subjectId": "lycee-sub-4"
+  },
+  {
+   "id": "lycee-tch-5",
+   "name": "Mme Lina Laurent",
+   "subjectId": "lycee-sub-5"
+  },
+  {
+   "id": "lycee-tch-6",
+   "name": "M. Adam Lefèvre",
+   "subjectId": "lycee-sub-6"
+  }
+ ],
+ "subjects": [
+  {
+   "id": "lycee-sub-1",
+   "name": "Mathématiques"
+  },
+  {
+   "id": "lycee-sub-2",
+   "name": "Français"
+  },
+  {
+   "id": "lycee-sub-3",
+   "name": "Sciences"
+  },
+  {
+   "id": "lycee-sub-4",
+   "name": "Histoire-Géographie"
+  },
+  {
+   "id": "lycee-sub-5",
+   "name": "Arts plastiques"
+  },
+  {
+   "id": "lycee-sub-6",
+   "name": "Éducation physique"
+  }
+ ],
+ "classes": [
+  {
+   "id": "lycee-cls-1",
+   "name": "CE2 A",
+   "teacherId": "lycee-tch-1",
+   "room": "Salle 101"
+  },
+  {
+   "id": "lycee-cls-2",
+   "name": "CE2 B",
+   "teacherId": "lycee-tch-2",
+   "room": "Salle 102"
+  },
+  {
+   "id": "lycee-cls-3",
+   "name": "CM1 A",
+   "teacherId": "lycee-tch-3",
+   "room": "Salle 103"
+  },
+  {
+   "id": "lycee-cls-4",
+   "name": "CM1 B",
+   "teacherId": "lycee-tch-4",
+   "room": "Salle 104"
+  },
+  {
+   "id": "lycee-cls-5",
+   "name": "CM2 A",
+   "teacherId": "lycee-tch-5",
+   "room": "Salle 105"
+  },
+  {
+   "id": "lycee-cls-6",
+   "name": "CM2 B",
+   "teacherId": "lycee-tch-6",
+   "room": "Salle 106"
+  }
+ ],
+ "families": [
+  {
+   "id": "lycee-fam-1",
+   "name": "Famille Martin",
+   "guardian": "Victor Martin"
+  },
+  {
+   "id": "lycee-fam-2",
+   "name": "Famille Bernard",
+   "guardian": "Emma Bernard"
+  },
+  {
+   "id": "lycee-fam-3",
+   "name": "Famille Dubois",
+   "guardian": "Gabriel Dubois"
+  },
+  {
+   "id": "lycee-fam-4",
+   "name": "Famille Moreau",
+   "guardian": "Raphaël Moreau"
+  },
+  {
+   "id": "lycee-fam-5",
+   "name": "Famille Laurent",
+   "guardian": "Chloé Laurent"
+  },
+  {
+   "id": "lycee-fam-6",
+   "name": "Famille Simon",
+   "guardian": "Margaux Simon"
+  },
+  {
+   "id": "lycee-fam-7",
+   "name": "Famille Michel",
+   "guardian": "Margaux Michel"
+  },
+  {
+   "id": "lycee-fam-8",
+   "name": "Famille Lefèvre",
+   "guardian": "Zoé Lefèvre"
+  },
+  {
+   "id": "lycee-fam-9",
+   "name": "Famille Leroy",
+   "guardian": "Jade Leroy"
+  },
+  {
+   "id": "lycee-fam-10",
+   "name": "Famille Roux",
+   "guardian": "Léa Roux"
+  },
+  {
+   "id": "lycee-fam-11",
+   "name": "Famille David",
+   "guardian": "Arthur David"
+  },
+  {
+   "id": "lycee-fam-12",
+   "name": "Famille Fournier",
+   "guardian": "Arthur Fournier"
+  },
+  {
+   "id": "lycee-fam-13",
+   "name": "Famille Girard",
+   "guardian": "Jade Girard"
+  },
+  {
+   "id": "lycee-fam-14",
+   "name": "Famille Bonnet",
+   "guardian": "Théo Bonnet"
+  },
+  {
+   "id": "lycee-fam-15",
+   "name": "Famille Dupont",
+   "guardian": "Louis Dupont"
+  },
+  {
+   "id": "lycee-fam-16",
+   "name": "Famille Fontaine",
+   "guardian": "Léa Fontaine"
+  },
+  {
+   "id": "lycee-fam-17",
+   "name": "Famille Rousseau",
+   "guardian": "Tom Rousseau"
+  },
+  {
+   "id": "lycee-fam-18",
+   "name": "Famille Blanc",
+   "guardian": "Alice Blanc"
+  }
+ ],
+ "pupils": [
+  {
+   "id": "lycee-pup-1",
+   "name": "Camille Martin",
+   "classId": "lycee-cls-1",
+   "familyId": "lycee-fam-1"
+  },
+  {
+   "id": "lycee-pup-2",
+   "name": "Gabriel Martin",
+   "classId": "lycee-cls-4",
+   "familyId": "lycee-fam-1"
+  },
+  {
+   "id": "lycee-pup-3",
+   "name": "Chloé Bernard",
+   "classId": "lycee-cls-2",
+   "familyId": "lycee-fam-2"
+  },
+  {
+   "id": "lycee-pup-4",
+   "name": "Arthur Bernard",
+   "classId": "lycee-cls-5",
+   "familyId": "lycee-fam-2"
+  },
+  {
+   "id": "lycee-pup-5",
+   "name": "Léa Dubois",
+   "classId": "lycee-cls-3",
+   "familyId": "lycee-fam-3"
+  },
+  {
+   "id": "lycee-pup-6",
+   "name": "Raphaël Dubois",
+   "classId": "lycee-cls-6",
+   "familyId": "lycee-fam-3"
+  },
+  {
+   "id": "lycee-pup-7",
+   "name": "Manon Moreau",
+   "classId": "lycee-cls-4",
+   "familyId": "lycee-fam-4"
+  },
+  {
+   "id": "lycee-pup-8",
+   "name": "Nathan Moreau",
+   "classId": "lycee-cls-1",
+   "familyId": "lycee-fam-4"
+  },
+  {
+   "id": "lycee-pup-9",
+   "name": "Inès Laurent",
+   "classId": "lycee-cls-5",
+   "familyId": "lycee-fam-5"
+  },
+  {
+   "id": "lycee-pup-10",
+   "name": "Théo Laurent",
+   "classId": "lycee-cls-2",
+   "familyId": "lycee-fam-5"
+  },
+  {
+   "id": "lycee-pup-11",
+   "name": "Zoé Simon",
+   "classId": "lycee-cls-6",
+   "familyId": "lycee-fam-6"
+  },
+  {
+   "id": "lycee-pup-12",
+   "name": "Paul Simon",
+   "classId": "lycee-cls-3",
+   "familyId": "lycee-fam-6"
+  },
+  {
+   "id": "lycee-pup-13",
+   "name": "Jade Michel",
+   "classId": "lycee-cls-1",
+   "familyId": "lycee-fam-7"
+  },
+  {
+   "id": "lycee-pup-14",
+   "name": "Lina Lefèvre",
+   "classId": "lycee-cls-2",
+   "familyId": "lycee-fam-8"
+  },
+  {
+   "id": "lycee-pup-15",
+   "name": "Alice Leroy",
+   "classId": "lycee-cls-3",
+   "familyId": "lycee-fam-9"
+  },
+  {
+   "id": "lycee-pup-16",
+   "name": "Emma Roux",
+   "classId": "lycee-cls-4",
+   "familyId": "lycee-fam-10"
+  },
+  {
+   "id": "lycee-pup-17",
+   "name": "Louise David",
+   "classId": "lycee-cls-5",
+   "familyId": "lycee-fam-11"
+  },
+  {
+   "id": "lycee-pup-18",
+   "name": "Margaux Fournier",
+   "classId": "lycee-cls-6",
+   "familyId": "lycee-fam-12"
+  },
+  {
+   "id": "lycee-pup-19",
+   "name": "Camille Girard",
+   "classId": "lycee-cls-1",
+   "familyId": "lycee-fam-13"
+  },
+  {
+   "id": "lycee-pup-20",
+   "name": "Chloé Bonnet",
+   "classId": "lycee-cls-2",
+   "familyId": "lycee-fam-14"
+  },
+  {
+   "id": "lycee-pup-21",
+   "name": "Léa Dupont",
+   "classId": "lycee-cls-3",
+   "familyId": "lycee-fam-15"
+  },
+  {
+   "id": "lycee-pup-22",
+   "name": "Manon Fontaine",
+   "classId": "lycee-cls-4",
+   "familyId": "lycee-fam-16"
+  },
+  {
+   "id": "lycee-pup-23",
+   "name": "Inès Rousseau",
+   "classId": "lycee-cls-5",
+   "familyId": "lycee-fam-17"
+  },
+  {
+   "id": "lycee-pup-24",
+   "name": "Zoé Blanc",
+   "classId": "lycee-cls-6",
+   "familyId": "lycee-fam-18"
+  }
+ ],
+ "timetable": [
+  {
+   "id": "lycee-cls-1-d0-p1",
+   "classId": "lycee-cls-1",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d0-p2",
+   "classId": "lycee-cls-1",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d0-p3",
+   "classId": "lycee-cls-1",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d0-p4",
+   "classId": "lycee-cls-1",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-1-d0-p5",
+   "classId": "lycee-cls-1",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d1-p1",
+   "classId": "lycee-cls-1",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d1-p2",
+   "classId": "lycee-cls-1",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d1-p3",
+   "classId": "lycee-cls-1",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-1-d1-p4",
+   "classId": "lycee-cls-1",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d1-p5",
+   "classId": "lycee-cls-1",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d2-p1",
+   "classId": "lycee-cls-1",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d2-p2",
+   "classId": "lycee-cls-1",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d2-p3",
+   "classId": "lycee-cls-1",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d2-p4",
+   "classId": "lycee-cls-1",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d2-p5",
+   "classId": "lycee-cls-1",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d3-p1",
+   "classId": "lycee-cls-1",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-1-d3-p2",
+   "classId": "lycee-cls-1",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d3-p3",
+   "classId": "lycee-cls-1",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d3-p4",
+   "classId": "lycee-cls-1",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d3-p5",
+   "classId": "lycee-cls-1",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-1-d4-p1",
+   "classId": "lycee-cls-1",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d4-p2",
+   "classId": "lycee-cls-1",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d4-p3",
+   "classId": "lycee-cls-1",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d4-p4",
+   "classId": "lycee-cls-1",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-1-d4-p5",
+   "classId": "lycee-cls-1",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-2-d0-p1",
+   "classId": "lycee-cls-2",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d0-p2",
+   "classId": "lycee-cls-2",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d0-p3",
+   "classId": "lycee-cls-2",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d0-p4",
+   "classId": "lycee-cls-2",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-2-d0-p5",
+   "classId": "lycee-cls-2",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d1-p1",
+   "classId": "lycee-cls-2",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d1-p2",
+   "classId": "lycee-cls-2",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d1-p3",
+   "classId": "lycee-cls-2",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-2-d1-p4",
+   "classId": "lycee-cls-2",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d1-p5",
+   "classId": "lycee-cls-2",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d2-p1",
+   "classId": "lycee-cls-2",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d2-p2",
+   "classId": "lycee-cls-2",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d2-p3",
+   "classId": "lycee-cls-2",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d2-p4",
+   "classId": "lycee-cls-2",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d2-p5",
+   "classId": "lycee-cls-2",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d3-p1",
+   "classId": "lycee-cls-2",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-2-d3-p2",
+   "classId": "lycee-cls-2",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d3-p3",
+   "classId": "lycee-cls-2",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d3-p4",
+   "classId": "lycee-cls-2",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d3-p5",
+   "classId": "lycee-cls-2",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-2-d4-p1",
+   "classId": "lycee-cls-2",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d4-p2",
+   "classId": "lycee-cls-2",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d4-p3",
+   "classId": "lycee-cls-2",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d4-p4",
+   "classId": "lycee-cls-2",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-2-d4-p5",
+   "classId": "lycee-cls-2",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-3-d0-p1",
+   "classId": "lycee-cls-3",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d0-p2",
+   "classId": "lycee-cls-3",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d0-p3",
+   "classId": "lycee-cls-3",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d0-p4",
+   "classId": "lycee-cls-3",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-3-d0-p5",
+   "classId": "lycee-cls-3",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d1-p1",
+   "classId": "lycee-cls-3",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d1-p2",
+   "classId": "lycee-cls-3",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d1-p3",
+   "classId": "lycee-cls-3",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-3-d1-p4",
+   "classId": "lycee-cls-3",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d1-p5",
+   "classId": "lycee-cls-3",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d2-p1",
+   "classId": "lycee-cls-3",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d2-p2",
+   "classId": "lycee-cls-3",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d2-p3",
+   "classId": "lycee-cls-3",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d2-p4",
+   "classId": "lycee-cls-3",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d2-p5",
+   "classId": "lycee-cls-3",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d3-p1",
+   "classId": "lycee-cls-3",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-3-d3-p2",
+   "classId": "lycee-cls-3",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d3-p3",
+   "classId": "lycee-cls-3",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d3-p4",
+   "classId": "lycee-cls-3",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d3-p5",
+   "classId": "lycee-cls-3",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-3-d4-p1",
+   "classId": "lycee-cls-3",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d4-p2",
+   "classId": "lycee-cls-3",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d4-p3",
+   "classId": "lycee-cls-3",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d4-p4",
+   "classId": "lycee-cls-3",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-3-d4-p5",
+   "classId": "lycee-cls-3",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-4-d0-p1",
+   "classId": "lycee-cls-4",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d0-p2",
+   "classId": "lycee-cls-4",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d0-p3",
+   "classId": "lycee-cls-4",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d0-p4",
+   "classId": "lycee-cls-4",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-2"
+  },
+  {
+   "id": "lycee-cls-4-d0-p5",
+   "classId": "lycee-cls-4",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d1-p1",
+   "classId": "lycee-cls-4",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d1-p2",
+   "classId": "lycee-cls-4",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d1-p3",
+   "classId": "lycee-cls-4",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-4-d1-p4",
+   "classId": "lycee-cls-4",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d1-p5",
+   "classId": "lycee-cls-4",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d2-p1",
+   "classId": "lycee-cls-4",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d2-p2",
+   "classId": "lycee-cls-4",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d2-p3",
+   "classId": "lycee-cls-4",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d2-p4",
+   "classId": "lycee-cls-4",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d2-p5",
+   "classId": "lycee-cls-4",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d3-p1",
+   "classId": "lycee-cls-4",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-4-d3-p2",
+   "classId": "lycee-cls-4",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d3-p3",
+   "classId": "lycee-cls-4",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d3-p4",
+   "classId": "lycee-cls-4",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d3-p5",
+   "classId": "lycee-cls-4",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-4-d4-p1",
+   "classId": "lycee-cls-4",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d4-p2",
+   "classId": "lycee-cls-4",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d4-p3",
+   "classId": "lycee-cls-4",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d4-p4",
+   "classId": "lycee-cls-4",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-4-d4-p5",
+   "classId": "lycee-cls-4",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-5-d0-p1",
+   "classId": "lycee-cls-5",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d0-p2",
+   "classId": "lycee-cls-5",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d0-p3",
+   "classId": "lycee-cls-5",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d0-p4",
+   "classId": "lycee-cls-5",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-3"
+  },
+  {
+   "id": "lycee-cls-5-d0-p5",
+   "classId": "lycee-cls-5",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d1-p1",
+   "classId": "lycee-cls-5",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d1-p2",
+   "classId": "lycee-cls-5",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d1-p3",
+   "classId": "lycee-cls-5",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-5-d1-p4",
+   "classId": "lycee-cls-5",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d1-p5",
+   "classId": "lycee-cls-5",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d2-p1",
+   "classId": "lycee-cls-5",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d2-p2",
+   "classId": "lycee-cls-5",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d2-p3",
+   "classId": "lycee-cls-5",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d2-p4",
+   "classId": "lycee-cls-5",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d2-p5",
+   "classId": "lycee-cls-5",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d3-p1",
+   "classId": "lycee-cls-5",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-5-d3-p2",
+   "classId": "lycee-cls-5",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d3-p3",
+   "classId": "lycee-cls-5",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d3-p4",
+   "classId": "lycee-cls-5",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d3-p5",
+   "classId": "lycee-cls-5",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-5-d4-p1",
+   "classId": "lycee-cls-5",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d4-p2",
+   "classId": "lycee-cls-5",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d4-p3",
+   "classId": "lycee-cls-5",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d4-p4",
+   "classId": "lycee-cls-5",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-5-d4-p5",
+   "classId": "lycee-cls-5",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-6-d0-p1",
+   "classId": "lycee-cls-6",
+   "day": 0,
+   "period": 1,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d0-p2",
+   "classId": "lycee-cls-6",
+   "day": 0,
+   "period": 2,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d0-p3",
+   "classId": "lycee-cls-6",
+   "day": 0,
+   "period": 3,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d0-p4",
+   "classId": "lycee-cls-6",
+   "day": 0,
+   "period": 4,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-4"
+  },
+  {
+   "id": "lycee-cls-6-d0-p5",
+   "classId": "lycee-cls-6",
+   "day": 0,
+   "period": 5,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d1-p1",
+   "classId": "lycee-cls-6",
+   "day": 1,
+   "period": 1,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d1-p2",
+   "classId": "lycee-cls-6",
+   "day": 1,
+   "period": 2,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d1-p3",
+   "classId": "lycee-cls-6",
+   "day": 1,
+   "period": 3,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-6-d1-p4",
+   "classId": "lycee-cls-6",
+   "day": 1,
+   "period": 4,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d1-p5",
+   "classId": "lycee-cls-6",
+   "day": 1,
+   "period": 5,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d2-p1",
+   "classId": "lycee-cls-6",
+   "day": 2,
+   "period": 1,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d2-p2",
+   "classId": "lycee-cls-6",
+   "day": 2,
+   "period": 2,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d2-p3",
+   "classId": "lycee-cls-6",
+   "day": 2,
+   "period": 3,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d2-p4",
+   "classId": "lycee-cls-6",
+   "day": 2,
+   "period": 4,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d2-p5",
+   "classId": "lycee-cls-6",
+   "day": 2,
+   "period": 5,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d3-p1",
+   "classId": "lycee-cls-6",
+   "day": 3,
+   "period": 1,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-1"
+  },
+  {
+   "id": "lycee-cls-6-d3-p2",
+   "classId": "lycee-cls-6",
+   "day": 3,
+   "period": 2,
+   "subjectId": "lycee-sub-2",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d3-p3",
+   "classId": "lycee-cls-6",
+   "day": 3,
+   "period": 3,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d3-p4",
+   "classId": "lycee-cls-6",
+   "day": 3,
+   "period": 4,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d3-p5",
+   "classId": "lycee-cls-6",
+   "day": 3,
+   "period": 5,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-5"
+  },
+  {
+   "id": "lycee-cls-6-d4-p1",
+   "classId": "lycee-cls-6",
+   "day": 4,
+   "period": 1,
+   "subjectId": "lycee-sub-3",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d4-p2",
+   "classId": "lycee-cls-6",
+   "day": 4,
+   "period": 2,
+   "subjectId": "lycee-sub-4",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d4-p3",
+   "classId": "lycee-cls-6",
+   "day": 4,
+   "period": 3,
+   "subjectId": "lycee-sub-5",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d4-p4",
+   "classId": "lycee-cls-6",
+   "day": 4,
+   "period": 4,
+   "subjectId": "lycee-sub-6",
+   "teacherId": "lycee-tch-6"
+  },
+  {
+   "id": "lycee-cls-6-d4-p5",
+   "classId": "lycee-cls-6",
+   "day": 4,
+   "period": 5,
+   "subjectId": "lycee-sub-1",
+   "teacherId": "lycee-tch-6"
+  }
+ ],
+ "attendance": {
+  "2026-11-17|lycee-pup-1": "present",
+  "2026-11-17|lycee-pup-2": "present",
+  "2026-11-17|lycee-pup-3": "present",
+  "2026-11-17|lycee-pup-4": "present",
+  "2026-11-17|lycee-pup-5": "present",
+  "2026-11-17|lycee-pup-6": "present",
+  "2026-11-17|lycee-pup-7": "present",
+  "2026-11-17|lycee-pup-8": "present",
+  "2026-11-17|lycee-pup-9": "present",
+  "2026-11-17|lycee-pup-10": "present",
+  "2026-11-17|lycee-pup-11": "present",
+  "2026-11-17|lycee-pup-12": "present",
+  "2026-11-17|lycee-pup-13": "present",
+  "2026-11-17|lycee-pup-14": "present",
+  "2026-11-17|lycee-pup-15": "present",
+  "2026-11-17|lycee-pup-16": "present",
+  "2026-11-17|lycee-pup-17": "present",
+  "2026-11-17|lycee-pup-18": "present",
+  "2026-11-17|lycee-pup-19": "present",
+  "2026-11-17|lycee-pup-20": "absent",
+  "2026-11-17|lycee-pup-21": "present",
+  "2026-11-17|lycee-pup-22": "present",
+  "2026-11-17|lycee-pup-23": "present",
+  "2026-11-17|lycee-pup-24": "present",
+  "2026-11-18|lycee-pup-1": "late",
+  "2026-11-18|lycee-pup-2": "present",
+  "2026-11-18|lycee-pup-3": "present",
+  "2026-11-18|lycee-pup-4": "present",
+  "2026-11-18|lycee-pup-5": "present",
+  "2026-11-18|lycee-pup-6": "present",
+  "2026-11-18|lycee-pup-7": "present",
+  "2026-11-18|lycee-pup-8": "present",
+  "2026-11-18|lycee-pup-9": "present",
+  "2026-11-18|lycee-pup-10": "present",
+  "2026-11-18|lycee-pup-11": "present",
+  "2026-11-18|lycee-pup-12": "late",
+  "2026-11-18|lycee-pup-13": "present",
+  "2026-11-18|lycee-pup-14": "present",
+  "2026-11-18|lycee-pup-15": "present",
+  "2026-11-18|lycee-pup-16": "present",
+  "2026-11-18|lycee-pup-17": "present",
+  "2026-11-18|lycee-pup-18": "present",
+  "2026-11-18|lycee-pup-19": "present",
+  "2026-11-18|lycee-pup-20": "present",
+  "2026-11-18|lycee-pup-21": "late",
+  "2026-11-18|lycee-pup-22": "present",
+  "2026-11-18|lycee-pup-23": "present",
+  "2026-11-18|lycee-pup-24": "present",
+  "2026-11-19|lycee-pup-1": "present",
+  "2026-11-19|lycee-pup-2": "present",
+  "2026-11-19|lycee-pup-3": "present",
+  "2026-11-19|lycee-pup-4": "present",
+  "2026-11-19|lycee-pup-5": "present",
+  "2026-11-19|lycee-pup-6": "present",
+  "2026-11-19|lycee-pup-7": "present",
+  "2026-11-19|lycee-pup-8": "present",
+  "2026-11-19|lycee-pup-9": "present",
+  "2026-11-19|lycee-pup-10": "present",
+  "2026-11-19|lycee-pup-11": "present",
+  "2026-11-19|lycee-pup-12": "absent",
+  "2026-11-19|lycee-pup-13": "absent",
+  "2026-11-19|lycee-pup-14": "present",
+  "2026-11-19|lycee-pup-15": "present",
+  "2026-11-19|lycee-pup-16": "present",
+  "2026-11-19|lycee-pup-17": "present",
+  "2026-11-19|lycee-pup-18": "present",
+  "2026-11-19|lycee-pup-19": "present",
+  "2026-11-19|lycee-pup-20": "present",
+  "2026-11-19|lycee-pup-21": "present",
+  "2026-11-19|lycee-pup-22": "present",
+  "2026-11-19|lycee-pup-23": "present",
+  "2026-11-19|lycee-pup-24": "present",
+  "2026-11-20|lycee-pup-1": "late",
+  "2026-11-20|lycee-pup-2": "present",
+  "2026-11-20|lycee-pup-3": "present",
+  "2026-11-20|lycee-pup-4": "present",
+  "2026-11-20|lycee-pup-5": "present",
+  "2026-11-20|lycee-pup-6": "present",
+  "2026-11-20|lycee-pup-7": "present",
+  "2026-11-20|lycee-pup-8": "present",
+  "2026-11-20|lycee-pup-9": "present",
+  "2026-11-20|lycee-pup-10": "present",
+  "2026-11-20|lycee-pup-11": "present",
+  "2026-11-20|lycee-pup-12": "present",
+  "2026-11-20|lycee-pup-13": "present",
+  "2026-11-20|lycee-pup-14": "present",
+  "2026-11-20|lycee-pup-15": "present",
+  "2026-11-20|lycee-pup-16": "present",
+  "2026-11-20|lycee-pup-17": "absent",
+  "2026-11-20|lycee-pup-18": "present",
+  "2026-11-20|lycee-pup-19": "present",
+  "2026-11-20|lycee-pup-20": "absent",
+  "2026-11-20|lycee-pup-21": "present",
+  "2026-11-20|lycee-pup-22": "late",
+  "2026-11-20|lycee-pup-23": "present",
+  "2026-11-20|lycee-pup-24": "present",
+  "2026-11-23|lycee-pup-1": "present",
+  "2026-11-23|lycee-pup-2": "present",
+  "2026-11-23|lycee-pup-3": "present",
+  "2026-11-23|lycee-pup-4": "present",
+  "2026-11-23|lycee-pup-5": "present",
+  "2026-11-23|lycee-pup-6": "present",
+  "2026-11-23|lycee-pup-7": "present",
+  "2026-11-23|lycee-pup-8": "present",
+  "2026-11-23|lycee-pup-9": "present",
+  "2026-11-23|lycee-pup-10": "present",
+  "2026-11-23|lycee-pup-11": "absent",
+  "2026-11-23|lycee-pup-12": "present",
+  "2026-11-23|lycee-pup-13": "present",
+  "2026-11-23|lycee-pup-14": "present",
+  "2026-11-23|lycee-pup-15": "present",
+  "2026-11-23|lycee-pup-16": "present",
+  "2026-11-23|lycee-pup-17": "present",
+  "2026-11-23|lycee-pup-18": "present",
+  "2026-11-23|lycee-pup-19": "present",
+  "2026-11-23|lycee-pup-20": "present",
+  "2026-11-23|lycee-pup-21": "present",
+  "2026-11-23|lycee-pup-22": "present",
+  "2026-11-23|lycee-pup-23": "present",
+  "2026-11-23|lycee-pup-24": "present",
+  "2026-11-24|lycee-pup-1": "present",
+  "2026-11-24|lycee-pup-2": "present",
+  "2026-11-24|lycee-pup-3": "present",
+  "2026-11-24|lycee-pup-4": "present",
+  "2026-11-24|lycee-pup-5": "present",
+  "2026-11-24|lycee-pup-6": "present",
+  "2026-11-24|lycee-pup-7": "present",
+  "2026-11-24|lycee-pup-8": "present",
+  "2026-11-24|lycee-pup-9": "present",
+  "2026-11-24|lycee-pup-10": "present",
+  "2026-11-24|lycee-pup-11": "present",
+  "2026-11-24|lycee-pup-12": "present",
+  "2026-11-24|lycee-pup-13": "present",
+  "2026-11-24|lycee-pup-14": "present",
+  "2026-11-24|lycee-pup-15": "present",
+  "2026-11-24|lycee-pup-16": "present",
+  "2026-11-24|lycee-pup-17": "late",
+  "2026-11-24|lycee-pup-18": "present",
+  "2026-11-24|lycee-pup-19": "present",
+  "2026-11-24|lycee-pup-20": "present",
+  "2026-11-24|lycee-pup-21": "late",
+  "2026-11-24|lycee-pup-22": "late",
+  "2026-11-24|lycee-pup-23": "present",
+  "2026-11-24|lycee-pup-24": "present",
+  "2026-11-25|lycee-pup-1": "present",
+  "2026-11-25|lycee-pup-2": "absent",
+  "2026-11-25|lycee-pup-3": "present",
+  "2026-11-25|lycee-pup-4": "present",
+  "2026-11-25|lycee-pup-5": "present",
+  "2026-11-25|lycee-pup-6": "present",
+  "2026-11-25|lycee-pup-7": "present",
+  "2026-11-25|lycee-pup-8": "present",
+  "2026-11-25|lycee-pup-9": "present",
+  "2026-11-25|lycee-pup-10": "present",
+  "2026-11-25|lycee-pup-11": "present",
+  "2026-11-25|lycee-pup-12": "absent",
+  "2026-11-25|lycee-pup-13": "present",
+  "2026-11-25|lycee-pup-14": "present",
+  "2026-11-25|lycee-pup-15": "present",
+  "2026-11-25|lycee-pup-16": "present",
+  "2026-11-25|lycee-pup-17": "present",
+  "2026-11-25|lycee-pup-18": "present",
+  "2026-11-25|lycee-pup-19": "present",
+  "2026-11-25|lycee-pup-20": "present",
+  "2026-11-25|lycee-pup-21": "present",
+  "2026-11-25|lycee-pup-22": "present",
+  "2026-11-25|lycee-pup-23": "present",
+  "2026-11-25|lycee-pup-24": "present",
+  "2026-11-26|lycee-pup-1": "present",
+  "2026-11-26|lycee-pup-2": "present",
+  "2026-11-26|lycee-pup-3": "present",
+  "2026-11-26|lycee-pup-4": "present",
+  "2026-11-26|lycee-pup-5": "absent",
+  "2026-11-26|lycee-pup-6": "late",
+  "2026-11-26|lycee-pup-7": "present",
+  "2026-11-26|lycee-pup-8": "present",
+  "2026-11-26|lycee-pup-9": "present",
+  "2026-11-26|lycee-pup-10": "present",
+  "2026-11-26|lycee-pup-11": "present",
+  "2026-11-26|lycee-pup-12": "present",
+  "2026-11-26|lycee-pup-13": "present",
+  "2026-11-26|lycee-pup-14": "present",
+  "2026-11-26|lycee-pup-15": "present",
+  "2026-11-26|lycee-pup-16": "present",
+  "2026-11-26|lycee-pup-17": "present",
+  "2026-11-26|lycee-pup-18": "present",
+  "2026-11-26|lycee-pup-19": "present",
+  "2026-11-26|lycee-pup-20": "present",
+  "2026-11-26|lycee-pup-21": "present",
+  "2026-11-26|lycee-pup-22": "present",
+  "2026-11-26|lycee-pup-23": "present",
+  "2026-11-26|lycee-pup-24": "present",
+  "2026-11-27|lycee-pup-1": "present",
+  "2026-11-27|lycee-pup-2": "present",
+  "2026-11-27|lycee-pup-3": "present",
+  "2026-11-27|lycee-pup-4": "present",
+  "2026-11-27|lycee-pup-5": "present",
+  "2026-11-27|lycee-pup-6": "present",
+  "2026-11-27|lycee-pup-7": "present",
+  "2026-11-27|lycee-pup-8": "present",
+  "2026-11-27|lycee-pup-9": "present",
+  "2026-11-27|lycee-pup-10": "present",
+  "2026-11-27|lycee-pup-11": "present",
+  "2026-11-27|lycee-pup-12": "present",
+  "2026-11-27|lycee-pup-13": "present",
+  "2026-11-27|lycee-pup-14": "present",
+  "2026-11-27|lycee-pup-15": "present",
+  "2026-11-27|lycee-pup-16": "present",
+  "2026-11-27|lycee-pup-17": "present",
+  "2026-11-27|lycee-pup-18": "present",
+  "2026-11-27|lycee-pup-19": "present",
+  "2026-11-27|lycee-pup-20": "present",
+  "2026-11-27|lycee-pup-21": "present",
+  "2026-11-27|lycee-pup-22": "present",
+  "2026-11-27|lycee-pup-23": "present",
+  "2026-11-27|lycee-pup-24": "present",
+  "2026-11-30|lycee-pup-1": "present",
+  "2026-11-30|lycee-pup-2": "present",
+  "2026-11-30|lycee-pup-3": "present",
+  "2026-11-30|lycee-pup-4": "present",
+  "2026-11-30|lycee-pup-5": "present",
+  "2026-11-30|lycee-pup-6": "present",
+  "2026-11-30|lycee-pup-7": "present",
+  "2026-11-30|lycee-pup-8": "present",
+  "2026-11-30|lycee-pup-9": "present",
+  "2026-11-30|lycee-pup-10": "present",
+  "2026-11-30|lycee-pup-11": "present",
+  "2026-11-30|lycee-pup-12": "present",
+  "2026-11-30|lycee-pup-13": "present",
+  "2026-11-30|lycee-pup-14": "present",
+  "2026-11-30|lycee-pup-15": "present",
+  "2026-11-30|lycee-pup-16": "present",
+  "2026-11-30|lycee-pup-17": "present",
+  "2026-11-30|lycee-pup-18": "present",
+  "2026-11-30|lycee-pup-19": "late",
+  "2026-11-30|lycee-pup-20": "present",
+  "2026-11-30|lycee-pup-21": "present",
+  "2026-11-30|lycee-pup-22": "present",
+  "2026-11-30|lycee-pup-23": "present",
+  "2026-11-30|lycee-pup-24": "present",
+  "2026-12-01|lycee-pup-1": "present",
+  "2026-12-01|lycee-pup-2": "present",
+  "2026-12-01|lycee-pup-3": "present",
+  "2026-12-01|lycee-pup-4": "absent",
+  "2026-12-01|lycee-pup-5": "present",
+  "2026-12-01|lycee-pup-6": "late",
+  "2026-12-01|lycee-pup-7": "present",
+  "2026-12-01|lycee-pup-8": "present",
+  "2026-12-01|lycee-pup-9": "present",
+  "2026-12-01|lycee-pup-10": "present",
+  "2026-12-01|lycee-pup-11": "late",
+  "2026-12-01|lycee-pup-12": "present",
+  "2026-12-01|lycee-pup-13": "present",
+  "2026-12-01|lycee-pup-14": "present",
+  "2026-12-01|lycee-pup-15": "present",
+  "2026-12-01|lycee-pup-16": "present",
+  "2026-12-01|lycee-pup-17": "present",
+  "2026-12-01|lycee-pup-18": "present",
+  "2026-12-01|lycee-pup-19": "present",
+  "2026-12-01|lycee-pup-20": "present",
+  "2026-12-01|lycee-pup-21": "present",
+  "2026-12-01|lycee-pup-22": "present",
+  "2026-12-01|lycee-pup-23": "present",
+  "2026-12-01|lycee-pup-24": "present",
+  "2026-12-02|lycee-pup-1": "present",
+  "2026-12-02|lycee-pup-2": "present",
+  "2026-12-02|lycee-pup-3": "present",
+  "2026-12-02|lycee-pup-4": "present",
+  "2026-12-02|lycee-pup-5": "late",
+  "2026-12-02|lycee-pup-6": "present",
+  "2026-12-02|lycee-pup-7": "present",
+  "2026-12-02|lycee-pup-8": "present",
+  "2026-12-02|lycee-pup-9": "present",
+  "2026-12-02|lycee-pup-10": "present",
+  "2026-12-02|lycee-pup-11": "present",
+  "2026-12-02|lycee-pup-12": "late",
+  "2026-12-02|lycee-pup-13": "late",
+  "2026-12-02|lycee-pup-14": "present",
+  "2026-12-02|lycee-pup-15": "present",
+  "2026-12-02|lycee-pup-16": "present",
+  "2026-12-02|lycee-pup-17": "present",
+  "2026-12-02|lycee-pup-18": "present",
+  "2026-12-02|lycee-pup-19": "present",
+  "2026-12-02|lycee-pup-20": "present",
+  "2026-12-02|lycee-pup-21": "present",
+  "2026-12-02|lycee-pup-22": "present",
+  "2026-12-02|lycee-pup-23": "present",
+  "2026-12-02|lycee-pup-24": "present",
+  "2026-12-03|lycee-pup-1": "present",
+  "2026-12-03|lycee-pup-2": "present",
+  "2026-12-03|lycee-pup-3": "present",
+  "2026-12-03|lycee-pup-4": "present",
+  "2026-12-03|lycee-pup-5": "present",
+  "2026-12-03|lycee-pup-6": "late",
+  "2026-12-03|lycee-pup-7": "present",
+  "2026-12-03|lycee-pup-8": "present",
+  "2026-12-03|lycee-pup-9": "present",
+  "2026-12-03|lycee-pup-10": "present",
+  "2026-12-03|lycee-pup-11": "present",
+  "2026-12-03|lycee-pup-12": "present",
+  "2026-12-03|lycee-pup-13": "present",
+  "2026-12-03|lycee-pup-14": "present",
+  "2026-12-03|lycee-pup-15": "present",
+  "2026-12-03|lycee-pup-16": "present",
+  "2026-12-03|lycee-pup-17": "present",
+  "2026-12-03|lycee-pup-18": "present",
+  "2026-12-03|lycee-pup-19": "present",
+  "2026-12-03|lycee-pup-20": "present",
+  "2026-12-03|lycee-pup-21": "present",
+  "2026-12-03|lycee-pup-22": "present",
+  "2026-12-03|lycee-pup-23": "present",
+  "2026-12-03|lycee-pup-24": "present",
+  "2026-12-04|lycee-pup-1": "present",
+  "2026-12-04|lycee-pup-2": "late",
+  "2026-12-04|lycee-pup-3": "present",
+  "2026-12-04|lycee-pup-4": "present",
+  "2026-12-04|lycee-pup-5": "present",
+  "2026-12-04|lycee-pup-6": "present",
+  "2026-12-04|lycee-pup-7": "present",
+  "2026-12-04|lycee-pup-8": "present",
+  "2026-12-04|lycee-pup-9": "present",
+  "2026-12-04|lycee-pup-10": "present",
+  "2026-12-04|lycee-pup-11": "present",
+  "2026-12-04|lycee-pup-12": "present",
+  "2026-12-04|lycee-pup-13": "present",
+  "2026-12-04|lycee-pup-14": "absent",
+  "2026-12-04|lycee-pup-15": "present",
+  "2026-12-04|lycee-pup-16": "present",
+  "2026-12-04|lycee-pup-17": "present",
+  "2026-12-04|lycee-pup-18": "present",
+  "2026-12-04|lycee-pup-19": "present",
+  "2026-12-04|lycee-pup-20": "late",
+  "2026-12-04|lycee-pup-21": "present",
+  "2026-12-04|lycee-pup-22": "present",
+  "2026-12-04|lycee-pup-23": "present",
+  "2026-12-04|lycee-pup-24": "present"
+ },
+ "assessments": [
+  {
+   "id": "lycee-cls-1-asm-1",
+   "classId": "lycee-cls-1",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "lycee-cls-1-asm-2",
+   "classId": "lycee-cls-1",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "lycee-cls-2-asm-1",
+   "classId": "lycee-cls-2",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "lycee-cls-2-asm-2",
+   "classId": "lycee-cls-2",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "lycee-cls-3-asm-1",
+   "classId": "lycee-cls-3",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "lycee-cls-3-asm-2",
+   "classId": "lycee-cls-3",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "lycee-cls-4-asm-1",
+   "classId": "lycee-cls-4",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "lycee-cls-4-asm-2",
+   "classId": "lycee-cls-4",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-01"
+  },
+  {
+   "id": "lycee-cls-5-asm-1",
+   "classId": "lycee-cls-5",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-26"
+  },
+  {
+   "id": "lycee-cls-5-asm-2",
+   "classId": "lycee-cls-5",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-02"
+  },
+  {
+   "id": "lycee-cls-6-asm-1",
+   "classId": "lycee-cls-6",
+   "subjectId": "lycee-sub-1",
+   "title": "Contrôle de fractions",
+   "max": 20,
+   "date": "2026-11-25"
+  },
+  {
+   "id": "lycee-cls-6-asm-2",
+   "classId": "lycee-cls-6",
+   "subjectId": "lycee-sub-2",
+   "title": "Compréhension écrite",
+   "max": 20,
+   "date": "2026-12-01"
+  }
+ ],
+ "scores": {
+  "lycee-cls-1-asm-1|lycee-pup-1": 12,
+  "lycee-cls-1-asm-1|lycee-pup-8": 13,
+  "lycee-cls-1-asm-1|lycee-pup-13": 17,
+  "lycee-cls-1-asm-1|lycee-pup-19": 16,
+  "lycee-cls-1-asm-2|lycee-pup-1": 12,
+  "lycee-cls-1-asm-2|lycee-pup-8": 10,
+  "lycee-cls-1-asm-2|lycee-pup-13": 17,
+  "lycee-cls-1-asm-2|lycee-pup-19": 13,
+  "lycee-cls-2-asm-1|lycee-pup-3": 12,
+  "lycee-cls-2-asm-1|lycee-pup-10": 20,
+  "lycee-cls-2-asm-1|lycee-pup-14": 12,
+  "lycee-cls-2-asm-1|lycee-pup-20": 11,
+  "lycee-cls-2-asm-2|lycee-pup-3": 10,
+  "lycee-cls-2-asm-2|lycee-pup-10": 12,
+  "lycee-cls-2-asm-2|lycee-pup-14": 17,
+  "lycee-cls-2-asm-2|lycee-pup-20": 17,
+  "lycee-cls-3-asm-1|lycee-pup-5": 10,
+  "lycee-cls-3-asm-1|lycee-pup-12": 10,
+  "lycee-cls-3-asm-1|lycee-pup-15": 17,
+  "lycee-cls-3-asm-1|lycee-pup-21": 10,
+  "lycee-cls-3-asm-2|lycee-pup-5": 14,
+  "lycee-cls-3-asm-2|lycee-pup-12": 18,
+  "lycee-cls-3-asm-2|lycee-pup-15": 15,
+  "lycee-cls-3-asm-2|lycee-pup-21": 18,
+  "lycee-cls-4-asm-1|lycee-pup-2": 12,
+  "lycee-cls-4-asm-1|lycee-pup-7": 14,
+  "lycee-cls-4-asm-1|lycee-pup-16": 11,
+  "lycee-cls-4-asm-1|lycee-pup-22": 11,
+  "lycee-cls-4-asm-2|lycee-pup-2": 12,
+  "lycee-cls-4-asm-2|lycee-pup-7": 18,
+  "lycee-cls-4-asm-2|lycee-pup-16": 13,
+  "lycee-cls-4-asm-2|lycee-pup-22": 12,
+  "lycee-cls-5-asm-1|lycee-pup-4": 20,
+  "lycee-cls-5-asm-1|lycee-pup-9": 11,
+  "lycee-cls-5-asm-1|lycee-pup-17": 11,
+  "lycee-cls-5-asm-1|lycee-pup-23": 19,
+  "lycee-cls-5-asm-2|lycee-pup-4": 20,
+  "lycee-cls-5-asm-2|lycee-pup-9": 10,
+  "lycee-cls-5-asm-2|lycee-pup-17": 19,
+  "lycee-cls-5-asm-2|lycee-pup-23": 12,
+  "lycee-cls-6-asm-1|lycee-pup-6": 15,
+  "lycee-cls-6-asm-1|lycee-pup-11": 12,
+  "lycee-cls-6-asm-1|lycee-pup-18": 18,
+  "lycee-cls-6-asm-1|lycee-pup-24": 15,
+  "lycee-cls-6-asm-2|lycee-pup-6": 15,
+  "lycee-cls-6-asm-2|lycee-pup-11": 18,
+  "lycee-cls-6-asm-2|lycee-pup-18": 17,
+  "lycee-cls-6-asm-2|lycee-pup-24": 14
+ },
+ "invoices": [
+  {
+   "id": "lycee-inv-1",
+   "familyId": "lycee-fam-1",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 320000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-2",
+   "familyId": "lycee-fam-2",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-3",
+   "familyId": "lycee-fam-3",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-4",
+   "familyId": "lycee-fam-4",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 320000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-5",
+   "familyId": "lycee-fam-5",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-6",
+   "familyId": "lycee-fam-6",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 320000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-7",
+   "familyId": "lycee-fam-7",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-8",
+   "familyId": "lycee-fam-8",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 80000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-9",
+   "familyId": "lycee-fam-9",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-10",
+   "familyId": "lycee-fam-10",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-11",
+   "familyId": "lycee-fam-11",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 80000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-12",
+   "familyId": "lycee-fam-12",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-13",
+   "familyId": "lycee-fam-13",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-14",
+   "familyId": "lycee-fam-14",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 80000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-15",
+   "familyId": "lycee-fam-15",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-16",
+   "familyId": "lycee-fam-16",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 160000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-17",
+   "familyId": "lycee-fam-17",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 80000,
+   "due": "2026-12-21"
+  },
+  {
+   "id": "lycee-inv-18",
+   "familyId": "lycee-fam-18",
+   "label": "Frais de scolarité, 2e trimestre",
+   "amountMinor": 160000,
+   "paidMinor": 0,
+   "due": "2026-12-21"
+  }
+ ],
+ "events": [
+  {
+   "id": "lycee-evt-1",
+   "date": "2026-12-02",
+   "title": "Photo de classe"
+  },
+  {
+   "id": "lycee-evt-2",
+   "date": "2026-12-10",
+   "title": "Réunion parents-professeurs"
+  },
+  {
+   "id": "lycee-evt-3",
+   "date": "2026-12-17",
+   "title": "Fête de la science"
+  },
+  {
+   "id": "lycee-evt-4",
+   "date": "2026-12-24",
+   "title": "Concert d'hiver"
+  },
+  {
+   "id": "lycee-evt-5",
+   "date": "2026-12-31",
+   "title": "Fin du trimestre"
+  }
+ ],
+ "messages": [
+  {
+   "id": "lycee-msg-1",
+   "fromId": "lycee-tch-1",
+   "to": "class:lycee-cls-1",
+   "subject": "Sortie au musée",
+   "body": "Merci de rapporter l'autorisation signée avant mercredi.",
+   "at": "2026-12-06T14:00:00.000Z"
+  },
+  {
+   "id": "lycee-msg-2",
+   "fromId": "lycee-principal",
+   "to": "families",
+   "subject": "Lecture à la maison",
+   "body": "Vingt minutes de lecture chaque soir font une vraie différence ce trimestre.",
+   "at": "2026-12-03T16:00:00.000Z"
+  },
+  {
+   "id": "lycee-msg-3",
+   "fromId": "lycee-principal",
+   "to": "staff",
+   "subject": "Réunion d'équipe",
+   "body": "Courte réunion à la bibliothèque jeudi à 15 h 15 pour préparer la fête de la science.",
+   "at": "2026-12-05T13:00:00.000Z"
+  }
+ ],
+ "announcements": [
+  {
+   "id": "lycee-ann-1",
+   "title": "Fête de la science",
+   "body": "Les projets sont à rendre le vendredi précédent. Chaque classe aura une table au gymnase.",
+   "at": "2026-12-06T15:00:00.000Z"
+  },
+  {
+   "id": "lycee-ann-2",
+   "title": "Concert d'hiver",
+   "body": "Les familles sont les bienvenues. Ouverture des portes trente minutes avant le début.",
+   "at": "2026-12-03T15:00:00.000Z"
+  },
+  {
+   "id": "lycee-ann-3",
+   "title": "Horaires de la bibliothèque",
+   "body": "La bibliothèque reste ouverte jusqu'à 16 h le mardi et le jeudi.",
+   "at": "2026-11-30T15:00:00.000Z"
+  }
+ ]
+}

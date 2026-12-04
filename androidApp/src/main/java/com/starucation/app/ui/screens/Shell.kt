@@ -300,13 +300,14 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
                 if (n.value.isEmpty()) item { CenteredMessage(stringResource(R.string.notifications_empty)) }
                 items(n.value, key = { it.id }) { item ->
                     // User-written text: plain text, bidi controls stripped, direction from its first strong character.
-                    val title = stripBidiControls(item.title)
+                    // Contract v1 sends one plain-text `body`, user text: no HTML, bidi controls stripped, automatic direction.
+                    val title = stripBidiControls(item.body)
                     val dir = firstStrongDirection(title, TextDir.LTR)
                     androidx.compose.runtime.CompositionLocalProvider(
                         androidx.compose.ui.platform.LocalLayoutDirection provides
                             if (dir == TextDir.RTL) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
                     ) {
-                        ActionRow(title, item.body?.let(::stripBidiControls),
+                        ActionRow(title, null,
                             if (!item.read) stringResource(R.string.notifications_unread) else null,
                             onClick = { if (!item.read) model.markRead(listOf(item.id)) })
                     }

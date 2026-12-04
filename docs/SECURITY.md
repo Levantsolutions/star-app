@@ -9,14 +9,14 @@ Status as of 2026-12-03, M0 and M1 code. "Done" means implemented in code in thi
 | Storage | Backup and device transfer disabled (`allowBackup=false`, extraction rules exclude everything) | Done |
 | Storage | Sign-out unregisters the device, ends sessions (retried at next start if offline), deletes the FCM token, wipes the session store, cache and downloads | Done |
 | Storage | Offline cache limited to section 18, encrypted | Open: no cache yet beyond what is on screen |
-| Crypto | Update bundles: Ed25519 over a header (kind, schema, version, keyId) plus payload, against pinned keys, before any parsing; small-order keys refused; no downgrade; rolled-back versions refused; atomic, serialised apply; rollback after two starts that never drew a frame | Done; core unit-tested with real Ed25519 |
+| Crypto | App config per MOBILE-API-2 decision 16: Ed25519 over the payload bytes against the environment's pinned current and next keys, small-order keys refused, `typ`, `env` and `kid` checked inside the signed bytes, (epoch, seq) never lower, expired bundles refused, rolled-back versions refused, demo file checked by SHA-256, atomic and serialised apply, rollback after two starts that never drew a frame | Done; core unit-tested with real Ed25519 |
 | Auth | Bearer token only, never cookies; any 401 clears the token, keeps drafts and place | Done |
 | Auth | Two-step codes support paste and OS autofill; password managers not blocked | Done (needs device check) |
 | Auth | Challenge expiry (5 min) and attempts (5) tracked client-side | Done |
 | Network | TLS only; cleartext disabled in network security config; system trust store; no pinning (school addresses vary) | Done |
 | Network | No redirects followed; no cookie store; no HTTP cache; timeouts on every request; only contract routes callable | Done |
 | Network | Retries only for idempotent requests; 429 honours Retry-After | Done |
-| Platform | Verified App Links on starucation.com only; links followed only before sign-in, used once; confirm screen shows the host | Done; site files are an owner action. School discovery API (#5) is still needed to stop look-alike schools |
+| Network | **Address gap closed (owner decision, D-033).** The app talks only to hosts fixed at build time: app.starucation.com in release builds, the Dev host in Dev builds only. It never accepts a host from the person, a link, an invitation, a QR code or an API answer, so no link or look-alike server can receive a password. No school name or list is shown before sign-in. Discovery code and the App Link intent filter are removed | Done |
 | Platform | Screenshots blocked on grades, safeguarding, payroll and health screens (FLAG_SECURE, recents) | Open: those screens arrive in M3 to M5 |
 | Platform | Optional app lock after 5 minutes away, also after process death | Done (needs device check). Recents thumbnail is not hidden yet (with FLAG_SECURE work) |
 | Platform | Rooted or jailbroken devices: warn, do not block, record nothing | Open: wording ready (`rooted_warning`), check not wired |
@@ -30,4 +30,4 @@ Status as of 2026-12-03, M0 and M1 code. "Done" means implemented in code in thi
 
 ## Independent review, 2026-12-03
 
-A separate reviewer agent read the security-sensitive code and reported 12 findings (4 high, 4 medium, 4 low). Fixed in the same PR: invitation-link phishing path (shown host, links ignored after sign-in), unsigned envelope header, forgeable fallback key, rollback misfires and replays, app lock after process death, bundle store overlap and partial writes, privacy gate bypasses, sign-out order and offline retry, address look-alikes and ports, link replay on recreate, a no-AI pattern typo, and the gitleaks licence issue. Open: a school-directory check (needs APIs #5), recents thumbnail hiding, pinning CI actions by commit SHA.
+A separate reviewer agent read the security-sensitive code and reported 12 findings (4 high, 4 medium, 4 low). Fixed in the same PR: invitation-link phishing path (shown host, links ignored after sign-in), unsigned envelope header, forgeable fallback key, rollback misfires and replays, app lock after process death, bundle store overlap and partial writes, privacy gate bypasses, sign-out order and offline retry, address look-alikes and ports, link replay on recreate, a no-AI pattern typo, and the gitleaks licence issue. Since then the address question is closed by the fixed-host rule (D-033), which supersedes the invitation-link fixes. Open: recents thumbnail hiding, pinning CI actions by commit SHA.

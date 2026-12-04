@@ -12,92 +12,92 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.starucation.app.StarApplication
-import com.starucation.core.update.BundleKind
-import com.starucation.core.update.BundleStore
-import com.starucation.core.update.StoredBundle
+import com.starucation.core.update.ConfigStore
+import com.starucation.core.update.ConfigVersion
+import com.starucation.core.update.StoredConfig
 import com.starucation.core.update.UpdateSchedule
 import com.starucation.core.update.UpdaterState
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Duration
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
-import kotlinx.coroutines.sync.withLock
 
 /**
- * Bundle storage on disk. A commit writes a new generation folder, then swaps a
- * one-line pointer file with an atomic rename, so a crash mid-update leaves the
- * last good generation in place. The previous generation is kept for rollback.
- * Bundles are public data (no school or personal data), so they are not encrypted.
+ * Config storage on disk. A commit writes a new generation folder (files flushed to disk), then
+ * swaps a one-line pointer with an atomic rename, so a crash mid-update leaves the last good
+ * generation in place. The previous generation is kept for rollback. A missing or damaged
+ * generation reads as "none", so the bundled copies are used instead of crashing. The config
+ * and demo data are public (no school or personal data), so they are not encrypted.
  */
-class FileBundleStore(context: Context) : BundleStore {
-    private val root = File(context.filesDir, "bundles").apply { mkdirs() }
+class FileConfigStore(context: Context) : ConfigStore {
+    private val root = File(context.filesDir, "config").apply { mkdirs() }
     private val pointer = File(root, "current")
     private val previousPointer = File(root, "previous")
     private val stateFile = File(root, "state")
 
     private fun generation(p: File): File? = p.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let { File(root, it) }
 
-    /** A missing or damaged generation reads as "no bundle", so the bundled copy is used instead of crashing. */
     @Synchronized
-    override fun current(kind: BundleKind): StoredBundle? = try {
-        val gen = generation(pointer)
-        val f = gen?.let { File(it, kind.key) }
-        if (f == null || !f.exists()) null else {
-            val header = File(gen, kind.key + ".meta").readLines()
-            StoredBundle(kind, header[0].toLong(), header[1].toInt(), f.readText())
+    override fun current(): StoredConfig? = read(generation(pointer))
+
+    private fun read(gen: File?): StoredConfig? = try {
+        if (gen == null) null else {
+            val meta = File(gen, "meta").readLines()
+            val demo = File(gen, "demo.json").takeIf { it.exists() }?.readText()
+            StoredConfig(ConfigVersion(meta[0].toLong(), meta[1].toLong()), File(gen, "config.json").readText(), demo)
         }
     } catch (e: Exception) { null }
 
     @Synchronized
-    override fun commit(bundles: List<StoredBundle>) {
+    override fun commit(config: StoredConfig) {
         val old = generation(pointer)
         val next = File(root, "g" + System.currentTimeMillis()).apply { mkdirs() }
-        // Carry forward bundles that did not change.
-        old?.listFiles()?.forEach { it.copyTo(File(next, it.name), overwrite = true) }
-        for (b in bundles) {
-            writeSynced(File(next, b.kind.key), b.payloadText)
-            writeSynced(File(next, b.kind.key + ".meta"), "${b.version}\n${b.schema}\n")
-        }
+        writeSynced(File(next, "config.json"), config.payloadText)
+        config.demoText?.let { writeSynced(File(next, "demo.json"), it) }
+        writeSynced(File(next, "meta"), "${config.version.epoch}\n${config.version.seq}\n")
         if (old != null) replace(previousPointer, old.name)
         replace(pointer, next.name)
-        // Keep only current and previous generations.
         val keep = setOf(next.name, old?.name)
         root.listFiles()?.filter { it.isDirectory && it.name !in keep }?.forEach { it.deleteRecursively() }
     }
 
     @Synchronized
-    override fun rollback(): List<StoredBundle> {
+    override fun rollback(): ConfigVersion? {
+        val cur = generation(pointer) ?: return null
+        val removed = read(cur)?.version
         val prev = generation(previousPointer)
-        val cur = generation(pointer) ?: return emptyList()
-        val before = BundleKind.entries.mapNotNull { current(it) }
         if (prev == null) pointer.delete() else { replace(pointer, prev.name); previousPointer.delete() }
-        val after = BundleKind.entries.mapNotNull { current(it) }.toSet()
         cur.deleteRecursively()
-        return before.filter { it !in after }
+        return removed
     }
 
-    /** Line 4 holds blocked versions: `kind:v1,v2;kind:v3`. */
+    /** Lines: last success, etag, awaiting clean start, failed starts, blocked versions (`epoch.seq,...`). */
     override var state: UpdaterState
         @Synchronized get() = try {
             val l = stateFile.readLines()
-            val blocked = l.getOrNull(3).orEmpty().split(';').filter { ':' in it }.mapNotNull { part ->
-                BundleKind.fromKey(part.substringBefore(':'))?.let { k ->
-                    k to part.substringAfter(':').split(',').mapNotNull(String::toLongOrNull).toSet()
-                }
-            }.toMap()
-            UpdaterState(l[0].toLongOrNull(), l[1].toBoolean(), l[2].toInt(), blocked)
+            UpdaterState(
+                lastSuccessMillis = l[0].toLongOrNull(),
+                etag = l[1].ifEmpty { null },
+                awaitingCleanStart = l[2].toBoolean(),
+                failedStarts = l[3].toInt(),
+                blocked = l.getOrNull(4).orEmpty().split(',').filter { '.' in it }
+                    .map { ConfigVersion(it.substringBefore('.').toLong(), it.substringAfter('.').toLong()) }.toSet(),
+            )
         } catch (e: Exception) { UpdaterState() }
-        @Synchronized set(value) {
-            val blocked = value.blocked.entries.joinToString(";") { (k, v) -> k.key + ":" + v.joinToString(",") }
-            replace(stateFile, "${value.lastSuccessMillis ?: ""}\n${value.awaitingCleanStart}\n${value.failedStarts}\n$blocked\n")
-        }
+        @Synchronized set(value) = replace(
+            stateFile,
+            "${value.lastSuccessMillis ?: ""}\n${value.etag.orEmpty().replace("\n", "")}\n${value.awaitingCleanStart}\n" +
+                "${value.failedStarts}\n${value.blocked.joinToString(",")}\n",
+        )
 
     private fun writeSynced(target: File, text: String) {
-        java.io.FileOutputStream(target).use { out -> out.write(text.toByteArray()); out.fd.sync() }
+        FileOutputStream(target).use { out -> out.write(text.toByteArray()); out.fd.sync() }
     }
 
-    /** Write to a temporary file, flush it to disk, then rename over the target in one step. */
+    /** Write a temporary file, flush it, then rename over the target in one step. */
     private fun replace(target: File, text: String) {
         val tmp = File(target.parentFile, target.name + ".tmp")
         writeSynced(tmp, text)
@@ -105,12 +105,12 @@ class FileBundleStore(context: Context) : BundleStore {
     }
 }
 
-/** WorkManager job for the nightly update (section 9.2). */
+/** WorkManager job for the nightly and on-demand update (section 9.2). */
 class NightlyUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = (applicationContext as StarApplication).graph
-        val metered = graph.isMetered()
-        UpdateScheduling.lock.withLock { graph.updater.run(metered = metered) }
+        val updater = graph.updater ?: return Result.success()
+        UpdateScheduling.lock.withLock { updater.run(metered = graph.isMetered()) }
         return Result.success()
     }
 }
@@ -118,29 +118,43 @@ class NightlyUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
 object UpdateScheduling {
     private const val NIGHTLY = "star-nightly-update"
     private const val NOW = "star-update-now"
-    /** Every run, nightly or on demand, takes this lock so two updates never commit at once. */
-    val lock = kotlinx.coroutines.sync.Mutex()
 
-    /** Once every 24 hours, first run after the next local midnight plus a 0-60 minute per-device delay. */
-    fun scheduleNightly(context: Context, random: Random = Random.Default) {
+    /** Every run, nightly or on demand, takes this lock so two updates never commit at once. */
+    val lock = Mutex()
+
+    /**
+     * A random value drawn once per install, never the account or device id (MOBILE-API-2 decision 16),
+     * so each device keeps its own minute in the 0-60 minute spread.
+     */
+    fun installFraction(context: Context): Double {
+        val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+        if (!prefs.contains("install")) prefs.edit().putFloat("install", java.security.SecureRandom().nextFloat()).apply()
+        return prefs.getFloat("install", 0.5f).toDouble().coerceIn(0.0, 1.0)
+    }
+
+    /** Once every 24 hours, first after the next local midnight plus the install's spread. */
+    fun scheduleNightly(context: Context) {
         val now = ZonedDateTime.now()
         val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli()
-        val runAt = UpdateSchedule.nextNightlyRun(nextMidnight, random.nextDouble())
-        val delay = Duration.ofMillis(runAt - System.currentTimeMillis())
+        val runAt = UpdateSchedule.nextNightlyRun(nextMidnight, installFraction(context))
         val request = PeriodicWorkRequestBuilder<NightlyUpdateWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delay)
+            .setInitialDelay(Duration.ofMillis(runAt - System.currentTimeMillis()))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(NIGHTLY, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    /** At launch, on return to the foreground, and on a "config changed" push, when the last success is stale or urgent. */
-    fun runSoon(context: Context) {
+    /** At launch or foreground when the last success is over 24 hours old. */
+    fun runSoon(context: Context, delayMillis: Long = 0) {
         val request = OneTimeWorkRequestBuilder<NightlyUpdateWorker>()
+            .setInitialDelay(Duration.ofMillis(delayMillis))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
     }
+
+    /** After the content-free "config changed" push: wait 0 to 10 minutes from the install value (decision 17). */
+    fun runAfterPush(context: Context) = runSoon(context, UpdateSchedule.pushDelay(installFraction(context)))
 }
 
 fun Context.isMeteredNetwork(): Boolean =
