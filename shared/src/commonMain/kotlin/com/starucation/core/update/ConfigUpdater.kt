@@ -7,7 +7,7 @@ fun interface SignatureVerifier {
     fun verifyEd25519(publicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
 }
 
-/** One pinned key and the epoch it signs. Each epoch has exactly one key (MOBILE-API-2 decision 16). */
+/** One pinned key and the epoch it signs. Each epoch has exactly one key. */
 class PinnedKey(val epoch: Long, val publicKey: ByteArray)
 
 /**
@@ -147,7 +147,7 @@ enum class UpdateOutcome { UPDATED, UP_TO_DATE, REJECTED, FAILED }
 data class UpdateSummary(val outcome: UpdateOutcome, val rejection: Rejection? = null, val demoReset: Boolean = false)
 
 /**
- * Runs the update (section 9; MOBILE-API-2 decision 16 "Sync"): fetch the config, check it,
+ * Runs the update (section 9): fetch the config, check it,
  * fetch and check the demo dataset it names (skipped on a metered network unless allowed),
  * then apply both at once or neither. Rolls back when the app fails to start twice after an
  * update, and never applies that version again.
@@ -272,7 +272,7 @@ class ConfigUpdater(
     companion object { const val MAX_FAILED_STARTS = 2 }
 }
 
-/** When the update runs (section 9.2; MOBILE-API-2 decisions 16 and 17). Pure arithmetic. */
+/** When the update runs (section 9.2). Pure arithmetic. */
 object UpdateSchedule {
     const val DAY_MILLIS = 24 * 60 * 60 * 1000L
     const val MAX_JITTER_MILLIS = 60 * 60 * 1000L

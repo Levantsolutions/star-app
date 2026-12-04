@@ -19,7 +19,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * The signed app config (the platform's MOBILE-API-2 decision 16, contract step 1.1a).
+ * The signed app config.
  * Data only, never code: it switches, words and shows things the build already has.
  *
  * Wire answer of `GET /api/public/app-config`: `{ payload, sig, kid }`, where `payload` is the

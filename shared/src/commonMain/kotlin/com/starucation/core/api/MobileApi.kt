@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Answers of `POST /api/auth/native/sign-in` (docs/mobile/API-CONTRACT.md on the platform). */
+/** Answers of `POST /api/auth/native/sign-in` (platform contract v1). */
 sealed interface SignInAnswer {
     /** 401 with `mfaRequired`: the password was right; the code step follows within 5 minutes. */
     data class NeedsSecondStep(val challenge: String) : SignInAnswer
@@ -68,8 +68,9 @@ enum class DevicePlatform(val wire: String) { ANDROID("android"), IOS("ios") }
 /**
  * Client for the routes open to the app token, contract v1. It talks only to the build's
  * fixed [ApiHost]. Token handling is the caller's: the token is passed per call and never
- * stored or logged here. Every request carries `X-App-Version` (MOBILE-API-2 decision 3;
- * v1 servers ignore it, later ones answer 426 when the app is too old).
+ * stored or logged here. Every request carries `X-App-Version` (v1 servers ignore it, later
+ * ones answer 426 when the app is too old). A redirect or refusal from in front of the platform
+ * (no contract JSON error) becomes [ApiError.ServiceUnreachable].
  */
 class MobileApi(
     private val transport: HttpTransport,
@@ -232,6 +233,8 @@ class MobileApi(
                 response.status >= 500 && retryable -> {
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
+                // A redirect or refusal that is not the platform's own JSON error came from in front of it.
+                response.status in 300..499 && !isPlatformError(response) -> return Sent.Error(ApiError.ServiceUnreachable)
                 else -> return Sent.Response(response)
             }
         }
@@ -264,13 +267,23 @@ class MobileApi(
     private fun errorFor(response: HttpResponse): ApiError = when (response.status) {
         401 -> ApiError.SignInAgain
         403 -> ApiError.Forbidden(codeOrNull(response))
-        // Outside local, CI and Dev every native route answers 404 (native sign-in not enabled there yet).
         404 -> ApiError.NotFound
         409 -> ApiError.Conflict(codeOrNull(response))
         400, 422 -> ApiError.Invalid(codeOrNull(response))
         429 -> ApiError.TooManyRequests(retryAfterSeconds(response))
         in 500..599 -> ApiError.Server(response.status)
         else -> ApiError.Unexpected
+    }
+
+    /** Contract v1 errors are JSON objects `{ "error": string, "code"?: string }`, sent as JSON. */
+    private fun isPlatformError(response: HttpResponse): Boolean {
+        val type = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase() ?: return false
+        if (type != "application/json" && !type.endsWith("+json")) return false
+        return try {
+            (parseObject(response.body)["error"] as? JsonPrimitive)?.isString == true
+        } catch (ignored: JsonShapeException) {
+            false
+        }
     }
 
     private fun codeOrNull(response: HttpResponse): String? =

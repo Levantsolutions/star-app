@@ -27,7 +27,7 @@ object RoleNavigation {
 
     /**
      * Order of the remaining modules in More. Placeholder order until the
-     * platform's `lib/navigation/navigation.ts` order can be read (docs/HANDOFF.md).
+     * platform's navigation order can be read (docs/HANDOFF.md).
      */
     private val moreOrder: List<Module> = listOf(
         Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.CALENDAR, Module.TIMETABLE,

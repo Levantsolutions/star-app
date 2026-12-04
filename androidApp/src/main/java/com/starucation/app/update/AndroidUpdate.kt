@@ -131,7 +131,7 @@ object UpdateScheduling {
     val lock = Mutex()
 
     /**
-     * A random value drawn once per install, never the account or device id (MOBILE-API-2 decision 16),
+     * A random value drawn once per install, never the account or device id,
      * so each device keeps its own minute in the 0-60 minute spread.
      */
     fun installFraction(context: Context): Double {

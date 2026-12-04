@@ -39,21 +39,30 @@ jobs:
             echo "::error::Set the repository secrets PLATFORM_REPOSITORY and PLATFORM_READ_TOKEN (docs/RUNBOOK.md, GitHub settings)."
             exit 1
           fi
-      - name: Read the platform's font folder (read-only token, not kept on disk)
+      - name: Read the platform's fonts (read-only token, not kept on disk)
         uses: actions/checkout@v4
         with:
           repository: ${{ secrets.PLATFORM_REPOSITORY }}
           token: ${{ secrets.PLATFORM_READ_TOKEN }}
           path: platform
-          sparse-checkout: app/fonts
+          # Font files and their licences only, found by file name wherever they are kept.
+          sparse-checkout: |
+            *.woff2
+            OFL-*.txt
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Keep only the fonts, their licences and the source commit
         run: |
           mkdir fonts-in
-          # Only the faces the app uses, with their licences (D-043).
+          # Only the faces the app uses, with their licences (D-043). Each must exist exactly once.
           for f in plus-jakarta-sans.woff2 nunito.woff2 noto-sans-arabic.woff2 \
                    OFL-PlusJakartaSans.txt OFL-Nunito.txt OFL-NotoSansArabic.txt; do
-            cp "platform/app/fonts/$f" fonts-in/
+            found=$(find platform -path platform/.git -prune -o -type f -name "$f" -print)
+            if [ "$(printf '%s\n' "$found" | grep -c .)" != 1 ]; then
+              echo "::error::Expected exactly one $f in the platform repository."
+              exit 1
+            fi
+            cp "$found" fonts-in/
           done
           git -C platform rev-parse --short HEAD > fonts-in/COMMIT
           rm -rf platform
@@ -78,13 +87,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: fonts-in
-          path: ${{ runner.temp }}/platform/app/fonts
+          path: ${{ runner.temp }}/fonts-in
       - name: Install fontTools and brotli from Ubuntu's archive
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends python3-fonttools python3-brotli
       - name: Convert
         env:
-          SRC: ${{ runner.temp }}/platform
-        run: /usr/bin/python3 scripts/fonts/import_fonts.py "$SRC" "$(cat "$SRC/app/fonts/COMMIT")"
+          SRC: ${{ runner.temp }}/fonts-in
+        run: /usr/bin/python3 scripts/fonts/import_fonts.py "$SRC" "$(cat "$SRC/COMMIT")"
       - name: Name gate before anything is kept
         run: |
           git add -N androidApp/src/main/res/font androidApp/src/main/assets/licences

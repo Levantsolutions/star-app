@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Builds shared/demo/demo-v1.json, the app's demo file, from the platform's demo dataset.
 
-Input: shared/demo/platform/<school>.json, copied unchanged from the platform's generator by
-scripts/demo/sync_platform_demo.mjs (anchor day in SOURCE.txt). Everything there comes from the
+Input: shared/demo/platform/<school>.json, copied unchanged from the platform's demo generator
+(anchor day in SOURCE.txt; the copy step is kept with the platform team's private notes). Everything there comes from the
 platform: school names, currencies, zones, people, classes, timetable, invoices, messages and
 announcements. Dates become offsets from the anchor day, so the demo never goes stale.
 

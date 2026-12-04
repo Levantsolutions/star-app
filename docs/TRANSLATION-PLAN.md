@@ -8,15 +8,15 @@ machine-translated silently.
 
 | Catalogue | State | Next step |
 |---|---|---|
-| English, `androidApp/src/main/res/values/strings.xml` | Uses the platform's wording where `messages/en.json` has the same text (sign-in errors, notifications, themes, roles, menu labels) | Owner review of the app-only strings |
-| Arabic, `androidApp/src/main/res/values-ar/strings.xml` | Checked string by string against `docs/i18n/GLOSSARY-ar.md` and `messages/ar.json` on 2026-12-03; all six plural forms | Native review (I18N-2) |
+| English, `androidApp/src/main/res/values/strings.xml` | Uses the platform's English wording catalogue where it has the same text (sign-in errors, notifications, themes, roles, menu labels) | Owner review of the app-only strings |
+| Arabic, `androidApp/src/main/res/values-ar/strings.xml` | Checked string by string against the platform's Arabic glossary and catalogue on 2026-12-03, and the new strings on 2026-12-04; all six plural forms | Native review |
 | French | Not started | Waits for the platform catalogue |
 
 ## Glossary rules applied
 
 - Modern Standard Arabic; buttons as verbal nouns (تسجيل الدخول، متابعة، إلغاء).
 - Gender-free forms where they fit, otherwise the generic masculine (glossary 1.9), replacing the plural address of the first draft.
-- Western digits 0 to 9 (B-I18N-0 decision 7); the demo dataset's Arabic room numbers use them too.
+- Western digits 0 to 9 (platform rule); the demo dataset's Arabic room numbers use them too.
 - Family is العائلة; the retired word is refused by the strings gate. Download تحميل; Export تصدير.
 - Approved terms: مدير المدرسة، نائب مدير المدرسة، عضو مجلس الإدارة، موظف، المعلم، وليّ الأمر، الطالب; الإشعارات، الإعلانات، الجدول الدراسي، الرسوم، النماذج، المستندات، مستندات للتوقيع، فصولي، الحماية، تسجيل الدخول بخطوتين، رمز الاسترداد.
 - Themes as the platform's catalogue: الكحلي الكلاسيكي، المحيط، البرقوقي، الجرافيت.

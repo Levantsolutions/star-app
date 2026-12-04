@@ -50,7 +50,7 @@ data class Access(val read: Boolean, val write: Boolean)
 
 /**
  * What the platform says this person, at this school, may use: the answer of
- * `GET /api/v1/mobile/capabilities` (MOBILE-API-2 decision 4, contract step 1.1):
+ * `GET /api/v1/mobile/capabilities`:
  * `{ contract: { version, steps[] }, minAppVersion: { android, ios }, role,
  *    features: { <key>: { read, write } }, stepUp, uploads: { maxBytes, maxFiles, types },
  *    school: { name, timeZone, locale, currency } }`.

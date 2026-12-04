@@ -38,7 +38,9 @@ import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.VerticalGap
 import com.starucation.core.api.ApiError
+import com.starucation.core.api.ProblemKind
 import com.starucation.core.api.Refusal
+import com.starucation.core.api.problemKind
 
 /**
  * The first screen. No school name, list or address is shown or asked for before sign-in
@@ -164,13 +166,13 @@ fun PrivacyLink(origin: String) {
 
 @Composable
 fun problemText(error: ApiError): String = stringResource(
-    when (error) {
-        ApiError.Offline -> R.string.problem_offline
-        is ApiError.TooManyRequests -> R.string.problem_busy
-        is ApiError.Server -> R.string.problem_server
-        // Outside local, CI and Dev every native route answers 404 until the owner enables native sign-in.
-        ApiError.NotFound -> R.string.problem_not_available
-        else -> R.string.problem_generic
+    when (error.problemKind()) {
+        ProblemKind.OFFLINE -> R.string.problem_offline
+        ProblemKind.BUSY -> R.string.problem_busy
+        ProblemKind.SERVER -> R.string.problem_server
+        ProblemKind.SERVICE_UNREACHABLE -> R.string.problem_service_unreachable
+        ProblemKind.NOT_AVAILABLE -> R.string.problem_not_available
+        ProblemKind.GENERIC -> R.string.problem_generic
     }
 )
 

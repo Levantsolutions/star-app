@@ -7,7 +7,7 @@ import com.starucation.core.net.HttpMethod
  *
  * This list is the only place routes are written down. The client refuses to
  * call anything else, and the contract test checks this list against the
- * platform's `docs/mobile/openapi.yaml` once that file is available to the build
+ * platform's machine-readable contract once it is available to the build
  * (see docs/HANDOFF.md). New routes join here only when the platform contract
  * lists them; screens for planned routes switch on through the capability
  * answer, not by editing this list in a hurry.

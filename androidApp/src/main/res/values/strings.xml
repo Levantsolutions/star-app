@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  English wording. Where the platform's catalogue (messages/en.json) has the same text, the app uses
+  English wording. Where the platform's English catalogue has the same text, the app uses
   its wording; the source key is noted in docs/TRANSLATION-PLAN.md. The strings gate checks that
   values-ar has exactly the same keys.
 -->
@@ -60,6 +60,7 @@
     <string name="problem_server">The service is not answering. Try again in a few minutes.</string>
     <string name="problem_not_available">Signing in from the app is not available here yet.</string>
     <string name="problem_generic">Something went wrong. Try again.</string>
+    <string name="problem_service_unreachable">Can\'t reach the school service. Try again later.</string>
 
     <!-- Today -->
     <string name="today_title">Today</string>

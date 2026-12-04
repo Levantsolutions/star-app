@@ -1,0 +1,73 @@
+package com.starucation.core.api
+
+import com.starucation.core.FakeTransport
+import com.starucation.core.auth.SignInFlow
+import com.starucation.core.edge
+import com.starucation.core.host.ApiHost
+import com.starucation.core.runSuspend
+import com.starucation.core.status
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+
+/**
+ * A refusal from in front of the platform (a login wall, a proxy, a captive portal) must read
+ * "Can't reach the school service", never "wrong email or password", and must not end the session.
+ */
+class EdgeRefusalTest {
+    private fun api(t: FakeTransport) = MobileApi(t, ApiHost.production, "0.1.0", delay = {})
+
+    private val edgeAnswers = listOf(
+        edge(401),
+        edge(403),
+        edge(407, body = "Proxy authentication required", contentType = "text/plain"),
+        edge(302, body = "", contentType = null),
+        edge(401, body = """{"message":"Unauthorized"}""", contentType = "application/json"),
+        edge(401, body = """{"error":"x"}""", contentType = "text/html"),
+        edge(401, body = "", contentType = null),
+    )
+
+    @Test
+    fun signInEdgeRefusalIsServiceUnreachableNotWrongPassword() = runSuspend {
+        for (answer in edgeAnswers) {
+            val result = api(FakeTransport(answer)).signIn("a@b.org", "pw")
+            assertEquals(SignInAnswer.Failed(ApiError.ServiceUnreachable), result, "status ${answer.status}")
+            assertNotEquals<SignInAnswer>(SignInAnswer.WrongCredentials, result)
+        }
+    }
+
+    @Test
+    fun platformWrongPasswordStillReadsAsWrongPassword() = runSuspend {
+        assertEquals(SignInAnswer.WrongCredentials, api(FakeTransport(status(401, """{"error":"Wrong email or password"}"""))).signIn("a", "b"))
+    }
+
+    @Test
+    fun secondStepEdgeRefusalIsServiceUnreachable() = runSuspend {
+        assertEquals(SecondStepAnswer.Failed(ApiError.ServiceUnreachable), api(FakeTransport(edge(401))).secondStep("c", "123456"))
+    }
+
+    @Test
+    fun dataRouteEdgeRefusalKeepsTheSession() = runSuspend {
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(edge(401))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.SignInAgain), api(FakeTransport(status(401))).me("tok"))
+    }
+
+    @Test
+    fun signInFlowShowsTheServiceProblemAndKeepsAttempts() = runSuspend {
+        val mfa = status(401, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        val wrong = status(401, """{"error":"bad code"}""")
+        val flow = SignInFlow(api(FakeTransport(edge(401), mfa, edge(401), wrong, wrong, wrong, wrong)), nowMillis = { 0L })
+        val first = flow.submitCredentials("a@b.org", "pw")
+        assertEquals(SignInFlow.State.Problem(ApiError.ServiceUnreachable), first)
+        assertNotEquals<SignInFlow.State>(SignInFlow.State.WrongCredentials, first)
+        assertEquals(SignInFlow.State.EnterCode(5, wrongCode = false), flow.submitCredentials("a@b.org", "pw"))
+        assertEquals(SignInFlow.State.Problem(ApiError.ServiceUnreachable), flow.submitCode("123456"))
+        // The refused code never reached the platform, so all five attempts are still there.
+        repeat(4) { i -> assertEquals(SignInFlow.State.EnterCode(4 - i, wrongCode = true), flow.submitCode("000000")) }
+    }
+
+    @Test
+    fun serviceUnreachableHasItsOwnMessage() {
+        assertEquals(ProblemKind.SERVICE_UNREACHABLE, ApiError.ServiceUnreachable.problemKind())
+    }
+}

@@ -47,7 +47,7 @@
 
             <!--
               No link carries a host or data into the app (owner decision of 2026-12-03). Verified App Links for
-              the fee checkout return (MOBILE-API-2 decision 10, step 1.5) are added with that step.
+              the fee checkout return (platform design) are added with that step.
             -->
         </activity>
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Imports the platform's bundled OFL fonts into the Android app.
 
-The platform ships its faces as WOFF2 under app/fonts (see that folder's README). Android
+The platform ships its faces as WOFF2 files with their OFL licence texts. Android
 resources need TrueType, so this converts the three faces the app uses back to TTF unchanged (no subsetting, every
 name and licence record kept), checks the result, and copies the OFL licence texts beside them.
 
@@ -10,7 +10,7 @@ opens a draft PR with the result. Nothing runs on anyone's computer, and the app
 never downloads fonts (docs/PROMPT.md 13.1). The app picks the fonts up at run time
 (StarTheme.kt, StarFonts); without them it uses the system sans-serif.
 
-Usage: python3 scripts/fonts/import_fonts.py <platform-checkout> <platform-commit>
+Usage: python3 scripts/fonts/import_fonts.py <folder with the font and licence files> <platform-commit>
 Needs fontTools with brotli; the workflow installs Ubuntu's python3-fonttools and python3-brotli.
 """
 import pathlib
@@ -49,10 +49,10 @@ def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    src = pathlib.Path(sys.argv[1]) / "app" / "fonts"
+    src = pathlib.Path(sys.argv[1])
     FONT_DIR.mkdir(parents=True, exist_ok=True)
     LICENCE_DIR.mkdir(parents=True, exist_ok=True)
-    lines = [f"Fonts converted from the platform repository's app/fonts at commit {sys.argv[2]}.",
+    lines = [f"Fonts converted from the platform repository at commit {sys.argv[2]}.",
              "Each WOFF2 file was converted to TrueType unchanged (scripts/fonts/import_fonts.py).", ""]
     for file, (name, licence) in FACES.items():
         text = (src / licence).read_text(encoding="utf-8")

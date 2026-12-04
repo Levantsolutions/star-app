@@ -23,8 +23,16 @@ sealed interface ApiError {
     data class Server(val status: Int) : ApiError
     data object Offline : ApiError
 
-    /** 426 `app_update_required` (MOBILE-API-2 decision 3): show the update screen. */
+    /** 426 `app_update_required`: show the update screen. */
     data object UpdateRequired : ApiError
+
+    /**
+     * Something in front of the platform answered instead of it: a login wall, a proxy or a captive portal.
+     * The answer is a redirect or a refusal without the contract's JSON error, so the platform never saw the
+     * request and nothing is concluded about the password or the session. Shown as "Can't reach the school
+     * service", never as a wrong password, and the session is kept.
+     */
+    data object ServiceUnreachable : ApiError
 
     /** The answer did not match the contract. Never shown raw to the user. */
     data object Unexpected : ApiError

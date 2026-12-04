@@ -1,8 +1,8 @@
 package com.starucation.core.host
 
 /**
- * The only hosts the app ever talks to (owner decision of 2026-12-03; the platform's
- * MOBILE-API-2 decision 5a). There are no per-school addresses: every school shares one
+ * The only hosts the app ever talks to (owner decision of 2026-12-03). There are no
+ * per-school addresses: every school shares one
  * host per environment, and the school is known only after sign-in, from the session.
  *
  * The app never takes a host from the person, a link, an invitation, a QR code or an API

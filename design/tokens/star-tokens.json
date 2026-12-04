@@ -2,7 +2,7 @@
   "$schema": "./star-tokens.schema.json",
   "name": "STARUCATION mobile tokens",
   "version": "2.1.0",
-  "source": "STARUCATION Brand Book v2.1 (3 Dec 2026). The platform's lib/site/brand.ts and app/globals.css are the source of truth; re-check against them when read access is available.",
+  "source": "STARUCATION Brand Book v2.1 (3 Dec 2026). The platform's brand tokens are the source of truth.",
   "color": {
     "canvas": "#F8F9FA",
     "surface": "#FFFFFF",

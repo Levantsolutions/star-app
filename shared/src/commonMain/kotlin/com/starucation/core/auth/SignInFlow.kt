@@ -72,8 +72,8 @@ class SignInFlow(
             SecondStepAnswer.ChallengeEnded -> { reset(); State.ChallengeEnded }
             is SecondStepAnswer.Refused -> { reset(); State.Refused(answer.refusal) }
             is SecondStepAnswer.Failed -> {
-                // A network failure does not use up an attempt the platform never saw.
-                if (answer.error == ApiError.Offline) attemptsUsed--
+                // A network failure or an edge refusal does not use up an attempt the platform never saw.
+                if (answer.error == ApiError.Offline || answer.error == ApiError.ServiceUnreachable) attemptsUsed--
                 State.Problem(answer.error)
             }
         }

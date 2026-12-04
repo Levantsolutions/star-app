@@ -171,7 +171,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
-     * will (school.timeZone, MOBILE-API-2 decision 4). Until then real mode uses the device zone.
+     * will (school.timeZone). Until then real mode uses the device zone.
      */
     private fun today(zone: String? = null): CalendarDate {
         val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()

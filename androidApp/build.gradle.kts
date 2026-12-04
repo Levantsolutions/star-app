@@ -34,8 +34,8 @@ android {
 
         // Release builds talk only to app.starucation.com (core ApiHost.PRODUCTION); no host is configurable here.
         buildConfigField("String", "DEV_HOST", quoted(""))
-        // App config (MOBILE-API-2 decision 16): the environment name signed into every bundle, and the pinned
-        // Ed25519 public keys "kid:base64,kid:base64" (current and next) exported from the Control Plane.
+        // App config (platform design): the environment name signed into every bundle, and the pinned
+        // Ed25519 public verification keys "kid:epoch:base64" (current and next) published by the platform.
         buildConfigField("String", "CONFIG_ENV", quoted(setting("STARUCATION_CONFIG_ENV", "production")))
         buildConfigField("String", "CONFIG_PUBLIC_KEYS", quoted(setting("STARUCATION_CONFIG_KEYS")))
         // "Explore a demo school" can be switched off per build (section 0.1.3).

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Arabic wording, checked against the platform's docs/i18n/GLOSSARY-ar.md and messages/ar.json:
+  Arabic wording, checked against the platform's Arabic glossary and wording catalogue:
   Modern Standard Arabic; buttons as verbal nouns; gender-free forms where they fit, otherwise the
-  generic masculine (glossary 1.9); Western digits (B-I18N-0 decision 7); العائلة for family (the retired word never);
+  generic masculine (glossary 1.9); Western digits (platform rule); العائلة for family (the retired word never);
   تحميل for Download; تصدير for Export; STARUCATION and "Powered by LDS" stay in Latin script in the
   interface (glossary 1.12) and the Arabic name is ستاريوكيشن where Arabic text names the product.
-  Terms in the owner-approved sheet are used as approved. Still a draft for native review (I18N-2).
+  Terms in the owner-approved sheet are used as approved. Still a draft for native review.
 -->
 <resources>
     <string name="welcome_title">مدرستك على هاتفك</string>
@@ -59,6 +59,7 @@
     <string name="problem_server">الخدمة لا تستجيب. يُرجى المحاولة مرة أخرى بعد بضع دقائق.</string>
     <string name="problem_not_available">تسجيل الدخول من التطبيق غير متاح هنا بعد.</string>
     <string name="problem_generic">حدث خطأ. يُرجى المحاولة مرة أخرى.</string>
+    <string name="problem_service_unreachable">تعذّر الوصول إلى خدمة المدرسة. يُرجى المحاولة مرة أخرى لاحقًا.</string>
 
     <string name="today_title">اليوم</string>
     <string name="today_all_clear">لا يوجد ما يحتاج إلى إجراء الآن.</string>

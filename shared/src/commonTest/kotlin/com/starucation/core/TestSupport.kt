@@ -33,4 +33,10 @@ class FakeTransport(vararg answers: Any) : HttpTransport {
 }
 
 fun ok(body: String) = HttpResponse(200, body = body)
-fun status(code: Int, body: String = "{}", headers: Map<String, String> = emptyMap()) = HttpResponse(code, headers, body)
+/** An answer from the platform itself: contract v1 errors are JSON `{ "error": string, "code"?: string }`. */
+fun status(code: Int, body: String = """{"error":"refused"}""", headers: Map<String, String> = emptyMap()) =
+    HttpResponse(code, mapOf("Content-Type" to "application/json; charset=utf-8") + headers, body)
+
+/** An answer from something in front of the platform (a login wall, a proxy, a captive portal). */
+fun edge(code: Int, body: String = "<html><body>Log in to continue</body></html>", contentType: String? = "text/html") =
+    HttpResponse(code, if (contentType == null) emptyMap() else mapOf("Content-Type" to contentType), body)

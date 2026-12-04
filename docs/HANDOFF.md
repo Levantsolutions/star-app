@@ -1,26 +1,25 @@
 # Handoff
 
-Updated 2026-12-04 (third session). Start every session here (docs/PROMPT.md 22). The demo list below takes it past 80 lines, at the owner's request.
+Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22). The demo list below takes it past 80 lines, at the owner's request.
 
 ## Current work
 
 - PR #1, branch `feat/m0-m1-foundations`: M0 foundations, M1 Android shell, demo mode, owner review items of 2026-12-04.
 - No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041): fonts and Dev builds are GitHub Actions jobs.
-- star-app is private from 2026-12-04 (D-042): Actions minutes and artifact storage count against the plan; costs in docs/RUNBOOK.md.
+- star-app is public (D-045). Public docs keep only controls in place and feature names; internal platform details, open security items and the detailed request list are kept privately with the platform team.
 - Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
-- The earlier assumptions were replaced with the platform's contract, wording, glossary, fonts and demo data in the second session (D-033 to D-040).
 
 ## Blockers
 
-- **App-config keys do not exist yet.** The platform's key export is part of MOBILE-API-2 (platform PR #770, not merged). Until it lands there are no public verification keys to pin, so the nightly update stays off in every build and release builds cannot be made (the build refuses an empty `STARUCATION_CONFIG_KEYS`). This is not an owner step.
-- **Dev is closed to the app at the edge.** Dev sits behind Netlify team login protection on purpose, so every real-mode call from a Dev build (sign-in, `/api/v1/mobile/*`, app config) is refused at the edge with 401, which the app shows as the generic sign-in refusal. Real-mode Dev testing waits for the platform's answer to APIS-NEEDED #18; the protection stays on. Demo mode is the way to test until then.
-- **Native sign-in exists only on Dev.** The platform has no setting for it today (APIS-NEEDED #4). Release builds cannot sign in until the requested Control Plane switch exists and is on.
+- **App-config keys are not published yet.** The platform does not publish the public verification keys for the signed app config yet (APIS-NEEDED #15). Until it does, the nightly update stays off in every build and release builds cannot be made (the build refuses an empty `STARUCATION_CONFIG_KEYS`). This is not an owner step.
+- **Dev is closed to the app at its edge, on purpose.** Dev has login protection at its edge, so every real-mode call from a Dev build is refused there; the app shows "Can't reach the school service. Try again later." Testing against Dev waits for APIS-NEEDED #18; the protection stays on. Demo mode is the way to test until then.
+- **Native sign-in is available only on Dev.** Release builds cannot sign in until the platform switches it on for those environments (APIS-NEEDED #4).
 
 ## Checks
 
 | Check | Result |
 |---|---|
-| Shared core tests (66) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Shared core tests (72) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
 | Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
 | Import fonts and Dev APK workflows | Not executed: manual, need the settings in docs/RUNBOOK.md and the workflows on `main` |
@@ -28,12 +27,12 @@ Updated 2026-12-04 (third session). Start every session here (docs/PROMPT.md 22)
 
 ## Waiting on others
 
-- Platform: MOBILE-API-2 (PR #770) with the key export, feature key list, `sig` encoding, `brand` shape, `env` names, demo path (APIS-NEEDED #2, #15); the Control Plane switch (APIS-NEEDED #4); a Dev access path behind Netlify protection (APIS-NEEDED #18).
-- Owner: GitHub settings in docs/RUNBOOK.md; Q0 (when native sign-in opens beyond Dev), Q4 (students), Q6 (renewal).
+- Platform: APIS-NEEDED #4, #15 and #18 first, then the rest of the list.
+- Owner: GitHub settings in docs/RUNBOOK.md; when native sign-in opens beyond Dev, students on the app, session renewal.
 
 ## Demo data: the platform's set and what the app adds
 
-The copy in `shared/demo/platform/` is `buildDemoDataset` from platform `main` at c6d4e99 (PR #769 merged), anchor day 2026-12-07; re-checked 2026-12-04, identical to the PR #769 head it replaced. Taken as is: the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
+The copy in `shared/demo/platform/` is the platform's demo generator output from platform `main` at c6d4e99, anchor day 2026-12-07; re-checked on 2026-12-04. Taken as is: the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
 
 Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per school in its data language (English / French / Arabic):
 
@@ -55,8 +54,8 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 ## Next items, in order
 
 1. Owner merges PR #1, sets the GitHub settings, runs "Import fonts", then marks its PR ready.
-2. Contract test comparing `ContractV1.routes` with the platform's openapi.yaml.
-3. Step 1.1 screens as the platform ships it: capabilities, step-up, notification routes.
+2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
+3. Capability-driven screens as the platform ships them.
 4. Demo screens for the section 14 journeys on `DemoSource`.
-5. Offline cache (section 18), rooted-device warning, FLAG_SECURE helper.
+5. The remaining controls of the private security list.
 6. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).

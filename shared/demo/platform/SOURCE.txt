@@ -1,2 +1,2 @@
-Copied from the platform repository's lib/demo (main c6d4e99, after PR 769 merged), anchor day 2026-12-07.
-Do not edit by hand; run scripts/demo/sync_platform_demo.mjs.
+Copied unchanged from the platform's demo generator (platform main c6d4e99), anchor day 2026-12-07.
+Do not edit by hand; the copy step is kept with the platform team's private notes.

@@ -38,7 +38,7 @@ data class NotificationItem(
     val id: String,
     val type: String,
     val body: String,
-    /** A web path today; MOBILE-API-2 decision 12 adds an app route beside it. */
+    /** A web path today; the platform plans an app route beside it. */
     val link: String?,
     /** ISO-8601 instant, or null while unread. */
     val readAt: String?,

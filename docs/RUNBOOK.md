@@ -7,41 +7,33 @@ For a person operating the app. Nothing here needs Claude or any AI service.
 All builds run in GitHub Actions. The "Import fonts" and "Dev APK" workflows appear under the
 Actions tab once PR #1 is merged into `main`. Each step below is done in a web browser on github.com.
 
-**star-app is private** (owner decision, 2026-12-04). What that changes:
+**star-app is public** (owner decision, 2026-12-04). What that means:
 
-- **Actions minutes count.** Public repositories run free; private ones use the organisation plan's included
-  minutes, then paid minutes. Linux only, at 1 minute per minute; no macOS job (10 times the rate) until the owner
-  approves one. Measured on PR #1 (GitHub rounds each job up to a whole minute): CI about 5 billed minutes per
-  run (gates 1, build 4), and only for non-draft PRs. Dev APK about 5 minutes and Import fonts about 3 minutes,
-  only when started by hand. Nothing runs on a schedule. Each push to a ready PR starts a run, and a newer push
-  cancels the older run.
-- **Storage counts.** Artifacts count towards the plan's storage; every artifact here is kept 1 to 3 days. The
-  Gradle and pip caches are GitHub's free 10 GB cache per repository.
-- **Artifacts are private.** Only people with read access to star-app can see run logs or download artifacts,
-  the Dev APK included. Anyone you send a Dev APK to needs read access to star-app, or you download it and
-  pass it on yourself.
-- **Logs are private.** Run logs are visible only to people with access to star-app. Variables still print in
-  logs and secrets are still masked.
-- **Branch protection.** On GitHub's Free plan, rules that protect `main` in a private repository need a paid
-  plan (Team or above). "No direct commits to `main`" (D-036) is then a working rule, not a setting GitHub enforces.
+- **Actions minutes:** standard GitHub-hosted runners are free for public repositories. The cost rules stay
+  (drafts skipped, cancel-in-progress, caches, short artifact retention, no schedules, no macOS).
+- **Run logs and artifacts are public.** Anyone can read run logs, and anyone signed in to GitHub can download
+  artifacts while they are kept. So the Dev host and the platform repository's name are **secrets** (GitHub
+  masks secrets in logs), and the Dev APK is kept 1 day.
+- **Docs are public.** This repository keeps only controls in place and feature names. Internal details of the
+  platform, open items and the detailed request list live in the platform's private repository.
 
-**1. Dev host (repository variable `STARUCATION_DEV_HOST`)**
+**1. Dev host (repository secret `STARUCATION_DEV_HOST`)**
 
 1. Open https://github.com/Levantsolutions/star-app and click **Settings** (top bar).
 2. In the left menu, under **Security**, click **Secrets and variables**, then **Actions**.
-3. Click the **Variables** tab, then **New repository variable**.
-4. Name: `STARUCATION_DEV_HOST`. Value: the Dev host as `https://` plus the host name, lower case, with no path and no trailing slash.
-5. Click **Add variable**.
+3. Click the **Secrets** tab, then **New repository secret**.
+4. Name: `STARUCATION_DEV_HOST`. Secret: the Dev host as `https://` plus the host name, lower case, with no path and no trailing slash.
+5. Click **Add secret**.
 
-GitHub prints a variable's value in the Dev APK run log, which only people with access to star-app can
-read. If you prefer it masked there too, create it as a **secret** with the same name instead (step 3,
-**Secrets** tab, **New repository secret**); the workflow reads the secret first, then the variable. Either
-way the host is inside the Dev APK. PR builds never receive the host. Without it, a Dev build reaches no
-server (`dev-host-not-set.invalid`), never production.
+If a repository **variable** of that name was created earlier, delete it: **Variables** tab, the bin icon beside
+`STARUCATION_DEV_HOST`. The workflow reads only the secret. The host is still inside every Dev APK, which any
+signed-in GitHub user can download for the 1 day the artifact is kept. PR builds never receive the host. Without
+it, a Dev build reaches no server (`dev-host-not-set.invalid`), never production.
 
-Dev is behind Netlify team login protection on purpose, so a Dev APK's calls to the Dev host are refused at
-the edge until the platform provides an access path for the app (docs/APIS-NEEDED.md #18). Until then, test
-with "Explore a demo school"; a Dev APK is useful only for checking install, screens and demo mode.
+Dev has login protection at its edge on purpose, so a Dev APK's calls to the Dev host are refused there until
+the platform provides an access path for the app (docs/APIS-NEEDED.md #18). The app then shows "Can't reach the
+school service. Try again later." Until then, test with "Explore a demo school"; a Dev APK is useful only for
+checking install, screens and demo mode.
 
 **2. Platform font source (two repository secrets, for "Import fonts")**
 
@@ -61,7 +53,7 @@ with "Explore a demo school"; a Dev APK is useful only for checking install, scr
    It is a secret, not a variable, so GitHub masks it in run logs.
 
 **When the token expires.** GitHub emails the token's owner a few days before. An expired token affects
-nothing but "Import fonts": its first job stops at "Read the platform's font folder" and the run's last
+nothing but "Import fonts": its first job stops at "Read the platform's fonts" and the run's last
 step says the token is the likely cause. To renew: your avatar, **Settings**, **Developer settings**,
 **Personal access tokens**, **Fine-grained tokens**, open `star-app font import`, **Regenerate token**,
 pick a new expiry of 90 days or less, **Regenerate token**, copy it. Then in star-app: **Settings**,
@@ -82,7 +74,7 @@ and approve pull requests**, then **Save**. If it is greyed out, the organisatio
   fonts, runs the gates, keeps the files as a 3-day artifact and opens a draft PR. Open that PR and click
   **Ready for review**: that starts CI. Merge when green. Run it again only when the platform changes its fonts.
 - Dev APK: **Actions**, **Dev APK**, **Run workflow**, pick the branch. The APK is under **Artifacts** on the run
-  page for 3 days. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
+  page for 1 day. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
 
 ## Build settings
 
@@ -90,8 +82,8 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 
 | Name | Where | Used for |
 |---|---|---|
-| `STARUCATION_DEV_HOST` | Repository variable, or a secret of the same name (also masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed (its name holds the platform's earlier name) |
-| `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Repository variables, optional | Dev builds: app-config environment name (default `dev`) and pinned keys |
+| `STARUCATION_DEV_HOST` | Repository secret (masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed (its name holds the platform's earlier name) |
+| `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Repository variables, optional (public values) | Dev builds: app-config environment name (default `dev`) and pinned keys |
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |
 | `STARUCATION_VERSION_NAME`, `STARUCATION_VERSION_CODE` | Release workflow | Version, from the tag and run number |
@@ -99,8 +91,8 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 
 **Config keys are public verification keys only.** Both `..._CONFIG_KEYS` settings hold Ed25519 public keys
 written `kid:epoch:base64` (32-byte keys), comma-separated. No private key may ever be in the app, this
-repository, or GitHub variables or secrets; the platform signs and keeps its private keys. The platform's key
-export does not exist yet (MOBILE-API-2, platform PR #770, not merged), so these stay empty for now (docs/HANDOFF.md, Blockers).
+repository, or GitHub variables or secrets; the platform signs and keeps its private keys. The platform does not
+publish these keys yet, so these settings stay empty for now (docs/HANDOFF.md, Blockers).
 
 Release builds always talk to app.starucation.com; no setting changes that.
 
@@ -136,4 +128,5 @@ feature is hidden at the next update; a switch can only hide, never grant. Publi
 2. **A bad app config went out:** publish a corrected one (higher `seq`). Devices that fail to start twice roll back on their own and never reapply that version.
 3. **A feature misbehaves:** add it to the `kill` object of the app config and publish.
 4. **Suspected token leak:** ask the platform to revoke sessions for the account; sign-out on any device also ends every session of the account.
-5. **Push flood or wrong push content:** the app ignores any push that is not exactly the content-free format; disable sending on the platform.
+5. **Sign-in or loading shows "Can't reach the school service":** something in front of the platform (its edge protection, a proxy or a captive portal) answered instead of the platform. Sessions are kept and no sign-in attempt is used up. Check the environment's edge settings with the platform team, or the person's network.
+6. **Push flood or wrong push content:** the app ignores any push that is not exactly the content-free format; disable sending on the platform.

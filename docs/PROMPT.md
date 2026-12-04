@@ -248,18 +248,7 @@ Signing is an everyday action, not configuration.
 
 ## 5. Platform facts you build against (verified 2026-12-03)
 
-Read these files in the platform repository before writing code. They are the contract; this section only summarises them.
-
-- `docs/mobile/API-CONTRACT.md`: the contract in words.
-- `docs/mobile/openapi.yaml`: the machine contract. Generate the API client from it.
-- `docs/mobile/PUSH.md`: push rules.
-- `docs/design/MOBILE-SERVER.md`: server decisions and open questions.
-- `docs/design/F-GuardianMobile.md` and `docs/design/FAM-4.md`: the family usability standard and tap targets.
-- `lib/site/brand.ts`, `app/globals.css` and `app/fonts/`: brand tokens, themes and fonts.
-- `messages/en.json` and `messages/ar.json`: wording catalogues.
-- `docs/i18n/GLOSSARY-ar.md` and `docs/design/B-I18N-2.md`: Arabic rules.
-- `lib/access/rbac.ts`: roles and permissions. Read it; never copy logic you do not need.
-- `lib/navigation/navigation.ts`: the modules each portal has, and their order.
+Read the platform's mobile contract (in words and machine-readable), its push rules, its server decisions for the app, the family usability standard, its brand tokens, themes and fonts, its English and Arabic wording catalogues and Arabic glossary, its roles and permissions, and its navigation order before writing code. They are the contract; this section only summarises them. Where each lives in the platform repository is in the platform team's private notes, not in this public repository.
 
 ### 5.1 Addresses
 
@@ -351,7 +340,7 @@ The app shows none of these until the platform builds them. List the ones you wa
 
 The app token opens 5 data routes plus sign-in and sign-out. The full app in section 4 needs most of section 6 opened to the app token. Under the platform's rules, a route joins the app contract only through one platform change that updates:
 - its server decisions;
-- `docs/mobile/*`;
+- the platform's mobile contract documents;
 - the server's allowed prefix list;
 - a contract test.
 
@@ -359,7 +348,7 @@ The app token opens 5 data routes plus sign-in and sign-out. The full app in sec
 
 1. Build the app shell, sign-in, Today, notifications, push, settings and the design system first. These work on today's contract.
 2. Build each feature behind a capability check:
-   - The feature appears only when the platform's contract (openapi) lists its route under the app prefix.
+   - The feature appears only when the platform's machine-readable contract lists its route under the app prefix.
    - Until then it is compiled in, hidden, and tested against a recorded contract fixture.
    - Never hit an unlisted route.
 3. Keep `docs/APIS-NEEDED.md` current, ordered by user value. The owner passes it to the platform team; the platform adds routes; the app's nightly update (section 9) picks them up through the capability endpoint and switches the features on.
@@ -448,7 +437,7 @@ The app keeps itself in step with the platform on its own. Every night at midnig
 
 Some platform changes need new app code, such as a new kind of screen or a breaking contract change. These go through the normal release pipeline, with no AI step:
 
-- The platform records app-affecting changes for each contract version in its mobile changelog (`docs/mobile/CHANGELOG.md` on the platform).
+- The platform records app-affecting changes for each contract version in its mobile changelog.
 - The mobile team reads it before each release and records the contract versions the app supports in `docs/PLATFORM_CHANGES.md`.
 - When the platform moves to a contract version the app does not support, the app pauses only the affected features. It asks for an update when the platform raises the minimum app version.
 - During development, Claude Code sessions may read the platform repository read-only (section 2.2) to build features. That is a build aid; the published app never depends on it.
@@ -460,7 +449,7 @@ Some platform changes need new app code, such as a new kind of screen or a break
 - **Decision of record:** native Android in Kotlin first, then iOS. The installable web app (PWA) is dropped.
 
   Recommended way to honour that and still ship iOS without writing everything twice:
-  - **Shared core (Kotlin Multiplatform):** networking (Ktor) with the client generated from `openapi.yaml`, models, the nightly update (scheduling, signature and schema checks, rollback), validation, date and money formatting, the capability engine, and storage interfaces.
+  - **Shared core (Kotlin Multiplatform):** networking (Ktor) with the client generated from the platform's machine-readable contract, models, the nightly update (scheduling, signature and schema checks, rollback), validation, date and money formatting, the capability engine, and storage interfaces.
   - **Android UI:** Jetpack Compose with Material 3, themed to STARUCATION tokens, not stock Material colours.
   - **iOS UI:** SwiftUI, consuming the shared core.
 
@@ -578,7 +567,7 @@ Design a complete mobile design system and the key screens for STARUCATION. Deli
 ### 13.1 Brand
 
 - Product name "STARUCATION", in Arabic ستاريوكيشن (never ستاريكيشن), endorsement "Powered by LDS". The logo and wordmark come from the platform's brand files; do not redraw them.
-- Colours only from the platform's `--star-*` tokens (`lib/site/brand.ts`, `app/globals.css`). For example:
+- Colours only from the platform's `--star-*` tokens. For example:
 
   | Token | Value | Use |
   |---|---|---|
@@ -751,7 +740,7 @@ Design a complete mobile design system and the key screens for STARUCATION. Deli
 ### 19.1 Tests
 
 - **Unit:** the shared core (nightly update including bad-signature, bad-schema and rollback cases, capability engine, formatting of dates, money and direction, validation). Coverage target 80% for the core.
-- **Contract:** the generated client against the platform's `openapi.yaml`. A recorded-fixture test runs for every route the app calls. The build fails if the app calls a route not in the contract.
+- **Contract:** the generated client against the platform's machine-readable contract. A recorded-fixture test runs for every route the app calls. The build fails if the app calls a route not in the contract.
 - **UI:** Compose UI tests and XCUITest for the journeys in section 14, in English and Arabic, at 100% and 200% text size.
 - **Accessibility:** automated checks (Android Accessibility Test Framework, XCUITest audits) plus a manual screen-reader pass per release.
 - **Device runs:** the platform's guardian device test script (`docs/uat/GUARDIAN-MOBILE-DEVICE-RUN.md`) on real phones before any store release. This is an owner action.

@@ -216,7 +216,7 @@ class AppGraph(private val context: Context) {
     }
 
     companion object {
-        /** MOBILE-API-2 decision 16, contract step 1.1a. */
+        /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
     }
 }
