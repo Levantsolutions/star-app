@@ -102,10 +102,14 @@ class AppGraph(private val context: Context) {
             304 -> FetchResult.NotModified
             else -> FetchResult.Failed
         }
-    } catch (e: Exception) { FetchResult.Failed }
+    } catch (ignored: Exception) { FetchResult.Failed }
 
-    /** The current verified config, or null when none was ever applied. */
-    fun appConfig(): AppConfig? = try { configStore.current()?.let { AppConfig.parse(it.payloadText) } } catch (e: Exception) { null }
+    /**
+     * The current config, or null to use the copies built into the app: no update ran yet, or the stored
+     * bundle is expired, signed by a key this build no longer pins, or rolled back (ConfigUpdater.usable).
+     */
+    fun appConfig(): AppConfig? =
+        try { updater?.usable(configStore.current())?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
 
     fun killSwitches(): Set<Module> = appConfig()?.killSwitches.orEmpty()
 
@@ -124,8 +128,8 @@ class AppGraph(private val context: Context) {
     /** Newest valid demo data: the verified update's copy if any, otherwise the copy bundled with this release. */
     fun demoDataset(): DemoDataset {
         try {
-            configStore.current()?.demoText?.let { return DemoDataset.parse(it) }
-        } catch (e: JsonShapeException) { /* fall back to the bundled copy */ }
+            updater?.usable(configStore.current())?.demoText?.let { return DemoDataset.parse(it) }
+        } catch (ignored: JsonShapeException) { /* fall back to the bundled copy */ }
         return DemoDataset.parse(context.assets.open("demo-v1.json").bufferedReader().use { it.readText() })
     }
 
@@ -143,7 +147,7 @@ class AppGraph(private val context: Context) {
                 me = Me(me.str("id"), me.str("name"), Role.fromWire(me.str("role")) ?: return null, me.str("schoolName"), me.strOrNull("expiresAt")),
             )
         }
-    } catch (e: Exception) { null }
+    } catch (ignored: Exception) { null }
 
     fun saveSession(s: SchoolSession) {
         sessionStore.write("sessions", buildJsonObject {
@@ -183,7 +187,7 @@ class AppGraph(private val context: Context) {
                 val r = api().signOut(parseObject(text).str("token"))
                 // Done when it worked or the token is already invalid.
                 if (r is ApiResult.Ok || (r as? ApiResult.Failed)?.error == ApiError.SignInAgain) pendingStore.delete("pending-sign-out")
-            } catch (e: JsonShapeException) { pendingStore.delete("pending-sign-out") }
+            } catch (ignored: JsonShapeException) { pendingStore.delete("pending-sign-out") }
         }
     }
 

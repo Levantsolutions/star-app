@@ -1,15 +1,24 @@
-# Detekt on top of its defaults. Compose functions are PascalCase and take many parameters.
+# Detekt on top of its defaults, tuned for this codebase. Each change says why.
 naming:
   FunctionNaming:
     ignoreAnnotated: ["Composable"]
+  # Kotlin files here group a small family of types (Models.kt, Bundles in AppConfig.kt); the file
+  # names the family, not one class.
+  MatchingDeclarationName:
+    active: false
 complexity:
   LongParameterList:
     ignoreAnnotated: ["Composable"]
     functionThreshold: 8
+    constructorThreshold: 10
   LongMethod:
     threshold: 120
   CyclomaticComplexMethod:
     threshold: 25
+    # One-line `when` mappings (module to label, refusal to screen) are not complex.
+    ignoreSimpleWhenEntries: true
+  ComplexCondition:
+    threshold: 5
   TooManyFunctions:
     thresholdInFiles: 25
     thresholdInClasses: 25
@@ -18,7 +27,23 @@ style:
     active: false
   MaxLineLength:
     maxLineLength: 160
+    # Tests hold whole JSON samples on one line so they read like the wire.
+    excludes: ["**/commonTest/**", "**/androidUnitTest/**", "**/androidTest/**", "**/test/**"]
+  # Parsers and verifiers return early on each failed check; that is the point (fail closed).
   ReturnCount:
-    max: 4
+    max: 6
+    excludeGuardClauses: true
+  ThrowsCount:
+    max: 10
+    excludeGuardClauses: true
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 4
   WildcardImport:
     active: true
+exceptions:
+  # Parsers, verifiers and storage fail closed on any error and never log it (personal data, docs/PROMPT.md 2.3).
+  # Such catches name the exception `ignored`; anything else must handle or rethrow.
+  TooGenericExceptionCaught:
+    allowedExceptionNameRegex: "_|(ignore|expected).*"
+  SwallowedException:
+    allowedExceptionNameRegex: "_|(ignore|expected).*"

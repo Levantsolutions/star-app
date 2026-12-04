@@ -31,3 +31,8 @@ Status as of 2026-12-03, M0 and M1 code. "Done" means implemented in code in thi
 ## Independent review, 2026-12-03
 
 A separate reviewer agent read the security-sensitive code and reported 12 findings (4 high, 4 medium, 4 low). Fixed in the same PR: invitation-link phishing path (shown host, links ignored after sign-in), unsigned envelope header, forgeable fallback key, rollback misfires and replays, app lock after process death, bundle store overlap and partial writes, privacy gate bypasses, sign-out order and offline retry, address look-alikes and ports, link replay on recreate, a no-AI pattern typo, and the gitleaks licence issue. Since then the address question is closed by the fixed-host rule (D-033), which supersedes the invitation-link fixes. Open: recents thumbnail hiding, pinning CI actions by commit SHA.
+
+## Independent review, second round (2026-12-03)
+
+A reviewer agent read the fixed-host and app-config changes: 9 findings (1 high, 2 medium, 6 low). All fixed in the same PR (D-040). The fixed-host rule was confirmed: release builds never use the Dev host, redirects are off, the demo path stays on the same host, signatures are checked before parsing, and no token is logged.
+

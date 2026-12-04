@@ -29,8 +29,9 @@ Updated 2026-12-03 (second session). Start every session here (docs/PROMPT.md 22
 
 | Check | Result |
 |---|---|
-| Shared core tests (62) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Shared core tests (66) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
+| Independent security review, second round | Executed: 9 findings, all fixed (D-040) |
 | Gradle build, detekt, Android lint, Compose UI tests | See the PR's CI run |
 | Device runs, accessibility pass, Arabic and 200% text | Not executed |
 

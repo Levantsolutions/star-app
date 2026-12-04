@@ -159,7 +159,9 @@ fun Skeleton(lines: Int = 3) {
  */
 @Composable
 fun StarMark(size: androidx.compose.ui.unit.Dp = 48.dp, modifier: Modifier = Modifier) {
-    val star = PathParser().parsePathString("M32 4L36.06 16.42L49.12 16.44L38.56 24.13L42.58 36.56L32 28.9L21.42 36.56L25.44 24.13L14.88 16.44L27.94 16.42Z").toPath()
+    val star = PathParser().parsePathString(
+        "M32 4L36.06 16.42L49.12 16.44L38.56 24.13L42.58 36.56L32 28.9L21.42 36.56L25.44 24.13L14.88 16.44L27.94 16.42Z",
+    ).toPath()
     val folio = PathParser().parsePathString("M12 40L30 49V59L12 50V40ZM52 40L34 49V59L52 50V40Z").toPath()
     val blue = LocalStarPalette.current.accent.brand
     Canvas(modifier.size(size)) {

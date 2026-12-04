@@ -99,7 +99,7 @@ class MobileApi(
                 403 -> SignInAnswer.Refused(Refusal.fromCode(codeOrNull(response)))
                 else -> SignInAnswer.Failed(errorFor(response))
             }
-        } catch (e: JsonShapeException) {
+        } catch (ignored: JsonShapeException) {
             SignInAnswer.Failed(ApiError.Unexpected)
         }
     }
@@ -133,7 +133,7 @@ class MobileApi(
                 403 -> SecondStepAnswer.Refused(Refusal.fromCode(codeOrNull(response)))
                 else -> SecondStepAnswer.Failed(errorFor(response))
             }
-        } catch (e: JsonShapeException) {
+        } catch (ignored: JsonShapeException) {
             SecondStepAnswer.Failed(ApiError.Unexpected)
         }
     }
@@ -213,7 +213,7 @@ class MobileApi(
         while (true) {
             val response = try {
                 transport.execute(request)
-            } catch (e: NetworkUnavailable) {
+            } catch (ignored: NetworkUnavailable) {
                 if (route.method.idempotent && attempt < maxRetries) {
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
@@ -245,9 +245,9 @@ class MobileApi(
                 if (response.status in 200..299) {
                     try {
                         ApiResult.Ok(parse(parseObject(response.body)))
-                    } catch (e: JsonShapeException) {
+                    } catch (ignored: JsonShapeException) {
                         ApiResult.Failed(ApiError.Unexpected)
-                    } catch (e: IllegalArgumentException) {
+                    } catch (ignored: IllegalArgumentException) {
                         ApiResult.Failed(ApiError.Unexpected)
                     }
                 } else ApiResult.Failed(errorFor(response))
@@ -274,7 +274,7 @@ class MobileApi(
     }
 
     private fun codeOrNull(response: HttpResponse): String? =
-        try { parseObject(response.body).strOrNull("code") } catch (e: JsonShapeException) { null }
+        try { parseObject(response.body).strOrNull("code") } catch (ignored: JsonShapeException) { null }
 
     companion object {
         const val MAX_INLINE_RETRY_AFTER_SECONDS = 10L

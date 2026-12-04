@@ -75,7 +75,11 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
     var confirmSignOut by remember { mutableStateOf(false) }
     var lastSuccess by remember { mutableStateOf(bundles.state.lastSuccessMillis) }
 
-    LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+    LazyColumn(
+        Modifier.padding(padding).fillMaxSize(),
+        contentPadding = PaddingValues(StarSpace.lg),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
         item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) }
 
         item { SectionTitle(stringResource(R.string.settings_language)) }
@@ -122,9 +126,13 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
 
         item { SectionTitle(stringResource(R.string.settings_about)) }
         item { BrandLockup(onBlue = false) }
-        item { Text(stringResource(R.string.settings_versions, BuildConfig.VERSION_NAME, BuildConfig.CONTRACT_VERSION), style = MaterialTheme.typography.bodyMedium) }
         item {
-            val bundleLine = stringResource(R.string.settings_config_version, bundles.current()?.version?.toString() ?: stringResource(R.string.settings_config_builtin))
+            val versions = stringResource(R.string.settings_versions, BuildConfig.VERSION_NAME, BuildConfig.CONTRACT_VERSION)
+            Text(versions, style = MaterialTheme.typography.bodyMedium)
+        }
+        item {
+            val version = bundles.current()?.version?.toString() ?: stringResource(R.string.settings_config_builtin)
+            val bundleLine = stringResource(R.string.settings_config_version, version)
             Text(bundleLine, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
         item {

@@ -182,7 +182,11 @@ private fun TopBar(
             val badge = if (unread > 0) pluralStringResource(R.plurals.cd_unread_badge, unread, unread) else null
             val notificationsLabel = stringResource(R.string.cd_notifications) + (badge?.let { ", $it" } ?: "")
             IconButton(onClick = onNotifications, modifier = Modifier.semantics { contentDescription = notificationsLabel }) {
-                BadgedBox(badge = { if (unread > 0) Badge(containerColor = StarColors.amberCta, contentColor = StarColors.onDark) { Text(if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString()) } }) {
+                BadgedBox(badge = {
+                    if (unread > 0) Badge(containerColor = StarColors.amberCta, contentColor = StarColors.onDark) {
+                        Text(if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString())
+                    }
+                }) {
                     Icon(Icons.Filled.Notifications, contentDescription = null)
                 }
             }
@@ -265,7 +269,10 @@ private fun todayText(item: TodayItem, months: MonthNames): Triple<String, Strin
         TodayItem.Kind.APPROVALS_WAITING -> Triple(pluralStringResource(R.plurals.today_approvals, item.count, item.count), null, null)
         TodayItem.Kind.TO_SIGN -> Triple(item.title, due, stringResource(R.string.today_to_sign))
         TodayItem.Kind.FORM_TO_FILL -> Triple(item.title, due, stringResource(R.string.today_to_fill))
-        TodayItem.Kind.TO_PAY -> Triple(item.title, listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · "), stringResource(R.string.today_to_pay))
+        TodayItem.Kind.TO_PAY -> {
+            val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ")
+            Triple(item.title, detail, stringResource(R.string.today_to_pay))
+        }
         TodayItem.Kind.LEAVE_STATUS, TodayItem.Kind.EXPENSE_STATUS -> Triple(item.title, item.detail, null)
     }
 }
@@ -286,7 +293,11 @@ private fun ChildSwitcher(children: List<Pair<String, String>>, selected: String
 fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshNotifications() }
-    LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+    LazyColumn(
+        Modifier.padding(padding).fillMaxSize(),
+        contentPadding = PaddingValues(StarSpace.lg),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.module_notifications), style = MaterialTheme.typography.headlineSmall)
@@ -324,7 +335,11 @@ fun MoreScreen(padding: PaddingValues, role: Role, model: ShellModel, onOpen: (M
     var query by rememberSaveable { mutableStateOf("") }
     val modules = RoleNavigation.moreList(role, state.engine)
     val named = modules.map { it to moduleName(it) }.filter { query.isBlank() || it.second.contains(query, ignoreCase = true) }
-    LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+    LazyColumn(
+        Modifier.padding(padding).fillMaxSize(),
+        contentPadding = PaddingValues(StarSpace.lg),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
         item { Text(stringResource(R.string.nav_more), style = MaterialTheme.typography.headlineSmall) }
         item {
             OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
@@ -341,7 +356,10 @@ fun MoreScreen(padding: PaddingValues, role: Role, model: ShellModel, onOpen: (M
  */
 @Composable
 fun ModulePendingScreen(padding: PaddingValues, module: Module) {
-    Column(Modifier.padding(padding).fillMaxSize().background(StarColors.canvas).padding(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+    Column(
+        Modifier.padding(padding).fillMaxSize().background(StarColors.canvas).padding(StarSpace.lg),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
         Text(moduleName(module), style = MaterialTheme.typography.headlineSmall)
         Notice(stringResource(R.string.module_screen_pending), NoticeTone.INFO)
     }

@@ -29,7 +29,7 @@ val StrictJson: Json = Json {
 fun parseObject(text: String): JsonObject {
     val element = try {
         StrictJson.parseToJsonElement(text)
-    } catch (e: Exception) {
+    } catch (ignored: Exception) {
         throw JsonShapeException("not valid JSON")
     }
     return element as? JsonObject ?: throw JsonShapeException("expected an object")

@@ -75,7 +75,10 @@ fun DemoBar(label: String, onSwitch: () -> Unit, onReset: () -> Unit, onEnd: () 
             color = StarColors.ink, style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.background(StarColors.sun, RoundedCornerShape(StarRadius.sm)).padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
         )
-        Text(label, color = StarColors.onDark, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = StarSpace.sm).weight(1f), maxLines = 1)
+        Text(
+            label, color = StarColors.onDark, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(start = StarSpace.sm).weight(1f), maxLines = 1,
+        )
     }
     FlowRow(
         Modifier.fillMaxWidth().background(StarColors.ink).padding(start = StarSpace.md, end = StarSpace.md, bottom = StarSpace.sm),

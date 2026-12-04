@@ -49,7 +49,7 @@ class FileConfigStore(context: Context) : ConfigStore {
             val demo = File(gen, "demo.json").takeIf { it.exists() }?.readText()
             StoredConfig(ConfigVersion(meta[0].toLong(), meta[1].toLong()), File(gen, "config.json").readText(), demo)
         }
-    } catch (e: Exception) { null }
+    } catch (ignored: Exception) { null }
 
     @Synchronized
     override fun commit(config: StoredConfig) {
@@ -74,8 +74,8 @@ class FileConfigStore(context: Context) : ConfigStore {
         return removed
     }
 
-    /** Lines: last success, etag, awaiting clean start, failed starts, blocked versions (`epoch.seq,...`). */
-    override var state: UpdaterState
+    /** Lines: last success, etag, awaiting clean start, failed starts, blocked versions (`epoch.seq,...`), highest. */
+    override val state: UpdaterState
         @Synchronized get() = try {
             val l = stateFile.readLines()
             UpdaterState(
@@ -84,14 +84,22 @@ class FileConfigStore(context: Context) : ConfigStore {
                 awaitingCleanStart = l[2].toBoolean(),
                 failedStarts = l[3].toInt(),
                 blocked = l.getOrNull(4).orEmpty().split(',').filter { '.' in it }
-                    .map { ConfigVersion(it.substringBefore('.').toLong(), it.substringAfter('.').toLong()) }.toSet(),
+                    .map(::version).toSet(),
+                highest = l.getOrNull(5)?.takeIf { '.' in it }?.let(::version),
             )
-        } catch (e: Exception) { UpdaterState() }
-        @Synchronized set(value) = replace(
+        } catch (ignored: Exception) { UpdaterState() }
+
+    @Synchronized
+    override fun updateState(change: (UpdaterState) -> UpdaterState) {
+        val value = change(state)
+        replace(
             stateFile,
             "${value.lastSuccessMillis ?: ""}\n${value.etag.orEmpty().replace("\n", "")}\n${value.awaitingCleanStart}\n" +
-                "${value.failedStarts}\n${value.blocked.joinToString(",")}\n",
+                "${value.failedStarts}\n${value.blocked.joinToString(",")}\n${value.highest ?: ""}\n",
         )
+    }
+
+    private fun version(text: String) = ConfigVersion(text.substringBefore('.').toLong(), text.substringAfter('.').toLong())
 
     private fun writeSynced(target: File, text: String) {
         FileOutputStream(target).use { out -> out.write(text.toByteArray()); out.fd.sync() }

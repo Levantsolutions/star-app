@@ -22,12 +22,18 @@ class ApiHost private constructor(val origin: String) {
         val production: ApiHost = ApiHost(PRODUCTION)
 
         /**
-         * The host for this build. [devOrigin] is honoured only when [devBuild] is true and it is a
-         * plain `https://host` origin (no path, query, user info or port); otherwise production.
+         * A Dev build with no valid Dev host goes nowhere rather than to production: `.invalid` is
+         * reserved (RFC 2606) and never resolves, so every call fails as offline.
+         */
+        const val UNCONFIGURED_DEV = "https://dev-host-not-set.invalid"
+
+        /**
+         * The host for this build: production for release builds; for Dev builds, [devOrigin] when it is a
+         * plain `https://host` origin (no path, query, user info or port), else [UNCONFIGURED_DEV].
          */
         fun forBuild(devBuild: Boolean, devOrigin: String): ApiHost {
             if (!devBuild) return production
-            return parseOrigin(devOrigin)?.let(::ApiHost) ?: production
+            return ApiHost(parseOrigin(devOrigin) ?: UNCONFIGURED_DEV)
         }
 
         private val ORIGIN = Regex("^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")

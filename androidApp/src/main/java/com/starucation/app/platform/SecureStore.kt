@@ -38,7 +38,7 @@ class SecureStore(context: Context, private val fileName: String) {
         if (!f.exists()) return null
         return try {
             aead.decrypt(f.readBytes(), name.toByteArray()).decodeToString()
-        } catch (e: GeneralSecurityException) {
+        } catch (ignored: GeneralSecurityException) {
             f.delete(); null
         }
     }
@@ -63,9 +63,15 @@ class EncryptedDemoProgressStore(private val store: SecureStore) : DemoProgressS
     override fun clear() = store.delete("demo-progress")
 }
 
+/**
+ * Pinned app-config keys from build configuration: `kid:epoch:base64,kid:epoch:base64` (the platform's
+ * current and next keys, each with the epoch it signs). Throws on a malformed entry, so a bad value
+ * fails loudly in development; release builds check the same format at build time.
+ */
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-fun parsePinnedKeys(config: String): Map<String, ByteArray> =
+fun parsePinnedKeys(config: String): Map<String, com.starucation.core.update.PinnedKey> =
     config.split(',').map { it.trim() }.filter { it.isNotEmpty() }.associate { entry ->
-        val id = entry.substringBefore(':')
-        id to Base64.decode(entry.substringAfter(':'))
+        val parts = entry.split(':')
+        require(parts.size == 3) { "config key must be kid:epoch:base64" }
+        parts[0] to com.starucation.core.update.PinnedKey(parts[1].toLong(), kotlin.io.encoding.Base64.decode(parts[2]))
     }

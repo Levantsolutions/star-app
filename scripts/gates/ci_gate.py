@@ -16,6 +16,33 @@ from common import ROOT, finish, rel
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
+def draft_jobs(code: str) -> list[str]:
+    """Jobs that can run on a draft PR. A job is safe when its own `if:` skips drafts or runs only on
+    tags, or when every job it `needs` is safe (a skipped job skips its dependants)."""
+    jobs_text = code.split("\njobs:", 1)[1] if "\njobs:" in code else ""
+    jobs = dict(re.findall(r"^  ([A-Za-z0-9_-]+):\n((?:    .*\n|\s*\n)*)", jobs_text, re.M))
+    def own_gate(body: str) -> bool:
+        cond = " ".join(re.findall(r"^    if\s*:(.*)$", body, re.M))
+        skips_draft = re.search(r"pull_request\.draft\s*==\s*false", cond) and "||" not in cond.split("draft")[0].split("pull_request")[-1]
+        tag_only = re.search(r"startsWith\(\s*github\.ref\s*,\s*'refs/tags/", cond) and "||" not in cond
+        return bool(skips_draft or tag_only)
+    def needs(body: str) -> list[str]:
+        m = re.search(r"^    needs\s*:\s*(.*)$", body, re.M)
+        if not m:
+            return []
+        return [n.strip() for n in m.group(1).strip("[] ").split(",") if n.strip()]
+    safe: set[str] = {n for n, b in jobs.items() if own_gate(b)}
+    changed = True
+    while changed:
+        changed = False
+        for n, b in jobs.items():
+            deps = needs(b)
+            if n not in safe and deps and all(d in safe for d in deps):
+                safe.add(n)
+                changed = True
+    return [n for n in jobs if n not in safe]
+
+
 def main() -> None:
     problems = []
     for wf in sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml"))):
@@ -29,11 +56,8 @@ def main() -> None:
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:
             problems.append(f"{r}: needs top-level concurrency with cancel-in-progress: true")
         if re.search(r"^\s*pull_request\s*:", code, re.M):
-            jobs = code.split("\njobs:", 1)[1] if "\njobs:" in code else ""
-            for name, body in re.findall(r"^  ([A-Za-z0-9_-]+):\n((?:    .*\n|\s*\n)*)", jobs, re.M):
-                gated = "draft == false" in body or re.search(r"^    needs\s*:", body, re.M) or "refs/tags/" in body
-                if not gated:
-                    problems.append(f"{r}: job '{name}' runs on draft PRs")
+            for name in draft_jobs(code):
+                problems.append(f"{r}: job '{name}' runs on draft PRs")
         if "./gradlew" in code and "gradle/actions/setup-gradle" not in code:
             problems.append(f"{r}: uses Gradle without gradle/actions/setup-gradle caching")
         for m in re.finditer(r"uses:\s*actions/setup-node@\S+((?:\n\s{8,}.*)*)", code):

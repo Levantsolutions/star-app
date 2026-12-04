@@ -52,7 +52,7 @@ class DemoProgress(private val store: DemoProgressStore) {
 
     private fun load(): MutableSet<String> = try {
         store.load()?.let { parseObject(it).arrOrEmpty("done").strings().toMutableSet() } ?: mutableSetOf()
-    } catch (e: Exception) {
+    } catch (ignored: Exception) {
         mutableSetOf()
     }
 }
@@ -98,7 +98,9 @@ class DemoSource(
         val items = buildList {
             data.homework.filter { it.forId == subject && !progress.isDone(it.id) && it.dueInDays in 0..7 }
                 .sortedBy { it.dueInDays }
-                .forEach { add(TodayItem(TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subject, due = date.plusDays(it.dueInDays), target = Module.HOMEWORK)) }
+                .forEach {
+                    add(TodayItem(TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subject, due = date.plusDays(it.dueInDays), target = Module.HOMEWORK))
+                }
 
             val unreadMessages = data.messages.count { it.forId == persona.id && it.unread && !progress.isDone(it.id) }
             if (unreadMessages > 0) add(TodayItem(TodayItem.Kind.UNREAD_MESSAGES, "messages", "", null, unreadMessages, target = Module.MESSAGES))
@@ -111,7 +113,10 @@ class DemoSource(
 
             if (persona.role != Role.STUDENT) {
                 data.invoices.filter { it.forId == subject && !it.paid && !progress.isDone(it.id) }
-                    .forEach { add(TodayItem(TodayItem.Kind.TO_PAY, it.id, it.title, null, due = date.plusDays(it.dueInDays), amount = it.amount, target = Module.FEES)) }
+                    .forEach {
+                        val due = date.plusDays(it.dueInDays)
+                        add(TodayItem(TodayItem.Kind.TO_PAY, it.id, it.title, null, due = due, amount = it.amount, target = Module.FEES))
+                    }
             }
 
             val waiting = data.approvals.count { it.forId == persona.id && !progress.isDone(it.id) }

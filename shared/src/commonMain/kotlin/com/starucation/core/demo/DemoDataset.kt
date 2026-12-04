@@ -127,7 +127,9 @@ data class DemoChild(val id: String, val schoolId: String, val name: String, val
 /** [weekday] is ISO: Monday 1 to Friday 5, from the platform's five-day timetable. */
 data class DemoLesson(val forId: String, val weekday: Int, val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
     companion object {
-        fun from(o: JsonObject) = DemoLesson(o.str("for"), o.int("weekday"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"))
+        fun from(o: JsonObject) = DemoLesson(
+            o.str("for"), o.int("weekday"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"),
+        )
     }
 }
 

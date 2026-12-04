@@ -8,9 +8,9 @@ Set these as environment variables, or in `local.properties` at the repository r
 
 | Name | Used for | Who sets it |
 |---|---|---|
-| `STARUCATION_DEV_HOST` | Dev builds only: the Dev host as `https://<host>`. Never committed (its name holds the platform's earlier name) | Owner |
-| `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Dev builds: the app-config environment name (default `dev`) and its pinned keys `kid:base64,kid:base64` | Owner, from the Control Plane key export |
-| `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Release builds: environment name (default `production`) and pinned keys. A release build fails without keys | Owner |
+| `STARUCATION_DEV_HOST` | Dev builds only: the Dev host as `https://<host>`. Never committed (its name holds the platform's earlier name). Without it a Dev build reaches no server at all (`dev-host-not-set.invalid`), never production | Owner |
+| `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Dev builds: the app-config environment name (default `dev`) and its pinned keys `kid:epoch:base64,kid:epoch:base64` | Owner, from the Control Plane key export |
+| `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Release builds: environment name (default `production`) and pinned keys `kid:epoch:base64` (current and next). A release build fails when they are missing or malformed | Owner |
 | `STARUCATION_DEMO_ENABLED` | `false` hides "Explore a demo school" | Owner |
 | `STARUCATION_VERSION_NAME`, `STARUCATION_VERSION_CODE` | Version | Release pipeline |
 | `UPLOAD_STORE_FILE`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD` | Upload key for release builds | Owner, in the build service's secret store |
@@ -30,7 +30,7 @@ the `GOOGLE_SERVICES_JSON_B64` secret. Without it the app builds and runs, with 
 
 ## Rotating keys
 
-- **App-config keys:** the app pins the platform's `current` and `next` key per environment. Activating `next` on the platform starts a new epoch the app accepts at once; the following app release pins the new pair. If a key is compromised, activate `next`, publish, and raise `minAppVersion`.
+- **App-config keys:** the app pins the platform's `current` and `next` key per environment, each with the epoch it signs; a key can sign only its own epoch. Activating `next` on the platform starts the next epoch, which every app accepts at once, whatever an older key signed. The following app release pins the new pair (`next` becomes current, a new `next` is added). If a key is compromised, activate `next` and publish at once; a stored bundle signed by a key the build no longer pins is ignored.
 - **Upload key:** follow Google Play's upload key reset; update the four `UPLOAD_*` secrets.
 - **Push:** rotate the Firebase server credentials on the platform; the app needs no change. Device tokens re-register on every app start.
 

@@ -8,6 +8,9 @@
 // the platform repository is written. scripts/demo/build_demo_dataset.py then builds the app's
 // demo file from these copies.
 //
+// Sync only from reviewed commits on the platform's main branch (until DEMO-LIVE-3 merges, from its
+// PR head, recorded in SOURCE.txt).
+//
 // Usage: node scripts/demo/sync_platform_demo.mjs <platform-checkout> [anchor YYYY-MM-DD] [source label]
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -30,11 +33,15 @@ try {
   const runner = `import { buildDemoDataset } from "./dataset.ts";
 for (const key of ["river", "lycee", "arabic"]) process.stdout.write(JSON.stringify(buildDemoDataset(key, ${JSON.stringify(anchor)})) + "\\n");`;
   writeFileSync(join(work, "run.mts"), runner);
-  const out = execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", join(work, "run.mts")], { encoding: "utf8" });
+  // The platform's code runs sandboxed: read access to the temporary folder only, no writes, no child processes.
+  const out = execFileSync(process.execPath, [
+    "--experimental-permission", `--allow-fs-read=${work}`, "--experimental-strip-types", "--no-warnings", join(work, "run.mts"),
+  ], { encoding: "utf8" });
   const dir = join(root, "shared/demo/platform");
   mkdirSync(dir, { recursive: true });
   for (const line of out.trim().split("\n")) {
     const data = JSON.parse(line);
+    if (!["river", "lycee", "arabic"].includes(data?.school?.key)) throw new Error("unexpected school key in the dataset");
     writeFileSync(join(dir, `${data.school.key}.json`), JSON.stringify(data, null, 1) + "\n");
   }
   writeFileSync(join(dir, "SOURCE.txt"), `Copied from the platform repository's lib/demo (${source}), anchor day ${anchor}.\nDo not edit by hand; run scripts/demo/sync_platform_demo.mjs.\n`);

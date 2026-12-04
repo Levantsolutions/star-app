@@ -39,7 +39,7 @@ data class SignedConfig(val payload: ByteArray, val sig: ByteArray, val kid: Str
             fun decode(name: String): ByteArray {
                 val v = j.str(name).trimEnd('=')
                 return try { Base64.UrlSafe.decode(v.replace('+', '-').replace('/', '_') + padding(v)) }
-                catch (e: IllegalArgumentException) { throw JsonShapeException("$name is not base64") }
+                catch (ignored: IllegalArgumentException) { throw JsonShapeException("$name is not base64") }
             }
             return SignedConfig(decode("payload"), decode("sig"), j.str("kid"))
         }
@@ -144,7 +144,7 @@ fun isoInstantMillis(text: String): Long {
     val m = Regex("""^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$""").matchEntire(text)
         ?: throw JsonShapeException("not a UTC instant")
     val g = m.groupValues
-    val days = try { CalendarDate(g[1].toInt(), g[2].toInt(), g[3].toInt()).toEpochDay() } catch (e: IllegalArgumentException) {
+    val days = try { CalendarDate(g[1].toInt(), g[2].toInt(), g[3].toInt()).toEpochDay() } catch (ignored: IllegalArgumentException) {
         throw JsonShapeException("not a date")
     }
     val (h, mi, s) = Triple(g[4].toInt(), g[5].toInt(), g[6].toInt())

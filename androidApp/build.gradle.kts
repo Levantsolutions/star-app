@@ -14,8 +14,9 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// A blank value (for example an unset GitHub variable) counts as unset.
 fun setting(name: String, default: String = ""): String =
-    System.getenv(name) ?: localProps.getProperty(name) ?: default
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() } ?: default
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -89,12 +90,20 @@ android {
     }
 }
 
-// A release build without pinned config keys would ship with the nightly update off.
-// Fail it rather than ship that by accident (docs/RUNBOOK.md, "Build configuration").
+// A release build with missing or malformed config keys would ship with the nightly update off, or crash.
+// Fail it at build time instead (docs/RUNBOOK.md, "Build configuration").
 val releaseKeys = setting("STARUCATION_CONFIG_KEYS")
+val releaseEnv = setting("STARUCATION_CONFIG_ENV", "production")
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
-        check(releaseKeys.isNotBlank()) { "STARUCATION_CONFIG_KEYS is not set for a release build" }
+        check(releaseEnv.isNotBlank()) { "STARUCATION_CONFIG_ENV is blank" }
+        val entries = releaseKeys.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        check(entries.size in 1..2) { "STARUCATION_CONFIG_KEYS needs the current key and at most the next key" }
+        entries.forEach { entry ->
+            val parts = entry.split(':')
+            check(parts.size == 3 && parts[1].toLongOrNull() != null) { "STARUCATION_CONFIG_KEYS entries are kid:epoch:base64" }
+            check(java.util.Base64.getDecoder().decode(parts[2]).size == 32) { "each config key is a 32-byte Ed25519 public key" }
+        }
     }
 }
 
