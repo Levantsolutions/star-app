@@ -5,7 +5,7 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 ## Current work
 
 - PR #1 (M0 foundations, M1 Android shell, demo mode) merged into `main` on 2026-12-04 (squash).
-- PR #2: fonts from google/fonts, pinned by commit and SHA-256, no token (D-047).
+- PR #2 (fonts from google/fonts, pinned by commit and SHA-256, no token; D-047) merged. Import fonts run 1 pushed `fonts/import-1`; its PR #3 merged, so the app now ships the three fonts.
 - No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041), and Claude does all GitHub work (D-047): PRs one at a time, CI green before each merge.
 - star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
 - Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, original files from google/fonts, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
@@ -23,10 +23,13 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 | Shared core tests (74) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
 | Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
-| Import fonts and Dev APK workflows | Not executed: manual, need the settings in docs/RUNBOOK.md and the workflows on `main` |
+| Import fonts workflow | Executed on `main` (run 1): both jobs passed; its fonts PR #3 passed CI and is merged |
+| Dev APK workflow | Not executed: the `STARUCATION_DEV_HOST` secret is not set (below) |
 | Device runs, Compose UI tests, accessibility, Arabic and 200% text | Not executed |
 
 ## Waiting on others
+
+- GitHub settings Claude could not make: this session's GitHub access answers "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) for repository secrets, variables and Actions permissions. So the `STARUCATION_DEV_HOST` secret is not set, a variable of that name could not be checked or deleted, and the Actions settings could not be read or changed. "Allow GitHub Actions to create and approve pull requests" is not needed (D-047).
 
 - Platform: APIS-NEEDED #4, #15 and #18 first, then the rest of the list.
 - Owner: GitHub settings in docs/RUNBOOK.md; when native sign-in opens beyond Dev, students on the app, session renewal.
@@ -54,7 +57,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Claude runs "Import fonts", opens and merges its PR, and runs "Dev APK" once the `STARUCATION_DEV_HOST` secret exists.
+1. Once the `STARUCATION_DEV_HOST` secret exists, Claude runs "Dev APK" and confirms it builds (demo mode only until APIS-NEEDED #18).
 2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 3. Capability-driven screens as the platform ships them.
 4. Demo screens for the section 14 journeys on `DemoSource`.
