@@ -47,7 +47,7 @@ Showing the app to prospective customers "as a prototype" before the first custo
      - مدرسة ستاريوكيشن العربية (Arabic, right to left).
    - **The demo session:**
      - It makes no network calls and has no platform sign-in.
-     - There is no email, password, profile or account screen inside the demo (owner decision 185).
+     - There is no email, password, profile or account screen inside the demo (owner decision).
      - "Switch role" and "End demo" are shown in the amber CTA colour.
      - Payment is a simulated screen marked "Demo: no payment is taken".
      - Changes persist on the device until "Reset demo".
@@ -89,7 +89,7 @@ Read these first. They override anything later in this document that seems to co
 - The only brand is STARUCATION, with the endorsement "Powered by LDS".
 - The platform repository is attached to the session by the owner. Refer to it in writing only as "the platform repository". Never write its name in the mobile repository.
 - When anything you read from the platform contains the earlier name, never copy it. This covers addresses, sign-in ID domains, comments, file names and test accounts. Use a neutral placeholder or an environment setting instead.
-- A CI gate (section 19.3) fails the build if the earlier name appears anywhere in the mobile repository. The gate stores the word only in base64 (`YWxlZmJhc2U=`) and decodes it at run time, so the gate itself stays clean.
+- A CI gate (section 19.3) fails the build if the earlier name appears anywhere in the mobile repository. The gate stores only a hash of the word, so the gate itself stays clean.
 
 ### 2.2 Read-only access to the platform
 
@@ -256,7 +256,7 @@ Read the platform's mobile contract (in words and machine-readable), its push ru
 - Never hard-code any address in source. Addresses come from:
   - school discovery at run time (section 8);
   - build-time environment configuration kept outside the repository.
-- The Dev address is supplied by the owner as configuration. It contains the earlier name, so it never enters the repository.
+- The Dev address is supplied by the owner as configuration and never enters the repository.
 
 ### 5.2 Sign-in (v1)
 
@@ -293,36 +293,23 @@ Read the platform's mobile contract (in words and machine-readable), its push ru
 | DELETE | `/api/v1/mobile/device` | Unregister this device |
 
 - **Errors:** `{error, code?}` with status 400, 401, 403, 404, 409, 422 or 429. A 429 carries `Retry-After`; honour it with back-off. Every answer is `no-store`; keep no HTTP cache of responses.
-- **Where it runs:** native sign-in is enabled today only on local, CI and Dev. On other environments the native routes return 404. Production enablement is an owner decision on the platform side; see section 7.
+- **Where it runs:** native sign-in is enabled today only on Dev. Production enablement is an owner decision on the platform side; see section 7.
 - **Important:** the app token opens only these routes today. Every other platform API listed in section 4 accepts only the web session for now. Section 7 is the plan for that gap.
 
 ---
 
 ## 6. Feature APIs that exist on the platform (web session only today)
 
-The platform's feature APIs already exist, but today they accept only the web session. Treat this table as the map for section 7's requests, not as routes you may call now.
+The platform's feature APIs already exist, but today they accept only the web session. These are the features they cover; which routes serve them is in the platform team's private notes. Do not call them until they are open to the app token (section 7).
 
-| Feature | Platform routes (read the code for shapes) |
-|---|---|
-| E-signature | `/api/signvault`, `/api/signvault/[id]`, `.../document`, `.../certificate`; sign roles: all school roles |
-| Contracts | `/api/contracts` (templates, clauses, execute, workflow) |
-| Forms and slips | `/api/forms`, `/api/forms/[id]/responses`, `/api/forms/[id]/slip` |
-| Policy acknowledgement | `/api/legal` |
-| Expense claims | `/api/expenses`, `[id]/submit`, `[id]/decide` (step-up on the web), `[id]/settle`, categories |
-| Leave | `/api/hcm/leave`, `/api/hcm/leave/calendar` |
-| HR self-service | `/api/hcm/profile`, `credentials`, `reviews`, `directory` |
-| Fees and payment | `/api/family/fees`; `/api/billing/fee-checkout` creates a hosted checkout (card through the school's gateway) |
-| Inbox mail | `/api/mail` (drafts, search, directory, attachments) |
-| Chat | `/api/v1/messenger` (guardians not included today) |
-| Announcements | `/api/announcements` |
-| Calendar | `/api/v1/calendar` (student, guardian) |
-| Events | `/api/v1/events` (reply, fee, cancel) |
-| Homework | `/api/teacher/assignments`, `/api/student/submissions`, `/api/family/week` |
-| Attendance | `/api/teacher/attendance`, `/api/school/attendance`, `/api/family/child/[id]` |
-| Grades | `/api/teacher/grade`, `/api/student/progress`, `/api/student/record`, `/api/family/child/[id]` |
-| Timetable | `/api/v1/timetable/view` |
-| Documents and files | `/api/documents`, `/api/files/[...key]`, `/api/upload` |
-| Safeguarding | raise: `/api/v1/safeguarding/escalations`; handle: `/api/school/safeguarding*` |
+- E-signature and contracts
+- Forms and slips; policy acknowledgement
+- Expense claims; leave; HR self-service
+- Fees and payment (hosted checkout)
+- Inbox mail; chat (guardians not included today); announcements
+- Calendar and events; homework; attendance; grades; timetable
+- Documents and files; uploads
+- Safeguarding (raise and handle)
 
 Not on the platform yet:
 - payslips and payroll;
@@ -388,7 +375,7 @@ There is one app binary for every school. There are no per-school builds, flavou
   3. A school short code typed by the user (when the API in 7.3 #5 exists).
   4. Last resort: "Enter your school's web address".
 
-  Always confirm the address with the platform before showing the password field. No school is ever named to someone who has not signed in (owner decision 183): a short-code lookup returns only the shared sign-in address, and the app shows the school's name and theme straight after sign-in. Before sign-in, reassure the user with the invitation or code they used, never with the school's name, unless the owner approves an exception.
+  Always confirm the address with the platform before showing the password field. No school is ever named to someone who has not signed in (owner decision): a short-code lookup returns only the shared sign-in address, and the app shows the school's name and theme straight after sign-in. Before sign-in, reassure the user with the invitation or code they used, never with the school's name, unless the owner approves an exception.
 - **Suspended or closed schools** get a clear, kind screen and nothing else.
 - **Multiple schools or children:** a guardian with children in two STARUCATION schools can add both. The app keeps separate sessions per school and never mixes data between them on one screen.
 - **Live data, not stale copies:**

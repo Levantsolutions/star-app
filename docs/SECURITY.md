@@ -1,8 +1,8 @@
 # Security controls in place
 
 The controls implemented in this repository's code and CI as of 2026-12-04 (M0 and M1), measured
-against OWASP MASVS Level 2. This public file lists only what is in place. Open items and review
-findings are tracked privately with the platform team.
+against OWASP MASVS Level 2. This file lists what is in place; planned work is tracked with the
+platform team.
 
 | Area | Control |
 |---|---|

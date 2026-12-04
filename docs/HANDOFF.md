@@ -6,7 +6,7 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 
 - PR #1, branch `feat/m0-m1-foundations`: M0 foundations, M1 Android shell, demo mode, owner review items of 2026-12-04.
 - No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041): fonts and Dev builds are GitHub Actions jobs.
-- star-app is public (D-045). Public docs keep only controls in place and feature names; internal platform details, open security items and the detailed request list are kept privately with the platform team.
+- star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
 - Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
 
 ## Blockers
@@ -19,7 +19,7 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 
 | Check | Result |
 |---|---|
-| Shared core tests (72) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Shared core tests (74) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
 | Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
 | Import fonts and Dev APK workflows | Not executed: manual, need the settings in docs/RUNBOOK.md and the workflows on `main` |
@@ -57,5 +57,5 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 3. Capability-driven screens as the platform ships them.
 4. Demo screens for the section 14 journeys on `DemoSource`.
-5. The remaining controls of the private security list.
+5. The next security controls from the brief (sections 11 and 18), as the screens that need them arrive.
 6. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).

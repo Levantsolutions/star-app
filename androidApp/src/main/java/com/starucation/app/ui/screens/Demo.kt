@@ -39,7 +39,7 @@ import com.starucation.core.model.Role
 
 /**
  * "Explore a demo school": choose one of the three made-up schools, then a role.
- * No email, password, profile or account screen (owner decision 185).
+ * No email, password, profile or account screen (owner decision).
  */
 @Composable
 fun DemoPickerScreen(vm: AppViewModel) {

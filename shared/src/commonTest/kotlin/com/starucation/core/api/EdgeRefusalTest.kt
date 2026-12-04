@@ -4,6 +4,7 @@ import com.starucation.core.FakeTransport
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.edge
 import com.starucation.core.host.ApiHost
+import com.starucation.core.net.HttpResponse
 import com.starucation.core.runSuspend
 import com.starucation.core.status
 import kotlin.test.Test
@@ -25,6 +26,7 @@ class EdgeRefusalTest {
         edge(401, body = """{"message":"Unauthorized"}""", contentType = "application/json"),
         edge(401, body = """{"error":"x"}""", contentType = "text/html"),
         edge(401, body = "", contentType = null),
+        edge(401, body = """{"error":{"message":"denied"}}""", contentType = "application/json"),
     )
 
     @Test
@@ -69,5 +71,30 @@ class EdgeRefusalTest {
     @Test
     fun serviceUnreachableHasItsOwnMessage() {
         assertEquals(ProblemKind.SERVICE_UNREACHABLE, ApiError.ServiceUnreachable.problemKind())
+    }
+
+    @Test
+    fun platformJsonIsRecognisedWhateverTheHeaderSpelling() = runSuspend {
+        val bodies = listOf(
+            mapOf("content-type" to "application/json"),
+            mapOf("CONTENT-TYPE" to "Application/JSON; Charset=UTF-8"),
+            mapOf("Content-Type" to "application/problem+json"),
+        )
+        for (headers in bodies) {
+            val answer = HttpResponse(401, headers, """{"error":"Wrong email or password"}""")
+            assertEquals(SignInAnswer.WrongCredentials, api(FakeTransport(answer)).signIn("a", "b"), headers.toString())
+        }
+    }
+
+    @Test
+    fun otherStatusesKeepTheirMeaning() = runSuspend {
+        // The platform's own 404 may be a plain page: it still means "not available here", not an edge refusal.
+        assertEquals(ApiResult.Failed(ApiError.NotFound), api(FakeTransport(edge(404))).me("tok"))
+        assertEquals(SignInAnswer.Failed(ApiError.NotFound), api(FakeTransport(edge(404))).signIn("a", "b"))
+        assertEquals(SignInAnswer.Refused(Refusal.SCHOOL_CLOSED), api(FakeTransport(status(403, """{"error":"x","code":"school_closed"}"""))).signIn("a", "b"))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("step_up_required")), api(FakeTransport(status(403, """{"error":"x","code":"step_up_required"}"""))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.Conflict("busy")), api(FakeTransport(status(409, """{"error":"x","code":"busy"}"""))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.Invalid("bad")), api(FakeTransport(status(422, """{"error":"x","code":"bad"}"""))).me("tok"))
+        assertEquals(SecondStepAnswer.WrongCode, api(FakeTransport(status(400))).secondStep("c", "1"))
     }
 }

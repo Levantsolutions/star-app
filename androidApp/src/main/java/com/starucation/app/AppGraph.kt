@@ -195,7 +195,7 @@ class AppGraph(private val context: Context) {
 
     private fun firebaseReady() = FirebaseApp.getApps(context).isNotEmpty()
 
-    /** After every sign-in and on each app start (section 15). Also subscribes to the config topic (decision 17). */
+    /** After every sign-in and on each app start (section 15). Also subscribes to the config topic. */
     fun registerDevice(s: SchoolSession) {
         if (!firebaseReady()) return
         scope.launch {

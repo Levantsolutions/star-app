@@ -234,7 +234,7 @@ class MobileApi(
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
                 // A redirect or refusal that is not the platform's own JSON error came from in front of it.
-                response.status in 300..499 && !isPlatformError(response) -> return Sent.Error(ApiError.ServiceUnreachable)
+                isEdgeRefusal(response) -> return Sent.Error(ApiError.ServiceUnreachable)
                 else -> return Sent.Response(response)
             }
         }
@@ -275,6 +275,14 @@ class MobileApi(
         else -> ApiError.Unexpected
     }
 
+    /**
+     * A redirect, 401, 403 or 407 without the contract's JSON error was answered by something in front of
+     * the platform: a login wall, a proxy or a captive portal. Other statuses keep their meaning even
+     * without JSON, so the platform's own plain 404 still reads as "not available here".
+     */
+    private fun isEdgeRefusal(response: HttpResponse): Boolean =
+        (response.status in 300..399 || response.status in EDGE_REFUSAL_STATUSES) && !isPlatformError(response)
+
     /** Contract v1 errors are JSON objects `{ "error": string, "code"?: string }`, sent as JSON. */
     private fun isPlatformError(response: HttpResponse): Boolean {
         val type = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase() ?: return false
@@ -292,6 +300,7 @@ class MobileApi(
     companion object {
         const val MAX_INLINE_RETRY_AFTER_SECONDS = 10L
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
+        private val EDGE_REFUSAL_STATUSES = setOf(401, 403, 407)
 
         fun backoffMillis(attempt: Int): Long = 500L shl attempt.coerceAtMost(5)
 

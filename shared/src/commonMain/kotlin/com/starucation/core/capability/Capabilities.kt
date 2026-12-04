@@ -118,7 +118,7 @@ class CapabilityEngine(
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
-    /** Students never see fees, whatever any answer says (platform rule CS-22). */
+    /** Students never see fees, whatever any answer says (platform rule). */
     fun isVisibleFor(role: Role, module: Module): Boolean {
         if (role == Role.STUDENT && module == Module.FEES) return false
         return isVisible(module)

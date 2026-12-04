@@ -206,7 +206,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = theme, onTheme = onTheme,
             demoBar = { DemoBar(label, vm::switchDemoRole, { vm.resetDemo(s.personaId) }, vm::endDemo) },
-            settings = null, // no profile or account screen in the demo (owner decision 185)
+            settings = null, // no profile or account screen in the demo (owner decision)
         )
     }
 

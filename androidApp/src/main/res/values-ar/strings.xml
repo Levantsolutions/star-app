@@ -2,9 +2,9 @@
 <!--
   Arabic wording, checked against the platform's Arabic glossary and wording catalogue:
   Modern Standard Arabic; buttons as verbal nouns; gender-free forms where they fit, otherwise the
-  generic masculine (glossary 1.9); Western digits (platform rule); العائلة for family (the retired word never);
+  generic masculine; Western digits (platform rule); العائلة for family (the retired word never);
   تحميل for Download; تصدير for Export; STARUCATION and "Powered by LDS" stay in Latin script in the
-  interface (glossary 1.12) and the Arabic name is ستاريوكيشن where Arabic text names the product.
+  interface and the Arabic name is ستاريوكيشن where Arabic text names the product.
   Terms in the owner-approved sheet are used as approved. Still a draft for native review.
 -->
 <resources>

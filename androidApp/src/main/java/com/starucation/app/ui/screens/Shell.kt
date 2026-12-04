@@ -101,7 +101,7 @@ fun Shell(
     theme: StarThemeName,
     onTheme: (StarThemeName) -> Unit,
     demoBar: (@Composable () -> Unit)?,
-    /** Null in demo mode: no profile or account screen inside the demo (owner decision 185). */
+    /** Null in demo mode: no profile or account screen inside the demo (owner decision). */
     settings: (@Composable (PaddingValues) -> Unit)?,
 ) {
     val state by model.state.collectAsState()

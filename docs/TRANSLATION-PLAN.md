@@ -15,12 +15,12 @@ machine-translated silently.
 ## Glossary rules applied
 
 - Modern Standard Arabic; buttons as verbal nouns (تسجيل الدخول، متابعة، إلغاء).
-- Gender-free forms where they fit, otherwise the generic masculine (glossary 1.9), replacing the plural address of the first draft.
+- Gender-free forms where they fit, otherwise the generic masculine, replacing the plural address of the first draft.
 - Western digits 0 to 9 (platform rule); the demo dataset's Arabic room numbers use them too.
 - Family is العائلة; the retired word is refused by the strings gate. Download تحميل; Export تصدير.
 - Approved terms: مدير المدرسة، نائب مدير المدرسة، عضو مجلس الإدارة، موظف، المعلم، وليّ الأمر، الطالب; الإشعارات، الإعلانات، الجدول الدراسي، الرسوم، النماذج، المستندات، مستندات للتوقيع، فصولي، الحماية، تسجيل الدخول بخطوتين، رمز الاسترداد.
 - Themes as the platform's catalogue: الكحلي الكلاسيكي، المحيط، البرقوقي، الجرافيت.
-- STARUCATION and "Powered by LDS" stay in Latin script in the interface (glossary 1.12); the Arabic product name is ستاريوكيشن, as in the demo school مدرسة ستاريوكيشن العربية.
+- STARUCATION and "Powered by LDS" stay in Latin script in the interface; the Arabic product name is ستاريوكيشن, as in the demo school مدرسة ستاريوكيشن العربية.
 
 ## Strings that stay untranslated on purpose
 
@@ -28,6 +28,6 @@ machine-translated silently.
 
 ## App-only terms for the glossary owner
 
-- الاعتمادات for "Approvals" (from اعتماد, glossary section 10).
+- الاعتمادات for "Approvals" (from اعتماد).
 - الإبلاغ عن مخاوف for "Raise a concern".
 - ملفي الوظيفي for "My work profile".

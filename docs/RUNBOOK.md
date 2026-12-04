@@ -14,8 +14,8 @@ Actions tab once PR #1 is merged into `main`. Each step below is done in a web b
 - **Run logs and artifacts are public.** Anyone can read run logs, and anyone signed in to GitHub can download
   artifacts while they are kept. So the Dev host and the platform repository's name are **secrets** (GitHub
   masks secrets in logs), and the Dev APK is kept 1 day.
-- **Docs are public.** This repository keeps only controls in place and feature names. Internal details of the
-  platform, open items and the detailed request list live in the platform's private repository.
+- **Docs are public.** This repository names platform features, not platform internals; details of the platform
+  and of planned work live in the platform's own repository.
 
 **1. Dev host (repository secret `STARUCATION_DEV_HOST`)**
 
@@ -82,7 +82,7 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 
 | Name | Where | Used for |
 |---|---|---|
-| `STARUCATION_DEV_HOST` | Repository secret (masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed (its name holds the platform's earlier name) |
+| `STARUCATION_DEV_HOST` | Repository secret (masked in logs) | Dev builds only: the Dev host, `https://<host>`. Never committed |
 | `STARUCATION_DEV_CONFIG_ENV`, `STARUCATION_DEV_CONFIG_KEYS` | Repository variables, optional (public values) | Dev builds: app-config environment name (default `dev`) and pinned keys |
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |

@@ -3,18 +3,36 @@
 
 Fails if the platform's earlier internal name appears, in any letter case, in any tracked
 file's content or path, the branch name, or the commit messages of the change being checked.
-The word is kept only in base64 and decoded at run time, so this file stays clean.
+The word itself is not stored anywhere: the gate keeps only its length and SHA-256, and hashes
+every run of letters of that length it finds, so neither this file nor the repository reveals it.
 
 Usage: name_gate.py [--commits BASE..HEAD] [--branch NAME]
 """
 import argparse
-import base64
+import hashlib
 import os
+import re
 import subprocess
 
 from common import ROOT, finish, read_text, rel, tracked_files
 
-WORD = base64.b64decode("YWxlZmJhc2U=").decode("ascii").lower()
+WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
+WORD_LENGTH = 8
+LETTER_RUN = re.compile(r"[a-z]{%d,}" % WORD_LENGTH)
+
+
+def contains_word(text: str) -> bool:
+    """True if the earlier name appears in text, in any letter case, also inside a longer word."""
+    for run in LETTER_RUN.findall(text.lower()):
+        for i in range(len(run) - WORD_LENGTH + 1):
+            if hashlib.sha256(run[i:i + WORD_LENGTH].encode("ascii")).hexdigest() == WORD_SHA256:
+                return True
+    return False
+
+
+def binary_contains_word(data: bytes) -> bool:
+    # Font name tables and some binary formats store text as UTF-16, so also check with the zero bytes removed.
+    return contains_word(data.decode("latin-1")) or contains_word(data.replace(b"\x00", b"").decode("latin-1"))
 
 
 def main() -> None:
@@ -25,29 +43,27 @@ def main() -> None:
     problems: list[str] = []
 
     for path in tracked_files():
-        if WORD in rel(path).lower():
+        if contains_word(rel(path)):
             problems.append(f"path contains the earlier name: {rel(path)}")
         text = read_text(path)
         if text is None:
             data = path.read_bytes() if path.exists() else b""
-            # Font name tables and some binary formats store text as UTF-16, so check both encodings.
-            lowered = data.lower()
-            if WORD.encode() in lowered or WORD.encode("utf-16-be") in lowered:
+            if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
         for n, line in enumerate(text.splitlines(), 1):
-            if WORD in line.lower():
+            if contains_word(line):
                 problems.append(f"{rel(path)}:{n}")
 
     branch = args.branch or subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
                                            capture_output=True, text=True).stdout.strip()
-    if WORD in branch.lower():
+    if contains_word(branch):
         problems.append("branch name contains the earlier name")
 
     if args.commits:
         log = subprocess.run(["git", "log", "--format=%H%n%B", args.commits], cwd=ROOT,
                              capture_output=True, text=True, check=True).stdout
-        if WORD in log.lower():
+        if contains_word(log):
             problems.append(f"a commit message in {args.commits} contains the earlier name")
 
     finish("Name gate", problems)

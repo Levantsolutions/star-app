@@ -44,7 +44,7 @@ import com.starucation.core.api.problemKind
 
 /**
  * The first screen. No school name, list or address is shown or asked for before sign-in
- * (owner decision of 2026-12-03, decision 183): the school is known only after sign-in.
+ * (owner decision of 2026-12-03): the school is known only after sign-in.
  */
 @Composable
 fun WelcomeScreen(vm: AppViewModel) {
