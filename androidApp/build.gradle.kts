@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -102,7 +103,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         entries.forEach { entry ->
             val parts = entry.split(':')
             check(parts.size == 3 && parts[1].toLongOrNull() != null) { "STARUCATION_CONFIG_KEYS entries are kid:epoch:base64" }
-            check(java.util.Base64.getDecoder().decode(parts[2]).size == 32) { "each config key is a 32-byte Ed25519 public key" }
+            check(Base64.getDecoder().decode(parts[2]).size == 32) { "each config key is a 32-byte Ed25519 public key" }
         }
     }
 }
