@@ -24,15 +24,24 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
 | Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
 | Import fonts workflow | Executed on `main` (run 1): both jobs passed; its fonts PR #3 passed CI and is merged |
-| Dev APK workflow | Not executed: the `STARUCATION_DEV_HOST` secret is not set (below) |
+| Dev APK workflow | See the latest PR report |
 | Device runs, Compose UI tests, accessibility, Arabic and 200% text | Not executed |
 
 ## Waiting on others
 
-- GitHub settings Claude could not make: this session's GitHub access answers "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) for repository secrets, variables and Actions permissions. So the `STARUCATION_DEV_HOST` secret is not set, a variable of that name could not be checked or deleted, and the Actions settings could not be read or changed. "Allow GitHub Actions to create and approve pull requests" is not needed (D-047).
-
 - Platform: APIS-NEEDED #4, #15 and #18 first, then the rest of the list.
-- Owner: GitHub settings in docs/RUNBOOK.md; when native sign-in opens beyond Dev, students on the app, session renewal.
+- Owner: when native sign-in opens beyond Dev, students on the app, session renewal.
+
+## Known limits of this session's GitHub access
+
+Not owner steps; the work is arranged so nothing depends on them (D-047, D-048).
+
+| Action | GitHub's answer |
+|---|---|
+| Repository secrets and variables (create, read, delete) | "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) |
+| Actions permissions (read or change) | "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) |
+| Deleting a branch through the API | "Write access to this GitHub API path is not permitted through this proxy." (HTTP 403). Merged branches stay; they are harmless |
+| GraphQL (used by `gh pr create`) | "GitHub GraphQL is not available from Claude Code sessions". PRs are opened through the REST API instead |
 
 ## Demo data: the platform's set and what the app adds
 
@@ -57,9 +66,8 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Once the `STARUCATION_DEV_HOST` secret exists, Claude runs "Dev APK" and confirms it builds (demo mode only until APIS-NEEDED #18).
-2. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
-3. Capability-driven screens as the platform ships them.
-4. Demo screens for the section 14 journeys on `DemoSource`.
+1. Demo screens for the section 14 journeys on `DemoSource`, one PR each.
+2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
+3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
+4. Capability-driven screens as the platform ships them.
 5. The next security controls from the brief (sections 11 and 18), as the screens that need them arrive.
-6. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
