@@ -6,6 +6,9 @@ import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
+import com.starucation.core.data.CheckoutStep
+import com.starucation.core.data.Invoice
+import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodaySnapshot
@@ -35,6 +38,9 @@ data class ShellState(
     val signRequests: Load<List<SignRequest>> = Load.Loading,
     /** The document just signed, for the confirmation line. */
     val justSigned: String? = null,
+    val fees: Load<List<Invoice>> = Load.Loading,
+    /** The receipt of the payment just made, shown when the person returns from the checkout. */
+    val lastReceipt: Receipt? = null,
 )
 
 /**
@@ -124,6 +130,29 @@ class ShellModel(
             is ApiResult.Failed -> {
                 handle(r.error)
                 _state.value = _state.value.copy(signRequests = Load.Failed(r.error))
+            }
+        }
+    }
+
+    suspend fun refreshFees() {
+        val r = source.fees()
+        _state.value = _state.value.copy(fees = r.toLoad(_state.value.fees))
+    }
+
+    /** Pays one invoice after the person's own tap. [openHosted] opens the school's checkout in the browser tab. */
+    fun pay(invoiceId: String, openHosted: (String) -> Unit) = scope.launch {
+        when (val r = source.checkout(invoiceId)) {
+            is ApiResult.Ok -> when (val step = r.value) {
+                is CheckoutStep.Hosted -> openHosted(step.url)
+                is CheckoutStep.Simulated -> {
+                    _state.value = _state.value.copy(lastReceipt = step.receipt)
+                    refreshFees()
+                    refreshToday()
+                }
+            }
+            is ApiResult.Failed -> {
+                handle(r.error)
+                _state.value = _state.value.copy(fees = Load.Failed(r.error))
             }
         }
     }

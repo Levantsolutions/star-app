@@ -108,6 +108,15 @@
     <string name="sign_signed">Signed</string>
     <string name="sign_done">Signed</string>
     <string name="sign_for_child">For %1$s</string>
+    <!-- Fees (platform: family.fees.*) -->
+    <string name="fees_pay">Pay</string>
+    <string name="fees_continue_to_payment">Continue to payment</string>
+    <string name="fees_owed_amount">%1$s owed</string>
+    <string name="fees_paid_amount">Paid %1$s</string>
+    <string name="fees_receipt_number">Receipt %1$s</string>
+    <string name="fees_receipt_line">Paid %1$s. Receipt %2$s</string>
+    <string name="fees_none_due">No fees are due.</string>
+    <string name="fees_demo_no_payment">This is the demo: no payment is taken and nothing leaves this phone.</string>
     <string name="module_send_for_signature">Send for signature</string>
     <string name="module_fees">Fees</string>
     <string name="module_expenses">My expenses</string>

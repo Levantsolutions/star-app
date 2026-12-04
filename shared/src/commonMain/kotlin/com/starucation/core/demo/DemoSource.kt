@@ -5,7 +5,10 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
+import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Child
+import com.starucation.core.data.Invoice
+import com.starucation.core.data.Receipt
 import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.data.SignRequest
@@ -18,6 +21,7 @@ import com.starucation.core.json.arrOrEmpty
 import com.starucation.core.json.strings
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
+import com.starucation.core.model.Money
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
 import com.starucation.core.model.Role
@@ -176,6 +180,29 @@ class DemoSource(
         val request = data.signRequests.firstOrNull { it.id == id && it.forId in signers() } ?: return ApiResult.Failed(ApiError.NotFound)
         progress.markDone(listOf(request.id))
         return ApiResult.Ok(Unit)
+    }
+
+    /** Guardians see their children's invoices; students never see fees (platform rule). */
+    private fun payable() = if (persona.role == Role.GUARDIAN) data.invoices.filter { it.forId in persona.children } else emptyList()
+
+    private fun receiptFor(id: String, amount: Money) = Receipt("DEMO-" + id.uppercase(), amount)
+
+    override suspend fun fees(): ApiResult<List<Invoice>> {
+        if (persona.role == Role.STUDENT) return ApiResult.Failed(ApiError.NotFound)
+        val date = today()
+        val names = data.children.associate { it.id to it.name }
+        val list = payable().map {
+            val paid = it.paid || progress.isDone(it.id)
+            Invoice(it.id, it.title, names[it.forId], it.amount, date.plusDays(it.dueInDays), if (paid) receiptFor(it.id, it.amount) else null)
+        }
+        return ApiResult.Ok(list.sortedWith(compareBy<Invoice> { it.paid }.thenBy { it.due }))
+    }
+
+    override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> {
+        val invoice = payable().firstOrNull { it.id == invoiceId } ?: return ApiResult.Failed(ApiError.NotFound)
+        if (invoice.paid || progress.isDone(invoice.id)) return ApiResult.Failed(ApiError.Conflict("already_paid"))
+        progress.markDone(listOf(invoice.id))
+        return ApiResult.Ok(CheckoutStep.Simulated(receiptFor(invoice.id, invoice.amount)))
     }
 
     /** Simulated payment: no gateway, no card, nothing leaves the device. */

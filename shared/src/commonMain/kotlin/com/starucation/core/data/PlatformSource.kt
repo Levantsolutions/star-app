@@ -58,4 +58,9 @@ class PlatformSource(
     override suspend fun documentsToSign(): ApiResult<List<SignRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    /** Fees and the checkout return are not open to the app token yet (APIS-NEEDED #1 and #9). */
+    override suspend fun fees(): ApiResult<List<Invoice>> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> = ApiResult.Failed(ApiError.NotOpenToApp)
 }

@@ -30,10 +30,39 @@ interface SchoolDataSource {
     /** Signs one document. The signature is the person's own act, so it is never done in bulk. */
     suspend fun sign(id: String): ApiResult<Unit>
 
+    /** The fees of the person's children (guardians), open ones first. */
+    suspend fun fees(): ApiResult<List<Invoice>>
+
+    /** Starts paying one invoice in full. Never pays without the person's own tap on that invoice. */
+    suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep>
+
     enum class Mode { PLATFORM, DEMO }
 }
 
 data class Child(val id: String, val name: String, val className: String?)
+
+/** One invoice. [receipt] is set once it is paid. */
+data class Invoice(
+    val id: String,
+    val title: String,
+    val childName: String?,
+    val amount: Money,
+    val due: CalendarDate,
+    val receipt: Receipt?,
+) {
+    val paid: Boolean get() = receipt != null
+}
+
+data class Receipt(val reference: String, val amount: Money)
+
+/** What happens after "Pay": the school's hosted checkout (real mode), or a finished simulated payment (demo). */
+sealed interface CheckoutStep {
+    /** Open in the system browser tab; the app returns to the invoice when the checkout ends. */
+    data class Hosted(val url: String) : CheckoutStep
+
+    /** Demo only: no gateway, no card, no money moves. */
+    data class Simulated(val receipt: Receipt) : CheckoutStep
+}
 
 /** A document to sign. [childName] is set when a guardian signs for a child. */
 data class SignRequest(val id: String, val title: String, val childName: String?, val due: CalendarDate?, val signed: Boolean)

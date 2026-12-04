@@ -116,6 +116,14 @@
     <string name="sign_signed">موقّع</string>
     <string name="sign_done">تم التوقيع</string>
     <string name="sign_for_child">بخصوص %1$s</string>
+    <string name="fees_pay">دفع</string>
+    <string name="fees_continue_to_payment">المتابعة إلى الدفع</string>
+    <string name="fees_owed_amount">%1$s مستحق</string>
+    <string name="fees_paid_amount">دُفع %1$s</string>
+    <string name="fees_receipt_number">إيصال %1$s</string>
+    <string name="fees_receipt_line">دُفع %1$s. إيصال %2$s</string>
+    <string name="fees_none_due">لا توجد رسوم مستحقة.</string>
+    <string name="fees_demo_no_payment">هذه نسخة تجريبية: لا يُدفع أي مبلغ، ولا يغادر شيء هذا الهاتف.</string>
     <string name="module_send_for_signature">إرسال للتوقيع</string>
     <string name="module_fees">الرسوم</string>
     <string name="module_expenses">مصروفاتي</string>
