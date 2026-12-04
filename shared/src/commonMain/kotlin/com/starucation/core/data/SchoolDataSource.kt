@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource {
+interface SchoolDataSource : SignaturesData, FeesData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -24,19 +24,25 @@ interface SchoolDataSource {
     suspend fun markRead(ids: List<String>): ApiResult<Unit>
     suspend fun markAllRead(): ApiResult<Unit>
 
+    enum class Mode { PLATFORM, DEMO }
+}
+
+/** Documents to sign (journey 14.1). One interface per feature keeps each small. */
+interface SignaturesData {
     /** Documents waiting for the person's signature (theirs or a child's), unsigned first. */
     suspend fun documentsToSign(): ApiResult<List<SignRequest>>
 
     /** Signs one document. The signature is the person's own act, so it is never done in bulk. */
     suspend fun sign(id: String): ApiResult<Unit>
+}
 
+/** Fees and payment (journey 14.2). */
+interface FeesData {
     /** The fees of the person's children (guardians), open ones first. */
     suspend fun fees(): ApiResult<List<Invoice>>
 
     /** Starts paying one invoice in full. Never pays without the person's own tap on that invoice. */
     suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep>
-
-    enum class Mode { PLATFORM, DEMO }
 }
 
 data class Child(val id: String, val name: String, val className: String?)

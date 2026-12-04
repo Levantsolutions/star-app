@@ -96,7 +96,10 @@ private fun InvoiceCard(invoice: Invoice, months: MonthNames, onPay: () -> Unit)
         Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         val receipt = invoice.receipt
         if (receipt != null) {
-            Text(stringResource(R.string.fees_paid_amount, formatMoney(receipt.amount)), style = MaterialTheme.typography.labelLarge, color = StarColors.emerald)
+            Text(
+                stringResource(R.string.fees_paid_amount, formatMoney(receipt.amount)),
+                style = MaterialTheme.typography.labelLarge, color = StarColors.emerald,
+            )
             Text(stringResource(R.string.fees_receipt_number, receipt.reference), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         } else {
             Text(stringResource(R.string.fees_owed_amount, formatMoney(invoice.amount)), style = MaterialTheme.typography.titleSmall)
