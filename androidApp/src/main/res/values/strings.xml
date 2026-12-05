@@ -120,6 +120,8 @@
     <string name="attendance_mark_one_first">Mark at least one student before saving</string>
     <string name="attendance_saved">Register saved</string>
     <string name="attendance_none">No lesson to take attendance for today.</string>
+    <string name="attendance_pupil_mark">%1$s: %2$s</string>
+    <string name="two_parts" translatable="false">%1$s · %2$s</string>
     <string name="attendance_counts">Present %1$d · Absent %2$d · Late %3$d</string>
     <!-- Approvals (platform glossary: Approved, Rejected, Expense claim, Signature) -->
     <string name="approvals_kind_expense">Expense claim</string>

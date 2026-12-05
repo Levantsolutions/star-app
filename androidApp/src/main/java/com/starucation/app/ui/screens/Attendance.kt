@@ -86,9 +86,10 @@ private fun Register(register: AttendanceRegister, justSaved: Boolean, model: Sh
     var empty by remember { mutableStateOf(false) }
     val save = { model.saveRegister(register.lessonKey, marks.toMap()) }
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-        Text("${register.subject} · ${register.className}", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.two_parts, register.subject, register.className), style = MaterialTheme.typography.titleMedium)
+        val time = stringResource(R.string.today_lesson_time, register.start, register.end)
         Text(
-            "${formatCalendarDate(register.date, months)} · ${stringResource(R.string.today_lesson_time, register.start, register.end)}",
+            stringResource(R.string.two_parts, formatCalendarDate(register.date, months), time),
             style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted,
         )
         if (justSaved) Notice(stringResource(R.string.attendance_saved), NoticeTone.SUCCESS)
@@ -131,11 +132,12 @@ private fun PupilRow(name: String, mark: Mark?, onMark: (Mark) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             Mark.entries.forEach { m ->
                 val label = markName(m)
+                val description = stringResource(R.string.attendance_pupil_mark, name, label)
                 FilterChip(
                     selected = mark == m,
                     onClick = { onMark(m) },
                     label = { Text(label) },
-                    modifier = Modifier.semantics { contentDescription = "$name: $label" },
+                    modifier = Modifier.semantics { contentDescription = description },
                 )
             }
         }
