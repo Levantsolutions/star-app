@@ -20,6 +20,7 @@ import com.starucation.app.ui.components.AllDonePicture
 import com.starucation.app.ui.components.BrandLockup
 import com.starucation.app.ui.components.DoneTick
 import com.starucation.app.ui.components.EmptyState
+import com.starucation.app.ui.components.NeedItem
 import com.starucation.app.ui.components.NeedsYouCard
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
@@ -93,7 +94,9 @@ fun KitFamilyHome(arabic: Boolean) {
             s.kids.forEachIndexed { i, name -> PersonChip(name, TileAccents.child(i), selected = i == 0, onClick = {}) }
         }
         NeedsYouCard(
-            s.needs, listOf(StarIcons.module(Module.SIGNATURES) to s.sign, StarIcons.module(Module.FEES) to s.pay), s.action, onAction = {},
+            s.needs,
+            listOf(NeedItem(StarIcons.module(Module.SIGNATURES), s.sign, null) {}, NeedItem(StarIcons.module(Module.FEES), s.pay, "QAR 6,500.00") {}),
+            s.action, onAction = {},
         )
         TileGrid(listOf(Module.HOMEWORK to 3, Module.TIMETABLE to 0, Module.MESSAGES to 1, Module.SIGNATURES to 2), calm = false)
     }

@@ -116,7 +116,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale) {
-            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
+            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
             Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
         }
     }
@@ -147,7 +147,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun settings() = shot("settings", familyFace = false) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
-        val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
+        val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
         Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
             SettingsScreen(
                 padding,

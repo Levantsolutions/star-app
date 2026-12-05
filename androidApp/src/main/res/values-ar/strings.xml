@@ -61,6 +61,21 @@
     <string name="problem_generic">حدث خطأ. يُرجى المحاولة مرة أخرى.</string>
     <string name="problem_service_unreachable">تعذّر الوصول إلى خدمة المدرسة. يُرجى المحاولة مرة أخرى لاحقًا.</string>
 
+    <string name="home_greeting_morning">صباح الخير، %1$s</string>
+    <string name="home_greeting_afternoon">مساء الخير، %1$s</string>
+    <string name="home_greeting_evening">مساء الخير، %1$s</string>
+    <string name="home_needs_you">بحاجة إليك اليوم</string>
+    <string name="home_need_sign">توقيع: %1$s</string>
+    <string name="home_need_fill">تعبئة: %1$s</string>
+    <string name="home_need_pay">دفع: %1$s</string>
+    <string name="home_need_more">عناصر أخرى بانتظارك: %1$d</string>
+    <string name="home_action_sign">التوقيع الآن</string>
+    <string name="home_action_pay">الدفع الآن</string>
+    <string name="home_action_review">المراجعة الآن</string>
+    <string name="home_action_open">فتح</string>
+    <string name="home_coming_up">القادم</string>
+    <string name="home_tile_waiting">بانتظارك: %1$d</string>
+    <string name="brand_wordmark">ستاريوكيشن</string>
     <string name="today_title">اليوم</string>
     <string name="today_all_clear">لا يوجد ما يحتاج إلى إجراء الآن.</string>
     <string name="today_due">موعد التسليم %1$s</string>
@@ -94,7 +109,6 @@
     <string name="today_lessons">دروس اليوم</string>
     <string name="today_lesson_time">من %1$s إلى %2$s</string>
     <string name="raise_concern">الإبلاغ عن مخاوف</string>
-    <string name="child_switcher">المعروض: %1$s. تغيير الابن</string>
 
     <string name="module_today">اليوم</string>
     <string name="module_notifications">الإشعارات</string>

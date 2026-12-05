@@ -283,18 +283,23 @@ fun StarMark(size: Dp = 48.dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Mark plus the STARUCATION wordmark and "Powered by LDS". Artwork: always left to right, never mirrored. */
+/**
+ * Mark plus the product name and "Powered by LDS". The name is STARUCATION in Latin script and ستاريوكيشن in
+ * Arabic (D-055); the mark itself is never mirrored, recoloured or redrawn.
+ */
 @Composable
 fun BrandLockup(onBlue: Boolean, modifier: Modifier = Modifier) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            StarMark(40.dp)
-            Column {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp),
-                    color = if (onBlue) StarColors.onDark else StarColors.ink,
-                )
+    val arabic = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+        StarMark(40.dp)
+        Column {
+            Text(
+                stringResource(R.string.brand_wordmark),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = if (arabic) 0.sp else 2.2.sp),
+                color = if (onBlue) StarColors.onDark else StarColors.ink,
+            )
+            // "Powered by LDS" stays in Latin script, left to right, in both languages.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
                     stringResource(R.string.powered_by),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),

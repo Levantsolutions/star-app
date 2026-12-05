@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -136,16 +139,39 @@ fun StarTile(
                     modifier = Modifier.size(if (calm) 24.dp else 28.dp),
                 )
             }
-            Text(
-                label, style = MaterialTheme.typography.titleLarge, color = if (calm) StarColors.ink else accent.strong,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            WordSafeText(label, MaterialTheme.typography.titleLarge, if (calm) StarColors.ink else accent.strong, maxLines = 3)
         }
         if (count > 0) {
             CountBadge(count, accent, filled = !calm, modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }
+
+/**
+ * Text that never breaks inside a word: when a single word is wider than the space (a long label, or 200% text),
+ * the size steps down until every word fits, to at most 60% of the style's size.
+ */
+@Composable
+fun WordSafeText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    BoxWithConstraints(modifier) {
+        val measurer = rememberTextMeasurer()
+        val width = constraints.maxWidth
+        val fitted = remember(text, style, width, measurer) {
+            val words = text.split(' ').filter { it.isNotEmpty() }
+            fun fits(s: TextStyle) = words.all { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width <= width }
+            var scale = 1f
+            while (scale > MIN_TEXT_SCALE && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
+            style.scaled(scale.coerceAtLeast(MIN_TEXT_SCALE))
+        }
+        Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val MIN_TEXT_SCALE = 0.6f
+private const val TEXT_SCALE_STEP = 0.05f
+
+private fun TextStyle.scaled(f: Float): TextStyle =
+    if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
 /** A waiting count (never a score or reward). 99+ above 99. */
 @Composable
@@ -218,7 +244,8 @@ fun PersonChip(name: String, accent: TileAccent, selected: Boolean, onClick: () 
 /** Tone of a segment when chosen. */
 enum class SegmentTone { ACCENT, GOOD, BAD, CAUTION }
 
-data class Segment(val label: String, val icon: ImageVector? = null, val tone: SegmentTone = SegmentTone.ACCENT)
+/** [description] is what TalkBack says for the segment, when the label alone is not enough ("Adam: Present"). */
+data class Segment(val label: String, val icon: ImageVector? = null, val tone: SegmentTone = SegmentTone.ACCENT, val description: String? = null)
 
 /** Large segmented choice (attendance marks and the like): 56dp tall, the chosen segment filled. */
 @Composable
@@ -241,6 +268,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
                     .border(if (on) BorderStroke(2.dp, fill) else BorderStroke(1.dp, StarColors.divider), shape)
                     .clip(shape)
                     .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = { onSelect(i) })
+                    .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
                     .padding(horizontal = StarSpace.sm, vertical = StarSpace.sm),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -257,28 +285,50 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
     }
 }
 
+/** One line in "Needs you today": opens the screen where it is done. */
+data class NeedItem(val icon: ImageVector, val text: String, val detail: String?, val onClick: () -> Unit)
+
 /**
- * "Needs you today": what is waiting for this family, with the screen's single amber action.
- * [items] are already worded (for example "Sign: Museum trip consent").
+ * "Needs you today": what is waiting for this person, each line one tap from home, and the screen's single amber
+ * action for the first of them.
  */
 @Composable
-fun NeedsYouCard(title: String, items: List<Pair<ImageVector, String>>, actionLabel: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
+fun NeedsYouCard(
+    title: String, items: List<NeedItem>, actionLabel: String?, onAction: () -> Unit, modifier: Modifier = Modifier, footer: String? = null,
+) {
     val shape = RoundedCornerShape(StarRadius.xxxl)
     Column(
         modifier.fillMaxWidth().background(StarColors.amberSurface, shape).border(1.dp, StarColors.sunBorder.copy(alpha = 0.55f), shape)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+            .padding(horizontal = StarSpace.lg, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = StarColors.amberActive, modifier = Modifier.semantics { heading() })
-        items.forEach { (icon, text) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                Box(Modifier.size(36.dp).background(StarColors.surface, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = StarColors.amberActive, modifier = Modifier.size(20.dp))
+        Text(
+            title, style = MaterialTheme.typography.titleMedium, color = StarColors.amberActive,
+            modifier = Modifier.padding(horizontal = StarSpace.xs).semantics { heading() },
+        )
+        items.forEach { item ->
+            val interaction = remember { MutableInteractionSource() }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = TileMinTouch).pressFeedback(interaction).clip(RoundedCornerShape(StarRadius.lg))
+                    .clickable(interaction, ripple(color = StarColors.amberActive), onClick = item.onClick)
+                    .padding(horizontal = StarSpace.xs, vertical = StarSpace.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+            ) {
+                Box(Modifier.size(40.dp).background(StarColors.surface, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(item.icon, contentDescription = null, tint = StarColors.amberActive, modifier = Modifier.size(22.dp))
                 }
-                Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(item.text, style = MaterialTheme.typography.titleSmall)
+                    if (item.detail != null) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                }
+                Icon(StarIcons.forward, contentDescription = null, tint = StarColors.amberActive, modifier = Modifier.size(20.dp))
             }
         }
-        if (actionLabel != null) PrimaryButton(actionLabel, onAction, Modifier.padding(top = StarSpace.xs))
+        if (footer != null) {
+            Text(footer, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted, modifier = Modifier.padding(horizontal = StarSpace.xs))
+        }
+        if (actionLabel != null) PrimaryButton(actionLabel, onAction, Modifier.padding(top = StarSpace.sm))
     }
 }
 

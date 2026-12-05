@@ -62,6 +62,8 @@ class ShellModel(
     private val onSignInAgain: () -> Unit,
     private val onUpdateRequired: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Hour of the day on the phone, for the home greeting. */
+    val hourOfDay: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) },
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state

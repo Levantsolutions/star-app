@@ -30,7 +30,6 @@ fun Modifier.pressFeedback(interaction: MutableInteractionSource): Modifier {
     val scale by animateFloatAsState(
         targetValue = if (pressed && !reduce) 0.97f else 1f,
         animationSpec = if (reduce) snap() else spring(dampingRatio = 0.7f, stiffness = 700f),
-        label = "press",
     )
     return graphicsLayer { scaleX = scale; scaleY = scale }
 }

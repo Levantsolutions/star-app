@@ -15,8 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarMark
+import com.starucation.app.ui.components.WordSafeText
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarRadius
 import androidx.compose.foundation.layout.Arrangement
@@ -45,24 +47,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
@@ -70,18 +68,13 @@ import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.LocalStarPalette
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.capability.Module
-import com.starucation.core.data.TodayItem
-import com.starucation.core.format.MonthNames
 import com.starucation.core.format.firstStrongDirection
-import com.starucation.core.format.formatCalendarDate
-import com.starucation.core.format.formatMoney
 import com.starucation.core.format.stripBidiControls
 import com.starucation.core.format.TextDir
 import com.starucation.core.model.Role
@@ -127,7 +120,9 @@ fun Shell(
             ) {
                 TopBar(
                     schoolName = me?.schoolName.orEmpty(), unread = state.unread, theme = theme, onTheme = onTheme,
-                    showMessages = state.engine.isVisibleFor(role, Module.MESSAGES),
+                    // The messages button only when Messages is not already in the bottom bar.
+                    showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
+                        RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
                     onMessages = { tab = Tab.Feature(Module.MESSAGES) },
                     onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
                     onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
@@ -171,7 +166,7 @@ fun Shell(
             Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
             Tab.More -> MoreScreen(padding, role, model) { tab = Tab.Feature(it) }
             is Tab.Feature -> when (t.module) {
-                Module.TODAY -> TodayScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
+                Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
                 Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
                 Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
                 Module.FEES -> FeesScreen(padding, model, focus)
@@ -194,7 +189,10 @@ private fun TopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
                 StarMark(32.dp)
-                Text(schoolName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                // The whole school name, on two lines if it needs them, never cut short.
+                WordSafeText(
+                    schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink, maxLines = 2,
+                )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = StarColors.surface, titleContentColor = StarColors.ink),
@@ -250,85 +248,6 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, icon:
             CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
                 Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
             }
-        }
-    }
-}
-
-@Composable
-fun TodayScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
-    val state by model.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(false) }
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            refreshing = true
-            scope.launch { model.refreshToday(); model.refreshNotifications(); refreshing = false }
-        },
-        modifier = Modifier.padding(padding).fillMaxSize(),
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(StarSpace.lg),
-            verticalArrangement = Arrangement.spacedBy(StarSpace.md),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item { Text(stringResource(R.string.today_title), style = MaterialTheme.typography.headlineSmall) }
-            if (role == Role.GUARDIAN && state.children.size > 1) item {
-                ChildSwitcher(state.children.map { it.id to it.name }, state.selectedChild, model::selectChild)
-            }
-            when (val t = state.today) {
-                Load.Loading -> item { Skeleton(3) }
-                is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
-                is Load.Ready -> {
-                    val snap = t.value
-                    if (snap.items.isEmpty()) item { CenteredMessage(stringResource(R.string.today_all_clear)) }
-                    items(snap.items, key = { it.kind.name + it.id }) { item ->
-                        val (title, detail, label) = todayText(item, months)
-                        ActionRow(title, detail, label, onClick = { onOpen(item.target, item.id) })
-                    }
-                    if (snap.lessons.isNotEmpty()) {
-                        item { SectionTitle(stringResource(R.string.today_lessons)) }
-                        items(snap.lessons) { l ->
-                            ActionRow(l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
-                                stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) })
-                        }
-                    }
-                }
-            }
-            if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
-                QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun todayText(item: TodayItem, months: MonthNames): Triple<String, String?, String?> {
-    val due = item.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
-    return when (item.kind) {
-        TodayItem.Kind.HOMEWORK_DUE -> Triple(item.title, item.detail, due)
-        TodayItem.Kind.UNREAD_MESSAGES -> Triple(pluralStringResource(R.plurals.today_unread_messages, item.count, item.count), null, null)
-        TodayItem.Kind.UNREAD_NOTIFICATIONS -> Triple(pluralStringResource(R.plurals.today_unread_notifications, item.count, item.count), null, null)
-        TodayItem.Kind.APPROVALS_WAITING -> Triple(pluralStringResource(R.plurals.today_approvals, item.count, item.count), null, null)
-        TodayItem.Kind.TO_SIGN -> Triple(item.title, due, stringResource(R.string.today_to_sign))
-        TodayItem.Kind.FORM_TO_FILL -> Triple(item.title, due, stringResource(R.string.today_to_fill))
-        TodayItem.Kind.TO_PAY -> {
-            val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ")
-            Triple(item.title, detail, stringResource(R.string.today_to_pay))
-        }
-        TodayItem.Kind.LEAVE_STATUS, TodayItem.Kind.EXPENSE_STATUS -> Triple(item.title, item.detail, null)
-    }
-}
-
-@Composable
-private fun ChildSwitcher(children: List<Pair<String, String>>, selected: String?, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val name = children.firstOrNull { it.first == selected }?.second.orEmpty()
-    Box {
-        QuietButton(stringResource(R.string.child_switcher, name), { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            children.forEach { (id, childName) -> DropdownMenuItem(text = { Text(childName) }, onClick = { onSelect(id); open = false }) }
         }
     }
 }
