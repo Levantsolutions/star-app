@@ -71,6 +71,15 @@ android {
             // Play App Signing re-signs for the store; this is the owner's upload key (docs/RUNBOOK.md).
             signingConfigs.findByName("upload")?.let { signingConfig = it }
         }
+        // Timing builds only (.github/workflows/timing.yml): release code and shrinking, signed with the debug key,
+        // installed side by side under its own id on the CI emulator. Never published.
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
     }
 
     sourceSets["main"].assets.srcDir(rootProject.file("shared/demo"))

@@ -74,6 +74,8 @@
     <string name="home_action_review">المراجعة الآن</string>
     <string name="home_action_open">فتح</string>
     <string name="home_coming_up">القادم</string>
+    <string name="home_see_all">عرض الكل (%1$d)</string>
+    <string name="home_show_fewer">عرض أقل</string>
     <string name="home_tile_waiting">بانتظارك: %1$d</string>
     <string name="brand_wordmark">ستاريوكيشن</string>
     <string name="today_title">اليوم</string>
@@ -149,6 +151,7 @@
     <string name="approvals_from">من %1$s</string>
     <string name="approvals_approve">اعتماد</string>
     <string name="approvals_reject">رفض</string>
+    <string name="approvals_review">مراجعة</string>
     <string name="approvals_approved">معتمد</string>
     <string name="approvals_rejected">مرفوض</string>
     <string name="approvals_empty">لا يوجد ما ينتظر اعتمادك.</string>
@@ -239,6 +242,7 @@
     <string name="update_open_store">فتح المتجر</string>
 
     <string name="demo_badge">تجريبي</string>
+    <string name="demo_controls">خيارات التجربة</string>
     <string name="demo_choose_school">اختيار مدرسة تجريبية</string>
     <string name="demo_choose_role">اختيار دور</string>
     <string name="demo_intro">كل ما في النسخة التجريبية مُختلَق، ولا يغادر شيء منه هذا الهاتف.</string>

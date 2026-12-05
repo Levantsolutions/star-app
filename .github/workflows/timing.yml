@@ -1,0 +1,67 @@
+# Timing: cold start and home-screen scrolling on an Android emulator, for the owner's numbers.
+# On demand only: "Run workflow" on the Actions tab (once this file is on main), or a push to a timing/<name>
+# branch, which nothing does except someone asking for numbers (as record/** does for screenshots). Never on
+# ordinary pushes or PRs, never scheduled. Linux runner,
+# no macOS. Builds the "benchmark" variant (release code and shrinking, debug-signed, never published) and runs
+# scripts/timing/measure.py on an API 34 x86_64 emulator with animations on. An emulator on a shared CI machine
+# is not a phone: treat the numbers as a trend between runs, not as a mid-range phone's numbers.
+name: Timing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["timing/**"]
+
+concurrency:
+  group: timing-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Benchmark build
+        run: ./gradlew --no-daemon :androidApp:assembleBenchmark
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r androidApp/build/outputs/apk/benchmark/androidApp-benchmark.apk
+            python3 scripts/timing/measure.py
+      - name: Summary
+        if: always()
+        run: if [ -f timing.md ]; then cat timing.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: timing
+          path: timing.md
+          if-no-files-found: ignore
+          retention-days: 3

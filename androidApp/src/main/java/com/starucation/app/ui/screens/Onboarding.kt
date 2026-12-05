@@ -2,6 +2,10 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.WelcomePicture
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
 import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
@@ -54,6 +58,7 @@ fun WelcomeScreen(vm: AppViewModel) = WelcomeContent(vm.demoEnabled, vm.webOrigi
 fun WelcomeContent(demoEnabled: Boolean, webOrigin: String, onSignIn: () -> Unit, onDemo: () -> Unit) {
     FormScreen(title = stringResource(R.string.welcome_title), onBack = null) {
         BrandLockup(onBlue = false)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { WelcomePicture(180.dp) }
         Text(stringResource(R.string.welcome_body), style = MaterialTheme.typography.bodyLarge)
         PrimaryButton(stringResource(R.string.sign_in_title), onSignIn)
         if (demoEnabled) {

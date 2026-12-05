@@ -1,5 +1,9 @@
 package com.starucation.app.screenshots
 
+import com.starucation.core.model.Money
+import com.starucation.core.data.ApprovalKind
+import com.starucation.core.data.ApprovalRequest
+import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -210,6 +214,15 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     // ---- display size (Appearance sheet), on top of the phone's text size ----
 
+    @Test fun welcomeExtraLarge() = shot("welcome_xl", size = DisplaySize.EXTRA_LARGE) {
+        WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
+    }
+    @Test fun principalTodayExtraLarge() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun principalApprovalsExtraLarge() =
+        demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun teacherTodayExtraLarge() = demo(Role.TEACHER, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun studentTodayExtraLarge() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+
     @Test fun guardianTodaySmall() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_small", size = DisplaySize.SMALL)
     @Test fun guardianTodayLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_large", size = DisplaySize.LARGE)
     @Test fun guardianTodayExtraLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
@@ -220,9 +233,27 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun appearanceSheet() = shot("appearance") { AppearanceFrame(DisplaySize.DEFAULT) }
     @Test fun appearanceSheetExtraLarge() = shot("appearance_xl", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
 
-    /** The sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
+    @Test fun principalApprovalReview() = shot("demo_principal_approval_review", familyFace = false) {
+        SheetFrame {
+            ApprovalReviewContent(sampleRequest(), {}, {})
+        }
+    }
+    @Test fun principalApprovalReviewExtraLarge() =
+        shot("demo_principal_approval_review_xl", familyFace = false, size = DisplaySize.EXTRA_LARGE) {
+            SheetFrame { ApprovalReviewContent(sampleRequest(), {}, {}) }
+        }
+
+    private fun sampleRequest() = ApprovalRequest(
+        "x", ApprovalKind.EXPENSE, if (arabic) "مستلزمات نادي العلوم" else "Science club supplies",
+        if (arabic) "أ. ليلى حسن" else "Ms Laila Hassan", Money(35750, "QAR"), null,
+    )
+
     @Composable
-    private fun AppearanceFrame(size: DisplaySize) {
+    private fun AppearanceFrame(size: DisplaySize) = SheetFrame { AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {})) }
+
+    /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
+    @Composable
+    private fun SheetFrame(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().background(StarColors.ink.copy(alpha = 0.32f))) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -231,7 +262,7 @@ abstract class ScreenScreenshots(private val lang: String) {
             ) {
                 Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
                 Spacer(Modifier.height(16.dp))
-                AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}))
+                content()
             }
         }
     }

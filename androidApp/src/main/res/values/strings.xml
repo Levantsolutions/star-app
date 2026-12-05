@@ -76,6 +76,8 @@
     <string name="home_action_review">Review now</string>
     <string name="home_action_open">Open</string>
     <string name="home_coming_up">Coming up</string>
+    <string name="home_see_all">See all (%1$d)</string>
+    <string name="home_show_fewer">Show fewer</string>
     <string name="home_tile_waiting">%1$d waiting</string>
     <string name="brand_wordmark">STARUCATION</string>
     <string name="today_title">Today</string>
@@ -144,6 +146,7 @@
     <string name="approvals_from">From %1$s</string>
     <string name="approvals_approve">Approve</string>
     <string name="approvals_reject">Reject</string>
+    <string name="approvals_review">Review</string>
     <string name="approvals_approved">Approved</string>
     <string name="approvals_rejected">Rejected</string>
     <string name="approvals_empty">Nothing is waiting for your approval.</string>
@@ -239,6 +242,7 @@
 
     <!-- Demo mode -->
     <string name="demo_badge">Demo</string>
+    <string name="demo_controls">Demo options</string>
     <string name="demo_choose_school">Choose a demo school</string>
     <string name="demo_choose_role">Choose a role</string>
     <string name="demo_intro">Everything in the demo is made up. Nothing leaves this phone.</string>
