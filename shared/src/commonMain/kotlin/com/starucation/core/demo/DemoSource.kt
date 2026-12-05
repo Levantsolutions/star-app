@@ -6,6 +6,9 @@ import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
+import com.starucation.core.data.AttendanceRegister
+import com.starucation.core.data.Mark
+import com.starucation.core.data.RegisterPupil
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
@@ -50,7 +53,15 @@ class DemoProgress(private val store: DemoProgressStore) {
 
     fun markDone(ids: Collection<String>) {
         done += ids
-        store.save(buildJsonObject { put("done", JsonArray(done.sorted().map { JsonPrimitive(it) })) }.toString())
+        save()
+    }
+
+    private fun save() = store.save(buildJsonObject { put("done", JsonArray(done.sorted().map { JsonPrimitive(it) })) }.toString())
+
+    /** Removes the recorded ids that match, so a saved register can be saved again with other marks. */
+    fun forget(match: (String) -> Boolean) {
+        done.removeAll(match)
+        save()
     }
 
     fun reset() {
@@ -76,6 +87,8 @@ class DemoSource(
     private val personaId: String,
     private val today: () -> CalendarDate,
     private val nowIso: (hoursAgo: Int) -> String,
+    /** Wall-clock time "HH:mm" in the school's zone. */
+    private val nowTime: () -> String = { "09:00" },
 ) : SchoolDataSource {
     override val mode = SchoolDataSource.Mode.DEMO
 
@@ -233,6 +246,44 @@ class DemoSource(
         progress.isDone(id + REJECTED) -> Decision.REJECTED
         progress.isDone(id) -> Decision.APPROVED
         else -> null
+    }
+
+    override suspend fun currentRegister(): ApiResult<AttendanceRegister?> {
+        if (persona.role != Role.TEACHER) return ApiResult.Failed(ApiError.NotFound)
+        val date = today()
+        val lessons = data.lessons.filter { it.forId == persona.id && it.weekday == date.isoDayOfWeek() && it.classId != null }
+            .sortedBy { it.start }
+        val now = nowTime()
+        val lesson = lessons.firstOrNull { now >= it.start && now < it.end }
+            ?: lessons.firstOrNull { now < it.start }
+            ?: lessons.lastOrNull()
+            ?: return ApiResult.Ok(null)
+        val classId = lesson.classId ?: return ApiResult.Ok(null)
+        val key = "${persona.id}-${date.iso()}-${lesson.start}"
+        val saved = progress.isDone(key)
+        val pupils = data.pupils.filter { it.classId == classId }.map {
+            val mark = when {
+                !saved -> null
+                progress.isDone("$key#absent:${it.id}") -> Mark.ABSENT
+                progress.isDone("$key#late:${it.id}") -> Mark.LATE
+                progress.isDone("$key#present:${it.id}") -> Mark.PRESENT
+                else -> null
+            }
+            RegisterPupil(it.id, it.name, mark)
+        }
+        val className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty()
+        return ApiResult.Ok(AttendanceRegister(key, date, lesson.start, lesson.end, lesson.subject, className, pupils, saved))
+    }
+
+    /** Recorded on the device only. Saving again replaces the marks. */
+    override suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit> {
+        val register = (currentRegister() as? ApiResult.Ok)?.value
+        if (register == null || register.lessonKey != lessonKey) return ApiResult.Failed(ApiError.NotFound)
+        val ids = register.pupils.map { it.id }.toSet()
+        if (marks.isEmpty() || !ids.containsAll(marks.keys)) return ApiResult.Failed(ApiError.Invalid("marks"))
+        progress.forget { it.startsWith("$lessonKey#") }
+        progress.markDone(listOf(lessonKey) + marks.map { (id, mark) -> "$lessonKey#${mark.name.lowercase()}:$id" })
+        return ApiResult.Ok(Unit)
     }
 
     /** Simulated payment: no gateway, no card, nothing leaves the device. */

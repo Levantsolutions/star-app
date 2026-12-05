@@ -65,7 +65,7 @@ def day(s):
 
 
 def build():
-    data = {"schema": 1, "schools": [], "personas": [], "children": [], "lessons": [], "homework": [],
+    data = {"schema": 1, "schools": [], "personas": [], "children": [], "classes": [], "pupils": [], "lessons": [], "homework": [],
             "notifications": [], "messages": [], "invoices": [], "signRequests": [], "forms": [],
             "expenseClaims": [], "leave": [], "approvals": []}
     for key in ("river", "lycee", "arabic"):
@@ -115,7 +115,14 @@ def build():
             start, end = PERIODS[s["period"]]
             data["lessons"].append({"for": teacher["id"], "weekday": s["day"] + 1, "start": start, "end": end,
                                     "subject": subjects[s["subjectId"]], "room": classes[s["classId"]]["room"],
-                                    "teacher": None})
+                                    "teacher": None, "classId": s["classId"]})
+
+        # The teacher's classes and their pupils, as the platform has them, for the attendance register.
+        taught = sorted({s["classId"] for s in p["timetable"] if s["teacherId"] == teacher["id"]})
+        for cid in taught:
+            data["classes"].append({"id": cid, "schoolId": key, "name": classes[cid]["name"]})
+            for q in (q for q in p["pupils"] if q["classId"] == cid):
+                data["pupils"].append({"id": q["id"], "classId": cid, "name": q["name"]})
 
         # Homework (made up): due soon for each child.
         for k in kids:

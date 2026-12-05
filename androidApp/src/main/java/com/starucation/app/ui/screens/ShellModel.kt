@@ -7,6 +7,8 @@ import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
 import com.starucation.core.data.ApprovalRequest
+import com.starucation.core.data.AttendanceRegister
+import com.starucation.core.data.Mark
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.Invoice
@@ -44,6 +46,9 @@ data class ShellState(
     /** The receipt of the payment just made, shown when the person returns from the checkout. */
     val lastReceipt: Receipt? = null,
     val approvals: Load<List<ApprovalRequest>> = Load.Loading,
+    val register: Load<AttendanceRegister?> = Load.Loading,
+    /** Set once the register on screen has been saved in this visit. */
+    val registerJustSaved: Boolean = false,
 )
 
 /**
@@ -163,6 +168,21 @@ class ShellModel(
     suspend fun refreshApprovals() {
         val r = source.approvals()
         _state.value = _state.value.copy(approvals = r.toLoad(_state.value.approvals))
+    }
+
+    suspend fun refreshRegister() {
+        val r = source.currentRegister()
+        _state.value = _state.value.copy(register = r.toLoad(_state.value.register), registerJustSaved = false)
+    }
+
+    fun saveRegister(lessonKey: String, marks: Map<String, Mark>) = scope.launch {
+        when (val r = source.saveRegister(lessonKey, marks)) {
+            is ApiResult.Ok -> { refreshRegister(); _state.value = _state.value.copy(registerJustSaved = true) }
+            is ApiResult.Failed -> {
+                handle(r.error)
+                _state.value = _state.value.copy(register = Load.Failed(r.error))
+            }
+        }
     }
 
     fun decide(id: String, decision: Decision) = scope.launch {

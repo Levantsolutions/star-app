@@ -65,10 +65,15 @@ class MainActivity : FragmentActivity() {
     override fun attachBaseContext(base: Context) {
         // Before Android 13 there is no per-app language setting; apply the saved choice here.
         val tag = base.getSharedPreferences("ui", MODE_PRIVATE).getString("language", null)
-        if (tag != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val config = Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }
-            super.attachBaseContext(base.createConfigurationContext(config))
-        } else super.attachBaseContext(base)
+        val config = Configuration(base.resources.configuration)
+        val savedChoice = tag != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        if (savedChoice) config.setLocale(Locale.forLanguageTag(tag))
+        // Arabic shows Western digits 0 to 9 (platform rule), including numbers formatted by string resources.
+        val current = config.locales[0]
+        val latin = withLatinDigits(current)
+        if (latin != current) config.setLocale(latin)
+        if (savedChoice || latin != current) super.attachBaseContext(base.createConfigurationContext(config))
+        else super.attachBaseContext(base)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -214,3 +219,9 @@ class MainActivity : FragmentActivity() {
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
     }
 }
+
+/** Arabic locales get the Latin numbering system, so formatted numbers use the digits 0 to 9. */
+internal fun withLatinDigits(locale: Locale): Locale =
+    if (locale.language == "ar" && locale.getUnicodeLocaleType("nu") == null) {
+        Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", "latn").build()
+    } else locale

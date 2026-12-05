@@ -309,6 +309,310 @@
    "className": "الصف الخامس ب"
   }
  ],
+ "classes": [
+  {
+   "id": "river-cls-2",
+   "schoolId": "river",
+   "name": "Grade 3B"
+  },
+  {
+   "id": "river-cls-3",
+   "schoolId": "river",
+   "name": "Grade 4A"
+  },
+  {
+   "id": "river-cls-4",
+   "schoolId": "river",
+   "name": "Grade 4B"
+  },
+  {
+   "id": "river-cls-5",
+   "schoolId": "river",
+   "name": "Grade 5A"
+  },
+  {
+   "id": "lycee-cls-2",
+   "schoolId": "lycee",
+   "name": "CE2 B"
+  },
+  {
+   "id": "lycee-cls-3",
+   "schoolId": "lycee",
+   "name": "CM1 A"
+  },
+  {
+   "id": "lycee-cls-4",
+   "schoolId": "lycee",
+   "name": "CM1 B"
+  },
+  {
+   "id": "lycee-cls-5",
+   "schoolId": "lycee",
+   "name": "CM2 A"
+  },
+  {
+   "id": "arabic-cls-2",
+   "schoolId": "arabic",
+   "name": "الصف الثالث ب"
+  },
+  {
+   "id": "arabic-cls-3",
+   "schoolId": "arabic",
+   "name": "الصف الرابع أ"
+  },
+  {
+   "id": "arabic-cls-4",
+   "schoolId": "arabic",
+   "name": "الصف الرابع ب"
+  },
+  {
+   "id": "arabic-cls-5",
+   "schoolId": "arabic",
+   "name": "الصف الخامس أ"
+  }
+ ],
+ "pupils": [
+  {
+   "id": "river-pup-3",
+   "classId": "river-cls-2",
+   "name": "Olivia Bennett"
+  },
+  {
+   "id": "river-pup-10",
+   "classId": "river-cls-2",
+   "name": "Theo Patel"
+  },
+  {
+   "id": "river-pup-14",
+   "classId": "river-cls-2",
+   "name": "Ruby Fraser"
+  },
+  {
+   "id": "river-pup-20",
+   "classId": "river-cls-2",
+   "name": "Olivia Doyle"
+  },
+  {
+   "id": "river-pup-5",
+   "classId": "river-cls-3",
+   "name": "Ava Hughes"
+  },
+  {
+   "id": "river-pup-12",
+   "classId": "river-cls-3",
+   "name": "Jack Nguyen"
+  },
+  {
+   "id": "river-pup-15",
+   "classId": "river-cls-3",
+   "name": "Hazel Kim"
+  },
+  {
+   "id": "river-pup-21",
+   "classId": "river-cls-3",
+   "name": "Ava Grant"
+  },
+  {
+   "id": "river-pup-2",
+   "classId": "river-cls-4",
+   "name": "Lucas Carter"
+  },
+  {
+   "id": "river-pup-7",
+   "classId": "river-cls-4",
+   "name": "Maya Morgan"
+  },
+  {
+   "id": "river-pup-16",
+   "classId": "river-cls-4",
+   "name": "Nora Ross"
+  },
+  {
+   "id": "river-pup-22",
+   "classId": "river-cls-4",
+   "name": "Maya Reid"
+  },
+  {
+   "id": "river-pup-4",
+   "classId": "river-cls-5",
+   "name": "Owen Bennett"
+  },
+  {
+   "id": "river-pup-9",
+   "classId": "river-cls-5",
+   "name": "Chloe Patel"
+  },
+  {
+   "id": "river-pup-17",
+   "classId": "river-cls-5",
+   "name": "Zoe Wallace"
+  },
+  {
+   "id": "river-pup-23",
+   "classId": "river-cls-5",
+   "name": "Chloe Shaw"
+  },
+  {
+   "id": "lycee-pup-3",
+   "classId": "lycee-cls-2",
+   "name": "Chloé Bernard"
+  },
+  {
+   "id": "lycee-pup-10",
+   "classId": "lycee-cls-2",
+   "name": "Théo Laurent"
+  },
+  {
+   "id": "lycee-pup-14",
+   "classId": "lycee-cls-2",
+   "name": "Lina Lefèvre"
+  },
+  {
+   "id": "lycee-pup-20",
+   "classId": "lycee-cls-2",
+   "name": "Chloé Bonnet"
+  },
+  {
+   "id": "lycee-pup-5",
+   "classId": "lycee-cls-3",
+   "name": "Léa Dubois"
+  },
+  {
+   "id": "lycee-pup-12",
+   "classId": "lycee-cls-3",
+   "name": "Paul Simon"
+  },
+  {
+   "id": "lycee-pup-15",
+   "classId": "lycee-cls-3",
+   "name": "Alice Leroy"
+  },
+  {
+   "id": "lycee-pup-21",
+   "classId": "lycee-cls-3",
+   "name": "Léa Dupont"
+  },
+  {
+   "id": "lycee-pup-2",
+   "classId": "lycee-cls-4",
+   "name": "Gabriel Martin"
+  },
+  {
+   "id": "lycee-pup-7",
+   "classId": "lycee-cls-4",
+   "name": "Manon Moreau"
+  },
+  {
+   "id": "lycee-pup-16",
+   "classId": "lycee-cls-4",
+   "name": "Emma Roux"
+  },
+  {
+   "id": "lycee-pup-22",
+   "classId": "lycee-cls-4",
+   "name": "Manon Fontaine"
+  },
+  {
+   "id": "lycee-pup-4",
+   "classId": "lycee-cls-5",
+   "name": "Arthur Bernard"
+  },
+  {
+   "id": "lycee-pup-9",
+   "classId": "lycee-cls-5",
+   "name": "Inès Laurent"
+  },
+  {
+   "id": "lycee-pup-17",
+   "classId": "lycee-cls-5",
+   "name": "Louise David"
+  },
+  {
+   "id": "lycee-pup-23",
+   "classId": "lycee-cls-5",
+   "name": "Inès Rousseau"
+  },
+  {
+   "id": "arabic-pup-3",
+   "classId": "arabic-cls-2",
+   "name": "عمر الخطيب"
+  },
+  {
+   "id": "arabic-pup-10",
+   "classId": "arabic-cls-2",
+   "name": "تالا الحداد"
+  },
+  {
+   "id": "arabic-pup-14",
+   "classId": "arabic-cls-2",
+   "name": "سليم القاسم"
+  },
+  {
+   "id": "arabic-pup-20",
+   "classId": "arabic-cls-2",
+   "name": "عمر العمري"
+  },
+  {
+   "id": "arabic-pup-5",
+   "classId": "arabic-cls-3",
+   "name": "آدم العلي"
+  },
+  {
+   "id": "arabic-pup-12",
+   "classId": "arabic-cls-3",
+   "name": "دانة السيد"
+  },
+  {
+   "id": "arabic-pup-15",
+   "classId": "arabic-cls-3",
+   "name": "كريم الزين"
+  },
+  {
+   "id": "arabic-pup-21",
+   "classId": "arabic-cls-3",
+   "name": "آدم الكيلاني"
+  },
+  {
+   "id": "arabic-pup-2",
+   "classId": "arabic-cls-4",
+   "name": "نور الحسن"
+  },
+  {
+   "id": "arabic-pup-7",
+   "classId": "arabic-cls-4",
+   "name": "خالد النجار"
+  },
+  {
+   "id": "arabic-pup-16",
+   "classId": "arabic-cls-4",
+   "name": "ياسين الأحمد"
+  },
+  {
+   "id": "arabic-pup-22",
+   "classId": "arabic-cls-4",
+   "name": "خالد الصباغ"
+  },
+  {
+   "id": "arabic-pup-4",
+   "classId": "arabic-cls-5",
+   "name": "جنى الخطيب"
+  },
+  {
+   "id": "arabic-pup-9",
+   "classId": "arabic-cls-5",
+   "name": "حمزة الحداد"
+  },
+  {
+   "id": "arabic-pup-17",
+   "classId": "arabic-cls-5",
+   "name": "مازن البكري"
+  },
+  {
+   "id": "arabic-pup-23",
+   "classId": "arabic-cls-5",
+   "name": "حمزة الرفاعي"
+  }
+ ],
  "lessons": [
   {
    "for": "river-pup-5",
@@ -767,7 +1071,8 @@
    "end": "09:15",
    "subject": "Science",
    "room": "Room 102",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-2"
   },
   {
    "for": "river-tch-3",
@@ -776,7 +1081,8 @@
    "end": "09:15",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -785,7 +1091,8 @@
    "end": "10:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -794,7 +1101,8 @@
    "end": "11:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -803,7 +1111,8 @@
    "end": "13:45",
    "subject": "English",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -812,7 +1121,8 @@
    "end": "09:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -821,7 +1131,8 @@
    "end": "10:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -830,7 +1141,8 @@
    "end": "12:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -839,7 +1151,8 @@
    "end": "13:45",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -848,7 +1161,8 @@
    "end": "09:15",
    "subject": "English",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -857,7 +1171,8 @@
    "end": "10:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -866,7 +1181,8 @@
    "end": "11:15",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -875,7 +1191,8 @@
    "end": "12:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -884,7 +1201,8 @@
    "end": "13:45",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -893,7 +1211,8 @@
    "end": "10:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -902,7 +1221,8 @@
    "end": "11:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -911,7 +1231,8 @@
    "end": "12:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -920,7 +1241,8 @@
    "end": "09:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -929,7 +1251,8 @@
    "end": "10:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -938,7 +1261,8 @@
    "end": "11:15",
    "subject": "English",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -947,7 +1271,8 @@
    "end": "12:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -956,7 +1281,8 @@
    "end": "13:45",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-3"
   },
   {
    "for": "river-tch-3",
@@ -965,7 +1291,8 @@
    "end": "11:15",
    "subject": "Science",
    "room": "Room 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-4"
   },
   {
    "for": "river-tch-3",
@@ -974,7 +1301,8 @@
    "end": "13:45",
    "subject": "Science",
    "room": "Room 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-4"
   },
   {
    "for": "river-tch-3",
@@ -983,7 +1311,8 @@
    "end": "12:10",
    "subject": "Science",
    "room": "Room 105",
-   "teacher": null
+   "teacher": null,
+   "classId": "river-cls-5"
   },
   {
    "for": "lycee-pup-5",
@@ -1442,7 +1771,8 @@
    "end": "09:15",
    "subject": "Sciences",
    "room": "Salle 102",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-2"
   },
   {
    "for": "lycee-tch-3",
@@ -1451,7 +1781,8 @@
    "end": "09:15",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1460,7 +1791,8 @@
    "end": "10:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1469,7 +1801,8 @@
    "end": "11:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1478,7 +1811,8 @@
    "end": "13:45",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1487,7 +1821,8 @@
    "end": "09:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1496,7 +1831,8 @@
    "end": "10:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1505,7 +1841,8 @@
    "end": "12:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1514,7 +1851,8 @@
    "end": "13:45",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1523,7 +1861,8 @@
    "end": "09:15",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1532,7 +1871,8 @@
    "end": "10:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1541,7 +1881,8 @@
    "end": "11:15",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1550,7 +1891,8 @@
    "end": "12:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1559,7 +1901,8 @@
    "end": "13:45",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1568,7 +1911,8 @@
    "end": "10:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1577,7 +1921,8 @@
    "end": "11:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1586,7 +1931,8 @@
    "end": "12:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1595,7 +1941,8 @@
    "end": "09:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1604,7 +1951,8 @@
    "end": "10:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1613,7 +1961,8 @@
    "end": "11:15",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1622,7 +1971,8 @@
    "end": "12:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1631,7 +1981,8 @@
    "end": "13:45",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-3"
   },
   {
    "for": "lycee-tch-3",
@@ -1640,7 +1991,8 @@
    "end": "11:15",
    "subject": "Sciences",
    "room": "Salle 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-4"
   },
   {
    "for": "lycee-tch-3",
@@ -1649,7 +2001,8 @@
    "end": "13:45",
    "subject": "Sciences",
    "room": "Salle 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-4"
   },
   {
    "for": "lycee-tch-3",
@@ -1658,7 +2011,8 @@
    "end": "12:10",
    "subject": "Sciences",
    "room": "Salle 105",
-   "teacher": null
+   "teacher": null,
+   "classId": "lycee-cls-5"
   },
   {
    "for": "arabic-pup-5",
@@ -2117,7 +2471,8 @@
    "end": "09:15",
    "subject": "العلوم",
    "room": "القاعة 102",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-2"
   },
   {
    "for": "arabic-tch-3",
@@ -2126,7 +2481,8 @@
    "end": "09:15",
    "subject": "الدراسات الاجتماعية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2135,7 +2491,8 @@
    "end": "10:10",
    "subject": "الفنون",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2144,7 +2501,8 @@
    "end": "11:15",
    "subject": "التربية البدنية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2153,7 +2511,8 @@
    "end": "13:45",
    "subject": "اللغة العربية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2162,7 +2521,8 @@
    "end": "09:15",
    "subject": "التربية البدنية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2171,7 +2531,8 @@
    "end": "10:10",
    "subject": "الرياضيات",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2180,7 +2541,8 @@
    "end": "12:10",
    "subject": "العلوم",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2189,7 +2551,8 @@
    "end": "13:45",
    "subject": "الدراسات الاجتماعية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2198,7 +2561,8 @@
    "end": "09:15",
    "subject": "اللغة العربية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2207,7 +2571,8 @@
    "end": "10:10",
    "subject": "العلوم",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2216,7 +2581,8 @@
    "end": "11:15",
    "subject": "الدراسات الاجتماعية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2225,7 +2591,8 @@
    "end": "12:10",
    "subject": "الفنون",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2234,7 +2601,8 @@
    "end": "13:45",
    "subject": "التربية البدنية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2243,7 +2611,8 @@
    "end": "10:10",
    "subject": "الفنون",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2252,7 +2621,8 @@
    "end": "11:15",
    "subject": "التربية البدنية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2261,7 +2631,8 @@
    "end": "12:10",
    "subject": "الرياضيات",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2270,7 +2641,8 @@
    "end": "09:15",
    "subject": "التربية البدنية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2279,7 +2651,8 @@
    "end": "10:10",
    "subject": "الرياضيات",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2288,7 +2661,8 @@
    "end": "11:15",
    "subject": "اللغة العربية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2297,7 +2671,8 @@
    "end": "12:10",
    "subject": "العلوم",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2306,7 +2681,8 @@
    "end": "13:45",
    "subject": "الدراسات الاجتماعية",
    "room": "القاعة 103",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-3"
   },
   {
    "for": "arabic-tch-3",
@@ -2315,7 +2691,8 @@
    "end": "11:15",
    "subject": "العلوم",
    "room": "القاعة 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-4"
   },
   {
    "for": "arabic-tch-3",
@@ -2324,7 +2701,8 @@
    "end": "13:45",
    "subject": "العلوم",
    "room": "القاعة 104",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-4"
   },
   {
    "for": "arabic-tch-3",
@@ -2333,7 +2711,8 @@
    "end": "12:10",
    "subject": "العلوم",
    "room": "القاعة 105",
-   "teacher": null
+   "teacher": null,
+   "classId": "arabic-cls-5"
   }
  ],
  "homework": [
