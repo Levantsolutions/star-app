@@ -33,4 +33,5 @@ machine-translated silently.
 - ملفي الوظيفي for "My work profile".
 - بخصوص %1$s for "For <child>" on a document a guardian signs for a child.
 - Approvals: طلب إجازة ("Leave request"), لا يوجد ما ينتظر اعتمادك, رفض هذا الطلب؟ and يُبلَّغ مقدّم الطلب برفضه; the glossary's اعتماد، رفض، معتمد، مرفوض، مطالبة مصروفات and التوقيع are used as listed.
+- Homework and photos: التسليم بصورة، تسليم، التقاط صورة، اختيار صورة، استخدام صورة أخرى، الصورة المراد إرسالها and the unreadable-photo message (verbal nouns for buttons); سُلّم and the empty line are the platform's.
 - Fees: لا توجد رسوم مستحقة ("No fees are due."), the demo payment notice, and the receipt line, built from the platform's دُفع and إيصال.

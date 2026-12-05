@@ -12,6 +12,7 @@ import com.starucation.core.data.RegisterPupil
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
+import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.Child
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
@@ -31,6 +32,7 @@ import com.starucation.core.model.Money
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
 import com.starucation.core.model.Role
+import com.starucation.core.photo.PhotoLimits
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -246,6 +248,37 @@ class DemoSource(
         progress.isDone(id + REJECTED) -> Decision.REJECTED
         progress.isDone(id) -> Decision.APPROVED
         else -> null
+    }
+
+    private fun homeworkOwners(): Set<String> = when (persona.role) {
+        Role.STUDENT -> setOfNotNull(persona.pupilId)
+        Role.GUARDIAN -> persona.children.toSet()
+        else -> emptySet()
+    }
+
+    override suspend fun homework(): ApiResult<List<HomeworkTask>> {
+        val owners = homeworkOwners()
+        if (owners.isEmpty()) return ApiResult.Failed(ApiError.NotFound)
+        val date = today()
+        val names = data.children.associate { it.id to it.name }
+        val list = data.homework.filter { it.forId in owners }.map {
+            HomeworkTask(
+                id = it.id, title = it.title, subject = it.subject,
+                childName = if (persona.role == Role.GUARDIAN) names[it.forId] else null,
+                due = date.plusDays(it.dueInDays), submitted = progress.isDone(it.id),
+                canSubmit = persona.role == Role.STUDENT,
+            )
+        }
+        return ApiResult.Ok(list.sortedWith(compareBy<HomeworkTask> { it.submitted }.thenBy { it.due }))
+    }
+
+    /** The photo is checked and then dropped: the demo keeps only the fact that it was handed in. */
+    override suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit> {
+        if (persona.role != Role.STUDENT) return ApiResult.Failed(ApiError.NotFound)
+        val task = data.homework.firstOrNull { it.id == id && it.forId in homeworkOwners() } ?: return ApiResult.Failed(ApiError.NotFound)
+        if (!PhotoLimits.acceptable(photo)) return ApiResult.Failed(ApiError.Invalid("photo"))
+        progress.markDone(listOf(task.id))
+        return ApiResult.Ok(Unit)
     }
 
     override suspend fun currentRegister(): ApiResult<AttendanceRegister?> {

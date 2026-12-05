@@ -125,6 +125,17 @@
     <string name="sign_signed">Signed</string>
     <string name="sign_done">Signed</string>
     <string name="sign_for_child">For %1$s</string>
+    <!-- Homework and photos (platform: family.week.*, student.assessments.*) -->
+    <string name="homework_hand_in_photo">Hand in with a photo</string>
+    <string name="homework_hand_in">Hand in</string>
+    <string name="homework_submitted">Handed in</string>
+    <string name="homework_handed_in">Handed in</string>
+    <string name="homework_none">No homework due this week</string>
+    <string name="photo_take">Take a photo</string>
+    <string name="photo_choose">Choose a photo</string>
+    <string name="photo_retake">Use another photo</string>
+    <string name="photo_preview">The photo to send</string>
+    <string name="photo_unreadable">That photo could not be used. Try another one.</string>
     <!-- Attendance (platform: teacher.attendance.*, teacher.classes.takeAttendance) -->
     <string name="attendance_take">Take attendance</string>
     <string name="attendance_all_present">All present</string>

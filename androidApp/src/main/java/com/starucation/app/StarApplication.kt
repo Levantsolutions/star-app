@@ -11,6 +11,8 @@ class StarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        // A photo the camera wrote just before the app stopped is deleted at the next start.
+        com.starucation.app.platform.AndroidScratchFiles.scratch(this).sweep()
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
         graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)

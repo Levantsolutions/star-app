@@ -133,6 +133,16 @@
     <string name="sign_signed">موقّع</string>
     <string name="sign_done">تم التوقيع</string>
     <string name="sign_for_child">بخصوص %1$s</string>
+    <string name="homework_hand_in_photo">التسليم بصورة</string>
+    <string name="homework_hand_in">تسليم</string>
+    <string name="homework_submitted">سُلّم</string>
+    <string name="homework_handed_in">سُلّم</string>
+    <string name="homework_none">لا توجد واجبات مستحقة هذا الأسبوع</string>
+    <string name="photo_take">التقاط صورة</string>
+    <string name="photo_choose">اختيار صورة</string>
+    <string name="photo_retake">استخدام صورة أخرى</string>
+    <string name="photo_preview">الصورة المراد إرسالها</string>
+    <string name="photo_unreadable">تعذّر استخدام هذه الصورة. يُرجى تجربة صورة أخرى.</string>
     <string name="attendance_take">تسجيل الحضور</string>
     <string name="attendance_all_present">تسجيل الجميع حاضرين</string>
     <string name="attendance_save">حفظ السجل</string>

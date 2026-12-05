@@ -12,6 +12,7 @@ import com.starucation.core.data.AttendanceRegister
 import com.starucation.core.data.Mark
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
+import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
@@ -54,6 +55,9 @@ data class ShellState(
     val register: Load<AttendanceRegister?> = Load.Loading,
     /** Set once the register on screen has been saved in this visit. */
     val registerJustSaved: Boolean = false,
+    val homework: Load<List<HomeworkTask>> = Load.Loading,
+    /** The homework just handed in, for the confirmation line. */
+    val justHandedIn: String? = null,
 )
 
 /**
@@ -179,6 +183,28 @@ class ShellModel(
     suspend fun refreshApprovals() {
         val r = source.approvals()
         _state.value = _state.value.copy(approvals = r.toLoad(_state.value.approvals))
+    }
+
+    suspend fun refreshHomework() {
+        val r = source.homework()
+        _state.value = _state.value.copy(homework = r.toLoad(_state.value.homework))
+    }
+
+    /** Hands in homework with a photo that is already clean; [done] runs either way so the photo can be dropped. */
+    fun submitHomework(id: String, photo: ByteArray, done: (Boolean) -> Unit) = scope.launch {
+        when (val r = source.submitHomework(id, photo)) {
+            is ApiResult.Ok -> {
+                _state.value = _state.value.copy(justHandedIn = id)
+                refreshHomework()
+                refreshToday()
+                done(true)
+            }
+            is ApiResult.Failed -> {
+                handle(r.error)
+                _state.value = _state.value.copy(homework = Load.Failed(r.error))
+                done(false)
+            }
+        }
     }
 
     suspend fun refreshRegister() {
