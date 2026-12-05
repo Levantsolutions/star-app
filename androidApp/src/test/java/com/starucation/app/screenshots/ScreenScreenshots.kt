@@ -210,6 +210,15 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     // ---- display size (Appearance sheet), on top of the phone's text size ----
 
+    @Test fun welcomeExtraLarge() = shot("welcome_xl", size = DisplaySize.EXTRA_LARGE) {
+        WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
+    }
+    @Test fun principalTodayExtraLarge() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun principalApprovalsExtraLarge() =
+        demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun teacherTodayExtraLarge() = demo(Role.TEACHER, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun studentTodayExtraLarge() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+
     @Test fun guardianTodaySmall() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_small", size = DisplaySize.SMALL)
     @Test fun guardianTodayLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_large", size = DisplaySize.LARGE)
     @Test fun guardianTodayExtraLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
