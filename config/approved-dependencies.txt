@@ -34,3 +34,6 @@ junit:junit                                                  D-005 tests only
 androidx.test:runner                                         D-005 tests only
 androidx.test.ext:junit                                      D-005 tests only
 com.google.android.apps.common.testing.accessibility.framework:accessibility-test-framework  D-005 accessibility tests (section 19.1)
+io.github.takahirom.roborazzi:roborazzi                      D-053 screenshot tests only (owner instruction of 2026-12-04)
+io.github.takahirom.roborazzi:roborazzi-compose              D-053 screenshot tests only
+org.robolectric:robolectric                                  D-053 screenshot tests only (JVM, no emulator)

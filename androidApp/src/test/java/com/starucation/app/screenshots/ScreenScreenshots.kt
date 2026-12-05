@@ -1,0 +1,177 @@
+package com.starucation.app.screenshots
+
+import android.app.Application
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.starucation.app.ui.Screen
+import com.starucation.app.ui.screens.ChallengeEndedContent
+import com.starucation.app.ui.screens.DemoBar
+import com.starucation.app.ui.screens.DemoPickerContent
+import com.starucation.app.ui.screens.RefusalContent
+import com.starucation.app.ui.screens.SettingsActions
+import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.Shell
+import com.starucation.app.ui.screens.ShellModel
+import com.starucation.app.ui.screens.SignInContent
+import com.starucation.app.ui.screens.Tab
+import com.starucation.app.ui.screens.TwoStepContent
+import com.starucation.app.ui.screens.UpdateRequiredScreen
+import com.starucation.app.ui.screens.WelcomeContent
+import com.starucation.app.ui.screens.roleName
+import com.starucation.app.ui.theme.StarTheme
+import com.starucation.app.ui.theme.StarThemeName
+import com.starucation.app.withLatinDigits
+import com.starucation.core.api.Refusal
+import com.starucation.core.capability.Module
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoSource
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Role
+import com.starucation.core.update.ConfigStore
+import com.starucation.core.update.ConfigVersion
+import com.starucation.core.update.StoredConfig
+import com.starucation.core.update.UpdaterState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Screenshots of every screen at 412 x 915 dp, light theme, in English (River School, left to right)
+ * and Arabic (the Arabic school, right to left). The images in src/test/screenshots are the
+ * references: CI fails when a screen draws differently (docs/RUNBOOK.md, "Screenshots").
+ * The demo runs on a fixed day and time (Monday 2026-12-07, 09:40), so every run draws the same.
+ */
+abstract class ScreenScreenshots(private val lang: String) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val arabic = lang == "ar"
+    private val school = if (arabic) "arabic" else "river"
+    private val origin = "https://app.starucation.com"
+    private val data: DemoDataset by lazy {
+        DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+    }
+
+    private class Memory : DemoProgressStore {
+        private var saved: String? = null
+        override fun load() = saved
+        override fun save(json: String) { saved = json }
+        override fun clear() { saved = null }
+    }
+
+    private object NoConfig : ConfigStore {
+        override fun current(): StoredConfig? = null
+        override fun commit(config: StoredConfig) = Unit
+        override fun rollback(): ConfigVersion? = null
+        override val state = UpdaterState()
+        override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
+    }
+
+    private fun shot(name: String, familyFace: Boolean = true, content: @Composable () -> Unit) {
+        compose.setContent {
+            AsTheAppDoes {
+                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic) { content() }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
+    }
+
+    /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext). */
+    @Composable
+    private fun AsTheAppDoes(content: @Composable () -> Unit) {
+        val base = LocalContext.current
+        val current = LocalConfiguration.current
+        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])) } }
+        val context = remember { base.createConfigurationContext(config) }
+        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config) { content() }
+    }
+
+    private fun demo(role: Role, tab: Tab, name: String) {
+        val persona = data.personasOf(school).first { it.role == role }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+        )
+        shot("demo_${role.name.lowercase()}_$name") {
+            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
+            val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)
+            Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(label, {}, {}, {}) }, settings = null, initialTab = tab)
+        }
+    }
+
+    private fun refusal(r: Refusal) = shot("refusal_${r.name.lowercase()}") { RefusalContent(Screen.Refused(r), origin, {}, {}) }
+
+    // ---- before sign-in ----
+
+    @Test fun welcome() = shot("welcome") { WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {}) }
+    @Test fun signIn() = shot("sign_in") { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
+    @Test fun signInAgain() = shot("sign_in_again") { SignInContent(Screen.SignIn(again = true), origin, {}, { _, _ -> }) }
+    @Test fun signInWrong() = shot("sign_in_wrong") { SignInContent(Screen.SignIn(wrong = true), origin, {}, { _, _ -> }) }
+    @Test fun twoStep() = shot("two_step") { TwoStepContent(Screen.TwoStep(attemptsLeft = 5, wrong = false), {}, {}) }
+    @Test fun twoStepWrong() = shot("two_step_wrong") { TwoStepContent(Screen.TwoStep(attemptsLeft = 3, wrong = true), {}, {}) }
+    @Test fun challengeEnded() = shot("challenge_ended") { ChallengeEndedContent({}, {}) }
+    @Test fun refusalPlatformAccount() = refusal(Refusal.PLATFORM_ACCOUNT)
+    @Test fun refusalStudentWebOnly() = refusal(Refusal.STUDENT_WEB_ONLY)
+    @Test fun refusalSchoolClosed() = refusal(Refusal.SCHOOL_CLOSED)
+    @Test fun refusalTwoStepSetup() = refusal(Refusal.TWO_STEP_SETUP_REQUIRED)
+    @Test fun refusalPasswordChange() = refusal(Refusal.PASSWORD_CHANGE_REQUIRED)
+    @Test fun refusalUnknown() = refusal(Refusal.UNKNOWN)
+    @Test fun updateRequired() = shot("update_required") { UpdateRequiredScreen() }
+    @Test fun demoChooseSchool() = shot("demo_choose_school") { DemoPickerContent(data, null, {}, {}) }
+    @Test fun demoChooseRole() = shot("demo_choose_role") { DemoPickerContent(data, school, {}, {}) }
+
+    // ---- signed in (settings) ----
+
+    @Test fun settings() = shot("settings", familyFace = false) {
+        val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
+        val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
+        val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
+        Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
+            SettingsScreen(
+                padding,
+                SettingsActions(lang, {}, StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {}),
+                updater = null, bundles = NoConfig, metered = { false },
+            )
+        })
+    }
+
+    // ---- demo: Today and the journeys, per role ----
+
+    @Test fun guardianToday() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today")
+    @Test fun guardianNotifications() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications")
+    @Test fun guardianMore() = demo(Role.GUARDIAN, Tab.More, "more")
+    @Test fun guardianSignatures() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures")
+    @Test fun guardianFees() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees")
+    @Test fun studentToday() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today")
+    @Test fun teacherToday() = demo(Role.TEACHER, Tab.Feature(Module.TODAY), "today")
+    @Test fun teacherAttendance() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance")
+    @Test fun principalToday() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today")
+    @Test fun principalApprovals() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals")
+    @Test fun staffToday() = demo(Role.STAFF, Tab.Feature(Module.TODAY), "today")
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class EnglishScreenshots : ScreenScreenshots("en")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+class ArabicScreenshots : ScreenScreenshots("ar")

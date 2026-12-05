@@ -47,25 +47,32 @@ import com.starucation.core.api.problemKind
  * (owner decision of 2026-12-03): the school is known only after sign-in.
  */
 @Composable
-fun WelcomeScreen(vm: AppViewModel) {
+fun WelcomeScreen(vm: AppViewModel) = WelcomeContent(vm.demoEnabled, vm.webOrigin, vm::chooseSignIn, vm::openDemo)
+
+/** The welcome screen's content, without the view model (also drawn by the screenshot tests). */
+@Composable
+fun WelcomeContent(demoEnabled: Boolean, webOrigin: String, onSignIn: () -> Unit, onDemo: () -> Unit) {
     FormScreen(title = stringResource(R.string.welcome_title), onBack = null) {
         BrandLockup(onBlue = false)
         Text(stringResource(R.string.welcome_body), style = MaterialTheme.typography.bodyLarge)
-        PrimaryButton(stringResource(R.string.sign_in_title), vm::chooseSignIn)
-        if (vm.demoEnabled) {
+        PrimaryButton(stringResource(R.string.sign_in_title), onSignIn)
+        if (demoEnabled) {
             VerticalGap()
-            SecondaryButton(stringResource(R.string.welcome_explore_demo), vm::openDemo)
+            SecondaryButton(stringResource(R.string.welcome_explore_demo), onDemo)
         }
-        PrivacyLink(vm.webOrigin)
+        PrivacyLink(webOrigin)
     }
 }
 
 @Composable
-fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) {
+fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) = SignInContent(s, vm.webOrigin, vm::backToWelcome, vm::signIn)
+
+@Composable
+fun SignInContent(s: Screen.SignIn, webOrigin: String, onBack: () -> Unit, onSignIn: (String, String) -> Unit) {
     var id by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
-    FormScreen(stringResource(if (s.again) R.string.sign_in_again_title else R.string.sign_in_title), onBack = vm::backToWelcome) {
+    FormScreen(stringResource(if (s.again) R.string.sign_in_again_title else R.string.sign_in_title), onBack = onBack) {
         if (s.again) Notice(stringResource(R.string.sign_in_again_body), NoticeTone.INFO)
         OutlinedTextField(
             value = id, onValueChange = { id = it.take(254) }, singleLine = true,
@@ -86,17 +93,20 @@ fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) {
         )
         if (s.wrong) Notice(stringResource(R.string.sign_in_wrong), NoticeTone.ERROR)
         s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
-        PrimaryButton(stringResource(R.string.sign_in_button), { vm.signIn(id, password) },
+        PrimaryButton(stringResource(R.string.sign_in_button), { onSignIn(id, password) },
             enabled = !s.busy && id.isNotBlank() && password.isNotEmpty())
-        PrivacyLink(vm.webOrigin)
+        PrivacyLink(webOrigin)
     }
 }
 
 @Composable
-fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
+fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) = TwoStepContent(s, vm::startAgain, vm::submitCode)
+
+@Composable
+fun TwoStepContent(s: Screen.TwoStep, onBack: () -> Unit, onSubmit: (String) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     var recovery by rememberSaveable { mutableStateOf(false) }
-    FormScreen(stringResource(R.string.two_step_title), onBack = vm::startAgain) {
+    FormScreen(stringResource(R.string.two_step_title), onBack = onBack) {
         if (!recovery) Text(stringResource(R.string.two_step_body), style = MaterialTheme.typography.bodyLarge)
         OutlinedTextField(
             value = code, onValueChange = { code = it.take(64) }, singleLine = true,
@@ -110,7 +120,7 @@ fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
         )
         if (s.wrong) Notice(pluralStringResource(R.plurals.two_step_wrong, s.attemptsLeft, s.attemptsLeft), NoticeTone.ERROR)
         s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
-        PrimaryButton(stringResource(R.string.two_step_verify), { vm.submitCode(code) }, enabled = !s.busy && code.isNotBlank())
+        PrimaryButton(stringResource(R.string.two_step_verify), { onSubmit(code) }, enabled = !s.busy && code.isNotBlank())
         QuietButton(stringResource(if (recovery) R.string.two_step_use_authenticator else R.string.two_step_use_recovery), {
             recovery = !recovery; code = ""
         })
@@ -118,16 +128,22 @@ fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) {
 }
 
 @Composable
-fun ChallengeEndedScreen(vm: AppViewModel) {
-    FormScreen(stringResource(R.string.two_step_title), onBack = vm::backToWelcome) {
+fun ChallengeEndedScreen(vm: AppViewModel) = ChallengeEndedContent(vm::backToWelcome, vm::startAgain)
+
+@Composable
+fun ChallengeEndedContent(onBack: () -> Unit, onStartAgain: () -> Unit) {
+    FormScreen(stringResource(R.string.two_step_title), onBack = onBack) {
         Notice(stringResource(R.string.two_step_ended), NoticeTone.WARNING)
-        PrimaryButton(stringResource(R.string.start_again), vm::startAgain)
+        PrimaryButton(stringResource(R.string.start_again), onStartAgain)
     }
 }
 
 /** One clear, kind screen per refusal code of contract v1. Web-only steps open the platform's own address. */
 @Composable
-fun RefusalScreen(vm: AppViewModel, s: Screen.Refused) {
+fun RefusalScreen(vm: AppViewModel, s: Screen.Refused) = RefusalContent(s, vm.webOrigin, vm::backToWelcome, vm::startAgain)
+
+@Composable
+fun RefusalContent(s: Screen.Refused, webOrigin: String, onBack: () -> Unit, onStartAgain: () -> Unit) {
     val (title, body) = when (s.refusal) {
         Refusal.PLATFORM_ACCOUNT -> R.string.refusal_platform_title to R.string.refusal_platform_body
         Refusal.STUDENT_WEB_ONLY -> R.string.refusal_student_title to R.string.refusal_student_body
@@ -137,11 +153,11 @@ fun RefusalScreen(vm: AppViewModel, s: Screen.Refused) {
         Refusal.UNKNOWN -> R.string.refusal_unknown_title to R.string.refusal_unknown_body
     }
     val context = LocalContext.current
-    FormScreen(stringResource(title), onBack = vm::backToWelcome) {
+    FormScreen(stringResource(title), onBack = onBack) {
         Text(stringResource(body), style = MaterialTheme.typography.bodyLarge)
-        if (s.refusal != Refusal.UNKNOWN) PrimaryButton(stringResource(R.string.open_school_website), { openInBrowser(context, vm.webOrigin) })
+        if (s.refusal != Refusal.UNKNOWN) PrimaryButton(stringResource(R.string.open_school_website), { openInBrowser(context, webOrigin) })
         if (s.refusal == Refusal.TWO_STEP_SETUP_REQUIRED || s.refusal == Refusal.PASSWORD_CHANGE_REQUIRED) {
-            SecondaryButton(stringResource(R.string.start_again), vm::startAgain)
+            SecondaryButton(stringResource(R.string.start_again), onStartAgain)
         }
     }
 }
