@@ -96,9 +96,8 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Composable
     private fun AsTheAppDoes(content: @Composable () -> Unit) {
         val base = LocalContext.current
-        val config = remember {
-            Configuration(base.resources.configuration).apply { setLocale(withLatinDigits(locales[0])) }
-        }
+        val current = LocalConfiguration.current
+        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])) } }
         val context = remember { base.createConfigurationContext(config) }
         CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config) { content() }
     }
