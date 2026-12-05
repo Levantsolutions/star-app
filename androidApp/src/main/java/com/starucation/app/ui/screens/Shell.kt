@@ -3,6 +3,27 @@
 package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.starucation.app.ui.components.StarIcons
+import com.starucation.app.ui.components.StarMark
+import com.starucation.app.ui.components.WordSafeText
+import com.starucation.app.ui.theme.MinTouchTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,28 +34,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,46 +44,36 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import kotlinx.coroutines.launch
-import androidx.compose.ui.text.style.TextOverflow
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.LocalStarPalette
+import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.capability.Module
-import com.starucation.core.data.TodayItem
-import com.starucation.core.format.MonthNames
 import com.starucation.core.format.firstStrongDirection
-import com.starucation.core.format.formatCalendarDate
-import com.starucation.core.format.formatMoney
 import com.starucation.core.format.stripBidiControls
 import com.starucation.core.format.TextDir
 import com.starucation.core.model.Role
@@ -105,9 +97,16 @@ fun Shell(
     settings: (@Composable (PaddingValues) -> Unit)?,
     /** Where the shell opens; Today unless a screenshot test asks for another tab. */
     initialTab: Tab = Tab.Feature(Module.TODAY),
+    displaySize: DisplaySize = DisplaySize.DEFAULT,
+    onDisplaySize: (DisplaySize) -> Unit = {},
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
+    // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    if (appearanceOpen) {
+        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize), onDismiss = { appearanceOpen = false })
+    }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model) { model.start() }
@@ -117,20 +116,41 @@ fun Shell(
     Scaffold(
         containerColor = StarColors.canvas,
         topBar = {
-            Column {
-                demoBar?.invoke()
-                TopBar(
-                    schoolName = me?.schoolName.orEmpty(), unread = state.unread, theme = theme, onTheme = onTheme,
-                    showMessages = state.engine.isVisibleFor(role, Module.MESSAGES),
-                    onMessages = { tab = Tab.Feature(Module.MESSAGES) },
-                    onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
-                    onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
-                )
+            // One compact bar: the school row, and in the demo a second line with the demo controls, on one white
+            // surface with one hairline underneath.
+            Column(
+                Modifier.background(StarColors.surface).drawBehind {
+                    val y = size.height - 0.5.dp.toPx()
+                    drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                },
+            ) {
+                // Like the bottom bar, the top bar's text follows the phone's text size up to 130%, so at the largest
+                // sizes it never takes the screen from the content; the display size still scales it.
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
+                    TopBar(
+                        schoolName = me?.schoolName.orEmpty(), unread = state.unread,
+                        onAppearance = { appearanceOpen = true },
+                        // The messages button only when Messages is not already in the bottom bar.
+                        showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
+                            RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
+                        onMessages = { tab = Tab.Feature(Module.MESSAGES) },
+                        onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
+                        onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
+                    )
+                    demoBar?.invoke()
+                }
             }
         },
         bottomBar = {
             val items = RoleNavigation.bottomBar(role, state.engine)
-            NavigationBar(containerColor = StarColors.surface) {
+            // Labels grow with the phone's text size up to 130%, then stay even; the icons carry the rest.
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
+            NavigationBar(
+                containerColor = StarColors.surface, tonalElevation = 0.dp,
+                modifier = Modifier.drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+            ) {
                 items.forEach { item ->
                     val selected = when (item) {
                         is BottomItem.Feature -> tab == Tab.Feature(item.module)
@@ -143,8 +163,8 @@ fun Shell(
                     NavigationBarItem(
                         selected = selected,
                         onClick = { tab = if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More },
-                        icon = { Icon(if (item is BottomItem.Feature) moduleIcon(item.module) else Icons.Filled.MoreHoriz, contentDescription = null) },
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
+                        label = { WordSafeText(label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = LocalStarPalette.current.accent.brand,
                             selectedTextColor = LocalStarPalette.current.accent.brand,
@@ -155,13 +175,14 @@ fun Shell(
                     )
                 }
             }
+            }
         },
     ) { padding ->
         when (val t = tab) {
             Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
             Tab.More -> MoreScreen(padding, role, model) { tab = Tab.Feature(it) }
             is Tab.Feature -> when (t.module) {
-                Module.TODAY -> TodayScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
+                Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
                 Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
                 Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
                 Module.FEES -> FeesScreen(padding, model, focus)
@@ -175,124 +196,69 @@ fun Shell(
 
 @Composable
 private fun TopBar(
-    schoolName: String, unread: Int, theme: StarThemeName, onTheme: (StarThemeName) -> Unit,
+    schoolName: String, unread: Int, onAppearance: () -> Unit,
     showMessages: Boolean, onMessages: () -> Unit, onNotifications: () -> Unit, onProfile: (() -> Unit)?,
 ) {
-    var themeMenu by remember { mutableStateOf(false) }
-    val palette = LocalStarPalette.current.accent
-    TopAppBar(
-        title = { Text(schoolName, maxLines = 1, overflow = TextOverflow.Ellipsis, color = StarColors.onDark, style = MaterialTheme.typography.titleMedium) },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.brand, actionIconContentColor = StarColors.onDark),
-        actions = {
-            if (showMessages) IconButton(onClick = onMessages) {
-                Icon(Icons.AutoMirrored.Filled.Message, contentDescription = stringResource(R.string.cd_messages))
+    // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
+    // A plain row rather than a fixed-height app bar, so the school name can take two lines at large text sizes.
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).heightIn(min = 60.dp)
+            .padding(start = StarSpace.lg, end = StarSpace.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).padding(vertical = StarSpace.sm),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+        ) {
+            StarMark(32.dp)
+            // The whole school name, on two lines if it needs them, never cut short.
+            WordSafeText(
+                schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink,
+                modifier = Modifier.semantics { heading() }, maxLines = 3,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showMessages) ToolButton(onMessages) {
+                Icon(StarIcons.module(Module.MESSAGES), contentDescription = stringResource(R.string.cd_messages))
             }
             val badge = if (unread > 0) pluralStringResource(R.plurals.cd_unread_badge, unread, unread) else null
             val notificationsLabel = stringResource(R.string.cd_notifications) + (badge?.let { ", $it" } ?: "")
-            IconButton(onClick = onNotifications, modifier = Modifier.semantics { contentDescription = notificationsLabel }) {
-                BadgedBox(badge = {
-                    if (unread > 0) Badge(containerColor = StarColors.amberCta, contentColor = StarColors.onDark) {
-                        Text(if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString())
-                    }
-                }) {
-                    Icon(Icons.Filled.Notifications, contentDescription = null)
-                }
+            ToolButton(
+                onNotifications, Modifier.semantics { contentDescription = notificationsLabel },
+                badge = if (unread > 0) (if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString()) else null,
+            ) {
+                Icon(StarIcons.notifications, contentDescription = null)
             }
-            Box {
-                IconButton(onClick = { themeMenu = true }) { Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.cd_theme)) }
-                DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
-                    StarThemeName.entries.forEach { t ->
-                        DropdownMenuItem(
-                            text = { Text(themeName(t)) },
-                            leadingIcon = { if (t == theme) Icon(Icons.Filled.Check, contentDescription = null) },
-                            onClick = { onTheme(t); themeMenu = false },
-                            modifier = Modifier.semantics { selected = t == theme },
-                        )
-                    }
-                }
+            // Appearance: colour theme and display size, in one sheet.
+            ToolButton(onAppearance) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.appearance)) }
+            if (onProfile != null) ToolButton(onProfile) {
+                Icon(StarIcons.profile, contentDescription = stringResource(R.string.cd_profile))
             }
-            if (onProfile != null) IconButton(onClick = onProfile) {
-                Icon(Icons.Filled.AccountCircle, contentDescription = stringResource(R.string.cd_profile))
-            }
-        },
-    )
+        }
+    }
 }
 
+/** A header tool: a 40dp soft circle inside a 48dp touch target, with an optional count on its corner. */
 @Composable
-fun TodayScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
-    val state by model.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(false) }
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            refreshing = true
-            scope.launch { model.refreshToday(); model.refreshNotifications(); refreshing = false }
-        },
-        modifier = Modifier.padding(padding).fillMaxSize(),
+private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge: String? = null, icon: @Composable () -> Unit) {
+    Box(
+        modifier.size(MinTouchTarget)
+            .clickable(
+                remember { MutableInteractionSource() }, ripple(bounded = false, radius = 24.dp),
+                role = androidx.compose.ui.semantics.Role.Button, onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(StarSpace.lg),
-            verticalArrangement = Arrangement.spacedBy(StarSpace.md),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item { Text(stringResource(R.string.today_title), style = MaterialTheme.typography.headlineSmall) }
-            if (role == Role.GUARDIAN && state.children.size > 1) item {
-                ChildSwitcher(state.children.map { it.id to it.name }, state.selectedChild, model::selectChild)
-            }
-            when (val t = state.today) {
-                Load.Loading -> item { Skeleton(3) }
-                is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
-                is Load.Ready -> {
-                    val snap = t.value
-                    if (snap.items.isEmpty()) item { CenteredMessage(stringResource(R.string.today_all_clear)) }
-                    items(snap.items, key = { it.kind.name + it.id }) { item ->
-                        val (title, detail, label) = todayText(item, months)
-                        ActionRow(title, detail, label, onClick = { onOpen(item.target, item.id) })
-                    }
-                    if (snap.lessons.isNotEmpty()) {
-                        item { SectionTitle(stringResource(R.string.today_lessons)) }
-                        items(snap.lessons) { l ->
-                            ActionRow(l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
-                                stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) })
-                        }
-                    }
-                }
-            }
-            if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
-                QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
+        Box(Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape), contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
             }
         }
-    }
-}
-
-@Composable
-private fun todayText(item: TodayItem, months: MonthNames): Triple<String, String?, String?> {
-    val due = item.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
-    return when (item.kind) {
-        TodayItem.Kind.HOMEWORK_DUE -> Triple(item.title, item.detail, due)
-        TodayItem.Kind.UNREAD_MESSAGES -> Triple(pluralStringResource(R.plurals.today_unread_messages, item.count, item.count), null, null)
-        TodayItem.Kind.UNREAD_NOTIFICATIONS -> Triple(pluralStringResource(R.plurals.today_unread_notifications, item.count, item.count), null, null)
-        TodayItem.Kind.APPROVALS_WAITING -> Triple(pluralStringResource(R.plurals.today_approvals, item.count, item.count), null, null)
-        TodayItem.Kind.TO_SIGN -> Triple(item.title, due, stringResource(R.string.today_to_sign))
-        TodayItem.Kind.FORM_TO_FILL -> Triple(item.title, due, stringResource(R.string.today_to_fill))
-        TodayItem.Kind.TO_PAY -> {
-            val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ")
-            Triple(item.title, detail, stringResource(R.string.today_to_pay))
-        }
-        TodayItem.Kind.LEAVE_STATUS, TodayItem.Kind.EXPENSE_STATUS -> Triple(item.title, item.detail, null)
-    }
-}
-
-@Composable
-private fun ChildSwitcher(children: List<Pair<String, String>>, selected: String?, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val name = children.firstOrNull { it.first == selected }?.second.orEmpty()
-    Box {
-        QuietButton(stringResource(R.string.child_switcher, name), { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            children.forEach { (id, childName) -> DropdownMenuItem(text = { Text(childName) }, onClick = { onSelect(id); open = false }) }
+        if (badge != null) {
+            Badge(
+                Modifier.align(Alignment.TopEnd).clearAndSetSemantics { },
+                containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark,
+            ) { Text(badge) }
         }
     }
 }
@@ -404,18 +370,6 @@ fun moduleName(m: Module): String = stringResource(
     }
 )
 
-private fun moduleIcon(m: Module): ImageVector = when (m) {
-    Module.TODAY -> Icons.Filled.Home
-    Module.CALENDAR -> Icons.Filled.CalendarMonth
-    Module.MESSAGES -> Icons.AutoMirrored.Filled.Message
-    Module.FEES -> Icons.Filled.Payments
-    Module.TIMETABLE -> Icons.Filled.Schedule
-    Module.HOMEWORK -> Icons.AutoMirrored.Filled.MenuBook
-    Module.CLASSES -> Icons.Filled.Groups
-    Module.ATTENDANCE -> Icons.Filled.Checklist
-    Module.APPROVALS -> Icons.Filled.TaskAlt
-    else -> Icons.Filled.MoreHoriz
-}
 
 @Composable
 fun themeName(t: StarThemeName): String = stringResource(
@@ -426,6 +380,8 @@ fun themeName(t: StarThemeName): String = stringResource(
         StarThemeName.GRAPHITE -> R.string.theme_graphite
     }
 )
+
+private const val NAV_LABEL_MAX_SCALE = 1.3f
 
 private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
     save = { when (it) { Tab.More -> "more"; Tab.Settings -> "settings"; is Tab.Feature -> it.module.key } },

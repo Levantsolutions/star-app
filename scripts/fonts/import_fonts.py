@@ -4,8 +4,8 @@
 Reads scripts/fonts/google-fonts.lock (one google/fonts commit, then a SHA-256, a path in google/fonts
 and a destination per file), downloads each file at that commit, refuses any file whose SHA-256 differs,
 refuses a licence that is not SIL OFL 1.1 or that reserves a font name, and writes the files under
-androidApp/src/main unchanged: TrueType fonts to res/font (only the file name changes, as Android
-resource names require), licence texts to assets/licences, plus FONTS-SOURCE.txt. Python standard
+androidApp/src/main unchanged: TrueType fonts to assets/fonts (only the file name changes, to plain
+lower-case names), licence texts to assets/licences, plus FONTS-SOURCE.txt. Python standard
 library only; no third-party code runs. The app finds the fonts at run time (StarTheme.kt, StarFonts).
 
 It runs in the "Import fonts" GitHub Actions workflow (.github/workflows/fonts.yml). Nothing runs on
@@ -64,7 +64,7 @@ def main() -> int:
              "Each was checked against its SHA-256 in scripts/fonts/google-fonts.lock.", ""]
     out: list[tuple[pathlib.Path, bytes]] = []
     for sha, path, dest in files:
-        if not (dest.startswith("res/font/") and dest.endswith(".ttf")) and not dest.startswith("assets/licences/OFL-"):
+        if not (dest.startswith("assets/fonts/") and dest.endswith(".ttf")) and not dest.startswith("assets/licences/OFL-"):
             raise SystemExit(f"{dest}: unexpected destination")
         data = fetch(commit, path, args.local)
         got = hashlib.sha256(data).hexdigest()

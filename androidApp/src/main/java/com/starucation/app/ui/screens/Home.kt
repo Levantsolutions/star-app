@@ -1,0 +1,260 @@
+package com.starucation.app.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.starucation.app.R
+import com.starucation.app.ui.components.ActionRow
+import com.starucation.app.ui.components.NeedItem
+import com.starucation.app.ui.components.NeedsYouCard
+import com.starucation.app.ui.components.Notice
+import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.PersonChip
+import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.SectionTitle
+import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarIcons
+import com.starucation.app.ui.components.StarTile
+import com.starucation.app.ui.components.TileAccents
+import com.starucation.app.ui.theme.LocalFamilyFace
+import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.capability.CapabilityEngine
+import com.starucation.core.capability.Module
+import com.starucation.core.data.TodayItem
+import com.starucation.core.data.TodaySnapshot
+import com.starucation.core.format.MonthNames
+import com.starucation.core.format.formatCalendarDate
+import com.starucation.core.format.formatMoney
+import com.starucation.core.model.Role
+import com.starucation.core.nav.BottomItem
+import com.starucation.core.nav.RoleNavigation
+import kotlinx.coroutines.launch
+
+/*
+ * Home (replaces the Today list, D-055). Top tasks and taps from opening the app:
+ *  Family: sign a form 1 (the amber button), pay a fee 1 (its line in "Needs you today"), read messages 1 (tile).
+ *  Student: today's homework 1 (tile), timetable 1 (tile), messages 1 (tile). Never fees.
+ *  Staff: review approvals 1 (amber button), take attendance 1 (tile), messages 1 (tile).
+ * Every line that was on Today is still here: what needs action in the card, the rest under "Coming up".
+ */
+
+/** The order of tiles on home: the family brief's order, then the staff modules. Only what the role can open. */
+private val tileOrder = listOf(
+    Module.HOMEWORK, Module.TIMETABLE, Module.MESSAGES, Module.SIGNATURES, Module.FEES, Module.ATTENDANCE,
+    Module.CALENDAR, Module.ANNOUNCEMENTS, Module.GRADES, Module.DOCUMENTS,
+    Module.CLASSES, Module.APPROVALS, Module.EXPENSE_APPROVALS, Module.EXPENSES, Module.LEAVE, Module.FORMS, Module.POLICIES,
+)
+
+/** What is waiting for action now: these items go in "Needs you today", with the single amber button. */
+private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, TodayItem.Kind.FORM_TO_FILL, TodayItem.Kind.APPROVALS_WAITING)
+private const val NEEDS_SHOWN = 3
+private val TWO_COLUMN_MIN = 240.dp
+private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof")
+
+internal fun homeTiles(role: Role, engine: CapabilityEngine): List<Module> {
+    val reachable = RoleNavigation.bottomBar(role, engine).filterIsInstance<BottomItem.Feature>().map { it.module } +
+        RoleNavigation.moreList(role, engine)
+    return tileOrder.filter { it in reachable && engine.isVisibleFor(role, it) && !(role == Role.STUDENT && it == Module.FEES) }
+}
+
+/** The waiting count a tile shows, from the same items that were on Today. */
+internal fun tileCount(module: Module, items: List<TodayItem>): Int {
+    fun sum(kind: TodayItem.Kind) = items.filter { it.kind == kind }.sumOf { it.count }
+    return when (module) {
+        Module.HOMEWORK -> sum(TodayItem.Kind.HOMEWORK_DUE)
+        Module.MESSAGES -> sum(TodayItem.Kind.UNREAD_MESSAGES)
+        Module.SIGNATURES -> sum(TodayItem.Kind.TO_SIGN)
+        Module.FEES -> sum(TodayItem.Kind.TO_PAY)
+        Module.APPROVALS -> sum(TodayItem.Kind.APPROVALS_WAITING)
+        Module.FORMS -> sum(TodayItem.Kind.FORM_TO_FILL)
+        else -> 0
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
+    val state by model.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val friendly = LocalFamilyFace.current
+    val tiles = homeTiles(role, state.engine)
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch { model.refreshToday(); model.refreshNotifications(); refreshing = false }
+        },
+        modifier = Modifier.padding(padding).fillMaxSize(),
+    ) {
+        // Two columns while each tile has room for its words; one column at the largest sizes (display size plus
+        // the phone's text size), so labels stay whole and tiles stay balanced.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = if (friendly) 20.dp else StarSpace.lg
+            val columns = if ((maxWidth - side * 2) / LocalDensity.current.fontScale.coerceAtLeast(1f) >= TWO_COLUMN_MIN) 2 else 1
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = side, vertical = StarSpace.lg),
+                verticalArrangement = Arrangement.spacedBy(if (friendly) StarSpace.lg else StarSpace.md),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item { Greeting(state.me?.name, role, model.hourOfDay()) }
+                if (role == Role.GUARDIAN && state.children.size > 1) item {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                        state.children.forEachIndexed { i, child ->
+                            PersonChip(child.name, TileAccents.child(i), child.id == state.selectedChild, onClick = { model.selectChild(child.id) })
+                        }
+                    }
+                }
+                val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
+                when (val t = state.today) {
+                    Load.Loading -> item { Skeleton(1) }
+                    is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
+                    is Load.Ready -> item { Needs(t.value, onOpen) }
+                }
+                items(tiles.chunked(columns), key = { row -> row.joinToString { it.key } }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                        row.forEach { m ->
+                            val count = tileCount(m, items)
+                            StarTile(
+                                moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
+                                modifier = Modifier.weight(1f), count = count,
+                                countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
+                                calm = !friendly,
+                            )
+                        }
+                        if (row.size < columns) Spacer(Modifier.weight(1f))
+                    }
+                }
+                (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, onOpen) }
+                if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
+                    QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Greeting(name: String?, role: Role, hour: Int) {
+    // First name; a title such as "Ms" or "أ." keeps the name after it ("Ms Leo").
+    val parts = name?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
+    val titled = parts.size > 1 && (parts[0].endsWith('.') || parts[0].lowercase() in nameTitles)
+    val first = if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
+    val staff = role != Role.GUARDIAN && role != Role.STUDENT
+    val text = when {
+        first.isEmpty() -> stringResource(R.string.today_title)
+        hour < 12 -> stringResource(R.string.home_greeting_morning, first)
+        hour < 18 -> stringResource(R.string.home_greeting_afternoon, first)
+        else -> stringResource(R.string.home_greeting_evening, first)
+    }
+    Text(
+        text, style = if (staff) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+        modifier = Modifier.padding(top = StarSpace.xs).semantics { heading() },
+    )
+}
+
+/** "Needs you today": signing, paying, forms and approvals, each one tap away; the amber button does the first. */
+@Composable
+private fun Needs(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
+    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val waiting = snap.items.filter { it.kind in needsKinds }
+    if (waiting.isEmpty()) {
+        Notice(stringResource(R.string.today_all_clear), NoticeTone.SUCCESS)
+        return
+    }
+    val lines = waiting.take(NEEDS_SHOWN).map { item ->
+        val due = item.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
+        val text = when (item.kind) {
+            TodayItem.Kind.TO_SIGN -> stringResource(R.string.home_need_sign, item.title)
+            TodayItem.Kind.FORM_TO_FILL -> stringResource(R.string.home_need_fill, item.title)
+            TodayItem.Kind.TO_PAY -> stringResource(R.string.home_need_pay, item.title)
+            else -> pluralStringResource(R.plurals.today_approvals, item.count, item.count)
+        }
+        val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ").ifEmpty { null }
+        NeedItem(StarIcons.module(item.target), text, detail) { onOpen(item.target, item.id) }
+    }
+    val first = waiting.first()
+    val action = when (first.kind) {
+        TodayItem.Kind.TO_SIGN -> stringResource(R.string.home_action_sign)
+        TodayItem.Kind.TO_PAY -> stringResource(R.string.home_action_pay)
+        TodayItem.Kind.APPROVALS_WAITING -> stringResource(R.string.home_action_review)
+        else -> stringResource(R.string.home_action_open)
+    }
+    val more = waiting.size - NEEDS_SHOWN
+    NeedsYouCard(
+        stringResource(R.string.home_needs_you), lines, action, onAction = { onOpen(first.target, first.id) },
+        footer = if (more > 0) stringResource(R.string.home_need_more, more) else null,
+    )
+}
+
+/** Everything else that was on Today: homework due, statuses, unread notifications, and today's lessons. */
+private fun LazyListScope.comingUp(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
+    val rest = snap.items.filter { it.kind !in needsKinds }
+    if (rest.isNotEmpty()) {
+        item { SectionTitle(stringResource(R.string.home_coming_up)) }
+        items(rest, key = { it.kind.name + it.id }) { item ->
+            val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+            val (title, detail, label) = todayText(item, months)
+            ActionRow(
+                title, detail, label, onClick = { onOpen(item.target, item.id) },
+                icon = StarIcons.module(item.target), accent = TileAccents.of(item.target),
+            )
+        }
+    }
+    if (snap.lessons.isNotEmpty()) {
+        item { SectionTitle(stringResource(R.string.today_lessons)) }
+        items(snap.lessons) { l ->
+            ActionRow(
+                l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
+                stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) },
+                icon = StarIcons.module(Module.TIMETABLE), accent = TileAccents.of(Module.TIMETABLE),
+            )
+        }
+    }
+}
+
+@Composable
+private fun todayText(item: TodayItem, months: MonthNames): Triple<String, String?, String?> {
+    val due = item.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
+    return when (item.kind) {
+        TodayItem.Kind.HOMEWORK_DUE -> Triple(item.title, item.detail, due)
+        TodayItem.Kind.UNREAD_MESSAGES -> Triple(pluralStringResource(R.plurals.today_unread_messages, item.count, item.count), null, null)
+        TodayItem.Kind.UNREAD_NOTIFICATIONS -> Triple(pluralStringResource(R.plurals.today_unread_notifications, item.count, item.count), null, null)
+        TodayItem.Kind.APPROVALS_WAITING -> Triple(pluralStringResource(R.plurals.today_approvals, item.count, item.count), null, null)
+        TodayItem.Kind.TO_SIGN -> Triple(item.title, due, stringResource(R.string.today_to_sign))
+        TodayItem.Kind.FORM_TO_FILL -> Triple(item.title, due, stringResource(R.string.today_to_fill))
+        TodayItem.Kind.TO_PAY -> {
+            val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ")
+            Triple(item.title, detail, stringResource(R.string.today_to_pay))
+        }
+        TodayItem.Kind.LEAVE_STATUS, TodayItem.Kind.EXPENSE_STATUS -> Triple(item.title, item.detail, null)
+    }
+}

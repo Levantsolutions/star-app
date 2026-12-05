@@ -82,6 +82,8 @@ object StarRadius {
     val md = 8.dp
     val lg = 12.dp
     val xl = 16.dp
+    val xxl = 20.dp
+    val xxxl = 24.dp
     val pill = 999.dp
 }
 

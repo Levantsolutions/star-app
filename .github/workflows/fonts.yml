@@ -34,14 +34,14 @@ jobs:
         run: python3 scripts/fonts/import_fonts.py
       - name: Name gate before anything is kept
         run: |
-          git add -N androidApp/src/main/res/font androidApp/src/main/assets/licences
+          git add -N androidApp/src/main/assets/fonts androidApp/src/main/assets/licences
           python3 scripts/gates/name_gate.py
       - name: Keep the fonts (1 day)
         uses: actions/upload-artifact@v4
         with:
           name: fonts
           path: |
-            androidApp/src/main/res/font/
+            androidApp/src/main/assets/fonts/
             androidApp/src/main/assets/licences/
           if-no-files-found: error
           retention-days: 1
@@ -57,10 +57,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: fonts
-          path: androidApp/src/main
+          path: androidApp/src/main/assets
       - name: Repository gates on the result
         run: |
-          git add androidApp/src/main/res/font androidApp/src/main/assets/licences
+          git add androidApp/src/main/assets/fonts androidApp/src/main/assets/licences
           scripts/gates/run_all.sh ""
           git status --short
       - name: Commit to a branch

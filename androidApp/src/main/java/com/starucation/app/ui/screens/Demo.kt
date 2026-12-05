@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +28,7 @@ import com.starucation.app.ui.components.ActionRow
 import com.starucation.app.ui.components.FormScreen
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
@@ -43,12 +42,15 @@ import com.starucation.core.model.Role
  * No email, password, profile or account screen (owner decision).
  */
 @Composable
-fun DemoPickerScreen(vm: AppViewModel) = DemoPickerContent(vm.demoDataset(), null, vm::endDemo, vm::startDemo)
+fun DemoPickerScreen(vm: AppViewModel) = DemoPickerContent(vm.demoDataset(), null, vm::endDemo, vm::startDemo, vm::resetDemoProgress)
 
 /** The picker without the view model; [initialSchool] opens it at the role step (screenshot tests). */
 @Composable
-fun DemoPickerContent(data: DemoDataset, initialSchool: String?, onEnd: () -> Unit, onStart: (String) -> Unit) {
+fun DemoPickerContent(
+    data: DemoDataset, initialSchool: String?, onEnd: () -> Unit, onStart: (String) -> Unit, onReset: (() -> Unit)? = null,
+) {
     var schoolId by rememberSaveable { mutableStateOf(initialSchool) }
+    var wasReset by rememberSaveable { mutableStateOf(false) }
     val chosen = schoolId
     FormScreen(
         title = stringResource(if (chosen == null) R.string.demo_choose_school else R.string.demo_choose_role),
@@ -63,48 +65,39 @@ fun DemoPickerContent(data: DemoDataset, initialSchool: String?, onEnd: () -> Un
                 val persona = data.personasOf(chosen).first { it.role == role }
                 ActionRow(roleName(role), persona.name, null, onClick = { onStart(persona.id) })
             }
+            if (onReset != null) {
+                if (wasReset) Notice(stringResource(R.string.demo_reset_done), NoticeTone.SUCCESS)
+                QuietButton(stringResource(R.string.demo_reset), onClick = { onReset(); wasReset = true })
+            }
         }
     }
 }
 
-/** The demo bar: always visible, "Switch role" and "End demo" in the amber CTA colour; "Reset demo" secondary. */
+/**
+ * The demo line under the school row of the top bar: a "Demo" tag, who you are, and only "Switch role" and
+ * "End demo" (D-054). Reset is on the role picker. Quiet text buttons, so the screen's amber action stays the only one.
+ */
 @Composable
-fun DemoBar(label: String, onSwitch: () -> Unit, onReset: () -> Unit, onEnd: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(StarColors.ink).padding(horizontal = StarSpace.md, vertical = StarSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.demo_badge),
-            color = StarColors.ink, style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.background(StarColors.sun, RoundedCornerShape(StarRadius.sm)).padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
-        )
-        Text(
-            label, color = StarColors.onDark, style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(start = StarSpace.sm).weight(1f), maxLines = 1,
-        )
-    }
+fun DemoBar(label: String, onSwitch: () -> Unit, onEnd: () -> Unit) {
     FlowRow(
-        Modifier.fillMaxWidth().background(StarColors.ink).padding(start = StarSpace.md, end = StarSpace.md, bottom = StarSpace.sm),
-        horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        Modifier.fillMaxWidth().padding(start = StarSpace.lg, end = StarSpace.sm, bottom = StarSpace.xs),
+        horizontalArrangement = Arrangement.spacedBy(StarSpace.xs),
+        verticalArrangement = Arrangement.Center,
     ) {
-        DemoBarButton(stringResource(R.string.demo_switch_role), amber = true, onSwitch)
-        DemoBarButton(stringResource(R.string.demo_reset), amber = false, onReset)
-        DemoBarButton(stringResource(R.string.demo_end), amber = true, onEnd)
+        Row(Modifier.heightIn(min = MinTouchTarget).weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.demo_badge),
+                color = StarColors.warning, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.background(StarColors.sunSurface, RoundedCornerShape(StarRadius.pill))
+                    .border(1.dp, StarColors.sunBorder, RoundedCornerShape(StarRadius.pill))
+                    .padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
+            )
+            // Plain text, never cut short (FlowRow measures intrinsics, so no WordSafeText here); role names are short words.
+            Text(label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted, modifier = Modifier.padding(start = StarSpace.sm))
+        }
+        QuietButton(stringResource(R.string.demo_switch_role), onSwitch)
+        QuietButton(stringResource(R.string.demo_end), onEnd)
     }
-}
-
-@Composable
-private fun DemoBarButton(text: String, amber: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = MinTouchTarget).border(2.dp, StarColors.onDark, RoundedCornerShape(StarRadius.md)),
-        shape = RoundedCornerShape(StarRadius.md),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (amber) StarColors.amberCta else StarColors.onDark,
-            contentColor = if (amber) StarColors.onDark else StarColors.ink,
-        ),
-    ) { Text(text, style = MaterialTheme.typography.labelMedium) }
 }
 
 @Composable

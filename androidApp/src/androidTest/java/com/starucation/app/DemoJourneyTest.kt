@@ -31,7 +31,7 @@ class DemoJourneyTest {
         rule.onNodeWithText(s(R.string.role_guardian)).performClick()
 
         rule.onAllNodesWithText(s(R.string.today_title)).onFirst().assertIsDisplayed()
-        rule.onAllNodesWithText(s(R.string.today_to_pay)).onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText(s(R.string.home_needs_you)).onFirst().assertIsDisplayed()
         rule.onNodeWithText(s(R.string.demo_switch_role)).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.demo_end)).assertIsDisplayed()
     }

@@ -63,6 +63,21 @@
     <string name="problem_service_unreachable">Can\'t reach the school service. Try again later.</string>
 
     <!-- Today -->
+    <string name="home_greeting_morning">Good morning, %1$s</string>
+    <string name="home_greeting_afternoon">Good afternoon, %1$s</string>
+    <string name="home_greeting_evening">Good evening, %1$s</string>
+    <string name="home_needs_you">Needs you today</string>
+    <string name="home_need_sign">Sign: %1$s</string>
+    <string name="home_need_fill">Fill in: %1$s</string>
+    <string name="home_need_pay">Pay: %1$s</string>
+    <string name="home_need_more">More waiting: %1$d</string>
+    <string name="home_action_sign">Sign now</string>
+    <string name="home_action_pay">Pay now</string>
+    <string name="home_action_review">Review now</string>
+    <string name="home_action_open">Open</string>
+    <string name="home_coming_up">Coming up</string>
+    <string name="home_tile_waiting">%1$d waiting</string>
+    <string name="brand_wordmark">STARUCATION</string>
     <string name="today_title">Today</string>
     <string name="today_all_clear">Nothing needs you right now.</string>
     <string name="today_due">Due %1$s</string>
@@ -84,7 +99,6 @@
     <string name="today_lessons">Today\'s lessons</string>
     <string name="today_lesson_time">%1$s to %2$s</string>
     <string name="raise_concern">Raise a concern</string>
-    <string name="child_switcher">Showing: %1$s. Change child</string>
 
     <!-- Modules (platform: nav.items.*) -->
     <string name="module_today">Today</string>
@@ -169,7 +183,16 @@
     <!-- Top bar -->
     <string name="cd_messages">Messages</string>
     <string name="cd_notifications">Notifications</string>
-    <string name="cd_theme">Theme</string>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_theme">Colour theme</string>
+    <string name="appearance_preview">Preview</string>
+    <string name="appearance_preview_text">Homework is due on Thursday.</string>
+    <string name="display_size">Display size</string>
+    <string name="display_size_note">Changes text, icons and tiles together, on top of your phone\'s text size.</string>
+    <string name="display_small">Small</string>
+    <string name="display_default">Default</string>
+    <string name="display_large">Large</string>
+    <string name="display_extra_large">Extra large</string>
     <string name="cd_profile">Settings</string>
     <string name="cd_back">Back</string>
     <plurals name="cd_unread_badge">
@@ -222,6 +245,7 @@
     <string name="demo_switch_role">Switch role</string>
     <string name="demo_end">End demo</string>
     <string name="demo_reset">Reset demo</string>
+    <string name="demo_reset_done">Demo reset. Every role starts again from the beginning.</string>
     <!-- platform: roles.* -->
     <string name="role_principal">Principal</string>
     <string name="role_vice_principal">Vice-Principal</string>
