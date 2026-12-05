@@ -76,16 +76,17 @@ data class TileAccent(val strong: Color, val soft: Color) {
 }
 
 object TileAccents {
-    val blue = TileAccent(StarTags.blue)
-    val violet = TileAccent(StarTags.violet)
-    val teal = TileAccent(StarTags.teal)
-    val rose = TileAccent(StarTags.rose)
-    val emerald = TileAccent(StarTags.emerald)
-    val cyan = TileAccent(StarTags.cyan)
-    val amber = TileAccent(StarTags.amber)
-    val fuchsia = TileAccent(StarTags.fuchsia)
-    val coral = TileAccent(StarColors.coral, StarColors.coralSurface)
-    val sun = TileAccent(StarColors.warning, StarColors.sunSurface)
+    // Getters, not stored values: StarTags and StarColors follow light or dark, and so must the tiles.
+    val blue: TileAccent get() = TileAccent(StarTags.blue)
+    val violet: TileAccent get() = TileAccent(StarTags.violet)
+    val teal: TileAccent get() = TileAccent(StarTags.teal)
+    val rose: TileAccent get() = TileAccent(StarTags.rose)
+    val emerald: TileAccent get() = TileAccent(StarTags.emerald)
+    val cyan: TileAccent get() = TileAccent(StarTags.cyan)
+    val amber: TileAccent get() = TileAccent(StarTags.amber)
+    val fuchsia: TileAccent get() = TileAccent(StarTags.fuchsia)
+    val coral: TileAccent get() = TileAccent(StarColors.coral, StarColors.coralSurface)
+    val sun: TileAccent get() = TileAccent(StarColors.warning, StarColors.sunSurface)
 
     /** Each feature keeps its own colour everywhere: its tile, its icon in lists. */
     fun of(m: Module): TileAccent = when (m) {
