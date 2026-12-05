@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -76,6 +77,7 @@ private val tileOrder = listOf(
 /** What is waiting for action now: these items go in "Needs you today", with the single amber button. */
 private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, TodayItem.Kind.FORM_TO_FILL, TodayItem.Kind.APPROVALS_WAITING)
 private const val NEEDS_SHOWN = 3
+private const val COMING_UP_SHOWN = 3
 private val TWO_COLUMN_MIN = 240.dp
 private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof")
 
@@ -105,6 +107,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     val state by model.state.collectAsState()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
     val friendly = LocalFamilyFace.current
     val tiles = homeTiles(role, state.engine)
     PullToRefreshBox(
@@ -153,7 +156,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                         if (row.size < columns) Spacer(Modifier.weight(1f))
                     }
                 }
-                (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, onOpen) }
+                (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, showAll, { showAll = it }, onOpen) }
                 if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
                     QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
                 }
@@ -216,16 +219,25 @@ private fun Needs(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
 }
 
 /** Everything else that was on Today: homework due, statuses, unread notifications, and today's lessons. */
-private fun LazyListScope.comingUp(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
+private fun LazyListScope.comingUp(
+    snap: TodaySnapshot, showAll: Boolean, onShowAll: (Boolean) -> Unit, onOpen: (Module, String?) -> Unit,
+) {
     val rest = snap.items.filter { it.kind !in needsKinds }
     if (rest.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.home_coming_up)) }
-        items(rest, key = { it.kind.name + it.id }) { item ->
+        // At most three under the tiles; "See all" shows the rest in place.
+        items(if (showAll) rest else rest.take(COMING_UP_SHOWN), key = { it.kind.name + it.id }) { item ->
             val months = MonthNames(stringArrayResource(R.array.months_short).toList())
             val (title, detail, label) = todayText(item, months)
             ActionRow(
                 title, detail, label, onClick = { onOpen(item.target, item.id) },
                 icon = StarIcons.module(item.target), accent = TileAccents.of(item.target),
+            )
+        }
+        if (rest.size > COMING_UP_SHOWN) item {
+            QuietButton(
+                if (showAll) stringResource(R.string.home_show_fewer) else stringResource(R.string.home_see_all, rest.size),
+                { onShowAll(!showAll) },
             )
         }
     }

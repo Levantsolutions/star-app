@@ -2,6 +2,19 @@
 
 package com.starucation.app.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import com.starucation.app.ui.theme.DisplaySize
+import com.starucation.app.ui.theme.LocalDisplaySize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,29 +87,68 @@ fun DemoPickerContent(
 }
 
 /**
- * The demo line under the school row of the top bar: a "Demo" tag, who you are, and only "Switch role" and
- * "End demo" (D-054). Reset is on the role picker. Quiet text buttons, so the screen's amber action stays the only one.
+ * The demo line under the school row of the top bar (D-054, D-057). At the default sizes: a "Demo" tag, who you are,
+ * "Switch role" and "End demo" as quiet text buttons. At large sizes it collapses into one "Demo" chip that opens
+ * the same two actions, so the top stays compact. "Reset demo" is on the role picker.
  */
 @Composable
 fun DemoBar(label: String, onSwitch: () -> Unit, onEnd: () -> Unit) {
+    val compact = LocalDisplaySize.current >= DisplaySize.LARGE || LocalDensity.current.fontScale >= COMPACT_FONT_SCALE
+    if (compact) {
+        CompactDemoChip(label, onSwitch, onEnd)
+        return
+    }
     FlowRow(
         Modifier.fillMaxWidth().padding(start = StarSpace.lg, end = StarSpace.sm, bottom = StarSpace.xs),
         horizontalArrangement = Arrangement.spacedBy(StarSpace.xs),
         verticalArrangement = Arrangement.Center,
     ) {
-        Row(Modifier.heightIn(min = MinTouchTarget).weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+        // The tag and the role keep their natural width; if the line is full, the buttons move to the next line.
+        Row(Modifier.heightIn(min = MinTouchTarget), verticalAlignment = Alignment.CenterVertically) {
+            DemoTag()
             Text(
-                stringResource(R.string.demo_badge),
-                color = StarColors.warning, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.background(StarColors.sunSurface, RoundedCornerShape(StarRadius.pill))
-                    .border(1.dp, StarColors.sunBorder, RoundedCornerShape(StarRadius.pill))
-                    .padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
+                label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted,
+                modifier = Modifier.padding(start = StarSpace.sm), softWrap = false,
             )
-            // Plain text, never cut short (FlowRow measures intrinsics, so no WordSafeText here); role names are short words.
-            Text(label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted, modifier = Modifier.padding(start = StarSpace.sm))
         }
         QuietButton(stringResource(R.string.demo_switch_role), onSwitch)
         QuietButton(stringResource(R.string.demo_end), onEnd)
+    }
+}
+
+private const val COMPACT_FONT_SCALE = 1.3f
+
+@Composable
+private fun DemoTag(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.demo_badge),
+        color = StarColors.warning, style = MaterialTheme.typography.labelSmall,
+        modifier = modifier.background(StarColors.sunSurface, RoundedCornerShape(StarRadius.pill))
+            .border(1.dp, StarColors.sunBorder, RoundedCornerShape(StarRadius.pill))
+            .padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
+    )
+}
+
+/** One chip, "Demo · Guardian", that opens "Switch role" and "End demo". */
+@Composable
+private fun CompactDemoChip(label: String, onSwitch: () -> Unit, onEnd: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = StarSpace.md, bottom = StarSpace.xs)) {
+        Row(
+            Modifier.heightIn(min = MinTouchTarget).clip(RoundedCornerShape(StarRadius.pill))
+                .clickable(onClickLabel = stringResource(R.string.demo_controls)) { open = true }
+                .padding(horizontal = StarSpace.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        ) {
+            DemoTag()
+            Text(label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted, softWrap = false)
+            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = StarColors.textMuted, modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = StarColors.surface) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.demo_switch_role)) }, onClick = { open = false; onSwitch() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.demo_end)) }, onClick = { open = false; onEnd() })
+        }
     }
 }
 
