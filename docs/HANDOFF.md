@@ -46,7 +46,7 @@ Not owner steps; the work is arranged so nothing depends on them (D-047, D-048).
 
 ## Demo data: the platform's set and what the app adds
 
-The copy in `shared/demo/platform/` is the platform's demo generator output from platform `main` at c6d4e99, anchor day 2026-12-07; re-checked on 2026-12-04. Taken as is: the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
+The copy in `shared/demo/platform/` is the platform's demo generator output from platform `main` at c6d4e99, anchor day 2026-12-07; re-checked on 2026-12-04. Taken as is (the demo teacher's classes and pupils too, for the attendance register): the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
 
 Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per school in its data language (English / French / Arabic):
 
@@ -67,7 +67,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Demo journeys still to build, one PR each: 14.3 student homework with a photo; 14.5 expense claim with a receipt photo; 14.4 attendance for the current lesson; 14.7 raise a safeguarding concern in two taps. Journey 14.8 (invitation link) is replaced by the fixed-host sign-in (D-033).
+1. Demo journeys still to build, one PR each, in this order: 14.3 student homework with a photo and 14.5 expense claim with a receipt photo (photo metadata stripped, no gallery, local copy deleted, nothing cached, screenshots blocked); 14.7 raise a safeguarding concern (nothing kept on the phone, independent review before merging). 14.4 attendance is done. 14.8 is removed from the plan (D-049).
 2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
 3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 4. Capability-driven screens as the platform ships them.

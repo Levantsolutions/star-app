@@ -6,6 +6,7 @@ import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
+import com.starucation.core.data.Mark
 import com.starucation.core.data.TodayItem
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
@@ -28,8 +29,8 @@ class DemoDatasetTest {
         override fun clear() { saved = null }
     }
 
-    private fun source(personaId: String, store: Memory = Memory()) =
-        DemoSource(data, DemoProgress(store), personaId, today = { CalendarDate(2026, 12, 7) }, nowIso = { "2026-12-03T10:00:00Z" })
+    private fun source(personaId: String, store: Memory = Memory(), time: String = "09:00") =
+        DemoSource(data, DemoProgress(store), personaId, today = { CalendarDate(2026, 12, 7) }, nowIso = { "2026-12-03T10:00:00Z" }, nowTime = { time })
 
     @Test
     fun threeSchoolsEveryRole() {
@@ -168,5 +169,38 @@ class DemoDatasetTest {
         // A decision stands; nobody decides someone else's request.
         assertTrue(s.decide(inbox.first().id, Decision.REJECTED) is ApiResult.Failed)
         assertTrue(source("river-guardian").decide("river-vice-appr-1", Decision.APPROVED) is ApiResult.Failed)
+    }
+
+    @Test
+    fun teacherTakesAttendanceForTheCurrentLesson() = runSuspend {
+        val store = Memory()
+        // 2026-12-07 is a Monday; at 09:40 the lesson of 09:25 to 10:10 is in progress.
+        val s = source("river-tch-3", store, time = "09:40")
+        val register = (s.currentRegister() as ApiResult.Ok).value!!
+        assertEquals("09:25", register.start)
+        assertFalse(register.saved)
+        assertTrue(register.pupils.isNotEmpty() && register.pupils.all { it.mark == null })
+        // All present, then the exceptions: one tap each.
+        val marks = register.pupils.associate { it.id to Mark.PRESENT } + (register.pupils.first().id to Mark.ABSENT)
+        assertTrue(s.saveRegister(register.lessonKey, marks) is ApiResult.Ok)
+        val saved = (source("river-tch-3", store, time = "09:40").currentRegister() as ApiResult.Ok).value!!
+        assertTrue(saved.saved)
+        assertEquals(Mark.ABSENT, saved.pupils.first().mark)
+        assertTrue(saved.pupils.drop(1).all { it.mark == Mark.PRESENT })
+        // Saving again replaces the marks.
+        assertTrue(s.saveRegister(register.lessonKey, marks + (register.pupils.first().id to Mark.LATE)) is ApiResult.Ok)
+        assertEquals(Mark.LATE, (s.currentRegister() as ApiResult.Ok).value!!.pupils.first().mark)
+    }
+
+    @Test
+    fun attendanceRefusesStrangersAndOtherLessons() = runSuspend {
+        val s = source("river-tch-3", time = "08:00")
+        // Before school, the first lesson of the day is the current register.
+        val register = (s.currentRegister() as ApiResult.Ok).value!!
+        assertEquals("08:30", register.start)
+        assertTrue(s.saveRegister(register.lessonKey, mapOf("lycee-pup-1" to Mark.PRESENT)) is ApiResult.Failed)
+        assertTrue(s.saveRegister(register.lessonKey, emptyMap()) is ApiResult.Failed)
+        assertTrue(s.saveRegister("river-tch-3-2026-12-07-13:00", mapOf(register.pupils.first().id to Mark.PRESENT)) is ApiResult.Failed)
+        assertTrue(source("river-guardian").currentRegister() is ApiResult.Failed)
     }
 }

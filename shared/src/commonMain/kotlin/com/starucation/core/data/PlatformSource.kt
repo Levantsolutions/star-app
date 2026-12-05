@@ -64,6 +64,11 @@ class PlatformSource(
 
     override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> = ApiResult.Failed(ApiError.NotOpenToApp)
 
+    /** Attendance is not open to the app token yet (APIS-NEEDED #1). */
+    override suspend fun currentRegister(): ApiResult<AttendanceRegister?> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
+
     /** Expense, leave and signature decisions are not open to the app token yet (APIS-NEEDED #1). */
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 

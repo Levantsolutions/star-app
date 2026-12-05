@@ -108,6 +108,19 @@
     <string name="sign_signed">Signed</string>
     <string name="sign_done">Signed</string>
     <string name="sign_for_child">For %1$s</string>
+    <!-- Attendance (platform: teacher.attendance.*, teacher.classes.takeAttendance) -->
+    <string name="attendance_take">Take attendance</string>
+    <string name="attendance_all_present">All present</string>
+    <string name="attendance_save">Save register</string>
+    <string name="attendance_present">Present</string>
+    <string name="attendance_absent">Absent</string>
+    <string name="attendance_late">Late</string>
+    <string name="attendance_partial_title">Save a partly marked register?</string>
+    <string name="attendance_partial_confirm">Save marked students</string>
+    <string name="attendance_mark_one_first">Mark at least one student before saving</string>
+    <string name="attendance_saved">Register saved</string>
+    <string name="attendance_none">No lesson to take attendance for today.</string>
+    <string name="attendance_counts">Present %1$d · Absent %2$d · Late %3$d</string>
     <!-- Approvals (platform glossary: Approved, Rejected, Expense claim, Signature) -->
     <string name="approvals_kind_expense">Expense claim</string>
     <string name="approvals_kind_leave">Leave request</string>

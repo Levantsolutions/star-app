@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.ZoneId
 
 /**
@@ -154,9 +157,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startDemo(personaId: String) {
         val data = graph.demoDataset()
         val zone = data.personas.firstOrNull { it.id == personaId }?.let { p -> data.school(p.schoolId).timeZone }
-        val source = DemoSource(data, graph.demoProgress, personaId, { today(zone) }) { hoursAgo ->
-            Instant.now().minusSeconds(hoursAgo * 3600L).toString()
-        }
+        val source = DemoSource(
+            data, graph.demoProgress, personaId, { today(zone) },
+            nowIso = { hoursAgo -> Instant.now().minusSeconds(hoursAgo * 3600L).toString() },
+            nowTime = { nowTime(zone) },
+        )
         _screen.value = Screen.Demo(personaId, source)
     }
 
@@ -173,6 +178,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
      * will (school.timeZone). Until then real mode uses the device zone.
      */
+    /** "HH:mm" in the school's zone (the device zone if unknown). */
+    private fun nowTime(zone: String?): String {
+        val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+    }
+
     private fun today(zone: String? = null): CalendarDate {
         val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }

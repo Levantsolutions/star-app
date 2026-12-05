@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData {
+interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -43,6 +43,15 @@ interface ApprovalsData {
 
     /** Decides one request. Each request is decided on its own; there is no "approve all". */
     suspend fun decide(id: String, decision: Decision): ApiResult<Unit>
+}
+
+/** The attendance register for the teacher's current lesson (journey 14.4). */
+interface AttendanceData {
+    /** The lesson in progress, else the next one today, else the last one today; null when there is none. */
+    suspend fun currentRegister(): ApiResult<AttendanceRegister?>
+
+    /** Saves the register. Pupils left out of [marks] stay unmarked. */
+    suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit>
 }
 
 /** Fees and payment (journey 14.2). */
@@ -78,6 +87,22 @@ sealed interface CheckoutStep {
     /** Demo only: no gateway, no card, no money moves. */
     data class Simulated(val receipt: Receipt) : CheckoutStep
 }
+
+data class AttendanceRegister(
+    val lessonKey: String,
+    val date: CalendarDate,
+    val start: String,
+    val end: String,
+    val subject: String,
+    val className: String,
+    val pupils: List<RegisterPupil>,
+    val saved: Boolean,
+)
+
+/** [mark] is null while the pupil is not marked yet. */
+data class RegisterPupil(val id: String, val name: String, val mark: Mark?)
+
+enum class Mark { PRESENT, ABSENT, LATE }
 
 data class ApprovalRequest(
     val id: String,

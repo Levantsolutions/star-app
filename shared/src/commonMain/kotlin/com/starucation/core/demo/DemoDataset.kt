@@ -28,6 +28,8 @@ data class DemoDataset(
     val schools: List<DemoSchool>,
     val personas: List<DemoPersona>,
     val children: List<DemoChild>,
+    val classes: List<DemoClass>,
+    val pupils: List<DemoPupil>,
     val lessons: List<DemoLesson>,
     val homework: List<DemoHomework>,
     val notifications: List<DemoNotification>,
@@ -54,6 +56,8 @@ data class DemoDataset(
                 schools = j.arr("schools").objects().map(DemoSchool::from),
                 personas = j.arr("personas").objects().map(DemoPersona::from),
                 children = j.arrOrEmpty("children").objects().map(DemoChild::from),
+                classes = j.arrOrEmpty("classes").objects().map(DemoClass::from),
+                pupils = j.arrOrEmpty("pupils").objects().map(DemoPupil::from),
                 lessons = j.arrOrEmpty("lessons").objects().map(DemoLesson::from),
                 homework = j.arrOrEmpty("homework").objects().map(DemoHomework::from),
                 notifications = j.arrOrEmpty("notifications").objects().map(DemoNotification::from),
@@ -125,11 +129,29 @@ data class DemoChild(val id: String, val schoolId: String, val name: String, val
 }
 
 /** [weekday] is ISO: Monday 1 to Friday 5, from the platform's five-day timetable. */
-data class DemoLesson(val forId: String, val weekday: Int, val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
+data class DemoLesson(
+    val forId: String, val weekday: Int, val start: String, val end: String, val subject: String,
+    val room: String?, val teacher: String?, val classId: String? = null,
+) {
     companion object {
         fun from(o: JsonObject) = DemoLesson(
             o.str("for"), o.int("weekday"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"),
+            o.strOrNull("classId"),
         )
+    }
+}
+
+/** A class the demo teacher teaches. */
+data class DemoClass(val id: String, val schoolId: String, val name: String) {
+    companion object {
+        fun from(o: JsonObject) = DemoClass(o.str("id"), o.str("schoolId"), o.str("name"))
+    }
+}
+
+/** A pupil on a demo class register. */
+data class DemoPupil(val id: String, val classId: String, val name: String) {
+    companion object {
+        fun from(o: JsonObject) = DemoPupil(o.str("id"), o.str("classId"), o.str("name"))
     }
 }
 
