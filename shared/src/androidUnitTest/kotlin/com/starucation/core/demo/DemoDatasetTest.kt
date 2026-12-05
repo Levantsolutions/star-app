@@ -3,7 +3,9 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
+import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.CheckoutStep
+import com.starucation.core.data.Decision
 import com.starucation.core.data.TodayItem
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
@@ -149,5 +151,22 @@ class DemoDatasetTest {
         assertTrue(s.checkout(item.id) is ApiResult.Failed)
         assertTrue(source("river-office").checkout(item.id) is ApiResult.Failed)
         assertTrue(source("river-student").fees() is ApiResult.Failed)
+    }
+
+    @Test
+    fun principalClearsTheApprovalsInbox() = runSuspend {
+        val store = Memory()
+        val s = source("river-principal", store)
+        val inbox = (s.approvals() as ApiResult.Ok).value
+        assertEquals(setOf(ApprovalKind.EXPENSE, ApprovalKind.LEAVE, ApprovalKind.SIGNATURE), inbox.map { it.kind }.toSet())
+        assertTrue(inbox.all { it.decision == null })
+        assertTrue(inbox.single { it.kind == ApprovalKind.EXPENSE }.amount != null)
+        inbox.forEachIndexed { i, r -> assertTrue(s.decide(r.id, if (i == 1) Decision.REJECTED else Decision.APPROVED) is ApiResult.Ok) }
+        val after = (source("river-principal", store).approvals() as ApiResult.Ok).value
+        assertEquals(listOf(Decision.APPROVED, Decision.REJECTED, Decision.APPROVED), inbox.map { r -> after.single { it.id == r.id }.decision })
+        assertFalse((s.today(null) as ApiResult.Ok).value.items.any { it.kind == TodayItem.Kind.APPROVALS_WAITING })
+        // A decision stands; nobody decides someone else's request.
+        assertTrue(s.decide(inbox.first().id, Decision.REJECTED) is ApiResult.Failed)
+        assertTrue(source("river-guardian").decide("river-vice-appr-1", Decision.APPROVED) is ApiResult.Failed)
     }
 }

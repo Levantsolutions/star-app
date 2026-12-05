@@ -163,6 +163,7 @@ fun Shell(
                 Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
                 Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
                 Module.FEES -> FeesScreen(padding, model, focus)
+                Module.APPROVALS -> ApprovalsScreen(padding, model)
                 else -> ModulePendingScreen(padding, t.module)
             }
         }

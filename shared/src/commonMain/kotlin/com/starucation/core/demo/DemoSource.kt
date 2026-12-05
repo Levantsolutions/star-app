@@ -5,7 +5,10 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
+import com.starucation.core.data.ApprovalKind
+import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
+import com.starucation.core.data.Decision
 import com.starucation.core.data.Child
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
@@ -205,6 +208,33 @@ class DemoSource(
         return ApiResult.Ok(CheckoutStep.Simulated(receiptFor(invoice.id, invoice.amount)))
     }
 
+    override suspend fun approvals(): ApiResult<List<ApprovalRequest>> {
+        val mine = data.approvals.filter { it.forId == persona.id }.map {
+            val kind = when (it.kind) {
+                "expense" -> ApprovalKind.EXPENSE
+                "leave" -> ApprovalKind.LEAVE
+                "signature" -> ApprovalKind.SIGNATURE
+                else -> ApprovalKind.OTHER
+            }
+            ApprovalRequest(it.id, kind, it.title, it.requestedBy, it.amount, decisionOf(it.id))
+        }
+        return ApiResult.Ok(mine.sortedBy { it.decision != null })
+    }
+
+    /** Recorded on the device only. A decision, once made, stands until the demo is reset. */
+    override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> {
+        val request = data.approvals.firstOrNull { it.id == id && it.forId == persona.id } ?: return ApiResult.Failed(ApiError.NotFound)
+        if (decisionOf(request.id) != null) return ApiResult.Failed(ApiError.Conflict("already_decided"))
+        progress.markDone(if (decision == Decision.REJECTED) listOf(request.id, request.id + REJECTED) else listOf(request.id))
+        return ApiResult.Ok(Unit)
+    }
+
+    private fun decisionOf(id: String): Decision? = when {
+        progress.isDone(id + REJECTED) -> Decision.REJECTED
+        progress.isDone(id) -> Decision.APPROVED
+        else -> null
+    }
+
     /** Simulated payment: no gateway, no card, nothing leaves the device. */
     fun simulatePayment(invoiceId: String): Boolean {
         val invoice = data.invoices.firstOrNull { it.id == invoiceId } ?: return false
@@ -215,6 +245,8 @@ class DemoSource(
     fun markDone(id: String) = progress.markDone(listOf(id))
 
     companion object {
+        private const val REJECTED = "#rejected"
+
         /** Section 4.1, as the demo applies it. Real mode reads permissions from the platform instead. */
         fun roleMayUse(role: Role, module: Module): Boolean = when (module) {
             Module.FEES -> role == Role.GUARDIAN || role == Role.STAFF || role == Role.PRINCIPAL || role == Role.VICE_PRINCIPAL

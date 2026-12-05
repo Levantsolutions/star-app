@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData {
+interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -34,6 +34,15 @@ interface SignaturesData {
 
     /** Signs one document. The signature is the person's own act, so it is never done in bulk. */
     suspend fun sign(id: String): ApiResult<Unit>
+}
+
+/** The approvals inbox (journey 14.6): expense claims, leave requests and documents to countersign. */
+interface ApprovalsData {
+    /** Requests waiting for the person, undecided first. */
+    suspend fun approvals(): ApiResult<List<ApprovalRequest>>
+
+    /** Decides one request. Each request is decided on its own; there is no "approve all". */
+    suspend fun decide(id: String, decision: Decision): ApiResult<Unit>
 }
 
 /** Fees and payment (journey 14.2). */
@@ -69,6 +78,19 @@ sealed interface CheckoutStep {
     /** Demo only: no gateway, no card, no money moves. */
     data class Simulated(val receipt: Receipt) : CheckoutStep
 }
+
+data class ApprovalRequest(
+    val id: String,
+    val kind: ApprovalKind,
+    val title: String,
+    val requestedBy: String,
+    val amount: Money?,
+    val decision: Decision?,
+)
+
+enum class ApprovalKind { EXPENSE, LEAVE, SIGNATURE, OTHER }
+
+enum class Decision { APPROVED, REJECTED }
 
 /** A document to sign. [childName] is set when a guardian signs for a child. */
 data class SignRequest(val id: String, val title: String, val childName: String?, val due: CalendarDate?, val signed: Boolean)
