@@ -41,6 +41,19 @@ checking install, screens and demo mode.
 - **Dev APK** (Actions, Dev APK, Run workflow, pick the branch, enter the Dev host): the APK is under Artifacts on the run page for
   1 day. Each run is signed with a new debug key, so uninstall the previous Dev APK first.
 
+## Screenshots
+
+Every screen is drawn on the JVM (Roborazzi on Robolectric, no emulator) at 412 x 915 dp in the light
+theme, in English (River School, left to right) and Arabic (the Arabic school, right to left), on a fixed
+demo day and time. The reference images live in `androidApp/src/test/screenshots`; CI compares every PR
+with them (`verifyRoborazziDebug`) and fails when a screen draws differently.
+
+To record new references for a branch (after an intended change), push its head commit to `record/<branch>`
+(`git push origin HEAD:record/<branch>`). The "Screenshots" workflow records the images and commits them to
+`<branch>`. CI does not start on that commit by itself (GitHub does not start workflows from a workflow's own
+push), so close and reopen the PR, or push again, to run CI on it. The images go into the PR description as
+pictures, straight from the branch.
+
 ## Build settings
 
 Read by the Gradle build from environment variables (in GitHub Actions) or, for a developer, `local.properties` (never committed).

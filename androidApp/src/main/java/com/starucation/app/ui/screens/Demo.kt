@@ -35,6 +35,7 @@ import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.demo.DemoDataset
 import com.starucation.core.model.Role
 
 /**
@@ -42,13 +43,16 @@ import com.starucation.core.model.Role
  * No email, password, profile or account screen (owner decision).
  */
 @Composable
-fun DemoPickerScreen(vm: AppViewModel) {
-    val data = vm.demoDataset()
-    var schoolId by rememberSaveable { mutableStateOf<String?>(null) }
+fun DemoPickerScreen(vm: AppViewModel) = DemoPickerContent(vm.demoDataset(), null, vm::endDemo, vm::startDemo)
+
+/** The picker without the view model; [initialSchool] opens it at the role step (screenshot tests). */
+@Composable
+fun DemoPickerContent(data: DemoDataset, initialSchool: String?, onEnd: () -> Unit, onStart: (String) -> Unit) {
+    var schoolId by rememberSaveable { mutableStateOf(initialSchool) }
     val chosen = schoolId
     FormScreen(
         title = stringResource(if (chosen == null) R.string.demo_choose_school else R.string.demo_choose_role),
-        onBack = { if (chosen == null) vm.endDemo() else schoolId = null },
+        onBack = { if (chosen == null) onEnd() else schoolId = null },
     ) {
         Notice(stringResource(R.string.demo_intro), NoticeTone.INFO)
         if (chosen == null) {
@@ -57,7 +61,7 @@ fun DemoPickerScreen(vm: AppViewModel) {
             SectionTitle(data.school(chosen).name)
             Role.entries.forEach { role ->
                 val persona = data.personasOf(chosen).first { it.role == role }
-                ActionRow(roleName(role), persona.name, null, onClick = { vm.startDemo(persona.id) })
+                ActionRow(roleName(role), persona.name, null, onClick = { onStart(persona.id) })
             }
         }
     }

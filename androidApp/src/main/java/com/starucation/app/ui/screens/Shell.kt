@@ -103,9 +103,11 @@ fun Shell(
     demoBar: (@Composable () -> Unit)?,
     /** Null in demo mode: no profile or account screen inside the demo (owner decision). */
     settings: (@Composable (PaddingValues) -> Unit)?,
+    /** Where the shell opens; Today unless a screenshot test asks for another tab. */
+    initialTab: Tab = Tab.Feature(Module.TODAY),
 ) {
     val state by model.state.collectAsState()
-    var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf<Tab>(Tab.Feature(Module.TODAY)) }
+    var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model) { model.start() }

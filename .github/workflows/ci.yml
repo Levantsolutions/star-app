@@ -55,8 +55,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - name: Lint, detekt, unit and contract tests, debug build
-        run: ./gradlew --no-daemon --continue detekt :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Robolectric's Android runtime (for the screenshot tests)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      # verifyRoborazziDebug runs the app's unit tests and compares every screen with its reference image in
+      # androidApp/src/test/screenshots; a screen that draws differently fails the build (docs/RUNBOOK.md, "Screenshots").
+      - name: Lint, detekt, unit, contract and screenshot tests, debug build
+        run: ./gradlew --no-daemon --continue detekt :shared:testDebugUnitTest :androidApp:verifyRoborazziDebug :androidApp:lintDebug :androidApp:assembleDebug
       - name: Permissions in the merged manifest (includes those added by libraries)
         run: >
           python3 scripts/gates/privacy_gate.py
@@ -66,7 +73,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: reports
-          path: "**/build/reports/"
+          path: |
+            **/build/reports/
+            androidApp/build/outputs/roborazzi/
           retention-days: 3
 
   release:
