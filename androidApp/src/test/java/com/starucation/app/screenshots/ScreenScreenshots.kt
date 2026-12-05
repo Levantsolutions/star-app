@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedContent
@@ -82,9 +84,9 @@ abstract class ScreenScreenshots(private val lang: String) {
         override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
     }
 
-    private fun shot(name: String, familyFace: Boolean = true, content: @Composable () -> Unit) {
+    private fun shot(name: String, familyFace: Boolean = true, fontScale: Float = 1f, content: @Composable () -> Unit) {
         compose.setContent {
-            AsTheAppDoes {
+            AsTheAppDoes(fontScale) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic) { content() }
             }
         }
@@ -92,23 +94,28 @@ abstract class ScreenScreenshots(private val lang: String) {
         compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
     }
 
-    /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext). */
+    /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext); [fontScale] is the phone's text size. */
     @Composable
-    private fun AsTheAppDoes(content: @Composable () -> Unit) {
+    private fun AsTheAppDoes(fontScale: Float, content: @Composable () -> Unit) {
         val base = LocalContext.current
         val current = LocalConfiguration.current
-        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])) } }
+        val density = LocalDensity.current
+        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])); this.fontScale = fontScale } }
         val context = remember { base.createConfigurationContext(config) }
-        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config) { content() }
+        CompositionLocalProvider(
+            LocalContext provides context, LocalConfiguration provides config,
+            LocalDensity provides Density(density.density, fontScale),
+        ) { content() }
     }
 
-    private fun demo(role: Role, tab: Tab, name: String) {
+    private fun demo(role: Role, tab: Tab, name: String, fontScale: Float = 1f) {
         val persona = data.personasOf(school).first { it.role == role }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
-        shot("demo_${role.name.lowercase()}_$name") {
+        // Family and student screens use the friendly face, staff screens the dense one, as in the app.
+        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
             val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)
             Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(label, {}, {}, {}) }, settings = null, initialTab = tab)
@@ -164,6 +171,15 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun principalToday() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today")
     @Test fun principalApprovals() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals")
     @Test fun staffToday() = demo(Role.STAFF, Tab.Feature(Module.TODAY), "today")
+
+    // ---- the phone's largest text size (200%) ----
+
+    @Test fun welcomeLargeText() = shot("welcome_text200", fontScale = 2f) {
+        WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
+    }
+    @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
+    @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
+    @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
 }
 
 @RunWith(RobolectricTestRunner::class)

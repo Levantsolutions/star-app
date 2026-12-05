@@ -2,16 +2,18 @@
 
 package com.starucation.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,7 +69,7 @@ fun DemoPickerContent(data: DemoDataset, initialSchool: String?, onEnd: () -> Un
     }
 }
 
-/** The demo bar: always visible, "Switch role" and "End demo" in the amber CTA colour; "Reset demo" secondary. */
+/** The demo bar: always visible, with its three controls as quiet outline buttons (D-054: one amber action per screen). */
 @Composable
 fun DemoBar(label: String, onSwitch: () -> Unit, onReset: () -> Unit, onEnd: () -> Unit) {
     Row(
@@ -88,23 +90,23 @@ fun DemoBar(label: String, onSwitch: () -> Unit, onReset: () -> Unit, onEnd: () 
         Modifier.fillMaxWidth().background(StarColors.ink).padding(start = StarSpace.md, end = StarSpace.md, bottom = StarSpace.sm),
         horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
-        DemoBarButton(stringResource(R.string.demo_switch_role), amber = true, onSwitch)
-        DemoBarButton(stringResource(R.string.demo_reset), amber = false, onReset)
-        DemoBarButton(stringResource(R.string.demo_end), amber = true, onEnd)
+        DemoBarButton(stringResource(R.string.demo_switch_role), onSwitch)
+        DemoBarButton(stringResource(R.string.demo_reset), onReset)
+        DemoBarButton(stringResource(R.string.demo_end), onEnd)
     }
 }
 
+/** Demo controls stay quiet: outline on the dark bar, so the screen's own amber action is still the only one. */
 @Composable
-private fun DemoBarButton(text: String, amber: Boolean, onClick: () -> Unit) {
-    Button(
+private fun DemoBarButton(text: String, onClick: () -> Unit) {
+    OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.heightIn(min = MinTouchTarget).border(2.dp, StarColors.onDark, RoundedCornerShape(StarRadius.md)),
+        modifier = Modifier.heightIn(min = MinTouchTarget),
         shape = RoundedCornerShape(StarRadius.md),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (amber) StarColors.amberCta else StarColors.onDark,
-            contentColor = if (amber) StarColors.onDark else StarColors.ink,
-        ),
-    ) { Text(text, style = MaterialTheme.typography.labelMedium) }
+        border = BorderStroke(1.dp, StarColors.onDarkSlate.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = StarColors.ink, contentColor = StarColors.onDark),
+        contentPadding = PaddingValues(horizontal = StarSpace.md, vertical = StarSpace.sm),
+    ) { Text(text, style = MaterialTheme.typography.labelMedium, color = StarColors.onDark) }
 }
 
 @Composable
