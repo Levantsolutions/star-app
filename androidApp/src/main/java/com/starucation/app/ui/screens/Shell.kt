@@ -2,6 +2,26 @@
 
 package com.starucation.app.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import com.starucation.app.ui.theme.LocalReduceMotion
+import com.starucation.app.ui.theme.StarRadius
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -34,7 +54,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,32 +132,41 @@ fun Shell(
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
 
+    // The top bar slides away while the person scrolls down and comes back as soon as they scroll up.
+    val reduceMotion = LocalReduceMotion.current
+    val topScroll = TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = if (reduceMotion) null else spring(stiffness = Spring.StiffnessMediumLow))
     Scaffold(
+        modifier = Modifier.nestedScroll(topScroll.nestedScrollConnection),
         containerColor = StarColors.canvas,
         topBar = {
-            // One compact bar: the school row, and in the demo a second line with the demo controls, on one white
-            // surface with one hairline underneath.
-            Column(
-                Modifier.background(StarColors.surface).drawBehind {
-                    val y = size.height - 0.5.dp.toPx()
-                    drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                },
-            ) {
-                // Like the bottom bar, the top bar's text follows the phone's text size up to 130%, so at the largest
-                // sizes it never takes the screen from the content; the display size still scales it.
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
-                    TopBar(
-                        schoolName = me?.schoolName.orEmpty(), unread = state.unread,
-                        onAppearance = { appearanceOpen = true },
-                        // The messages button only when Messages is not already in the bottom bar.
-                        showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
-                            RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
-                        onMessages = { tab = Tab.Feature(Module.MESSAGES) },
-                        onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
-                        onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
-                    )
-                    demoBar?.invoke()
+            Column(Modifier.background(StarColors.surface)) {
+                // The status bar area stays; only the bar below it slides.
+                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                CollapsingTop(topScroll) {
+                    // One compact bar: the school row, and in the demo the demo controls, one hairline underneath.
+                    Column(
+                        Modifier.drawBehind {
+                            val y = size.height - 0.5.dp.toPx()
+                            drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        },
+                    ) {
+                        // Like the bottom bar, the top bar's text follows the phone's text size up to 130%, so at the
+                        // largest sizes it never takes the screen from the content; the display size still scales it.
+                        val density = LocalDensity.current
+                        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
+                            TopBar(
+                                schoolName = me?.schoolName.orEmpty(), unread = state.unread,
+                                onAppearance = { appearanceOpen = true },
+                                // The messages button only when Messages is not already in the bottom bar.
+                                showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
+                                    RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
+                                onMessages = { tab = Tab.Feature(Module.MESSAGES) },
+                                onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
+                                onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
+                            )
+                            demoBar?.invoke()
+                        }
+                    }
                 }
             }
         },
@@ -202,7 +230,7 @@ private fun TopBar(
     // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
     // A plain row rather than a fixed-height app bar, so the school name can take two lines at large text sizes.
     Row(
-        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).heightIn(min = 60.dp)
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).heightIn(min = 56.dp)
             .padding(start = StarSpace.lg, end = StarSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -212,9 +240,10 @@ private fun TopBar(
         ) {
             StarMark(32.dp)
             // The whole school name, on two lines if it needs them, never cut short.
+            // Wraps only between words and shrinks rather than ever splitting one ("Starucation" stays whole).
             WordSafeText(
                 schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink,
-                modifier = Modifier.semantics { heading() }, maxLines = 3,
+                modifier = Modifier.semantics { heading() }, maxLines = 2, minScale = SCHOOL_NAME_MIN_SCALE,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,12 +283,7 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
             }
         }
-        if (badge != null) {
-            Badge(
-                Modifier.align(Alignment.TopEnd).clearAndSetSemantics { },
-                containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark,
-            ) { Text(badge) }
-        }
+        if (badge != null) CountDot(badge, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -382,6 +406,41 @@ fun themeName(t: StarThemeName): String = stringResource(
 )
 
 private const val NAV_LABEL_MAX_SCALE = 1.3f
+private const val SCHOOL_NAME_MIN_SCALE = 0.35f
+
+/**
+ * A small round count on the corner of a tool button (top end, so it mirrors in Arabic). Its text keeps one size
+ * whatever the phone's text size, so it never grows over the icon or into a tall bar; the display size scales it with
+ * the button. Spoken through the button's own label.
+ */
+@Composable
+private fun CountDot(text: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
+        Box(
+            modifier.heightIn(min = 18.dp).widthIn(min = 18.dp)
+                .background(LocalStarPalette.current.accent.brand, RoundedCornerShape(StarRadius.pill))
+                .border(2.dp, StarColors.surface, RoundedCornerShape(StarRadius.pill))
+                .padding(horizontal = 4.dp)
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = StarColors.onDark, maxLines = 1)
+        }
+    }
+}
+
+/** Lays out the top bar at its full height minus how far it has slid away (TopAppBarScrollBehavior). */
+@Composable
+private fun CollapsingTop(behavior: TopAppBarScrollBehavior, content: @Composable () -> Unit) {
+    Layout(content, Modifier.clipToBounds()) { measurables, constraints ->
+        val placeable = measurables.first().measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val full = placeable.height.toFloat()
+        if (behavior.state.heightOffsetLimit != -full) behavior.state.heightOffsetLimit = -full
+        val shown = (full + behavior.state.heightOffset).roundToInt().coerceIn(0, placeable.height)
+        layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
+    }
+}
 
 private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
     save = { when (it) { Tab.More -> "more"; Tab.Settings -> "settings"; is Tab.Feature -> it.module.key } },

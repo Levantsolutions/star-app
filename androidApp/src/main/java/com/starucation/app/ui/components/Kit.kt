@@ -149,10 +149,14 @@ fun StarTile(
 
 /**
  * Text that never breaks inside a word: when a single word is wider than the space (a long label, or 200% text),
- * the size steps down until every word fits, to at most 60% of the style's size.
+ * the size steps down until every word fits, to at most [minScale] of the style's size (60% unless a caller,
+ * such as the school name, asks to go further rather than ever split a word).
  */
 @Composable
-fun WordSafeText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+fun WordSafeText(
+    text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
+    minScale: Float = MIN_TEXT_SCALE,
+) {
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer()
         val width = constraints.maxWidth
@@ -160,8 +164,8 @@ fun WordSafeText(text: String, style: TextStyle, color: Color, modifier: Modifie
             val words = text.split(' ').filter { it.isNotEmpty() }
             fun fits(s: TextStyle) = words.all { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width <= width }
             var scale = 1f
-            while (scale > MIN_TEXT_SCALE && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
-            style.scaled(scale.coerceAtLeast(MIN_TEXT_SCALE))
+            while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
+            style.scaled(scale.coerceAtLeast(minScale))
         }
         Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }

@@ -1,20 +1,22 @@
 package com.starucation.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,19 +24,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
-import com.starucation.app.ui.components.CenteredMessage
+import com.starucation.app.ui.components.CardShape
+import com.starucation.app.ui.components.EmptyState
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.cardPadding
+import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.theme.StarColors
-import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
@@ -42,14 +51,18 @@ import com.starucation.core.data.Decision
 import com.starucation.core.format.formatMoney
 
 /**
- * The approvals inbox (journey 14.6): expense claims, leave requests and documents to countersign,
- * undecided first. Each request is decided on its own; rejecting asks once, approving does not.
+ * The approvals inbox (journey 14.6): expense claims, leave requests and documents to countersign, undecided first.
+ * The list has no amber button: each card has a quiet "Review", which opens the request in a sheet with the one
+ * amber action (Approve, or Sign) and Reject. Rejecting asks once; approving does not.
+ * Taps from home: review and approve one request 3 ("Review now" or the tile, Review, Approve).
  */
 @Composable
 fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshApprovals() }
+    var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
     var rejecting by rememberSaveable { mutableStateOf<String?>(null) }
+    val requests = (state.approvals as? Load.Ready)?.value.orEmpty()
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -60,12 +73,18 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(a.error), NoticeTone.ERROR) }
             is Load.Ready -> {
-                if (a.value.none { it.decision == null }) item { CenteredMessage(stringResource(R.string.approvals_empty)) }
-                items(a.value, key = { it.id }) { request ->
-                    ApprovalCard(request, onApprove = { model.decide(request.id, Decision.APPROVED) }, onReject = { rejecting = request.id })
-                }
+                if (a.value.none { it.decision == null }) item { EmptyState(stringResource(R.string.approvals_empty)) }
+                items(a.value, key = { it.id }) { request -> ApprovalCard(request, onReview = { reviewing = request.id }) }
             }
         }
+    }
+    requests.firstOrNull { it.id == reviewing && it.decision == null }?.let { request ->
+        ReviewSheet(
+            request,
+            onApprove = { reviewing = null; model.decide(request.id, Decision.APPROVED) },
+            onReject = { reviewing = null; rejecting = request.id },
+            onDismiss = { reviewing = null },
+        )
     }
     rejecting?.let { id ->
         AlertDialog(
@@ -78,29 +97,67 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
     }
 }
 
+/** A request in the list: what it is, who asked, the amount; its decision, or a quiet "Review". */
 @Composable
-private fun ApprovalCard(request: ApprovalRequest, onApprove: () -> Unit, onReject: () -> Unit) {
-    val signature = request.kind == ApprovalKind.SIGNATURE
+private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
+    val open = request.decision == null
     Column(
-        Modifier.fillMaxWidth().background(StarColors.surface, RoundedCornerShape(StarRadius.lg))
-            .border(1.dp, StarColors.line, RoundedCornerShape(StarRadius.lg)).padding(StarSpace.lg),
-        verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        Modifier.fillMaxWidth().starCard().clip(CardShape)
+            .then(if (open) Modifier.clickable(onClickLabel = stringResource(R.string.approvals_review), onClick = onReview) else Modifier)
+            .padding(cardPadding()),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(kindName(request.kind), style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
-        Text(request.title, style = MaterialTheme.typography.titleMedium)
-        val details = listOfNotNull(stringResource(R.string.approvals_from, request.requestedBy), request.amount?.let { formatMoney(it) })
-        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-        when (request.decision) {
-            Decision.APPROVED -> Text(
-                stringResource(if (signature) R.string.sign_signed else R.string.approvals_approved),
-                style = MaterialTheme.typography.labelLarge, color = StarColors.emerald,
-            )
-            Decision.REJECTED -> Text(stringResource(R.string.approvals_rejected), style = MaterialTheme.typography.labelLarge, color = StarColors.error)
-            null -> Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                PrimaryButton(stringResource(if (signature) R.string.sign_button else R.string.approvals_approve), onApprove, Modifier.weight(1f))
-                SecondaryButton(stringResource(R.string.approvals_reject), onReject, Modifier.weight(1f))
+        RequestSummary(request)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            when (request.decision) {
+                Decision.APPROVED -> StatusBadge(
+                    stringResource(if (request.kind == ApprovalKind.SIGNATURE) R.string.sign_signed else R.string.approvals_approved),
+                    NoticeTone.SUCCESS,
+                )
+                Decision.REJECTED -> StatusBadge(stringResource(R.string.approvals_rejected), NoticeTone.ERROR)
+                null -> QuietButton(stringResource(R.string.approvals_review), onReview, Modifier.padding(start = 0.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun RequestSummary(request: ApprovalRequest) {
+    Text(kindName(request.kind), style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
+    Text(request.title, style = MaterialTheme.typography.titleMedium)
+    val details = listOfNotNull(stringResource(R.string.approvals_from, request.requestedBy), request.amount?.let { formatMoney(it) })
+    Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewSheet(request: ApprovalRequest, onApprove: () -> Unit, onReject: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = StarColors.canvas,
+    ) {
+        ApprovalReviewContent(request, onApprove, onReject, Modifier.navigationBarsPadding())
+    }
+}
+
+/** The review sheet's content: the request, then its one amber action and Reject. */
+@Composable
+fun ApprovalReviewContent(request: ApprovalRequest, onApprove: () -> Unit, onReject: () -> Unit, modifier: Modifier = Modifier) {
+    val signature = request.kind == ApprovalKind.SIGNATURE
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = StarSpace.xl),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+    ) {
+        Text(
+            stringResource(R.string.approvals_review), style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
+        Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
+            RequestSummary(request)
+        }
+        PrimaryButton(stringResource(if (signature) R.string.sign_button else R.string.approvals_approve), onApprove, Modifier.padding(top = StarSpace.sm))
+        SecondaryButton(stringResource(R.string.approvals_reject), onReject)
     }
 }
 
@@ -111,5 +168,5 @@ private fun kindName(kind: ApprovalKind): String = stringResource(
         ApprovalKind.LEAVE -> R.string.approvals_kind_leave
         ApprovalKind.SIGNATURE -> R.string.approvals_kind_signature
         ApprovalKind.OTHER -> R.string.module_approvals
-    }
+    },
 )
