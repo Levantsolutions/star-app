@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Timing on the CI emulator (.github/workflows/timing.yml): cold start and home-screen scrolling.
 
+Before measuring, the app runs once so its startup profile is installed (ProfileInstaller), then Android compiles
+it the way an app-store install would (`cmd package compile -m speed-profile`). Without a profile of the app's
+own, only the libraries' profiles apply.
 Cold start: `am start -W` after a force-stop, RUNS times; TotalTime is launch to first frame (Welcome).
 Scrolling: opens the demo as Guardian of the River school by tapping the words on screen (uiautomator dump),
 resets the frame statistics, swipes the home screen up and down, then reads `dumpsys gfxinfo`.
@@ -75,10 +78,18 @@ def scrolling() -> dict[str, str]:
     return found
 
 
+def compile_like_a_store_install() -> None:
+    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    time.sleep(10)
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "cmd", "package", "compile", "-f", "-m", "speed-profile", PKG)
+
+
 def main() -> None:
     adb("shell", "settings", "put", "global", "window_animation_scale", "1")
     adb("shell", "settings", "put", "global", "transition_animation_scale", "1")
     adb("shell", "settings", "put", "global", "animator_duration_scale", "1")
+    compile_like_a_store_install()
     starts = cold_start()
     frames = scrolling()
     lines = ["## Timing on the CI emulator", ""]

@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 /**
@@ -80,6 +81,13 @@ android {
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }
+        // The startup-profile plugin adds build types copied from release; on the CI emulator they install with
+        // the debug key, since release builds carry no signing key in this repository.
+        configureEach {
+            if (name.startsWith("nonMinified") || name.startsWith("benchmarkRelease") || name.startsWith("benchmarkBenchmark")) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
     }
 
     sourceSets["main"].assets.srcDir(rootProject.file("shared/demo"))
@@ -125,8 +133,18 @@ if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.google.services.get().pluginId)
 }
 
+// Startup profile (D-060): generated on the CI emulator by the baselineprofile module (profile.yml) and kept in
+// src/main/generated/baselineProfiles, so every build ships it. Never generated during an ordinary build.
+baselineProfile {
+    mergeIntoMain = true
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
+}
+
 dependencies {
     implementation(project(":shared"))
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
