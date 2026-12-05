@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "starucation-app"
 include(":shared")
 include(":androidApp")
+include(":baselineprofile")
