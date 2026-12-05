@@ -5,6 +5,7 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 ## Current work
 
 - PR #1 (M0 foundations, M1 Android shell, demo mode) merged into `main` on 2026-12-04 (squash).
+- Since then, one PR at a time with CI green: #5 Dev APK takes the Dev host as a run input (D-048); #6 documents to sign (journey 14.1); #7 fees and receipt (14.2); #8 approvals inbox (14.6). All three journeys work in demo mode; real mode answers "not available" until the platform opens those routes to the app (APIS-NEEDED #1, #9).
 - PR #2 (fonts from google/fonts, pinned by commit and SHA-256, no token; D-047) merged. Import fonts run 1 pushed `fonts/import-1`; its PR #3 merged, so the app now ships the three fonts.
 - No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041), and Claude does all GitHub work (D-047): PRs one at a time, CI green before each merge.
 - star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
@@ -20,11 +21,11 @@ Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22
 
 | Check | Result |
 |---|---|
-| Shared core tests (74) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
+| Shared core tests (78) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
 | Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
 | Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
 | Import fonts workflow | Executed on `main` (run 1): both jobs passed; its fonts PR #3 passed CI and is merged |
-| Dev APK workflow | See the latest PR report |
+| Dev APK workflow | Executed on `main` with the Dev host as input (run of 2026-12-04): built, host checked inside the APK and masked in the log; artifact kept 1 day |
 | Device runs, Compose UI tests, accessibility, Arabic and 200% text | Not executed |
 
 ## Waiting on others
@@ -66,7 +67,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Demo screens for the section 14 journeys on `DemoSource`, one PR each.
+1. Demo journeys still to build, one PR each: 14.3 student homework with a photo; 14.5 expense claim with a receipt photo; 14.4 attendance for the current lesson; 14.7 raise a safeguarding concern in two taps. Journey 14.8 (invitation link) is replaced by the fixed-host sign-in (D-033).
 2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
 3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 4. Capability-driven screens as the platform ships them.
