@@ -120,23 +120,23 @@ fun StarTile(
     val shape = RoundedCornerShape(if (calm) StarRadius.xxl else StarRadius.xxxl)
     val spoken = if (countDescription != null && count > 0) "$label, $countDescription" else label
     Box(
-        modifier.heightIn(min = if (calm) 104.dp else 132.dp).widthIn(min = TileMinTouch)
+        modifier.heightIn(min = if (calm) 100.dp else 112.dp).widthIn(min = TileMinTouch)
             .pressFeedback(interaction)
             .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.soft, shape))
             .clip(shape)
             .clickable(interaction, ripple(color = accent.strong), role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
-            .padding(if (calm) StarSpace.lg else 18.dp),
+            .padding(StarSpace.lg),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(if (calm) StarSpace.md else 14.dp)) {
-            val disc = if (calm) 44.dp else 52.dp
+        Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+            val disc = if (calm) 40.dp else 44.dp
             Box(
                 Modifier.size(disc).background(if (calm) accent.soft else accent.strong, RoundedCornerShape(StarRadius.xl)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.surface,
-                    modifier = Modifier.size(if (calm) 24.dp else 28.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             WordSafeText(label, MaterialTheme.typography.titleLarge, if (calm) StarColors.ink else accent.strong, maxLines = 3)

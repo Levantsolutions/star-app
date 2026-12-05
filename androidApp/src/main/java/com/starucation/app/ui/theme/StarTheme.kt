@@ -14,6 +14,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -104,7 +106,8 @@ private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorSche
 
 /**
  * The type scale, one place for every screen. Headings: Plus Jakarta Sans. Body: Nunito on family and student
- * screens (large and warm), Plus Jakarta Sans on staff and finance screens (calmer and denser). Arabic: Noto Sans
+ * screens (warm, body 16sp), Plus Jakarta Sans on staff and finance screens (calmer and denser). Bigger is a choice
+ * the person makes (DisplaySize), never the default. Arabic: Noto Sans
  * Arabic throughout, with taller lines and no letter spacing.
  */
 private fun typography(heading: FontFamily, body: FontFamily, friendly: Boolean, arabic: Boolean): Typography {
@@ -116,20 +119,20 @@ private fun typography(heading: FontFamily, body: FontFamily, friendly: Boolean,
     fun pick(family: TextStyle, staff: TextStyle) = if (friendly) family else staff
     return Typography(
         // Greeting on the home screen.
-        headlineMedium = pick(style(heading, 28, 34, FontWeight.ExtraBold, -0.4), style(heading, 24, 30, FontWeight.Bold, -0.3)),
+        headlineMedium = pick(style(heading, 24, 30, FontWeight.ExtraBold, -0.3), style(heading, 22, 28, FontWeight.Bold, -0.2)),
         // Page titles.
-        headlineSmall = pick(style(heading, 24, 30, FontWeight.ExtraBold, -0.3), style(heading, 21, 28, FontWeight.Bold, -0.2)),
+        headlineSmall = pick(style(heading, 22, 28, FontWeight.Bold, -0.2), style(heading, 20, 26, FontWeight.Bold, -0.2)),
         // Tile labels.
-        titleLarge = pick(style(heading, 18, 24, FontWeight.ExtraBold, -0.1), style(heading, 16, 22, FontWeight.Bold)),
+        titleLarge = pick(style(heading, 16, 22, FontWeight.ExtraBold), style(heading, 15, 20, FontWeight.Bold)),
         // Section titles and card titles.
-        titleMedium = pick(style(heading, 18, 24, FontWeight.Bold), style(heading, 16, 22, FontWeight.Bold)),
+        titleMedium = pick(style(heading, 17, 24, FontWeight.Bold), style(heading, 16, 22, FontWeight.Bold)),
         // Row titles.
-        titleSmall = pick(style(body, 17, 24, FontWeight.Bold), style(body, 15, 20, FontWeight.SemiBold)),
-        bodyLarge = pick(style(body, 17, 26, FontWeight.Normal), style(body, 15, 22, FontWeight.Normal)),
-        bodyMedium = pick(style(body, 16, 24, FontWeight.Normal), style(body, 14, 20, FontWeight.Normal)),
-        bodySmall = pick(style(body, 14, 20, FontWeight.SemiBold), style(body, 13, 18, FontWeight.Medium)),
-        // The amber call to action only: 18sp bold (large text, so AA on the amber token).
-        labelLarge = style(heading, 18, 24, FontWeight.ExtraBold),
+        titleSmall = pick(style(body, 16, 22, FontWeight.Bold), style(body, 15, 20, FontWeight.SemiBold)),
+        bodyLarge = pick(style(body, 16, 24, FontWeight.Normal), style(body, 15, 22, FontWeight.Normal)),
+        bodyMedium = pick(style(body, 15, 22, FontWeight.Normal), style(body, 14, 20, FontWeight.Normal)),
+        bodySmall = pick(style(body, 13, 18, FontWeight.SemiBold), style(body, 13, 18, FontWeight.Medium)),
+        // The amber call to action only (white on the amber token is 4.76:1, AA at any size).
+        labelLarge = style(heading, 17, 22, FontWeight.ExtraBold),
         // Other buttons and chips.
         labelMedium = style(heading, 15, 20, FontWeight.Bold),
         // Badges, counts and small labels.
@@ -146,6 +149,14 @@ private val shapes = Shapes(
     extraLarge = RoundedCornerShape(StarRadius.xxxl),
 )
 
+/**
+ * The app's own display size (Appearance sheet). Each step scales text, icons and tiles together, like the phone's
+ * display-size setting, by scaling the density; the phone's own text size still applies on top (D-056).
+ */
+enum class DisplaySize(val scale: Float) { SMALL(0.9f), DEFAULT(1f), LARGE(1.15f), EXTRA_LARGE(1.3f) }
+
+val LocalDisplaySize = staticCompositionLocalOf { DisplaySize.DEFAULT }
+
 /** True when the phone asks for less motion (animations off in its settings): motion then becomes instant. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
@@ -153,7 +164,10 @@ private fun reduceMotion(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 @Composable
-fun StarTheme(theme: StarThemeName, familyFace: Boolean, arabic: Boolean, content: @Composable () -> Unit) {
+fun StarTheme(
+    theme: StarThemeName, familyFace: Boolean, arabic: Boolean, displaySize: DisplaySize = DisplaySize.DEFAULT,
+    content: @Composable () -> Unit,
+) {
     val accent = StarThemes.accents.getValue(theme)
     val context = LocalContext.current
     val fonts = remember(context) { StarFonts.load(context) }
@@ -164,8 +178,11 @@ fun StarTheme(theme: StarThemeName, familyFace: Boolean, arabic: Boolean, conten
         else -> fonts.ui
     }
     val reduce = remember(context) { reduceMotion(context) }
+    val phone = LocalDensity.current
     CompositionLocalProvider(
         LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
+        LocalDisplaySize provides displaySize,
+        LocalDensity provides Density(phone.density * displaySize.scale, phone.fontScale),
     ) {
         MaterialTheme(colorScheme = colorScheme(accent), typography = typography(heading, body, familyFace, arabic), shapes = shapes, content = content)
     }

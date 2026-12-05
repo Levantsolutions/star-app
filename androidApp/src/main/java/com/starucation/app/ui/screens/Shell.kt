@@ -9,12 +9,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -26,7 +24,6 @@ import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarMark
 import com.starucation.app.ui.components.WordSafeText
 import com.starucation.app.ui.theme.MinTouchTarget
-import com.starucation.app.ui.theme.StarRadius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +68,7 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.LocalStarPalette
+import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
@@ -101,6 +97,8 @@ fun Shell(
     settings: (@Composable (PaddingValues) -> Unit)?,
     /** Where the shell opens; Today unless a screenshot test asks for another tab. */
     initialTab: Tab = Tab.Feature(Module.TODAY),
+    displaySize: DisplaySize = DisplaySize.DEFAULT,
+    onDisplaySize: (DisplaySize) -> Unit = {},
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
@@ -122,7 +120,8 @@ fun Shell(
                 },
             ) {
                 TopBar(
-                    schoolName = me?.schoolName.orEmpty(), unread = state.unread, theme = theme, onTheme = onTheme,
+                    schoolName = me?.schoolName.orEmpty(), unread = state.unread,
+                    appearance = AppearanceChoice(theme, onTheme, displaySize, onDisplaySize),
                     // The messages button only when Messages is not already in the bottom bar.
                     showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
                         RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
@@ -187,10 +186,10 @@ fun Shell(
 
 @Composable
 private fun TopBar(
-    schoolName: String, unread: Int, theme: StarThemeName, onTheme: (StarThemeName) -> Unit,
+    schoolName: String, unread: Int, appearance: AppearanceChoice,
     showMessages: Boolean, onMessages: () -> Unit, onNotifications: () -> Unit, onProfile: (() -> Unit)?,
 ) {
-    var themeMenu by remember { mutableStateOf(false) }
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
     // A plain row rather than a fixed-height app bar, so the school name can take two lines at large text sizes.
     Row(
@@ -221,23 +220,9 @@ private fun TopBar(
             ) {
                 Icon(StarIcons.notifications, contentDescription = null)
             }
-            Box {
-                ToolButton({ themeMenu = true }) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.cd_theme)) }
-                DropdownMenu(
-                    expanded = themeMenu, onDismissRequest = { themeMenu = false },
-                    containerColor = StarColors.surface, shape = RoundedCornerShape(StarRadius.lg),
-                    border = BorderStroke(1.dp, StarColors.line),
-                ) {
-                    StarThemeName.entries.forEach { t ->
-                        DropdownMenuItem(
-                            text = { Text(themeName(t), style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { if (t == theme) Icon(StarIcons.check, contentDescription = null, tint = LocalStarPalette.current.accent.brand) },
-                            onClick = { onTheme(t); themeMenu = false },
-                            modifier = Modifier.semantics { selected = t == theme },
-                        )
-                    }
-                }
-            }
+            // Appearance: colour theme and display size, in one sheet.
+            ToolButton({ appearanceOpen = true }) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.appearance)) }
+            if (appearanceOpen) AppearanceSheet(appearance, onDismiss = { appearanceOpen = false })
             if (onProfile != null) ToolButton(onProfile) {
                 Icon(StarIcons.profile, contentDescription = stringResource(R.string.cd_profile))
             }

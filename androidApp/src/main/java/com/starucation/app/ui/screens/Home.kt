@@ -2,6 +2,7 @@ package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +76,7 @@ private val tileOrder = listOf(
 /** What is waiting for action now: these items go in "Needs you today", with the single amber button. */
 private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, TodayItem.Kind.FORM_TO_FILL, TodayItem.Kind.APPROVALS_WAITING)
 private const val NEEDS_SHOWN = 3
+private val TWO_COLUMN_MIN = 240.dp
 private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof")
 
 internal fun homeTiles(role: Role, engine: CapabilityEngine): List<Module> {
@@ -112,42 +115,48 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
         },
         modifier = Modifier.padding(padding).fillMaxSize(),
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = if (friendly) 20.dp else StarSpace.lg, vertical = StarSpace.lg),
-            verticalArrangement = Arrangement.spacedBy(if (friendly) StarSpace.lg else StarSpace.md),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item { Greeting(state.me?.name, role, model.hourOfDay()) }
-            if (role == Role.GUARDIAN && state.children.size > 1) item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-                    state.children.forEachIndexed { i, child ->
-                        PersonChip(child.name, TileAccents.child(i), child.id == state.selectedChild, onClick = { model.selectChild(child.id) })
+        // Two columns while each tile has room for its words; one column at the largest sizes (display size plus
+        // the phone's text size), so labels stay whole and tiles stay balanced.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = if (friendly) 20.dp else StarSpace.lg
+            val columns = if ((maxWidth - side * 2) / LocalDensity.current.fontScale.coerceAtLeast(1f) >= TWO_COLUMN_MIN) 2 else 1
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = side, vertical = StarSpace.lg),
+                verticalArrangement = Arrangement.spacedBy(if (friendly) StarSpace.lg else StarSpace.md),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item { Greeting(state.me?.name, role, model.hourOfDay()) }
+                if (role == Role.GUARDIAN && state.children.size > 1) item {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                        state.children.forEachIndexed { i, child ->
+                            PersonChip(child.name, TileAccents.child(i), child.id == state.selectedChild, onClick = { model.selectChild(child.id) })
+                        }
                     }
                 }
-            }
-            val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
-            when (val t = state.today) {
-                Load.Loading -> item { Skeleton(1) }
-                is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
-                is Load.Ready -> item { Needs(t.value, onOpen) }
-            }
-            items(tiles.chunked(2), key = { row -> row.joinToString { it.key } }) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                    row.forEach { m ->
-                        val count = tileCount(m, items)
-                        StarTile(
-                            moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
-                            modifier = Modifier.weight(1f), count = count,
-                            countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
-                            calm = !friendly,
-                        )
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
+                when (val t = state.today) {
+                    Load.Loading -> item { Skeleton(1) }
+                    is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
+                    is Load.Ready -> item { Needs(t.value, onOpen) }
                 }
-            }
-            (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, onOpen) }
-            if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
-                QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
+                items(tiles.chunked(columns), key = { row -> row.joinToString { it.key } }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                        row.forEach { m ->
+                            val count = tileCount(m, items)
+                            StarTile(
+                                moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
+                                modifier = Modifier.weight(1f), count = count,
+                                countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
+                                calm = !friendly,
+                            )
+                        }
+                        if (row.size < columns) Spacer(Modifier.weight(1f))
+                    }
+                }
+                (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, onOpen) }
+                if (RoleNavigation.showsRaiseConcern(role, state.engine)) item {
+                    QuietButton(stringResource(R.string.raise_concern), { onOpen(Module.SAFEGUARDING_RAISE, null) })
+                }
             }
         }
     }

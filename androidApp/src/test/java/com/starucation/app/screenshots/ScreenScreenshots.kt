@@ -1,5 +1,22 @@
 package com.starucation.app.screenshots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.starucation.app.ui.screens.AppearanceChoice
+import com.starucation.app.ui.screens.AppearanceContent
+import com.starucation.app.ui.theme.DisplaySize
+import com.starucation.app.ui.theme.StarColors
 import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
@@ -84,10 +101,13 @@ abstract class ScreenScreenshots(private val lang: String) {
         override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
     }
 
-    private fun shot(name: String, familyFace: Boolean = true, fontScale: Float = 1f, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent {
             AsTheAppDoes(fontScale) {
-                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic) { content() }
+                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size) { content() }
             }
         }
         compose.waitForIdle()
@@ -108,14 +128,14 @@ abstract class ScreenScreenshots(private val lang: String) {
         ) { content() }
     }
 
-    private fun demo(role: Role, tab: Tab, name: String, fontScale: Float = 1f) {
+    private fun demo(role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT) {
         val persona = data.personasOf(school).first { it.role == role }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
-        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale) {
+        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
             Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
         }
@@ -187,6 +207,34 @@ abstract class ScreenScreenshots(private val lang: String) {
     }
     @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
+
+    // ---- display size (Appearance sheet), on top of the phone's text size ----
+
+    @Test fun guardianTodaySmall() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_small", size = DisplaySize.SMALL)
+    @Test fun guardianTodayLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_large", size = DisplaySize.LARGE)
+    @Test fun guardianTodayExtraLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun guardianTodayLargest() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl_text200", fontScale = 2f, size = DisplaySize.EXTRA_LARGE)
+    @Test fun teacherAttendanceLargest() =
+        demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_xl_text200", fontScale = 2f, size = DisplaySize.EXTRA_LARGE)
+    @Test fun appearanceSheet() = shot("appearance") { AppearanceFrame(DisplaySize.DEFAULT) }
+    @Test fun appearanceSheetExtraLarge() = shot("appearance_xl", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
+
+    /** The sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
+    @Composable
+    private fun AppearanceFrame(size: DisplaySize) {
+        Box(Modifier.fillMaxSize().background(StarColors.ink.copy(alpha = 0.32f))) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
+                Spacer(Modifier.height(16.dp))
+                AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}))
+            }
+        }
+    }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
 }
 

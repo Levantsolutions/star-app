@@ -96,7 +96,7 @@ fun cardPadding(): PaddingValues =
 @Composable
 private fun actionLabel(): TextStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
 
-/** The one primary action on a screen: amber, 56dp tall, 18sp bold label (large text, so AA on the amber token). */
+/** The one primary action on a screen: amber, 52dp tall, bold label (white on the amber token passes AA). */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
@@ -104,7 +104,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         onClick = onClick,
         enabled = enabled,
         interactionSource = interaction,
-        modifier = modifier.fillMaxWidth().heightIn(min = TileMinTouch).pressFeedback(interaction),
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(interaction),
         shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = StarColors.amberCta,

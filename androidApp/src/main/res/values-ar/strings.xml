@@ -185,7 +185,16 @@
 
     <string name="cd_messages">الرسائل</string>
     <string name="cd_notifications">الإشعارات</string>
-    <string name="cd_theme">المظهر</string>
+    <string name="appearance">المظهر</string>
+    <string name="appearance_theme">سمة الألوان</string>
+    <string name="appearance_preview">معاينة</string>
+    <string name="appearance_preview_text">موعد تسليم الواجب يوم الخميس.</string>
+    <string name="display_size">حجم العرض</string>
+    <string name="display_size_note">يغيّر حجم النص والأيقونات والمربعات معًا، فوق حجم النص في هاتفك.</string>
+    <string name="display_small">صغير</string>
+    <string name="display_default">افتراضي</string>
+    <string name="display_large">كبير</string>
+    <string name="display_extra_large">كبير جدًا</string>
     <string name="cd_profile">الإعدادات</string>
     <string name="cd_back">رجوع</string>
     <plurals name="cd_unread_badge">

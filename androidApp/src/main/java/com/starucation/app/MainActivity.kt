@@ -31,6 +31,7 @@ import com.starucation.app.push.AppEvent
 import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
+import com.starucation.app.ui.screens.AppearanceChoice
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
 import com.starucation.app.ui.screens.RefusalScreen
@@ -43,6 +44,7 @@ import com.starucation.app.ui.screens.TwoStepScreen
 import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeScreen
 import com.starucation.app.ui.screens.roleName
+import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
@@ -111,6 +113,19 @@ class MainActivity : FragmentActivity() {
     private fun theme(): StarThemeName =
         prefs.getString("theme", null)?.let { n -> StarThemeName.entries.firstOrNull { it.name == n } } ?: StarThemes.default
 
+    private fun displaySizeKey(screen: Screen): String {
+        val who = when (screen) {
+            is Screen.Signed -> "user:" + screen.session.me.id
+            is Screen.Demo -> "demo:" + screen.personaId
+            else -> "device"
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(who.toByteArray())
+        return "displaySize." + digest.take(DISPLAY_KEY_BYTES).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun displaySize(key: String): DisplaySize =
+        prefs.getString(key, null)?.let { n -> DisplaySize.entries.firstOrNull { it.name == n } } ?: DisplaySize.DEFAULT
+
     private fun currentLanguage(): String = resources.configuration.locales[0].language.takeIf { it == "ar" } ?: "en"
 
     private fun setLanguage(tag: String) {
@@ -151,8 +166,12 @@ class MainActivity : FragmentActivity() {
             is Screen.Signed -> s.session.me.role
             else -> null
         }
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar") {
+        // Display size is kept per person on this phone (per demo role in the demo), under a hashed key.
+        val sizeKey = displaySizeKey(screen)
+        var size by remember(sizeKey) { mutableStateOf(displaySize(sizeKey)) }
+        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
+            val look = AppearanceChoice(theme, onTheme, size) { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() }
             if (isLocked) {
                 // Nothing of the session shows while locked; the button asks again if the prompt was cancelled.
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -168,15 +187,15 @@ class MainActivity : FragmentActivity() {
                 Screen.ChallengeEnded -> ChallengeEndedScreen(vm)
                 is Screen.Refused -> RefusalScreen(vm, s)
                 Screen.DemoPicker -> DemoPickerScreen(vm)
-                is Screen.Signed -> SignedShell(s, theme, onTheme)
-                is Screen.Demo -> DemoShell(s, theme, onTheme)
+                is Screen.Signed -> SignedShell(s, look)
+                is Screen.Demo -> DemoShell(s, look)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
             }
         }
     }
 
     @Composable
-    private fun SignedShell(s: Screen.Signed, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
+    private fun SignedShell(s: Screen.Signed, look: AppearanceChoice) {
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
             ShellModel(s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(null) }, onUpdateRequired = vm::updateRequired)
@@ -184,13 +203,14 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(model) { graph.events.collect { if (it == AppEvent.RefreshNotifications) model.refreshAll() } }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         Shell(
-            model = model, theme = theme, onTheme = onTheme, demoBar = null,
+            model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
+            displaySize = look.size, onDisplaySize = look.onSize,
             settings = { padding ->
                 SettingsScreen(
                     padding,
                     SettingsActions(
                         language = currentLanguage(), onLanguage = ::setLanguage,
-                        theme = theme, onTheme = onTheme,
+                        theme = look.theme, onTheme = look.onTheme,
                         appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
                         schoolOrigin = vm.webOrigin,
                         onSignOut = { vm.signOut(s.session) },
@@ -202,14 +222,15 @@ class MainActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun DemoShell(s: Screen.Demo, theme: StarThemeName, onTheme: (StarThemeName) -> Unit) {
+    private fun DemoShell(s: Screen.Demo, look: AppearanceChoice) {
         val scope = rememberCoroutineScope()
         val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {}) }
         val data = remember { vm.demoDataset() }
         val persona = data.personas.first { it.id == s.personaId }
         val label = roleName(persona.role)
         Shell(
-            model = model, theme = theme, onTheme = onTheme,
+            model = model, theme = look.theme, onTheme = look.onTheme,
+            displaySize = look.size, onDisplaySize = look.onSize,
             demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )
@@ -217,6 +238,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
+        private const val DISPLAY_KEY_BYTES = 12
     }
 }
 
