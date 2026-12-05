@@ -1,7 +1,7 @@
 package com.starucation.app.ui.theme
 
-import android.annotation.SuppressLint
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
  *
  * Fonts: Plus Jakarta Sans (headings and staff screens), Nunito (body on family and student screens) and
  * Noto Sans Arabic (Arabic) are the platform's OFL fonts. The "Import fonts" workflow
- * (.github/workflows/fonts.yml) converts them into res/font through a PR. They are looked up
+ * (.github/workflows/fonts.yml) brings them into assets/fonts through a PR. They are looked up
  * by name at run time, so the app builds and runs with the system sans-serif until they arrive.
  */
 data class StarPalette(val accent: ThemeAccentColors)
@@ -41,28 +41,34 @@ val LocalFamilyFace = staticCompositionLocalOf { false }
 data class StarFontSet(val ui: FontFamily, val family: FontFamily, val arabic: FontFamily)
 
 object StarFonts {
-    // Resource names written by scripts/fonts/import_fonts.py; res/raw/keep.xml keeps them in release builds.
-    private const val UI = "plus_jakarta_sans"
-    private const val FAMILY = "nunito"
-    private const val ARABIC = "noto_sans_arabic"
+    // Files written by scripts/fonts/import_fonts.py ("Import fonts" workflow), unmodified from google/fonts.
+    private const val DIR = "fonts"
+    private const val UI = "plus_jakarta_sans.ttf"
+    private const val FAMILY = "nunito.ttf"
+    private const val ARABIC = "noto_sans_arabic.ttf"
     private val weights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold)
 
-    fun load(context: Context): StarFontSet =
-        StarFontSet(ui = find(context, UI), family = find(context, FAMILY), arabic = find(context, ARABIC))
+    fun load(context: Context): StarFontSet {
+        val present = runCatching { context.assets.list(DIR)?.toSet() }.getOrNull().orEmpty()
+        return StarFontSet(
+            ui = find(context, present, UI), family = find(context, present, FAMILY), arabic = find(context, present, ARABIC),
+        )
+    }
 
-    // Looked up by name because the files arrive through the Import fonts PR, after this code.
-    // Each face is one variable font, so every weight names its own position on the weight axis:
-    // without it, bold text would draw at the file's default weight.
+    // Each face is one variable font. Every weight names its own position on the weight axis, and the fonts are
+    // assets so the typeface is built with that position (Typeface.Builder); without it, text would draw at the
+    // file's default weight, which for Nunito is its lightest.
     @OptIn(ExperimentalTextApi::class)
-    @SuppressLint("DiscouragedApi")
-    private fun find(context: Context, name: String): FontFamily {
-        val id = context.resources.getIdentifier(name, "font", context.packageName)
-        return if (id == 0) {
+    private fun find(context: Context, present: Set<String>, file: String): FontFamily =
+        if (file !in present) {
             FontFamily.SansSerif
         } else {
-            FontFamily(weights.map { Font(id, it, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) })
+            FontFamily(
+                weights.map {
+                    Font("$DIR/$file", context.assets, it, FontStyle.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+                },
+            )
         }
-    }
 }
 
 private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorScheme(
@@ -97,10 +103,9 @@ private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorSche
 )
 
 /**
- * The type scale (design/tokens/star-tokens.json), one place for every screen.
- * Headings: Plus Jakarta Sans. Body: Nunito on family and student screens (warm), Plus Jakarta Sans on staff and
- * finance screens (dense). Arabic: Noto Sans Arabic throughout, with taller lines and no letter spacing.
- * Sizes stay modest: the largest text on a screen is the 22sp page title.
+ * The type scale, one place for every screen. Headings: Plus Jakarta Sans. Body: Nunito on family and student
+ * screens (large and warm), Plus Jakarta Sans on staff and finance screens (calmer and denser). Arabic: Noto Sans
+ * Arabic throughout, with taller lines and no letter spacing.
  */
 private fun typography(heading: FontFamily, body: FontFamily, friendly: Boolean, arabic: Boolean): Typography {
     val extra = if (arabic) 4 else 0
@@ -108,31 +113,44 @@ private fun typography(heading: FontFamily, body: FontFamily, friendly: Boolean,
         fontFamily = family, fontSize = size.sp, lineHeight = (line + extra).sp, fontWeight = weight,
         letterSpacing = if (arabic) 0.sp else tracking.sp, color = StarColors.ink,
     )
-    val page = if (friendly) style(heading, 22, 28, FontWeight.Bold, -0.2) else style(heading, 20, 26, FontWeight.Bold, -0.2)
+    fun pick(family: TextStyle, staff: TextStyle) = if (friendly) family else staff
     return Typography(
-        headlineMedium = style(heading, 26, 32, FontWeight.Bold, -0.3),
-        headlineSmall = page,
-        titleLarge = page,
-        titleMedium = if (friendly) style(heading, 17, 24, FontWeight.SemiBold) else style(heading, 15, 22, FontWeight.SemiBold),
-        titleSmall = if (friendly) style(body, 16, 22, FontWeight.Bold) else style(body, 15, 20, FontWeight.SemiBold),
-        bodyLarge = if (friendly) style(body, 16, 24, FontWeight.Normal) else style(body, 15, 22, FontWeight.Normal),
-        bodyMedium = if (friendly) style(body, 16, 24, FontWeight.Normal) else style(body, 14, 20, FontWeight.Normal),
-        bodySmall = if (friendly) style(body, 14, 20, FontWeight.Normal) else style(body, 13, 18, FontWeight.Normal),
-        // labelLarge is the amber call to action only: 18sp bold (large text, so AA on the amber token).
-        labelLarge = style(heading, 18, 24, FontWeight.Bold),
-        labelMedium = style(heading, 14, 20, FontWeight.SemiBold),
-        labelSmall = style(heading, 12, 16, FontWeight.SemiBold, 0.2),
+        // Greeting on the home screen.
+        headlineMedium = pick(style(heading, 28, 34, FontWeight.ExtraBold, -0.4), style(heading, 24, 30, FontWeight.Bold, -0.3)),
+        // Page titles.
+        headlineSmall = pick(style(heading, 24, 30, FontWeight.ExtraBold, -0.3), style(heading, 21, 28, FontWeight.Bold, -0.2)),
+        // Tile labels.
+        titleLarge = pick(style(heading, 18, 24, FontWeight.ExtraBold, -0.1), style(heading, 16, 22, FontWeight.Bold)),
+        // Section titles and card titles.
+        titleMedium = pick(style(heading, 18, 24, FontWeight.Bold), style(heading, 16, 22, FontWeight.Bold)),
+        // Row titles.
+        titleSmall = pick(style(body, 17, 24, FontWeight.Bold), style(body, 15, 20, FontWeight.SemiBold)),
+        bodyLarge = pick(style(body, 17, 26, FontWeight.Normal), style(body, 15, 22, FontWeight.Normal)),
+        bodyMedium = pick(style(body, 16, 24, FontWeight.Normal), style(body, 14, 20, FontWeight.Normal)),
+        bodySmall = pick(style(body, 14, 20, FontWeight.SemiBold), style(body, 13, 18, FontWeight.Medium)),
+        // The amber call to action only: 18sp bold (large text, so AA on the amber token).
+        labelLarge = style(heading, 18, 24, FontWeight.ExtraBold),
+        // Other buttons and chips.
+        labelMedium = style(heading, 15, 20, FontWeight.Bold),
+        // Badges, counts and small labels.
+        labelSmall = style(heading, 12, 16, FontWeight.Bold, 0.2),
     )
 }
 
-/** Corners from the web kit: controls rounded-lg (8), panels rounded-xl (12), cards rounded-2xl (16). */
+/** Generous rounded shapes: fields 12, buttons and chips 16, cards 20, tiles 24. */
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(StarRadius.md),
-    small = RoundedCornerShape(StarRadius.md),
-    medium = RoundedCornerShape(StarRadius.lg),
-    large = RoundedCornerShape(StarRadius.xl),
-    extraLarge = RoundedCornerShape(StarRadius.xl),
+    extraSmall = RoundedCornerShape(StarRadius.lg),
+    small = RoundedCornerShape(StarRadius.xl),
+    medium = RoundedCornerShape(StarRadius.xxl),
+    large = RoundedCornerShape(StarRadius.xxxl),
+    extraLarge = RoundedCornerShape(StarRadius.xxxl),
 )
+
+/** True when the phone asks for less motion (animations off in its settings): motion then becomes instant. */
+val LocalReduceMotion = staticCompositionLocalOf { false }
+
+private fun reduceMotion(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 @Composable
 fun StarTheme(theme: StarThemeName, familyFace: Boolean, arabic: Boolean, content: @Composable () -> Unit) {
@@ -145,7 +163,10 @@ fun StarTheme(theme: StarThemeName, familyFace: Boolean, arabic: Boolean, conten
         familyFace -> fonts.family
         else -> fonts.ui
     }
-    CompositionLocalProvider(LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace) {
+    val reduce = remember(context) { reduceMotion(context) }
+    CompositionLocalProvider(
+        LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
+    ) {
         MaterialTheme(colorScheme = colorScheme(accent), typography = typography(heading, body, familyFace, arabic), shapes = shapes, content = content)
     }
 }

@@ -117,8 +117,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
-            val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)
-            Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(label, {}, {}, {}) }, settings = null, initialTab = tab)
+            Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
         }
     }
 
@@ -141,7 +140,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun refusalUnknown() = refusal(Refusal.UNKNOWN)
     @Test fun updateRequired() = shot("update_required") { UpdateRequiredScreen() }
     @Test fun demoChooseSchool() = shot("demo_choose_school") { DemoPickerContent(data, null, {}, {}) }
-    @Test fun demoChooseRole() = shot("demo_choose_role") { DemoPickerContent(data, school, {}, {}) }
+    @Test fun demoChooseRole() = shot("demo_choose_role") { DemoPickerContent(data, school, {}, {}, onReset = {}) }
 
     // ---- signed in (settings) ----
 
@@ -171,6 +170,15 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun principalToday() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today")
     @Test fun principalApprovals() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals")
     @Test fun staffToday() = demo(Role.STAFF, Tab.Feature(Module.TODAY), "today")
+
+    // ---- the design system on its own ----
+
+    @Test fun kitFamilyHome() = shot("kit_family_home") { KitFamilyHome(arabic) }
+    @Test fun kitFamilyTiles() = shot("kit_family_tiles") { KitFamilyTiles() }
+    @Test fun kitStaffHome() = shot("kit_staff_home", familyFace = false) { KitStaffHome(arabic) }
+    @Test fun kitControls() = shot("kit_controls") { KitControls() }
+    @Test fun kitPictures() = shot("kit_pictures") { KitPictures() }
+    @Test fun kitFamilyHomeLargeText() = shot("kit_family_home_text200", fontScale = 2f) { KitFamilyHome(arabic) }
 
     // ---- the phone's largest text size (200%) ----
 

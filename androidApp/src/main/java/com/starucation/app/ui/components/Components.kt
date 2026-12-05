@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,8 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,9 +77,9 @@ import com.starucation.app.ui.theme.StarThemes
  * Family and student screens (LocalFamilyFace) get roomier rows; staff and finance screens are denser.
  */
 
-/** Card corner: the web kit's rounded-2xl. */
-val CardShape = RoundedCornerShape(StarRadius.xl)
-private val ControlShape = RoundedCornerShape(StarRadius.md)
+/** Card corner: 20dp, generous and friendly. */
+val CardShape = RoundedCornerShape(StarRadius.xxl)
+private val ControlShape = RoundedCornerShape(StarRadius.xl)
 
 /** White card with the hairline edge and the web kit's soft card shadow. */
 fun Modifier.starCard(shape: Shape = CardShape): Modifier = this
@@ -100,13 +96,15 @@ fun cardPadding(): PaddingValues =
 @Composable
 private fun actionLabel(): TextStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
 
-/** The one primary action on a screen: amber, 18sp bold label (large text, so it passes AA on the amber token). */
+/** The one primary action on a screen: amber, 56dp tall, 18sp bold label (large text, so AA on the amber token). */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().heightIn(min = TileMinTouch).pressFeedback(interaction),
         shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = StarColors.amberCta,
@@ -121,14 +119,16 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A second choice beside the primary one: white with a grey edge and ink text, never amber. */
+/** A second choice beside the primary one: white with a soft grey edge and ink text; never amber, never black. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(interaction),
         shape = ControlShape,
-        border = BorderStroke(1.dp, StarColors.divider),
+        border = BorderStroke(1.5.dp, StarColors.divider.copy(alpha = 0.6f)),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = StarColors.surface, contentColor = StarColors.ink),
         contentPadding = PaddingValues(horizontal = StarSpace.lg, vertical = StarSpace.md),
     ) { Text(text, style = actionLabel(), color = StarColors.ink, textAlign = TextAlign.Center) }
@@ -149,7 +149,7 @@ private fun BackButton(onBack: () -> Unit) {
         onClick = onBack, modifier = Modifier.heightIn(min = MinTouchTarget), shape = ControlShape,
         contentPadding = PaddingValues(start = StarSpace.xs, end = StarSpace.md),
     ) {
-        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = StarColors.textMuted, modifier = Modifier.size(20.dp))
+        Icon(StarIcons.back, contentDescription = null, tint = StarColors.textMuted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(StarSpace.sm))
         Text(stringResource(R.string.cd_back), style = actionLabel(), color = StarColors.textMuted)
     }
@@ -174,22 +174,27 @@ fun FormScreen(title: String, onBack: (() -> Unit)?, content: @Composable Column
 
 enum class NoticeTone { INFO, SUCCESS, WARNING, ERROR }
 
-private data class NoticeLook(val icon: ImageVector, val fg: Color, val bg: Color, val edge: Color)
+internal data class NoticeLook(val icon: ImageVector, val fg: Color, val bg: Color, val edge: Color)
+
+@Composable
+internal fun noticeLook(tone: NoticeTone): NoticeLook {
+    val accent = LocalStarPalette.current.accent
+    return when (tone) {
+        NoticeTone.INFO -> NoticeLook(StarIcons.info, accent.brand, accent.brandSoft, accent.brand)
+        NoticeTone.SUCCESS -> NoticeLook(StarIcons.done, StarColors.emerald, StarColors.emeraldSurface, StarColors.emeraldBorder)
+        NoticeTone.WARNING -> NoticeLook(StarIcons.warning, StarColors.warning, StarColors.warningSurface, StarColors.warningBorder)
+        NoticeTone.ERROR -> NoticeLook(StarIcons.error, StarColors.error, StarColors.errorSurface, StarColors.errorBorder)
+    }
+}
 
 /** Soft banner with a tone icon and a faint edge; the words always carry the meaning, never colour alone. */
 @Composable
 fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
-    val accent = LocalStarPalette.current.accent
-    val look = when (tone) {
-        NoticeTone.INFO -> NoticeLook(Icons.Outlined.Info, accent.brand, accent.brandSoft, accent.brand)
-        NoticeTone.SUCCESS -> NoticeLook(Icons.Outlined.CheckCircle, StarColors.emerald, StarColors.emeraldSurface, StarColors.emeraldBorder)
-        NoticeTone.WARNING -> NoticeLook(Icons.Outlined.WarningAmber, StarColors.warning, StarColors.warningSurface, StarColors.warningBorder)
-        NoticeTone.ERROR -> NoticeLook(Icons.Outlined.ErrorOutline, StarColors.error, StarColors.errorSurface, StarColors.errorBorder)
-    }
-    val shape = RoundedCornerShape(StarRadius.lg)
+    val look = noticeLook(tone)
+    val shape = RoundedCornerShape(StarRadius.xl)
     Row(
         modifier.fillMaxWidth().background(look.bg, shape).border(1.dp, look.edge.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 14.dp, vertical = StarSpace.md).semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = StarSpace.lg, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         Icon(look.icon, contentDescription = null, tint = look.fg, modifier = Modifier.padding(top = 2.dp).size(20.dp))
@@ -199,20 +204,30 @@ fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
 
 /** A tappable card row on Today and in lists. 48dp minimum, the whole card is the target. */
 @Composable
-fun ActionRow(title: String, detail: String?, label: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ActionRow(
+    title: String, detail: String?, label: String?, onClick: () -> Unit, modifier: Modifier = Modifier,
+    icon: ImageVector? = null, accent: TileAccent? = null,
+) {
     val friendly = LocalFamilyFace.current
+    val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (friendly) 72.dp else 60.dp).starCard().clip(CardShape).clickable(onClick = onClick)
-            .padding(cardPadding()),
+        modifier.fillMaxWidth().heightIn(min = if (friendly) 76.dp else 60.dp).pressFeedback(interaction).starCard().clip(CardShape)
+            .clickable(interaction, ripple(), onClick = onClick).padding(cardPadding()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
+        if (icon != null) {
+            val a = accent ?: TileAccents.blue
+            Box(Modifier.size(if (friendly) 44.dp else 36.dp).background(a.soft, RoundedCornerShape(StarRadius.lg)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = a.strong, modifier = Modifier.size(if (friendly) 24.dp else 20.dp))
+            }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = StarColors.emerald)
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = StarColors.textFaint, modifier = Modifier.size(20.dp))
+        Icon(StarIcons.forward, contentDescription = null, tint = StarColors.textFaint, modifier = Modifier.size(20.dp))
     }
 }
 

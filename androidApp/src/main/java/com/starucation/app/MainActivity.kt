@@ -207,10 +207,10 @@ class MainActivity : FragmentActivity() {
         val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {}) }
         val data = remember { vm.demoDataset() }
         val persona = data.personas.first { it.id == s.personaId }
-        val label = data.school(persona.schoolId).name + " · " + roleName(persona.role)
+        val label = roleName(persona.role)
         Shell(
             model = model, theme = theme, onTheme = onTheme,
-            demoBar = { DemoBar(label, vm::switchDemoRole, { vm.resetDemo(s.personaId) }, vm::endDemo) },
+            demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )
     }

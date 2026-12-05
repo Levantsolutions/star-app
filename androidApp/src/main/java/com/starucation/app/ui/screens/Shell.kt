@@ -4,21 +4,18 @@ package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.Message
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarMark
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarRadius
@@ -32,18 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -71,7 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -133,8 +117,14 @@ fun Shell(
     Scaffold(
         containerColor = StarColors.canvas,
         topBar = {
-            Column {
-                demoBar?.invoke()
+            // One compact bar: the school row, and in the demo a second line with the demo controls, on one white
+            // surface with one hairline underneath.
+            Column(
+                Modifier.background(StarColors.surface).drawBehind {
+                    val y = size.height - 0.5.dp.toPx()
+                    drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                },
+            ) {
                 TopBar(
                     schoolName = me?.schoolName.orEmpty(), unread = state.unread, theme = theme, onTheme = onTheme,
                     showMessages = state.engine.isVisibleFor(role, Module.MESSAGES),
@@ -142,6 +132,7 @@ fun Shell(
                     onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
                     onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
                 )
+                demoBar?.invoke()
             }
         },
         bottomBar = {
@@ -162,7 +153,7 @@ fun Shell(
                     NavigationBarItem(
                         selected = selected,
                         onClick = { tab = if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More },
-                        icon = { Icon(if (item is BottomItem.Feature) moduleIcon(item.module) else Icons.Filled.MoreHoriz, contentDescription = null) },
+                        icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
                         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = LocalStarPalette.current.accent.brand,
@@ -198,7 +189,7 @@ private fun TopBar(
     showMessages: Boolean, onMessages: () -> Unit, onNotifications: () -> Unit, onProfile: (() -> Unit)?,
 ) {
     var themeMenu by remember { mutableStateOf(false) }
-    // The web kit's header: white, a hairline underneath, the mark and the school, bordered tool buttons.
+    // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
@@ -207,13 +198,10 @@ private fun TopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = StarColors.surface, titleContentColor = StarColors.ink),
-        modifier = Modifier.drawBehind {
-            val y = size.height - 0.5.dp.toPx()
-            drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-        },
+        expandedHeight = 60.dp,
         actions = {
             if (showMessages) ToolButton(onMessages) {
-                Icon(Icons.AutoMirrored.Outlined.Message, contentDescription = stringResource(R.string.cd_messages))
+                Icon(StarIcons.module(Module.MESSAGES), contentDescription = stringResource(R.string.cd_messages))
             }
             val badge = if (unread > 0) pluralStringResource(R.plurals.cd_unread_badge, unread, unread) else null
             val notificationsLabel = stringResource(R.string.cd_notifications) + (badge?.let { ", $it" } ?: "")
@@ -223,11 +211,11 @@ private fun TopBar(
                         Text(if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString())
                     }
                 }) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = null)
+                    Icon(StarIcons.notifications, contentDescription = null)
                 }
             }
             Box {
-                ToolButton({ themeMenu = true }) { Icon(Icons.Outlined.Palette, contentDescription = stringResource(R.string.cd_theme)) }
+                ToolButton({ themeMenu = true }) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.cd_theme)) }
                 DropdownMenu(
                     expanded = themeMenu, onDismissRequest = { themeMenu = false },
                     containerColor = StarColors.surface, shape = RoundedCornerShape(StarRadius.lg),
@@ -236,7 +224,7 @@ private fun TopBar(
                     StarThemeName.entries.forEach { t ->
                         DropdownMenuItem(
                             text = { Text(themeName(t), style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { if (t == theme) Icon(Icons.Filled.Check, contentDescription = null, tint = LocalStarPalette.current.accent.brand) },
+                            leadingIcon = { if (t == theme) Icon(StarIcons.check, contentDescription = null, tint = LocalStarPalette.current.accent.brand) },
                             onClick = { onTheme(t); themeMenu = false },
                             modifier = Modifier.semantics { selected = t == theme },
                         )
@@ -244,22 +232,22 @@ private fun TopBar(
                 }
             }
             if (onProfile != null) ToolButton(onProfile) {
-                Icon(Icons.Outlined.AccountCircle, contentDescription = stringResource(R.string.cd_profile))
+                Icon(StarIcons.profile, contentDescription = stringResource(R.string.cd_profile))
             }
             Spacer(Modifier.width(StarSpace.xs))
         },
     )
 }
 
-/** A header tool: a 40dp bordered square inside a 48dp touch target, grey icon (web kit header buttons). */
+/** A header tool: a 40dp soft circle inside a 48dp touch target. */
 @Composable
 private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
     IconButton(onClick = onClick, modifier = modifier.size(MinTouchTarget)) {
         Box(
-            Modifier.size(40.dp).border(1.dp, StarColors.line, RoundedCornerShape(StarRadius.md)),
+            Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalContentColor provides StarColors.textMuted) {
+            CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
                 Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
             }
         }
@@ -452,18 +440,6 @@ fun moduleName(m: Module): String = stringResource(
     }
 )
 
-private fun moduleIcon(m: Module): ImageVector = when (m) {
-    Module.TODAY -> Icons.Filled.Home
-    Module.CALENDAR -> Icons.Filled.CalendarMonth
-    Module.MESSAGES -> Icons.AutoMirrored.Filled.Message
-    Module.FEES -> Icons.Filled.Payments
-    Module.TIMETABLE -> Icons.Filled.Schedule
-    Module.HOMEWORK -> Icons.AutoMirrored.Filled.MenuBook
-    Module.CLASSES -> Icons.Filled.Groups
-    Module.ATTENDANCE -> Icons.Filled.Checklist
-    Module.APPROVALS -> Icons.Filled.TaskAlt
-    else -> Icons.Filled.MoreHoriz
-}
 
 @Composable
 fun themeName(t: StarThemeName): String = stringResource(

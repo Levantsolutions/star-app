@@ -167,10 +167,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchDemoRole() { _screen.value = Screen.DemoPicker }
     fun endDemo() { _screen.value = Screen.Welcome }
-    fun resetDemo(personaId: String) {
-        graph.demoProgress.reset()
-        startDemo(personaId)
-    }
+    /** "Reset demo" on the role picker: every demo role starts again from the beginning. */
+    fun resetDemoProgress() = graph.demoProgress.reset()
 
     fun demoDataset() = graph.demoDataset()
 
