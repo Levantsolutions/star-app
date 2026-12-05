@@ -1,5 +1,7 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -362,6 +364,22 @@ fun EmptyState(title: String, body: String? = null, modifier: Modifier = Modifie
         picture()
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted, textAlign = TextAlign.Center)
+    }
+}
+
+/** After signing or paying: a calm card with the tick that draws itself, and the words that say what happened. */
+@Composable
+fun Confirmation(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(StarRadius.xxl)
+    Row(
+        modifier.fillMaxWidth().background(StarColors.emeraldSurface, shape).border(1.dp, StarColors.emeraldBorder.copy(alpha = 0.35f), shape)
+            .padding(horizontal = StarSpace.lg, vertical = StarSpace.md)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
+        DoneTick(40.dp)
+        Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
     }
 }
 

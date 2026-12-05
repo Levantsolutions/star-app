@@ -31,6 +31,7 @@ import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarTile
 import com.starucation.app.ui.components.TileAccents
 import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.theme.DarkMode
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
@@ -43,6 +44,17 @@ data class AppearanceChoice(
     val onTheme: (StarThemeName) -> Unit,
     val size: DisplaySize,
     val onSize: (DisplaySize) -> Unit,
+    val mode: DarkMode = DarkMode.SYSTEM,
+    val onMode: (DarkMode) -> Unit = {},
+)
+
+@Composable
+fun darkModeName(m: DarkMode): String = stringResource(
+    when (m) {
+        DarkMode.SYSTEM -> R.string.colours_system
+        DarkMode.LIGHT -> R.string.colours_light
+        DarkMode.DARK -> R.string.colours_dark
+    },
 )
 
 @Composable
@@ -100,6 +112,12 @@ fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier) {
             )
             Text(stringResource(R.string.appearance_preview_text), style = MaterialTheme.typography.bodyLarge)
         }
+        SectionTitle(stringResource(R.string.colours_mode))
+        SegmentedChoice(
+            DarkMode.entries.map { Segment(darkModeName(it)) },
+            selected = choice.mode.ordinal,
+            onSelect = { choice.onMode(DarkMode.entries[it]) },
+        )
         SectionTitle(stringResource(R.string.appearance_theme))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             StarThemeName.entries.forEach { t -> StarChip(themeName(t), selected = t == choice.theme, onClick = { choice.onTheme(t) }) }

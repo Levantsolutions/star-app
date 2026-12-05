@@ -1,5 +1,13 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.starucation.core.capability.Module
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -32,4 +40,32 @@ fun Modifier.pressFeedback(interaction: MutableInteractionSource): Modifier {
         animationSpec = if (reduce) snap() else spring(dampingRatio = 0.7f, stiffness = 700f),
     )
     return graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** The shell's shared-transition scope and the current screen's animation, for tile-to-screen transitions. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalSharedTransition = staticCompositionLocalOf<SharedTransitionScope?> { null }
+val LocalScreenAnimation = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** The key shared by a feature's home tile and its screen. */
+fun tileKey(module: Module): String = "tile-" + module.key
+
+/**
+ * Joins a home tile and its screen: the screen grows out of the tile and shrinks back into it. Nothing happens
+ * outside the shell's transitions or when the phone asks for less motion.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedTile(key: String): Modifier {
+    val shared = LocalSharedTransition.current
+    val screen = LocalScreenAnimation.current
+    if (shared == null || screen == null || LocalReduceMotion.current) return this
+    return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen) }
+}
+
+/** A light confirming tap of the phone's vibration, for a key confirmation (sign, approve, save the register). */
+@Composable
+fun rememberConfirmHaptic(): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return remember(haptic) { { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } }
 }

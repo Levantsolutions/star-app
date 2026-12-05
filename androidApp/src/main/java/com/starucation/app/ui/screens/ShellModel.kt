@@ -64,6 +64,8 @@ class ShellModel(
     private val now: () -> Long = System::currentTimeMillis,
     /** Hour of the day on the phone, for the home greeting. */
     val hourOfDay: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) },
+    /** The child chosen last time on this phone, so home opens on them (D-058). */
+    private val lastChild: ChildMemory = ChildMemory.None,
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
@@ -76,7 +78,7 @@ class ShellModel(
             val children = (source.children() as? ApiResult.Ok)?.value.orEmpty()
             _state.value = _state.value.copy(
                 me = me, engine = CapabilityEngine(caps, killSwitches()), children = children,
-                selectedChild = children.firstOrNull()?.id,
+                selectedChild = children.firstOrNull { lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
             )
             refreshToday()
             refreshNotifications()
@@ -84,6 +86,7 @@ class ShellModel(
     }
 
     fun selectChild(id: String) {
+        lastChild.remember(id)
         _state.value = _state.value.copy(selectedChild = id, today = Load.Loading)
         scope.launch { refreshToday() }
     }
@@ -217,4 +220,18 @@ class ShellModel(
         if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
 
     companion object { const val PAGE = 20 }
+}
+
+/**
+ * Remembers which child was chosen last. Implementations keep only a one-way hash of the child's id, never the id
+ * itself, so nothing about the child is readable from the phone's settings file.
+ */
+interface ChildMemory {
+    fun isLast(childId: String): Boolean
+    fun remember(childId: String)
+
+    object None : ChildMemory {
+        override fun isLast(childId: String) = false
+        override fun remember(childId: String) = Unit
+    }
 }
