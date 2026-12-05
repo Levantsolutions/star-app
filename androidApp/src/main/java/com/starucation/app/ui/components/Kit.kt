@@ -279,7 +279,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
                     Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(6.dp))
                 }
-                Text(seg.label, style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center)
+                WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
             }
         }
     }

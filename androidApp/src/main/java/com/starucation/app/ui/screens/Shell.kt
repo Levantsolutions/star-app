@@ -3,6 +3,13 @@
 package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
@@ -32,12 +39,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -131,6 +136,9 @@ fun Shell(
         },
         bottomBar = {
             val items = RoleNavigation.bottomBar(role, state.engine)
+            // Labels grow with the phone's text size up to 130%, then stay even; the icons carry the rest.
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
             NavigationBar(
                 containerColor = StarColors.surface, tonalElevation = 0.dp,
                 modifier = Modifier.drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
@@ -148,7 +156,7 @@ fun Shell(
                         selected = selected,
                         onClick = { tab = if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More },
                         icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
-                        label = { WordSafeText(label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = LocalStarPalette.current.accent.brand,
                             selectedTextColor = LocalStarPalette.current.accent.brand,
@@ -158,6 +166,7 @@ fun Shell(
                         ),
                     )
                 }
+            }
             }
         },
     ) { padding ->
@@ -240,15 +249,24 @@ private fun TopBar(
 /** A header tool: a 40dp soft circle inside a 48dp touch target, with an optional count on its corner. */
 @Composable
 private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge: String? = null, icon: @Composable () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier.size(MinTouchTarget)) {
-        BadgedBox(badge = {
-            if (badge != null) Badge(containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark) { Text(badge) }
-        }) {
-            Box(Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape), contentAlignment = Alignment.Center) {
-                CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
-                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
-                }
+    Box(
+        modifier.size(MinTouchTarget)
+            .clickable(
+                remember { MutableInteractionSource() }, ripple(bounded = false, radius = 24.dp),
+                role = androidx.compose.ui.semantics.Role.Button, onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape), contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
             }
+        }
+        if (badge != null) {
+            Badge(
+                Modifier.align(Alignment.TopEnd).clearAndSetSemantics { },
+                containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark,
+            ) { Text(badge) }
         }
     }
 }
@@ -370,6 +388,8 @@ fun themeName(t: StarThemeName): String = stringResource(
         StarThemeName.GRAPHITE -> R.string.theme_graphite
     }
 )
+
+private const val NAV_LABEL_MAX_SCALE = 1.3f
 
 private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
     save = { when (it) { Tab.More -> "more"; Tab.Settings -> "settings"; is Tab.Feature -> it.module.key } },
