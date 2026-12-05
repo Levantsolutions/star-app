@@ -63,4 +63,9 @@ class PlatformSource(
     override suspend fun fees(): ApiResult<List<Invoice>> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    /** Expense, leave and signature decisions are not open to the app token yet (APIS-NEEDED #1). */
+    override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 }

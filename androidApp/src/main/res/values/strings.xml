@@ -108,6 +108,18 @@
     <string name="sign_signed">Signed</string>
     <string name="sign_done">Signed</string>
     <string name="sign_for_child">For %1$s</string>
+    <!-- Approvals (platform glossary: Approved, Rejected, Expense claim, Signature) -->
+    <string name="approvals_kind_expense">Expense claim</string>
+    <string name="approvals_kind_leave">Leave request</string>
+    <string name="approvals_kind_signature">Signature</string>
+    <string name="approvals_from">From %1$s</string>
+    <string name="approvals_approve">Approve</string>
+    <string name="approvals_reject">Reject</string>
+    <string name="approvals_approved">Approved</string>
+    <string name="approvals_rejected">Rejected</string>
+    <string name="approvals_empty">Nothing is waiting for your approval.</string>
+    <string name="approvals_reject_title">Reject this request?</string>
+    <string name="approvals_reject_body">The person who asked is told that it was rejected.</string>
     <!-- Fees (platform: family.fees.*) -->
     <string name="fees_pay">Pay</string>
     <string name="fees_continue_to_payment">Continue to payment</string>

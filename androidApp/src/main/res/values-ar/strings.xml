@@ -116,6 +116,17 @@
     <string name="sign_signed">موقّع</string>
     <string name="sign_done">تم التوقيع</string>
     <string name="sign_for_child">بخصوص %1$s</string>
+    <string name="approvals_kind_expense">مطالبة مصروفات</string>
+    <string name="approvals_kind_leave">طلب إجازة</string>
+    <string name="approvals_kind_signature">التوقيع</string>
+    <string name="approvals_from">من %1$s</string>
+    <string name="approvals_approve">اعتماد</string>
+    <string name="approvals_reject">رفض</string>
+    <string name="approvals_approved">معتمد</string>
+    <string name="approvals_rejected">مرفوض</string>
+    <string name="approvals_empty">لا يوجد ما ينتظر اعتمادك.</string>
+    <string name="approvals_reject_title">رفض هذا الطلب؟</string>
+    <string name="approvals_reject_body">يُبلَّغ مقدّم الطلب برفضه.</string>
     <string name="fees_pay">دفع</string>
     <string name="fees_continue_to_payment">المتابعة إلى الدفع</string>
     <string name="fees_owed_amount">%1$s مستحق</string>

@@ -6,7 +6,9 @@ import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
+import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
+import com.starucation.core.data.Decision
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
@@ -41,6 +43,7 @@ data class ShellState(
     val fees: Load<List<Invoice>> = Load.Loading,
     /** The receipt of the payment just made, shown when the person returns from the checkout. */
     val lastReceipt: Receipt? = null,
+    val approvals: Load<List<ApprovalRequest>> = Load.Loading,
 )
 
 /**
@@ -153,6 +156,21 @@ class ShellModel(
             is ApiResult.Failed -> {
                 handle(r.error)
                 _state.value = _state.value.copy(fees = Load.Failed(r.error))
+            }
+        }
+    }
+
+    suspend fun refreshApprovals() {
+        val r = source.approvals()
+        _state.value = _state.value.copy(approvals = r.toLoad(_state.value.approvals))
+    }
+
+    fun decide(id: String, decision: Decision) = scope.launch {
+        when (val r = source.decide(id, decision)) {
+            is ApiResult.Ok -> { refreshApprovals(); refreshToday() }
+            is ApiResult.Failed -> {
+                handle(r.error)
+                _state.value = _state.value.copy(approvals = Load.Failed(r.error))
             }
         }
     }

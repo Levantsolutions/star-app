@@ -32,4 +32,5 @@ machine-translated silently.
 - الإبلاغ عن مخاوف for "Raise a concern".
 - ملفي الوظيفي for "My work profile".
 - بخصوص %1$s for "For <child>" on a document a guardian signs for a child.
+- Approvals: طلب إجازة ("Leave request"), لا يوجد ما ينتظر اعتمادك, رفض هذا الطلب؟ and يُبلَّغ مقدّم الطلب برفضه; the glossary's اعتماد، رفض، معتمد، مرفوض، مطالبة مصروفات and التوقيع are used as listed.
 - Fees: لا توجد رسوم مستحقة ("No fees are due."), the demo payment notice, and the receipt line, built from the platform's دُفع and إيصال.
