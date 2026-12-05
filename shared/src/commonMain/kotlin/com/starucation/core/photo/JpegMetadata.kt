@@ -67,7 +67,7 @@ object JpegMetadata {
                     if (m + 1 < jpeg.size) onTrailing()
                     return
                 }
-                marker == SOI -> throw IllegalArgumentException("nested image")
+                marker == SOI -> require(false) { "nested image" }
                 marker == TEM || marker in RST -> { segment(marker, start, m + 1); i = m + 1 }
                 else -> {
                     require(m + 2 < jpeg.size) { "truncated" }
@@ -78,14 +78,14 @@ object JpegMetadata {
                     if (marker == SOS) {
                         // Entropy-coded data runs until a marker that is neither stuffing (FF00) nor a restart.
                         while (end < jpeg.size - 1 && !(at(end) == MARKER && at(end + 1) != 0 && at(end + 1) !in RST)) end++
-                        if (end >= jpeg.size - 1) throw IllegalArgumentException("truncated")
+                        require(end < jpeg.size - 1) { "truncated" }
                     }
                     segment(marker, start, end)
                     i = end
                 }
             }
         }
-        throw IllegalArgumentException("no end of image")
+        require(false) { "no end of image" }
     }
 
     /** A growable byte buffer (common code has no ByteArrayOutputStream). */
