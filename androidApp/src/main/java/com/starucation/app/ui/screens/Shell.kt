@@ -102,6 +102,11 @@ fun Shell(
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
+    // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    if (appearanceOpen) {
+        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize), onDismiss = { appearanceOpen = false })
+    }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model) { model.start() }
@@ -119,17 +124,22 @@ fun Shell(
                     drawLine(StarColors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                 },
             ) {
-                TopBar(
-                    schoolName = me?.schoolName.orEmpty(), unread = state.unread,
-                    appearance = AppearanceChoice(theme, onTheme, displaySize, onDisplaySize),
-                    // The messages button only when Messages is not already in the bottom bar.
-                    showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
-                        RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
-                    onMessages = { tab = Tab.Feature(Module.MESSAGES) },
-                    onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
-                    onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
-                )
-                demoBar?.invoke()
+                // Like the bottom bar, the top bar's text follows the phone's text size up to 130%, so at the largest
+                // sizes it never takes the screen from the content; the display size still scales it.
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
+                    TopBar(
+                        schoolName = me?.schoolName.orEmpty(), unread = state.unread,
+                        onAppearance = { appearanceOpen = true },
+                        // The messages button only when Messages is not already in the bottom bar.
+                        showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
+                            RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
+                        onMessages = { tab = Tab.Feature(Module.MESSAGES) },
+                        onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
+                        onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
+                    )
+                    demoBar?.invoke()
+                }
             }
         },
         bottomBar = {
@@ -186,10 +196,9 @@ fun Shell(
 
 @Composable
 private fun TopBar(
-    schoolName: String, unread: Int, appearance: AppearanceChoice,
+    schoolName: String, unread: Int, onAppearance: () -> Unit,
     showMessages: Boolean, onMessages: () -> Unit, onNotifications: () -> Unit, onProfile: (() -> Unit)?,
 ) {
-    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
     // A plain row rather than a fixed-height app bar, so the school name can take two lines at large text sizes.
     Row(
@@ -203,9 +212,9 @@ private fun TopBar(
         ) {
             StarMark(32.dp)
             // The whole school name, on two lines if it needs them, never cut short.
-            Text(
-                schoolName, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
-                modifier = Modifier.semantics { heading() },
+            WordSafeText(
+                schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink,
+                modifier = Modifier.semantics { heading() }, maxLines = 3,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,8 +230,7 @@ private fun TopBar(
                 Icon(StarIcons.notifications, contentDescription = null)
             }
             // Appearance: colour theme and display size, in one sheet.
-            ToolButton({ appearanceOpen = true }) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.appearance)) }
-            if (appearanceOpen) AppearanceSheet(appearance, onDismiss = { appearanceOpen = false })
+            ToolButton(onAppearance) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.appearance)) }
             if (onProfile != null) ToolButton(onProfile) {
                 Icon(StarIcons.profile, contentDescription = stringResource(R.string.cd_profile))
             }

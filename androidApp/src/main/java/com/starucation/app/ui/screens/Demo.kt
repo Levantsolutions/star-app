@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
 import com.starucation.app.ui.AppViewModel
@@ -30,6 +29,7 @@ import com.starucation.app.ui.components.FormScreen
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.WordSafeText
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
@@ -93,10 +93,7 @@ fun DemoBar(label: String, onSwitch: () -> Unit, onEnd: () -> Unit) {
                     .border(1.dp, StarColors.sunBorder, RoundedCornerShape(StarRadius.pill))
                     .padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
             )
-            Text(
-                label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted,
-                modifier = Modifier.padding(start = StarSpace.sm), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            WordSafeText(label, MaterialTheme.typography.labelMedium, StarColors.textMuted, Modifier.padding(start = StarSpace.sm), maxLines = 2)
         }
         QuietButton(stringResource(R.string.demo_switch_role), onSwitch)
         QuietButton(stringResource(R.string.demo_end), onEnd)
