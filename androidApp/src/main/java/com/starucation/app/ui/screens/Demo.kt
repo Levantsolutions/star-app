@@ -29,7 +29,6 @@ import com.starucation.app.ui.components.FormScreen
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.WordSafeText
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
@@ -93,7 +92,8 @@ fun DemoBar(label: String, onSwitch: () -> Unit, onEnd: () -> Unit) {
                     .border(1.dp, StarColors.sunBorder, RoundedCornerShape(StarRadius.pill))
                     .padding(horizontal = StarSpace.sm, vertical = StarSpace.xxs),
             )
-            WordSafeText(label, MaterialTheme.typography.labelMedium, StarColors.textMuted, Modifier.padding(start = StarSpace.sm), maxLines = 2)
+            // Plain text, never cut short (FlowRow measures intrinsics, so no WordSafeText here); role names are short words.
+            Text(label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted, modifier = Modifier.padding(start = StarSpace.sm))
         }
         QuietButton(stringResource(R.string.demo_switch_role), onSwitch)
         QuietButton(stringResource(R.string.demo_end), onEnd)
