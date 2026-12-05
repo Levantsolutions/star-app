@@ -18,6 +18,9 @@ fun <T> assertNotEquals(illegal: T, actual: T, message: String? = null) {
     if (illegal == actual) fail((message?.let { "$it: " } ?: "") + "did not expect <$actual>")
 }
 
+fun assertContentEquals(expected: ByteArray?, actual: ByteArray?, message: String? = null) {
+    if (!expected.contentEquals(actual)) fail(message ?: "byte arrays differ")
+}
 fun assertTrue(actual: Boolean, message: String? = null) { if (!actual) fail(message ?: "expected true") }
 fun assertFalse(actual: Boolean, message: String? = null) { if (actual) fail(message ?: "expected false") }
 fun assertNull(actual: Any?, message: String? = null) { if (actual != null) fail(message ?: "expected null but was <$actual>") }
