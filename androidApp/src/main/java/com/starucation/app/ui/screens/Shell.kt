@@ -4,9 +4,9 @@ package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -45,7 +45,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
 import com.starucation.app.ui.components.CenteredMessage
@@ -149,7 +148,7 @@ fun Shell(
                         selected = selected,
                         onClick = { tab = if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More },
                         icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
-                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) },
+                        label = { WordSafeText(label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = LocalStarPalette.current.accent.brand,
                             selectedTextColor = LocalStarPalette.current.accent.brand,
@@ -185,32 +184,34 @@ private fun TopBar(
 ) {
     var themeMenu by remember { mutableStateOf(false) }
     // White, the star mark and the school, then round tool buttons; the theme menu is one of them.
-    TopAppBar(
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                StarMark(32.dp)
-                // The whole school name, on two lines if it needs them, never cut short.
-                WordSafeText(
-                    schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink, maxLines = 2,
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = StarColors.surface, titleContentColor = StarColors.ink),
-        expandedHeight = 60.dp,
-        actions = {
+    // A plain row rather than a fixed-height app bar, so the school name can take two lines at large text sizes.
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).heightIn(min = 60.dp)
+            .padding(start = StarSpace.lg, end = StarSpace.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).padding(vertical = StarSpace.sm),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+        ) {
+            StarMark(32.dp)
+            // The whole school name, on two lines if it needs them, never cut short.
+            Text(
+                schoolName, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (showMessages) ToolButton(onMessages) {
                 Icon(StarIcons.module(Module.MESSAGES), contentDescription = stringResource(R.string.cd_messages))
             }
             val badge = if (unread > 0) pluralStringResource(R.plurals.cd_unread_badge, unread, unread) else null
             val notificationsLabel = stringResource(R.string.cd_notifications) + (badge?.let { ", $it" } ?: "")
-            ToolButton(onNotifications, Modifier.semantics { contentDescription = notificationsLabel }) {
-                BadgedBox(badge = {
-                    if (unread > 0) Badge(containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark) {
-                        Text(if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString())
-                    }
-                }) {
-                    Icon(StarIcons.notifications, contentDescription = null)
-                }
+            ToolButton(
+                onNotifications, Modifier.semantics { contentDescription = notificationsLabel },
+                badge = if (unread > 0) (if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString()) else null,
+            ) {
+                Icon(StarIcons.notifications, contentDescription = null)
             }
             Box {
                 ToolButton({ themeMenu = true }) { Icon(StarIcons.theme, contentDescription = stringResource(R.string.cd_theme)) }
@@ -232,21 +233,21 @@ private fun TopBar(
             if (onProfile != null) ToolButton(onProfile) {
                 Icon(StarIcons.profile, contentDescription = stringResource(R.string.cd_profile))
             }
-            Spacer(Modifier.width(StarSpace.xs))
-        },
-    )
+        }
+    }
 }
 
-/** A header tool: a 40dp soft circle inside a 48dp touch target. */
+/** A header tool: a 40dp soft circle inside a 48dp touch target, with an optional count on its corner. */
 @Composable
-private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge: String? = null, icon: @Composable () -> Unit) {
     IconButton(onClick = onClick, modifier = modifier.size(MinTouchTarget)) {
-        Box(
-            Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
-                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
+        BadgedBox(badge = {
+            if (badge != null) Badge(containerColor = LocalStarPalette.current.accent.brand, contentColor = StarColors.onDark) { Text(badge) }
+        }) {
+            Box(Modifier.size(40.dp).background(StarColors.surfaceMuted, CircleShape), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalContentColor provides StarColors.ink) {
+                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+                }
             }
         }
     }

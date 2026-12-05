@@ -154,7 +154,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
 
 @Composable
 private fun Greeting(name: String?, role: Role, hour: Int) {
-    val first = name?.trim()?.split(' ')?.firstOrNull().orEmpty()
+    // First name; a title such as "Ms." or "أ." keeps the name after it ("Ms. Brooks").
+    val parts = name?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
+    val first = if (parts.firstOrNull()?.endsWith('.') == true) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
     val staff = role != Role.GUARDIAN && role != Role.STUDENT
     val text = when {
         first.isEmpty() -> stringResource(R.string.today_title)
