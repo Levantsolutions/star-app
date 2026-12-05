@@ -37,3 +37,6 @@ com.google.android.apps.common.testing.accessibility.framework:accessibility-tes
 io.github.takahirom.roborazzi:roborazzi                      D-053 screenshot tests only (owner instruction of 2026-12-04)
 io.github.takahirom.roborazzi:roborazzi-compose              D-053 screenshot tests only
 org.robolectric:robolectric                                  D-053 screenshot tests only (JVM, no emulator)
+androidx.profileinstaller:profileinstaller                   D-060 installs the app's startup profile on first launch (no network, no data)
+androidx.benchmark:benchmark-macro-junit4                    D-060 startup-profile generation only (baselineprofile module, CI emulator)
+androidx.test.uiautomator:uiautomator                        D-060 startup-profile generation only
