@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData {
+interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -54,6 +54,18 @@ interface AttendanceData {
     suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit>
 }
 
+/** Homework, and handing it in with a photo (journey 14.3). */
+interface HomeworkData {
+    /** The student's homework, or a guardian's children's (read only); not yet handed in first. */
+    suspend fun homework(): ApiResult<List<HomeworkTask>>
+
+    /**
+     * Hands in one piece of homework with one photo. The photo must already be a JPEG within
+     * [com.starucation.core.photo.PhotoLimits] with no metadata; anything else is refused.
+     */
+    suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit>
+}
+
 /** Fees and payment (journey 14.2). */
 interface FeesData {
     /** The fees of the person's children (guardians), open ones first. */
@@ -87,6 +99,16 @@ sealed interface CheckoutStep {
     /** Demo only: no gateway, no card, no money moves. */
     data class Simulated(val receipt: Receipt) : CheckoutStep
 }
+
+data class HomeworkTask(
+    val id: String,
+    val title: String,
+    val subject: String,
+    val childName: String?,
+    val due: CalendarDate,
+    val submitted: Boolean,
+    val canSubmit: Boolean,
+)
 
 data class AttendanceRegister(
     val lessonKey: String,

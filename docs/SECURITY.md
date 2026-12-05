@@ -22,6 +22,8 @@ platform team.
 | Platform | Optional app lock (BiometricPrompt or device credential) after 5 minutes away, also after the process is killed |
 | Platform | Permissions limited to an allow-list checked on the merged manifest. `USE_FINGERPRINT`, added by androidx.biometric, is limited to Android 8.0 and 8.1 (`maxSdkVersion` 27) and CI checks the limit |
 | Privacy | No analytics, ads or tracking SDKs; the privacy gate enforces it |
+| Privacy | Photos for upload are re-encoded in memory and stripped of all metadata (EXIF with GPS location, XMP, IPTC, ICC, comments, thumbnails, trailing bytes), then checked before sending; never saved to the gallery or the cache, never in saved state; the camera's private file is deleted after reading, on cancel, when the screen closes and at the next start; no camera or storage permission |
+| Platform | Screenshots, screen recording and the recent-apps thumbnail are blocked (FLAG_SECURE) on screens that show photos |
 | Privacy | Push payloads are content-free; unknown payloads are ignored |
 | Privacy | Crash reporting off; a redactor is ready for an approved vendor |
 | Privacy | Logs and `toString()` of requests, responses and sessions never show tokens, bodies or query strings |
