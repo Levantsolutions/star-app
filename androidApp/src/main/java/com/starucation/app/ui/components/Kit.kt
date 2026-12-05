@@ -273,13 +273,12 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
             }
             val shape = RoundedCornerShape(StarRadius.xl)
             val interaction = remember { MutableInteractionSource() }
+            // In dark a light edge sets the deep chosen fill apart from the dark card around it.
+            val chosenEdge = if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill
             Row(
                 Modifier.weight(1f).heightIn(min = TileMinTouch).pressFeedback(interaction)
                     .background(if (on) fill else StarColors.surface, shape)
-                    .border(
-                        if (on) BorderStroke(2.dp, if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill) else BorderStroke(1.dp, StarColors.divider),
-                        shape,
-                    )
+                    .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
                     .clip(shape)
                     .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = { onSelect(i) })
                     .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
