@@ -9,6 +9,8 @@ platform team.
 | Storage | Session token sealed with Tink AES-256-GCM under an Android Keystore key, bound to its entry name, in `noBackupFilesDir` |
 | Storage | Backup and device transfer disabled (`allowBackup=false`, extraction rules exclude everything) |
 | Storage | Sign-out unregisters the device, ends the sessions (retried at the next start if offline), deletes the push token and wipes the session store, cache and downloads |
+| Storage | The offline copy (last Today and at most 50 notifications) is sealed like the session token, kept for one account at a time (signing in as someone else or to another school wipes it first) and wiped on sign-out; actions are never answered from it |
+| Storage | Display size, light or dark, and the last child chosen are kept in the app's private settings under hashed keys; the child is kept only as a one-way hash of their id and removed on sign-out |
 | Crypto | Signed app config: Ed25519 over the payload bytes against the environment's pinned current and next public keys, each bound to the one epoch it signs; small-order keys refused; type, environment and key id checked inside the signed bytes; versions never go lower; expired and rolled-back configs refused; demo file checked by SHA-256; atomic, serialised apply; rollback after two starts that never drew a frame |
 | Crypto | Config keys are public verification keys only. No private key is ever in the app, this repository or GitHub settings; the platform signs and keeps its private keys |
 | Auth | Bearer token only, never cookies. A 401 from the platform ends the session and keeps drafts and place |

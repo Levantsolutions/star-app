@@ -76,6 +76,7 @@
     <string name="home_action_review">Review now</string>
     <string name="home_action_open">Open</string>
     <string name="home_coming_up">Coming up</string>
+    <string name="offline_last_updated">You\'re offline. Last updated %1$s.</string>
     <string name="home_see_all">See all (%1$d)</string>
     <string name="home_show_fewer">Show fewer</string>
     <string name="home_tile_waiting">%1$d waiting</string>

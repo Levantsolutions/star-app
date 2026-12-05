@@ -1,5 +1,11 @@
 package com.starucation.app.ui.components
 
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -310,6 +316,23 @@ fun BrandLockup(onBlue: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * The phone is offline and the screen shows the saved copy (prompt section 18): says so, and how old it is.
+ * Signing, paying and approving still need a connection; their screens say so when they are tried.
+ */
+@Composable
+fun OfflineNote(savedAtMillis: Long, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0]
+    val saved = Instant.ofEpochMilli(savedAtMillis).atZone(ZoneId.systemDefault())
+    val sameDay = saved.toLocalDate() == LocalDate.now(ZoneId.systemDefault())
+    val style = if (sameDay) {
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+    } else {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    }
+    Notice(stringResource(R.string.offline_last_updated, saved.format(style.withLocale(locale))), NoticeTone.INFO, modifier)
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package com.starucation.app
 
+import com.starucation.core.offline.OfflineStore
+import com.starucation.core.session.stableHash
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -65,6 +67,7 @@ class AppGraph(private val context: Context) {
     private val sessionStore = SecureStore(context, "session")
     private val demoStore = SecureStore(context, "demo")
     private val pendingStore = SecureStore(context, "pending")
+    private val offline = SecureStore(context, "offline")
     val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     // ---- app config (nightly update) -----------------------------------------
@@ -160,6 +163,23 @@ class AppGraph(private val context: Context) {
         }.toString())
     }
 
+    /**
+     * The offline copy for this account (prompt section 18): encrypted, one account at a time. Signing in as
+     * someone else, or to another school, wipes the copy left by the previous account first.
+     */
+    fun offlineStore(s: SchoolSession): OfflineStore {
+        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        if (offline.read("owner") != owner) {
+            offline.clear()
+            offline.write("owner", owner)
+        }
+        return object : OfflineStore {
+            override fun read(name: String) = offline.read("copy:$name")
+            override fun write(name: String, value: String) = offline.write("copy:$name", value)
+            override fun clear() = offline.clear()
+        }
+    }
+
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     fun clearSession() = sessionStore.delete("sessions")
 
@@ -175,6 +195,7 @@ class AppGraph(private val context: Context) {
         if (firebaseReady()) runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
         sessionStore.clear()
         if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
+        offline.clear()
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
     }

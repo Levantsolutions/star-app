@@ -2,6 +2,7 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.OfflineNote
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.EnterTransition
@@ -351,6 +352,7 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
                 if (state.unread > 0) QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() })
             }
         }
+        state.notificationsSavedAt?.let { at -> item { OfflineNote(at) } }
         when (val n = state.notifications) {
             Load.Loading -> item { Skeleton(4) }
             is Load.Failed -> item { Notice(problemText(n.error), NoticeTone.ERROR) }

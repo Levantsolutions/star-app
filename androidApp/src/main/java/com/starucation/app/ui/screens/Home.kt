@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.OfflineNote
 import com.starucation.app.ui.components.sharedTile
 import com.starucation.app.ui.components.tileKey
 import androidx.compose.foundation.horizontalScroll
@@ -131,6 +132,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item { Greeting(state.me?.name, role, model.hourOfDay()) }
+            state.todaySavedAt?.let { at -> item { OfflineNote(at) } }
                 if (role == Role.GUARDIAN && state.children.size > 1) item {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
                         state.children.forEachIndexed { i, child ->

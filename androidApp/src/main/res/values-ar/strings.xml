@@ -74,6 +74,7 @@
     <string name="home_action_review">المراجعة الآن</string>
     <string name="home_action_open">فتح</string>
     <string name="home_coming_up">القادم</string>
+    <string name="offline_last_updated">أنت غير متصل بالإنترنت. آخر تحديث: %1$s.</string>
     <string name="home_see_all">عرض الكل (%1$d)</string>
     <string name="home_show_fewer">عرض أقل</string>
     <string name="home_tile_waiting">بانتظارك: %1$d</string>
