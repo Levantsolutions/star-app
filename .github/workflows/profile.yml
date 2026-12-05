@@ -1,0 +1,104 @@
+# Startup profile (D-060): generates androidApp/src/main/generated/baselineProfiles on an Android emulator and
+# commits it to a branch. Started by pushing the branch's head commit to profile/<branch>
+# (git push origin HEAD:profile/<branch>), the same pattern as Screenshots; never on ordinary pushes or PRs, never
+# scheduled. Linux runner, no macOS, no paid service. Demo data only.
+#
+# Two jobs, so the build and the emulator never hold a write token:
+# - generate: read-only, builds the app and the profile module, runs the profile path, keeps the files for 1 day;
+# - commit: installs nothing, checks the branch has not moved, commits the profile and pushes.
+name: Startup profile
+
+on:
+  push:
+    branches: ["profile/**"]
+
+concurrency:
+  group: profile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build the app and the profile module
+        run: ./gradlew --no-daemon :androidApp:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Generate on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon :androidApp:generateBaselineProfile -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: startup-profile
+          path: androidApp/src/main/generated/baselineProfiles/
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # push the profile to the branch
+    steps:
+      - name: Work out the branch
+        id: target
+        env:
+          REF: ${{ github.ref_name }}
+        run: echo "branch=${REF#profile/}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.branch }}
+      - name: The branch must still be at the profiled commit
+        env:
+          PROFILED: ${{ github.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$PROFILED" ]; then
+            echo "::error::The branch moved after profiling. Push its new head to profile/<branch> again."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: startup-profile
+          path: androidApp/src/main/generated/baselineProfiles
+      - name: Commit the profile
+        env:
+          BRANCH: ${{ steps.target.outputs.branch }}
+          RUN: ${{ github.run_number }}
+        run: |
+          git add androidApp/src/main/generated/baselineProfiles
+          python3 scripts/gates/name_gate.py
+          if git diff --cached --quiet; then
+            echo "The startup profile is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Startup profile (run $RUN)"
+          git push origin "HEAD:$BRANCH"
