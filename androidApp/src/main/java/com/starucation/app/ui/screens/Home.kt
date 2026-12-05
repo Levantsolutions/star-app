@@ -74,6 +74,7 @@ private val tileOrder = listOf(
 /** What is waiting for action now: these items go in "Needs you today", with the single amber button. */
 private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, TodayItem.Kind.FORM_TO_FILL, TodayItem.Kind.APPROVALS_WAITING)
 private const val NEEDS_SHOWN = 3
+private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof")
 
 internal fun homeTiles(role: Role, engine: CapabilityEngine): List<Module> {
     val reachable = RoleNavigation.bottomBar(role, engine).filterIsInstance<BottomItem.Feature>().map { it.module } +
@@ -154,9 +155,10 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
 
 @Composable
 private fun Greeting(name: String?, role: Role, hour: Int) {
-    // First name; a title such as "Ms." or "أ." keeps the name after it ("Ms. Brooks").
+    // First name; a title such as "Ms" or "أ." keeps the name after it ("Ms Leo").
     val parts = name?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
-    val first = if (parts.firstOrNull()?.endsWith('.') == true) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
+    val titled = parts.size > 1 && (parts[0].endsWith('.') || parts[0].lowercase() in nameTitles)
+    val first = if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
     val staff = role != Role.GUARDIAN && role != Role.STUDENT
     val text = when {
         first.isEmpty() -> stringResource(R.string.today_title)
