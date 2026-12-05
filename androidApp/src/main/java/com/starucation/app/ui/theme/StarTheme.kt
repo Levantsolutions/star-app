@@ -34,7 +34,11 @@ import androidx.compose.ui.unit.sp
  * (.github/workflows/fonts.yml) brings them into assets/fonts through a PR. They are looked up
  * by name at run time, so the app builds and runs with the system sans-serif until they arrive.
  */
-data class StarPalette(val accent: ThemeAccentColors)
+/**
+ * [accent] follows light or dark (in dark its pair is swapped for text and selection). [fill] is always the theme's
+ * deep brand colour, for coloured fills that carry a white icon or number in either theme.
+ */
+data class StarPalette(val accent: ThemeAccentColors, val fill: Color = accent.brand)
 
 val LocalStarPalette = staticCompositionLocalOf { StarPalette(StarThemes.accents.getValue(StarThemes.default)) }
 val LocalFamilyFace = staticCompositionLocalOf { false }
@@ -187,7 +191,8 @@ fun StarTheme(
 ) {
     // Chosen before anything below reads a colour (StarColors follows this switch everywhere).
     if (StarColors.dark != dark) StarColors.dark = dark
-    val accent = StarThemes.accents.getValue(theme).let { if (dark) it.forDark() else it }
+    val themeAccent = StarThemes.accents.getValue(theme)
+    val accent = if (dark) themeAccent.forDark() else themeAccent
     val context = LocalContext.current
     val fonts = remember(context) { StarFonts.load(context) }
     val heading = if (arabic) fonts.arabic else fonts.ui
@@ -199,7 +204,7 @@ fun StarTheme(
     val reduce = remember(context) { reduceMotion(context) }
     val phone = LocalDensity.current
     CompositionLocalProvider(
-        LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
+        LocalStarPalette provides StarPalette(accent, fill = themeAccent.brand), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
         LocalDisplaySize provides displaySize,
         LocalDensity provides Density(phone.density * displaySize.scale, phone.fontScale),
     ) {
