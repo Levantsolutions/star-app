@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.theme.StarColors
+import androidx.compose.foundation.border
 import com.starucation.app.ui.theme.StarRadius
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,17 +48,23 @@ import kotlinx.coroutines.withContext
  * metadata) and held only in memory: never in the gallery, never in the cache, never in saved state
  * (plain remember, not rememberSaveable). The camera's file is deleted as soon as it is read or the
  * capture is cancelled, and any leftover when this leaves the screen. Callers put this on a
- * [com.starucation.app.ui.components.SecureWindow] screen.
+ * [com.starucation.app.ui.components.SecureWindow] screen. [initialPhoto] is for screenshot tests only: a clean,
+ * made-up picture shown as if just taken; the app itself always starts with no photo.
  */
 @Composable
-fun PhotoPicker(sendLabel: String, onSend: (ByteArray, (Boolean) -> Unit) -> Unit, onCancel: () -> Unit) {
+fun PhotoPicker(
+    sendLabel: String,
+    onSend: (ByteArray, (Boolean) -> Unit) -> Unit,
+    onCancel: () -> Unit,
+    initialPhoto: ByteArray? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val files = remember { AndroidScratchFiles(context.applicationContext) }
     val scratch = remember { AndroidScratchFiles.scratch(context) }
     var capture by remember { mutableStateOf<String?>(null) }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
-    var preview by remember { mutableStateOf<ImageBitmap?>(null) }
+    var photo by remember { mutableStateOf(initialPhoto) }
+    var preview by remember { mutableStateOf(initialPhoto?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }) }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
 
@@ -100,7 +108,9 @@ fun PhotoPicker(sendLabel: String, onSend: (ByteArray, (Boolean) -> Unit) -> Uni
         } else {
             Image(
                 image, contentDescription = stringResource(R.string.photo_preview), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(StarRadius.xl)),
+                // A thin edge, so a white receipt or page still shows where the photo ends.
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(StarRadius.xl))
+                    .border(1.dp, StarColors.divider, RoundedCornerShape(StarRadius.xl)),
             )
             PrimaryButton(sendLabel, {
                 val bytes = photo ?: return@PrimaryButton

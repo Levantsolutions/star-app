@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -63,6 +64,7 @@ object StarIcons {
         Module.DOCUMENTS, Module.POLICIES -> Icons.Rounded.Folder
         Module.SIGNATURES, Module.SEND_FOR_SIGNATURE -> Icons.Rounded.Draw
         Module.FORMS -> Icons.Rounded.Description
+        Module.EXPENSES -> Icons.AutoMirrored.Rounded.ReceiptLong
         else -> Icons.Rounded.MoreHoriz
     }
 }

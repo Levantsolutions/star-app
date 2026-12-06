@@ -13,6 +13,9 @@ import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
+import com.starucation.core.data.ExpensesData
+import com.starucation.core.json.objects
+import kotlinx.serialization.json.JsonObject
 import com.starucation.core.data.Child
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
@@ -51,6 +54,16 @@ interface DemoProgressStore {
 class DemoProgress(private val store: DemoProgressStore) {
     private val done: MutableSet<String> = load()
 
+    /** Expense claims made in the demo, oldest first (journey 14.5). Never a receipt photo: those are dropped. */
+    private val claims: MutableList<JsonObject> = loadClaims()
+
+    fun madeClaims(): List<JsonObject> = claims.toList()
+
+    fun addClaim(claim: JsonObject) {
+        claims += claim
+        save()
+    }
+
     fun isDone(id: String) = id in done
 
     fun markDone(ids: Collection<String>) {
@@ -58,7 +71,12 @@ class DemoProgress(private val store: DemoProgressStore) {
         save()
     }
 
-    private fun save() = store.save(buildJsonObject { put("done", JsonArray(done.sorted().map { JsonPrimitive(it) })) }.toString())
+    private fun save() = store.save(
+        buildJsonObject {
+            put("done", JsonArray(done.sorted().map { JsonPrimitive(it) }))
+            put("claims", JsonArray(claims))
+        }.toString()
+    )
 
     /** Removes the recorded ids that match, so a saved register can be saved again with other marks. */
     fun forget(match: (String) -> Boolean) {
@@ -68,6 +86,7 @@ class DemoProgress(private val store: DemoProgressStore) {
 
     fun reset() {
         done.clear()
+        claims.clear()
         store.clear()
     }
 
@@ -75,6 +94,12 @@ class DemoProgress(private val store: DemoProgressStore) {
         store.load()?.let { parseObject(it).arrOrEmpty("done").strings().toMutableSet() } ?: mutableSetOf()
     } catch (ignored: Exception) {
         mutableSetOf()
+    }
+
+    private fun loadClaims(): MutableList<JsonObject> = try {
+        store.load()?.let { parseObject(it).arrOrEmpty("claims").objects().toMutableList() } ?: mutableListOf()
+    } catch (ignored: Exception) {
+        mutableListOf()
     }
 }
 
@@ -91,7 +116,7 @@ class DemoSource(
     private val nowIso: (hoursAgo: Int) -> String,
     /** Wall-clock time "HH:mm" in the school's zone. */
     private val nowTime: () -> String = { "09:00" },
-) : SchoolDataSource {
+) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }

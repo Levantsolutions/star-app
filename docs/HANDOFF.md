@@ -59,7 +59,8 @@ Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per schoo
 | Signature request, due in 3 days | first child | Museum trip consent / Autorisation de sortie au musée / إذن رحلة إلى المتحف |
 | Form, due in 10 days | guardian | Dietary needs update / Fiche d'urgence / تحديث بيانات التواصل مع العائلة |
 | Signature request, due in 5 days | teacher, office | Cleaning services agreement / Contrat d'entretien des locaux / عقد صيانة المختبر |
-| Expense claims (minor units) | teacher, office | Science club materials 4250 submitted, Train fare, teacher training 1890 approved / Matériel de laboratoire 12990 submitted / مستلزمات نادي العلوم 35750 submitted |
+| Expense claims (minor units, category, days ago) | teacher, office | Science club materials 4250 submitted, Classroom materials, 3; Train fare, teacher training 1890 approved, Travel, 12 / Matériel de laboratoire 12990 submitted, Matériel pédagogique, 4 / مستلزمات نادي العلوم 35750 submitted, مستلزمات صفية, 2 |
+| Expense categories, 5 per school | every staff role | the platform's five: Classroom materials, Travel, Training, Events, Equipment / Matériel pédagogique, Déplacements, Formation, Événements, Équipement / مستلزمات صفية، سفر وتنقل، تدريب، فعاليات، معدات |
 | Leave (starts in days, length, status) | teacher, office | Training day +9, 1, approved; Personal leave +21, 2, pending / Formation +12, 2, pending / إجازة تدريب +7, 1, approved |
 | Approvals, 3 each | principal, vice principal, board, office | the first expense claim, from the teacher; leave "Personal leave, 2 days" / "Formation, 2 jours" / "إجازة تدريب، يوم واحد", from the office; the staff signature request, from the office |
 
@@ -67,7 +68,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Demo journeys still to build, one PR each, in this order: 14.3 student homework with a photo and 14.5 expense claim with a receipt photo (photo metadata stripped, no gallery, local copy deleted, nothing cached, screenshots blocked); 14.7 raise a safeguarding concern (nothing kept on the phone, independent review before merging). 14.4 attendance is done. 14.8 is removed from the plan (D-049).
+1. Demo journey still to build: 14.7 raise a safeguarding concern (nothing kept on the phone, independent review before merging). Done in demo: 14.4 attendance, 14.3 homework with a photo (D-062, D-063), 14.5 expense claim with a receipt photo (D-064); their real mode waits for the platform's routes. 14.8 is removed from the plan (D-049).
 2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
 3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 4. Capability-driven screens as the platform ships them.

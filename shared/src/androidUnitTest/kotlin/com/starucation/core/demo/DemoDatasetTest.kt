@@ -7,6 +7,9 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.Mark
+import com.starucation.core.model.Money
+import com.starucation.core.data.NewExpenseClaim
+import com.starucation.core.data.ExpenseStatus
 import com.starucation.core.data.TodayItem
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
@@ -244,5 +247,42 @@ class DemoDatasetTest {
         )
         assertTrue(data.homework.isNotEmpty())
         data.homework.forEach { assertEquals(expected[it.title], it.subject, it.title) }
+    }
+
+    @Test
+    fun teachersSeeTheirClaimsWithThePlatformsCategories() = runSuspend {
+        val r = (source("river-tch-3").expenses() as ApiResult.Ok).value
+        assertEquals("CAD", r.currency)
+        assertEquals(listOf("Classroom materials", "Travel", "Training", "Events", "Equipment"), r.categories.map { it.name })
+        assertEquals(listOf("Science club materials", "Train fare, teacher training"), r.claims.map { it.title })
+        assertEquals(listOf(ExpenseStatus.SUBMITTED, ExpenseStatus.APPROVED), r.claims.map { it.status })
+        assertEquals(CalendarDate(2026, 12, 4), r.claims.first().incurred)
+        assertEquals("QAR", (source("arabic-tch-3").expenses() as ApiResult.Ok).value.currency)
+        assertEquals("تدريب", (source("arabic-tch-3").expenses() as ApiResult.Ok).value.categories[2].name)
+        assertTrue(source("river-guardian").expenses() is ApiResult.Failed)
+        assertTrue(source("river-student").expenses() is ApiResult.Failed)
+    }
+
+    @Test
+    fun aClaimIsMadeWithACleanReceiptAndTheReceiptIsNotKept() = runSuspend {
+        val store = Memory()
+        val s = source("river-tch-3", store)
+        val today = CalendarDate(2026, 12, 7)
+        val claim = NewExpenseClaim("Glue sticks for the art club", Money(1299, "CAD"), "river-MAT", today)
+        assertTrue(s.submitExpense(claim, jpegWithExif) is ApiResult.Failed)
+        assertTrue(s.submitExpense(claim.copy(amount = Money(1299, "EUR")), cleanJpeg) is ApiResult.Failed)
+        assertTrue(s.submitExpense(claim.copy(categoryId = null), cleanJpeg) is ApiResult.Failed)
+        assertTrue(s.submitExpense(claim, cleanJpeg) is ApiResult.Ok)
+        val first = (source("river-tch-3", store).expenses() as ApiResult.Ok).value.claims.first()
+        assertEquals("Glue sticks for the art club", first.title)
+        assertEquals(ExpenseStatus.SUBMITTED, first.status)
+        assertEquals("Classroom materials", first.category)
+        // Only the claim's details are saved: never the receipt.
+        assertFalse(store.saved.orEmpty().contains("\u00ff"))
+        assertFalse(store.saved.orEmpty().contains("Exif"))
+        // Another person's demo does not see it, and Reset demo removes it.
+        assertTrue((source("river-office", store).expenses() as ApiResult.Ok).value.claims.none { it.title.startsWith("Glue") })
+        DemoProgress(store).reset()
+        assertTrue((source("river-tch-3", store).expenses() as ApiResult.Ok).value.claims.none { it.title.startsWith("Glue") })
     }
 }

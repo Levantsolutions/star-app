@@ -57,6 +57,32 @@ def manifest_permissions(path):
     return out
 
 
+# Card numbers (owner rule for journey 14.5): demo data, the app's own words, the screenshot tests (which draw the
+# made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
+# them, that passes the Luhn check counts as a card number.
+CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
+CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")
+
+
+def luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def card_numbers(text: str) -> list:
+    found = []
+    for m in CARD_RUN.finditer(text):
+        digits = re.sub(r"[ -]", "", m.group(0))
+        if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
+            found.append(m.group(0))
+    return found
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
@@ -92,7 +118,9 @@ def main() -> None:
         if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
             low = (read_text(path) or "").lower()
             for d in DENY:
-                if f'"{d}' in low or f":{d}" in low:
+                # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
+                # with one ("adjustment_requested", a platform status) is not a library reference.
+                if re.search(r'[":]' + re.escape(d) + r"(?![a-z_])", low):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
@@ -101,6 +129,12 @@ def main() -> None:
             for d in NOT_YET:
                 if f'"{d}' in low or f"id(\"{d}" in low:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061): {d}")
+
+    for path in tracked_files():
+        r = rel(path)
+        if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
+            for number in card_numbers(read_text(path) or ""):
+                problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:
         for name in manifest_permissions(merged):

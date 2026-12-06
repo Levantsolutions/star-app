@@ -57,3 +57,29 @@ fun formatMoney(money: Money, symbols: NumberSymbols = NumberSymbols()): String 
     val shaped = symbols.digits.apply(number)
     return if (symbols.codeAfter) "$shaped ${money.currency}" else "${money.currency} $shaped"
 }
+
+/**
+ * Reads an amount the person typed into integer minor units of [currency], or null when it is not a plain amount.
+ * Latin, Arabic-Indic and Eastern Arabic-Indic digits; one decimal mark ('.', ',' or '٫') with no more decimals
+ * than the currency has; spaces are ignored. No grouping marks and no sign, so "1,250" is read as 1.25 in a
+ * two-decimal currency and never as 1250. Integer arithmetic only.
+ */
+fun parseAmount(text: String, currency: String): Long? {
+    val exp = minorUnits(currency)
+    val plain = buildString {
+        for (c in text.trim()) when (c) {
+            in '٠'..'٩' -> append('0' + (c - '٠'))
+            in '۰'..'۹' -> append('0' + (c - '۰'))
+            '٫', ',' -> append('.')
+            ' ', ' ' -> Unit
+            else -> append(c)
+        }
+    }
+    val m = Regex("""^(\d{1,15})(?:\.(\d*))?$""").matchEntire(plain) ?: return null
+    val fraction = m.groupValues[2]
+    if (fraction.length > exp) return null
+    var factor = 1L
+    repeat(exp) { factor *= 10 }
+    val minor = if (exp == 0) 0L else fraction.padEnd(exp, '0').toLong()
+    return m.groupValues[1].toLong() * factor + minor
+}
