@@ -330,7 +330,10 @@ abstract class ScreenScreenshots(private val lang: String) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, today = { CalendarDate(2026, 12, 7) })
             }
-            ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipt = receipt, list = rememberLazyListState(1, RECEIPT_SCROLL))
+            // The screen's own background, as the shell gives it, so dark text sits on the dark canvas.
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
+                ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipt = receipt, list = rememberLazyListState(1, RECEIPT_SCROLL))
+            }
         }
     }
 
