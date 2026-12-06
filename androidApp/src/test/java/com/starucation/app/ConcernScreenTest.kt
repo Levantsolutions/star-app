@@ -1,5 +1,13 @@
 package com.starucation.app
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.OutlinedTextField
 import kotlin.test.assertFalse
 import com.starucation.core.data.SchoolDataSource
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -94,6 +102,33 @@ class ConcernScreenTest {
     }
 
     private fun systemClipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
+
+    /**
+     * The control for [nothingReachesTheClipboard]: in exactly the same setup, an ordinary field without the
+     * protection does copy, so an empty clipboard there proves the protection and not a setup where Copy never works.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun anOrdinaryFieldDoesCopyInThisSetup() {
+        systemClipboard().clearPrimaryClip()
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) {
+                var value by remember { mutableStateOf("") }
+                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.semantics { contentDescription = "plain" })
+            }
+        }
+        val field = compose.onNodeWithContentDescription("plain")
+        field.performTextInput("words that an ordinary field copies")
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 35, false) }
+        field.performSemanticsAction(SemanticsActions.CopyText)
+        compose.waitForIdle()
+        assertEquals("words that an ordinary field copies", systemClipboard().primaryClip?.getItemAt(0)?.text?.toString())
+        systemClipboard().clearPrimaryClip()
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 35, false) }
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        compose.waitForIdle()
+        assertEquals("words that an ordinary field copies", systemClipboard().primaryClip?.getItemAt(0)?.text?.toString())
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
