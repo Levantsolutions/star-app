@@ -100,8 +100,10 @@ class HardwareKeyDiagnosis {
                 step(field)
                 compose.waitForIdle()
                 val after = field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
-                out.append("$kind $name: focused=$focused text=").append(if (after == words) "kept" else "\\"$after\\"")
-                    .append(" clipboard=").append(clip().primaryClip?.getItemAt(0)?.text?.let { if (it == words) "WORDS" else "\\"$it\\"" } ?: "empty").append("; ")
+                val shownText = if (after == words) "kept" else "[$after]"
+                val clipped = clip().primaryClip?.getItemAt(0)?.text?.toString()
+                val shownClip = if (clipped == null) "empty" else if (clipped == words) "WORDS" else "[$clipped]"
+                out.append("$kind $name: focused=$focused text=$shownText clipboard=$shownClip; ")
             }
         }
         fail("DIAGNOSIS " + out)
