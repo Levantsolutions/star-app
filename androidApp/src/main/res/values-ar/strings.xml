@@ -310,4 +310,6 @@
     <string name="expense_status_approved">معتمدة</string>
     <string name="expense_status_rejected">مرفوضة</string>
     <string name="expense_status_settled_externally">مُسوّاة خارج المنصة</string>
+    <string name="tab_timetable">الجدول</string>
+    <string name="app_version">الإصدار %1$s</string>
 </resources>

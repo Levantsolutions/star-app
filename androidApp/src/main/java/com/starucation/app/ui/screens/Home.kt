@@ -1,9 +1,10 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.starucation.app.ui.components.OfflineNote
 import com.starucation.app.ui.components.sharedTile
 import com.starucation.app.ui.components.tileKey
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,7 +104,7 @@ internal fun tileCount(module: Module, items: List<TodayItem>): Int {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
     val state by model.state.collectAsState()
@@ -134,7 +134,8 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                 item { Greeting(state.me?.name, role, model.hourOfDay()) }
             state.todaySavedAt?.let { at -> item { OfflineNote(at) } }
                 if (role == Role.GUARDIAN && state.children.size > 1) item {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                    // The children's chips wrap onto a second line rather than run off the screen at large text.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
                         state.children.forEachIndexed { i, child ->
                             PersonChip(child.name, TileAccents.child(i), child.id == state.selectedChild, onClick = { model.selectChild(child.id) })
                         }

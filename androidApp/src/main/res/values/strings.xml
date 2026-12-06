@@ -313,4 +313,6 @@
     <string name="expense_status_approved">Approved</string>
     <string name="expense_status_rejected">Rejected</string>
     <string name="expense_status_settled_externally">Settled externally</string>
+    <string name="tab_timetable">Timetable</string>
+    <string name="app_version">Version %1$s</string>
 </resources>

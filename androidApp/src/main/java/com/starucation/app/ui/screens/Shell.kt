@@ -210,7 +210,7 @@ fun Shell(
                         BottomItem.More -> tab == Tab.More
                     }
                     val label = when (item) {
-                        is BottomItem.Feature -> moduleName(item.module)
+                        is BottomItem.Feature -> tabName(item.module)
                         BottomItem.More -> stringResource(R.string.nav_more)
                     }
                     NavigationBarItem(
@@ -421,6 +421,16 @@ fun ModulePendingScreen(padding: PaddingValues, module: Module) {
         Text(moduleName(module), style = MaterialTheme.typography.headlineSmall)
         Notice(stringResource(R.string.module_screen_pending), NoticeTone.INFO)
     }
+}
+
+/**
+ * A bottom-bar tab's label: the module's name, or a shorter one where the full name would have to shrink below the
+ * other tabs at large text (the Arabic "الجدول الدراسي" becomes "الجدول"). Screen titles keep the full name.
+ */
+@Composable
+fun tabName(m: Module): String = when (m) {
+    Module.TIMETABLE -> stringResource(R.string.tab_timetable)
+    else -> moduleName(m)
 }
 
 @Composable

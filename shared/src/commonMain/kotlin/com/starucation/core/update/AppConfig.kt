@@ -57,8 +57,12 @@ data class AppVersion(val major: Int, val minor: Int, val patch: Int) : Comparab
     override fun toString() = "$major.$minor.$patch"
 
     companion object {
+        /**
+         * "x.y.z", or a test build's "x.y.z-dev.N": the part after the first "-" is a build label and does not
+         * count, so a test build of 0.1.0 is 0.1.0 for the minimum-version check.
+         */
         fun parse(text: String): AppVersion {
-            val n = text.trim().split('.').map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: throw JsonShapeException("version is not x.y.z") }
+            val n = text.trim().substringBefore('-').split('.').map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: throw JsonShapeException("version is not x.y.z") }
             if (n.size != 3) throw JsonShapeException("version is not x.y.z")
             return AppVersion(n[0], n[1], n[2])
         }
