@@ -117,7 +117,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.settings_app_lock_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Switch(checked = a.appLock, onCheckedChange = a.onAppLock,
-                    colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.onDark))
+                    colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.surface))
             }
         }
 

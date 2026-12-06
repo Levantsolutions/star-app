@@ -1,5 +1,13 @@
 package com.starucation.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.starucation.app.ui.theme.DarkMode
+import com.starucation.app.ui.theme.StarDarkColors
+import com.starucation.app.ui.theme.StarLightColors
 import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
@@ -31,6 +39,7 @@ import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
 import com.starucation.app.ui.screens.AppearanceChoice
+import com.starucation.app.ui.screens.ChildMemory
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
 import com.starucation.app.ui.screens.RefusalScreen
@@ -112,6 +121,22 @@ class MainActivity : FragmentActivity() {
     private fun theme(): StarThemeName =
         prefs.getString("theme", null)?.let { n -> StarThemeName.entries.firstOrNull { it.name == n } } ?: StarThemes.default
 
+    /** Status and navigation bars follow light or dark: their icons stay readable on the app's own colours. */
+    @Composable
+    private fun SystemBars(dark: Boolean) {
+        val view = LocalView.current
+        SideEffect {
+            val bars = WindowCompat.getInsetsController(window, view)
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+            @Suppress("DEPRECATION") // Ignored from Android 15, where the app draws behind the bars itself.
+            run {
+                window.statusBarColor = (if (dark) StarDarkColors else StarLightColors).surface.toArgb()
+                window.navigationBarColor = (if (dark) StarDarkColors else StarLightColors).canvas.toArgb()
+            }
+        }
+    }
+
     private fun displaySizeKey(screen: Screen): String {
         val who = when (screen) {
             is Screen.Signed -> "user:" + screen.session.me.id
@@ -120,6 +145,14 @@ class MainActivity : FragmentActivity() {
         }
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(who.toByteArray())
         return "displaySize." + digest.take(DISPLAY_KEY_BYTES).joinToString("") { "%02x".format(it) }
+    }
+
+    /** The last child chosen, kept as a hash of their id under this person's hashed key. */
+    private inner class PrefsChildMemory(private val key: String) : ChildMemory {
+        private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        override fun isLast(childId: String) = prefs.getString(key, null) == hash(childId)
+        override fun remember(childId: String) = prefs.edit().putString(key, hash(childId)).apply()
     }
 
     private fun displaySize(key: String): DisplaySize =
@@ -168,9 +201,21 @@ class MainActivity : FragmentActivity() {
         // Display size is kept per person on this phone (per demo role in the demo), under a hashed key.
         val sizeKey = displaySizeKey(screen)
         var size by remember(sizeKey) { mutableStateOf(displaySize(sizeKey)) }
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size) {
+        var mode by remember {
+            mutableStateOf(prefs.getString("darkMode", null)?.let { n -> DarkMode.entries.firstOrNull { it.name == n } } ?: DarkMode.SYSTEM)
+        }
+        val dark = when (mode) {
+            DarkMode.SYSTEM -> isSystemInDarkTheme()
+            DarkMode.LIGHT -> false
+            DarkMode.DARK -> true
+        }
+        SystemBars(dark)
+        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size, dark = dark) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
-            val look = AppearanceChoice(theme, onTheme, size) { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() }
+            val look = AppearanceChoice(
+                theme, onTheme, size, { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() },
+                mode, { m -> mode = m; prefs.edit().putString("darkMode", m.name).apply() },
+            )
             if (isLocked) {
                 // Nothing of the session shows while locked; the button asks again if the prompt was cancelled.
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -197,12 +242,15 @@ class MainActivity : FragmentActivity() {
     private fun SignedShell(s: Screen.Signed, look: AppearanceChoice) {
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
-            ShellModel(s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(null) }, onUpdateRequired = vm::updateRequired)
+            ShellModel(
+                s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(null) }, onUpdateRequired = vm::updateRequired,
+                lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
+            )
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
-            displaySize = look.size, onDisplaySize = look.onSize,
+            displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             settings = { padding ->
                 SettingsScreen(
                     padding,
@@ -211,7 +259,10 @@ class MainActivity : FragmentActivity() {
                         theme = look.theme, onTheme = look.onTheme,
                         appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
                         schoolOrigin = vm.webOrigin,
-                        onSignOut = { vm.signOut(s.session) },
+                        onSignOut = {
+                            prefs.edit().remove(displaySizeKey(s) + ".child").apply()
+                            vm.signOut(s.session)
+                        },
                     ),
                     graph.updater, graph.configStore, graph::isMetered,
                 )
@@ -222,13 +273,18 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun DemoShell(s: Screen.Demo, look: AppearanceChoice) {
         val scope = rememberCoroutineScope()
-        val model = remember(s.personaId, s.source) { ShellModel(s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {}) }
+        val model = remember(s.personaId, s.source) {
+            ShellModel(
+                s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {},
+                lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
+            )
+        }
         val data = remember { vm.demoDataset() }
         val persona = data.personas.first { it.id == s.personaId }
         val label = roleName(persona.role)
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme,
-            displaySize = look.size, onDisplaySize = look.onSize,
+            displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )

@@ -190,6 +190,10 @@
     <string name="cd_notifications">الإشعارات</string>
     <string name="appearance">المظهر</string>
     <string name="appearance_theme">سمة الألوان</string>
+    <string name="colours_mode">فاتح أو داكن</string>
+    <string name="colours_system">مثل الهاتف</string>
+    <string name="colours_light">فاتح</string>
+    <string name="colours_dark">داكن</string>
     <string name="appearance_preview">معاينة</string>
     <string name="appearance_preview_text">موعد تسليم الواجب يوم الخميس.</string>
     <string name="display_size">حجم العرض</string>

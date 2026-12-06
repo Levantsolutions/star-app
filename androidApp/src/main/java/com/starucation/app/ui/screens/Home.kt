@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.sharedTile
+import com.starucation.app.ui.components.tileKey
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -148,7 +150,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                             val count = tileCount(m, items)
                             StarTile(
                                 moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
-                                modifier = Modifier.weight(1f), count = count,
+                                modifier = Modifier.weight(1f).sharedTile(tileKey(m)), count = count,
                                 countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
                                 calm = !friendly,
                             )

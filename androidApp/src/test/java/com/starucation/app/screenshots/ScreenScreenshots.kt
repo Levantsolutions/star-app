@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.core.model.Money
 import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
@@ -107,11 +108,11 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun shot(
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        content: @Composable () -> Unit,
+        dark: Boolean = false, content: @Composable () -> Unit,
     ) {
         compose.setContent {
             AsTheAppDoes(fontScale) {
-                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size) { content() }
+                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark) { content() }
             }
         }
         compose.waitForIdle()
@@ -132,14 +133,16 @@ abstract class ScreenScreenshots(private val lang: String) {
         ) { content() }
     }
 
-    private fun demo(role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT) {
+    private fun demo(
+        role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
+    ) {
         val persona = data.personasOf(school).first { it.role == role }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
-        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size) {
+        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
             Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
         }
@@ -212,6 +215,35 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
 
+    // ---- dark (D-058), at Default and Extra large ----
+
+    private val xl = DisplaySize.EXTRA_LARGE
+    @Test fun welcomeDark() = shot("welcome_dark", dark = true) {
+        WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
+    }
+    @Test fun welcomeDarkXl() = shot("welcome_xl_dark", size = xl, dark = true) {
+        WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
+    }
+    @Test fun signInDark() = shot("sign_in_dark", dark = true) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
+    @Test fun guardianTodayDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_dark", dark = true)
+    @Test fun guardianTodayDarkXl() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
+    @Test fun guardianSignaturesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures_dark", dark = true)
+    @Test fun guardianFeesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_dark", dark = true)
+    @Test fun studentTodayDark() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_dark", dark = true)
+    @Test fun principalTodayDark() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_dark", dark = true)
+    @Test fun principalTodayDarkXl() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
+    @Test fun principalApprovalsDark() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals_dark", dark = true)
+    @Test fun principalApprovalsDarkXl() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals_xl_dark", size = xl, dark = true)
+    @Test fun teacherAttendanceDark() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_dark", dark = true)
+    @Test fun teacherAttendanceDarkXl() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_xl_dark", size = xl, dark = true)
+    @Test fun appearanceDark() = shot("appearance_dark", dark = true) { AppearanceFrame(DisplaySize.DEFAULT) }
+    @Test fun reviewSheetDark() = shot("demo_principal_approval_review_dark", familyFace = false, dark = true) {
+        SheetFrame { ApprovalReviewContent(sampleRequest(), {}, {}) }
+    }
+    @Test fun kitFamilyHomeDark() = shot("kit_family_home_dark", dark = true) { KitFamilyHome(arabic) }
+    @Test fun kitControlsDark() = shot("kit_controls_dark", dark = true) { KitControls() }
+    @Test fun kitPicturesDark() = shot("kit_pictures_dark", dark = true) { KitPictures() }
+
     // ---- display size (Appearance sheet), on top of the phone's text size ----
 
     @Test fun welcomeExtraLarge() = shot("welcome_xl", size = DisplaySize.EXTRA_LARGE) {
@@ -254,7 +286,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
     @Composable
     private fun SheetFrame(content: @Composable () -> Unit) {
-        Box(Modifier.fillMaxSize().background(StarColors.ink.copy(alpha = 0.32f))) {
+        Box(Modifier.fillMaxSize().background(StarLightColors.ink.copy(alpha = 0.32f))) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),

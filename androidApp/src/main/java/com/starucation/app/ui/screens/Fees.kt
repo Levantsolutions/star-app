@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.Confirmation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +60,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     ) {
         item { Text(stringResource(R.string.module_fees), style = MaterialTheme.typography.headlineSmall) }
         state.lastReceipt?.let { r ->
-            item { Notice(stringResource(R.string.fees_receipt_line, formatMoney(r.amount), r.reference), NoticeTone.SUCCESS) }
+            item { Confirmation(stringResource(R.string.fees_receipt_line, formatMoney(r.amount), r.reference)) }
         }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }

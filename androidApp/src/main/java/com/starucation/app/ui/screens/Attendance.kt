@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,8 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel) {
             }
         }
         if (register != null) {
-            val save = { model.saveRegister(register.lessonKey, marks.toMap()) }
+            val confirm = rememberConfirmHaptic()
+            val save = { confirm(); model.saveRegister(register.lessonKey, marks.toMap()) }
             Column(
                 Modifier.fillMaxWidth().background(StarColors.surface)
                     .drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }

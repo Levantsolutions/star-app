@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -34,7 +35,11 @@ import androidx.compose.ui.unit.sp
  * (.github/workflows/fonts.yml) brings them into assets/fonts through a PR. They are looked up
  * by name at run time, so the app builds and runs with the system sans-serif until they arrive.
  */
-data class StarPalette(val accent: ThemeAccentColors)
+/**
+ * [accent] follows light or dark (in dark its pair is swapped for text and selection). [fill] is always the theme's
+ * deep brand colour, for coloured fills that carry a white icon or number in either theme.
+ */
+data class StarPalette(val accent: ThemeAccentColors, val fill: Color = accent.brand)
 
 val LocalStarPalette = staticCompositionLocalOf { StarPalette(StarThemes.accents.getValue(StarThemes.default)) }
 val LocalFamilyFace = staticCompositionLocalOf { false }
@@ -73,17 +78,24 @@ object StarFonts {
         }
 }
 
+/**
+ * In dark, an accent swaps its pair: the light member (onDarkMuted) writes and marks the selection, the brand colour
+ * fills. Text on an accent fill always uses StarColors.surface, which is white in light and slate in dark.
+ */
+private fun ThemeAccentColors.forDark() = ThemeAccentColors(brand = onDarkMuted, brandHover = brandSoft, brandSoft = brand, onDarkMuted = onDarkMuted)
+
+/** Every role is set from StarColors, which already holds the light or dark set, so one builder serves both. */
 private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorScheme(
     primary = StarColors.amberCta,          // the one primary action per screen
     onPrimary = StarColors.onDark,
     primaryContainer = StarColors.amberSurface,
     onPrimaryContainer = StarColors.amberActive,
     secondary = accent.brand,
-    onSecondary = StarColors.onDark,
+    onSecondary = StarColors.surface,
     secondaryContainer = accent.brandSoft,
     onSecondaryContainer = StarColors.ink,
     tertiary = StarColors.emerald,
-    onTertiary = StarColors.onDark,
+    onTertiary = StarColors.surface,
     tertiaryContainer = StarColors.emeraldSurface,
     onTertiaryContainer = StarColors.emerald,
     background = StarColors.canvas,
@@ -95,13 +107,19 @@ private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorSche
     surfaceContainer = StarColors.surface,
     surfaceContainerLow = StarColors.canvas,
     surfaceContainerHigh = StarColors.surfaceMuted,
-    // Field and control edges need 3:1 against white (WCAG 1.4.11); dividers between rows use the light line.
+    // Field and control edges need 3:1 against the surface (WCAG 1.4.11); dividers between rows use the line.
     outline = StarColors.textFaint,
     outlineVariant = StarColors.line,
     error = StarColors.error,
-    onError = StarColors.onDark,
+    onError = StarColors.surface,
     errorContainer = StarColors.errorSurface,
     onErrorContainer = StarColors.error,
+    surfaceContainerLowest = StarColors.surface,
+    surfaceContainerHighest = StarColors.surfaceMuted,
+    surfaceBright = StarColors.surface,
+    surfaceDim = StarColors.canvas,
+    inverseSurface = StarColors.ink,
+    inverseOnSurface = StarColors.canvas,
 )
 
 /**
@@ -157,6 +175,9 @@ enum class DisplaySize(val scale: Float) { SMALL(0.9f), DEFAULT(1f), LARGE(1.15f
 
 val LocalDisplaySize = staticCompositionLocalOf { DisplaySize.DEFAULT }
 
+/** Light or dark colours: the phone's choice by default, or always one of them (Appearance sheet, D-058). */
+enum class DarkMode { SYSTEM, LIGHT, DARK }
+
 /** True when the phone asks for less motion (animations off in its settings): motion then becomes instant. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
@@ -166,9 +187,13 @@ private fun reduceMotion(context: Context): Boolean =
 @Composable
 fun StarTheme(
     theme: StarThemeName, familyFace: Boolean, arabic: Boolean, displaySize: DisplaySize = DisplaySize.DEFAULT,
+    dark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val accent = StarThemes.accents.getValue(theme)
+    // Chosen before anything below reads a colour (StarColors follows this switch everywhere).
+    if (StarColors.dark != dark) StarColors.dark = dark
+    val themeAccent = StarThemes.accents.getValue(theme)
+    val accent = if (dark) themeAccent.forDark() else themeAccent
     val context = LocalContext.current
     val fonts = remember(context) { StarFonts.load(context) }
     val heading = if (arabic) fonts.arabic else fonts.ui
@@ -180,7 +205,7 @@ fun StarTheme(
     val reduce = remember(context) { reduceMotion(context) }
     val phone = LocalDensity.current
     CompositionLocalProvider(
-        LocalStarPalette provides StarPalette(accent), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
+        LocalStarPalette provides StarPalette(accent, fill = themeAccent.brand), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
         LocalDisplaySize provides displaySize,
         LocalDensity provides Density(phone.density * displaySize.scale, phone.fontScale),
     ) {

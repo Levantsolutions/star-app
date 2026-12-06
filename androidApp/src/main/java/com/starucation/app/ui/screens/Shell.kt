@@ -1,7 +1,21 @@
-@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class, ExperimentalSharedTransitionApi::class)
 
 package com.starucation.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import com.starucation.app.ui.components.LocalScreenAnimation
+import com.starucation.app.ui.components.LocalSharedTransition
+import com.starucation.app.ui.components.sharedTile
+import com.starucation.app.ui.components.tileKey
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -87,6 +101,7 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.LocalStarPalette
+import com.starucation.app.ui.theme.DarkMode
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
@@ -118,13 +133,15 @@ fun Shell(
     initialTab: Tab = Tab.Feature(Module.TODAY),
     displaySize: DisplaySize = DisplaySize.DEFAULT,
     onDisplaySize: (DisplaySize) -> Unit = {},
+    darkMode: DarkMode = DarkMode.SYSTEM,
+    onDarkMode: (DarkMode) -> Unit = {},
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
     // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen) {
-        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize), onDismiss = { appearanceOpen = false })
+        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode), onDismiss = { appearanceOpen = false })
     }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
@@ -206,18 +223,50 @@ fun Shell(
             }
         },
     ) { padding ->
-        when (val t = tab) {
-            Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
-            Tab.More -> MoreScreen(padding, role, model) { tab = Tab.Feature(it) }
-            is Tab.Feature -> when (t.module) {
-                Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> focus = id; tab = Tab.Feature(module) })
-                Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
-                Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
-                Module.FEES -> FeesScreen(padding, model, focus)
-                Module.APPROVALS -> ApprovalsScreen(padding, model)
-                Module.ATTENDANCE -> AttendanceScreen(padding, model)
-                else -> ModulePendingScreen(padding, t.module)
+        // Screens fade through; a screen opened from its home tile grows out of the tile (shared bounds), and shrinks
+        // back into it on the way home. Both are off when the phone asks for less motion.
+        SharedTransitionLayout {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(SCREEN_IN_MS, delayMillis = SCREEN_OUT_MS)) + scaleIn(tween(SCREEN_IN_MS), initialScale = 0.97f)) togetherWith
+                            fadeOut(tween(SCREEN_OUT_MS))
+                    }
+                },
+            ) { t ->
+                CompositionLocalProvider(LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this) {
+                    val shared = t is Tab.Feature && t.module != Module.TODAY
+                    Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module)) else Modifier)) {
+                        ShellScreen(t, padding, model, role, settings, focus, onTab = { tab = it }, onFocus = { focus = it })
+                    }
+                }
             }
+        }
+    }
+}
+
+private const val SCREEN_IN_MS = 220
+private const val SCREEN_OUT_MS = 90
+
+@Composable
+private fun ShellScreen(
+    t: Tab, padding: PaddingValues, model: ShellModel, role: Role, settings: (@Composable (PaddingValues) -> Unit)?,
+    focus: String?, onTab: (Tab) -> Unit, onFocus: (String?) -> Unit,
+) {
+    when (t) {
+        Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
+        Tab.More -> MoreScreen(padding, role, model) { onTab(Tab.Feature(it)) }
+        is Tab.Feature -> when (t.module) {
+            Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> onFocus(id); onTab(Tab.Feature(module)) })
+            Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
+            Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
+            Module.FEES -> FeesScreen(padding, model, focus)
+            Module.APPROVALS -> ApprovalsScreen(padding, model)
+            Module.ATTENDANCE -> AttendanceScreen(padding, model)
+            else -> ModulePendingScreen(padding, t.module)
         }
     }
 }
@@ -419,7 +468,7 @@ private fun CountDot(text: String, modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(
             modifier.heightIn(min = 18.dp).widthIn(min = 18.dp)
-                .background(LocalStarPalette.current.accent.brand, RoundedCornerShape(StarRadius.pill))
+                .background(LocalStarPalette.current.fill, RoundedCornerShape(StarRadius.pill))
                 .border(2.dp, StarColors.surface, RoundedCornerShape(StarRadius.pill))
                 .padding(horizontal = 4.dp)
                 .clearAndSetSemantics { },

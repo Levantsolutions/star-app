@@ -1,5 +1,8 @@
 package com.starucation.app.ui.components
 
+import com.starucation.app.ui.theme.StarLightColors
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -74,16 +77,19 @@ data class TileAccent(val strong: Color, val soft: Color) {
 }
 
 object TileAccents {
-    val blue = TileAccent(StarTags.blue)
-    val violet = TileAccent(StarTags.violet)
-    val teal = TileAccent(StarTags.teal)
-    val rose = TileAccent(StarTags.rose)
-    val emerald = TileAccent(StarTags.emerald)
-    val cyan = TileAccent(StarTags.cyan)
-    val amber = TileAccent(StarTags.amber)
-    val fuchsia = TileAccent(StarTags.fuchsia)
-    val coral = TileAccent(StarColors.coral, StarColors.coralSurface)
-    val sun = TileAccent(StarColors.warning, StarColors.sunSurface)
+    // Tiles keep their bright light-theme pairs in both themes (the pastel tile, the deep icon disc with a white
+    // icon), so each feature's colour stays the same in dark. Getters, because StarTags follows light or dark.
+    private fun bright(tag: TagColors) = if (StarColors.dark) TileAccent(tag.soft, tag.text) else TileAccent(tag)
+    val blue: TileAccent get() = bright(StarTags.blue)
+    val violet: TileAccent get() = bright(StarTags.violet)
+    val teal: TileAccent get() = bright(StarTags.teal)
+    val rose: TileAccent get() = bright(StarTags.rose)
+    val emerald: TileAccent get() = bright(StarTags.emerald)
+    val cyan: TileAccent get() = bright(StarTags.cyan)
+    val amber: TileAccent get() = bright(StarTags.amber)
+    val fuchsia: TileAccent get() = bright(StarTags.fuchsia)
+    val coral: TileAccent get() = TileAccent(StarLightColors.coral, StarLightColors.coralSurface)
+    val sun: TileAccent get() = TileAccent(StarLightColors.warning, StarLightColors.sunSurface)
 
     /** Each feature keeps its own colour everywhere: its tile, its icon in lists. */
     fun of(m: Module): TileAccent = when (m) {
@@ -101,7 +107,7 @@ object TileAccents {
     }
 
     /** A child's own colour, by their place in the family list. */
-    fun child(index: Int): TileAccent = TileAccent(StarTags.all[Math.floorMod(index, StarTags.all.size)])
+    fun child(index: Int): TileAccent = StarTags.all[Math.floorMod(index, StarTags.all.size)].let { bright(it) }
 }
 
 /** Tiles are at least 56dp in both directions, bigger than the 48dp minimum. */
@@ -135,7 +141,7 @@ fun StarTile(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.surface,
+                    icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onDark,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -188,7 +194,7 @@ fun CountBadge(count: Int, accent: TileAccent, filled: Boolean = true, modifier:
     ) {
         Text(
             if (count > 99) "99+" else count.toString(), style = MaterialTheme.typography.labelSmall,
-            color = if (filled) StarColors.surface else accent.strong,
+            color = if (filled) StarColors.onDark else accent.strong,
         )
     }
 }
@@ -220,7 +226,7 @@ fun StarChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
 fun InitialAvatar(name: String, accent: TileAccent, size: Dp = 36.dp) {
     val initial = name.trim().firstOrNull { it.isLetter() }?.uppercase() ?: "?"
     Box(Modifier.size(size).background(accent.strong, CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(initial, style = MaterialTheme.typography.labelMedium, color = StarColors.surface)
+        Text(initial, style = MaterialTheme.typography.labelMedium, color = StarColors.onDark)
     }
 }
 
@@ -258,18 +264,21 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
     Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         segments.forEachIndexed { i, seg ->
             val on = i == selected
+            // Deep fills with white text and tick in both themes (never a dark tick on a light fill).
             val fill = when (seg.tone) {
-                SegmentTone.ACCENT -> accent.brand
-                SegmentTone.GOOD -> StarColors.emerald
-                SegmentTone.BAD -> StarColors.error
-                SegmentTone.CAUTION -> StarColors.warning
+                SegmentTone.ACCENT -> LocalStarPalette.current.fill
+                SegmentTone.GOOD -> StarLightColors.emerald
+                SegmentTone.BAD -> StarLightColors.error
+                SegmentTone.CAUTION -> StarLightColors.warning
             }
             val shape = RoundedCornerShape(StarRadius.xl)
             val interaction = remember { MutableInteractionSource() }
+            // In dark a light edge sets the deep chosen fill apart from the dark card around it.
+            val chosenEdge = if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill
             Row(
                 Modifier.weight(1f).heightIn(min = TileMinTouch).pressFeedback(interaction)
                     .background(if (on) fill else StarColors.surface, shape)
-                    .border(if (on) BorderStroke(2.dp, fill) else BorderStroke(1.dp, StarColors.divider), shape)
+                    .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
                     .clip(shape)
                     .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = { onSelect(i) })
                     .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
@@ -277,7 +286,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val ink = if (on) StarColors.surface else StarColors.ink
+                val ink = if (on) StarColors.onDark else StarColors.ink
                 val shown = if (on) StarIcons.check else seg.icon
                 if (shown != null) {
                     Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
@@ -362,6 +371,22 @@ fun EmptyState(title: String, body: String? = null, modifier: Modifier = Modifie
         picture()
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted, textAlign = TextAlign.Center)
+    }
+}
+
+/** After signing or paying: a calm card with the tick that draws itself, and the words that say what happened. */
+@Composable
+fun Confirmation(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(StarRadius.xxl)
+    Row(
+        modifier.fillMaxWidth().background(StarColors.emeraldSurface, shape).border(1.dp, StarColors.emeraldBorder.copy(alpha = 0.35f), shape)
+            .padding(horizontal = StarSpace.lg, vertical = StarSpace.md)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+    ) {
+        DoneTick(40.dp)
+        Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
     }
 }
 

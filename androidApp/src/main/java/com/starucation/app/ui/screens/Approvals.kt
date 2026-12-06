@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -156,7 +157,11 @@ fun ApprovalReviewContent(request: ApprovalRequest, onApprove: () -> Unit, onRej
         Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
             RequestSummary(request)
         }
-        PrimaryButton(stringResource(if (signature) R.string.sign_button else R.string.approvals_approve), onApprove, Modifier.padding(top = StarSpace.sm))
+        val confirm = rememberConfirmHaptic()
+        PrimaryButton(
+            stringResource(if (signature) R.string.sign_button else R.string.approvals_approve), { confirm(); onApprove() },
+            Modifier.padding(top = StarSpace.sm),
+        )
         SecondaryButton(stringResource(R.string.approvals_reject), onReject)
     }
 }

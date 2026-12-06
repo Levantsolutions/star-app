@@ -66,6 +66,7 @@ import com.starucation.app.ui.theme.LocalFamilyFace
 import com.starucation.app.ui.theme.LocalStarPalette
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
+import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
@@ -269,13 +270,14 @@ fun StarMark(size: Dp = 48.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val k = this.size.minDimension / 64f
         scale(k, k, pivot = Offset.Zero) {
-            drawRoundRect(StarColors.canvas, topLeft = Offset(2f, 2f), size = Size(60f, 60f), cornerRadius = CornerRadius(14f))
+            // The mark keeps its own colours in light and dark: light tile, emerald edge and star, brand-blue folio.
+            drawRoundRect(StarLightColors.canvas, topLeft = Offset(2f, 2f), size = Size(60f, 60f), cornerRadius = CornerRadius(14f))
             drawRoundRect(
-                StarColors.emerald, topLeft = Offset(2f, 2f), size = Size(60f, 60f), cornerRadius = CornerRadius(14f), style = Stroke(4f),
+                StarLightColors.emerald, topLeft = Offset(2f, 2f), size = Size(60f, 60f), cornerRadius = CornerRadius(14f), style = Stroke(4f),
             )
             translate(9.6f, 9.6f) {
                 scale(0.7f, 0.7f, pivot = Offset.Zero) {
-                    drawPath(star, StarColors.emerald)
+                    drawPath(star, StarLightColors.emerald)
                     drawPath(folio, blue)
                 }
             }

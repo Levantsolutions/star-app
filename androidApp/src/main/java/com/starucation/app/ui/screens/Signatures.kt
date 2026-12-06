@@ -1,5 +1,8 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.Confirmation
+import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +53,7 @@ fun SignaturesScreen(padding: PaddingValues, model: ShellModel, focusId: String?
     ) {
         item { Text(stringResource(R.string.module_signatures), style = MaterialTheme.typography.headlineSmall) }
         item { Text(stringResource(R.string.signatures_sub), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
-        if (state.justSigned != null) item { Notice(stringResource(R.string.sign_done), NoticeTone.SUCCESS) }
+        if (state.justSigned != null) item { Confirmation(stringResource(R.string.sign_done)) }
         when (val s = state.signRequests) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(s.error), NoticeTone.ERROR) }
@@ -77,9 +80,10 @@ private fun SignCard(request: SignRequest, months: MonthNames, onSign: () -> Uni
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         if (request.signed) {
-            Text(stringResource(R.string.sign_signed), style = MaterialTheme.typography.labelLarge, color = StarColors.emerald)
+            StatusBadge(stringResource(R.string.sign_signed), NoticeTone.SUCCESS)
         } else {
-            PrimaryButton(stringResource(R.string.sign_button), onSign)
+            val confirm = rememberConfirmHaptic()
+            PrimaryButton(stringResource(R.string.sign_button), { confirm(); onSign() })
         }
     }
 }
