@@ -1,7 +1,7 @@
 # STARUCATION Mobile App: Build Prompt
 
 Version 2, 2026-12-03. It replaces any earlier mobile brief.
-Owner: Yousef A. Salam (LDS, Levant Solutions).
+Owner: LDS (Levant Solutions).
 Product: STARUCATION, "Powered by LDS". Android app ID `com.starucation.app`.
 
 ---
