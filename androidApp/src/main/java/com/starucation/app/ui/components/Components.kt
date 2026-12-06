@@ -1,11 +1,11 @@
 package com.starucation.app.ui.components
 
-import java.time.format.FormatStyle
-import java.time.format.DateTimeFormatter
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.format.formatCalendarDate
+import com.starucation.core.format.MonthNames
+import androidx.compose.ui.res.stringArrayResource
 import java.time.ZoneId
-import java.time.LocalDate
 import java.time.Instant
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -320,19 +320,18 @@ fun BrandLockup(onBlue: Boolean, modifier: Modifier = Modifier) {
 
 /**
  * The phone is offline and the screen shows the saved copy (prompt section 18): says so, and how old it is.
- * Signing, paying and approving still need a connection; their screens say so when they are tried.
+ * The date reads like every other date in the app ("7 Dec 2026", the month as a word, Western digits) and the time
+ * like the timetable's ("08:15"), joined with the language's own comma, so the offline line never looks different
+ * from the rest of the screen. Signing, paying and approving still need a connection; their screens say so.
  */
 @Composable
-fun OfflineNote(savedAtMillis: Long, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
-    val saved = Instant.ofEpochMilli(savedAtMillis).atZone(ZoneId.systemDefault())
-    val sameDay = saved.toLocalDate() == LocalDate.now(ZoneId.systemDefault())
-    val style = if (sameDay) {
-        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-    } else {
-        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-    }
-    Notice(stringResource(R.string.offline_last_updated, saved.format(style.withLocale(locale))), NoticeTone.INFO, modifier)
+fun OfflineNote(savedAtMillis: Long, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
+    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val saved = Instant.ofEpochMilli(savedAtMillis).atZone(zone)
+    val date = formatCalendarDate(CalendarDate(saved.year, saved.monthValue, saved.dayOfMonth), months)
+    val time = "%02d:%02d".format(java.util.Locale.ROOT, saved.hour, saved.minute)
+    val whenSaved = stringResource(R.string.offline_date_time, date, time)
+    Notice(stringResource(R.string.offline_last_updated, whenSaved), NoticeTone.INFO, modifier)
 }
 
 @Composable

@@ -160,9 +160,6 @@ object UpdateScheduling {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
     }
-
-    /** After the content-free "config changed" push: wait 0 to 10 minutes from the install value. */
-    fun runAfterPush(context: Context) = runSoon(context, UpdateSchedule.pushDelay(installFraction(context)))
 }
 
 fun Context.isMeteredNetwork(): Boolean =

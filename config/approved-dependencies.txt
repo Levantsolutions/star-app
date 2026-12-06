@@ -3,7 +3,6 @@
 # Adding a line needs an owner-approved decision record (docs/PROMPT.md 19.3).
 org.jetbrains.kotlinx:kotlinx-coroutines-core                D-004 Kotlin Multiplatform core
 org.jetbrains.kotlinx:kotlinx-coroutines-android             D-004
-org.jetbrains.kotlinx:kotlinx-coroutines-play-services       D-004 awaits Firebase tasks
 org.jetbrains.kotlinx:kotlinx-serialization-json             D-004 JSON tree parsing
 io.ktor:ktor-client-core                                     D-004 networking (named in the prompt, section 10)
 io.ktor:ktor-client-okhttp                                   D-004
@@ -28,8 +27,6 @@ com.google.crypto.tink:tink-android                          D-007 encryption at
 androidx.work:work-runtime-ktx                               D-008 nightly update scheduling (section 9.2)
 androidx.browser:browser                                     D-009 Custom Tabs for hosted checkout and web-only steps
 androidx.biometric:biometric                                 D-010 optional app lock (section 11)
-com.google.firebase:firebase-bom                             D-011 FCM, an approved vendor (section 24)
-com.google.firebase:firebase-messaging                       D-011
 junit:junit                                                  D-005 tests only
 androidx.test:runner                                         D-005 tests only
 androidx.test.ext:junit                                      D-005 tests only

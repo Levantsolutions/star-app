@@ -1,8 +1,6 @@
 # Timing: cold start and home-screen scrolling on an Android emulator, for the owner's numbers.
-# On demand only: "Run workflow" on the Actions tab (once this file is on main), or a push to a timing/<name>
-# branch, which nothing does except someone asking for numbers (as record/** does for screenshots). Never on
-# ordinary pushes or PRs, never scheduled. Linux runner,
-# no macOS. Builds the "benchmark" variant (release code and shrinking, debug-signed, never published) and runs
+# When the owner asks ("Run workflow" on the Actions tab, or a push to a timing/<name> branch) and once a week on
+# main (D-061). Never on ordinary pushes, PRs or drafts. About 7 to 9 runner minutes a run. Linux runner, no macOS. Builds the "benchmark" variant (release code and shrinking, debug-signed, never published) and runs
 # scripts/timing/measure.py on an API 34 x86_64 emulator with animations on. An emulator on a shared CI machine
 # is not a phone: treat the numbers as a trend between runs, not as a mid-range phone's numbers.
 name: Timing
@@ -11,6 +9,9 @@ on:
   workflow_dispatch:
   push:
     branches: ["timing/**"]
+  # Once a week, as the owner allows (D-061): Monday 10:23 UTC, on main only.
+  schedule:
+    - cron: "23 10 * * 1"
 
 concurrency:
   group: timing-${{ github.ref }}
