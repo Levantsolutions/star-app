@@ -283,6 +283,7 @@ private fun problemLine(problem: NewExpenseClaim.Problem, currency: String): Str
 }
 
 /** One claim: what, category and day, the amount, and where it stands. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
     val accent = TileAccents.of(Module.EXPENSES)
@@ -300,8 +301,13 @@ private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
                     claim.category ?: stringResource(R.string.expenses_uncategorised),
                     claim.incurred?.let { formatCalendarDate(it, months) },
                 )
-                // Each part is isolated, so a category in the school's language never splits a date in the app's.
-                Text(details.joinToString(" · ") { "\u2068$it\u2069" }, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                // Each part is its own text, so a category in the school's language never splits a date in the app's.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
+                    details.forEachIndexed { i, part ->
+                        if (i > 0) Text("·", style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                        Text(part, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                    }
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
