@@ -300,7 +300,8 @@ private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
                     claim.category ?: stringResource(R.string.expenses_uncategorised),
                     claim.incurred?.let { formatCalendarDate(it, months) },
                 )
-                Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                // Each part is isolated, so a category in the school's language never splits a date in the app's.
+                Text(details.joinToString(" · ") { "\u2068$it\u2069" }, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
