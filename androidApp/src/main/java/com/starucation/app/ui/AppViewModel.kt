@@ -107,7 +107,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is SignInFlow.State.SignedIn -> {
                 val session = toSession(state.session)
                 graph.saveSession(session)
-                graph.registerDevice(session)
                 enterSessionScreen(session, state.fewRecoveryCodesLeft)
             }
         }
@@ -121,7 +120,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private fun enterSession(session: SchoolSession, fewCodes: Boolean) {
-        graph.registerDevice(session)
         _screen.value = enterSessionScreen(session, fewCodes)
     }
 
