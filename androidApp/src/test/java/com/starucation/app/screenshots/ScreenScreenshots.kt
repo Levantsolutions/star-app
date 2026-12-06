@@ -141,7 +141,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
-        offline: Boolean = false,
+        offline: Boolean = false, focus: String? = null,
     ) {
         val persona = data.personasOf(school).first { it.role == role }
         val demoSource = DemoSource(
@@ -152,7 +152,10 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
-            Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
+            Shell(
+                model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
+                initialTab = tab, initialFocus = focus,
+            )
         }
     }
 
@@ -255,6 +258,24 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianTodayOfflineDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_dark", dark = true, offline = true)
     @Test fun guardianTodayOfflineXl() =
         demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
+
+    // ---- homework with a photo (journey 14.3) ----
+
+    private fun firstOpenTask(): String? {
+        val persona = data.personasOf(school).first { it.role == Role.STUDENT }
+        val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "" })
+        return runBlocking { (source.homework() as? ApiResult.Ok)?.value?.firstOrNull { it.canSubmit && !it.submitted }?.id }
+    }
+    private val hw = Tab.Feature(Module.HOMEWORK)
+    @Test fun studentHomework() = demo(Role.STUDENT, hw, "homework")
+    @Test fun studentHomeworkXl() = demo(Role.STUDENT, hw, "homework_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun studentHomeworkDark() = demo(Role.STUDENT, hw, "homework_dark", dark = true)
+    @Test fun studentHomeworkDarkXl() = demo(Role.STUDENT, hw, "homework_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+    @Test fun studentHomeworkOpen() = demo(Role.STUDENT, hw, "homework_open", focus = firstOpenTask())
+    @Test fun studentHomeworkOpenXl() = demo(Role.STUDENT, hw, "homework_open_xl", size = DisplaySize.EXTRA_LARGE, focus = firstOpenTask())
+    @Test fun studentHomeworkOpenDark() = demo(Role.STUDENT, hw, "homework_open_dark", dark = true, focus = firstOpenTask())
+    @Test fun studentHomeworkOpenDarkXl() =
+        demo(Role.STUDENT, hw, "homework_open_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = firstOpenTask())
 
     // ---- dark (D-058), at Default and Extra large ----
 

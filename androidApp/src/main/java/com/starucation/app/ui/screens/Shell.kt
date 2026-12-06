@@ -145,7 +145,7 @@ fun Shell(
         AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode), onDismiss = { appearanceOpen = false })
     }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
-    var focus by rememberSaveable { mutableStateOf<String?>(null) }
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN

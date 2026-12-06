@@ -1,5 +1,8 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.theme.StarRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -95,8 +98,10 @@ fun PhotoPicker(sendLabel: String, onSend: (ByteArray, (Boolean) -> Unit) -> Uni
             })
             QuietButton(stringResource(R.string.cancel), { clear(); onCancel() })
         } else {
-            Image(image, contentDescription = stringResource(R.string.photo_preview), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp))
+            Image(
+                image, contentDescription = stringResource(R.string.photo_preview), contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(StarRadius.xl)),
+            )
             PrimaryButton(sendLabel, {
                 val bytes = photo ?: return@PrimaryButton
                 sending = true
