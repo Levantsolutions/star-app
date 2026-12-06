@@ -25,6 +25,13 @@ class ExpenseClaimTest {
     }
 
     @Test
+    fun latinAndArabicDigitsAndEveryDecimalMarkGiveTheSameWholeNumber() {
+        // One amount, typed four ways, is the same whole number of cents.
+        val typed = listOf("12.99", "12,99", "١٢٫٩٩", "۱۲٫۹۹", "١٢.٩٩", "12٫99")
+        typed.forEach { assertEquals(1299L, parseAmount(it, "CAD"), it) }
+    }
+
+    @Test
     fun anythingElseIsRefused() {
         listOf("", "  ", "-5", "+5", "1,250.00", "12.345", "1e3", "12..5", ".5", "abc", "12a", "1234567890123456")
             .forEach { assertNull(parseAmount(it, "CAD"), it) }

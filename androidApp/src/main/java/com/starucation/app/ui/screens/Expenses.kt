@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -183,20 +185,19 @@ private fun NewClaimCard(
         val claim = form.claim(data.currency, today)
         // An amount that cannot be read counts as zero, so it shows as the amount problem.
         val problem = if (form.tried) claim.problem(today, data.categories) else null
-        OutlinedTextField(
-            value = form.title, onValueChange = { form.title = it.take(NewExpenseClaim.MAX_TITLE) }, singleLine = true,
-            label = { Text(stringResource(R.string.expenses_title_label)) },
-            placeholder = { Text(stringResource(R.string.expenses_title_hint)) },
-            isError = problem == NewExpenseClaim.Problem.TITLE,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
+        LabelledField(
+            label = stringResource(R.string.expenses_title_label), value = form.title,
+            onValueChange = { form.title = it.take(NewExpenseClaim.MAX_TITLE) },
+            hint = stringResource(R.string.expenses_title_hint), isError = problem == NewExpenseClaim.Problem.TITLE,
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         )
-        OutlinedTextField(
-            value = form.amount, onValueChange = { form.amount = it.take(AMOUNT_CHARS) }, singleLine = true,
-            label = { Text(stringResource(R.string.expenses_amount_label, data.currency)) },
+        LabelledField(
+            label = stringResource(R.string.expenses_amount_label, data.currency), value = form.amount,
+            onValueChange = { form.amount = it.take(AMOUNT_CHARS) },
+            // An empty amount in the currency's own decimals ("0.00", "0.000", "0"), so the expected shape shows.
+            hint = formatMoney(Money(0, data.currency)).removePrefix(data.currency).trim(),
             isError = problem == NewExpenseClaim.Problem.AMOUNT,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         )
         if (data.categories.isNotEmpty()) {
             Text(stringResource(R.string.expenses_category), style = MaterialTheme.typography.titleSmall)
@@ -212,6 +213,25 @@ private fun NewClaimCard(
         Text(stringResource(R.string.expenses_receipt), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.expenses_receipt_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         receiptStep()
+    }
+}
+
+/**
+ * A text field with its label always visible above it, at every display size, rather than inside the field where it
+ * shrinks away while typing. The field takes the label as its accessible name; [hint] shows only while it is empty.
+ */
+@Composable
+private fun LabelledField(
+    label: String, value: String, onValueChange: (String) -> Unit, hint: String, isError: Boolean, keyboard: KeyboardOptions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = value, onValueChange = onValueChange, singleLine = true,
+            placeholder = { Text(hint, color = StarColors.textMuted) },
+            isError = isError, keyboardOptions = keyboard,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
     }
 }
 

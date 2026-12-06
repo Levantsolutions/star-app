@@ -62,6 +62,8 @@ data class ShellState(
     /** The homework just handed in, for the confirmation line. */
     val justHandedIn: String? = null,
     val expenses: Load<ExpenseClaims> = Load.Loading,
+    /** The school's IANA time zone from the platform, for the school's "today". */
+    val schoolTimeZone: String? = null,
     /** Set once a claim has been submitted in this visit, for the confirmation line. */
     val justClaimed: Boolean = false,
 )
@@ -81,12 +83,21 @@ class ShellModel(
     val hourOfDay: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) },
     /** The child chosen last time on this phone, so home opens on them (D-058). */
     private val lastChild: ChildMemory = ChildMemory.None,
-    /** Today's date on the phone, for the day an expense was incurred. */
-    val today: () -> CalendarDate = { java.time.LocalDate.now().let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) } },
+    /** The clock behind [today]; fixed in tests. */
+    private val clock: java.time.Clock = java.time.Clock.systemUTC(),
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
     val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
+
+    /**
+     * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the
+     * school's day wherever the phone is. Until the school's zone is known (or if it is not a valid zone), the phone's.
+     */
+    fun today(): CalendarDate {
+        val zone = _state.value.schoolTimeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+        return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
+    }
 
     fun start() {
         scope.launch {
@@ -94,7 +105,7 @@ class ShellModel(
             val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
             val children = (source.children() as? ApiResult.Ok)?.value.orEmpty()
             _state.value = _state.value.copy(
-                me = me, engine = CapabilityEngine(caps, killSwitches()), children = children,
+                me = me, engine = CapabilityEngine(caps, killSwitches()), children = children, schoolTimeZone = caps.schoolTimeZone,
                 selectedChild = children.firstOrNull { lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
             )
             refreshToday()

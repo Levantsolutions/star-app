@@ -13,6 +13,9 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
+import java.time.ZoneOffset
+import java.time.Instant
+import java.time.Clock
 import androidx.compose.ui.graphics.toArgb
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.ExpensesScreen
@@ -158,9 +161,9 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
-        offline: Boolean = false, focus: String? = null,
+        offline: Boolean = false, focus: String? = null, schoolId: String = school,
     ) {
-        val persona = data.personasOf(school).first { it.role == role }
+        val persona = data.personasOf(schoolId).first { it.role == role }
         val demoSource = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
@@ -169,7 +172,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, today = { CalendarDate(2026, 12, 7) })
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -298,16 +301,21 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     // ---- expense claim with a receipt photo (journey 14.5) ----
 
+    // One school (River, CAD, Vancouver) in both languages: only the app's words and number formatting change, never
+    // the school, its currency or its claims. Claim titles and categories are the school's own data, as it wrote them.
     private val exp = Tab.Feature(Module.EXPENSES)
-    @Test fun teacherExpenses() = demo(Role.TEACHER, exp, "expenses")
-    @Test fun teacherExpensesXl() = demo(Role.TEACHER, exp, "expenses_xl", size = DisplaySize.EXTRA_LARGE)
-    @Test fun teacherExpensesDark() = demo(Role.TEACHER, exp, "expenses_dark", dark = true)
-    @Test fun teacherExpensesDarkXl() = demo(Role.TEACHER, exp, "expenses_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
-    @Test fun teacherNewClaim() = demo(Role.TEACHER, exp, "expenses_new", focus = NEW_CLAIM)
-    @Test fun teacherNewClaimXl() = demo(Role.TEACHER, exp, "expenses_new_xl", size = DisplaySize.EXTRA_LARGE, focus = NEW_CLAIM)
-    @Test fun teacherNewClaimDark() = demo(Role.TEACHER, exp, "expenses_new_dark", dark = true, focus = NEW_CLAIM)
+    private val expSchool = "river"
+    @Test fun teacherExpenses() = demo(Role.TEACHER, exp, "expenses", schoolId = expSchool)
+    @Test fun teacherExpensesXl() = demo(Role.TEACHER, exp, "expenses_xl", size = DisplaySize.EXTRA_LARGE, schoolId = expSchool)
+    @Test fun teacherExpensesDark() = demo(Role.TEACHER, exp, "expenses_dark", dark = true, schoolId = expSchool)
+    @Test fun teacherExpensesDarkXl() =
+        demo(Role.TEACHER, exp, "expenses_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, schoolId = expSchool)
+    @Test fun teacherNewClaim() = demo(Role.TEACHER, exp, "expenses_new", focus = NEW_CLAIM, schoolId = expSchool)
+    @Test fun teacherNewClaimXl() =
+        demo(Role.TEACHER, exp, "expenses_new_xl", size = DisplaySize.EXTRA_LARGE, focus = NEW_CLAIM, schoolId = expSchool)
+    @Test fun teacherNewClaimDark() = demo(Role.TEACHER, exp, "expenses_new_dark", dark = true, focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherNewClaimDarkXl() =
-        demo(Role.TEACHER, exp, "expenses_new_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = NEW_CLAIM)
+        demo(Role.TEACHER, exp, "expenses_new_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherReceipt() = receiptShot("expenses_receipt")
     @Test fun teacherReceiptXl() = receiptShot("expenses_receipt_xl", size = DisplaySize.EXTRA_LARGE)
     @Test fun teacherReceiptDark() = receiptShot("expenses_receipt_dark", dark = true)
@@ -318,17 +326,15 @@ abstract class ScreenScreenshots(private val lang: String) {
      * here: a shop, two lines, a total and "Paid in cash", with no card number of any kind.
      */
     private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false) {
-        val persona = data.personasOf(school).first { it.role == Role.TEACHER }
+        val persona = data.personasOf(expSchool).first { it.role == Role.TEACHER }
         val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
-        val currency = data.school(school).currency
-        val form = ExpenseFormState(
-            title = if (arabic) "أصابع لاصق لنادي الفنون" else "Glue sticks for the art club",
-            amount = "12.99", categoryId = "$school-MAT", day = CalendarDate(2026, 12, 7),
-        )
+        val currency = data.school(expSchool).currency
+        // The same claim in both languages, typed as the person would (the title is their own words, in English here).
+        val form = ExpenseFormState(title = "Glue sticks for the art club", amount = "12.99", categoryId = "$expSchool-MAT", day = CalendarDate(2026, 12, 7))
         val receipt = madeUpReceipt(currency)
         shot("demo_teacher_$name", familyFace = false, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, today = { CalendarDate(2026, 12, 7) })
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             // The screen's own background, as the shell gives it, so dark text sits on the dark canvas.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
@@ -462,3 +468,6 @@ class ArabicScreenshots : ScreenScreenshots("ar")
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
+
+/** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
+private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
