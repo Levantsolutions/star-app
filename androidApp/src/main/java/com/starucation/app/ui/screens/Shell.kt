@@ -136,6 +136,8 @@ fun Shell(
     onDisplaySize: (DisplaySize) -> Unit = {},
     darkMode: DarkMode = DarkMode.SYSTEM,
     onDarkMode: (DarkMode) -> Unit = {},
+    /** The item the first screen opens on, as when it is opened from home; screenshot tests only. */
+    initialFocus: String? = null,
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
