@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.starucation.app.ui.screens.RaiseConcernScreen
@@ -35,7 +37,7 @@ import kotlin.test.assertTrue
 
 /** The demo never claims a concern was sent, and the words are gone once "Send" has gone through. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ConcernScreenTest {
     @get:Rule val compose = createComposeRule()
 
@@ -61,16 +63,16 @@ class ConcernScreenTest {
         val field = text(R.string.concern_label)
         // Too short: refused, with the reason, and nothing changes.
         compose.onNodeWithContentDescription(field).performTextInput("hello")
-        compose.onNodeWithText(text(R.string.concern_send), useUnmergedTree = true).performClick()
+        compose.onNode(hasText(text(R.string.concern_send)) and hasClickAction()).performScrollTo().performClick()
         assertTrue(compose.onAllNodesWithText(text(R.string.concern_too_short), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         // A real-looking concern: the demo result, never a claim that it was sent.
         compose.onNodeWithContentDescription(field).performTextInput(" there was something at the gate that worried me")
-        compose.onNodeWithText(text(R.string.concern_send), useUnmergedTree = true).performClick()
+        compose.onNode(hasText(text(R.string.concern_send)) and hasClickAction()).performScrollTo().performClick()
         assertTrue(compose.onAllNodesWithText(text(R.string.concern_demo_result), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("has been sent", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("worried me", substring = true).fetchSemanticsNodes().size)
         // Starting again gives an empty field; nothing was written to the demo's saved progress.
-        compose.onNodeWithText(text(R.string.concern_another), useUnmergedTree = true).performClick()
+        compose.onNode(hasText(text(R.string.concern_another)) and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithContentDescription(field).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         assertEquals(null, store.saved)
     }
