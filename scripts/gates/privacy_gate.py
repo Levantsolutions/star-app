@@ -113,7 +113,9 @@ def main() -> None:
         if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
             low = (read_text(path) or "").lower()
             for d in DENY:
-                if f'"{d}' in low or f":{d}" in low:
+                # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
+                # with one ("adjustment_requested", a platform status) is not a library reference.
+                if re.search(r'[":]' + re.escape(d) + r"(?![a-z_])", low):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
 
     for path in tracked_files():

@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.theme.StarColors
+import androidx.compose.foundation.border
 import com.starucation.app.ui.theme.StarRadius
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,7 +108,9 @@ fun PhotoPicker(
         } else {
             Image(
                 image, contentDescription = stringResource(R.string.photo_preview), contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(StarRadius.xl)),
+                // A thin edge, so a white receipt or page still shows where the photo ends.
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(StarRadius.xl))
+                    .border(1.dp, StarColors.divider, RoundedCornerShape(StarRadius.xl)),
             )
             PrimaryButton(sendLabel, {
                 val bytes = photo ?: return@PrimaryButton
