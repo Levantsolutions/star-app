@@ -20,7 +20,7 @@ does nothing in GitHub. Where GitHub refuses an action, Claude reports the exact
 
 | Setting | Where | Needed by |
 |---|---|---|
-| Dev host: the `dev_host` input of each Dev APK run (`https://` plus the host name, lower case, no path, no trailing slash). A repository secret `STARUCATION_DEV_HOST`, if it ever exists, overrides the input | Typed when starting the run | Dev APK. Never committed; masked in the run log |
+| Dev host: the repository variable `DEV_BASE_URL` (`https://` plus the host name, lower case, no path, no trailing slash), set once by the owner under Settings, Secrets and variables, Actions, Variables. The run's optional `dev_host` input overrides it for one run | Owner, once | Dev APK. Never committed; masked once read, though GitHub may print it once in the run log, which only people with access to the repository see |
 | Workflow token may write contents | Granted per job in the workflow file (`contents: write` on "Import fonts", push of its branch only) | Import fonts |
 | "Allow GitHub Actions to create and approve pull requests": **off** | Settings, Actions, General | Nothing: workflows push a branch and the PR is opened by the operator, so no workflow can approve a PR |
 
@@ -108,3 +108,6 @@ feature is hidden at the next update; a switch can only hide, never grant. Publi
 4. **Suspected token leak:** ask the platform to revoke sessions for the account; sign-out on any device also ends every session of the account.
 5. **Sign-in or loading shows "Can't reach the school service":** something in front of the platform (its edge protection, a proxy or a captive portal) answered instead of the platform. Sessions are kept and no sign-in attempt is used up. Check the environment's edge settings with the platform team, or the person's network.
 6. **Push flood or wrong push content:** the app ignores any push that is not exactly the content-free format; disable sending on the platform.
+
+## Making a test build (Dev APK)
+Started by hand only, never on a push or merge (CI minutes). Actions, Dev APK, Run workflow, branch main, leave the Dev host empty (it comes from `DEV_BASE_URL`). The build is numbered 0.1.0-dev.<run number>; the artifact `starucation-0.1.0-dev.<run number>` is kept 1 day. The same number shows on the app's welcome screen, in its Settings and under the phone's Settings, Apps, STARUCATION.
