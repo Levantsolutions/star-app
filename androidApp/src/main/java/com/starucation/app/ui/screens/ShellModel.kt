@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.offline.OfflineSource
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityAnswer
@@ -36,6 +37,10 @@ data class ShellState(
     val children: List<Child> = emptyList(),
     val selectedChild: String? = null,
     val today: Load<TodaySnapshot> = Load.Loading,
+    /** When the Today on screen was saved, if the phone is offline and it is the saved copy; null when live. */
+    val todaySavedAt: Long? = null,
+    /** The same for the notifications list. */
+    val notificationsSavedAt: Long? = null,
     val notifications: Load<List<NotificationItem>> = Load.Loading,
     val unread: Int = 0,
     val nextCursor: String? = null,
@@ -95,13 +100,14 @@ class ShellModel(
 
     suspend fun refreshToday() {
         val r = source.today(_state.value.selectedChild)
-        _state.value = _state.value.copy(today = r.toLoad(_state.value.today))
+        _state.value = _state.value.copy(today = r.toLoad(_state.value.today), todaySavedAt = (source as? OfflineSource)?.savedAt)
     }
 
     suspend fun refreshNotifications() {
         when (val r = source.notifications(null, PAGE, false)) {
             is ApiResult.Ok -> _state.value = _state.value.copy(
                 notifications = Load.Ready(r.value.items, now()), unread = r.value.unread, nextCursor = r.value.next,
+                notificationsSavedAt = (source as? OfflineSource)?.savedAt,
             )
             is ApiResult.Failed -> { handle(r.error); _state.value = _state.value.copy(notifications = keepOrFail(_state.value.notifications, r.error)) }
         }

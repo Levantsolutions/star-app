@@ -1,5 +1,11 @@
 package com.starucation.app.screenshots
 
+import kotlinx.coroutines.runBlocking
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.offline.OfflineStore
+import com.starucation.core.offline.OfflineSource
 import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.core.model.Money
 import com.starucation.core.data.ApprovalKind
@@ -135,12 +141,14 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
+        offline: Boolean = false,
     ) {
         val persona = data.personasOf(school).first { it.role == role }
-        val source = DemoSource(
+        val demoSource = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
+        val source = if (offline) offlineCopyOf(demoSource) else demoSource
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
@@ -214,6 +222,50 @@ abstract class ScreenScreenshots(private val lang: String) {
     }
     @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
+
+    /**
+     * The demo data as an offline copy: saved once while "online" at 08:15 UTC on 7 Dec 2026, then every read
+     * answers Offline, so the screens show the saved copy and its time.
+     */
+    private fun offlineCopyOf(demo: DemoSource): OfflineSource {
+        var online = true
+        val network = object : SchoolDataSource by demo {
+            override suspend fun today(childId: String?) = if (online) demo.today(childId) else ApiResult.Failed(ApiError.Offline)
+            override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean) =
+                if (online) demo.notifications(before, limit, unreadOnly) else ApiResult.Failed(ApiError.Offline)
+        }
+        val saved = mutableMapOf<String, String>()
+        val store = object : OfflineStore {
+            override fun read(name: String) = saved[name]
+            override fun write(name: String, value: String) { saved[name] = value }
+            override fun clear() = saved.clear()
+        }
+        val copy = OfflineSource(network, store) { SAVED_AT }
+        runBlocking {
+            val children = (demo.children() as? ApiResult.Ok)?.value.orEmpty()
+            (children.map { it.id } + listOf<String?>(null)).forEach { copy.today(it) }
+            copy.notifications(null, 20, false)
+        }
+        online = false
+        return copy
+    }
+
+    @Test fun guardianTodayOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline", offline = true)
+    @Test fun guardianNotificationsOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline", offline = true)
+    @Test fun guardianTodayOfflineDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_dark", dark = true, offline = true)
+    @Test fun guardianTodayOfflineXl() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
+    // The rest of the set the owner reviews: light and dark at Default and Extra large, for both offline screens.
+    @Test fun guardianTodayOfflineDarkXl() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, offline = true)
+    @Test fun guardianNotificationsOfflineDark() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_dark", dark = true, offline = true)
+    @Test fun guardianNotificationsOfflineXl() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
+    @Test fun guardianNotificationsOfflineDarkXl() = demo(
+        Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true,
+        offline = true,
+    )
 
     // ---- dark (D-058), at Default and Extra large ----
 
@@ -300,6 +352,8 @@ abstract class ScreenScreenshots(private val lang: String) {
     }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
 }
+
+private const val SAVED_AT = 1_796_631_300_000L // 2026-12-07T08:15:00Z
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

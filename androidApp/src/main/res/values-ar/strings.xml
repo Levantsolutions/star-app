@@ -74,6 +74,7 @@
     <string name="home_action_review">المراجعة الآن</string>
     <string name="home_action_open">فتح</string>
     <string name="home_coming_up">القادم</string>
+    <string name="offline_last_updated">أنت غير متصل بالإنترنت. آخر تحديث: %1$s.</string>
     <string name="home_see_all">عرض الكل (%1$d)</string>
     <string name="home_show_fewer">عرض أقل</string>
     <string name="home_tile_waiting">بانتظارك: %1$d</string>
@@ -266,4 +267,5 @@
         <item>يناير</item><item>فبراير</item><item>مارس</item><item>أبريل</item><item>مايو</item><item>يونيو</item>
         <item>يوليو</item><item>أغسطس</item><item>سبتمبر</item><item>أكتوبر</item><item>نوفمبر</item><item>ديسمبر</item>
     </string-array>
+    <string name="offline_date_time">%1$s، %2$s</string>
 </resources>

@@ -1,5 +1,11 @@
 package com.starucation.app.ui.components
 
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.format.formatCalendarDate
+import com.starucation.core.format.MonthNames
+import androidx.compose.ui.res.stringArrayResource
+import java.time.ZoneId
+import java.time.Instant
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -310,6 +316,22 @@ fun BrandLockup(onBlue: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * The phone is offline and the screen shows the saved copy (prompt section 18): says so, and how old it is.
+ * The date reads like every other date in the app ("7 Dec 2026", the month as a word, Western digits) and the time
+ * like the timetable's ("08:15"), joined with the language's own comma, so the offline line never looks different
+ * from the rest of the screen. Signing, paying and approving still need a connection; their screens say so.
+ */
+@Composable
+fun OfflineNote(savedAtMillis: Long, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
+    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val saved = Instant.ofEpochMilli(savedAtMillis).atZone(zone)
+    val date = formatCalendarDate(CalendarDate(saved.year, saved.monthValue, saved.dayOfMonth), months)
+    val time = "%02d:%02d".format(java.util.Locale.ROOT, saved.hour, saved.minute)
+    val whenSaved = stringResource(R.string.offline_date_time, date, time)
+    Notice(stringResource(R.string.offline_last_updated, whenSaved), NoticeTone.INFO, modifier)
 }
 
 @Composable

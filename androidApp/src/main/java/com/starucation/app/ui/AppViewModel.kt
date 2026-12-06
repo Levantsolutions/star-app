@@ -1,5 +1,6 @@
 package com.starucation.app.ui
 
+import com.starucation.core.offline.OfflineSource
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -123,7 +124,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun enterSessionScreen(session: SchoolSession, fewCodes: Boolean): Screen.Signed {
-        val source = PlatformSource(graph.api(), token = { session.token }, today = { today() })
+        // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
+        val source = OfflineSource(
+            PlatformSource(graph.api(), token = { session.token }, today = { today() }), graph.offlineStore(session), System::currentTimeMillis,
+        )
         return Screen.Signed(session, source, fewCodes)
     }
 
