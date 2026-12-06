@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -133,7 +134,11 @@ abstract class ScreenScreenshots(private val lang: String) {
         val density = LocalDensity.current
         val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])); this.fontScale = fontScale } }
         val context = remember { base.createConfigurationContext(config) }
+        // The photo picker's camera and gallery launchers need the activity's result registry, which the
+        // configuration context does not carry; hand the activity's own registry on.
+        val registry = checkNotNull(LocalActivityResultRegistryOwner.current)
         CompositionLocalProvider(
+            LocalActivityResultRegistryOwner provides registry,
             LocalContext provides context, LocalConfiguration provides config,
             LocalDensity provides Density(density.density, fontScale),
         ) { content() }
