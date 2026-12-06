@@ -175,6 +175,9 @@ enum class DisplaySize(val scale: Float) { SMALL(0.9f), DEFAULT(1f), LARGE(1.15f
 
 val LocalDisplaySize = staticCompositionLocalOf { DisplaySize.DEFAULT }
 
+/** The app's own vibration setting (Appearance): when off, the app never vibrates, whatever the phone allows. */
+val LocalHapticsOn = staticCompositionLocalOf { true }
+
 /** Light or dark colours: the phone's choice by default, or always one of them (Appearance sheet, D-058). */
 enum class DarkMode { SYSTEM, LIGHT, DARK }
 
@@ -188,6 +191,7 @@ private fun reduceMotion(context: Context): Boolean =
 fun StarTheme(
     theme: StarThemeName, familyFace: Boolean, arabic: Boolean, displaySize: DisplaySize = DisplaySize.DEFAULT,
     dark: Boolean = false,
+    haptics: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Chosen before anything below reads a colour (StarColors follows this switch everywhere).
@@ -206,6 +210,7 @@ fun StarTheme(
     val phone = LocalDensity.current
     CompositionLocalProvider(
         LocalStarPalette provides StarPalette(accent, fill = themeAccent.brand), LocalFamilyFace provides familyFace, LocalReduceMotion provides reduce,
+        LocalHapticsOn provides haptics,
         LocalDisplaySize provides displaySize,
         LocalDensity provides Density(phone.density * displaySize.scale, phone.fontScale),
     ) {

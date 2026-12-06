@@ -200,6 +200,8 @@
     <string name="cd_notifications">Notifications</string>
     <string name="appearance">Appearance</string>
     <string name="appearance_theme">Colour theme</string>
+    <string name="haptics_title">Vibration on confirmations</string>
+    <string name="haptics_note">A light vibration after signing, approving, saving or handing in. Your phone\'s own setting applies too.</string>
     <string name="colours_mode">Light or dark</string>
     <string name="colours_system">Same as phone</string>
     <string name="colours_light">Light</string>

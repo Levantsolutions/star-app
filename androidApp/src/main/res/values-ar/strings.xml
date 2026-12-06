@@ -201,6 +201,8 @@
     <string name="cd_notifications">الإشعارات</string>
     <string name="appearance">المظهر</string>
     <string name="appearance_theme">سمة الألوان</string>
+    <string name="haptics_title">الاهتزاز عند التأكيد</string>
+    <string name="haptics_note">اهتزاز خفيف بعد التوقيع أو الموافقة أو الحفظ أو التسليم. يُطبَّق إعداد هاتفك أيضًا.</string>
     <string name="colours_mode">فاتح أو داكن</string>
     <string name="colours_system">مثل الهاتف</string>
     <string name="colours_light">فاتح</string>

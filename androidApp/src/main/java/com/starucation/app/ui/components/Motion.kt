@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import com.starucation.app.ui.theme.LocalHapticsOn
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -63,9 +64,14 @@ fun Modifier.sharedTile(key: String): Modifier {
     return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen) }
 }
 
-/** A light confirming tap of the phone's vibration, for a key confirmation (sign, approve, save the register). */
+/**
+ * A light confirming tap of the phone's vibration, for a key confirmation (sign, approve, save the register, hand
+ * in). Only when the app's vibration setting is on (Appearance); the phone's own touch-feedback setting applies too,
+ * since Android ignores the request when the person has turned vibration feedback off.
+ */
 @Composable
 fun rememberConfirmHaptic(): () -> Unit {
     val haptic = LocalHapticFeedback.current
-    return remember(haptic) { { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } }
+    val on = LocalHapticsOn.current
+    return remember(haptic, on) { { if (on) haptic.performHapticFeedback(HapticFeedbackType.Confirm) } }
 }

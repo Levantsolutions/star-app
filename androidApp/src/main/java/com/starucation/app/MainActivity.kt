@@ -210,12 +210,14 @@ class MainActivity : FragmentActivity() {
             DarkMode.LIGHT -> false
             DarkMode.DARK -> true
         }
+        var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size, dark = dark) {
+        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() },
                 mode, { m -> mode = m; prefs.edit().putString("darkMode", m.name).apply() },
+                haptics, { h -> haptics = h; prefs.edit().putBoolean("haptics", h).apply() },
             )
             if (isLocked) {
                 // Nothing of the session shows while locked; the button asks again if the prompt was cancelled.
@@ -253,6 +255,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
+            haptics = look.haptics, onHaptics = look.onHaptics,
             settings = { padding ->
                 SettingsScreen(
                     padding,
@@ -287,6 +290,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
+            haptics = look.haptics, onHaptics = look.onHaptics,
             demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )

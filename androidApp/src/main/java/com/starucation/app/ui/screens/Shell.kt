@@ -136,6 +136,8 @@ fun Shell(
     onDisplaySize: (DisplaySize) -> Unit = {},
     darkMode: DarkMode = DarkMode.SYSTEM,
     onDarkMode: (DarkMode) -> Unit = {},
+    haptics: Boolean = true,
+    onHaptics: (Boolean) -> Unit = {},
     /** The item the first screen opens on, as when it is opened from home; screenshot tests only. */
     initialFocus: String? = null,
 ) {
@@ -144,7 +146,10 @@ fun Shell(
     // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen) {
-        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode), onDismiss = { appearanceOpen = false })
+        AppearanceSheet(
+            AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode, haptics, onHaptics),
+            onDismiss = { appearanceOpen = false },
+        )
     }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf(initialFocus) }
