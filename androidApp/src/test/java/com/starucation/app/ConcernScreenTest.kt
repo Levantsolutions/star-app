@@ -210,7 +210,13 @@ class ConcernScreenTest {
         ConcernDraft.screenOn = { screenOn }
     }
 
-    @After fun cleanDraft() = ConcernDraft.clear()
+    @After fun cleanDraft() {
+        ConcernDraft.clear()
+        // Put the real clocks and screen state back, so nothing leaks into other tests.
+        ConcernDraft.clock = { android.os.SystemClock.elapsedRealtime() }
+        ConcernDraft.awakeClock = { android.os.SystemClock.uptimeMillis() }
+        ConcernDraft.screenOn = { true }
+    }
 
     private val draft = "something I want to tell the school"
 
