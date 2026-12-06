@@ -31,6 +31,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The demo never claims a concern was sent, and the words are gone once "Send" has gone through. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,16 +61,16 @@ class ConcernScreenTest {
         val field = text(R.string.concern_label)
         // Too short: refused, with the reason, and nothing changes.
         compose.onNodeWithContentDescription(field).performTextInput("hello")
-        compose.onNodeWithText(text(R.string.concern_send)).performClick()
-        compose.onNodeWithText(text(R.string.concern_too_short)).assertExists()
+        compose.onNodeWithText(text(R.string.concern_send), useUnmergedTree = true).performClick()
+        assertTrue(compose.onAllNodesWithText(text(R.string.concern_too_short), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         // A real-looking concern: the demo result, never a claim that it was sent.
         compose.onNodeWithContentDescription(field).performTextInput(" there was something at the gate that worried me")
-        compose.onNodeWithText(text(R.string.concern_send)).performClick()
-        compose.onNodeWithText(text(R.string.concern_demo_result)).assertExists()
+        compose.onNodeWithText(text(R.string.concern_send), useUnmergedTree = true).performClick()
+        assertTrue(compose.onAllNodesWithText(text(R.string.concern_demo_result), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("has been sent", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("worried me", substring = true).fetchSemanticsNodes().size)
         // Starting again gives an empty field; nothing was written to the demo's saved progress.
-        compose.onNodeWithText(text(R.string.concern_another)).performClick()
+        compose.onNodeWithText(text(R.string.concern_another), useUnmergedTree = true).performClick()
         compose.onNodeWithContentDescription(field).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         assertEquals(null, store.saved)
     }
