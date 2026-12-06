@@ -2719,35 +2719,35 @@
   {
    "id": "river-pup-5-hw-1",
    "for": "river-pup-5",
-   "subject": "Social Studies",
+   "subject": "English",
    "title": "Reading log, chapter 4",
    "dueInDays": 1
   },
   {
    "id": "river-pup-5-hw-2",
    "for": "river-pup-5",
-   "subject": "Art",
+   "subject": "Mathematics",
    "title": "Fractions practice sheet",
    "dueInDays": 2
   },
   {
    "id": "river-pup-5-hw-3",
    "for": "river-pup-5",
-   "subject": "Physical Education",
+   "subject": "Science",
    "title": "Plant cell diagram",
    "dueInDays": 4
   },
   {
    "id": "river-pup-6-hw-1",
    "for": "river-pup-6",
-   "subject": "Mathematics",
+   "subject": "English",
    "title": "Reading log, chapter 4",
    "dueInDays": 1
   },
   {
    "id": "river-pup-6-hw-2",
    "for": "river-pup-6",
-   "subject": "English",
+   "subject": "Mathematics",
    "title": "Fractions practice sheet",
    "dueInDays": 2
   },
@@ -2761,22 +2761,22 @@
   {
    "id": "lycee-pup-5-hw-1",
    "for": "lycee-pup-5",
-   "subject": "Histoire-Géographie",
+   "subject": "Mathématiques",
    "title": "Exercices 4 à 9, page 52",
    "dueInDays": 1
   },
   {
    "id": "lycee-pup-5-hw-2",
    "for": "lycee-pup-5",
-   "subject": "Arts plastiques",
+   "subject": "Français",
    "title": "Lecture du chapitre 3",
    "dueInDays": 3
   },
   {
    "id": "lycee-pup-5-hw-3",
    "for": "lycee-pup-5",
-   "subject": "Éducation physique",
-   "title": "Préparer un exposé de deux minutes",
+   "subject": "Sciences",
+   "title": "Préparer un exposé de deux minutes sur les volcans",
    "dueInDays": 5
   },
   {
@@ -2797,27 +2797,27 @@
    "id": "lycee-pup-6-hw-3",
    "for": "lycee-pup-6",
    "subject": "Sciences",
-   "title": "Préparer un exposé de deux minutes",
+   "title": "Préparer un exposé de deux minutes sur les volcans",
    "dueInDays": 5
   },
   {
    "id": "arabic-pup-5-hw-1",
    "for": "arabic-pup-5",
-   "subject": "الدراسات الاجتماعية",
+   "subject": "الرياضيات",
    "title": "حل تمارين الكسور، صفحة 22",
    "dueInDays": 1
   },
   {
    "id": "arabic-pup-5-hw-2",
    "for": "arabic-pup-5",
-   "subject": "الفنون",
+   "subject": "اللغة العربية",
    "title": "كتابة فقرة عن فصل الشتاء",
    "dueInDays": 2
   },
   {
    "id": "arabic-pup-5-hw-3",
    "for": "arabic-pup-5",
-   "subject": "التربية البدنية",
+   "subject": "العلوم",
    "title": "رسم دورة الماء في الطبيعة",
    "dueInDays": 6
   },

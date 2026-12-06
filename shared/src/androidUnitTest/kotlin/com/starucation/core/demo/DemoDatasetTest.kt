@@ -237,6 +237,19 @@ class DemoDatasetTest {
     }
 
     @Test
+    fun everyPieceOfHomeworkHasTheSubjectItBelongsTo() {
+        // A demo that files a fractions sheet under Art looks careless to a school (owner review, 6 Dec).
+        val expected = mapOf(
+            "Reading log, chapter 4" to "English", "Fractions practice sheet" to "Mathematics", "Plant cell diagram" to "Science",
+            "Exercices 4 à 9, page 52" to "Mathématiques", "Lecture du chapitre 3" to "Français",
+            "Préparer un exposé de deux minutes sur les volcans" to "Sciences",
+            "حل تمارين الكسور، صفحة 22" to "الرياضيات", "كتابة فقرة عن فصل الشتاء" to "اللغة العربية", "رسم دورة الماء في الطبيعة" to "العلوم",
+        )
+        assertTrue(data.homework.isNotEmpty())
+        data.homework.forEach { assertEquals(expected[it.title], it.subject, it.title) }
+    }
+
+    @Test
     fun teachersSeeTheirClaimsWithThePlatformsCategories() = runSuspend {
         val r = (source("river-tch-3").expenses() as ApiResult.Ok).value
         assertEquals("CAD", r.currency)

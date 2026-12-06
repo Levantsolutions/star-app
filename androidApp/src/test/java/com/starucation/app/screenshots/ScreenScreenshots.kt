@@ -280,6 +280,17 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianTodayOfflineDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_dark", dark = true, offline = true)
     @Test fun guardianTodayOfflineXl() =
         demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
+    // The rest of the set the owner reviews: light and dark at Default and Extra large, for both offline screens.
+    @Test fun guardianTodayOfflineDarkXl() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, offline = true)
+    @Test fun guardianNotificationsOfflineDark() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_dark", dark = true, offline = true)
+    @Test fun guardianNotificationsOfflineXl() =
+        demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
+    @Test fun guardianNotificationsOfflineDarkXl() = demo(
+        Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true,
+        offline = true,
+    )
 
     // ---- homework with a photo (journey 14.3) ----
 
