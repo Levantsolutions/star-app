@@ -5,7 +5,6 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -14,11 +13,7 @@ import kotlin.test.assertFalse
 import com.starucation.core.data.SchoolDataSource
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.withKeyDown
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
@@ -105,17 +100,20 @@ class ConcernScreenTest {
 
     private fun systemClipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
 
+    private fun systemClipText(): String? = systemClipboard().primaryClip?.getItemAt(0)?.text?.toString()
+
     /**
-     * The control for [nothingReachesTheClipboard]: in exactly the same setup, an ordinary field without the
-     * protection does copy, so an empty clipboard there proves the protection and not a setup where Copy never works.
+     * The control for the two tests below: in exactly the same setup, an ordinary field without the protection does
+     * copy and cut through the screen reader's actions, so an empty clipboard there proves the protection, not a setup
+     * where Copy never works. (Hardware shortcuts can't be exercised here: an ordinary field ignores Ctrl+C in this
+     * setup too. They reach the same clipboard layer, which the protection replaces.)
      */
-    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun anOrdinaryFieldDoesCopyInThisSetup() {
+    fun anOrdinaryFieldCopiesAndCutsInThisSetup() {
         systemClipboard().clearPrimaryClip()
+        var value by mutableStateOf("")
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) {
-                var value by remember { mutableStateOf("") }
                 OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.semantics { contentDescription = "plain" })
             }
         }
@@ -124,42 +122,42 @@ class ConcernScreenTest {
         field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 35, false) }
         field.performSemanticsAction(SemanticsActions.CopyText)
         compose.waitForIdle()
-        assertEquals("words that an ordinary field copies", systemClipboard().primaryClip?.getItemAt(0)?.text?.toString())
+        assertEquals("words that an ordinary field copies", systemClipText())
         systemClipboard().clearPrimaryClip()
-        // Key presses go to the focused field.
-        field.performSemanticsAction(SemanticsActions.RequestFocus)
         field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 35, false) }
-        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        field.performSemanticsAction(SemanticsActions.CutText)
         compose.waitForIdle()
-        assertEquals("words that an ordinary field copies", systemClipboard().primaryClip?.getItemAt(0)?.text?.toString())
+        assertEquals("words that an ordinary field copies", systemClipText())
+        assertEquals("", value)
     }
 
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun nothingReachesTheClipboardAndCutDeletesNothing() {
+    private val words = "words that must never be copied anywhere"
+
+    private fun protectedField(): androidx.compose.ui.test.SemanticsNodeInteraction {
         systemClipboard().clearPrimaryClip()
         compose.setContent { StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) } }
-        val words = "words that must never be copied anywhere"
         val field = compose.onNodeWithContentDescription(text(R.string.concern_label))
         field.performTextInput(words)
-        val stillThere = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(words))
-        // Each attempt starts from the full text, selected, and must leave both the text and the clipboard untouched.
-        val attempts = listOf<Pair<String, () -> Unit>>(
-            "TalkBack Copy" to { field.performSemanticsAction(SemanticsActions.CopyText) },
-            "Ctrl+C" to { field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } } },
-            "TalkBack Cut" to { field.performSemanticsAction(SemanticsActions.CutText) },
-            "Ctrl+X" to { field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } } },
-            "Shift+Delete" to { field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Delete) } } },
-        )
-        for ((name, attempt) in attempts) {
-            field.assert(stillThere) { "before $name" }
-            field.performSemanticsAction(SemanticsActions.RequestFocus)
-            field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, words.length, false) }
-            attempt()
-            compose.waitForIdle()
-            assertFalse(systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true, name)
-            field.assert(stillThere) { "after $name" }
-        }
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, words.length, false) }
+        return field
+    }
+
+    @Test
+    fun theScreenReadersCopyReachesNothing() {
+        val field = protectedField()
+        field.performSemanticsAction(SemanticsActions.CopyText)
+        compose.waitForIdle()
+        assertEquals(null, systemClipText())
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(words)))
+    }
+
+    @Test
+    fun theScreenReadersCutReachesNothingAndDeletesNothing() {
+        val field = protectedField()
+        field.performSemanticsAction(SemanticsActions.CutText)
+        compose.waitForIdle()
+        assertEquals(null, systemClipText())
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(words)))
     }
 
     @Test
