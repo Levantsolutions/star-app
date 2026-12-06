@@ -39,7 +39,7 @@ class SchoolTodayTest {
         }
         val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, clock = noonUtc)
         model.start()
-        return model.today()
+        return model.today
     }
 
     @Test fun vancouverSchool() = assertEquals(CalendarDate(2026, 12, 7), todayAt("America/Vancouver"))
