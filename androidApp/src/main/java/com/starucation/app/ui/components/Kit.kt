@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.ui.unit.Constraints
 import com.starucation.app.ui.theme.StarLightColors
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -154,9 +155,9 @@ fun StarTile(
 }
 
 /**
- * Text that never breaks inside a word: when a single word is wider than the space (a long label, or 200% text),
- * the size steps down until every word fits, to at most [minScale] of the style's size (60% unless a caller,
- * such as the school name, asks to go further rather than ever split a word).
+ * Text that never breaks inside a word and is never cut short: when a single word is wider than the space, or the
+ * whole text needs more than [maxLines] lines (a long label, or 200% text), the size steps down until it fits,
+ * to at most [minScale] of the style's size (60% unless a caller, such as the school name, asks to go further).
  */
 @Composable
 fun WordSafeText(
@@ -168,7 +169,8 @@ fun WordSafeText(
         val width = constraints.maxWidth
         val fitted = remember(text, style, width, measurer) {
             val words = text.split(' ').filter { it.isNotEmpty() }
-            fun fits(s: TextStyle) = words.all { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width <= width }
+            fun fits(s: TextStyle) = words.all { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width <= width } &&
+                (maxLines == Int.MAX_VALUE || !measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow)
             var scale = 1f
             while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
             style.scaled(scale.coerceAtLeast(minScale))
