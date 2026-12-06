@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.starucation.app.push.AppEvent
 import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
@@ -248,7 +247,6 @@ class MainActivity : FragmentActivity() {
                 lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
             )
         }
-        LaunchedEffect(model) { graph.events.collect { if (it == AppEvent.RefreshNotifications) model.refreshAll() } }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
