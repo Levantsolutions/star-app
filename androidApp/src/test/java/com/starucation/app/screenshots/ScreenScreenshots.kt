@@ -13,6 +13,7 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -331,6 +332,13 @@ abstract class ScreenScreenshots(private val lang: String) {
         demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_xl_text200", fontScale = 2f, size = DisplaySize.EXTRA_LARGE)
     @Test fun appearanceSheet() = shot("appearance") { AppearanceFrame(DisplaySize.DEFAULT) }
     @Test fun appearanceSheetExtraLarge() = shot("appearance_xl", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
+    @Test fun appearanceDarkExtraLarge() =
+        shot("appearance_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
+    @Test fun appearanceExtraLargeScrolled() =
+        shot("appearance_xl_end", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE, atEnd = true) }
+    @Test fun appearanceExtraLargeScrolledDark() =
+        shot("appearance_xl_end_dark", size = DisplaySize.EXTRA_LARGE, dark = true) { AppearanceFrame(DisplaySize.EXTRA_LARGE, atEnd = true) }
+    @Test fun appearanceVibrationOff() = shot("appearance_vibration_off") { AppearanceFrame(DisplaySize.DEFAULT, haptics = false) }
 
     @Test fun principalApprovalReview() = shot("demo_principal_approval_review", familyFace = false) {
         SheetFrame {
@@ -348,7 +356,13 @@ abstract class ScreenScreenshots(private val lang: String) {
     )
 
     @Composable
-    private fun AppearanceFrame(size: DisplaySize) = SheetFrame { AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {})) }
+    private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
+        // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
+        AppearanceContent(
+            AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
+            scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
+        )
+    }
 
     /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
     @Composable
