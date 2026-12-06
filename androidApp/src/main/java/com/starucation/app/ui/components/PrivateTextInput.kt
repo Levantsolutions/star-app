@@ -1,5 +1,7 @@
 package com.starucation.app.ui.components
 
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -29,16 +31,18 @@ import androidx.compose.ui.text.AnnotatedString
  * - nothing can be copied or cut to the clipboard by any route: the text menu has no Copy or Cut, the clipboard the
  *   field sees takes nothing in (so TalkBack's Copy and Ctrl+C or Ctrl+X do nothing) while Paste still works, and the
  *   keyboard's own Copy and Cut buttons are refused at the input connection.
+ * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
+ *   over, and the field ignores a deletion that arrives while it is armed ([CutGuard.allows]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun PrivateTextInput(content: @Composable () -> Unit) {
+fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
     val platformToolbar = LocalTextToolbar.current
     val platformClipboardManager = LocalClipboardManager.current
     val platformClipboard = LocalClipboard.current
     val toolbar = remember(platformToolbar) { NoCopyToolbar(platformToolbar) }
-    val clipboardManager = remember(platformClipboardManager) { PasteOnlyClipboardManager(platformClipboardManager) }
-    val clipboard = remember(platformClipboard) { PasteOnlyClipboard(platformClipboard) }
+    val clipboardManager = remember(platformClipboardManager, guard) { PasteOnlyClipboardManager(platformClipboardManager, guard) }
+    val clipboard = remember(platformClipboard, guard) { PasteOnlyClipboard(platformClipboard, guard) }
     InterceptPlatformTextInput(
         interceptor = { request, next ->
             val private = object : PlatformTextInputMethodRequest {
@@ -76,26 +80,44 @@ private class NoCopyToolbar(private val inner: TextToolbar) : TextToolbar {
 }
 
 /** Reads from the phone's clipboard (Paste), never writes to it (Copy, Cut). */
-private class PasteOnlyClipboardManager(private val inner: ClipboardManager) : ClipboardManager {
+private class PasteOnlyClipboardManager(private val inner: ClipboardManager, private val guard: CutGuard) : ClipboardManager {
     override fun getText(): AnnotatedString? = inner.getText()
-    override fun setText(annotatedString: AnnotatedString) = Unit
+    override fun setText(annotatedString: AnnotatedString) = guard.arm()
     override fun hasText(): Boolean = inner.hasText()
     override fun getClip(): ClipEntry? = inner.getClip()
-    override fun setClip(clipEntry: ClipEntry?) = Unit
+    override fun setClip(clipEntry: ClipEntry?) = guard.arm()
     override val nativeClipboard: NativeClipboard get() = inner.nativeClipboard
 }
 
-private class PasteOnlyClipboard(private val inner: Clipboard) : Clipboard {
+private class PasteOnlyClipboard(private val inner: Clipboard, private val guard: CutGuard) : Clipboard {
     override suspend fun getClipEntry(): ClipEntry? = inner.getClipEntry()
-    override suspend fun setClipEntry(clipEntry: ClipEntry?) = Unit
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) = guard.arm()
     override val nativeClipboard: NativeClipboard get() = inner.nativeClipboard
 }
 
 /** Refuses the keyboard's own Copy and Cut, whether sent as a menu action or as a key. */
-private class NoCopyConnection(inner: InputConnection) : InputConnectionWrapper(inner, false) {
+internal class NoCopyConnection(inner: InputConnection) : InputConnectionWrapper(inner, false) {
     override fun performContextMenuAction(id: Int): Boolean =
         if (id == android.R.id.copy || id == android.R.id.cut) false else super.performContextMenuAction(id)
 
     override fun sendKeyEvent(event: KeyEvent): Boolean =
         if (event.keyCode == KeyEvent.KEYCODE_COPY || event.keyCode == KeyEvent.KEYCODE_CUT) false else super.sendKeyEvent(event)
+}
+
+/**
+ * Cut is copy, then delete. The copy is refused, so the delete must be too, or the words would simply vanish. A
+ * refused copy arms the guard until the current event has been handled; a shorter text arriving meanwhile is the
+ * cut's delete and is ignored. A copy without a delete (Copy, Ctrl+C) leaves the text alone, and the guard disarms.
+ */
+class CutGuard {
+    private val main = Handler(Looper.getMainLooper())
+    private var armed = false
+
+    fun arm() {
+        armed = true
+        main.post { armed = false }
+    }
+
+    /** False for a deletion that is the second half of a refused cut. */
+    fun allows(old: String, new: String): Boolean = !(armed && new.length < old.length)
 }

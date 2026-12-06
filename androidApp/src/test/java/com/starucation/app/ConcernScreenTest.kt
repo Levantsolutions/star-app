@@ -1,5 +1,7 @@
 package com.starucation.app
 
+import com.starucation.app.ui.components.NoCopyConnection
+import android.view.inputmethod.InputConnection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
@@ -132,18 +134,62 @@ class ConcernScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun nothingReachesTheClipboard() {
+    fun nothingReachesTheClipboardAndCutDeletesNothing() {
         systemClipboard().clearPrimaryClip()
         compose.setContent { StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) } }
+        val words = "words that must never be copied anywhere"
         val field = compose.onNodeWithContentDescription(text(R.string.concern_label))
-        field.performTextInput("words that must never be copied anywhere")
-        val selectAll = { field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 40, false) } }
-        // TalkBack's Copy and Cut, then the hardware shortcuts; each one ends the selection, so select again first.
-        selectAll(); field.performSemanticsAction(SemanticsActions.CopyText)
-        selectAll(); field.performSemanticsAction(SemanticsActions.CutText)
-        selectAll(); field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
-        selectAll(); field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
-        assertFalse(systemClipboard().hasPrimaryClip() && systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true)
+        field.performTextInput(words)
+        val stillThere = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(words))
+        // Each attempt starts from the full text, selected, and must leave both the text and the clipboard untouched.
+        val attempts = listOf<Pair<String, () -> Unit>>(
+            "TalkBack Copy" to { field.performSemanticsAction(SemanticsActions.CopyText) },
+            "Ctrl+C" to { field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } } },
+            "TalkBack Cut" to { field.performSemanticsAction(SemanticsActions.CutText) },
+            "Ctrl+X" to { field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } } },
+            "Shift+Delete" to { field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Delete) } } },
+        )
+        for ((name, attempt) in attempts) {
+            field.assert(stillThere)
+            field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, words.length, false) }
+            attempt()
+            compose.waitForIdle()
+            assertFalse(systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true, name)
+            field.assert(stillThere)
+        }
+    }
+
+    @Test
+    fun theKeyboardsOwnCopyAndCutAreRefused() {
+        val forwarded = mutableListOf<String>()
+        val inner = java.lang.reflect.Proxy.newProxyInstance(
+            InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java),
+        ) { _, method, args ->
+            forwarded += method.name + (args?.firstOrNull()?.let { a -> if (a is android.view.KeyEvent) ":" + a.keyCode else ":$a" } ?: "")
+            if (method.returnType == Boolean::class.javaPrimitiveType) true else null
+        } as InputConnection
+        val connection = NoCopyConnection(inner)
+        assertFalse(connection.performContextMenuAction(android.R.id.copy))
+        assertFalse(connection.performContextMenuAction(android.R.id.cut))
+        assertFalse(connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)))
+        assertFalse(connection.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CUT)))
+        assertTrue(connection.performContextMenuAction(android.R.id.paste))
+        assertTrue(connection.performContextMenuAction(android.R.id.selectAll))
+        assertEquals(listOf("performContextMenuAction:${android.R.id.paste}", "performContextMenuAction:${android.R.id.selectAll}"), forwarded)
+    }
+
+    @Test
+    fun backEmptiesTheFieldAndGoesToToday() {
+        var left = 0
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(), onLeave = { left++ }) }
+        }
+        val label = text(R.string.concern_label)
+        compose.onNodeWithContentDescription(label).performTextInput("something I want to tell the school")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, left)
+        compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
     }
 
     @Test

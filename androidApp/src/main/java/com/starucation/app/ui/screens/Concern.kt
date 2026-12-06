@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.CutGuard
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
@@ -85,11 +87,12 @@ fun RaiseConcernScreen(
     val scope = rememberCoroutineScope()
     // Back, Home, another app or the screen turning off: the words go, and the app shows Today when it comes back,
     // so the next person to pick up the phone sees neither the text nor that a concern was being written.
-    BackHandler { text = ""; onLeave() }
+    val leave by rememberUpdatedState(onLeave)
+    BackHandler { text = ""; leave() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { text = ""; tried = false; fieldGeneration++; onLeave() }
+            if (event == Lifecycle.Event.ON_STOP) { text = ""; tried = false; fieldGeneration++; leave() }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -117,10 +120,11 @@ fun RaiseConcernScreen(
                     val bad = tried && !ConcernText.fits(text)
                     // The field carries the label for screen readers, so the visible label is not read twice.
                     Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
-                    PrivateTextInput {
+                    val cutGuard = remember { CutGuard() }
+                    PrivateTextInput(cutGuard) {
                         key(fieldGeneration) {
                         OutlinedTextField(
-                            value = text, onValueChange = { text = ConcernText.limit(it) },
+                            value = text, onValueChange = { if (cutGuard.allows(text, it)) text = ConcernText.limit(it) },
                             placeholder = { Text(stringResource(R.string.concern_hint), color = StarColors.textMuted) },
                             isError = bad, minLines = 5, readOnly = sending,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
