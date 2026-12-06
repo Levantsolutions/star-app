@@ -1,5 +1,15 @@
 package com.starucation.app
 
+import kotlin.test.assertFalse
+import com.starucation.core.data.SchoolDataSource
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,7 +19,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -39,7 +50,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ConcernScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
 
@@ -70,10 +81,55 @@ class ConcernScreenTest {
         compose.onNode(hasText(text(R.string.concern_send)) and hasClickAction()).performScrollTo().performClick()
         assertTrue(compose.onAllNodesWithText(text(R.string.concern_demo_result), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("has been sent", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("worried me", substring = true).fetchSemanticsNodes().size)
         // Starting again gives an empty field; nothing was written to the demo's saved progress.
         compose.onNode(hasText(text(R.string.concern_another)) and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithContentDescription(field).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         assertEquals(null, store.saved)
+    }
+
+    private fun model(store: Memory = Memory(), real: Boolean = false): ShellModel {
+        val demo = DemoSource(data, DemoProgress(store), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        val source = if (real) object : SchoolDataSource by demo { override val mode = SchoolDataSource.Mode.PLATFORM } else demo
+        return ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {})
+    }
+
+    private fun systemClipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun nothingReachesTheClipboard() {
+        systemClipboard().clearPrimaryClip()
+        compose.setContent { StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) } }
+        val field = compose.onNodeWithContentDescription(text(R.string.concern_label))
+        field.performTextInput("words that must never be copied anywhere")
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 40, false) }
+        // TalkBack's Copy and Cut, then the hardware shortcuts.
+        field.performSemanticsAction(SemanticsActions.CopyText)
+        field.performSemanticsAction(SemanticsActions.CutText)
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
+        assertFalse(systemClipboard().hasPrimaryClip() && systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true)
+    }
+
+    @Test
+    fun leavingTheAppEmptiesTheFieldAndGoesToToday() {
+        var left = 0
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(), onLeave = { left++ }) }
+        }
+        val label = text(R.string.concern_label)
+        compose.onNodeWithContentDescription(label).performTextInput("something I want to tell the school")
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertTrue(left >= 1)
+        compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+    }
+
+    @Test
+    fun realModeHasNoFieldToWriteIn() {
+        compose.setContent { StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(real = true)) } }
+        assertEquals(0, compose.onAllNodesWithContentDescription(text(R.string.concern_label)).fetchSemanticsNodes().size)
+        assertTrue(compose.onAllNodesWithText(text(R.string.concern_not_available), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 }

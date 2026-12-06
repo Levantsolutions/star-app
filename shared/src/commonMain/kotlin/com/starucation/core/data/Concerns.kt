@@ -18,4 +18,11 @@ object ConcernText {
     const val MAX_CHARS = 4000
 
     fun fits(text: String): Boolean = text.trim().length in MIN_CHARS..MAX_CHARS
+
+    /** Keeps at most [MAX_CHARS] characters, never splitting a character made of two (an emoji, for example). */
+    fun limit(text: String): String {
+        if (text.length <= MAX_CHARS) return text
+        val cut = text.take(MAX_CHARS)
+        return if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut
+    }
 }

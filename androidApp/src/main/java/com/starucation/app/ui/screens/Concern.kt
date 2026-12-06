@@ -1,5 +1,12 @@
 package com.starucation.app.ui.screens
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +58,8 @@ enum class ConcernView { FORM, DEMO_RESULT }
  *
  * Nothing of the concern outlives the screen. The text is plain screen state: never saved state, never the model's
  * state, never the demo's progress; it is set to empty once sent or cleared, and dropped with the screen when the
- * person leaves it. The keyboard is asked not to learn it and the text menu has no Copy or Cut ([PrivateTextInput]).
+ * person leaves the screen or the app (Back, Home, another app, the screen turning off), after which the app shows
+ * Today. The keyboard is asked not to learn it and nothing can copy or cut it to the clipboard ([PrivateTextInput]).
  * It never reaches a log, a notification or a file. Screenshots and the recent-apps picture are blocked, and after
  * the app is recreated it opens on Today, never here.
  *
@@ -59,14 +67,33 @@ enum class ConcernView { FORM, DEMO_RESULT }
  * Real mode shows "not available" before anyone writes. [startWith] is for screenshot tests (never any text).
  */
 @Composable
-fun RaiseConcernScreen(padding: PaddingValues, model: ShellModel, startWith: ConcernView = ConcernView.FORM, triedForTest: Boolean = false) {
+fun RaiseConcernScreen(
+    padding: PaddingValues,
+    model: ShellModel,
+    onLeave: () -> Unit = {},
+    startWith: ConcernView = ConcernView.FORM,
+    triedForTest: Boolean = false,
+) {
     SecureWindow()
     var text by remember { mutableStateOf("") }
+    // A new field after "Clear what I wrote", so a keyboard's undo cannot bring the words back.
+    var fieldGeneration by remember { mutableIntStateOf(0) }
     var view by remember { mutableStateOf(startWith) }
     var tried by remember { mutableStateOf(triedForTest) }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Back, Home, another app or the screen turning off: the words go, and the app shows Today when it comes back,
+    // so the next person to pick up the phone sees neither the text nor that a concern was being written.
+    BackHandler { text = ""; onLeave() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) { text = ""; tried = false; fieldGeneration++; onLeave() }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val tooShort = stringResource(R.string.concern_too_short)
     Column(
         Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(StarSpace.lg),
@@ -81,8 +108,7 @@ fun RaiseConcernScreen(padding: PaddingValues, model: ShellModel, startWith: Con
                 QuietButton(stringResource(R.string.concern_another), { view = ConcernView.FORM; tried = false })
             }
             else -> {
-                Notice(stringResource(R.string.concern_demo), NoticeTone.WARNING)
-                Text(stringResource(R.string.concern_who_reads), style = MaterialTheme.typography.bodyMedium)
+                Notice(stringResource(R.string.concern_demo), NoticeTone.INFO)
                 Column(
                     Modifier.fillMaxWidth().starCard().padding(cardPadding()),
                     verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
@@ -92,16 +118,22 @@ fun RaiseConcernScreen(padding: PaddingValues, model: ShellModel, startWith: Con
                     // The field carries the label for screen readers, so the visible label is not read twice.
                     Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
                     PrivateTextInput {
+                        key(fieldGeneration) {
                         OutlinedTextField(
-                            value = text, onValueChange = { text = it.take(ConcernText.MAX_CHARS) },
+                            value = text, onValueChange = { text = ConcernText.limit(it) },
                             placeholder = { Text(stringResource(R.string.concern_hint), color = StarColors.textMuted) },
                             isError = bad, minLines = 5, readOnly = sending,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
+                            // Near the limit, how many characters are used, so nothing is ever cut without warning.
+                            supportingText = if (text.length < ConcernText.MAX_CHARS - COUNT_FROM) null else {
+                                { Text(stringResource(R.string.concern_count, text.length.toString(), ConcernText.MAX_CHARS.toString())) }
+                            },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).semantics {
                                 contentDescription = label
                                 if (bad) error(tooShort)
                             },
                         )
+                        }
                     }
                     if (bad) Notice(tooShort, NoticeTone.ERROR)
                     if (failed) Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
@@ -120,9 +152,14 @@ fun RaiseConcernScreen(padding: PaddingValues, model: ShellModel, startWith: Con
                             if (ok) { text = ""; tried = false; view = ConcernView.DEMO_RESULT }
                         }
                     }, enabled = !sending)
-                    QuietButton(stringResource(R.string.concern_clear), { if (!sending) { text = ""; tried = false; failed = false } })
+                    QuietButton(stringResource(R.string.concern_clear), {
+                        if (!sending) { text = ""; tried = false; failed = false; fieldGeneration++ }
+                    })
                 }
             }
         }
     }
 }
+
+/** The character count shows from this many characters before the limit. */
+private const val COUNT_FROM = 200
