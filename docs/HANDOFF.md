@@ -55,7 +55,7 @@ Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per schoo
 | Vice principal persona | `{school}-vice` | Ms Laila Brennan / Mme Claire Vasseur / أ. سامر الحداد |
 | Board member persona | `{school}-board` | Mr Owen Hartley / M. Henri Lacombe / د. منى العطار |
 | Guardian and student persona ids | `{school}-guardian`, `{school}-student` | Names from the platform family; ids are the app's |
-| Homework, 3 per child of the guardian (due in days) | each child | Reading log, chapter 4 (1); Fractions practice sheet (2); Plant cell diagram (4) / Exercices 4 à 9, page 52 (1); Lecture du chapitre 3 (3); Préparer un exposé de deux minutes (5) / حل تمارين الكسور، صفحة 22 (1); كتابة فقرة عن فصل الشتاء (2); رسم دورة الماء في الطبيعة (6). Subject: the child's first, second and third timetable lessons |
+| Homework, 3 per child of the guardian (due in days, subject) | each child | Reading log, chapter 4 (1, English); Fractions practice sheet (2, Mathematics); Plant cell diagram (4, Science) / Exercices 4 à 9, page 52 (1, Mathématiques); Lecture du chapitre 3 (3, Français); Préparer un exposé de deux minutes sur les volcans (5, Sciences) / حل تمارين الكسور، صفحة 22 (1, الرياضيات); كتابة فقرة عن فصل الشتاء (2, اللغة العربية); رسم دورة الماء في الطبيعة (6, العلوم). Each subject is one the child has on the timetable (the builder checks) |
 | Signature request, due in 3 days | first child | Museum trip consent / Autorisation de sortie au musée / إذن رحلة إلى المتحف |
 | Form, due in 10 days | guardian | Dietary needs update / Fiche d'urgence / تحديث بيانات التواصل مع العائلة |
 | Signature request, due in 5 days | teacher, office | Cleaning services agreement / Contrat d'entretien des locaux / عقد صيانة المختبر |
