@@ -220,11 +220,6 @@ class ShellModel(
         _state.value = _state.value.copy(expenses = r.toLoad(_state.value.expenses))
     }
 
-    /** The confirmation line goes when the person starts another claim. */
-    fun startClaim() {
-        _state.value = _state.value.copy(justClaimed = false)
-    }
-
     /** Submits a claim with a receipt that is already clean; [done] runs either way so the receipt can be dropped. */
     fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray, done: (Boolean) -> Unit) = scope.launch {
         when (val r = source.submitExpense(claim, receipt)) {

@@ -124,6 +124,7 @@ fun ExpensesScreen(
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.module_expenses), style = MaterialTheme.typography.headlineSmall) }
+        // Shown after a claim is submitted; the open form of the next claim takes its place.
         if (state.justClaimed && draft == null) item { Confirmation(stringResource(R.string.expenses_submitted)) }
         when (val e = state.expenses) {
             Load.Loading -> item { Skeleton(3) }
@@ -131,7 +132,7 @@ fun ExpensesScreen(
             is Load.Ready -> {
                 val open = draft
                 if (open == null) {
-                    item { PrimaryButton(stringResource(R.string.expenses_new), { model.startClaim(); draft = ExpenseFormState() }) }
+                    item { PrimaryButton(stringResource(R.string.expenses_new), { draft = ExpenseFormState() }) }
                 } else {
                     item {
                         NewClaimCard(open, e.value, model.today(), months) {
