@@ -13,6 +13,7 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
+import com.starucation.app.ui.screens.RaiseConcernScreen
 import java.time.ZoneOffset
 import java.time.Instant
 import java.time.Clock
@@ -353,6 +354,30 @@ abstract class ScreenScreenshots(private val lang: String) {
             "", "TOTAL $currency        12.99", "", "Paid in cash", "", "Thank you",
         ).forEachIndexed { i, line -> canvas.drawText(line, 40f, 90f + i * 52f, paint) }
         return ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
+    }
+
+    // ---- raise a safeguarding concern (journey 14.7): never any concern text in a screenshot ----
+
+    private val concern = Tab.Feature(Module.SAFEGUARDING_RAISE)
+    @Test fun guardianConcern() = demo(Role.GUARDIAN, concern, "concern")
+    @Test fun guardianConcernXl() = demo(Role.GUARDIAN, concern, "concern_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun guardianConcernDark() = demo(Role.GUARDIAN, concern, "concern_dark", dark = true)
+    @Test fun guardianConcernDarkXl() = demo(Role.GUARDIAN, concern, "concern_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+    @Test fun guardianConcernSent() = concernShot("concern_sent", sent = true)
+    @Test fun guardianConcernSentXl() = concernShot("concern_sent_xl", sent = true, size = DisplaySize.EXTRA_LARGE)
+    @Test fun guardianConcernSentDark() = concernShot("concern_sent_dark", sent = true, dark = true)
+    @Test fun guardianConcernSentDarkXl() = concernShot("concern_sent_xl_dark", sent = true, size = DisplaySize.EXTRA_LARGE, dark = true)
+    @Test fun guardianConcernRealMode() = concernShot("concern_real_mode", sent = false, real = true)
+
+    private fun concernShot(name: String, sent: Boolean, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false, real: Boolean = false) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val demo = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
+        // Real mode: the same screen over a source that says it is the platform, so the screen shows "not available".
+        val source = if (real) object : SchoolDataSource by demo { override val mode = SchoolDataSource.Mode.PLATFORM } else demo
+        shot("demo_guardian_$name", familyFace = true, size = size, dark = dark) {
+            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK) }
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) { RaiseConcernScreen(PaddingValues(0.dp), model, sentForTest = sent) }
+        }
     }
 
     // ---- dark (D-058), at Default and Extra large ----

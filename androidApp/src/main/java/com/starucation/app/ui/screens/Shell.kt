@@ -276,6 +276,7 @@ private fun ShellScreen(
             Module.ATTENDANCE -> AttendanceScreen(padding, model)
             Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
+            Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model)
             else -> ModulePendingScreen(padding, t.module)
         }
     }
