@@ -35,7 +35,7 @@ THEME = {"river": "classic", "lycee": "ocean", "arabic": "classic"}
 EXTRA = {
     "en": {
         "vice": "Ms Laila Brennan", "board": "Mr Owen Hartley",
-        "homework": [("Reading log, chapter 4", 1), ("Fractions practice sheet", 2), ("Plant cell diagram", 4)],
+        "homework": [("Reading log, chapter 4", 1, "English"), ("Fractions practice sheet", 2, "Mathematics"), ("Plant cell diagram", 4, "Science")],
         "sign": "Museum trip consent", "form": "Dietary needs update", "staffSign": "Cleaning services agreement",
         "expense": [("Science club materials", 4250, "submitted"), ("Train fare, teacher training", 1890, "approved")],
         "leave": [("Training day", 9, 1, "approved"), ("Personal leave", 21, 2, "pending")],
@@ -43,7 +43,8 @@ EXTRA = {
     },
     "fr": {
         "vice": "Mme Claire Vasseur", "board": "M. Henri Lacombe",
-        "homework": [("Exercices 4 à 9, page 52", 1), ("Lecture du chapitre 3", 3), ("Préparer un exposé de deux minutes", 5)],
+        "homework": [("Exercices 4 à 9, page 52", 1, "Mathématiques"), ("Lecture du chapitre 3", 3, "Français"),
+                     ("Préparer un exposé de deux minutes sur les volcans", 5, "Sciences")],
         "sign": "Autorisation de sortie au musée", "form": "Fiche d'urgence", "staffSign": "Contrat d'entretien des locaux",
         "expense": [("Matériel de laboratoire", 12990, "submitted")],
         "leave": [("Formation", 12, 2, "pending")],
@@ -51,7 +52,8 @@ EXTRA = {
     },
     "ar": {
         "vice": "أ. سامر الحداد", "board": "د. منى العطار",
-        "homework": [("حل تمارين الكسور، صفحة 22", 1), ("كتابة فقرة عن فصل الشتاء", 2), ("رسم دورة الماء في الطبيعة", 6)],
+        "homework": [("حل تمارين الكسور، صفحة 22", 1, "الرياضيات"), ("كتابة فقرة عن فصل الشتاء", 2, "اللغة العربية"),
+                     ("رسم دورة الماء في الطبيعة", 6, "العلوم")],
         "sign": "إذن رحلة إلى المتحف", "form": "تحديث بيانات التواصل مع العائلة", "staffSign": "عقد صيانة المختبر",
         "expense": [("مستلزمات نادي العلوم", 35750, "submitted")],
         "leave": [("إجازة تدريب", 7, 1, "approved")],
@@ -126,9 +128,12 @@ def build():
 
         # Homework (made up): due soon for each child.
         for k in kids:
-            subj = [subjects[s["subjectId"]] for s in p["timetable"] if s["classId"] == k["classId"]]
-            for n, (title, due) in enumerate(x["homework"]):
-                data["homework"].append({"id": f"{k['id']}-hw-{n + 1}", "for": k["id"], "subject": subj[n],
+            # Each piece of homework carries the subject it belongs to, and that subject must be on the child's
+            # timetable, so a fractions sheet is never filed under Art.
+            taught_here = {subjects[s["subjectId"]] for s in p["timetable"] if s["classId"] == k["classId"]}
+            for n, (title, due, subject) in enumerate(x["homework"]):
+                assert subject in taught_here, (key, subject)
+                data["homework"].append({"id": f"{k['id']}-hw-{n + 1}", "for": k["id"], "subject": subject,
                                          "title": title, "dueInDays": due})
 
         # Messages from the platform's dataset, to whoever the platform addressed them.

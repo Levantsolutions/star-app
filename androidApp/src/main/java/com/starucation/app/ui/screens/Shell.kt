@@ -136,16 +136,23 @@ fun Shell(
     onDisplaySize: (DisplaySize) -> Unit = {},
     darkMode: DarkMode = DarkMode.SYSTEM,
     onDarkMode: (DarkMode) -> Unit = {},
+    haptics: Boolean = true,
+    onHaptics: (Boolean) -> Unit = {},
+    /** The item the first screen opens on, as when it is opened from home; screenshot tests only. */
+    initialFocus: String? = null,
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
     // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen) {
-        AppearanceSheet(AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode), onDismiss = { appearanceOpen = false })
+        AppearanceSheet(
+            AppearanceChoice(theme, onTheme, displaySize, onDisplaySize, darkMode, onDarkMode, haptics, onHaptics),
+            onDismiss = { appearanceOpen = false },
+        )
     }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
-    var focus by rememberSaveable { mutableStateOf<String?>(null) }
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
@@ -267,6 +274,7 @@ private fun ShellScreen(
             Module.FEES -> FeesScreen(padding, model, focus)
             Module.APPROVALS -> ApprovalsScreen(padding, model)
             Module.ATTENDANCE -> AttendanceScreen(padding, model)
+            Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
             else -> ModulePendingScreen(padding, t.module)
         }
     }

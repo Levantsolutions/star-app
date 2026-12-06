@@ -26,6 +26,8 @@ platform team.
 | Privacy | No analytics, ads or tracking SDKs; the privacy gate enforces it |
 | Privacy | No push service, Firebase, Google project, analytics or crash reporting in the app; the privacy gate fails the build if one is added before the owner approves it |
 | Privacy | No logging in the app's own code (the privacy gate fails the build on any log call), so no pupil name or record can reach a log; stored files are named by hashes, never by a person or a document |
+| Privacy | Photos for upload are re-encoded in memory and stripped of all metadata (EXIF with GPS location, XMP, IPTC, ICC, comments, thumbnails, trailing bytes), then checked before sending; never saved to the gallery or the cache, never in saved state; the camera's private file is deleted after reading, on cancel, when the screen closes and at the next start; no camera or storage permission |
+| Platform | Screenshots, screen recording and the recent-apps thumbnail are blocked (FLAG_SECURE) on screens that show photos |
 | Privacy | Crash reporting off; a redactor is ready for an approved vendor |
 | Privacy | Logs and `toString()` of requests, responses and sessions never show tokens, bodies or query strings |
 | Resilience | User-written text in notifications shown as plain text, bidi controls stripped, automatic direction |

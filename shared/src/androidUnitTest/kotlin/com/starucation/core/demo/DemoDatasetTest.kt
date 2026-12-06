@@ -203,4 +203,46 @@ class DemoDatasetTest {
         assertTrue(s.saveRegister("river-tch-3-2026-12-07-13:00", mapOf(register.pupils.first().id to Mark.PRESENT)) is ApiResult.Failed)
         assertTrue(source("river-guardian").currentRegister() is ApiResult.Failed)
     }
+
+    // A minimal well-formed JPEG: SOI, a scan with one byte of data, EOI.
+    private val cleanJpeg = byteArrayOf(-1, -40, -1, -38, 0, 2, 0x11, -1, -39)
+    private val jpegWithExif = byteArrayOf(-1, -40, -1, -31, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0, -1, -38, 0, 2, 0x11, -1, -39)
+
+    @Test
+    fun studentHandsInHomeworkWithACleanPhotoOnly() = runSuspend {
+        val store = Memory()
+        val s = source("river-student", store)
+        val task = (s.homework() as ApiResult.Ok).value.first()
+        assertTrue(task.canSubmit && !task.submitted)
+        // A photo that still carries metadata is refused; the clean one is accepted.
+        assertTrue(s.submitHomework(task.id, jpegWithExif) is ApiResult.Failed)
+        assertTrue(s.submitHomework(task.id, byteArrayOf(1, 2, 3)) is ApiResult.Failed)
+        assertTrue(s.submitHomework(task.id, cleanJpeg) is ApiResult.Ok)
+        assertTrue((source("river-student", store).homework() as ApiResult.Ok).value.single { it.id == task.id }.submitted)
+        // The photo itself is not kept anywhere in the demo's saved progress.
+        assertFalse(store.saved.orEmpty().contains("\u00ff"))
+        assertFalse(store.saved.orEmpty().contains("Exif"))
+    }
+
+    @Test
+    fun guardiansSeeHomeworkButDoNotHandItIn() = runSuspend {
+        val s = source("river-guardian")
+        val list = (s.homework() as ApiResult.Ok).value
+        assertTrue(list.isNotEmpty() && list.none { it.canSubmit } && list.all { it.childName != null })
+        assertTrue(s.submitHomework(list.first().id, cleanJpeg) is ApiResult.Failed)
+        assertTrue(source("river-tch-3").homework() is ApiResult.Failed)
+    }
+
+    @Test
+    fun everyPieceOfHomeworkHasTheSubjectItBelongsTo() {
+        // A demo that files a fractions sheet under Art looks careless to a school (owner review, 6 Dec).
+        val expected = mapOf(
+            "Reading log, chapter 4" to "English", "Fractions practice sheet" to "Mathematics", "Plant cell diagram" to "Science",
+            "Exercices 4 à 9, page 52" to "Mathématiques", "Lecture du chapitre 3" to "Français",
+            "Préparer un exposé de deux minutes sur les volcans" to "Sciences",
+            "حل تمارين الكسور، صفحة 22" to "الرياضيات", "كتابة فقرة عن فصل الشتاء" to "اللغة العربية", "رسم دورة الماء في الطبيعة" to "العلوم",
+        )
+        assertTrue(data.homework.isNotEmpty())
+        data.homework.forEach { assertEquals(expected[it.title], it.subject, it.title) }
+    }
 }

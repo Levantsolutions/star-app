@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -12,6 +13,7 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -133,7 +135,11 @@ abstract class ScreenScreenshots(private val lang: String) {
         val density = LocalDensity.current
         val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])); this.fontScale = fontScale } }
         val context = remember { base.createConfigurationContext(config) }
+        // The photo picker's camera and gallery launchers need the activity's result registry, which the
+        // configuration context does not carry; hand the activity's own registry on.
+        val registry = checkNotNull(LocalActivityResultRegistryOwner.current)
         CompositionLocalProvider(
+            LocalActivityResultRegistryOwner provides registry,
             LocalContext provides context, LocalConfiguration provides config,
             LocalDensity provides Density(density.density, fontScale),
         ) { content() }
@@ -141,7 +147,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
-        offline: Boolean = false,
+        offline: Boolean = false, focus: String? = null,
     ) {
         val persona = data.personasOf(school).first { it.role == role }
         val demoSource = DemoSource(
@@ -152,7 +158,10 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
-            Shell(model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null, initialTab = tab)
+            Shell(
+                model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
+                initialTab = tab, initialFocus = focus,
+            )
         }
     }
 
@@ -267,6 +276,24 @@ abstract class ScreenScreenshots(private val lang: String) {
         offline = true,
     )
 
+    // ---- homework with a photo (journey 14.3) ----
+
+    private fun firstOpenTask(): String? {
+        val persona = data.personasOf(school).first { it.role == Role.STUDENT }
+        val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "" })
+        return runBlocking { (source.homework() as? ApiResult.Ok)?.value?.firstOrNull { it.canSubmit && !it.submitted }?.id }
+    }
+    private val hw = Tab.Feature(Module.HOMEWORK)
+    @Test fun studentHomework() = demo(Role.STUDENT, hw, "homework")
+    @Test fun studentHomeworkXl() = demo(Role.STUDENT, hw, "homework_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun studentHomeworkDark() = demo(Role.STUDENT, hw, "homework_dark", dark = true)
+    @Test fun studentHomeworkDarkXl() = demo(Role.STUDENT, hw, "homework_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+    @Test fun studentHomeworkOpen() = demo(Role.STUDENT, hw, "homework_open", focus = firstOpenTask())
+    @Test fun studentHomeworkOpenXl() = demo(Role.STUDENT, hw, "homework_open_xl", size = DisplaySize.EXTRA_LARGE, focus = firstOpenTask())
+    @Test fun studentHomeworkOpenDark() = demo(Role.STUDENT, hw, "homework_open_dark", dark = true, focus = firstOpenTask())
+    @Test fun studentHomeworkOpenDarkXl() =
+        demo(Role.STUDENT, hw, "homework_open_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = firstOpenTask())
+
     // ---- dark (D-058), at Default and Extra large ----
 
     private val xl = DisplaySize.EXTRA_LARGE
@@ -316,6 +343,13 @@ abstract class ScreenScreenshots(private val lang: String) {
         demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_xl_text200", fontScale = 2f, size = DisplaySize.EXTRA_LARGE)
     @Test fun appearanceSheet() = shot("appearance") { AppearanceFrame(DisplaySize.DEFAULT) }
     @Test fun appearanceSheetExtraLarge() = shot("appearance_xl", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
+    @Test fun appearanceDarkExtraLarge() =
+        shot("appearance_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true) { AppearanceFrame(DisplaySize.EXTRA_LARGE) }
+    @Test fun appearanceExtraLargeScrolled() =
+        shot("appearance_xl_end", size = DisplaySize.EXTRA_LARGE) { AppearanceFrame(DisplaySize.EXTRA_LARGE, atEnd = true) }
+    @Test fun appearanceExtraLargeScrolledDark() =
+        shot("appearance_xl_end_dark", size = DisplaySize.EXTRA_LARGE, dark = true) { AppearanceFrame(DisplaySize.EXTRA_LARGE, atEnd = true) }
+    @Test fun appearanceVibrationOff() = shot("appearance_vibration_off") { AppearanceFrame(DisplaySize.DEFAULT, haptics = false) }
 
     @Test fun principalApprovalReview() = shot("demo_principal_approval_review", familyFace = false) {
         SheetFrame {
@@ -333,7 +367,13 @@ abstract class ScreenScreenshots(private val lang: String) {
     )
 
     @Composable
-    private fun AppearanceFrame(size: DisplaySize) = SheetFrame { AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {})) }
+    private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
+        // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
+        AppearanceContent(
+            AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
+            scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
+        )
+    }
 
     /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
     @Composable

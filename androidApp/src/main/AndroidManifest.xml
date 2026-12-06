@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Permissions are limited to the privacy gate's allowlist (config/allowed-permissions.txt):
-  network access for the app itself, notifications, camera and biometrics. Photos come
-  through the system photo picker, which needs no permission. Adding a permission needs an
+  network access for the app itself, notifications and biometrics. Photos come from the camera
+  app (into a private file, no permission needed) or the system photo picker (no permission). Adding a permission needs an
   owner-approved decision record (docs/DECISIONS.md).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -11,7 +11,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Added by androidx.biometric; used only by its fingerprint fallback on Android 8.0 and 8.1 (D-023).
          tools:node="replace" keeps the limit when the library's own declaration is merged. -->
@@ -50,6 +49,17 @@
               the fee checkout return (platform design) are added with that step.
             -->
         </activity>
+
+        <!-- Shares only the folder the camera app writes a photo into (res/xml/photo_paths.xml). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
 
     </application>
 </manifest>

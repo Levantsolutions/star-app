@@ -1,5 +1,13 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.starucation.app.ui.theme.MinTouchTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +55,8 @@ data class AppearanceChoice(
     val onSize: (DisplaySize) -> Unit,
     val mode: DarkMode = DarkMode.SYSTEM,
     val onMode: (DarkMode) -> Unit = {},
+    val haptics: Boolean = true,
+    val onHaptics: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -86,9 +97,9 @@ fun AppearanceSheet(choice: AppearanceChoice, onDismiss: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier) {
+fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState()) {
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = StarSpace.xl),
+        modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 20.dp).padding(bottom = StarSpace.xl),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         Text(stringResource(R.string.appearance), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
@@ -118,6 +129,22 @@ fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier) {
             selected = choice.mode.ordinal,
             onSelect = { choice.onMode(DarkMode.entries[it]) },
         )
+        // Vibration on confirmations: the app's own switch, on top of the phone's touch-feedback setting.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)
+                .toggleable(value = choice.haptics, role = Role.Switch, onValueChange = choice.onHaptics),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.haptics_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.haptics_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+            }
+            Switch(
+                checked = choice.haptics, onCheckedChange = null,
+                colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.surface),
+            )
+        }
         SectionTitle(stringResource(R.string.appearance_theme))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             StarThemeName.entries.forEach { t -> StarChip(themeName(t), selected = t == choice.theme, onClick = { choice.onTheme(t) }) }
