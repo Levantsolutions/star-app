@@ -152,13 +152,13 @@ class ConcernScreenTest {
             "Shift+Delete" to { field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Delete) } } },
         )
         for ((name, attempt) in attempts) {
-            field.assert(stillThere, "before $name")
+            field.assert(stillThere) { "before $name" }
             field.performSemanticsAction(SemanticsActions.RequestFocus)
             field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, words.length, false) }
             attempt()
             compose.waitForIdle()
             assertFalse(systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true, name)
-            field.assert(stillThere, "after $name")
+            field.assert(stillThere) { "after $name" }
         }
     }
 
