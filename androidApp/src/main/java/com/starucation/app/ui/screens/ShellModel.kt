@@ -94,10 +94,11 @@ class ShellModel(
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the
      * school's day wherever the phone is. Until the school's zone is known (or if it is not a valid zone), the phone's.
      */
-    fun today(): CalendarDate {
-        val zone = _state.value.schoolTimeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
-        return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
-    }
+    val today: CalendarDate
+        get() {
+            val zone = _state.value.schoolTimeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
+            return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
+        }
 
     fun start() {
         scope.launch {

@@ -137,13 +137,13 @@ fun ExpensesScreen(
                     item { PrimaryButton(stringResource(R.string.expenses_new), { draft = ExpenseFormState() }) }
                 } else {
                     item {
-                        NewClaimCard(open, e.value, model.today(), months) {
+                        NewClaimCard(open, e.value, model.today, months) {
                             PhotoPicker(
                                 sendLabel = stringResource(R.string.expenses_submit),
                                 onSend = { bytes, done ->
                                     open.tried = true
-                                    val claim = open.claim(e.value.currency, model.today())
-                                    if (claim.problem(model.today(), e.value.categories) != null) done(false) else model.submitExpense(claim, bytes) { ok ->
+                                    val claim = open.claim(e.value.currency, model.today)
+                                    if (claim.problem(model.today, e.value.categories) != null) done(false) else model.submitExpense(claim, bytes) { ok ->
                                         done(ok); if (ok) { confirm(); draft = null }
                                     }
                                 },
