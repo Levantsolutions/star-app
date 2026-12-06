@@ -134,13 +134,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). */
     fun sessionEnded(place: ReturnPoint?) {
+        ConcernDraft.clear()
         returnPoint = place
         graph.clearSession()
         flow = SignInFlow(graph.api(), System::currentTimeMillis)
         _screen.value = Screen.SignIn(again = true)
     }
 
-    fun updateRequired() { _screen.value = Screen.UpdateRequired }
+    fun updateRequired() { ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 

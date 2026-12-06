@@ -200,9 +200,14 @@ class ConcernScreenTest {
 
     private var now = 1_000_000L
 
+    private var awake = 1_000_000L
+    private var screenOn = true
+
     @Before fun freshDraft() {
         ConcernDraft.clear()
         ConcernDraft.clock = { now }
+        ConcernDraft.awakeClock = { awake }
+        ConcernDraft.screenOn = { screenOn }
     }
 
     @After fun cleanDraft() = ConcernDraft.clear()
@@ -221,12 +226,40 @@ class ConcernScreenTest {
     private fun fieldHolds(label: String, value: String) =
         compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value)))
 
-    /** Home, then back to the app after [awayMs]. */
-    private fun awayFromTheApp(awayMs: Long) {
+    /** Home, then back to the app after [awayMs], of which [asleepMs] with the phone asleep (screen off). */
+    private fun awayFromTheApp(awayMs: Long, asleepMs: Long = 0) {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         now += awayMs
+        awake += awayMs - asleepMs
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.waitForIdle()
+    }
+
+    @Test
+    fun aLockWhileAwayClearsThemEvenIfTheScreenOffMessageComesLate() {
+        // Android 14 and later hold the screen-off broadcast back while the app is in the background.
+        val label = screenWithWords()
+        awayFromTheApp(2 * 60 * 1000L, asleepMs = 90 * 1000L)
+        fieldHolds(label, "")
+    }
+
+    @Test
+    fun leavingWithTheScreenAlreadyOffClearsThem() {
+        screenWithWords()
+        screenOn = false
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun aSecondLeavingNeverExtendsTheFiveMinutes() {
+        screenWithWords()
+        ConcernDraft.left()
+        now += 4 * 60 * 1000L; awake += 4 * 60 * 1000L
+        ConcernDraft.left()
+        now += 2 * 60 * 1000L; awake += 2 * 60 * 1000L
+        ConcernDraft.returned()
+        assertEquals("", ConcernDraft.text)
     }
 
     @Test

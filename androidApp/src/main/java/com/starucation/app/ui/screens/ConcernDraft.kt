@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import android.os.PowerManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -19,16 +20,26 @@ import androidx.core.content.ContextCompat
  *
  * Held only in this process's memory: never on disk, in preferences, a database, the saved-instance-state bundle or
  * any view-state restore, so it ends with the process. It is cleared:
- * - when the screen turns off (the phone locks), see [watchScreenOff];
+ * - when the screen turns off (the phone locks): by the screen-off broadcast ([watchScreenOff]); on leaving, if the
+ *   screen is already off; and on coming back, if the phone slept meanwhile. The last two matter from Android 14,
+ *   which holds the broadcast back while the app is in the background, until it returns;
  * - when the person signs out or the demo ends;
  * - when more than [AWAY_LIMIT_MS] pass away from the concern screen, whether they come back or not;
  * - at once after a successful send, and on "Clear what I wrote".
  */
 object ConcernDraft {
     const val AWAY_LIMIT_MS = 5 * 60 * 1000L
+    private const val SLEEP_MARGIN_MS = 1000L
 
     /** Time that keeps counting while the phone sleeps. Tests replace it. */
     var clock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    /** Time that stops while the phone sleeps; [clock] running ahead of it means the screen was off. Tests replace it. */
+    var awakeClock: () -> Long = { SystemClock.uptimeMillis() }
+
+    /** Whether the screen is on now. Tests replace it. */
+    var screenOn: () -> Boolean = { power?.isInteractive != false }
+    private var power: PowerManager? = null
 
     var text by mutableStateOf("")
         private set
@@ -38,6 +49,7 @@ object ConcernDraft {
         private set
 
     private var leftAt: Long? = null
+    private var leftAtAwake = 0L
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { clear() }
     private var watching = false
@@ -47,7 +59,11 @@ object ConcernDraft {
     /** The person left the concern screen or the app: the words stay for [AWAY_LIMIT_MS] at most. */
     fun left() {
         if (text.isEmpty()) return
+        if (!screenOn()) return clear()
+        // The first leaving counts: a later one (the screen closing in the background) never extends the 5 minutes.
+        if (leftAt != null) return
         leftAt = clock()
+        leftAtAwake = awakeClock()
         main.removeCallbacks(expire)
         main.postDelayed(expire, AWAY_LIMIT_MS)
     }
@@ -57,7 +73,9 @@ object ConcernDraft {
         main.removeCallbacks(expire)
         val since = leftAt ?: return
         leftAt = null
-        if (clock() - since > AWAY_LIMIT_MS) clear()
+        val away = clock() - since
+        val slept = away - (awakeClock() - leftAtAwake) > SLEEP_MARGIN_MS
+        if (away > AWAY_LIMIT_MS || slept) clear()
     }
 
     fun clear() {
@@ -69,6 +87,7 @@ object ConcernDraft {
 
     /** Clears the draft whenever the screen turns off. Called once from the application; safe to call again. */
     fun watchScreenOff(context: Context) {
+        power = context.applicationContext.getSystemService(PowerManager::class.java)
         if (watching) return
         watching = true
         val receiver = object : BroadcastReceiver() {
