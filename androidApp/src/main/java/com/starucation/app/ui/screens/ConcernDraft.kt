@@ -68,14 +68,18 @@ object ConcernDraft {
         main.postDelayed(expire, AWAY_LIMIT_MS)
     }
 
-    /** The person is back on the concern screen: the words are kept only if they were away 5 minutes or less. */
-    fun returned() {
+    /**
+     * The person is back on the concern screen: the words are kept only if they were away 5 minutes or less and the
+     * phone did not sleep meanwhile. Returns whether any words are left.
+     */
+    fun returned(): Boolean {
         main.removeCallbacks(expire)
-        val since = leftAt ?: return
+        val since = leftAt ?: return text.isNotEmpty()
         leftAt = null
         val away = clock() - since
         val slept = away - (awakeClock() - leftAtAwake) > SLEEP_MARGIN_MS
         if (away > AWAY_LIMIT_MS || slept) clear()
+        return text.isNotEmpty()
     }
 
     fun clear() {

@@ -88,7 +88,7 @@ fun RaiseConcernScreen(
 @Composable
 private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: () -> Unit, startWith: ConcernView, triedForTest: Boolean) {
     // The limits are checked before the words are first drawn, so not even one frame shows expired words.
-    remember { ConcernDraft.returned() }
+    @Suppress("UNUSED_VARIABLE") val checked = remember { ConcernDraft.returned() }
     val text = ConcernDraft.text
     var view by remember { mutableStateOf(startWith) }
     var tried by remember { mutableStateOf(triedForTest) }
