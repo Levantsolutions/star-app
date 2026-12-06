@@ -120,8 +120,10 @@ class ConcernScreenTest {
     /**
      * The control for the two tests below: in exactly the same setup, an ordinary field without the protection does
      * copy and cut through the screen reader's actions, so an empty clipboard there proves the protection, not a setup
-     * where Copy never works. (Hardware shortcuts can't be exercised here: an ordinary field ignores Ctrl+C in this
-     * setup too. They reach the same clipboard layer, which the protection replaces.)
+     * where Copy never works. Hardware shortcuts can't be exercised here: a one-off diagnosis run showed this test
+     * setup types the letter for Ctrl+C and Ctrl+X, and ignores Shift+Delete, on an ordinary field and on the protected
+     * one alike, with the clipboard empty for both. They go through the same clipboard layer the protection replaces,
+     * and are on the owner's device test list.
      */
     @Test
     fun anOrdinaryFieldCopiesAndCutsInThisSetup() {
