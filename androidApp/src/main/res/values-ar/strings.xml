@@ -310,4 +310,17 @@
     <string name="expense_status_approved">معتمدة</string>
     <string name="expense_status_rejected">مرفوضة</string>
     <string name="expense_status_settled_externally">مُسوّاة خارج المنصة</string>
+    <string name="concern_danger">إذا كنت تعتقد أن طفلًا في خطر داهم، فتواصل مع الشرطة.</string>
+    <string name="concern_label">ما رأيته أو سمعته</string>
+    <string name="concern_hint">اذكر ما حدث، ومتى، وأين، بكلماتك.</string>
+    <string name="concern_not_kept">لا يحتفظ التطبيق بشيء مما تكتبه هنا بعد إرساله أو مسحه أو مغادرتك هذه الصفحة أو التطبيق.</string>
+    <string name="concern_demo">تجريبي: لا يُرسل شيء مما تكتبه هنا إلى أي أحد. إذا كانت هذه مخاوف حقيقية، يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
+    <string name="concern_send">إرسال إلى مسؤول الحماية</string>
+    <string name="concern_clear">مسح ما كتبته</string>
+    <string name="concern_too_short">اكتب بضع كلمات عمّا حدث</string>
+    <string name="concern_failed">تعذّر إرسال البلاغ. ما زالت كلماتك هنا؛ أعد المحاولة، أو أخبر مسؤول الحماية في المدرسة مباشرة.</string>
+    <string name="concern_another">البدء من جديد</string>
+    <string name="concern_not_available">الإبلاغ عن المخاوف من التطبيق غير متاح بعد. يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
+    <string name="concern_demo_result">تجريبي: لم يُرسل هذا إلى أي أحد. إذا كانت هذه مخاوف حقيقية، يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
+    <string name="concern_count">%1$s من %2$s حرف</string>
 </resources>

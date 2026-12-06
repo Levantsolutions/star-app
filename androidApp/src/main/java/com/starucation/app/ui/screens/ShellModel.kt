@@ -12,6 +12,7 @@ import com.starucation.core.data.AttendanceRegister
 import com.starucation.core.data.Mark
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
+import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.ExpenseClaims
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.data.HomeworkTask
@@ -89,6 +90,12 @@ class ShellModel(
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
     val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
+
+    /**
+     * Where a safeguarding concern goes (journey 14.7). The screen sends it directly and keeps no copy: the model
+     * holds no concern in its state, so nothing of it outlives the screen.
+     */
+    val concerns: ConcernsData get() = source
 
     /**
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the
