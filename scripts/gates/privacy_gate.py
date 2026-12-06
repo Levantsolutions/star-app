@@ -23,6 +23,9 @@ DENY = ["firebase-analytics", "firebase-crashlytics", "firebase-perf", "firebase
         "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io",
         "mixpanel", "amplitude", "segment", "braze", "onesignal", "newrelic", "datadog", "bugsnag",
         "sentry", "instabug", "flurry", "appcenter", "smartlook", "fullstory", "hotjar"]
+# Child safety (owner instruction of 2026-12-05, D-061): no push service, no Firebase or Google project and no
+# Google Play services library until the owner approves one near the store release.
+NOT_YET = ["com.google.firebase", "com.google.gms", "com.google.android.gms", "google-services", "firebase-"]
 # Permissions libraries add for their own internal use, reviewed and accepted (docs/DECISIONS.md D-023).
 LIBRARY_INTERNAL = {
     "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -74,6 +77,8 @@ def main() -> None:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
         if any(d in module.lower() for d in DENY):
             problems.append(f"tracking or analytics library: {module}")
+        if any(d in module.lower() for d in NOT_YET):
+            problems.append(f"push, Firebase or Google project library waits for the owner's approval (D-061): {module}")
 
     allowed = listed(PERMISSIONS)
     for path in tracked_files():
@@ -89,6 +94,13 @@ def main() -> None:
             for d in DENY:
                 if f'"{d}' in low or f":{d}" in low:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
+            # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
+            if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
+                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", read_text(path) or ""):
+                    problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+            for d in NOT_YET:
+                if f'"{d}' in low or f"id(\"{d}" in low:
+                    problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061): {d}")
 
     for merged in args.merged_manifest:
         for name in manifest_permissions(merged):

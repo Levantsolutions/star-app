@@ -6,7 +6,8 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
 - set `concurrency` with `cancel-in-progress: true`,
 - cache what it installs: `gradle/actions/setup-gradle` for Gradle, `cache: npm` on `actions/setup-node`,
 - keep uploaded artifacts for at most 3 days (`retention-days` 1 to 3, always set),
-- have no `schedule:` trigger and no macOS or iOS runner (those need the owner's approval).
+- have no `schedule:` trigger and no macOS or iOS runner (those need the owner's approval). The one approved
+  schedule is timing.yml, at most once a week (owner instruction of 2026-12-05, D-061).
 Plain text checks, standard library only.
 """
 import re
@@ -43,13 +44,22 @@ def draft_jobs(code: str) -> list[str]:
     return [n for n in jobs if n not in safe]
 
 
+def weekly_timing(name: str, code: str) -> bool:
+    """The timing job may run once a week: one cron line with a fixed minute, hour and weekday."""
+    crons = re.findall(r"cron:\s*\"([^\"]+)\"", code)
+    if name != "timing.yml" or len(crons) != 1:
+        return False
+    minute, hour, day, month, weekday = (crons[0].split() + [""] * 5)[:5]
+    return minute.isdigit() and hour.isdigit() and day == "*" and month == "*" and weekday.isdigit()
+
+
 def main() -> None:
     problems = []
     for wf in sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml"))):
         r = rel(wf)
         text = wf.read_text(encoding="utf-8")
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-        if re.search(r"^\s*schedule\s*:", code, re.M):
+        if re.search(r"^\s*schedule\s*:", code, re.M) and not weekly_timing(wf.name, code):
             problems.append(f"{r}: scheduled trigger")
         if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):
             problems.append(f"{r}: macOS or iOS runner needs the owner's approval")

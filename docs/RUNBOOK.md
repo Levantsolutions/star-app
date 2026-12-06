@@ -65,7 +65,7 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |
 | `STARUCATION_VERSION_NAME`, `STARUCATION_VERSION_CODE` | Release workflow | Version, from the tag and run number |
-| `UPLOAD_STORE_*`, `UPLOAD_KEY_*`, `GOOGLE_SERVICES_JSON_B64` | Secrets of the `release` environment | Upload key and Firebase config for release builds. Without Firebase config the app builds and runs, with push off |
+| `UPLOAD_STORE_*`, `UPLOAD_KEY_*` | Secrets of the `release` environment | Upload key for release builds. The app has no push service, Firebase or Google project until the owner approves one near the store release (D-061) |
 
 **Config keys are public verification keys only.** Both `..._CONFIG_KEYS` settings hold Ed25519 public keys
 written `kid:epoch:base64` (32-byte keys), comma-separated. No private key may ever be in the app, this
@@ -86,7 +86,7 @@ Release builds always talk to app.starucation.com; no setting changes that.
 
 - **App-config keys:** the app pins the platform's `current` and `next` key per environment, each with the epoch it signs; a key can sign only its own epoch. Activating `next` on the platform starts the next epoch, which every app accepts at once, whatever an older key signed. The following app release pins the new pair (`next` becomes current, a new `next` is added). If a key is compromised, activate `next` and publish at once; a stored bundle signed by a key the build no longer pins is ignored.
 - **Upload key:** follow Google Play's upload key reset; update the four `UPLOAD_*` secrets.
-- **Push:** rotate the Firebase server credentials on the platform; the app needs no change. Device tokens re-register on every app start.
+- **Push:** none in the app (D-061). Notifications and Today refresh when the app opens and on pull to refresh.
 
 ## Nightly update
 

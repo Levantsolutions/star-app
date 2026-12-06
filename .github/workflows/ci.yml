@@ -92,12 +92,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Restore Firebase config and upload key from the secret store
+      - name: Restore the upload key from the secret store
         env:
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
           UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
         run: |
-          [ -n "$GOOGLE_SERVICES_JSON_B64" ] && echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > androidApp/google-services.json || true
           echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
       - name: Signed release bundle
         env:

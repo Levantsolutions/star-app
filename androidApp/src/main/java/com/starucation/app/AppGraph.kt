@@ -1,17 +1,13 @@
 package com.starucation.app
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
-import com.google.firebase.messaging.FirebaseMessaging
 import com.starucation.app.platform.EncryptedDemoProgressStore
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
-import com.starucation.app.push.AppEvent
 import com.starucation.app.update.FileConfigStore
 import com.starucation.app.update.isMeteredNetwork
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
-import com.starucation.core.api.DevicePlatform
 import com.starucation.core.api.MobileApi
 import com.starucation.core.capability.Module
 import com.starucation.core.demo.DemoDataset
@@ -42,9 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -59,7 +53,6 @@ import java.security.MessageDigest
 class AppGraph(private val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val transport = KtorTransport(OkHttp)
-    val events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
     val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
 
     private val sessionStore = SecureStore(context, "session")
@@ -165,14 +158,13 @@ class AppGraph(private val context: Context) {
 
     /**
      * Sign-out (section 11): unregister this device while the token still works, end every session
-     * on the platform, delete the push token and wipe local data. If the platform cannot be reached,
+     * on the platform and wipe local data. If the platform cannot be reached,
      * the token is kept encrypted as a pending sign-out and retried at the next start (D-030).
      */
     suspend fun signOut(s: SchoolSession) {
         val api = api()
         api.unregisterDevice(s.token)
         val ended = api.signOut(s.token) is ApiResult.Ok
-        if (firebaseReady()) runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
         sessionStore.clear()
         if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
         context.cacheDir.deleteRecursively()
@@ -192,28 +184,8 @@ class AppGraph(private val context: Context) {
     }
 
     // ---- push -------------------------------------------------------------------
-
-    private fun firebaseReady() = FirebaseApp.getApps(context).isNotEmpty()
-
-    /** After every sign-in and on each app start (section 15). Also subscribes to the config topic. */
-    fun registerDevice(s: SchoolSession) {
-        if (!firebaseReady()) return
-        scope.launch {
-            val token = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return@launch
-            register(s, token)
-            runCatching { FirebaseMessaging.getInstance().subscribeToTopic("config-" + BuildConfig.CONFIG_ENV).await() }
-        }
-    }
-
-    fun onNewPushToken(token: String) {
-        val s = savedSession() ?: return
-        scope.launch { register(s, token) }
-    }
-
-    private suspend fun register(s: SchoolSession, pushToken: String) {
-        // Best effort; retried on the next start.
-        api().registerDevice(s.token, DevicePlatform.ANDROID, pushToken, BuildConfig.VERSION_NAME)
-    }
+    // None until the owner approves a push service near the store release (D-061). Notifications and Today
+    // refresh when the app opens and on pull to refresh. The device registration call stays in the API client.
 
     companion object {
         /** The platform's signed app config. */
