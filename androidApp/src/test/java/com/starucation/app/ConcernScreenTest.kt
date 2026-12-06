@@ -102,12 +102,12 @@ class ConcernScreenTest {
         compose.setContent { StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) } }
         val field = compose.onNodeWithContentDescription(text(R.string.concern_label))
         field.performTextInput("words that must never be copied anywhere")
-        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 40, false) }
-        // TalkBack's Copy and Cut, then the hardware shortcuts.
-        field.performSemanticsAction(SemanticsActions.CopyText)
-        field.performSemanticsAction(SemanticsActions.CutText)
-        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
-        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
+        val selectAll = { field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, 40, false) } }
+        // TalkBack's Copy and Cut, then the hardware shortcuts; each one ends the selection, so select again first.
+        selectAll(); field.performSemanticsAction(SemanticsActions.CopyText)
+        selectAll(); field.performSemanticsAction(SemanticsActions.CutText)
+        selectAll(); field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        selectAll(); field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
         assertFalse(systemClipboard().hasPrimaryClip() && systemClipboard().primaryClip?.getItemAt(0)?.text?.contains("never be copied") == true)
     }
 
