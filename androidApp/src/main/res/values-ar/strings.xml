@@ -279,4 +279,34 @@
         <item>يناير</item><item>فبراير</item><item>مارس</item><item>أبريل</item><item>مايو</item><item>يونيو</item>
         <item>يوليو</item><item>أغسطس</item><item>سبتمبر</item><item>أكتوبر</item><item>نوفمبر</item><item>ديسمبر</item>
     </string-array>
+    <string name="expenses_new">مطالبة جديدة</string>
+    <string name="expenses_form_title">مطالبة مصروفات جديدة</string>
+    <string name="expenses_title_label">العنوان</string>
+    <string name="expenses_title_hint">مثال: أصابع لاصق لنادي الفنون</string>
+    <string name="expenses_amount_label">المبلغ (%1$s)</string>
+    <string name="expenses_category">الفئة</string>
+    <string name="expenses_incurred_on">تاريخ الصرف</string>
+    <string name="expenses_today">اليوم</string>
+    <string name="expenses_yesterday">أمس</string>
+    <string name="expenses_other_day">يوم آخر</string>
+    <string name="expenses_pick_day">اختيار</string>
+    <string name="expenses_receipt">الإيصال</string>
+    <string name="expenses_receipt_note">التقط صورة للإيصال. إذا ظهر عليه رقم بطاقة كامل، فغطِّه قبل التقاط الصورة.</string>
+    <string name="expenses_submit">تقديم للاعتماد</string>
+    <string name="expenses_submitted">قُدّمت المطالبة للاعتماد</string>
+    <string name="expenses_yours">مطالباتك</string>
+    <string name="expenses_none">لا مطالبات بعد</string>
+    <string name="expenses_need_title">يلزم عنوان للمطالبة</string>
+    <string name="expenses_need_amount">يُدخَل المبلغ بخانات عشرية لا تزيد على %1$s</string>
+    <string name="expenses_need_category">يلزم اختيار فئة</string>
+    <string name="expenses_need_date">يلزم اختيار يوم خلال السنة الماضية، لا في المستقبل</string>
+    <string name="expenses_settle_note">يسوّي المكتب المالي المطالبات المعتمدة عبر الموقع.</string>
+    <string name="expenses_uncategorised">دون فئة</string>
+    <string name="expense_status_draft">مسودة</string>
+    <string name="expense_status_submitted">مقدَّمة</string>
+    <string name="expense_status_in_review">قيد المراجعة</string>
+    <string name="expense_status_adjustment_requested">مطلوب تعديل</string>
+    <string name="expense_status_approved">معتمدة</string>
+    <string name="expense_status_rejected">مرفوضة</string>
+    <string name="expense_status_settled_externally">مُسوّاة خارج المنصة</string>
 </resources>

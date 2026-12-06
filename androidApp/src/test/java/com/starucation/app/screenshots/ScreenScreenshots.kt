@@ -13,6 +13,17 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.toArgb
+import com.starucation.app.ui.screens.NEW_CLAIM
+import com.starucation.app.ui.screens.ExpensesScreen
+import com.starucation.app.ui.screens.ExpenseFormState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import java.io.ByteArrayOutputStream
+import android.graphics.Typeface
+import android.graphics.Paint
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -157,7 +168,9 @@ abstract class ScreenScreenshots(private val lang: String) {
         val source = if (offline) offlineCopyOf(demoSource) else demoSource
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
-            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, today = { CalendarDate(2026, 12, 7) })
+            }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
                 initialTab = tab, initialFocus = focus,
@@ -283,6 +296,56 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun studentHomeworkOpenDarkXl() =
         demo(Role.STUDENT, hw, "homework_open_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = firstOpenTask())
 
+    // ---- expense claim with a receipt photo (journey 14.5) ----
+
+    private val exp = Tab.Feature(Module.EXPENSES)
+    @Test fun teacherExpenses() = demo(Role.TEACHER, exp, "expenses")
+    @Test fun teacherExpensesXl() = demo(Role.TEACHER, exp, "expenses_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun teacherExpensesDark() = demo(Role.TEACHER, exp, "expenses_dark", dark = true)
+    @Test fun teacherExpensesDarkXl() = demo(Role.TEACHER, exp, "expenses_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+    @Test fun teacherNewClaim() = demo(Role.TEACHER, exp, "expenses_new", focus = NEW_CLAIM)
+    @Test fun teacherNewClaimXl() = demo(Role.TEACHER, exp, "expenses_new_xl", size = DisplaySize.EXTRA_LARGE, focus = NEW_CLAIM)
+    @Test fun teacherNewClaimDark() = demo(Role.TEACHER, exp, "expenses_new_dark", dark = true, focus = NEW_CLAIM)
+    @Test fun teacherNewClaimDarkXl() =
+        demo(Role.TEACHER, exp, "expenses_new_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = NEW_CLAIM)
+    @Test fun teacherReceipt() = receiptShot("expenses_receipt")
+    @Test fun teacherReceiptXl() = receiptShot("expenses_receipt_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun teacherReceiptDark() = receiptShot("expenses_receipt_dark", dark = true)
+    @Test fun teacherReceiptDarkXl() = receiptShot("expenses_receipt_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+
+    /**
+     * The filled-in claim with a receipt just taken, scrolled to the receipt. The receipt is a made-up picture drawn
+     * here: a shop, two lines, a total and "Paid in cash", with no card number of any kind.
+     */
+    private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false) {
+        val persona = data.personasOf(school).first { it.role == Role.TEACHER }
+        val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
+        val currency = data.school(school).currency
+        val form = ExpenseFormState(
+            title = if (arabic) "أصابع لاصق لنادي الفنون" else "Glue sticks for the art club",
+            amount = "12.99", categoryId = "$school-MAT", day = CalendarDate(2026, 12, 7),
+        )
+        val receipt = madeUpReceipt(currency)
+        shot("demo_teacher_$name", familyFace = false, size = size, dark = dark) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, today = { CalendarDate(2026, 12, 7) })
+            }
+            ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipt = receipt, list = rememberLazyListState(1, RECEIPT_SCROLL))
+        }
+    }
+
+    private fun madeUpReceipt(currency: String): ByteArray {
+        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(StarLightColors.surface.toArgb())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = StarLightColors.ink.toArgb(); textSize = 30f; typeface = Typeface.MONOSPACE }
+        listOf(
+            "GREENLEAF ART SUPPLIES", "", "05/12/2026  14:12", "", "Glue sticks x12      8.40", "Card paper A4        4.59",
+            "", "TOTAL $currency        12.99", "", "Paid in cash", "", "Thank you",
+        ).forEachIndexed { i, line -> canvas.drawText(line, 40f, 90f + i * 52f, paint) }
+        return ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
+    }
+
     // ---- dark (D-058), at Default and Extra large ----
 
     private val xl = DisplaySize.EXTRA_LARGE
@@ -393,3 +456,6 @@ class EnglishScreenshots : ScreenScreenshots("en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicScreenshots : ScreenScreenshots("ar")
+
+/** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
+private const val RECEIPT_SCROLL = 1100

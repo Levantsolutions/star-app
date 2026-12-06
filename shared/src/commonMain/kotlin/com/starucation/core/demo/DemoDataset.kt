@@ -40,6 +40,8 @@ data class DemoDataset(
     val expenseClaims: List<DemoExpense>,
     val leave: List<DemoLeave>,
     val approvals: List<DemoApproval>,
+    /** Each school's expense categories, the platform's five, named in the school's data language. */
+    val expenseCategories: List<DemoCategory> = emptyList(),
 ) {
     fun school(id: String) = schools.first { it.id == id }
     fun personasOf(schoolId: String) = personas.filter { it.schoolId == schoolId }
@@ -68,6 +70,7 @@ data class DemoDataset(
                 expenseClaims = j.arrOrEmpty("expenseClaims").objects().map(DemoExpense::from),
                 leave = j.arrOrEmpty("leave").objects().map(DemoLeave::from),
                 approvals = j.arrOrEmpty("approvals").objects().map(DemoApproval::from),
+                expenseCategories = j.arrOrEmpty("expenseCategories").objects().map(DemoCategory::from),
             )
             data.validate()
             return data
@@ -188,9 +191,21 @@ data class DemoTask(val id: String, val forId: String, val title: String, val du
     }
 }
 
-data class DemoExpense(val id: String, val forId: String, val title: String, val amount: Money, val status: String) {
+data class DemoExpense(
+    val id: String, val forId: String, val title: String, val amount: Money, val status: String,
+    val category: String? = null, val incurredDaysAgo: Int? = null,
+) {
     companion object {
-        fun from(o: JsonObject) = DemoExpense(o.str("id"), o.str("for"), o.str("title"), Money(o.long("amountMinor"), o.str("currency")), o.str("status"))
+        fun from(o: JsonObject) = DemoExpense(
+            o.str("id"), o.str("for"), o.str("title"), Money(o.long("amountMinor"), o.str("currency")), o.str("status"),
+            o.strOrNull("category"), o.intOrNull("incurredDaysAgo"),
+        )
+    }
+}
+
+data class DemoCategory(val id: String, val schoolId: String, val name: String) {
+    companion object {
+        fun from(o: JsonObject) = DemoCategory(o.str("id"), o.str("schoolId"), o.str("name"))
     }
 }
 

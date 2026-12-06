@@ -69,6 +69,11 @@ class PlatformSource(
 
     override suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
+    /** Expense claims are not open to the app token yet (APIS-NEEDED #10): the website's routes need a browser session. */
+    override suspend fun expenses(): ApiResult<ExpenseClaims> = ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
+
     /** Attendance is not open to the app token yet (APIS-NEEDED #1). */
     override suspend fun currentRegister(): ApiResult<AttendanceRegister?> = ApiResult.Failed(ApiError.NotOpenToApp)
 

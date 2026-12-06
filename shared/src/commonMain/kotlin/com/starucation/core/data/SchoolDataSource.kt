@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData {
+interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -64,6 +64,19 @@ interface HomeworkData {
      * [com.starucation.core.photo.PhotoLimits] with no metadata; anything else is refused.
      */
     suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit>
+}
+
+/** The person's own expense claims, and making one with a receipt photo (journey 14.5). */
+interface ExpensesData {
+    /** The person's claims (newest first), the school's categories and its currency. */
+    suspend fun expenses(): ApiResult<ExpenseClaims>
+
+    /**
+     * Makes and submits one claim with one receipt photo. The photo must already be a JPEG within
+     * [com.starucation.core.photo.PhotoLimits] with no metadata, and the claim must pass [NewExpenseClaim.problem];
+     * anything else is refused. Settling a claim stays on the website.
+     */
+    suspend fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray): ApiResult<Unit>
 }
 
 /** Fees and payment (journey 14.2). */

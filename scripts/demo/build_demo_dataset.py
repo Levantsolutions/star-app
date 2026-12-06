@@ -37,7 +37,8 @@ EXTRA = {
         "vice": "Ms Laila Brennan", "board": "Mr Owen Hartley",
         "homework": [("Reading log, chapter 4", 1), ("Fractions practice sheet", 2), ("Plant cell diagram", 4)],
         "sign": "Museum trip consent", "form": "Dietary needs update", "staffSign": "Cleaning services agreement",
-        "expense": [("Science club materials", 4250, "submitted"), ("Train fare, teacher training", 1890, "approved")],
+        "expense": [("Science club materials", 4250, "submitted", "MAT", 3), ("Train fare, teacher training", 1890, "approved", "TRV", 12)],
+        "categories": [("MAT", "Classroom materials"), ("TRV", "Travel"), ("TRN", "Training"), ("EVT", "Events"), ("EQP", "Equipment")],
         "leave": [("Training day", 9, 1, "approved"), ("Personal leave", 21, 2, "pending")],
         "leaveApproval": "Personal leave, 2 days",
     },
@@ -45,7 +46,8 @@ EXTRA = {
         "vice": "Mme Claire Vasseur", "board": "M. Henri Lacombe",
         "homework": [("Exercices 4 à 9, page 52", 1), ("Lecture du chapitre 3", 3), ("Préparer un exposé de deux minutes", 5)],
         "sign": "Autorisation de sortie au musée", "form": "Fiche d'urgence", "staffSign": "Contrat d'entretien des locaux",
-        "expense": [("Matériel de laboratoire", 12990, "submitted")],
+        "expense": [("Matériel de laboratoire", 12990, "submitted", "MAT", 4)],
+        "categories": [("MAT", "Matériel pédagogique"), ("TRV", "Déplacements"), ("TRN", "Formation"), ("EVT", "Événements"), ("EQP", "Équipement")],
         "leave": [("Formation", 12, 2, "pending")],
         "leaveApproval": "Formation, 2 jours",
     },
@@ -53,7 +55,8 @@ EXTRA = {
         "vice": "أ. سامر الحداد", "board": "د. منى العطار",
         "homework": [("حل تمارين الكسور، صفحة 22", 1), ("كتابة فقرة عن فصل الشتاء", 2), ("رسم دورة الماء في الطبيعة", 6)],
         "sign": "إذن رحلة إلى المتحف", "form": "تحديث بيانات التواصل مع العائلة", "staffSign": "عقد صيانة المختبر",
-        "expense": [("مستلزمات نادي العلوم", 35750, "submitted")],
+        "expense": [("مستلزمات نادي العلوم", 35750, "submitted", "MAT", 2)],
+        "categories": [("MAT", "مستلزمات صفية"), ("TRV", "سفر وتنقل"), ("TRN", "تدريب"), ("EVT", "فعاليات"), ("EQP", "معدات")],
         "leave": [("إجازة تدريب", 7, 1, "approved")],
         "leaveApproval": "إجازة تدريب، يوم واحد",
     },
@@ -67,7 +70,7 @@ def day(s):
 def build():
     data = {"schema": 1, "schools": [], "personas": [], "children": [], "classes": [], "pupils": [], "lessons": [], "homework": [],
             "notifications": [], "messages": [], "invoices": [], "signRequests": [], "forms": [],
-            "expenseClaims": [], "leave": [], "approvals": []}
+            "expenseClaims": [], "expenseCategories": [], "leave": [], "approvals": []}
     for key in ("river", "lycee", "arabic"):
         p = json.loads((SRC / f"{key}.json").read_text(encoding="utf-8"))
         meta, anchor = p["school"], day(p["today"])
@@ -161,14 +164,17 @@ def build():
                                      "amountMinor": inv["amountMinor"] - inv["paidMinor"], "currency": meta["currency"],
                                      "dueInDays": (day(inv["due"]) - anchor).days, "paid": inv["paidMinor"] >= inv["amountMinor"]})
 
-        # Made-up records the browser demo does not have.
+        # Made-up records the browser demo does not have. Expense categories follow the platform's five.
+        for code, name in x["categories"]:
+            data["expenseCategories"].append({"id": f"{key}-{code}", "schoolId": key, "name": name})
         data["signRequests"].append({"id": f"{kids[0]['id']}-sign-1", "for": kids[0]["id"], "title": x["sign"], "dueInDays": 3})
         data["forms"].append({"id": f"{pid['GUARDIAN']}-form-1", "for": pid["GUARDIAN"], "title": x["form"], "dueInDays": 10})
         for role in ("TEACHER", "STAFF"):
             data["signRequests"].append({"id": f"{pid[role]}-sign-1", "for": pid[role], "title": x["staffSign"], "dueInDays": 5})
-            for n, (title, minor, status) in enumerate(x["expense"]):
+            for n, (title, minor, status, category, ago) in enumerate(x["expense"]):
                 data["expenseClaims"].append({"id": f"{pid[role]}-exp-{n + 1}", "for": pid[role], "title": title,
-                                              "amountMinor": minor, "currency": meta["currency"], "status": status})
+                                              "amountMinor": minor, "currency": meta["currency"], "status": status,
+                                              "category": f"{key}-{category}", "incurredDaysAgo": ago})
             for n, (ltype, start, days, status) in enumerate(x["leave"]):
                 data["leave"].append({"id": f"{pid[role]}-leave-{n + 1}", "for": pid[role], "type": ltype,
                                       "startInDays": start, "days": days, "status": status})

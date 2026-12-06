@@ -282,4 +282,34 @@
         <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item>
         <item>Jul</item><item>Aug</item><item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item>
     </string-array>
+    <string name="expenses_new">New claim</string>
+    <string name="expenses_form_title">New expense claim</string>
+    <string name="expenses_title_label">Title</string>
+    <string name="expenses_title_hint">e.g. Glue sticks for the art club</string>
+    <string name="expenses_amount_label">Amount (%1$s)</string>
+    <string name="expenses_category">Category</string>
+    <string name="expenses_incurred_on">Incurred on</string>
+    <string name="expenses_today">Today</string>
+    <string name="expenses_yesterday">Yesterday</string>
+    <string name="expenses_other_day">Another day</string>
+    <string name="expenses_pick_day">Choose</string>
+    <string name="expenses_receipt">Receipt</string>
+    <string name="expenses_receipt_note">Take a photo of the receipt. If it shows a full card number, cover it before you take the photo.</string>
+    <string name="expenses_submit">Submit for approval</string>
+    <string name="expenses_submitted">Claim submitted for approval</string>
+    <string name="expenses_yours">Your claims</string>
+    <string name="expenses_none">No claims yet</string>
+    <string name="expenses_need_title">Give the claim a title</string>
+    <string name="expenses_need_amount">Enter the amount, with at most %1$s decimal places</string>
+    <string name="expenses_need_category">Choose a category</string>
+    <string name="expenses_need_date">Choose a day within the last year, not in the future</string>
+    <string name="expenses_settle_note">Approved claims are settled by the finance office on the website.</string>
+    <string name="expenses_uncategorised">Uncategorised</string>
+    <string name="expense_status_draft">Draft</string>
+    <string name="expense_status_submitted">Submitted</string>
+    <string name="expense_status_in_review">In review</string>
+    <string name="expense_status_adjustment_requested">Adjustment requested</string>
+    <string name="expense_status_approved">Approved</string>
+    <string name="expense_status_rejected">Rejected</string>
+    <string name="expense_status_settled_externally">Settled externally</string>
 </resources>

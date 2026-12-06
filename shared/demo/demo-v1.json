@@ -3607,7 +3607,9 @@
    "title": "Science club materials",
    "amountMinor": 4250,
    "currency": "CAD",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "river-MAT",
+   "incurredDaysAgo": 3
   },
   {
    "id": "river-tch-3-exp-2",
@@ -3615,7 +3617,9 @@
    "title": "Train fare, teacher training",
    "amountMinor": 1890,
    "currency": "CAD",
-   "status": "approved"
+   "status": "approved",
+   "category": "river-TRV",
+   "incurredDaysAgo": 12
   },
   {
    "id": "river-office-exp-1",
@@ -3623,7 +3627,9 @@
    "title": "Science club materials",
    "amountMinor": 4250,
    "currency": "CAD",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "river-MAT",
+   "incurredDaysAgo": 3
   },
   {
    "id": "river-office-exp-2",
@@ -3631,7 +3637,9 @@
    "title": "Train fare, teacher training",
    "amountMinor": 1890,
    "currency": "CAD",
-   "status": "approved"
+   "status": "approved",
+   "category": "river-TRV",
+   "incurredDaysAgo": 12
   },
   {
    "id": "lycee-tch-3-exp-1",
@@ -3639,7 +3647,9 @@
    "title": "Matériel de laboratoire",
    "amountMinor": 12990,
    "currency": "EUR",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "lycee-MAT",
+   "incurredDaysAgo": 4
   },
   {
    "id": "lycee-office-exp-1",
@@ -3647,7 +3657,9 @@
    "title": "Matériel de laboratoire",
    "amountMinor": 12990,
    "currency": "EUR",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "lycee-MAT",
+   "incurredDaysAgo": 4
   },
   {
    "id": "arabic-tch-3-exp-1",
@@ -3655,7 +3667,9 @@
    "title": "مستلزمات نادي العلوم",
    "amountMinor": 35750,
    "currency": "QAR",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "arabic-MAT",
+   "incurredDaysAgo": 2
   },
   {
    "id": "arabic-office-exp-1",
@@ -3663,7 +3677,86 @@
    "title": "مستلزمات نادي العلوم",
    "amountMinor": 35750,
    "currency": "QAR",
-   "status": "submitted"
+   "status": "submitted",
+   "category": "arabic-MAT",
+   "incurredDaysAgo": 2
+  }
+ ],
+ "expenseCategories": [
+  {
+   "id": "river-MAT",
+   "schoolId": "river",
+   "name": "Classroom materials"
+  },
+  {
+   "id": "river-TRV",
+   "schoolId": "river",
+   "name": "Travel"
+  },
+  {
+   "id": "river-TRN",
+   "schoolId": "river",
+   "name": "Training"
+  },
+  {
+   "id": "river-EVT",
+   "schoolId": "river",
+   "name": "Events"
+  },
+  {
+   "id": "river-EQP",
+   "schoolId": "river",
+   "name": "Equipment"
+  },
+  {
+   "id": "lycee-MAT",
+   "schoolId": "lycee",
+   "name": "Matériel pédagogique"
+  },
+  {
+   "id": "lycee-TRV",
+   "schoolId": "lycee",
+   "name": "Déplacements"
+  },
+  {
+   "id": "lycee-TRN",
+   "schoolId": "lycee",
+   "name": "Formation"
+  },
+  {
+   "id": "lycee-EVT",
+   "schoolId": "lycee",
+   "name": "Événements"
+  },
+  {
+   "id": "lycee-EQP",
+   "schoolId": "lycee",
+   "name": "Équipement"
+  },
+  {
+   "id": "arabic-MAT",
+   "schoolId": "arabic",
+   "name": "مستلزمات صفية"
+  },
+  {
+   "id": "arabic-TRV",
+   "schoolId": "arabic",
+   "name": "سفر وتنقل"
+  },
+  {
+   "id": "arabic-TRN",
+   "schoolId": "arabic",
+   "name": "تدريب"
+  },
+  {
+   "id": "arabic-EVT",
+   "schoolId": "arabic",
+   "name": "فعاليات"
+  },
+  {
+   "id": "arabic-EQP",
+   "schoolId": "arabic",
+   "name": "معدات"
   }
  ],
  "leave": [
