@@ -128,11 +128,6 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     }
 }
 
-// Push is wired only when the owner has placed google-services.json locally or in CI (never committed).
-if (file("google-services.json").exists()) {
-    apply(plugin = libs.plugins.google.services.get().pluginId)
-}
-
 // Startup profile (D-060): generated on the CI emulator by the baselineprofile module (profile.yml) and kept in
 // src/main/generated/baselineProfiles, so every build ships it. Never generated during an ordinary build.
 baselineProfile {
@@ -146,7 +141,6 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.okhttp)
 
@@ -168,8 +162,6 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.biometric)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit4)

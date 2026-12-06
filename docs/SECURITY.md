@@ -8,7 +8,7 @@ platform team.
 |---|---|
 | Storage | Session token sealed with Tink AES-256-GCM under an Android Keystore key, bound to its entry name, in `noBackupFilesDir` |
 | Storage | Backup and device transfer disabled (`allowBackup=false`, extraction rules exclude everything) |
-| Storage | Sign-out unregisters the device, ends the sessions (retried at the next start if offline), deletes the push token and wipes the session store, cache and downloads |
+| Storage | Sign-out unregisters the device, ends the sessions (retried at the next start if offline) and wipes the session store, cache and downloads |
 | Crypto | Signed app config: Ed25519 over the payload bytes against the environment's pinned current and next public keys, each bound to the one epoch it signs; small-order keys refused; type, environment and key id checked inside the signed bytes; versions never go lower; expired and rolled-back configs refused; demo file checked by SHA-256; atomic, serialised apply; rollback after two starts that never drew a frame |
 | Crypto | Config keys are public verification keys only. No private key is ever in the app, this repository or GitHub settings; the platform signs and keeps its private keys |
 | Auth | Bearer token only, never cookies. A 401 from the platform ends the session and keeps drafts and place |
@@ -22,7 +22,8 @@ platform team.
 | Platform | Optional app lock (BiometricPrompt or device credential) after 5 minutes away, also after the process is killed |
 | Platform | Permissions limited to an allow-list checked on the merged manifest. `USE_FINGERPRINT`, added by androidx.biometric, is limited to Android 8.0 and 8.1 (`maxSdkVersion` 27) and CI checks the limit |
 | Privacy | No analytics, ads or tracking SDKs; the privacy gate enforces it |
-| Privacy | Push payloads are content-free; unknown payloads are ignored |
+| Privacy | No push service, Firebase, Google project, analytics or crash reporting in the app; the privacy gate fails the build if one is added before the owner approves it |
+| Privacy | No logging in the app's own code (the privacy gate fails the build on any log call), so no pupil name or record can reach a log; stored files are named by hashes, never by a person or a document |
 | Privacy | Crash reporting off; a redactor is ready for an approved vendor |
 | Privacy | Logs and `toString()` of requests, responses and sessions never show tokens, bodies or query strings |
 | Resilience | User-written text in notifications shown as plain text, bidi controls stripped, automatic direction |

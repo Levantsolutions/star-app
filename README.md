@@ -45,7 +45,7 @@ The owner needs none of this: CI builds every PR, and the manual "Dev APK" and "
 workflows make Dev builds and import the app's fonts in GitHub Actions. The owner's only set-up
 is a few GitHub settings ([docs/RUNBOOK.md](docs/RUNBOOK.md), "GitHub settings").
 
-Build configuration (the Dev host, app-config public keys, signing, Firebase) comes from environment
+Build configuration (the Dev host, app-config public keys, signing) comes from environment
 variables (GitHub variables and secrets in Actions) or an untracked `local.properties`. Config keys are
 public verification keys only; no private key is ever in the app or this repository. Release builds
 always talk to app.starucation.com. See [docs/RUNBOOK.md](docs/RUNBOOK.md).
