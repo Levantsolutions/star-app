@@ -1,8 +1,7 @@
-package com.starucation.core.format
+package com.starucation.core.data
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
-import com.starucation.core.data.ConcernText
 import com.starucation.core.demo.DemoConcerns
 import com.starucation.core.runSuspend
 import kotlin.test.Test

@@ -313,17 +313,16 @@
     <string name="expense_status_rejected">Rejected</string>
     <string name="expense_status_settled_externally">Settled externally</string>
     <string name="concern_danger">If you believe a child is in immediate danger, contact the police.</string>
-    <string name="concern_who_reads">Your concern goes to the school\'s designated safeguarding lead. Only staff with that duty can read it.</string>
+    <string name="concern_who_reads">In the app, a concern goes to the school\'s designated safeguarding lead. Only staff with that duty handle it.</string>
     <string name="concern_label">What you saw or heard</string>
     <string name="concern_hint">Say what happened, when and where, in your own words.</string>
-    <string name="concern_not_kept">Nothing you write here is kept on this phone once it is sent, cleared or closed.</string>
-    <string name="concern_demo">Demo: nothing is sent and nothing is kept.</string>
+    <string name="concern_not_kept">Nothing you write here is kept on this phone once you send it, clear it or leave this screen.</string>
+    <string name="concern_demo">Demo: nothing you write here is sent to anyone. If this is a real concern, please tell the school\'s designated safeguarding lead directly.</string>
     <string name="concern_send">Send to the safeguarding lead</string>
     <string name="concern_clear">Clear what I wrote</string>
     <string name="concern_too_short">Write a few words about what happened</string>
     <string name="concern_failed">The concern could not be sent. Your words are still here; try again, or tell the school\'s safeguarding lead directly.</string>
-    <string name="concern_sent">Your concern has been sent to the safeguarding lead</string>
-    <string name="concern_sent_body">Thank you for telling the school. The safeguarding lead may contact you if they need to know more.</string>
-    <string name="concern_another">Raise another concern</string>
+    <string name="concern_another">Start again</string>
     <string name="concern_not_available">Raising a concern in the app is not available yet. Please tell the school\'s designated safeguarding lead directly.</string>
+    <string name="concern_demo_result">Demo: this was not sent to anyone. If this is a real concern, please tell the school\'s designated safeguarding lead directly.</string>
 </resources>

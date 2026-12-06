@@ -504,6 +504,14 @@ private fun CollapsingTop(behavior: TopAppBarScrollBehavior, content: @Composabl
 }
 
 private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
-    save = { when (it) { Tab.More -> "more"; Tab.Settings -> "settings"; is Tab.Feature -> it.module.key } },
+    // The concern screen is never restored: after the app is recreated it opens on Today, so whoever picks up the
+    // phone later cannot see that someone was raising a concern (D-065).
+    save = {
+        when (it) {
+            Tab.More -> "more"
+            Tab.Settings -> "settings"
+            is Tab.Feature -> if (it.module == Module.SAFEGUARDING_RAISE) Module.TODAY.key else it.module.key
+        }
+    },
     restore = { when (it) { "more" -> Tab.More; "settings" -> Tab.Settings; else -> Tab.Feature(Module.fromKey(it) ?: Module.TODAY) } },
 )
