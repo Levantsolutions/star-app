@@ -1,5 +1,19 @@
 package com.starucation.app
 
+import com.starucation.app.ui.screens.ConcernDraft
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import org.robolectric.Shadows.shadowOf
+import java.time.Duration
+import android.util.SparseArray
+import android.os.Parcelable
+import android.os.Parcel
+import android.os.Looper
+import android.content.Intent
+import org.junit.After
+import org.junit.Before
 import com.starucation.app.ui.components.NoCopyConnection
 import android.view.inputmethod.InputConnection
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +66,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The demo never claims a concern was sent, and the words are gone once "Send" has gone through. */
+@Suppress("UNCHECKED_CAST")
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ConcernScreenTest {
@@ -179,33 +194,118 @@ class ConcernScreenTest {
         assertEquals(listOf("performContextMenuAction:${android.R.id.paste}", "performContextMenuAction:${android.R.id.selectAll}"), forwarded)
     }
 
-    @Test
-    fun backEmptiesTheFieldAndGoesToToday() {
-        var left = 0
+    // ---- the draft survives a short interruption, and nothing longer (owner decision of 6 Dec) ----
+
+    private var now = 1_000_000L
+
+    @Before fun freshDraft() {
+        ConcernDraft.clear()
+        ConcernDraft.clock = { now }
+    }
+
+    @After fun cleanDraft() = ConcernDraft.clear()
+
+    private val draft = "something I want to tell the school"
+
+    private fun screenWithWords(onLeave: () -> Unit = {}): String {
         compose.setContent {
-            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(), onLeave = { left++ }) }
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(), onLeave = onLeave) }
         }
         val label = text(R.string.concern_label)
-        compose.onNodeWithContentDescription(label).performTextInput("something I want to tell the school")
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithContentDescription(label).performTextInput(draft)
+        return label
+    }
+
+    private fun fieldHolds(label: String, value: String) =
+        compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value)))
+
+    /** Home, then back to the app after [awayMs]. */
+    private fun awayFromTheApp(awayMs: Long) {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        now += awayMs
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.waitForIdle()
-        assertEquals(1, left)
-        compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
     }
 
     @Test
-    fun leavingTheAppEmptiesTheFieldAndGoesToToday() {
-        var left = 0
-        compose.setContent {
-            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model(), onLeave = { left++ }) }
-        }
-        val label = text(R.string.concern_label)
-        compose.onNodeWithContentDescription(label).performTextInput("something I want to tell the school")
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+    fun aReturnWithinFiveMinutesKeepsTheWords() {
+        val label = screenWithWords()
+        awayFromTheApp(4 * 60 * 1000L)
+        fieldHolds(label, draft)
+    }
+
+    @Test
+    fun aReturnAfterFiveMinutesClearsThem() {
+        val label = screenWithWords()
+        awayFromTheApp(5 * 60 * 1000L + 1)
+        fieldHolds(label, "")
+        assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun fiveMinutesAwayClearsThemEvenWithoutComingBack() {
+        screenWithWords()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ConcernDraft.AWAY_LIMIT_MS + 1))
+        assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun lockingThePhoneClearsThem() {
+        val label = screenWithWords()
+        val app = RuntimeEnvironment.getApplication()
+        ConcernDraft.watchScreenOff(app)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
-        assertTrue(left >= 1)
-        compose.onNodeWithContentDescription(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        fieldHolds(label, "")
+    }
+
+    @Test
+    fun backGoesToTodayAndTheWordsWaitAtMostFiveMinutes() {
+        var left = 0
+        screenWithWords(onLeave = { left++ })
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, left)
+        assertEquals(draft, ConcernDraft.text)
+        now += ConcernDraft.AWAY_LIMIT_MS + 1
+        ConcernDraft.returned()
+        assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun aSuccessfulSendClearsTheWordsAtOnce() {
+        screenWithWords()
+        compose.onNode(hasText(text(R.string.concern_send)) and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun nothingIsInSavedState() {
+        // The Compose saved-state registry (what rememberSaveable writes to the bundle) and the window's view
+        // hierarchy state (what Android restores views from) must hold none of the words.
+        val registry = SaveableStateRegistry(restoredValues = null) { true }
+        compose.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) }
+            }
+        }
+        compose.onNodeWithContentDescription(text(R.string.concern_label)).performTextInput(draft)
+        compose.waitForIdle()
+        assertFalse(registry.performSave().toString().contains("tell the school"))
+        val views = SparseArray<Parcelable>()
+        compose.runOnUiThread { compose.activity.window.decorView.saveHierarchyState(views) }
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeSparseArray(views as SparseArray<Any>)
+            val bytes = parcel.marshall()
+            assertFalse(String(bytes, Charsets.UTF_16LE).contains("tell the school"))
+            assertFalse(String(bytes, Charsets.UTF_8).contains("tell the school"))
+        } finally {
+            parcel.recycle()
+        }
     }
 
     @Test

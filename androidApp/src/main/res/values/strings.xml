@@ -316,7 +316,7 @@
     <string name="concern_danger">If you believe a child is in immediate danger, contact the police.</string>
     <string name="concern_label">What you saw or heard</string>
     <string name="concern_hint">Say what happened, when and where, in your own words.</string>
-    <string name="concern_not_kept">The app does not keep what you write here once you send it, clear it, or leave this screen or the app.</string>
+    <string name="concern_not_kept">What you write stays only in the app\'s memory, never saved on the phone. If you leave this screen for more than 5 minutes, or lock your phone, what you have written is cleared. Sending it or clearing it removes it at once.</string>
     <string name="concern_demo">Demo: nothing you write here is sent to anyone. If this is a real concern, please tell the school\'s designated safeguarding lead directly.</string>
     <string name="concern_send">Send to the safeguarding lead</string>
     <string name="concern_clear">Clear what I wrote</string>

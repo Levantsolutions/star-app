@@ -1,11 +1,12 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.CompositionLocalProvider
 import com.starucation.app.ui.components.CutGuard
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
@@ -58,10 +59,11 @@ enum class ConcernView { FORM, DEMO_RESULT }
  * Journey 14.7: raise a safeguarding concern, from any role. Calm and factual: what to do if a child is in immediate
  * danger, who reads a concern, and no promise of a response time.
  *
- * Nothing of the concern outlives the screen. The text is plain screen state: never saved state, never the model's
- * state, never the demo's progress; it is set to empty once sent or cleared, and dropped with the screen when the
- * person leaves the screen or the app (Back, Home, another app, the screen turning off), after which the app shows
- * Today. The keyboard is asked not to learn it and nothing can copy or cut it to the clipboard ([PrivateTextInput]).
+ * The words survive a short interruption and nothing longer: they live only in [ConcernDraft], in memory, cleared
+ * when the phone locks, on sign-out, after more than 5 minutes away, and at once on send or "Clear what I wrote".
+ * Nothing on this screen takes part in saved state (the saveable-state registry is switched off for it), so neither
+ * Android's saved-instance-state bundle nor any view-state restore can hold or bring back the words. Back goes to
+ * Today. The keyboard is asked not to learn the words and nothing can copy or cut them ([PrivateTextInput]).
  * It never reaches a log, a notification or a file. Screenshots and the recent-apps picture are blocked, and after
  * the app is recreated it opens on Today, never here.
  *
@@ -77,25 +79,36 @@ fun RaiseConcernScreen(
     triedForTest: Boolean = false,
 ) {
     SecureWindow()
-    var text by remember { mutableStateOf("") }
-    // A new field after "Clear what I wrote", so a keyboard's undo cannot bring the words back.
-    var fieldGeneration by remember { mutableIntStateOf(0) }
+    // Nothing below takes part in saved state: no bundle, no restore (D-065).
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        ConcernContent(padding, model, onLeave, startWith, triedForTest)
+    }
+}
+
+@Composable
+private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: () -> Unit, startWith: ConcernView, triedForTest: Boolean) {
+    val text = ConcernDraft.text
     var view by remember { mutableStateOf(startWith) }
     var tried by remember { mutableStateOf(triedForTest) }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // Back, Home, another app or the screen turning off: the words go, and the app shows Today when it comes back,
-    // so the next person to pick up the phone sees neither the text nor that a concern was being written.
+    // Leaving the screen (Back, another tab) or the app (Home, another app) starts the 5-minute limit; coming back
+    // within it keeps the words. Back also goes to Today.
     val leave by rememberUpdatedState(onLeave)
-    BackHandler { text = ""; leave() }
+    BackHandler { ConcernDraft.left(); leave() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
+        ConcernDraft.returned()
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { text = ""; tried = false; fieldGeneration++; leave() }
+            when (event) {
+                Lifecycle.Event.ON_STOP -> ConcernDraft.left()
+                Lifecycle.Event.ON_START -> ConcernDraft.returned()
+                else -> Unit
+            }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { lifecycle.removeObserver(observer); ConcernDraft.left() }
     }
     val tooShort = stringResource(R.string.concern_too_short)
     Column(
@@ -122,9 +135,9 @@ fun RaiseConcernScreen(
                     Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
                     val cutGuard = remember { CutGuard() }
                     PrivateTextInput(cutGuard) {
-                        key(fieldGeneration) {
+                        key(ConcernDraft.generation) {
                         OutlinedTextField(
-                            value = text, onValueChange = { if (cutGuard.allows(text, it)) text = ConcernText.limit(it) },
+                            value = text, onValueChange = { if (cutGuard.allows(text, it)) ConcernDraft.update(ConcernText.limit(it)) },
                             placeholder = { Text(stringResource(R.string.concern_hint), color = StarColors.textMuted) },
                             isError = bad, minLines = 5, readOnly = sending,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
@@ -153,11 +166,11 @@ fun RaiseConcernScreen(
                             sending = false
                             failed = !ok
                             // Sent: the words go at once. Not sent: they stay on screen so nothing has to be retyped.
-                            if (ok) { text = ""; tried = false; view = ConcernView.DEMO_RESULT }
+                            if (ok) { ConcernDraft.clear(); tried = false; view = ConcernView.DEMO_RESULT }
                         }
                     }, enabled = !sending)
                     QuietButton(stringResource(R.string.concern_clear), {
-                        if (!sending) { text = ""; tried = false; failed = false; fieldGeneration++ }
+                        if (!sending) { ConcernDraft.clear(); tried = false; failed = false }
                     })
                 }
             }
