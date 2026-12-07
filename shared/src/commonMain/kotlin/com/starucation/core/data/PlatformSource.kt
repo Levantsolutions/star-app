@@ -74,6 +74,9 @@ class PlatformSource(
 
     override suspend fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
+    /** The platform has no route for a concern from the app yet: real mode says "not available" and sends nothing. */
+    override suspend fun raiseConcern(text: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
+
     /** Attendance is not open to the app token yet (APIS-NEEDED #1). */
     override suspend fun currentRegister(): ApiResult<AttendanceRegister?> = ApiResult.Failed(ApiError.NotOpenToApp)
 

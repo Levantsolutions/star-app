@@ -285,4 +285,16 @@ class DemoDatasetTest {
         DemoProgress(store).reset()
         assertTrue((source("river-tch-3", store).expenses() as ApiResult.Ok).value.claims.none { it.title.startsWith("Glue") })
     }
+
+    @Test
+    fun aConcernIsNeverKeptByTheDemo() = runSuspend {
+        // Every role can raise one; the demo's saved progress is never written, so nothing of it reaches storage.
+        for (persona in listOf("river-guardian", "river-student", "river-tch-3", "arabic-guardian")) {
+            val store = Memory()
+            val s = source(persona, store)
+            assertTrue(s.raiseConcern("Something I saw at the gate this morning worried me.") is ApiResult.Ok)
+            assertTrue(s.raiseConcern("too short") is ApiResult.Failed)
+            assertEquals(null, store.saved)
+        }
+    }
 }

@@ -49,7 +49,7 @@ object RoleNavigation {
         return moreOrder.filter { it !in inBar && engine.isVisibleFor(role, it) }
     }
 
-    /** Raising a concern is reachable from Today and More for every role, in two taps, when its route is open. */
+    /** Raising a concern is reachable from Today for every role, when the school has the feature (the More entry is not built yet). */
     fun showsRaiseConcern(role: Role, engine: CapabilityEngine): Boolean = engine.isVisibleFor(role, Module.SAFEGUARDING_RAISE)
 
     const val MAX_ITEMS = 5

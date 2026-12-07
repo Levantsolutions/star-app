@@ -13,7 +13,7 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData {
+interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
