@@ -74,6 +74,18 @@ jobs:
           unzip -p "$apk" 'classes*.dex' | grep -a -q -F "$STARUCATION_DEV_HOST" \
             && echo "The APK holds the Dev host." \
             || { echo "::error::The Dev host is not in the APK."; exit 1; }
+      - name: Check it is one installable APK with this build's number
+        env:
+          VERSION: 0.1.0-dev.${{ github.run_number }}
+        run: |
+          count=$(ls androidApp/build/outputs/apk/debug/*.apk | wc -l)
+          [ "$count" -eq 1 ] || { echo "::error::Expected exactly one APK, found $count."; exit 1; }
+          apk=$(ls androidApp/build/outputs/apk/debug/*.apk)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk" || { echo "::error::The APK is not signed so a phone can install it."; exit 1; }
+          name=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          [ "$name" = "$VERSION" ] || { echo "::error::The APK says version '$name', expected '$VERSION'."; exit 1; }
+          echo "One APK, signed, version $name: $(basename "$apk")"
       - uses: actions/upload-artifact@v4
         with:
           name: starucation-0.1.0-dev.${{ github.run_number }}
