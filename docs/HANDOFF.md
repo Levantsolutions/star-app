@@ -68,7 +68,7 @@ Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:
 
 ## Next items, in order
 
-1. Demo journey still to build: 14.7 raise a safeguarding concern (nothing kept on the phone, independent review before merging). Done in demo: 14.4 attendance, 14.3 homework with a photo (D-062, D-063), 14.5 expense claim with a receipt photo (D-064); their real mode waits for the platform's routes. 14.8 is removed from the plan (D-049).
+1. Every demo journey is built. 14.7 raise a safeguarding concern (D-065) has had two independent reviews and two re-checks, recorded in PR #22. On the owner's device test list before the store release: hardware Ctrl+C, Ctrl+X and Shift+Delete with a Bluetooth keyboard, TalkBack copy and cut, and, on an Android 14 phone, that locking the phone while the app is in the background clears an unsent concern, once with nothing playing and once with music playing (the known limit in D-065) (the unit-test setup can't exercise these); its real mode waits for the platform's concern route (CONCERN-INTAKE-1, then the mobile contract). Done in demo: 14.4 attendance, 14.3 homework with a photo (D-062, D-063), 14.5 expense claim with a receipt photo (D-064); their real mode waits for the platform's routes. 14.8 is removed from the plan (D-049).
 2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
 3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
 4. Capability-driven screens as the platform ships them.

@@ -13,6 +13,7 @@ import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
+import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.ExpensesData
 import com.starucation.core.json.objects
 import kotlinx.serialization.json.JsonObject
@@ -116,7 +117,7 @@ class DemoSource(
     private val nowIso: (hoursAgo: Int) -> String,
     /** Wall-clock time "HH:mm" in the school's zone. */
     private val nowTime: () -> String = { "09:00" },
-) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today) {
+) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }

@@ -11,6 +11,8 @@ class StarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        // A safeguarding concern being written is cleared the moment the screen turns off (D-065).
+        com.starucation.app.ui.screens.ConcernDraft.watchScreenOff(this)
         // A photo the camera wrote just before the app stopped is deleted at the next start.
         com.starucation.app.platform.AndroidScratchFiles.scratch(this).sweep()
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.

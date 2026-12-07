@@ -1,5 +1,6 @@
 package com.starucation.app.ui
 
+import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.offline.OfflineSource
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -133,17 +134,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). */
     fun sessionEnded(place: ReturnPoint?) {
+        ConcernDraft.clear()
         returnPoint = place
         graph.clearSession()
         flow = SignInFlow(graph.api(), System::currentTimeMillis)
         _screen.value = Screen.SignIn(again = true)
     }
 
-    fun updateRequired() { _screen.value = Screen.UpdateRequired }
+    fun updateRequired() { ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 
     fun signOut(session: SchoolSession) {
+        ConcernDraft.clear()
         viewModelScope.launch {
             graph.signOut(session)
             _screen.value = Screen.Welcome
@@ -167,8 +170,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.Demo(personaId, source)
     }
 
-    fun switchDemoRole() { _screen.value = Screen.DemoPicker }
-    fun endDemo() { _screen.value = Screen.Welcome }
+    fun switchDemoRole() { ConcernDraft.clear(); _screen.value = Screen.DemoPicker }
+    fun endDemo() { ConcernDraft.clear(); _screen.value = Screen.Welcome }
     /** "Reset demo" on the role picker: every demo role starts again from the beginning. */
     fun resetDemoProgress() = graph.demoProgress.reset()
 

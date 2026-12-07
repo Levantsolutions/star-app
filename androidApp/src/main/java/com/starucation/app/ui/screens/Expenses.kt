@@ -1,6 +1,7 @@
 package com.starucation.app.ui.screens
 
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -225,7 +226,8 @@ private fun LabelledField(
     label: String, value: String, onValueChange: (String) -> Unit, hint: String, isError: Boolean, keyboard: KeyboardOptions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-        Text(label, style = MaterialTheme.typography.titleSmall)
+        // The field carries the label for screen readers, so the visible label is not read twice.
+        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
         OutlinedTextField(
             value = value, onValueChange = onValueChange, singleLine = true,
             placeholder = { Text(hint, color = StarColors.textMuted) },

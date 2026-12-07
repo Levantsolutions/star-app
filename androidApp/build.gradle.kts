@@ -177,3 +177,8 @@ dependencies {
     androidTestImplementation(libs.atf)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// A failing unit test shows its own message in the CI log, not only the line number.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
