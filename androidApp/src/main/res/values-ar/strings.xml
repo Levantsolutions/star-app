@@ -323,4 +323,6 @@
     <string name="concern_not_available">الإبلاغ عن المخاوف من التطبيق غير متاح بعد. يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
     <string name="concern_demo_result">تجريبي: لم يُرسل هذا إلى أي أحد. إذا كانت هذه مخاوف حقيقية، يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
     <string name="concern_count">%1$s من %2$s حرف</string>
+    <string name="tab_timetable">الجدول</string>
+    <string name="app_version">الإصدار %1$s</string>
 </resources>

@@ -127,7 +127,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         item { SectionTitle(stringResource(R.string.settings_about)) }
         item { BrandLockup(onBlue = false) }
         item {
-            val versions = stringResource(R.string.settings_versions, BuildConfig.VERSION_NAME, BuildConfig.CONTRACT_VERSION)
+            val versions = stringResource(R.string.settings_versions, leftToRight(BuildConfig.VERSION_NAME), leftToRight(BuildConfig.CONTRACT_VERSION))
             Text(versions, style = MaterialTheme.typography.bodyMedium)
         }
         item {

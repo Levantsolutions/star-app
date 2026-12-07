@@ -2,6 +2,8 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.theme.StarColors
+import com.starucation.app.BuildConfig
 import com.starucation.app.ui.components.WelcomePicture
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
@@ -66,8 +68,16 @@ fun WelcomeContent(demoEnabled: Boolean, webOrigin: String, onSignIn: () -> Unit
             SecondaryButton(stringResource(R.string.welcome_explore_demo), onDemo)
         }
         PrivacyLink(webOrigin)
+        // The build number, so a tester can tell which build is installed without leaving the app.
+        Text(
+            stringResource(R.string.app_version, leftToRight(BuildConfig.VERSION_NAME)),
+            style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted,
+        )
     }
 }
+
+/** Keeps a version or code ("0.1.0-dev.42") in reading order inside Arabic text. */
+fun leftToRight(text: String) = "\u2066$text\u2069"
 
 @Composable
 fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) = SignInContent(s, vm.webOrigin, vm::backToWelcome, vm::signIn)

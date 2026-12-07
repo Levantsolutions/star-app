@@ -326,4 +326,6 @@
     <string name="concern_not_available">Raising a concern in the app is not available yet. Please tell the school\'s designated safeguarding lead directly.</string>
     <string name="concern_demo_result">Demo: this was not sent to anyone. If this is a real concern, please tell the school\'s designated safeguarding lead directly.</string>
     <string name="concern_count">%1$s of %2$s characters</string>
+    <string name="tab_timetable">Timetable</string>
+    <string name="app_version">Version %1$s</string>
 </resources>

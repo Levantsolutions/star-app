@@ -1,11 +1,13 @@
 # Dev APK: builds a Dev (debug) build that talks to the Dev host, for installing on a test phone.
-# Manual only (Actions tab, "Dev APK", "Run workflow", pick the branch, enter the Dev host).
-# Nothing runs on anyone's computer. The Dev host is never committed (docs/PROMPT.md 5.1):
-# - input dev_host (required): https://<Dev host>, lower case, host name only, no path, port or trailing slash;
-# - secret STARUCATION_DEV_HOST (optional): if it ever exists, it overrides the input.
-# The host is read from the event file, never from an expression in a step, and masked before it is used,
-# so it does not show in this public repository's run log. It is inside the APK, which anyone signed in to
-# GitHub can download while the artifact is kept, so the artifact is kept 1 day.
+# Manual only (Actions tab, "Dev APK", "Run workflow", pick the branch); never on a push or a merge.
+# Nothing runs on anyone's computer. The Dev host is never committed (docs/PROMPT.md 5.1). It comes from:
+# - input dev_host (optional): https://<Dev host>, lower case, host name only, no path, port or trailing slash;
+# - otherwise the repository variable DEV_BASE_URL (Settings, Secrets and variables, Actions, Variables), same form.
+# The run stops with a clear message if neither is set. The value is masked once read, but GitHub prints a step's
+# settings before the step runs, so the variable's value can appear once in the run log, which only people with
+# access to the repository can see. It is inside the APK too; the artifact is kept 1 day.
+# Each build is numbered 0.1.0-dev.<run number> (version code: the run number), shown in Android's app settings,
+# on the welcome screen and in Settings, and in the artifact's name, so a tester can tell builds apart.
 # Variables STARUCATION_DEV_CONFIG_ENV, STARUCATION_DEV_CONFIG_KEYS (optional): public verification keys only.
 # PR builds in ci.yml do not get the Dev host; they build against dev-host-not-set.invalid.
 # CI cost rules (ci.yml header) apply: concurrency, Gradle cache, short retention, no schedule.
@@ -15,8 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       dev_host:
-        description: "Dev host: https:// and the host name, lower case, no path or trailing slash"
-        required: true
+        description: "Dev host (optional; leave empty to use the DEV_BASE_URL repository variable)"
+        required: false
+        default: ""
         type: string
 
 concurrency:
@@ -33,14 +36,16 @@ jobs:
     steps:
       - name: Choose and check the Dev host
         env:
-          OVERRIDE: ${{ secrets.STARUCATION_DEV_HOST }}
+          FROM_VARIABLE: ${{ vars.DEV_BASE_URL }}
         # Same rule as ApiHost.parseOrigin: https, host name only, no path, port or trailing slash.
         run: |
-          host="$OVERRIDE"
+          host=$(jq -r '.inputs.dev_host // ""' "$GITHUB_EVENT_PATH")
+          if [ -z "$host" ]; then host="$FROM_VARIABLE"; fi
           if [ -z "$host" ]; then
-            host=$(jq -r '.inputs.dev_host // ""' "$GITHUB_EVENT_PATH")
+            echo "::error::No Dev host. Set the repository variable DEV_BASE_URL (Settings, Secrets and variables, Actions, Variables) to https:// and the Dev host name, or enter it when starting the run."
+            exit 1
           fi
-          if [ -n "$host" ]; then echo "::add-mask::$host"; fi
+          echo "::add-mask::$host"
           if [[ ! "$host" =~ ^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then
             echo "::error::The Dev host must be https:// and the host name, lower case, with no path, port or trailing slash."
             exit 1
@@ -60,6 +65,8 @@ jobs:
         env:
           STARUCATION_DEV_CONFIG_ENV: ${{ vars.STARUCATION_DEV_CONFIG_ENV }}
           STARUCATION_DEV_CONFIG_KEYS: ${{ vars.STARUCATION_DEV_CONFIG_KEYS }}
+          STARUCATION_VERSION_NAME: 0.1.0-dev.${{ github.run_number }}
+          STARUCATION_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew --no-daemon :androidApp:assembleDebug
       - name: Check the APK was built against the given host
         run: |
@@ -67,9 +74,21 @@ jobs:
           unzip -p "$apk" 'classes*.dex' | grep -a -q -F "$STARUCATION_DEV_HOST" \
             && echo "The APK holds the Dev host." \
             || { echo "::error::The Dev host is not in the APK."; exit 1; }
+      - name: Check it is one installable APK with this build's number
+        env:
+          VERSION: 0.1.0-dev.${{ github.run_number }}
+        run: |
+          count=$(ls androidApp/build/outputs/apk/debug/*.apk | wc -l)
+          [ "$count" -eq 1 ] || { echo "::error::Expected exactly one APK, found $count."; exit 1; }
+          apk=$(ls androidApp/build/outputs/apk/debug/*.apk)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk" || { echo "::error::The APK is not signed so a phone can install it."; exit 1; }
+          name=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          [ "$name" = "$VERSION" ] || { echo "::error::The APK says version '$name', expected '$VERSION'."; exit 1; }
+          echo "One APK, signed, version $name: $(basename "$apk")"
       - uses: actions/upload-artifact@v4
         with:
-          name: dev-apk
+          name: starucation-0.1.0-dev.${{ github.run_number }}
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 1
