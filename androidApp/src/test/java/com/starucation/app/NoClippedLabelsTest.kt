@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import com.starucation.app.ui.screens.AppearanceChoice
+import com.starucation.app.ui.screens.AppearanceContent
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
@@ -45,7 +47,7 @@ import java.time.ZoneOffset
 
 /**
  * No label is cut off, in any of the four languages (owner decision of 2026-12-09; German's long words especially):
- * on the main screens at Default and Extra large, no text on screen is cut with "…" or breaks a word in the middle
+ * on the main screens and the Appearance sheet at Default and Extra large, no text on screen is cut with "…" or breaks a word in the middle
  * (a label too long for its place shrinks within limits, then must wrap between words). Measured with the real fonts (native graphics), like the screenshots.
  */
 abstract class NoClippedLabelsTest(private val lang: String) {
@@ -70,17 +72,26 @@ abstract class NoClippedLabelsTest(private val lang: String) {
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
+        check("${persona.role}, $tab", size, role.usesFamilyFace) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = CLOCK)
+            }
+            Shell(
+                model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
+                initialTab = tab, displaySize = size, language = LanguageChoice(null) {},
+            )
+        }
+    }
+
+    /** The Appearance sheet's content, with [size] chosen (its segments are four in a row). */
+    private fun checkAppearance(size: DisplaySize) = check("Appearance", size, familyFace = true) {
+        AppearanceContent(AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}))
+    }
+
+    private fun check(what: String, size: DisplaySize, familyFace: Boolean, content: @Composable () -> Unit) {
         compose.setContent {
             AsTheApp {
-                StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace, arabic = lang == "ar", displaySize = size, dark = false) {
-                    val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = CLOCK)
-                    }
-                    Shell(
-                        model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
-                        initialTab = tab, displaySize = size, language = LanguageChoice(null) {},
-                    )
-                }
+                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = lang == "ar", displaySize = size, dark = false) { content() }
             }
         }
         compose.waitForIdle()
@@ -101,7 +112,7 @@ abstract class NoClippedLabelsTest(private val lang: String) {
                 }
             }
         }
-        assertTrue("$lang, ${persona.role}, $tab, $size:\n" + problems.distinct().joinToString("\n"), problems.isEmpty())
+        assertTrue("$lang, $what, $size:\n" + problems.distinct().joinToString("\n"), problems.isEmpty())
     }
 
     /** Arabic with Western digits, as MainActivity sets it. */
@@ -133,6 +144,8 @@ abstract class NoClippedLabelsTest(private val lang: String) {
     @Test fun principalTodayXl() = check(Role.PRINCIPAL, today, xl)
     @Test fun principalApprovalsXl() = check(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), xl)
     @Test fun staffToday() = check(Role.STAFF, today)
+    @Test fun appearance() = checkAppearance(DisplaySize.DEFAULT)
+    @Test fun appearanceXl() = checkAppearance(xl)
 }
 
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
