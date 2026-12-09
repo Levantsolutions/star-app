@@ -29,7 +29,7 @@ When one does, its words win and this file and `values-fr/strings.xml` follow it
 | Messenger | Messagerie | |
 | Announcements | Annonces | |
 | Calendar | Calendrier | |
-| Timetable | Emploi du temps | |
+| Timetable | Emploi du temps (bottom-bar tab: Horaires) | The full name does not fit one tab label |
 | Homework | Devoirs | |
 | Hand in / Handed in | Rendre / Rendu | |
 | Attendance | Présences | Taking it: Faire l’appel |

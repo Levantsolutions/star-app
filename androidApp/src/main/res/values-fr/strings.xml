@@ -311,6 +311,6 @@
     <string name="concern_not_available">Le signalement d’une inquiétude depuis l’application n’est pas encore disponible. Veuillez informer directement le référent protection de l’enfance de l’école.</string>
     <string name="concern_demo_result">Démo : rien n’a été envoyé. S’il s’agit d’une inquiétude réelle, informez directement le référent protection de l’enfance de l’école.</string>
     <string name="concern_count">%1$s caractères sur %2$s</string>
-    <string name="tab_timetable">Emploi du temps</string>
+    <string name="tab_timetable">Horaires</string>
     <string name="app_version">Version %1$s</string>
 </resources>

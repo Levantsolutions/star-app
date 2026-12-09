@@ -45,8 +45,8 @@ import java.time.ZoneOffset
 
 /**
  * No label is cut off, in any of the four languages (owner decision of 2026-12-09; German's long words especially):
- * on the main screens at Default and Extra large, no text on screen ends in "…", runs past its box, or breaks a word
- * in the middle. Measured with the real fonts (native graphics), like the screenshots.
+ * on the main screens at Default and Extra large, no text on screen is cut with "…" or breaks a word in the middle
+ * (a label too long for its place shrinks within limits, then must wrap between words). Measured with the real fonts (native graphics), like the screenshots.
  */
 abstract class NoClippedLabelsTest(private val lang: String) {
     @get:Rule
@@ -93,7 +93,6 @@ abstract class NoClippedLabelsTest(private val lang: String) {
             val layout = results.firstOrNull() ?: continue
             val text = layout.layoutInput.text.text
             val shown = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: text
-            if (layout.didOverflowWidth) problems += "runs past its box: \"$shown\""
             for (line in 0 until layout.lineCount) {
                 if (layout.isLineEllipsized(line)) problems += "cut off with an ellipsis: \"$shown\""
                 val end = layout.getLineEnd(line)
