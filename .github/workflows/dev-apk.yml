@@ -78,7 +78,9 @@ jobs:
           TEST_SIGNING_SEED: ${{ secrets.TEST_SIGNING_SEED }}
         run: |
           python3 -m venv "$RUNNER_TEMP/signing-venv"
-          "$RUNNER_TEMP/signing-venv/bin/pip" install --quiet --disable-pip-version-check "cryptography==50.0.1"
+          # Exact versions, each file checked against its sha256 (scripts/signing/requirements.txt).
+          "$RUNNER_TEMP/signing-venv/bin/pip" install --quiet --disable-pip-version-check \
+            --require-hashes --only-binary=:all: -r scripts/signing/requirements.txt
           "$RUNNER_TEMP/signing-venv/bin/python" -I scripts/signing/derive_test_key.py "$RUNNER_TEMP/test-signing"
           password=$(cat "$RUNNER_TEMP/test-signing/store-password")
           echo "::add-mask::$password"
