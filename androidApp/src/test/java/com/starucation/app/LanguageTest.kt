@@ -33,10 +33,10 @@ class LanguageTest {
         assertEquals("", greetingName(null))
         // First strong isolate ... pop directional isolate: the name keeps its own direction in either language.
         val english = String.format(Locale.ENGLISH, "Good morning, %1\$s", isolate(greetingName("أ. هالة المنصور")))
-        assertEquals("Good morning, ⁨أ. هالة⁩", english)
+        assertEquals("Good morning, \u2068أ. هالة\u2069", english)
         val arabic = String.format(Locale.forLanguageTag("ar"), "صباح الخير، %1\$s", isolate(greetingName("Ms Helen Ashford")))
-        assertEquals("صباح الخير، ⁨Ms Helen⁩", arabic)
-        assertEquals("⁦CAD 12.99⁩", leftToRight("CAD 12.99"))
+        assertEquals("صباح الخير، \u2068Ms Helen\u2069", arabic)
+        assertEquals("\u2066CAD 12.99\u2069", leftToRight("CAD 12.99"))
     }
 
     @Test
