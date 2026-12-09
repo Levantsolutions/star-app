@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.foundation.layout.offset
 import com.starucation.app.ui.theme.StarAccents
 import com.starucation.app.ui.theme.AccentColors
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,34 +94,36 @@ object TileAccents {
     val purple: TileAccent get() = TileAccent(StarAccents.purple)
     val pink: TileAccent get() = TileAccent(StarAccents.pink)
     val sky: TileAccent get() = TileAccent(StarAccents.sky)
-    val indigo: TileAccent get() = TileAccent(StarAccents.indigo)
-    val rose: TileAccent get() = TileAccent(StarAccents.rose)
-    val fuchsia: TileAccent get() = TileAccent(StarAccents.fuchsia)
+    val red: TileAccent get() = TileAccent(StarAccents.red)
+    val olive: TileAccent get() = TileAccent(StarAccents.olive)
+    val slate: TileAccent get() = TileAccent(StarAccents.slate)
 
     /** The one warm tile (owner, Step C: warm colours only as small accents). */
     val orange: TileAccent get() = TileAccent(StarAccents.orange)
 
     /**
-     * Each feature keeps its own colour everywhere: its tile, its icon in lists. No tile is the main action blue, so a
-     * tile never looks like the screen's button (owner, Step B); blue stays for children's chips.
+     * Each feature keeps its own colour everywhere: its tile, its icon in lists. Each colour is its own family (owner,
+     * Step B2): related features share one (documents to sign, forms and policies; timetable and calendar; fees and
+     * expenses; approvals and leave; attendance and classes), unrelated features never do. No tile is the main action
+     * blue, so a tile never looks like the screen's button; blue stays for children's chips. The home's tile order
+     * keeps related tiles apart, so two touching tiles never share a family.
      */
     fun of(m: Module): TileAccent = when (m) {
         Module.HOMEWORK -> purple
-        Module.TIMETABLE, Module.DOCUMENTS, Module.POLICIES -> sky
+        Module.TIMETABLE, Module.CALENDAR -> sky
         Module.MESSAGES, Module.CHAT -> teal
-        Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS -> pink
+        Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS, Module.POLICIES, Module.DOCUMENTS -> pink
         Module.FEES, Module.EXPENSES -> green
-        Module.ATTENDANCE, Module.CLASSES -> indigo
-        Module.CALENDAR, Module.LEAVE -> fuchsia
+        Module.ATTENDANCE, Module.CLASSES -> olive
         Module.ANNOUNCEMENTS, Module.NOTIFICATIONS -> orange
-        Module.GRADES, Module.REPORTS -> rose
-        else -> indigo
+        Module.GRADES, Module.REPORTS -> red
+        else -> slate
     }
 
     /** A child's own colour, by their place in the family list (never the warm one). */
     fun child(index: Int): TileAccent = childColours[Math.floorMod(index, childColours.size)]
 
-    private val childColours: List<TileAccent> get() = listOf(blue, green, purple, teal, pink, sky, indigo, fuchsia)
+    private val childColours: List<TileAccent> get() = listOf(blue, green, purple, teal, pink, sky, red, olive)
 }
 
 /** How much white the icon disc of a bright tile shows over the tile's colour. */
@@ -142,12 +145,15 @@ fun StarTile(
     val shape = RoundedCornerShape(if (calm) StarRadius.xxl else StarRadius.xxxl)
     val spoken = if (countDescription != null && count > 0) "$label, $countDescription" else label
     val labelStyle = MaterialTheme.typography.titleLarge
-    // Every tile is exactly this tall: padding, the icon row, the gap and two lines of label. A one-line label and
-    // a two-line one give the same tile, and a longer label shrinks to fit two lines rather than grow the tile.
-    // Two lines are measured with the real fonts (Arabic letters stand taller than the style's line height).
+    // Every tile is exactly this tall, so a one-line label and a two-line one give the same tile, and a longer label
+    // shrinks to fit two lines rather than grow the tile. Two lines are measured with the real fonts (Arabic letters
+    // stand taller than the style's line height). Family tiles: padding, the icon row, a gap and two lines. Staff
+    // tiles are shorter (owner, Step B2): the icon beside two lines of label, so more of them fit above the fold.
     val measurer = rememberTextMeasurer()
     val twoLines = remember(labelStyle, measurer) { measurer.measure(TWO_LINE_SAMPLE, labelStyle).size.height }
-    val height = with(LocalDensity.current) { StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp() }
+    val height = with(LocalDensity.current) {
+        if (calm) StarSpace.md * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
+    }
     Box(
         modifier.height(height).widthIn(min = TileMinTouch)
             .pressFeedback(interaction)
@@ -155,29 +161,49 @@ fun StarTile(
             .clip(shape)
             .clickable(interaction, ripple(color = if (calm) accent.strong else StarColors.onSolid), role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
-            .padding(StarSpace.lg),
+            .padding(if (calm) StarSpace.md else StarSpace.lg),
     ) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            // The icon at the start and the count at the end of one row: the same place in every tile.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    // Family tiles: a light ring of white on the tile's own colour; staff tiles: the soft tint.
-                    Modifier.size(TILE_DISC)
-                        .background(if (calm) accent.soft else StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onSolid, modifier = Modifier.size(24.dp))
+        if (calm) {
+            // Staff: the icon at the start with the count on its corner, the label beside it; the same in every tile.
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                Box(Modifier.size(STAFF_DISC)) {
+                    Box(
+                        Modifier.fillMaxSize().background(accent.soft, RoundedCornerShape(StarRadius.lg)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = accent.strong, modifier = Modifier.size(22.dp))
+                    }
+                    if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd).offset(x = BADGE_NUDGE, y = -BADGE_NUDGE))
                 }
-                Spacer(Modifier.weight(1f))
-                // A white ring on bright tiles, the card's own colour on staff tiles: the badge stands clear on each.
-                if (count > 0) CountBadge(count, ring = if (calm) StarColors.surface else StarColors.onSolid)
+                WordSafeText(label, labelStyle, StarColors.ink, Modifier.weight(1f), maxLines = 2)
             }
-            WordSafeText(label, labelStyle, if (calm) StarColors.ink else StarColors.onSolid, maxLines = 2)
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                // Family: the icon at the start and the count at the end of one row, the same place in every tile.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        // A light ring of white on the tile's own colour.
+                        Modifier.size(TILE_DISC).background(StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = StarColors.onSolid, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (count > 0) CountBadge(count, onTile = accent)
+                }
+                WordSafeText(label, labelStyle, StarColors.onSolid, maxLines = 2)
+            }
         }
     }
 }
 
-/** The icon disc of a home tile, the same size on family and staff screens. */
+/** The icon disc of a staff tile, beside its label. */
+private val STAFF_DISC = 40.dp
+
+/** How far a staff tile's count sits out from the icon's corner. */
+private val BADGE_NUDGE = 6.dp
+
+/** The icon disc of a family tile. */
 private val TILE_DISC = 44.dp
 
 /** Two lines with Latin and Arabic letters, the tallest a tile's label can be. */
@@ -216,26 +242,26 @@ private fun TextStyle.scaled(f: Float): TextStyle =
     if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
 /**
- * A waiting count (never a score or reward), 99+ above 99. The one badge style of the app (owner, Step B): the main
- * action blue with white text and a ring in the colour behind it, the same shape and size on home tiles and on the
- * header's notifications button, in every theme. Its size does not grow with the phone's text size, so it never
- * pushes a label or an icon out of place.
+ * A waiting count (never a score or reward), 99+ above 99. One badge shape and size everywhere, readable on whatever
+ * it sits on (owner, Step B2): on a bright tile [onTile] it is white with the number in the tile's colour; on staff
+ * tiles and the header it is the main action blue with a white number and a ring in the colour behind it. Its size
+ * does not grow with the phone's text size, so it never pushes a label or an icon out of place.
  */
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier, ring: Color = StarColors.surface) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier, onTile: TileAccent? = null, ring: Color = StarColors.surface) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(
             modifier.heightIn(min = BADGE_SIZE).widthIn(min = BADGE_SIZE)
-                .border(2.dp, ring, RoundedCornerShape(StarRadius.pill))
-                .background(StarColors.action, RoundedCornerShape(StarRadius.pill))
+                .then(if (onTile == null) Modifier.border(2.dp, ring, RoundedCornerShape(StarRadius.pill)) else Modifier)
+                .background(if (onTile == null) StarColors.action else StarColors.onSolid, RoundedCornerShape(StarRadius.pill))
                 .padding(horizontal = 6.dp)
                 .clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 if (count > 99) stringResource(R.string.badge_overflow) else count.toString(),
-                style = MaterialTheme.typography.labelSmall, color = StarColors.onSolid, maxLines = 1,
+                style = MaterialTheme.typography.labelSmall, color = onTile?.solid ?: StarColors.onSolid, maxLines = 1,
             )
         }
     }
@@ -312,7 +338,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
             val fill = when (seg.tone) {
                 SegmentTone.ACCENT -> LocalStarPalette.current.fill
                 SegmentTone.GOOD -> StarAccents.green.solid
-                SegmentTone.BAD -> StarAccents.rose.solid
+                SegmentTone.BAD -> StarAccents.red.solid
                 SegmentTone.CAUTION -> StarAccents.orange.solid
             }
             val shape = RoundedCornerShape(StarRadius.xl)

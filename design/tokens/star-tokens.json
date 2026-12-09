@@ -169,33 +169,33 @@
       "darkStrong": "#BAE6FD",
       "darkSoft": "#0C4A6E"
     },
-    "indigo": {
-      "solid": "#4F46E5",
-      "strong": "#4338CA",
-      "soft": "#E0E7FF",
-      "darkStrong": "#C7D2FE",
-      "darkSoft": "#312E81"
-    },
-    "rose": {
-      "solid": "#E11D48",
-      "strong": "#BE123C",
-      "soft": "#FFE4E6",
-      "darkStrong": "#FECDD3",
-      "darkSoft": "#881337"
-    },
-    "fuchsia": {
-      "solid": "#A21CAF",
-      "strong": "#86198F",
-      "soft": "#FAE8FF",
-      "darkStrong": "#F5D0FE",
-      "darkSoft": "#701A75"
-    },
     "orange": {
       "solid": "#C2410C",
       "strong": "#9A3412",
       "soft": "#FFEDD5",
       "darkStrong": "#FED7AA",
       "darkSoft": "#7C2D12"
+    },
+    "red": {
+      "solid": "#DC2626",
+      "strong": "#B91C1C",
+      "soft": "#FEE2E2",
+      "darkStrong": "#FECACA",
+      "darkSoft": "#7F1D1D"
+    },
+    "olive": {
+      "solid": "#4D7C0F",
+      "strong": "#3F6212",
+      "soft": "#ECFCCB",
+      "darkStrong": "#D9F99D",
+      "darkSoft": "#365314"
+    },
+    "slate": {
+      "solid": "#475569",
+      "strong": "#334155",
+      "soft": "#E2E8F0",
+      "darkStrong": "#CBD5E1",
+      "darkSoft": "#334155"
     }
   },
   "themes": {

@@ -107,3 +107,13 @@
 #FECDD3
 #FED7AA
 #FFEDD5
+# Tile families red, olive and slate (owner, Step B2, D-071).
+#365314
+#3F6212
+#4D7C0F
+#7F1D1D
+#D9F99D
+#DC2626
+#ECFCCB
+#FECACA
+#FEE2E2

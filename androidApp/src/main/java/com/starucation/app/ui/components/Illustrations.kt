@@ -73,7 +73,7 @@ fun WelcomePicture(size: Dp = 200.dp, modifier: Modifier = Modifier) {
         box(26f, 46f, 48f, 34f, L.surface, 3f)
         drawRoundRect(brandBlue, p(26f, 46f), Size(u(48f), u(34f)), CornerRadius(u(3f)), style = Stroke(u(2.2f)))
         val roof = Path().apply { moveTo(u(22f), u(48f)); lineTo(u(50f), u(28f)); lineTo(u(78f), u(48f)); close() }
-        drawPath(roof, StarAccents.rose.solid)
+        drawPath(roof, StarAccents.red.solid)
         // flag
         drawLine(brandBlue, p(50f, 28f), p(50f, 15f), u(1.8f), StrokeCap.Round)
         box(50f, 15f, 11f, 7f, L.emerald, 1.5f)

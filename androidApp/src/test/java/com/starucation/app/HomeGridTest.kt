@@ -10,11 +10,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.onAllNodesWithTag
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.HOME_TILE_TAG
 import com.starucation.app.ui.screens.LanguageChoice
@@ -89,10 +90,10 @@ abstract class HomeGridTest(private val lang: String) {
         }
         compose.waitForIdle()
         // The tiles sit below the greeting and "Needs you today": bring them into view, as a person would scroll.
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag(HOME_TILE_TAG))
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(isHomeTile)
         compose.waitForIdle()
         // The full size and place of each tile, not the part on screen.
-        val tiles = compose.onAllNodesWithTag(HOME_TILE_TAG, useUnmergedTree = true).fetchSemanticsNodes().map {
+        val tiles = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes().map {
             Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat()))
         }
         val where = "$lang, $role, $size"
@@ -129,6 +130,9 @@ abstract class HomeGridTest(private val lang: String) {
 }
 
 private const val TOLERANCE = 1.5f
+
+/** A home tile, whatever its area ("home-tile:homework"). */
+val isHomeTile = SemanticsMatcher("a home tile") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("$HOME_TILE_TAG:") == true }
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 @RunWith(RobolectricTestRunner::class)
