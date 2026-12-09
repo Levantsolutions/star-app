@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.platform.testTag
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,6 +11,7 @@ import com.starucation.app.ui.components.tileKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,6 +85,10 @@ private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, To
 private const val NEEDS_SHOWN = 3
 private const val COMING_UP_SHOWN = 3
 private val TWO_COLUMN_MIN = 240.dp
+private val TILE_GAP = StarSpace.md
+
+/** Marks the home tiles for the grid test. */
+const val HOME_TILE_TAG = "home-tile"
 private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof", "mme", "mlle", "frau", "herr")
 
 internal fun homeTiles(role: Role, engine: CapabilityEngine): List<Module> {
@@ -148,18 +154,23 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                     is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
                     is Load.Ready -> item { Needs(t.value, onOpen) }
                 }
-                items(tiles.chunked(columns), key = { row -> row.joinToString { it.key } }) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                        row.forEach { m ->
-                            val count = tileCount(m, items)
-                            StarTile(
-                                moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
-                                modifier = Modifier.weight(1f).sharedTile(tileKey(m)), count = count,
-                                countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
-                                calm = !friendly,
-                            )
+                // One grid: every tile the same size, the same gap across and down, in every role and language.
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
+                        tiles.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
+                                row.forEach { m ->
+                                    val count = tileCount(m, items)
+                                    StarTile(
+                                        moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
+                                        modifier = Modifier.weight(1f).sharedTile(tileKey(m)).testTag(HOME_TILE_TAG), count = count,
+                                        countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
+                                        calm = !friendly,
+                                    )
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
-                        if (row.size < columns) Spacer(Modifier.weight(1f))
                     }
                 }
                 (state.today as? Load.Ready)?.value?.let { snap -> comingUp(snap, showAll, { showAll = it }, onOpen) }

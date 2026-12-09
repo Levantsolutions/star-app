@@ -19,28 +19,23 @@ import com.starucation.app.ui.components.sharedTile
 import com.starucation.app.ui.components.tileKey
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.starucation.app.ui.theme.LocalReduceMotion
-import com.starucation.app.ui.theme.StarRadius
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -96,6 +91,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
+import com.starucation.app.ui.components.CountBadge
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
@@ -169,8 +165,8 @@ fun Shell(
         containerColor = StarColors.canvas,
         topBar = {
             Column(Modifier.background(StarColors.surface)) {
-                // The status bar area stays; only the bar below it slides.
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                // The status bar area (and a camera cutout taller than it) stays; only the bar below it slides.
+                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.safeDrawing))
                 CollapsingTop(topScroll) {
                     // One compact bar: the school row, and in the demo the demo controls, one hairline underneath.
                     Column(
@@ -321,7 +317,7 @@ private fun TopBar(
             val notificationsLabel = stringResource(R.string.cd_notifications) + (badge?.let { ", $it" } ?: "")
             ToolButton(
                 onNotifications, Modifier.semantics { contentDescription = notificationsLabel },
-                badge = if (unread > 0) (if (unread > 99) stringResource(R.string.badge_overflow) else unread.toString()) else null,
+                badge = unread,
             ) {
                 Icon(StarIcons.notifications, contentDescription = null)
             }
@@ -336,7 +332,7 @@ private fun TopBar(
 
 /** A header tool: a 40dp soft circle inside a 48dp touch target, with an optional count on its corner. */
 @Composable
-private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge: String? = null, icon: @Composable () -> Unit) {
+private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge: Int = 0, icon: @Composable () -> Unit) {
     Box(
         modifier.size(MinTouchTarget)
             .clickable(
@@ -350,7 +346,8 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
             }
         }
-        if (badge != null) CountDot(badge, Modifier.align(Alignment.TopEnd))
+        // The app's one badge, with a ring in the bar's colour so it stands clear of the button.
+        if (badge > 0) CountBadge(badge, Modifier.align(Alignment.TopEnd), ring = StarColors.surface)
     }
 }
 
@@ -492,28 +489,6 @@ fun themeName(t: StarThemeName): String = stringResource(
 
 private const val NAV_LABEL_MAX_SCALE = 1.3f
 private const val SCHOOL_NAME_MIN_SCALE = 0.35f
-
-/**
- * A small round count on the corner of a tool button (top end, so it mirrors in Arabic). Its text keeps one size
- * whatever the phone's text size, so it never grows over the icon or into a tall bar; the display size scales it with
- * the button. Spoken through the button's own label.
- */
-@Composable
-private fun CountDot(text: String, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
-        Box(
-            modifier.heightIn(min = 18.dp).widthIn(min = 18.dp)
-                .background(StarColors.action, RoundedCornerShape(StarRadius.pill))
-                .border(2.dp, StarColors.surface, RoundedCornerShape(StarRadius.pill))
-                .padding(horizontal = 4.dp)
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = StarColors.onSolid, maxLines = 1)
-        }
-    }
-}
 
 /** Lays out the top bar at its full height minus how far it has slid away (TopAppBarScrollBehavior). */
 @Composable

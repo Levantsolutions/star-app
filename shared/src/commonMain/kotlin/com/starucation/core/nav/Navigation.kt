@@ -44,9 +44,20 @@ object RoleNavigation {
         return (items + BottomItem.More).take(MAX_ITEMS)
     }
 
+    /**
+     * One entry per task (owner, Step B): expense claims wait in Approvals with every other request, and Documents
+     * to sign is the documents entry. The second of each pair shows only when the first is not there.
+     */
+    private val shownInstead: Map<Module, Module> = mapOf(
+        Module.EXPENSE_APPROVALS to Module.APPROVALS,
+        Module.DOCUMENTS to Module.SIGNATURES,
+    )
+
     fun moreList(role: Role, engine: CapabilityEngine): List<Module> {
         val inBar = bottom.getValue(role).toSet()
-        return moreOrder.filter { it !in inBar && engine.isVisibleFor(role, it) }
+        return moreOrder.filter { m ->
+            m !in inBar && engine.isVisibleFor(role, m) && shownInstead[m]?.let { engine.isVisibleFor(role, it) } != true
+        }
     }
 
     /** Raising a concern is reachable from Today for every role, when the school has the feature (the More entry is not built yet). */
