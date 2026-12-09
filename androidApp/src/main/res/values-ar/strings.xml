@@ -232,6 +232,8 @@
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_language">اللغة</string>
+    <string name="language_system">مثل الهاتف</string>
+    <string name="language_note">يتبع التطبيق لغة الهاتف ما لم تُختر لغة أخرى هنا.</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_notifications">الإشعارات</string>
     <string name="settings_notifications_os">يتم اختيار الإشعارات من إعدادات الهاتف.</string>
@@ -279,6 +281,7 @@
         <item>يناير</item><item>فبراير</item><item>مارس</item><item>أبريل</item><item>مايو</item><item>يونيو</item>
         <item>يوليو</item><item>أغسطس</item><item>سبتمبر</item><item>أكتوبر</item><item>نوفمبر</item><item>ديسمبر</item>
     </string-array>
+    <string name="date_day_month_year">{d} {m} {y}</string>
     <string name="offline_date_time">%1$s، %2$s</string>
     <string name="expenses_new">مطالبة جديدة</string>
     <string name="expenses_form_title">مطالبة مصروفات جديدة</string>

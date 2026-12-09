@@ -90,7 +90,9 @@ import com.starucation.core.update.StoredConfig
 import com.starucation.core.update.UpdaterState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
+import com.starucation.app.ui.screens.LanguageChoice
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -100,7 +102,9 @@ import java.io.File
 
 /**
  * Screenshots of every screen at 412 x 915 dp, light theme, in English (River School, left to right)
- * and Arabic (the Arabic school, right to left). The images in src/test/screenshots are the
+ * and Arabic (the Arabic school, right to left), and a set of the main screens, light and dark, in French and
+ * German (River School; the school's own data stays as the school wrote it). German's long words are checked here
+ * for clipped labels. The images in src/test/screenshots are the
  * references: CI fails when a screen draws differently (docs/RUNBOOK.md, "Screenshots").
  * The demo runs on a fixed day and time (Monday 2026-12-07, 09:40), so every run draws the same.
  */
@@ -110,6 +114,8 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private val arabic = lang == "ar"
     private val school = if (arabic) "arabic" else "river"
+    /** English and Arabic draw every screen; French and German the set in [LATIN_SET], to keep CI time down. */
+    private val everyScreen = lang == "en" || lang == "ar"
     private val origin = "https://app.starucation.com"
     private val data: DemoDataset by lazy {
         DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
@@ -134,6 +140,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
         dark: Boolean = false, content: @Composable () -> Unit,
     ) {
+        assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
         compose.setContent {
             AsTheAppDoes(fontScale) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark) { content() }
@@ -178,7 +185,7 @@ abstract class ScreenScreenshots(private val lang: String) {
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
-                initialTab = tab, initialFocus = focus,
+                initialTab = tab, initialFocus = focus, language = LanguageChoice(null) {},
             )
         }
     }
@@ -213,7 +220,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
             SettingsScreen(
                 padding,
-                SettingsActions(lang, {}, StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {}),
+                SettingsActions(StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {}),
                 updater = null, bundles = NoConfig, metered = { false },
             )
         })
@@ -224,6 +231,18 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianToday() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today")
     @Test fun guardianNotifications() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications")
     @Test fun guardianMore() = demo(Role.GUARDIAN, Tab.More, "more")
+    @Test fun guardianMoreDark() = demo(Role.GUARDIAN, Tab.More, "more_dark", dark = true)
+
+    // ---- More > Language, and a name in the other script inside the greeting ----
+
+    @Test fun guardianLanguage() = demo(Role.GUARDIAN, Tab.Language, "language")
+    @Test fun guardianLanguageDark() = demo(Role.GUARDIAN, Tab.Language, "language_dark", dark = true)
+    @Test fun guardianLanguageXl() = demo(Role.GUARDIAN, Tab.Language, "language_xl", size = DisplaySize.EXTRA_LARGE)
+    // "Good morning, أ. هالة" in English, French and German; "صباح الخير، Ms Helen" in Arabic.
+    private val otherScript = if (arabic) "river" else "arabic"
+    @Test fun principalTodayOtherScript() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_other_script", schoolId = otherScript)
+    @Test fun principalTodayOtherScriptDark() =
+        demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_other_script_dark", dark = true, schoolId = otherScript)
     @Test fun guardianSignatures() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures")
     @Test fun guardianFees() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees")
     @Test fun studentToday() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today")
@@ -514,6 +533,37 @@ class EnglishScreenshots : ScreenScreenshots("en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicScreenshots : ScreenScreenshots("ar")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
+class FrenchScreenshots : ScreenScreenshots("fr")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
+class GermanScreenshots : ScreenScreenshots("de")
+
+/**
+ * The screens French and German draw (names as passed to shot, without the language): every main screen once in
+ * light and dark, the Extra large and 200% text cases where long words wrap, and More > Language.
+ */
+private val LATIN_SET = setOf(
+    "welcome", "welcome_dark", "welcome_xl", "sign_in", "sign_in_dark", "two_step_wrong", "refusal_two_step_setup_required",
+    "update_required", "demo_choose_role", "settings",
+    "demo_guardian_today", "demo_guardian_today_dark", "demo_guardian_today_xl", "demo_guardian_today_xl_dark",
+    "demo_guardian_today_text200", "demo_guardian_more", "demo_guardian_more_dark",
+    "demo_guardian_language", "demo_guardian_language_dark", "demo_guardian_language_xl",
+    "demo_guardian_signatures", "demo_guardian_signatures_dark", "demo_guardian_fees", "demo_guardian_fees_dark",
+    "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_notifications",
+    "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
+    "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
+    "demo_teacher_attendance_xl_dark", "demo_teacher_expenses_new", "demo_teacher_expenses_new_dark",
+    "demo_principal_today", "demo_principal_today_dark", "demo_principal_today_xl_dark",
+    "demo_principal_today_other_script", "demo_principal_today_other_script_dark",
+    "demo_principal_approvals", "demo_principal_approvals_dark", "demo_principal_approval_review",
+    "demo_principal_approval_review_dark", "demo_staff_today", "appearance", "appearance_dark", "appearance_xl",
+)
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100

@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.components.Confirmation
 import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.rememberConfirmHaptic
@@ -21,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
@@ -45,7 +46,7 @@ import com.starucation.core.format.formatCalendarDate
 fun SignaturesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshSignRequests() }
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val months = monthNames()
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -75,7 +76,7 @@ private fun SignCard(request: SignRequest, months: MonthNames, onSign: () -> Uni
     ) {
         Text(request.title, style = MaterialTheme.typography.titleMedium)
         val details = listOfNotNull(
-            request.childName?.let { stringResource(R.string.sign_for_child, it) },
+            request.childName?.let { stringResource(R.string.sign_for_child, isolate(it)) },
             request.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) },
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)

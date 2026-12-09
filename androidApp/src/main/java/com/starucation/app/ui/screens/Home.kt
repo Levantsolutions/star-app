@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.starucation.app.ui.components.OfflineNote
@@ -30,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -82,7 +83,7 @@ private val needsKinds = setOf(TodayItem.Kind.TO_SIGN, TodayItem.Kind.TO_PAY, To
 private const val NEEDS_SHOWN = 3
 private const val COMING_UP_SHOWN = 3
 private val TWO_COLUMN_MIN = 240.dp
-private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof")
+private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof", "mme", "mlle", "frau", "herr")
 
 internal fun homeTiles(role: Role, engine: CapabilityEngine): List<Module> {
     val reachable = RoleNavigation.bottomBar(role, engine).filterIsInstance<BottomItem.Feature>().map { it.module } +
@@ -172,16 +173,13 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
 
 @Composable
 private fun Greeting(name: String?, role: Role, hour: Int) {
-    // First name; a title such as "Ms" or "أ." keeps the name after it ("Ms Leo").
-    val parts = name?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
-    val titled = parts.size > 1 && (parts[0].endsWith('.') || parts[0].lowercase() in nameTitles)
-    val first = if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
+    val first = greetingName(name)
     val staff = role != Role.GUARDIAN && role != Role.STUDENT
     val text = when {
         first.isEmpty() -> stringResource(R.string.today_title)
-        hour < 12 -> stringResource(R.string.home_greeting_morning, first)
-        hour < 18 -> stringResource(R.string.home_greeting_afternoon, first)
-        else -> stringResource(R.string.home_greeting_evening, first)
+        hour < 12 -> stringResource(R.string.home_greeting_morning, isolate(first))
+        hour < 18 -> stringResource(R.string.home_greeting_afternoon, isolate(first))
+        else -> stringResource(R.string.home_greeting_evening, isolate(first))
     }
     Text(
         text, style = if (staff) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
@@ -189,10 +187,20 @@ private fun Greeting(name: String?, role: Role, hour: Int) {
     )
 }
 
+/**
+ * The name the greeting uses: the first name, or a title such as "Ms" or "أ." with the name after it ("Ms Leo",
+ * "أ. هالة"). The greeting isolates it, so an Arabic name in an English greeting (or the reverse) never reorders.
+ */
+internal fun greetingName(name: String?): String {
+    val parts = name?.trim()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
+    val titled = parts.size > 1 && (parts[0].endsWith('.') || parts[0].lowercase() in nameTitles)
+    return if (titled) parts.take(2).joinToString(" ") else parts.firstOrNull().orEmpty()
+}
+
 /** "Needs you today": signing, paying, forms and approvals, each one tap away; the amber button does the first. */
 @Composable
 private fun Needs(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val months = monthNames()
     val waiting = snap.items.filter { it.kind in needsKinds }
     if (waiting.isEmpty()) {
         Notice(stringResource(R.string.today_all_clear), NoticeTone.SUCCESS)
@@ -201,9 +209,9 @@ private fun Needs(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
     val lines = waiting.take(NEEDS_SHOWN).map { item ->
         val due = item.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
         val text = when (item.kind) {
-            TodayItem.Kind.TO_SIGN -> stringResource(R.string.home_need_sign, item.title)
-            TodayItem.Kind.FORM_TO_FILL -> stringResource(R.string.home_need_fill, item.title)
-            TodayItem.Kind.TO_PAY -> stringResource(R.string.home_need_pay, item.title)
+            TodayItem.Kind.TO_SIGN -> stringResource(R.string.home_need_sign, isolate(item.title))
+            TodayItem.Kind.FORM_TO_FILL -> stringResource(R.string.home_need_fill, isolate(item.title))
+            TodayItem.Kind.TO_PAY -> stringResource(R.string.home_need_pay, isolate(item.title))
             else -> pluralStringResource(R.plurals.today_approvals, item.count, item.count)
         }
         val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ").ifEmpty { null }
@@ -232,7 +240,7 @@ private fun LazyListScope.comingUp(
         item { SectionTitle(stringResource(R.string.home_coming_up)) }
         // At most three under the tiles; "See all" shows the rest in place.
         items(if (showAll) rest else rest.take(COMING_UP_SHOWN), key = { it.kind.name + it.id }) { item ->
-            val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+            val months = monthNames()
             val (title, detail, label) = todayText(item, months)
             ActionRow(
                 title, detail, label, onClick = { onOpen(item.target, item.id) },

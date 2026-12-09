@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.isolate
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +127,7 @@ private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
 private fun RequestSummary(request: ApprovalRequest) {
     Text(kindName(request.kind), style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
     Text(request.title, style = MaterialTheme.typography.titleMedium)
-    val details = listOfNotNull(stringResource(R.string.approvals_from, request.requestedBy), request.amount?.let { formatMoney(it) })
+    val details = listOfNotNull(stringResource(R.string.approvals_from, isolate(request.requestedBy)), request.amount?.let { formatMoney(it) })
     Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
 }
 

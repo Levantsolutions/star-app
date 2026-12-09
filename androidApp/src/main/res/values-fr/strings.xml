@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  French wording. DRAFT, NEEDS NATIVE REVIEW (owner decision of 2026-12-09).
+  Rules: formal register ("vous") throughout, never "tu"; buttons as infinitives ("Se connecter");
+  French punctuation with a no-break space ( ) before : ? ! ; and the typographic apostrophe ’.
+  STARUCATION and "Powered by LDS" stay as they are. Key terms are in docs/i18n/GLOSSARY-fr.md.
+  The strings gate checks that every key in values/strings.xml is here, with French plural forms
+  (one, many, other) and the same placeholders.
+-->
+<resources>
+    <string name="welcome_title">Votre école, sur votre téléphone</string>
+    <string name="welcome_body">Connectez-vous avec le compte fourni par votre école. Votre école s’affiche une fois que vous êtes connecté.</string>
+    <string name="welcome_explore_demo">Découvrir une école de démonstration</string>
+
+    <string name="sign_in_title">Connexion</string>
+    <string name="sign_in_email_label">E-mail ou identifiant de connexion</string>
+    <string name="sign_in_password_label">Mot de passe</string>
+    <string name="sign_in_show_password">Afficher</string>
+    <string name="sign_in_hide_password">Masquer</string>
+    <string name="sign_in_button">Se connecter</string>
+    <string name="sign_in_wrong">Ces identifiants n’ont pas été reconnus. Vérifiez votre adresse e-mail et votre mot de passe.</string>
+    <string name="sign_in_again_title">Reconnectez-vous pour continuer</string>
+    <string name="sign_in_again_body">Pour votre sécurité, vous avez été déconnecté. Votre brouillon est conservé et vous reviendrez là où vous étiez.</string>
+    <string name="privacy_notice">Confidentialité</string>
+    <string name="two_step_title">Connexion en deux étapes</string>
+    <string name="two_step_body">Saisissez le code de votre application d’authentification.</string>
+    <string name="two_step_code_label">Code de l’application d’authentification</string>
+    <string name="two_step_use_recovery">Utiliser plutôt un code de récupération</string>
+    <string name="two_step_use_authenticator">Utiliser plutôt le code de l’application d’authentification</string>
+    <string name="two_step_recovery_label">Code de récupération</string>
+    <string name="two_step_verify">Continuer</string>
+    <plurals name="two_step_wrong">
+        <item quantity="one">Ce code n’a pas fonctionné. Il vous reste %d essai.</item>
+        <item quantity="many">Ce code n’a pas fonctionné. Il vous reste %d essais.</item>
+        <item quantity="other">Ce code n’a pas fonctionné. Il vous reste %d essais.</item>
+    </plurals>
+    <string name="two_step_ended">Cette connexion a pris trop de temps ou a demandé trop d’essais. Recommencez avec votre mot de passe.</string>
+    <string name="start_again">Retour à la connexion</string>
+
+    <string name="refusal_platform_title">Cette application est destinée aux écoles</string>
+    <string name="refusal_platform_body">Ce compte n’est pas un compte d’école. Veuillez utiliser le site web.</string>
+    <string name="refusal_student_title">Les élèves utilisent le site web pour le moment</string>
+    <string name="refusal_student_body">Veuillez vous connecter sur le site web. L’application arrive bientôt pour les élèves.</string>
+    <string name="refusal_closed_title">Le compte de cette école n’est pas actif</string>
+    <string name="refusal_closed_body">Connectez-vous sur le site web ou contactez votre école.</string>
+    <string name="refusal_two_step_title">Activez d’abord la connexion en deux étapes</string>
+    <string name="refusal_two_step_body">Activez-la avec une application d’authentification sur le site web, puis revenez vous connecter.</string>
+    <string name="refusal_password_title">Changez d’abord votre mot de passe</string>
+    <string name="refusal_password_body">Changez-le sur le site web, puis revenez vous connecter.</string>
+    <string name="refusal_unknown_title">Ce compte ne peut pas se connecter pour le moment</string>
+    <string name="refusal_unknown_body">Veuillez contacter votre école pour obtenir de l’aide.</string>
+    <string name="open_school_website">Ouvrir le site web</string>
+
+    <string name="problem_offline">Erreur réseau. Vérifiez votre connexion et réessayez.</string>
+    <string name="problem_busy">Trop de tentatives. Patientez quelques minutes, puis réessayez.</string>
+    <string name="problem_server">Le service ne répond pas. Réessayez dans quelques minutes.</string>
+    <string name="problem_not_available">La connexion depuis l’application n’est pas encore disponible ici.</string>
+    <string name="problem_generic">Une erreur s’est produite. Réessayez.</string>
+    <string name="problem_service_unreachable">Impossible de joindre le service de l’école. Réessayez plus tard.</string>
+
+    <string name="home_greeting_morning">Bonjour, %1$s</string>
+    <string name="home_greeting_afternoon">Bon après-midi, %1$s</string>
+    <string name="home_greeting_evening">Bonsoir, %1$s</string>
+    <string name="home_needs_you">À faire aujourd’hui</string>
+    <string name="home_need_sign">Signer : %1$s</string>
+    <string name="home_need_fill">Remplir : %1$s</string>
+    <string name="home_need_pay">Payer : %1$s</string>
+    <string name="home_need_more">Autres en attente : %1$d</string>
+    <string name="home_action_sign">Signer</string>
+    <string name="home_action_pay">Payer</string>
+    <string name="home_action_review">Examiner</string>
+    <string name="home_action_open">Ouvrir</string>
+    <string name="home_coming_up">À venir</string>
+    <string name="offline_last_updated">Vous êtes hors ligne. Dernière mise à jour : %1$s.</string>
+    <string name="home_see_all">Tout afficher (%1$d)</string>
+    <string name="home_show_fewer">Afficher moins</string>
+    <string name="home_tile_waiting">%1$d en attente</string>
+    <string name="brand_wordmark">STARUCATION</string>
+    <string name="today_title">Aujourd’hui</string>
+    <string name="today_all_clear">Rien ne vous attend pour le moment.</string>
+    <string name="today_due">À rendre le %1$s</string>
+    <string name="today_to_sign">À signer</string>
+    <string name="today_to_fill">À remplir</string>
+    <string name="today_to_pay">À payer</string>
+    <plurals name="today_unread_messages">
+        <item quantity="one">%d message non lu</item>
+        <item quantity="many">%d messages non lus</item>
+        <item quantity="other">%d messages non lus</item>
+    </plurals>
+    <plurals name="today_unread_notifications">
+        <item quantity="one">%d notification non lue</item>
+        <item quantity="many">%d notifications non lues</item>
+        <item quantity="other">%d notifications non lues</item>
+    </plurals>
+    <plurals name="today_approvals">
+        <item quantity="one">%d demande attend votre validation</item>
+        <item quantity="many">%d demandes attendent votre validation</item>
+        <item quantity="other">%d demandes attendent votre validation</item>
+    </plurals>
+    <string name="today_lessons">Cours du jour</string>
+    <string name="today_lesson_time">de %1$s à %2$s</string>
+    <string name="raise_concern">Signaler une inquiétude</string>
+
+    <string name="module_today">Aujourd’hui</string>
+    <string name="module_notifications">Notifications</string>
+    <string name="module_messages">Messages</string>
+    <string name="module_chat">Messagerie</string>
+    <string name="module_announcements">Annonces</string>
+    <string name="module_calendar">Calendrier</string>
+    <string name="module_timetable">Emploi du temps</string>
+    <string name="module_homework">Devoirs</string>
+    <string name="module_attendance">Présences</string>
+    <string name="module_grades">Notes</string>
+    <string name="module_documents">Documents</string>
+    <string name="module_forms">Formulaires</string>
+    <string name="module_policies">Règlements</string>
+    <string name="module_signatures">Documents à signer</string>
+    <string name="signatures_sub">Autorisations et accords qui vous sont envoyés pour signature électronique.</string>
+    <string name="signatures_empty">Rien à signer pour le moment</string>
+    <string name="sign_button">Signer</string>
+    <string name="sign_signed">Signé</string>
+    <string name="sign_done">Signé</string>
+    <string name="sign_for_child">Pour %1$s</string>
+    <string name="homework_hand_in_photo">Rendre avec une photo</string>
+    <string name="homework_hand_in">Rendre</string>
+    <string name="homework_submitted">Rendu</string>
+    <string name="homework_handed_in">Rendu</string>
+    <string name="homework_none">Aucun devoir à rendre cette semaine</string>
+    <string name="photo_take">Prendre une photo</string>
+    <string name="photo_choose">Choisir une photo</string>
+    <string name="photo_retake">Utiliser une autre photo</string>
+    <string name="photo_preview">La photo à envoyer</string>
+    <string name="photo_unreadable">Cette photo n’a pas pu être utilisée. Essayez-en une autre.</string>
+    <string name="attendance_take">Faire l’appel</string>
+    <string name="attendance_all_present">Tous présents</string>
+    <string name="attendance_save">Enregistrer l’appel</string>
+    <string name="attendance_present">Présent</string>
+    <string name="attendance_absent">Absent</string>
+    <string name="attendance_late">En retard</string>
+    <string name="attendance_partial_title">Enregistrer un appel incomplet ?</string>
+    <string name="attendance_partial_confirm">Enregistrer les élèves notés</string>
+    <string name="attendance_mark_one_first">Notez au moins un élève avant d’enregistrer</string>
+    <string name="attendance_saved">Appel enregistré</string>
+    <string name="attendance_none">Aucun cours pour lequel faire l’appel aujourd’hui.</string>
+    <string name="attendance_pupil_mark">%1$s : %2$s</string>
+    <string name="attendance_counts">Présents %1$d · Absents %2$d · En retard %3$d</string>
+    <string name="approvals_kind_expense">Note de frais</string>
+    <string name="approvals_kind_leave">Demande de congé</string>
+    <string name="approvals_kind_signature">Signature</string>
+    <string name="approvals_from">De %1$s</string>
+    <string name="approvals_approve">Approuver</string>
+    <string name="approvals_reject">Refuser</string>
+    <string name="approvals_review">Examiner</string>
+    <string name="approvals_approved">Approuvé</string>
+    <string name="approvals_rejected">Refusé</string>
+    <string name="approvals_empty">Rien n’attend votre validation.</string>
+    <string name="approvals_reject_title">Refuser cette demande ?</string>
+    <string name="approvals_reject_body">La personne qui l’a faite sera informée du refus.</string>
+    <string name="fees_pay">Payer</string>
+    <string name="fees_continue_to_payment">Continuer vers le paiement</string>
+    <string name="fees_owed_amount">%1$s dû</string>
+    <string name="fees_paid_amount">Payé : %1$s</string>
+    <string name="fees_receipt_number">Reçu %1$s</string>
+    <string name="fees_receipt_line">Payé : %1$s. Reçu %2$s</string>
+    <string name="fees_none_due">Aucun frais n’est dû.</string>
+    <string name="fees_demo_no_payment">Ceci est la démonstration : aucun paiement n’est effectué et rien ne quitte ce téléphone.</string>
+    <string name="module_send_for_signature">Envoyer pour signature</string>
+    <string name="module_fees">Frais</string>
+    <string name="module_expenses">Mes notes de frais</string>
+    <string name="module_expense_approvals">Validation des notes de frais</string>
+    <string name="module_leave">Congés</string>
+    <string name="module_hr">Mon profil professionnel</string>
+    <string name="module_safeguarding_raise">Signaler une inquiétude</string>
+    <string name="module_safeguarding_handle">Protection de l’enfance</string>
+    <string name="module_approvals">Validations</string>
+    <string name="module_reports">Rapports</string>
+    <string name="module_classes">Mes classes</string>
+    <string name="nav_more">Plus</string>
+    <string name="more_search">Rechercher</string>
+    <string name="more_web_only">Ce paramètre est configuré sur le site web par l’administrateur de votre école.</string>
+    <string name="module_screen_pending">Cette partie de l’application s’ouvrira quand la plateforme la rendra disponible.</string>
+
+    <string name="notifications_mark_all">Tout marquer comme lu</string>
+    <string name="notifications_empty">Aucune notification pour le moment.</string>
+    <string name="notifications_unread">Non lu</string>
+    <string name="load_more">Afficher plus</string>
+
+    <string name="cd_messages">Messages</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="appearance">Apparence</string>
+    <string name="appearance_theme">Thème de couleur</string>
+    <string name="haptics_title">Vibration lors des confirmations</string>
+    <string name="haptics_note">Une légère vibration après une signature, une validation, un enregistrement ou un rendu. Le réglage de votre téléphone s’applique aussi.</string>
+    <string name="colours_mode">Clair ou sombre</string>
+    <string name="colours_system">Comme le téléphone</string>
+    <string name="colours_light">Clair</string>
+    <string name="colours_dark">Sombre</string>
+    <string name="appearance_preview">Aperçu</string>
+    <string name="appearance_preview_text">Les devoirs sont à rendre jeudi.</string>
+    <string name="display_size">Taille d’affichage</string>
+    <string name="display_size_note">Modifie ensemble le texte, les icônes et les tuiles, en plus de la taille du texte de votre téléphone.</string>
+    <string name="display_small">Petite</string>
+    <string name="display_default">Par défaut</string>
+    <string name="display_large">Grande</string>
+    <string name="display_extra_large">Très grande</string>
+    <string name="cd_profile">Paramètres</string>
+    <string name="cd_back">Retour</string>
+    <plurals name="cd_unread_badge">
+        <item quantity="one">%d non lu</item>
+        <item quantity="many">%d non lus</item>
+        <item quantity="other">%d non lus</item>
+    </plurals>
+    <string name="theme_classic">Marine classique</string>
+    <string name="theme_ocean">Océan</string>
+    <string name="theme_plum">Prune</string>
+    <string name="theme_graphite">Graphite</string>
+
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_language">Langue</string>
+    <string name="language_system">Comme le téléphone</string>
+    <string name="language_note">L’application suit la langue de votre téléphone, sauf si vous en choisissez une ici.</string>
+    <string name="settings_theme">Thème</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_os">Choisissez les notifications que vous recevez dans les paramètres de votre téléphone.</string>
+    <string name="settings_open_os_settings">Ouvrir les paramètres du téléphone</string>
+    <string name="settings_app_lock">Verrouiller l’application</string>
+    <string name="settings_app_lock_body">Demander votre empreinte, votre visage ou votre code PIN après 5 minutes d’absence.</string>
+    <string name="settings_privacy">Confidentialité</string>
+    <string name="settings_about">À propos</string>
+    <string name="settings_check_updates">Rechercher des mises à jour</string>
+    <string name="settings_up_to_date">À jour</string>
+    <string name="settings_updated">Mis à jour</string>
+    <string name="settings_update_failed">Impossible de rechercher des mises à jour. Réessayez plus tard.</string>
+    <string name="settings_last_update">Dernière mise à jour : %1$s</string>
+    <string name="settings_never_updated">Pas encore mis à jour</string>
+    <string name="settings_versions">Application %1$s · Contrat %2$s</string>
+    <string name="settings_config_version">Réglages et textes : version %1$s</string>
+    <string name="settings_config_builtin">intégrée</string>
+    <string name="settings_sign_out">Se déconnecter</string>
+    <string name="sign_out_confirm_title">Se déconnecter ?</string>
+    <string name="sign_out_confirm_body">Vous serez déconnecté sur tous vos appareils et les données de votre école seront supprimées de ce téléphone.</string>
+    <string name="cancel">Annuler</string>
+
+    <string name="update_required_title">Veuillez mettre à jour l’application</string>
+    <string name="update_required_body">Cette version ne fonctionne plus avec la plateforme. Mettez-la à jour depuis la boutique pour continuer.</string>
+    <string name="update_open_store">Ouvrir la boutique</string>
+
+    <string name="demo_badge">Démo</string>
+    <string name="demo_controls">Options de la démo</string>
+    <string name="demo_choose_school">Choisir une école de démonstration</string>
+    <string name="demo_choose_role">Choisir un rôle</string>
+    <string name="demo_intro">Tout dans la démo est fictif. Rien ne quitte ce téléphone.</string>
+    <string name="demo_switch_role">Changer de rôle</string>
+    <string name="demo_end">Quitter la démo</string>
+    <string name="demo_reset">Réinitialiser la démo</string>
+    <string name="demo_reset_done">Démo réinitialisée. Chaque rôle repart du début.</string>
+    <string name="role_principal">Chef d’établissement</string>
+    <string name="role_vice_principal">Chef d’établissement adjoint</string>
+    <string name="role_board">Membre du conseil d’administration</string>
+    <string name="role_staff">Personnel</string>
+    <string name="role_teacher">Enseignant</string>
+    <string name="role_guardian">Responsable légal</string>
+    <string name="role_student">Élève</string>
+
+    <string-array name="months_short">
+        <item>janv.</item><item>févr.</item><item>mars</item><item>avr.</item><item>mai</item><item>juin</item>
+        <item>juil.</item><item>août</item><item>sept.</item><item>oct.</item><item>nov.</item><item>déc.</item>
+    </string-array>
+    <string name="date_day_month_year">{d} {m} {y}</string>
+    <string name="offline_date_time">%1$s à %2$s</string>
+    <string name="expenses_new">Nouvelle note</string>
+    <string name="expenses_form_title">Nouvelle note de frais</string>
+    <string name="expenses_title_label">Titre</string>
+    <string name="expenses_title_hint">Ex. : bâtons de colle pour l’atelier d’arts plastiques</string>
+    <string name="expenses_amount_label">Montant (%1$s)</string>
+    <string name="expenses_category">Catégorie</string>
+    <string name="expenses_incurred_on">Date de la dépense</string>
+    <string name="expenses_today">Aujourd’hui</string>
+    <string name="expenses_yesterday">Hier</string>
+    <string name="expenses_other_day">Un autre jour</string>
+    <string name="expenses_pick_day">Choisir</string>
+    <string name="expenses_receipt">Justificatif</string>
+    <string name="expenses_receipt_note">Prenez le justificatif en photo. S’il affiche un numéro de carte complet, masquez-le avant de prendre la photo.</string>
+    <string name="expenses_submit">Soumettre pour validation</string>
+    <string name="expenses_submitted">Note soumise pour validation</string>
+    <string name="expenses_yours">Vos notes de frais</string>
+    <string name="expenses_none">Aucune note de frais pour le moment</string>
+    <string name="expenses_need_title">Donnez un titre à la note</string>
+    <string name="expenses_need_amount">Saisissez le montant, avec %1$s décimales au plus</string>
+    <string name="expenses_need_category">Choisissez une catégorie</string>
+    <string name="expenses_need_date">Choisissez un jour dans l’année écoulée, pas dans le futur</string>
+    <string name="expenses_settle_note">Les notes validées sont réglées par le service financier sur le site web.</string>
+    <string name="expenses_uncategorised">Sans catégorie</string>
+    <string name="expense_status_draft">Brouillon</string>
+    <string name="expense_status_submitted">Soumise</string>
+    <string name="expense_status_in_review">En cours d’examen</string>
+    <string name="expense_status_adjustment_requested">Modification demandée</string>
+    <string name="expense_status_approved">Approuvée</string>
+    <string name="expense_status_rejected">Refusée</string>
+    <string name="expense_status_settled_externally">Réglée en dehors de la plateforme</string>
+    <string name="concern_danger">Si vous pensez qu’un enfant est en danger immédiat, contactez la police.</string>
+    <string name="concern_label">Ce que vous avez vu ou entendu</string>
+    <string name="concern_hint">Décrivez ce qui s’est passé, quand et où, avec vos propres mots.</string>
+    <string name="concern_not_kept">Ce que vous écrivez reste uniquement dans la mémoire de l’application et n’est jamais enregistré sur le téléphone. Si vous quittez cet écran plus de 5 minutes ou verrouillez votre téléphone, votre texte est effacé. L’envoyer ou l’effacer le supprime immédiatement.</string>
+    <string name="concern_demo">Démo : rien de ce que vous écrivez ici n’est envoyé à qui que ce soit. S’il s’agit d’une inquiétude réelle, informez directement le référent protection de l’enfance de l’école.</string>
+    <string name="concern_send">Envoyer au référent protection de l’enfance</string>
+    <string name="concern_clear">Effacer mon texte</string>
+    <string name="concern_too_short">Écrivez quelques mots sur ce qui s’est passé</string>
+    <string name="concern_failed">L’inquiétude n’a pas pu être envoyée. Votre texte est toujours là ; réessayez ou informez directement le référent protection de l’enfance de l’école.</string>
+    <string name="concern_another">Recommencer</string>
+    <string name="concern_not_available">Le signalement d’une inquiétude depuis l’application n’est pas encore disponible. Veuillez informer directement le référent protection de l’enfance de l’école.</string>
+    <string name="concern_demo_result">Démo : rien n’a été envoyé. S’il s’agit d’une inquiétude réelle, informez directement le référent protection de l’enfance de l’école.</string>
+    <string name="concern_count">%1$s caractères sur %2$s</string>
+    <string name="tab_timetable">Horaires</string>
+    <string name="app_version">Version %1$s</string>
+</resources>

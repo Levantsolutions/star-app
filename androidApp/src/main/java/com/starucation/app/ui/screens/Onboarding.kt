@@ -2,6 +2,7 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.BuildConfig
 import com.starucation.app.ui.components.WelcomePicture
@@ -75,9 +76,6 @@ fun WelcomeContent(demoEnabled: Boolean, webOrigin: String, onSignIn: () -> Unit
         )
     }
 }
-
-/** Keeps a version or code ("0.1.0-dev.42") in reading order inside Arabic text. */
-fun leftToRight(text: String) = "\u2066$text\u2069"
 
 @Composable
 fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) = SignInContent(s, vm.webOrigin, vm::backToWelcome, vm::signIn)

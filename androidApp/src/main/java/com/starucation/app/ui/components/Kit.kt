@@ -180,6 +180,7 @@ fun WordSafeText(
 }
 
 private const val MIN_TEXT_SCALE = 0.6f
+private val SEGMENT_STACK_BELOW = 80.dp
 private const val TEXT_SCALE_STEP = 0.05f
 
 private fun TextStyle.scaled(f: Float): TextStyle =
@@ -277,7 +278,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
             val interaction = remember { MutableInteractionSource() }
             // In dark a light edge sets the deep chosen fill apart from the dark card around it.
             val chosenEdge = if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill
-            Row(
+            Box(
                 Modifier.weight(1f).heightIn(min = TileMinTouch).pressFeedback(interaction)
                     .background(if (on) fill else StarColors.surface, shape)
                     .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
@@ -285,16 +286,32 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
                     .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = { onSelect(i) })
                     .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
                     .padding(horizontal = StarSpace.sm, vertical = StarSpace.sm),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
                 val ink = if (on) StarColors.onDark else StarColors.ink
                 val shown = if (on) StarIcons.check else seg.icon
-                if (shown != null) {
-                    Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.size(6.dp))
+                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                    // A narrow segment (four in a row at Extra large, long French or German words) puts the tick above
+                    // the label, so the label keeps the whole width and is never cut ("Très grande", "Sehr groß").
+                    val stacked = shown != null && maxWidth < SEGMENT_STACK_BELOW
+                    val icon: @Composable () -> Unit = {
+                        if (shown != null) Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                    }
+                    if (stacked) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            icon()
+                            WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            if (shown != null) {
+                                icon()
+                                Spacer(Modifier.size(6.dp))
+                            }
+                            WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
+                        }
+                    }
                 }
-                WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
             }
         }
     }

@@ -33,10 +33,19 @@ fun CalendarDate.isoDayOfWeek(): Int = (((toEpochDay() + 3) % 7 + 7) % 7).toInt(
 
 /**
  * Month names in the user's language, from the wording catalogue (never a fixed
- * locale). Twelve entries, January first.
+ * locale). Twelve entries, January first. [pattern] places the day {d}, the month {m}
+ * and the year {y}, also from the catalogue: "{d} {m} {y}", or German "{d}. {m} {y}".
  */
-data class MonthNames(val short: List<String>) {
-    init { require(short.size == 12) }
+data class MonthNames(val short: List<String>, val pattern: String = DEFAULT_PATTERN) {
+    init {
+        require(short.size == 12)
+        require(PARTS.all { pattern.split(it).size == 2 }) { "the pattern needs {d}, {m} and {y} once each" }
+    }
+
+    companion object {
+        const val DEFAULT_PATTERN = "{d} {m} {y}"
+        private val PARTS = listOf("{d}", "{m}", "{y}")
+    }
 }
 
 /**
@@ -45,4 +54,7 @@ data class MonthNames(val short: List<String>) {
  * and digits follow the school's numbering setting.
  */
 fun formatCalendarDate(date: CalendarDate, months: MonthNames, digits: Digits = Digits.LATIN): String =
-    digits.apply("${date.day} ${months.short[date.month - 1]} ${date.year}")
+    digits.apply(
+        months.pattern.replace("{d}", date.day.toString()).replace("{y}", date.year.toString())
+            .replace("{m}", months.short[date.month - 1]),
+    )

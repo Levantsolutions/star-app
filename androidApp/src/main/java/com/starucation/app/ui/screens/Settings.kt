@@ -2,6 +2,7 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.leftToRight
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import com.starucation.app.BuildConfig
 import com.starucation.app.R
 import com.starucation.app.ui.components.BrandLockup
@@ -55,9 +52,8 @@ import kotlinx.coroutines.sync.withLock
 import java.text.DateFormat
 import java.util.Date
 
+/** Settings for a signed-in person. The language is chosen under More > Language, also in the demo. */
 data class SettingsActions(
-    val language: String,
-    val onLanguage: (String) -> Unit,
     val theme: StarThemeName,
     val onTheme: (StarThemeName) -> Unit,
     val appLock: Boolean,
@@ -81,17 +77,6 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) }
-
-        item { SectionTitle(stringResource(R.string.settings_language)) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                listOf("en" to R.string.language_en, "ar" to R.string.language_ar).forEach { (tag, label) ->
-                    val chosen = a.language == tag
-                    val modifier = Modifier.weight(1f).semantics { role = Role.RadioButton; selected = chosen }
-                    if (chosen) PrimaryButton(stringResource(label), { }, modifier) else SecondaryButton(stringResource(label), { a.onLanguage(tag) }, modifier)
-                }
-            }
-        }
 
         item { SectionTitle(stringResource(R.string.settings_theme)) }
         item {

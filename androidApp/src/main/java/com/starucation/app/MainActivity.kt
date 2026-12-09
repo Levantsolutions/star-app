@@ -61,6 +61,8 @@ import com.starucation.core.capability.Module
 import com.starucation.core.model.Role
 import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
+import com.starucation.app.ui.AppLanguage
+import com.starucation.app.ui.screens.LanguageChoice
 
 /**
  * The single activity. Language and theme switch at once (section 4.3); the theme
@@ -158,14 +160,26 @@ class MainActivity : FragmentActivity() {
     private fun displaySize(key: String): DisplaySize =
         prefs.getString(key, null)?.let { n -> DisplaySize.entries.firstOrNull { it.name == n } } ?: DisplaySize.DEFAULT
 
-    private fun currentLanguage(): String = resources.configuration.locales[0].language.takeIf { it == "ar" } ?: "en"
+    /** The language the app is showing: the phone's (English when the phone's is not one of the four) or the chosen one. */
+    private fun currentLanguage(): AppLanguage = AppLanguage.of(resources.configuration.locales[0])
 
-    private fun setLanguage(tag: String) {
-        prefs.edit().putString("language", tag).apply()
+    /** The language chosen under More > Language, or null when the app follows the phone (the default). */
+    private fun chosenLanguage(): AppLanguage? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
+            // Android's own per-app language, which the phone's settings can also change.
+            getSystemService(LocaleManager::class.java).applicationLocales.takeIf { !it.isEmpty }?.let { AppLanguage.of(it[0]) }
+        } else AppLanguage.fromTag(prefs.getString("language", null))
+
+    /** Keeps the choice on this phone; null goes back to the phone's language. The screen redraws in the new language. */
+    private fun setLanguage(choice: AppLanguage?) {
+        prefs.edit().apply { if (choice == null) remove("language") else putString("language", choice.tag) }.apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getSystemService(LocaleManager::class.java).applicationLocales =
+                if (choice == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(choice.tag)
         } else recreate()
     }
+
+    private fun languageChoice() = LanguageChoice(chosenLanguage(), ::setLanguage)
 
     /** Default on for administrators and staff, off for guardians and students (section 11). */
     private fun appLockOn(role: Role? = (vm.screen.value as? Screen.Signed)?.session?.me?.role): Boolean =
@@ -211,7 +225,8 @@ class MainActivity : FragmentActivity() {
         }
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = currentLanguage() == "ar", displaySize = size, dark = dark, haptics = haptics) {
+        val arabic = currentLanguage() == AppLanguage.AR
+        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() },
@@ -253,12 +268,11 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
-            haptics = look.haptics, onHaptics = look.onHaptics,
+            haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             settings = { padding ->
                 SettingsScreen(
                     padding,
                     SettingsActions(
-                        language = currentLanguage(), onLanguage = ::setLanguage,
                         theme = look.theme, onTheme = look.onTheme,
                         appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
                         schoolOrigin = vm.webOrigin,
@@ -288,7 +302,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
-            haptics = look.haptics, onHaptics = look.onHaptics,
+            haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )

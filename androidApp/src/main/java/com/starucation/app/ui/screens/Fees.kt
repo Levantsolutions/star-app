@@ -1,5 +1,8 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.leftToRight
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.components.Confirmation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
@@ -51,7 +53,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
     LaunchedEffect(Unit) { model.refreshFees() }
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val months = monthNames()
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -60,7 +62,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     ) {
         item { Text(stringResource(R.string.module_fees), style = MaterialTheme.typography.headlineSmall) }
         state.lastReceipt?.let { r ->
-            item { Confirmation(stringResource(R.string.fees_receipt_line, formatMoney(r.amount), r.reference)) }
+            item { Confirmation(stringResource(R.string.fees_receipt_line, leftToRight(formatMoney(r.amount)), isolate(r.reference))) }
         }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }
@@ -98,12 +100,15 @@ private fun InvoiceCard(invoice: Invoice, months: MonthNames, onPay: () -> Unit)
         val receipt = invoice.receipt
         if (receipt != null) {
             Text(
-                stringResource(R.string.fees_paid_amount, formatMoney(receipt.amount)),
+                stringResource(R.string.fees_paid_amount, leftToRight(formatMoney(receipt.amount))),
                 style = MaterialTheme.typography.labelLarge, color = StarColors.emerald,
             )
-            Text(stringResource(R.string.fees_receipt_number, receipt.reference), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+            Text(
+                stringResource(R.string.fees_receipt_number, isolate(receipt.reference)),
+                style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted,
+            )
         } else {
-            Text(stringResource(R.string.fees_owed_amount, formatMoney(invoice.amount)), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.fees_owed_amount, leftToRight(formatMoney(invoice.amount))), style = MaterialTheme.typography.titleSmall)
             PrimaryButton(stringResource(R.string.fees_pay), onPay)
         }
     }

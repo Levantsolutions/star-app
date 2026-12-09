@@ -2,7 +2,7 @@
 <!--
   English wording. Where the platform's English catalogue has the same text, the app uses
   its wording; the source key is noted in docs/TRANSLATION-PLAN.md. The strings gate checks that
-  values-ar has exactly the same keys.
+  values-ar, values-fr and values-de have exactly the same keys, plural forms and placeholders.
 -->
 <resources>
     <string name="app_name" translatable="false">STARUCATION</string>
@@ -231,6 +231,10 @@
     <string name="settings_language">Language</string>
     <string name="language_en" translatable="false">English</string>
     <string name="language_ar" translatable="false">العربية</string>
+    <string name="language_fr" translatable="false">Français</string>
+    <string name="language_de" translatable="false">Deutsch</string>
+    <string name="language_system">Same as phone</string>
+    <string name="language_note">The app follows your phone\'s language unless you choose one here.</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_os">Choose which notifications you get in your phone\'s settings.</string>
@@ -282,6 +286,8 @@
         <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item>
         <item>Jul</item><item>Aug</item><item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item>
     </string-array>
+    <!-- A date with the month as a word: {d} day, {m} short month, {y} year ("7 Dec 2026"; German "7. Dez. 2026") -->
+    <string name="date_day_month_year">{d} {m} {y}</string>
     <string name="offline_date_time">%1$s, %2$s</string>
     <string name="expenses_new">New claim</string>
     <string name="expenses_form_title">New expense claim</string>
