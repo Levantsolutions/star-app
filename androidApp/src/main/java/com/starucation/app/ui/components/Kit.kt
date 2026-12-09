@@ -151,51 +151,60 @@ fun StarTile(
     // tiles are shorter (owner, Step B2): the icon beside two lines of label, so more of them fit above the fold.
     val measurer = rememberTextMeasurer()
     val twoLines = remember(labelStyle, measurer) { measurer.measure(TWO_LINE_SAMPLE, labelStyle).size.height }
-    val height = with(LocalDensity.current) {
-        if (calm) StarSpace.md * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
-    }
-    Box(
-        modifier.height(height).widthIn(min = TileMinTouch)
-            .pressFeedback(interaction)
-            .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.solid, shape))
-            .clip(shape)
-            .clickable(interaction, ripple(color = if (calm) accent.strong else StarColors.onSolid), role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
-            .padding(if (calm) StarSpace.md else StarSpace.lg),
-    ) {
-        if (calm) {
-            // Staff: the icon at the start with the count on its corner, the label beside it; the same in every tile.
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                Box(Modifier.size(STAFF_DISC)) {
-                    Box(
-                        Modifier.fillMaxSize().background(accent.soft, RoundedCornerShape(StarRadius.lg)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, contentDescription = null, tint = accent.strong, modifier = Modifier.size(22.dp))
+    BoxWithConstraints(modifier) {
+        // Staff tiles put the icon beside the label while the label has room for its words; on a narrow tile (Extra
+        // large, long words) they stack like family tiles, so no word is ever broken or cut.
+        val beside = calm && maxWidth - StarSpace.md * 2 - STAFF_DISC - StarSpace.md >= STAFF_LABEL_MIN
+        val height = with(LocalDensity.current) {
+            if (beside) StarSpace.md * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
+        }
+        Box(
+            Modifier.fillMaxWidth().height(height)
+                .pressFeedback(interaction)
+                .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.solid, shape))
+                .clip(shape)
+                .clickable(interaction, ripple(color = if (calm) accent.strong else StarColors.onSolid), role = Role.Button, onClick = onClick)
+                .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
+                .padding(if (beside) StarSpace.md else StarSpace.lg),
+        ) {
+            if (beside) {
+                // Staff: the icon at the start with the count on its corner, the label beside it; the same in every tile.
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                    Box(Modifier.size(STAFF_DISC)) {
+                        Box(
+                            Modifier.fillMaxSize().background(accent.soft, RoundedCornerShape(StarRadius.lg)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = accent.strong, modifier = Modifier.size(22.dp))
+                        }
+                        if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd).offset(x = BADGE_NUDGE, y = -BADGE_NUDGE))
                     }
-                    if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd).offset(x = BADGE_NUDGE, y = -BADGE_NUDGE))
+                    WordSafeText(label, labelStyle, StarColors.ink, Modifier.weight(1f), maxLines = 2)
                 }
-                WordSafeText(label, labelStyle, StarColors.ink, Modifier.weight(1f), maxLines = 2)
-            }
-        } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                // Family: the icon at the start and the count at the end of one row, the same place in every tile.
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        // A light ring of white on the tile's own colour.
-                        Modifier.size(TILE_DISC).background(StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, contentDescription = null, tint = StarColors.onSolid, modifier = Modifier.size(24.dp))
+            } else {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                    // The icon at the start and the count at the end of one row, the same place in every tile.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            // Family: a light ring of white on the tile's own colour; staff: the soft tint.
+                            Modifier.size(TILE_DISC)
+                                .background(if (calm) accent.soft else StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onSolid, modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (count > 0) CountBadge(count, onTile = if (calm) null else accent)
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (count > 0) CountBadge(count, onTile = accent)
+                    WordSafeText(label, labelStyle, if (calm) StarColors.ink else StarColors.onSolid, maxLines = 2)
                 }
-                WordSafeText(label, labelStyle, StarColors.onSolid, maxLines = 2)
             }
         }
     }
 }
+
+/** The narrowest a staff tile's label may be beside its icon; narrower tiles stack. */
+private val STAFF_LABEL_MIN = 120.dp
 
 /** The icon disc of a staff tile, beside its label. */
 private val STAFF_DISC = 40.dp
