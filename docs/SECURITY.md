@@ -13,6 +13,7 @@ platform team.
 | Storage | Display size, light or dark, and the last child chosen are kept in the app's private settings under hashed keys; the child is kept only as a one-way hash of their id and removed on sign-out |
 | Crypto | Signed app config: Ed25519 over the payload bytes against the environment's pinned current and next public keys, each bound to the one epoch it signs; small-order keys refused; type, environment and key id checked inside the signed bytes; versions never go lower; expired and rolled-back configs refused; demo file checked by SHA-256; atomic, serialised apply; rollback after two starts that never drew a frame |
 | Crypto | Config keys are public verification keys only. No private key is ever in the app, this repository or GitHub settings; the platform signs and keeps its private keys |
+| Crypto | Test builds only: signed with a fixed test key derived inside the Dev APK run from the `TEST_SIGNING_SEED` secret and deleted at the run's end, even on failure; never printed, uploaded or committed; the workflow cannot start from a pull request (CI gate). The release key is separate and not yet made (D-067) |
 | Auth | Bearer token only, never cookies. A 401 from the platform ends the session and keeps drafts and place |
 | Auth | A redirect or refusal from in front of the platform (no contract JSON error) reads "Can't reach the school service. Try again later.", never as a wrong password; the session is kept and no sign-in attempt is used up |
 | Auth | Two-step codes support paste and OS autofill; password managers are not blocked |

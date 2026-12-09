@@ -53,6 +53,26 @@ def weekly_timing(name: str, code: str) -> bool:
     return minute.isdigit() and hour.isdigit() and day == "*" and month == "*" and weekday.isdigit()
 
 
+def signing_seed_rules(code: str) -> list[str]:
+    """
+    A workflow that reads TEST_SIGNING_SEED (D-067) may start only by hand or on a push to main: never on a pull
+    request (a fork's code must never reach the secret), and it must delete the derived key even when it fails.
+    """
+    if "TEST_SIGNING_SEED" not in code:
+        return []
+    out = []
+    triggers = re.search(r"^on\s*:(.*?)(?=^\S)", code + "\nend:", re.M | re.S)
+    block = triggers.group(1) if triggers else ""
+    names = set(re.findall(r"^\s{2}([a-z_]+)\s*:", block, re.M))
+    if not names <= {"workflow_dispatch", "push"}:
+        out.append("reads TEST_SIGNING_SEED but can start on " + ", ".join(sorted(names - {"workflow_dispatch", "push"})))
+    if "push" in names and not re.search(r"^\s{2}push\s*:\s*\n\s{4}branches\s*:\s*\[\s*main\s*\]", block, re.M):
+        out.append("reads TEST_SIGNING_SEED on a push to a branch other than main only")
+    if not re.search(r"if:\s*always\(\)\s*\n\s+run:\s*\|\s*\n\s+rm -rf \"\$RUNNER_TEMP/test-signing\"", code):
+        out.append("reads TEST_SIGNING_SEED but does not always delete $RUNNER_TEMP/test-signing at the end")
+    return out
+
+
 def main() -> None:
     problems = []
     for wf in sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml"))):
@@ -73,6 +93,7 @@ def main() -> None:
         for m in re.finditer(r"uses:\s*actions/setup-node@\S+((?:\n\s{8,}.*)*)", code):
             if "cache: npm" not in m.group(1):
                 problems.append(f"{r}: actions/setup-node without cache: npm")
+        problems.extend(f"{r}: {p}" for p in signing_seed_rules(code))
         uploads = len(re.findall(r"uses:\s*actions/upload-artifact@", code))
         retentions = [int(x) for x in re.findall(r"retention-days:\s*(\d+)", code)]
         if len(retentions) < uploads:
