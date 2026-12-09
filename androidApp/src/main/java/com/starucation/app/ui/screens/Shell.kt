@@ -504,13 +504,13 @@ private fun CountDot(text: String, modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
         Box(
             modifier.heightIn(min = 18.dp).widthIn(min = 18.dp)
-                .background(LocalStarPalette.current.fill, RoundedCornerShape(StarRadius.pill))
+                .background(StarColors.action, RoundedCornerShape(StarRadius.pill))
                 .border(2.dp, StarColors.surface, RoundedCornerShape(StarRadius.pill))
                 .padding(horizontal = 4.dp)
                 .clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = StarColors.onDark, maxLines = 1)
+            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = StarColors.onSolid, maxLines = 1)
         }
     }
 }

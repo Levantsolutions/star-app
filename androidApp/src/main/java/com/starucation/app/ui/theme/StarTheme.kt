@@ -82,14 +82,16 @@ object StarFonts {
  * In dark, an accent swaps its pair: the light member (onDarkMuted) writes and marks the selection, the brand colour
  * fills. Text on an accent fill always uses StarColors.surface, which is white in light and slate in dark.
  */
-private fun ThemeAccentColors.forDark() = ThemeAccentColors(brand = onDarkMuted, brandHover = brandSoft, brandSoft = brand, onDarkMuted = onDarkMuted)
+internal fun ThemeAccentColors.forDark() = ThemeAccentColors(brand = onDarkMuted, brandHover = brandSoft, brandSoft = brand, onDarkMuted = onDarkMuted)
 
 /** Every role is set from StarColors, which already holds the light or dark set, so one builder serves both. */
 private fun colorScheme(accent: ThemeAccentColors): ColorScheme = lightColorScheme(
-    primary = StarColors.amberCta,          // the one primary action per screen
-    onPrimary = StarColors.onDark,
-    primaryContainer = StarColors.amberSurface,
-    onPrimaryContainer = StarColors.amberActive,
+    // Material's own uses of the primary colour (switches, focused fields, progress) take the main action's text
+    // shade, which passes AA as text in both themes; PrimaryButton fills with StarColors.action itself.
+    primary = StarColors.actionText,
+    onPrimary = StarColors.onActionText,
+    primaryContainer = StarColors.actionSoft,
+    onPrimaryContainer = StarColors.actionInk,
     secondary = accent.brand,
     onSecondary = StarColors.surface,
     secondaryContainer = accent.brandSoft,
@@ -149,7 +151,7 @@ private fun typography(heading: FontFamily, body: FontFamily, friendly: Boolean,
         bodyLarge = pick(style(body, 16, 24, FontWeight.Normal), style(body, 15, 22, FontWeight.Normal)),
         bodyMedium = pick(style(body, 15, 22, FontWeight.Normal), style(body, 14, 20, FontWeight.Normal)),
         bodySmall = pick(style(body, 13, 18, FontWeight.SemiBold), style(body, 13, 18, FontWeight.Medium)),
-        // The amber call to action only (white on the amber token is 4.76:1, AA at any size).
+        // The call to action only (white on the main action blue is 5.17:1, AA at any size).
         labelLarge = style(heading, 17, 22, FontWeight.ExtraBold),
         // Other buttons and chips.
         labelMedium = style(heading, 15, 20, FontWeight.Bold),

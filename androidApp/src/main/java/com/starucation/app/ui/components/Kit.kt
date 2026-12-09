@@ -1,7 +1,8 @@
 package com.starucation.app.ui.components
 
+import com.starucation.app.ui.theme.StarAccents
+import com.starucation.app.ui.theme.AccentColors
 import androidx.compose.ui.unit.Constraints
-import com.starucation.app.ui.theme.StarLightColors
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.animation.core.Animatable
@@ -62,8 +63,6 @@ import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
-import com.starucation.app.ui.theme.StarTags
-import com.starucation.app.ui.theme.TagColors
 import com.starucation.core.capability.Module
 
 /*
@@ -72,51 +71,58 @@ import com.starucation.core.capability.Module
  * colour on a coloured fill is the dark member of its brand pair, so it passes WCAG AA.
  */
 
-/** A tile's flat accent: [strong] for icons and text (dark enough for AA on [soft]), [soft] for the tile itself. */
-data class TileAccent(val strong: Color, val soft: Color) {
-    constructor(tag: TagColors) : this(tag.text, tag.soft)
+/**
+ * A feature's colour, from the shared tile palette (StarAccents): [solid] fills a bright family tile in both themes,
+ * with white icon and label; [strong] writes icons and text on [soft] (icon discs, staff tiles, lists).
+ */
+data class TileAccent(val solid: Color, val strong: Color, val soft: Color) {
+    constructor(a: AccentColors) : this(a.solid, a.strong, a.soft)
 }
 
 object TileAccents {
-    // Tiles keep their bright light-theme pairs in both themes (the pastel tile, the deep icon disc with a white
-    // icon), so each feature's colour stays the same in dark. Getters, because StarTags follows light or dark.
-    private fun bright(tag: TagColors) = if (StarColors.dark) TileAccent(tag.soft, tag.text) else TileAccent(tag)
-    val blue: TileAccent get() = bright(StarTags.blue)
-    val violet: TileAccent get() = bright(StarTags.violet)
-    val teal: TileAccent get() = bright(StarTags.teal)
-    val rose: TileAccent get() = bright(StarTags.rose)
-    val emerald: TileAccent get() = bright(StarTags.emerald)
-    val cyan: TileAccent get() = bright(StarTags.cyan)
-    val amber: TileAccent get() = bright(StarTags.amber)
-    val fuchsia: TileAccent get() = bright(StarTags.fuchsia)
-    val coral: TileAccent get() = TileAccent(StarLightColors.coral, StarLightColors.coralSurface)
-    val sun: TileAccent get() = TileAccent(StarLightColors.warning, StarLightColors.sunSurface)
+    val blue: TileAccent get() = TileAccent(StarAccents.blue)
+    val green: TileAccent get() = TileAccent(StarAccents.green)
+    val teal: TileAccent get() = TileAccent(StarAccents.teal)
+    val purple: TileAccent get() = TileAccent(StarAccents.purple)
+    val pink: TileAccent get() = TileAccent(StarAccents.pink)
+    val sky: TileAccent get() = TileAccent(StarAccents.sky)
+    val indigo: TileAccent get() = TileAccent(StarAccents.indigo)
+    val rose: TileAccent get() = TileAccent(StarAccents.rose)
+    val fuchsia: TileAccent get() = TileAccent(StarAccents.fuchsia)
+
+    /** The one warm tile (owner, Step C: warm colours only as small accents). */
+    val orange: TileAccent get() = TileAccent(StarAccents.orange)
 
     /** Each feature keeps its own colour everywhere: its tile, its icon in lists. */
     fun of(m: Module): TileAccent = when (m) {
         Module.HOMEWORK -> blue
-        Module.TIMETABLE -> violet
+        Module.TIMETABLE -> purple
         Module.MESSAGES, Module.CHAT -> teal
-        Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS -> rose
-        Module.FEES, Module.EXPENSES -> emerald
-        Module.ATTENDANCE, Module.CLASSES -> cyan
-        Module.CALENDAR -> amber
-        Module.ANNOUNCEMENTS, Module.NOTIFICATIONS -> fuchsia
-        Module.GRADES, Module.REPORTS -> coral
-        Module.DOCUMENTS, Module.POLICIES -> sun
+        Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS -> pink
+        Module.FEES, Module.EXPENSES -> green
+        Module.ATTENDANCE, Module.CLASSES -> sky
+        Module.CALENDAR, Module.LEAVE -> indigo
+        Module.ANNOUNCEMENTS, Module.NOTIFICATIONS -> orange
+        Module.GRADES, Module.REPORTS -> rose
+        Module.DOCUMENTS, Module.POLICIES -> fuchsia
         else -> blue
     }
 
-    /** A child's own colour, by their place in the family list. */
-    fun child(index: Int): TileAccent = StarTags.all[Math.floorMod(index, StarTags.all.size)].let { bright(it) }
+    /** A child's own colour, by their place in the family list (never the warm one). */
+    fun child(index: Int): TileAccent = childColours[Math.floorMod(index, childColours.size)]
+
+    private val childColours: List<TileAccent> get() = listOf(blue, green, purple, teal, pink, sky, indigo, fuchsia)
 }
+
+/** How much white the icon disc of a bright tile shows over the tile's colour. */
+private const val DISC_ON_SOLID = 0.22f
 
 /** Tiles are at least 56dp in both directions, bigger than the 48dp minimum. */
 val TileMinTouch = 56.dp
 
 /**
  * A home tile: big icon, short label, a count where something is waiting. [calm] tiles (staff screens) are white
- * with a coloured icon; family tiles are filled with the feature's soft colour.
+ * with a coloured icon; family tiles are filled with the feature's bright solid colour, white icon and label.
  */
 @Composable
 fun StarTile(
@@ -129,27 +135,28 @@ fun StarTile(
     Box(
         modifier.heightIn(min = if (calm) 100.dp else 112.dp).widthIn(min = TileMinTouch)
             .pressFeedback(interaction)
-            .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.soft, shape))
+            .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.solid, shape))
             .clip(shape)
-            .clickable(interaction, ripple(color = accent.strong), role = Role.Button, onClick = onClick)
+            .clickable(interaction, ripple(color = if (calm) accent.strong else StarColors.onSolid), role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
             .padding(StarSpace.lg),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
             val disc = if (calm) 40.dp else 44.dp
             Box(
-                Modifier.size(disc).background(if (calm) accent.soft else accent.strong, RoundedCornerShape(StarRadius.xl)),
+                // Family tiles: a light ring of white on the tile's own colour; staff tiles: the soft tint.
+                Modifier.size(disc).background(if (calm) accent.soft else StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onDark,
+                    icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onSolid,
                     modifier = Modifier.size(24.dp),
                 )
             }
-            WordSafeText(label, MaterialTheme.typography.titleLarge, if (calm) StarColors.ink else accent.strong, maxLines = 3)
+            WordSafeText(label, MaterialTheme.typography.titleLarge, if (calm) StarColors.ink else StarColors.onSolid, maxLines = 3)
         }
         if (count > 0) {
-            CountBadge(count, accent, filled = !calm, modifier = Modifier.align(Alignment.TopEnd))
+            CountBadge(count, accent, onTile = !calm, modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }
@@ -186,18 +193,21 @@ private const val TEXT_SCALE_STEP = 0.05f
 private fun TextStyle.scaled(f: Float): TextStyle =
     if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
-/** A waiting count (never a score or reward). 99+ above 99. */
+/**
+ * A waiting count (never a score or reward). 99+ above 99. On a bright family tile it is a white pill in the tile's
+ * colour; elsewhere the main action blue with white text.
+ */
 @Composable
-fun CountBadge(count: Int, accent: TileAccent, filled: Boolean = true, modifier: Modifier = Modifier) {
+fun CountBadge(count: Int, accent: TileAccent, onTile: Boolean = false, modifier: Modifier = Modifier) {
     Box(
         modifier.heightIn(min = 26.dp).widthIn(min = 26.dp)
-            .background(if (filled) accent.strong else accent.soft, RoundedCornerShape(StarRadius.pill))
+            .background(if (onTile) StarColors.onSolid else StarColors.action, RoundedCornerShape(StarRadius.pill))
             .padding(horizontal = StarSpace.sm),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 99) "99+" else count.toString(), style = MaterialTheme.typography.labelSmall,
-            color = if (filled) StarColors.onDark else accent.strong,
+            color = if (onTile) accent.solid else StarColors.onSolid,
         )
     }
 }
@@ -228,8 +238,8 @@ fun StarChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
 @Composable
 fun InitialAvatar(name: String, accent: TileAccent, size: Dp = 36.dp) {
     val initial = name.trim().firstOrNull { it.isLetter() }?.uppercase() ?: "?"
-    Box(Modifier.size(size).background(accent.strong, CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(initial, style = MaterialTheme.typography.labelMedium, color = StarColors.onDark)
+    Box(Modifier.size(size).background(accent.solid, CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        Text(initial, style = MaterialTheme.typography.labelMedium, color = StarColors.onSolid)
     }
 }
 
@@ -270,9 +280,9 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
             // Deep fills with white text and tick in both themes (never a dark tick on a light fill).
             val fill = when (seg.tone) {
                 SegmentTone.ACCENT -> LocalStarPalette.current.fill
-                SegmentTone.GOOD -> StarLightColors.emerald
-                SegmentTone.BAD -> StarLightColors.error
-                SegmentTone.CAUTION -> StarLightColors.warning
+                SegmentTone.GOOD -> StarAccents.green.solid
+                SegmentTone.BAD -> StarAccents.rose.solid
+                SegmentTone.CAUTION -> StarAccents.orange.solid
             }
             val shape = RoundedCornerShape(StarRadius.xl)
             val interaction = remember { MutableInteractionSource() }
@@ -288,7 +298,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
                     .padding(horizontal = StarSpace.sm, vertical = StarSpace.sm),
                 contentAlignment = Alignment.Center,
             ) {
-                val ink = if (on) StarColors.onDark else StarColors.ink
+                val ink = if (on) StarColors.onSolid else StarColors.ink
                 val shown = if (on) StarIcons.check else seg.icon
                 BoxWithConstraints(contentAlignment = Alignment.Center) {
                     // A narrow segment (four in a row at Extra large, long French or German words) puts the tick above
@@ -321,8 +331,8 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
 data class NeedItem(val icon: ImageVector, val text: String, val detail: String?, val onClick: () -> Unit)
 
 /**
- * "Needs you today": what is waiting for this person, each line one tap from home, and the screen's single amber
- * action for the first of them.
+ * "Needs you today": what is waiting for this person, each line one tap from home, and the screen's single blue
+ * action for the first of them. A soft blue card (owner, Step C: no orange or yellow).
  */
 @Composable
 fun NeedsYouCard(
@@ -330,31 +340,31 @@ fun NeedsYouCard(
 ) {
     val shape = RoundedCornerShape(StarRadius.xxxl)
     Column(
-        modifier.fillMaxWidth().background(StarColors.amberSurface, shape).border(1.dp, StarColors.sunBorder.copy(alpha = 0.55f), shape)
+        modifier.fillMaxWidth().background(StarColors.actionSoft, shape).border(1.dp, StarColors.actionBorder, shape)
             .padding(horizontal = StarSpace.lg, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         Text(
-            title, style = MaterialTheme.typography.titleMedium, color = StarColors.amberActive,
+            title, style = MaterialTheme.typography.titleMedium, color = StarColors.actionInk,
             modifier = Modifier.padding(horizontal = StarSpace.xs).semantics { heading() },
         )
         items.forEach { item ->
             val interaction = remember { MutableInteractionSource() }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = TileMinTouch).pressFeedback(interaction).clip(RoundedCornerShape(StarRadius.lg))
-                    .clickable(interaction, ripple(color = StarColors.amberActive), onClick = item.onClick)
+                    .clickable(interaction, ripple(color = StarColors.actionInk), onClick = item.onClick)
                     .padding(horizontal = StarSpace.xs, vertical = StarSpace.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
             ) {
                 Box(Modifier.size(40.dp).background(StarColors.surface, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(item.icon, contentDescription = null, tint = StarColors.amberActive, modifier = Modifier.size(22.dp))
+                    Icon(item.icon, contentDescription = null, tint = StarColors.actionInk, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(item.text, style = MaterialTheme.typography.titleSmall)
                     if (item.detail != null) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
                 }
-                Icon(StarIcons.forward, contentDescription = null, tint = StarColors.amberActive, modifier = Modifier.size(20.dp))
+                Icon(StarIcons.forward, contentDescription = null, tint = StarColors.actionInk, modifier = Modifier.size(20.dp))
             }
         }
         if (footer != null) {

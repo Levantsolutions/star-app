@@ -1,39 +1,41 @@
 {
   "$schema": "./star-tokens.schema.json",
   "name": "STARUCATION mobile tokens",
-  "version": "2.1.0",
-  "source": "STARUCATION Brand Book v2.1 (3 Dec 2026). The platform's brand tokens are the source of truth.",
+  "version": "3.0.0",
+  "source": "App palette v3 (owner, Step C, 9 Dec 2026): a clear blue main action, bright solid tile colours for family and student screens, calm neutral staff screens, deep navy dark surfaces. Brand orange (--star-amber-cta) only on the welcome screen's Sign in button; the mark keeps its own colours. The website's brand kit mirrors these values later.",
   "color": {
-    "canvas": "#F8F9FA",
+    "canvas": "#F6F8FC",
     "surface": "#FFFFFF",
-    "surfaceMuted": "#F1F5F9",
+    "surfaceMuted": "#EEF2F8",
     "ink": "#0F172A",
     "textMuted": "#475569",
     "textFaint": "#5B6577",
     "line": "#E2E8F0",
     "divider": "#94A3B8",
-
+    "action": "#2563EB",
+    "actionHover": "#1D4ED8",
+    "actionPressed": "#1E40AF",
+    "actionSoft": "#EEF4FF",
+    "actionInk": "#1E40AF",
+    "actionBorder": "#BFDBFE",
+    "actionText": "#1D4ED8",
+    "onActionText": "#FFFFFF",
+    "onSolid": "#FFFFFF",
+    "brandOrange": "#B45309",
+    "brandOrangeHover": "#92400E",
     "emerald": "#065F46",
     "emeraldSurface": "#ECFDF5",
     "emeraldBorder": "#047857",
-
-    "amberCta": "#B45309",
-    "amberHover": "#92400E",
-    "amberActive": "#78350F",
-    "amberSurface": "#FFF7ED",
-
     "warning": "#713F12",
     "warningSurface": "#FEFCE8",
     "warningBorder": "#A16207",
     "error": "#991B1B",
     "errorSurface": "#FEF2F2",
     "errorBorder": "#B91C1C",
-
     "onDark": "#F8F9FA",
     "onDarkSlate": "#CBD5E1",
     "onDarkMint": "#6EE7B7",
     "ldsOnBlue": "#ECFDF5",
-
     "coral": "#962A10",
     "coralSurface": "#FFF1EE",
     "coralBorder": "#E0533D",
@@ -42,21 +44,28 @@
     "sunBorder": "#EAB308"
   },
   "darkColor": {
-    "canvas": "#0F172A",
-    "surface": "#1E293B",
-    "surfaceMuted": "#334155",
-    "ink": "#F8F9FA",
+    "canvas": "#0B1220",
+    "surface": "#131C31",
+    "surfaceMuted": "#1C2742",
+    "ink": "#F8FAFC",
     "textMuted": "#CBD5E1",
     "textFaint": "#94A3B8",
-    "line": "#334155",
+    "line": "#26314D",
     "divider": "#475569",
+    "action": "#2563EB",
+    "actionHover": "#1D4ED8",
+    "actionPressed": "#1E40AF",
+    "actionSoft": "#172554",
+    "actionInk": "#BFDBFE",
+    "actionBorder": "#1E3A8A",
+    "actionText": "#93C5FD",
+    "onActionText": "#0B1220",
+    "onSolid": "#FFFFFF",
+    "brandOrange": "#B45309",
+    "brandOrangeHover": "#92400E",
     "emerald": "#6EE7B7",
     "emeraldSurface": "#064E3B",
     "emeraldBorder": "#047857",
-    "amberCta": "#B45309",
-    "amberHover": "#92400E",
-    "amberActive": "#FEF3C7",
-    "amberSurface": "#78350F",
     "warning": "#FEF9C3",
     "warningSurface": "#713F12",
     "warningBorder": "#A16207",
@@ -74,22 +83,146 @@
     "sunSurface": "#713F12",
     "sunBorder": "#EAB308"
   },
-  "surfaceOnly": ["line", "divider", "coralBorder", "sun", "sunSurface", "sunBorder"],
+  "surfaceOnly": [
+    "line",
+    "divider",
+    "actionBorder",
+    "coralBorder",
+    "sun",
+    "sunSurface",
+    "sunBorder"
+  ],
   "tags": {
-    "blue":    { "text": "#1E40AF", "soft": "#DBEAFE" },
-    "emerald": { "text": "#064E3B", "soft": "#D1FAE5" },
-    "violet":  { "text": "#6B21A8", "soft": "#F3E8FF" },
-    "rose":    { "text": "#881337", "soft": "#FFE4E6" },
-    "amber":   { "text": "#78350F", "soft": "#FEF3C7" },
-    "teal":    { "text": "#134E4A", "soft": "#CCFBF1" },
-    "fuchsia": { "text": "#701A75", "soft": "#FAE8FF" },
-    "cyan":    { "text": "#164E63", "soft": "#CFFAFE" }
+    "blue": {
+      "text": "#1E40AF",
+      "soft": "#DBEAFE"
+    },
+    "emerald": {
+      "text": "#064E3B",
+      "soft": "#D1FAE5"
+    },
+    "violet": {
+      "text": "#6B21A8",
+      "soft": "#F3E8FF"
+    },
+    "rose": {
+      "text": "#881337",
+      "soft": "#FFE4E6"
+    },
+    "amber": {
+      "text": "#78350F",
+      "soft": "#FEF3C7"
+    },
+    "teal": {
+      "text": "#134E4A",
+      "soft": "#CCFBF1"
+    },
+    "fuchsia": {
+      "text": "#701A75",
+      "soft": "#FAE8FF"
+    },
+    "cyan": {
+      "text": "#164E63",
+      "soft": "#CFFAFE"
+    }
+  },
+  "accents": {
+    "blue": {
+      "solid": "#2563EB",
+      "strong": "#1D4ED8",
+      "soft": "#DBEAFE",
+      "darkStrong": "#BFDBFE",
+      "darkSoft": "#1E3A8A"
+    },
+    "green": {
+      "solid": "#15803D",
+      "strong": "#166534",
+      "soft": "#DCFCE7",
+      "darkStrong": "#BBF7D0",
+      "darkSoft": "#14532D"
+    },
+    "teal": {
+      "solid": "#0F766E",
+      "strong": "#115E59",
+      "soft": "#CCFBF1",
+      "darkStrong": "#99F6E4",
+      "darkSoft": "#134E4A"
+    },
+    "purple": {
+      "solid": "#7C3AED",
+      "strong": "#6D28D9",
+      "soft": "#EDE9FE",
+      "darkStrong": "#DDD6FE",
+      "darkSoft": "#4C1D95"
+    },
+    "pink": {
+      "solid": "#BE185D",
+      "strong": "#9D174D",
+      "soft": "#FCE7F3",
+      "darkStrong": "#FBCFE8",
+      "darkSoft": "#831843"
+    },
+    "sky": {
+      "solid": "#0369A1",
+      "strong": "#075985",
+      "soft": "#E0F2FE",
+      "darkStrong": "#BAE6FD",
+      "darkSoft": "#0C4A6E"
+    },
+    "indigo": {
+      "solid": "#4F46E5",
+      "strong": "#4338CA",
+      "soft": "#E0E7FF",
+      "darkStrong": "#C7D2FE",
+      "darkSoft": "#312E81"
+    },
+    "rose": {
+      "solid": "#E11D48",
+      "strong": "#BE123C",
+      "soft": "#FFE4E6",
+      "darkStrong": "#FECDD3",
+      "darkSoft": "#881337"
+    },
+    "fuchsia": {
+      "solid": "#A21CAF",
+      "strong": "#86198F",
+      "soft": "#FAE8FF",
+      "darkStrong": "#F5D0FE",
+      "darkSoft": "#701A75"
+    },
+    "orange": {
+      "solid": "#C2410C",
+      "strong": "#9A3412",
+      "soft": "#FFEDD5",
+      "darkStrong": "#FED7AA",
+      "darkSoft": "#7C2D12"
+    }
   },
   "themes": {
-    "classic":  { "brand": "#1E3A8A", "brandHover": "#172554", "brandSoft": "#EEF2FF", "onDarkMuted": "#BFDBFE" },
-    "ocean":    { "brand": "#0C4A6E", "brandHover": "#082F49", "brandSoft": "#F0F9FF", "onDarkMuted": "#E0F2FE" },
-    "plum":     { "brand": "#5B21B6", "brandHover": "#4C1D95", "brandSoft": "#F5F3FF", "onDarkMuted": "#EDE9FE" },
-    "graphite": { "brand": "#334155", "brandHover": "#1E293B", "brandSoft": "#EEF2F7", "onDarkMuted": "#E2E8F0" }
+    "classic": {
+      "brand": "#1E3A8A",
+      "brandHover": "#172554",
+      "brandSoft": "#EEF2FF",
+      "onDarkMuted": "#BFDBFE"
+    },
+    "ocean": {
+      "brand": "#0C4A6E",
+      "brandHover": "#082F49",
+      "brandSoft": "#F0F9FF",
+      "onDarkMuted": "#E0F2FE"
+    },
+    "plum": {
+      "brand": "#5B21B6",
+      "brandHover": "#4C1D95",
+      "brandSoft": "#F5F3FF",
+      "onDarkMuted": "#EDE9FE"
+    },
+    "graphite": {
+      "brand": "#334155",
+      "brandHover": "#1E293B",
+      "brandSoft": "#EEF2F7",
+      "onDarkMuted": "#E2E8F0"
+    }
   },
   "defaultTheme": "classic",
   "type": {
@@ -101,18 +234,75 @@
       "lockup": "Cinzel"
     },
     "scale": {
-      "display":  { "size": 28, "lineHeight": 36, "weight": 700 },
-      "title":    { "size": 22, "lineHeight": 30, "weight": 700 },
-      "heading":  { "size": 18, "lineHeight": 26, "weight": 700 },
-      "body":     { "size": 16, "lineHeight": 24, "weight": 400 },
-      "bodyStrong": { "size": 16, "lineHeight": 24, "weight": 600 },
-      "label":    { "size": 14, "lineHeight": 20, "weight": 600 },
-      "caption":  { "size": 13, "lineHeight": 18, "weight": 500 },
-      "button":   { "size": 18, "lineHeight": 24, "weight": 700 }
+      "display": {
+        "size": 28,
+        "lineHeight": 36,
+        "weight": 700
+      },
+      "title": {
+        "size": 22,
+        "lineHeight": 30,
+        "weight": 700
+      },
+      "heading": {
+        "size": 18,
+        "lineHeight": 26,
+        "weight": 700
+      },
+      "body": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 400
+      },
+      "bodyStrong": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 600
+      },
+      "label": {
+        "size": 14,
+        "lineHeight": 20,
+        "weight": 600
+      },
+      "caption": {
+        "size": 13,
+        "lineHeight": 18,
+        "weight": 500
+      },
+      "button": {
+        "size": 18,
+        "lineHeight": 24,
+        "weight": 700
+      }
     }
   },
-  "space": { "xxs": 2, "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 32, "xxxl": 48 },
-  "radius": { "sm": 6, "md": 8, "lg": 12, "xl": 16, "xxl": 20, "xxxl": 24, "pill": 999 },
-  "elevation": { "none": 0, "card": 1, "sheet": 3, "dialog": 6 },
-  "touch": { "minDp": 48, "minPt": 44 }
+  "space": {
+    "xxs": 2,
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32,
+    "xxxl": 48
+  },
+  "radius": {
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 16,
+    "xxl": 20,
+    "xxxl": 24,
+    "pill": 999
+  },
+  "elevation": {
+    "none": 0,
+    "card": 1,
+    "sheet": 3,
+    "dialog": 6
+  },
+  "touch": {
+    "minDp": 48,
+    "minPt": 44
+  }
 }
