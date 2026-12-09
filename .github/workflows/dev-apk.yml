@@ -11,6 +11,12 @@
 # Variables STARUCATION_DEV_CONFIG_ENV, STARUCATION_DEV_CONFIG_KEYS (optional): public verification keys only.
 # PR builds in ci.yml do not get the Dev host; they build against dev-host-not-set.invalid.
 # CI cost rules (ci.yml header) apply: concurrency, Gradle cache, short retention, no schedule.
+# Test signing (decision D-067): every build is signed with the same test-only key, so it installs over the last.
+# The key is derived inside the run from the secret TEST_SIGNING_SEED (scripts/signing/derive_test_key.py) into
+# the runner's temporary folder, used by Gradle, and deleted at the end, also when the run fails. The seed, key and
+# store are never printed, uploaded or committed; only the certificate's public fingerprint is printed. This
+# workflow runs only when started by hand (never on a pull request, so no fork can reach the secret); the CI gate
+# keeps it that way. The release key is separate and is never made here.
 name: Dev APK
 
 on:
@@ -51,9 +57,33 @@ jobs:
             exit 1
           fi
           echo "STARUCATION_DEV_HOST=$host" >> "$GITHUB_ENV"
+      - name: Check the test-signing secret is set
+        env:
+          HAS_SEED: ${{ secrets.TEST_SIGNING_SEED != '' }}
+        run: |
+          if [ "$HAS_SEED" != "true" ]; then
+            echo "::error::No TEST_SIGNING_SEED. Set it under Settings, Secrets and variables, Actions, Secrets, as a long random value (32 characters or more)."
+            exit 1
+          fi
+          # The Dev host's fingerprint, so the build can be matched to the expected host without showing it.
+          echo "Dev host SHA-256 starts: $(printf '%s' "$STARUCATION_DEV_HOST" | sha256sum | cut -c1-12)"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Derive the test-signing key (test builds only)
+        env:
+          TEST_SIGNING_SEED: ${{ secrets.TEST_SIGNING_SEED }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/signing-venv"
+          "$RUNNER_TEMP/signing-venv/bin/pip" install --quiet --disable-pip-version-check "cryptography==50.0.1"
+          "$RUNNER_TEMP/signing-venv/bin/python" -I scripts/signing/derive_test_key.py "$RUNNER_TEMP/test-signing"
+          password=$(cat "$RUNNER_TEMP/test-signing/store-password")
+          echo "::add-mask::$password"
+          echo "STARUCATION_TEST_STORE_FILE=$RUNNER_TEMP/test-signing/test-signing.p12" >> "$GITHUB_ENV"
+          echo "STARUCATION_TEST_STORE_PASSWORD=$password" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -86,9 +116,17 @@ jobs:
           name=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
           [ "$name" = "$VERSION" ] || { echo "::error::The APK says version '$name', expected '$VERSION'."; exit 1; }
           echo "One APK, signed, version $name: $(basename "$apk")"
+          # The signing certificate's public fingerprint: the same on every test build.
+          "$tools/apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256 digest)"
       - uses: actions/upload-artifact@v4
         with:
           name: starucation-0.1.0-dev.${{ github.run_number }}
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Delete the test-signing key
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/test-signing" "$RUNNER_TEMP/signing-venv"
+          echo "STARUCATION_TEST_STORE_PASSWORD=" >> "$GITHUB_ENV"
+          test ! -e "$RUNNER_TEMP/test-signing" && echo "Test-signing key deleted."

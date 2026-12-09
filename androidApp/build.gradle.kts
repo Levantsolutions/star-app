@@ -56,9 +56,24 @@ android {
         }
     }
 
+    // Test builds only (Dev APK workflow, decision D-067): the fixed test-signing key, derived inside the run from
+    // the TEST_SIGNING_SEED secret and deleted at its end, so each test build installs over the last. Never the
+    // release key, and absent everywhere else (PR checks and local builds keep the ordinary debug key).
+    val testStore = setting("STARUCATION_TEST_STORE_FILE")
+    if (testStore.isNotEmpty()) {
+        signingConfigs.create("test") {
+            storeFile = file(testStore)
+            storeType = "pkcs12"
+            storePassword = setting("STARUCATION_TEST_STORE_PASSWORD")
+            keyAlias = "starucation-test"
+            keyPassword = setting("STARUCATION_TEST_STORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            signingConfigs.findByName("test")?.let { signingConfig = it }
             // Dev builds only: the Dev host, e.g. "https://<dev host>". Supplied by the owner as configuration and
             // never written in this repository (docs/PROMPT.md 2.1 and 5.1). Empty means production.
             buildConfigField("String", "DEV_HOST", quoted(setting("STARUCATION_DEV_HOST")))
