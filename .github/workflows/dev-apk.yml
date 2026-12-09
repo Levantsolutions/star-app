@@ -57,6 +57,8 @@ jobs:
             exit 1
           fi
           echo "STARUCATION_DEV_HOST=$host" >> "$GITHUB_ENV"
+          # The Dev host's fingerprint, so the build can be matched to the expected host without showing it.
+          echo "Dev host SHA-256 starts: $(printf '%s' "$host" | sha256sum | cut -c1-12)"
       - name: Check the test-signing secret is set
         env:
           HAS_SEED: ${{ secrets.TEST_SIGNING_SEED != '' }}
@@ -65,8 +67,6 @@ jobs:
             echo "::error::No TEST_SIGNING_SEED. Set it under Settings, Secrets and variables, Actions, Secrets, as a long random value (32 characters or more)."
             exit 1
           fi
-          # The Dev host's fingerprint, so the build can be matched to the expected host without showing it.
-          echo "Dev host SHA-256 starts: $(printf '%s' "$STARUCATION_DEV_HOST" | sha256sum | cut -c1-12)"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
