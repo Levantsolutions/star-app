@@ -79,7 +79,7 @@ import com.starucation.app.ui.theme.StarThemes
 
 /*
  * The shared look, after the platform's web kit (components/ui): white cards with a hairline edge and a soft shadow,
- * 8dp controls, one amber call to action per screen, quieter outline and text actions, soft banners.
+ * 8dp controls, one blue call to action per screen, quieter outline and text actions, soft banners.
  * Family and student screens (LocalFamilyFace) get roomier rows; staff and finance screens are denser.
  */
 
@@ -102,9 +102,12 @@ fun cardPadding(): PaddingValues =
 @Composable
 private fun actionLabel(): TextStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
 
-/** The one primary action on a screen: amber, 52dp tall, bold label (white on the amber token passes AA). */
+/**
+ * The one primary action on a screen: the main action blue, 52dp tall, bold label (white on it passes AA in both
+ * themes). [brand] is the brand orange, kept for one button only: Sign in on the welcome screen (owner, Step C).
+ */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, brand: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
@@ -113,19 +116,19 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(interaction),
         shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = StarColors.amberCta,
-            contentColor = StarColors.onDark,
+            containerColor = if (brand) StarColors.brandOrange else StarColors.action,
+            contentColor = StarColors.onSolid,
             disabledContainerColor = StarColors.surfaceMuted,
             disabledContentColor = StarColors.textMuted,
         ),
         elevation = null,
         contentPadding = PaddingValues(horizontal = StarSpace.xl, vertical = StarSpace.md),
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) StarColors.onDark else StarColors.textMuted, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) StarColors.onSolid else StarColors.textMuted, textAlign = TextAlign.Center)
     }
 }
 
-/** A second choice beside the primary one: white with a soft grey edge and ink text; never amber, never black. */
+/** A second choice beside the primary one: white with a soft grey edge and ink text; never filled, never black. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }

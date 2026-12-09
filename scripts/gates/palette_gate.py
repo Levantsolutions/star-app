@@ -33,6 +33,7 @@ def token_colours(tokens: dict) -> list[str]:
     out = list(tokens["color"].values()) + list(tokens.get("darkColor", {}).values())
     out += [v for pair in tokens["tags"].values() for v in pair.values()]
     out += [v for theme in tokens["themes"].values() for v in theme.values()]
+    out += [v for family in tokens.get("accents", {}).values() for v in family.values()]
     return [c.upper() for c in out]
 
 

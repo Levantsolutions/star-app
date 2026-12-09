@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import com.starucation.app.ui.theme.StarAccents
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -58,13 +59,13 @@ private fun DrawScope.sparkle(cx: Float, cy: Float, r: Float, color: Color) {
     drawPath(path, color)
 }
 
-/** Welcome: a bright school with a sun, a flag and a path. */
+/** Welcome: a bright school with a sun, a flag and a path. The sun is the picture's one warm accent (owner, Step C). */
 @Composable
 fun WelcomePicture(size: Dp = 200.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         drawCircle(LightTag.blue.soft, u(48f), p(50f, 50f))
         drawCircle(L.sun, u(9f), p(78f, 24f))
-        sparkle(20f, 22f, 5f, L.sunBorder)
+        sparkle(20f, 22f, 5f, LightTag.blue.text)
         sparkle(86f, 48f, 3.5f, LightTag.violet.text)
         // ground
         box(8f, 78f, 84f, 10f, LightTag.emerald.soft, 5f)
@@ -72,19 +73,19 @@ fun WelcomePicture(size: Dp = 200.dp, modifier: Modifier = Modifier) {
         box(26f, 46f, 48f, 34f, L.surface, 3f)
         drawRoundRect(brandBlue, p(26f, 46f), Size(u(48f), u(34f)), CornerRadius(u(3f)), style = Stroke(u(2.2f)))
         val roof = Path().apply { moveTo(u(22f), u(48f)); lineTo(u(50f), u(28f)); lineTo(u(78f), u(48f)); close() }
-        drawPath(roof, L.coralBorder)
+        drawPath(roof, StarAccents.rose.solid)
         // flag
         drawLine(brandBlue, p(50f, 28f), p(50f, 15f), u(1.8f), StrokeCap.Round)
         box(50f, 15f, 11f, 7f, L.emerald, 1.5f)
         // door and windows
-        box(44f, 62f, 12f, 18f, L.amberCta, 3f)
+        box(44f, 62f, 12f, 18f, L.action, 3f)
         box(31f, 54f, 9f, 9f, LightTag.cyan.soft, 2f)
         box(60f, 54f, 9f, 9f, LightTag.cyan.soft, 2f)
         drawCircle(L.surface, u(4.5f), p(50f, 41f))
         drawCircle(L.emerald, u(4.5f), p(50f, 41f), style = Stroke(u(1.6f)))
         // path to the door
         val walk = Path().apply { moveTo(u(46f), u(80f)); lineTo(u(54f), u(80f)); lineTo(u(60f), u(88f)); lineTo(u(40f), u(88f)); close() }
-        drawPath(walk, L.sunSurface)
+        drawPath(walk, L.line)
     }
 }
 
@@ -93,7 +94,7 @@ fun WelcomePicture(size: Dp = 200.dp, modifier: Modifier = Modifier) {
 fun NothingWaitingPicture(size: Dp = 120.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         drawCircle(LightTag.emerald.soft, u(44f), p(50f, 52f))
-        sparkle(22f, 26f, 5f, L.sunBorder)
+        sparkle(22f, 26f, 5f, LightTag.violet.text)
         sparkle(80f, 30f, 3.5f, LightTag.blue.text)
         // tray
         val tray = Path().apply {
@@ -114,7 +115,7 @@ fun NothingWaitingPicture(size: Dp = 120.dp, modifier: Modifier = Modifier) {
 fun AllDonePicture(size: Dp = 120.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         drawCircle(LightTag.rose.soft, u(44f), p(50f, 52f))
-        sparkle(80f, 22f, 5f, L.sunBorder)
+        sparkle(80f, 22f, 5f, LightTag.blue.text)
         sparkle(18f, 40f, 3.5f, LightTag.violet.text)
         box(30f, 22f, 36f, 48f, L.surface, 4f)
         drawRoundRect(LightTag.rose.text, p(30f, 22f), Size(u(36f), u(48f)), CornerRadius(u(4f)), style = Stroke(u(2f)))
@@ -123,8 +124,8 @@ fun AllDonePicture(size: Dp = 120.dp, modifier: Modifier = Modifier) {
         val tick = Path().apply { moveTo(u(38f), u(54f)); lineTo(u(44f), u(60f)); lineTo(u(56f), u(47f)) }
         drawPath(tick, L.emerald, style = Stroke(u(3f), cap = StrokeCap.Round))
         // envelope
-        box(52f, 58f, 28f, 20f, L.sun, 3f)
+        box(52f, 58f, 28f, 20f, LightTag.blue.soft, 3f)
         val flap = Path().apply { moveTo(u(52f), u(59f)); lineTo(u(66f), u(70f)); lineTo(u(80f), u(59f)) }
-        drawPath(flap, L.warning, style = Stroke(u(1.8f), cap = StrokeCap.Round))
+        drawPath(flap, LightTag.blue.text, style = Stroke(u(1.8f), cap = StrokeCap.Round))
     }
 }

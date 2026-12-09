@@ -72,6 +72,23 @@ def render(tokens: dict) -> tuple[str, str]:
     kt.append("    val all: List<TagColors> get() = listOf(" + ", ".join(tokens["tags"].keys()) + ")")
     kt.append("}")
     kt.append("")
+    kt.append("/**")
+    kt.append(" * One colour family of the shared tile palette. [solid] fills a bright tile in both themes (white text and icons")
+    kt.append(" * pass AA on it); [strong] writes icons and text on [soft] and on the surfaces, and both follow light or dark.")
+    kt.append(" */")
+    kt.append("data class AccentColors(val solid: Color, val strong: Color, val soft: Color)")
+    kt.append("")
+    kt.append("object StarAccents {")
+    kt.append("    private fun pick(solid: Color, strong: Color, soft: Color, darkStrong: Color, darkSoft: Color) =")
+    kt.append("        if (StarColors.dark) AccentColors(solid, darkStrong, darkSoft) else AccentColors(solid, strong, soft)")
+    for name, a in tokens.get("accents", {}).items():
+        kt.append(
+            f"    val {name}: AccentColors get() = pick(Color({argb(a['solid'])}), Color({argb(a['strong'])}), "
+            f"Color({argb(a['soft'])}), Color({argb(a['darkStrong'])}), Color({argb(a['darkSoft'])}))"
+        )
+    kt.append("    val all: List<AccentColors> get() = listOf(" + ", ".join(tokens.get("accents", {}).keys()) + ")")
+    kt.append("}")
+    kt.append("")
     kt.append("data class ThemeAccentColors(val brand: Color, val brandHover: Color, val brandSoft: Color, val onDarkMuted: Color)")
     kt.append("")
     kt.append("enum class StarThemeName { " + ", ".join(t.upper() for t in tokens["themes"]) + " }")

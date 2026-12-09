@@ -63,7 +63,8 @@ fun WelcomeContent(demoEnabled: Boolean, webOrigin: String, onSignIn: () -> Unit
         BrandLockup(onBlue = false)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { WelcomePicture(180.dp) }
         Text(stringResource(R.string.welcome_body), style = MaterialTheme.typography.bodyLarge)
-        PrimaryButton(stringResource(R.string.sign_in_title), onSignIn)
+        // The brand orange, on this one button only (owner, Step C).
+        PrimaryButton(stringResource(R.string.sign_in_title), onSignIn, brand = true)
         if (demoEnabled) {
             VerticalGap()
             SecondaryButton(stringResource(R.string.welcome_explore_demo), onDemo)

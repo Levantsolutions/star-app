@@ -18,13 +18,20 @@ class StarColorSet(
     val textFaint: Color,
     val line: Color,
     val divider: Color,
+    val action: Color,
+    val actionHover: Color,
+    val actionPressed: Color,
+    val actionSoft: Color,
+    val actionInk: Color,
+    val actionBorder: Color,
+    val actionText: Color,
+    val onActionText: Color,
+    val onSolid: Color,
+    val brandOrange: Color,
+    val brandOrangeHover: Color,
     val emerald: Color,
     val emeraldSurface: Color,
     val emeraldBorder: Color,
-    val amberCta: Color,
-    val amberHover: Color,
-    val amberActive: Color,
-    val amberSurface: Color,
     val warning: Color,
     val warningSurface: Color,
     val warningBorder: Color,
@@ -44,21 +51,28 @@ class StarColorSet(
 )
 
 val StarLightColors = StarColorSet(
-    canvas = Color(0xFFF8F9FA),
+    canvas = Color(0xFFF6F8FC),
     surface = Color(0xFFFFFFFF),
-    surfaceMuted = Color(0xFFF1F5F9),
+    surfaceMuted = Color(0xFFEEF2F8),
     ink = Color(0xFF0F172A),
     textMuted = Color(0xFF475569),
     textFaint = Color(0xFF5B6577),
     line = Color(0xFFE2E8F0),
     divider = Color(0xFF94A3B8),
+    action = Color(0xFF2563EB),
+    actionHover = Color(0xFF1D4ED8),
+    actionPressed = Color(0xFF1E40AF),
+    actionSoft = Color(0xFFEEF4FF),
+    actionInk = Color(0xFF1E40AF),
+    actionBorder = Color(0xFFBFDBFE),
+    actionText = Color(0xFF1D4ED8),
+    onActionText = Color(0xFFFFFFFF),
+    onSolid = Color(0xFFFFFFFF),
+    brandOrange = Color(0xFFB45309),
+    brandOrangeHover = Color(0xFF92400E),
     emerald = Color(0xFF065F46),
     emeraldSurface = Color(0xFFECFDF5),
     emeraldBorder = Color(0xFF047857),
-    amberCta = Color(0xFFB45309),
-    amberHover = Color(0xFF92400E),
-    amberActive = Color(0xFF78350F),
-    amberSurface = Color(0xFFFFF7ED),
     warning = Color(0xFF713F12),
     warningSurface = Color(0xFFFEFCE8),
     warningBorder = Color(0xFFA16207),
@@ -78,21 +92,28 @@ val StarLightColors = StarColorSet(
 )
 
 val StarDarkColors = StarColorSet(
-    canvas = Color(0xFF0F172A),
-    surface = Color(0xFF1E293B),
-    surfaceMuted = Color(0xFF334155),
-    ink = Color(0xFFF8F9FA),
+    canvas = Color(0xFF0B1220),
+    surface = Color(0xFF131C31),
+    surfaceMuted = Color(0xFF1C2742),
+    ink = Color(0xFFF8FAFC),
     textMuted = Color(0xFFCBD5E1),
     textFaint = Color(0xFF94A3B8),
-    line = Color(0xFF334155),
+    line = Color(0xFF26314D),
     divider = Color(0xFF475569),
+    action = Color(0xFF2563EB),
+    actionHover = Color(0xFF1D4ED8),
+    actionPressed = Color(0xFF1E40AF),
+    actionSoft = Color(0xFF172554),
+    actionInk = Color(0xFFBFDBFE),
+    actionBorder = Color(0xFF1E3A8A),
+    actionText = Color(0xFF93C5FD),
+    onActionText = Color(0xFF0B1220),
+    onSolid = Color(0xFFFFFFFF),
+    brandOrange = Color(0xFFB45309),
+    brandOrangeHover = Color(0xFF92400E),
     emerald = Color(0xFF6EE7B7),
     emeraldSurface = Color(0xFF064E3B),
     emeraldBorder = Color(0xFF047857),
-    amberCta = Color(0xFFB45309),
-    amberHover = Color(0xFF92400E),
-    amberActive = Color(0xFFFEF3C7),
-    amberSurface = Color(0xFF78350F),
     warning = Color(0xFFFEF9C3),
     warningSurface = Color(0xFF713F12),
     warningBorder = Color(0xFFA16207),
@@ -126,13 +147,20 @@ object StarColors {
     val textFaint: Color get() = set.textFaint
     val line: Color get() = set.line
     val divider: Color get() = set.divider
+    val action: Color get() = set.action
+    val actionHover: Color get() = set.actionHover
+    val actionPressed: Color get() = set.actionPressed
+    val actionSoft: Color get() = set.actionSoft
+    val actionInk: Color get() = set.actionInk
+    val actionBorder: Color get() = set.actionBorder
+    val actionText: Color get() = set.actionText
+    val onActionText: Color get() = set.onActionText
+    val onSolid: Color get() = set.onSolid
+    val brandOrange: Color get() = set.brandOrange
+    val brandOrangeHover: Color get() = set.brandOrangeHover
     val emerald: Color get() = set.emerald
     val emeraldSurface: Color get() = set.emeraldSurface
     val emeraldBorder: Color get() = set.emeraldBorder
-    val amberCta: Color get() = set.amberCta
-    val amberHover: Color get() = set.amberHover
-    val amberActive: Color get() = set.amberActive
-    val amberSurface: Color get() = set.amberSurface
     val warning: Color get() = set.warning
     val warningSurface: Color get() = set.warningSurface
     val warningBorder: Color get() = set.warningBorder
@@ -164,6 +192,28 @@ object StarTags {
     val fuchsia: TagColors get() = pair(Color(0xFF701A75), Color(0xFFFAE8FF))
     val cyan: TagColors get() = pair(Color(0xFF164E63), Color(0xFFCFFAFE))
     val all: List<TagColors> get() = listOf(blue, emerald, violet, rose, amber, teal, fuchsia, cyan)
+}
+
+/**
+ * One colour family of the shared tile palette. [solid] fills a bright tile in both themes (white text and icons
+ * pass AA on it); [strong] writes icons and text on [soft] and on the surfaces, and both follow light or dark.
+ */
+data class AccentColors(val solid: Color, val strong: Color, val soft: Color)
+
+object StarAccents {
+    private fun pick(solid: Color, strong: Color, soft: Color, darkStrong: Color, darkSoft: Color) =
+        if (StarColors.dark) AccentColors(solid, darkStrong, darkSoft) else AccentColors(solid, strong, soft)
+    val blue: AccentColors get() = pick(Color(0xFF2563EB), Color(0xFF1D4ED8), Color(0xFFDBEAFE), Color(0xFFBFDBFE), Color(0xFF1E3A8A))
+    val green: AccentColors get() = pick(Color(0xFF15803D), Color(0xFF166534), Color(0xFFDCFCE7), Color(0xFFBBF7D0), Color(0xFF14532D))
+    val teal: AccentColors get() = pick(Color(0xFF0F766E), Color(0xFF115E59), Color(0xFFCCFBF1), Color(0xFF99F6E4), Color(0xFF134E4A))
+    val purple: AccentColors get() = pick(Color(0xFF7C3AED), Color(0xFF6D28D9), Color(0xFFEDE9FE), Color(0xFFDDD6FE), Color(0xFF4C1D95))
+    val pink: AccentColors get() = pick(Color(0xFFBE185D), Color(0xFF9D174D), Color(0xFFFCE7F3), Color(0xFFFBCFE8), Color(0xFF831843))
+    val sky: AccentColors get() = pick(Color(0xFF0369A1), Color(0xFF075985), Color(0xFFE0F2FE), Color(0xFFBAE6FD), Color(0xFF0C4A6E))
+    val indigo: AccentColors get() = pick(Color(0xFF4F46E5), Color(0xFF4338CA), Color(0xFFE0E7FF), Color(0xFFC7D2FE), Color(0xFF312E81))
+    val rose: AccentColors get() = pick(Color(0xFFE11D48), Color(0xFFBE123C), Color(0xFFFFE4E6), Color(0xFFFECDD3), Color(0xFF881337))
+    val fuchsia: AccentColors get() = pick(Color(0xFFA21CAF), Color(0xFF86198F), Color(0xFFFAE8FF), Color(0xFFF5D0FE), Color(0xFF701A75))
+    val orange: AccentColors get() = pick(Color(0xFFC2410C), Color(0xFF9A3412), Color(0xFFFFEDD5), Color(0xFFFED7AA), Color(0xFF7C2D12))
+    val all: List<AccentColors> get() = listOf(blue, green, teal, purple, pink, sky, indigo, rose, fuchsia, orange)
 }
 
 data class ThemeAccentColors(val brand: Color, val brandHover: Color, val brandSoft: Color, val onDarkMuted: Color)
