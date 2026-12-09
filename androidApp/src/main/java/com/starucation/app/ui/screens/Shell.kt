@@ -96,7 +96,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
-import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
@@ -411,17 +410,16 @@ fun MoreScreen(
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.nav_more), style = MaterialTheme.typography.headlineSmall) }
+        // More > Language first, above the search and never filtered by it, so it can be found whatever language shows.
+        if (language != null) {
+            item { ActionRow(stringResource(R.string.settings_language), languageSummary(language), null, onClick = onLanguage) }
+        }
         item {
             OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
                 label = { Text(stringResource(R.string.more_search)) }, modifier = Modifier.fillMaxWidth())
         }
         items(named, key = { it.first.key }) { (module, name) -> ActionRow(name, null, null, onClick = { onOpen(module) }) }
         item { Text(stringResource(R.string.more_web_only), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
-        // More > Language: always last, and not filtered by the search, so it can be found in any language.
-        if (language != null) {
-            item { SectionTitle(stringResource(R.string.settings_language)) }
-            item { ActionRow(stringResource(R.string.settings_language), languageSummary(language), null, onClick = onLanguage) }
-        }
     }
 }
 
