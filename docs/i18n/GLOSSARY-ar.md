@@ -1,7 +1,11 @@
-# Arabic glossary
+# Arabic glossary: the app's terms
 
-Status: **draft, needs native review.** Checked against the platform's Arabic glossary and wording catalogue
-(2026-12-03 and 2026-12-04); approved terms are used as approved.
+Status: **draft, needs native review.**
+
+**Source:** the platform repository's `docs/i18n/GLOSSARY-ar.md` is the single source for Arabic product terms. This file
+is the app's list: only the terms the app's Arabic catalogue uses, checked against the platform's glossary and wording
+catalogue (2026-12-03 and 2026-12-04). It never overrides the platform's file: where they differ, the platform's term
+wins and the app's catalogue changes to match. A new term goes into the platform's file first.
 
 ## Rules
 

@@ -1,4 +1,4 @@
-# French glossary
+# French glossary: the app's terms
 
 Status: **draft, needs native review.** Written for the app on 2026-12-09; no platform French catalogue exists yet.
 When one does, its words win and this file and `values-fr/strings.xml` follow it.

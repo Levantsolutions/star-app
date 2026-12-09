@@ -1,4 +1,4 @@
-# German glossary
+# German glossary: the app's terms
 
 Status: **draft, needs native review.** Written for the app on 2026-12-09; no platform German catalogue exists yet.
 When one does, its words win and this file and `values-de/strings.xml` follow it.
