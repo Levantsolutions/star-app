@@ -33,6 +33,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: TEMPORARY, one run only - compare the pinned hashes with the digests PyPI publishes
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request
+          text = open("scripts/signing/requirements.txt").read()
+          for name, version, pinned in re.findall(r"^([a-z0-9-]+)==(\S+) \\\n\s+--hash=sha256:([0-9a-f]{64})", text, re.M):
+              data = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=30))
+              hit = [u for u in data["urls"] if u["digests"]["sha256"] == pinned]
+              print(f"PYPI {name} {version} pinned={pinned} match={hit[0]['filename'] if hit else 'NONE'} "
+                    f"pypi={hit[0]['digests']['sha256'] if hit else '-'}")
+          PY
       - name: Repository gates (name, palette, strings, no-AI, privacy)
         env:
           RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '' }}
