@@ -1,5 +1,8 @@
 package com.starucation.app.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.offset
 import com.starucation.app.ui.theme.StarAccents
 import com.starucation.app.ui.theme.AccentColors
@@ -150,13 +153,15 @@ fun StarTile(
     // stand taller than the style's line height). Family tiles: padding, the icon row, a gap and two lines. Staff
     // tiles are shorter (owner, Step B2): the icon beside two lines of label, so more of them fit above the fold.
     val measurer = rememberTextMeasurer()
-    val twoLines = remember(labelStyle, measurer) { measurer.measure(TWO_LINE_SAMPLE, labelStyle).size.height }
+    // Labels are the app's own words, in the app's language: Arabic letters in Arabic, Latin letters otherwise.
+    val sample = if (LocalLayoutDirection.current == LayoutDirection.Rtl) ARABIC_TWO_LINES else LATIN_TWO_LINES
+    val twoLines = remember(labelStyle, measurer, sample) { measurer.measure(sample, labelStyle).size.height }
     BoxWithConstraints(modifier) {
         // Staff tiles put the icon beside the label while the label has room for its words; on a narrow tile (Extra
         // large, long words) they stack like family tiles, so no word is ever broken or cut.
         val beside = calm && maxWidth - StarSpace.md * 2 - STAFF_DISC - StarSpace.md >= STAFF_LABEL_MIN
         val height = with(LocalDensity.current) {
-            if (beside) StarSpace.md * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
+            if (beside) StarSpace.sm * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
         }
         Box(
             Modifier.fillMaxWidth().height(height)
@@ -165,7 +170,7 @@ fun StarTile(
                 .clip(shape)
                 .clickable(interaction, ripple(color = if (calm) accent.strong else StarColors.onSolid), role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
-                .padding(if (beside) StarSpace.md else StarSpace.lg),
+                .padding(if (beside) PaddingValues(horizontal = StarSpace.md, vertical = StarSpace.sm) else PaddingValues(StarSpace.lg)),
         ) {
             if (beside) {
                 // Staff: the icon at the start with the count on its corner, the label beside it; the same in every tile.
@@ -215,8 +220,9 @@ private val BADGE_NUDGE = 6.dp
 /** The icon disc of a family tile. */
 private val TILE_DISC = 44.dp
 
-/** Two lines with Latin and Arabic letters, the tallest a tile's label can be. */
-private const val TWO_LINE_SAMPLE = "Ag \u0645\u0640\u062c\nAg \u0645\u0640\u062c"
+/** Two lines of the tallest letters a label can have, in Latin and in Arabic script. */
+private const val LATIN_TWO_LINES = "\u00C9g\nAg"
+private const val ARABIC_TWO_LINES = "\u0623\u0645\u0640\u062c\n\u0625\u0645\u0640\u062c"
 
 /**
  * Text that never breaks inside a word and is never cut short: when a single word is wider than the space, or the

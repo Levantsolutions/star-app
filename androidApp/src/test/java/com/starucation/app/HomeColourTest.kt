@@ -159,8 +159,10 @@ abstract class HomeColourTest(private val lang: String) {
 
     @Test
     fun principalSeesEightTilesAboveTheFold() {
-        val whole = home(Role.PRINCIPAL, DisplaySize.DEFAULT, scroll = false).count { it.wholeOnScreen }
-        assertTrue("$lang: the principal sees $whole whole tiles above the fold", whole >= 8)
+        val tiles = home(Role.PRINCIPAL, DisplaySize.DEFAULT, scroll = false)
+        val whole = tiles.count { it.wholeOnScreen }
+        val first = tiles.minByOrNull { it.top }
+        assertTrue("$lang: the principal sees $whole whole tiles above the fold (tile ${first?.height} px high, first at ${first?.top})", whole >= 8)
     }
 
     @Composable
