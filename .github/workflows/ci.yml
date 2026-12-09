@@ -33,6 +33,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: TEMPORARY, one run only - hashes of the packages the test-signing step installs
+        run: |
+          python3 -m pip download --quiet --disable-pip-version-check --only-binary=:all: -d "$RUNNER_TEMP/wheels" "cryptography==50.0.1"
+          cd "$RUNNER_TEMP/wheels" && for f in *; do echo "WHEEL $f $(sha256sum "$f" | cut -c1-64)"; done
       - name: Repository gates (name, palette, strings, no-AI, privacy)
         env:
           RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '' }}
