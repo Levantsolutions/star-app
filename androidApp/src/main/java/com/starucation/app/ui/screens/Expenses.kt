@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -117,7 +118,7 @@ fun ExpensesScreen(
     SecureWindow()
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshExpenses() }
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val months = monthNames()
     var draft by remember { mutableStateOf(form ?: if (focusId == NEW_CLAIM) ExpenseFormState() else null) }
     val confirm = rememberConfirmHaptic()
     LazyColumn(
@@ -193,7 +194,7 @@ private fun NewClaimCard(
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         )
         LabelledField(
-            label = stringResource(R.string.expenses_amount_label, data.currency), value = form.amount,
+            label = stringResource(R.string.expenses_amount_label, isolate(data.currency)), value = form.amount,
             onValueChange = { form.amount = it.take(AMOUNT_CHARS) },
             // An empty amount in the currency's own decimals ("0.00", "0.000", "0"), so the expected shape shows.
             hint = formatMoney(Money(0, data.currency)).removePrefix(data.currency).trim(),

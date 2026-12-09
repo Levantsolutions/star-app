@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.starucation.app.R
 import com.starucation.app.ui.components.ActionRow
+import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
@@ -120,6 +121,8 @@ sealed interface Tab {
     data class Feature(val module: Module) : Tab
     data object More : Tab
     data object Settings : Tab
+    /** More > Language. */
+    data object Language : Tab
 }
 
 @Composable
@@ -140,6 +143,8 @@ fun Shell(
     onHaptics: (Boolean) -> Unit = {},
     /** The item the first screen opens on, as when it is opened from home; screenshot tests only. */
     initialFocus: String? = null,
+    /** More > Language; null hides the row (screenshot tests of other screens). */
+    language: LanguageChoice? = null,
 ) {
     val state by model.state.collectAsState()
     var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
@@ -207,7 +212,7 @@ fun Shell(
                 items.forEach { item ->
                     val selected = when (item) {
                         is BottomItem.Feature -> tab == Tab.Feature(item.module)
-                        BottomItem.More -> tab == Tab.More
+                        BottomItem.More -> tab == Tab.More || tab == Tab.Language
                     }
                     val label = when (item) {
                         is BottomItem.Feature -> tabName(item.module)
@@ -248,7 +253,7 @@ fun Shell(
                 CompositionLocalProvider(LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this) {
                     val shared = t is Tab.Feature && t.module != Module.TODAY
                     Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module)) else Modifier)) {
-                        ShellScreen(t, padding, model, role, settings, focus, onTab = { tab = it }, onFocus = { focus = it })
+                        ShellScreen(t, padding, model, role, settings, language, focus, onTab = { tab = it }, onFocus = { focus = it })
                     }
                 }
             }
@@ -262,11 +267,14 @@ private const val SCREEN_OUT_MS = 90
 @Composable
 private fun ShellScreen(
     t: Tab, padding: PaddingValues, model: ShellModel, role: Role, settings: (@Composable (PaddingValues) -> Unit)?,
-    focus: String?, onTab: (Tab) -> Unit, onFocus: (String?) -> Unit,
+    language: LanguageChoice?, focus: String?, onTab: (Tab) -> Unit, onFocus: (String?) -> Unit,
 ) {
     when (t) {
         Tab.Settings -> settings?.invoke(padding) ?: ModulePendingScreen(padding, Module.TODAY)
-        Tab.More -> MoreScreen(padding, role, model) { onTab(Tab.Feature(it)) }
+        Tab.More -> MoreScreen(padding, role, model, language, onLanguage = { onTab(Tab.Language) }) { onTab(Tab.Feature(it)) }
+        Tab.Language ->
+            if (language != null) LanguageScreen(padding, language, onBack = { onTab(Tab.More) })
+            else MoreScreen(padding, role, model) { onTab(Tab.Feature(it)) }
         is Tab.Feature -> when (t.module) {
             Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> onFocus(id); onTab(Tab.Feature(module)) })
             Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
@@ -389,7 +397,10 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
 }
 
 @Composable
-fun MoreScreen(padding: PaddingValues, role: Role, model: ShellModel, onOpen: (Module) -> Unit) {
+fun MoreScreen(
+    padding: PaddingValues, role: Role, model: ShellModel, language: LanguageChoice? = null, onLanguage: () -> Unit = {},
+    onOpen: (Module) -> Unit,
+) {
     val state by model.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     val modules = RoleNavigation.moreList(role, state.engine)
@@ -406,6 +417,11 @@ fun MoreScreen(padding: PaddingValues, role: Role, model: ShellModel, onOpen: (M
         }
         items(named, key = { it.first.key }) { (module, name) -> ActionRow(name, null, null, onClick = { onOpen(module) }) }
         item { Text(stringResource(R.string.more_web_only), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
+        // More > Language: always last, and not filtered by the search, so it can be found in any language.
+        if (language != null) {
+            item { SectionTitle(stringResource(R.string.settings_language)) }
+            item { ActionRow(stringResource(R.string.settings_language), languageSummary(language), null, onClick = onLanguage) }
+        }
     }
 }
 
@@ -520,8 +536,16 @@ private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
         when (it) {
             Tab.More -> "more"
             Tab.Settings -> "settings"
+            Tab.Language -> "language"
             is Tab.Feature -> if (it.module == Module.SAFEGUARDING_RAISE) Module.TODAY.key else it.module.key
         }
     },
-    restore = { when (it) { "more" -> Tab.More; "settings" -> Tab.Settings; else -> Tab.Feature(Module.fromKey(it) ?: Module.TODAY) } },
+    restore = {
+        when (it) {
+            "more" -> Tab.More
+            "settings" -> Tab.Settings
+            "language" -> Tab.Language
+            else -> Tab.Feature(Module.fromKey(it) ?: Module.TODAY)
+        }
+    },
 )

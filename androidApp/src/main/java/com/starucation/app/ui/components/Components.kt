@@ -1,9 +1,8 @@
 package com.starucation.app.ui.components
 
+import com.starucation.app.ui.monthNames
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.format.formatCalendarDate
-import com.starucation.core.format.MonthNames
-import androidx.compose.ui.res.stringArrayResource
 import java.time.ZoneId
 import java.time.Instant
 import androidx.compose.foundation.BorderStroke
@@ -326,7 +325,7 @@ fun BrandLockup(onBlue: Boolean, modifier: Modifier = Modifier) {
  */
 @Composable
 fun OfflineNote(savedAtMillis: Long, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
-    val months = MonthNames(stringArrayResource(R.array.months_short).toList())
+    val months = monthNames()
     val saved = Instant.ofEpochMilli(savedAtMillis).atZone(zone)
     val date = formatCalendarDate(CalendarDate(saved.year, saved.monthValue, saved.dayOfMonth), months)
     val time = "%02d:%02d".format(java.util.Locale.ROOT, saved.hour, saved.minute)

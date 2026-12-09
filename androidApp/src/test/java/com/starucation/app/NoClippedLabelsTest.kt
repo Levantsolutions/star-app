@@ -1,0 +1,159 @@
+package com.starucation.app
+
+import android.app.Application
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import com.starucation.app.ui.screens.DemoBar
+import com.starucation.app.ui.screens.LanguageChoice
+import com.starucation.app.ui.screens.Shell
+import com.starucation.app.ui.screens.ShellModel
+import com.starucation.app.ui.screens.Tab
+import com.starucation.app.ui.screens.roleName
+import com.starucation.app.ui.theme.DisplaySize
+import com.starucation.app.ui.theme.StarTheme
+import com.starucation.app.ui.theme.StarThemeName
+import com.starucation.core.capability.Module
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoSource
+import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Role
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * No label is cut off, in any of the four languages (owner decision of 2026-12-09; German's long words especially):
+ * on the main screens at Default and Extra large, no text on screen ends in "…", runs past its box, or breaks a word
+ * in the middle. Measured with the real fonts (native graphics), like the screenshots.
+ */
+abstract class NoClippedLabelsTest(private val lang: String) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val school = if (lang == "ar") "arabic" else "river"
+    private val data: DemoDataset by lazy {
+        DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+    }
+
+    private class Memory : DemoProgressStore {
+        private var saved: String? = null
+        override fun load() = saved
+        override fun save(json: String) { saved = json }
+        override fun clear() { saved = null }
+    }
+
+    private fun check(role: Role, tab: Tab, size: DisplaySize = DisplaySize.DEFAULT) {
+        val persona = data.personasOf(school).first { it.role == role }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+        )
+        compose.setContent {
+            AsTheApp {
+                StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace, arabic = lang == "ar", displaySize = size, dark = false) {
+                    val model = remember {
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = CLOCK)
+                    }
+                    Shell(
+                        model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
+                        initialTab = tab, displaySize = size, language = LanguageChoice(null) {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val problems = mutableListOf<String>()
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        for (node in texts) {
+            val results = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val layout = results.firstOrNull() ?: continue
+            val text = layout.layoutInput.text.text
+            val shown = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: text
+            if (layout.didOverflowWidth) problems += "runs past its box: \"$shown\""
+            for (line in 0 until layout.lineCount) {
+                if (layout.isLineEllipsized(line)) problems += "cut off with an ellipsis: \"$shown\""
+                val end = layout.getLineEnd(line)
+                if (end in 1 until text.length && text[end - 1].isLetter() && text[end].isLetter()) {
+                    problems += "word broken across lines: \"$shown\""
+                }
+            }
+        }
+        assertTrue("$lang, ${persona.role}, $tab, $size:\n" + problems.distinct().joinToString("\n"), problems.isEmpty())
+    }
+
+    /** Arabic with Western digits, as MainActivity sets it. */
+    @Composable
+    private fun AsTheApp(content: @Composable () -> Unit) {
+        val base = LocalContext.current
+        val current = LocalConfiguration.current
+        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])) } }
+        val context = remember { base.createConfigurationContext(config) }
+        CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config) { content() }
+    }
+
+    private val xl = DisplaySize.EXTRA_LARGE
+    private val today = Tab.Feature(Module.TODAY)
+
+    @Test fun guardianToday() = check(Role.GUARDIAN, today)
+    @Test fun guardianTodayXl() = check(Role.GUARDIAN, today, xl)
+    @Test fun guardianMore() = check(Role.GUARDIAN, Tab.More)
+    @Test fun guardianMoreXl() = check(Role.GUARDIAN, Tab.More, xl)
+    @Test fun guardianLanguageXl() = check(Role.GUARDIAN, Tab.Language, xl)
+    @Test fun guardianSignatures() = check(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES))
+    @Test fun guardianFeesXl() = check(Role.GUARDIAN, Tab.Feature(Module.FEES), xl)
+    @Test fun studentTodayXl() = check(Role.STUDENT, today, xl)
+    @Test fun studentHomework() = check(Role.STUDENT, Tab.Feature(Module.HOMEWORK))
+    @Test fun teacherToday() = check(Role.TEACHER, today)
+    @Test fun teacherAttendanceXl() = check(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), xl)
+    @Test fun teacherExpenses() = check(Role.TEACHER, Tab.Feature(Module.EXPENSES))
+    @Test fun principalToday() = check(Role.PRINCIPAL, today)
+    @Test fun principalTodayXl() = check(Role.PRINCIPAL, today, xl)
+    @Test fun principalApprovalsXl() = check(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), xl)
+    @Test fun staffToday() = check(Role.STAFF, today)
+}
+
+private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class EnglishNoClippedLabelsTest : NoClippedLabelsTest("en")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+class ArabicNoClippedLabelsTest : NoClippedLabelsTest("ar")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
+class FrenchNoClippedLabelsTest : NoClippedLabelsTest("fr")
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
+class GermanNoClippedLabelsTest : NoClippedLabelsTest("de")

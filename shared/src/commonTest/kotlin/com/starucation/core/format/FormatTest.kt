@@ -35,6 +35,17 @@ class FormatTest {
     }
 
     @Test
+    fun datesFollowTheLanguagesPattern() {
+        val fr = MonthNames(listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."))
+        val de = MonthNames(listOf("Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."), "{d}. {m} {y}")
+        assertEquals("7 déc. 2026", formatCalendarDate(CalendarDate(2026, 12, 7), fr))
+        assertEquals("7. Dez. 2026", formatCalendarDate(CalendarDate(2026, 12, 7), de))
+        assertEquals("2. März 2026", formatCalendarDate(CalendarDate(2026, 3, 2), de))
+        assertFailsWith<IllegalArgumentException> { MonthNames(en.short, "{d} {m}") }
+        assertFailsWith<IllegalArgumentException> { MonthNames(en.short, "{d} {m} {y} {d}") }
+    }
+
+    @Test
     fun dateArithmetic() {
         assertEquals(0L, CalendarDate(1970, 1, 1).toEpochDay())
         assertEquals(CalendarDate(2027, 1, 1), CalendarDate(2026, 12, 31).plusDays(1))
