@@ -1,76 +1,93 @@
-# Handoff
+# Handoff (current state, 2026-12-09)
 
-Updated 2026-12-04 (fourth session). Start every session here (docs/PROMPT.md 22). The demo list below takes it past 80 lines, at the owner's request.
+## Where things stand
+- **main:** b0196c9, Step B2 (#28). Latest test build: **0.1.0-dev.8**, made from b0196c9 in Dev APK run 48431394441 (artifact `starucation-0.1.0-dev.8`, kept 1 day).
+- **Open PRs:** none. Merged on 9 Dec: #25 four languages, #26 colour, #27 layout, #28 Step B2, and this handoff PR.
+- **Not started:** Step D, the artwork. Nothing from it is on any branch.
 
-## Current work
+## Done
+- **Four languages** (D-068): English, Arabic, French and German.
+  - The app follows the phone's language; More > Language changes it and the choice is kept.
+  - Arabic, French and German are drafts that need native review before any store release (docs/i18n).
+- **Colour** (D-069): one token file, design/tokens/star-tokens.json v3.
+  - The main action is blue #2563EB. Orange (#B45309) is used only on the welcome screen's Sign in button. The STARUCATION mark is unchanged: emerald, blue and white.
+  - Family and student tiles are bright solid colours with white text; dark mode uses deep navy.
+  - Staff screens are calm: white tiles with a tinted icon.
+  - ContrastTest enforces WCAG AA in light and dark for all four themes.
+- **Layout** (D-070, D-071):
+  - Equal tiles on one grid. Safe-area insets on every full screen, for edge to edge.
+  - One entry per task: expense approvals sit inside Approvals, and "Documents to sign" is the documents entry.
+  - Each area has its own icon. No tile uses the action blue.
+  - Staff tiles are shorter, so the principal sees at least 8 tiles above the fold at Default size (tested).
+- **Colour rule** (tested on every role's home, Default and Extra large, left to right and right to left):
+  - related tiles may share a colour family: documents to sign, forms and policies; timetable and calendar; fees and expenses; approvals and leave; attendance and classes;
+  - unrelated tiles never share one;
+  - tiles that touch never share one.
+- **Badges:** one shape. White with the tile's colour on bright tiles; blue with a white number on staff tiles and the header (3:1 shape, 4.5:1 number, tested).
+- **Approvals:** expense claims appear only with the expense-approval permission. The list, the decision and the waiting count follow one rule (demo, tested).
+- **Earlier work:**
+  - Demo journeys: signing, fees, approvals, attendance, homework photo, expense claim, raise a concern (D-065).
+  - Test signing for test builds (D-067). The build number is shown in the app.
 
-- PR #1 (M0 foundations, M1 Android shell, demo mode) merged into `main` on 2026-12-04 (squash).
-- Since then, one PR at a time with CI green: #5 Dev APK takes the Dev host as a run input (D-048); #6 documents to sign (journey 14.1); #7 fees and receipt (14.2); #8 approvals inbox (14.6). All three journeys work in demo mode; real mode answers "not available" until the platform opens those routes to the app (APIS-NEEDED #1, #9).
-- PR #2 (fonts from google/fonts, pinned by commit and SHA-256, no token; D-047) merged. Import fonts run 1 pushed `fonts/import-1`; its PR #3 merged, so the app now ships the three fonts.
-- No direct commits to `main` (D-036). Nothing runs on the owner's computer (D-041), and Claude does all GitHub work (D-047): PRs one at a time, CI green before each merge.
-- star-app is public (D-045). Its docs name platform features, not platform internals; details of the platform and of planned work are kept with the platform team.
-- Fonts: only Plus Jakarta Sans, Nunito and Noto Sans Arabic are bundled, original files from google/fonts, all OFL 1.1 without a Reserved Font Name. Playfair Display (reserved name) and Cinzel are not bundled (D-043).
+## Platform contract
+- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md` and `openapi.yaml` (`info.version: "1"`), read at platform commit c6d4e99. `ContractV1` (shared/.../api/Contract.kt) holds its routes:
+  - native sign-in, second step and sign-out;
+  - `/api/v1/mobile/me`;
+  - notifications list and mark-as-read;
+  - device put and delete.
+- Native sign-in exists only on local, CI and Dev. On Dev, sign-in shows "Can't reach the school service" (503) until the owner's app-config key exists; do not work around it.
+- The features the app still needs are listed by name in docs/APIS-NEEDED.md.
+- Real mode shows "not available" until each route exists.
 
-## Blockers
+## CI, screenshots, test builds
+- **CI** (`ci.yml`): runs on pull requests (not drafts) and `v*` tags, never on pushes to main (owner, 9 Dec). It runs the gates, then lint, detekt, the unit and screenshot-verify tests and a debug build. No macOS or iOS jobs.
+- **Screenshots** (`screenshots.yml`): force-push the head to `record/<branch>`; the bot commits PNGs to `<branch>`.
+  - Check that the bot commit holds only PNGs in androidApp/src/test/screenshots, and give the count.
+  - Then add a commit on top so CI runs on the head. Never approve workflow runs yourself.
+- **Before/after sheets:** made with `scripts/tools/contact_sheet.py`. Main is "before", the branch is "after".
+- **Test builds** (`dev-apk.yml`, "Dev APK"): started by hand only (workflow_dispatch, on main), and only when the owner asks.
+  - Version 0.1.0-dev.<run number>; artifact `starucation-0.1.0-dev.<n>`, holding one APK, kept 1 day.
+  - The run prints the test certificate's SHA-256 (5d9d6224…3dbb35) and the Dev host's fingerprint (2f72f251d882).
+  - Report the run link, the artifact name and that it holds a single APK.
+- **Installing on Android:**
+  1. Download the artifact zip from the run page (requires a GitHub sign-in) and extract `androidApp-debug.apk`.
+  2. Open the APK on the phone; allow "Install unknown apps" for Files or the browser.
+  3. It installs over the earlier test build (same signature), so there is no need to uninstall.
+- **Secrets and variables, by name only:**
+  - Secret `TEST_SIGNING_SEED`: held only by the owner. The key is derived in the run and deleted at its end.
+  - Secrets `UPLOAD_KEYSTORE_B64`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD`, `UPLOAD_STORE_PASSWORD`: named in ci.yml's tag-only release job. Whether they are set is unknown, because the Actions secrets API refuses this tool.
+  - Variables `DEV_BASE_URL` (the Dev host, never written in the repo), `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS`, `STARUCATION_DEV_CONFIG_ENV` and `STARUCATION_DEV_CONFIG_KEYS` (public keys only).
+- **Local checks:** `bash scripts/gates/run_all.sh` and `bash scripts/local-core/run-core-tests.sh`.
 
-- **App-config keys are not published yet.** The platform does not publish the public verification keys for the signed app config yet (APIS-NEEDED #15). Until it does, the nightly update stays off in every build and release builds cannot be made (the build refuses an empty `STARUCATION_CONFIG_KEYS`). This is not an owner step.
-- **Dev is closed to the app at its edge, on purpose.** Dev has login protection at its edge, so every real-mode call from a Dev build is refused there; the app shows "Can't reach the school service. Try again later." Testing against Dev waits for APIS-NEEDED #18; the protection stays on. Demo mode is the way to test until then.
-- **Native sign-in is available only on Dev.** Release builds cannot sign in until the platform switches it on for those environments (APIS-NEEDED #4).
+## Known issues
+- **Maven Central rate limits** (HTTP 429) sometimes fail CI or screenshot runs on a download. Re-run the failed job (`gh run rerun <id> --failed`).
+- **detekt TooManyFunctions** (threshold 25): DemoSource and ShellModel are at the limit. Use properties or move code out.
+- **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused.
+- **Device checks not run here:**
+  - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
+  - the language switch also showing in Android Settings;
+  - edge to edge on Android 15.
 
-## Checks
+## Next steps
+1. **Owner:** check dev.8 on an Android 15 phone. Top and bottom bars in English and Arabic, light and dark, on the welcome, sign-in, guardian home and principal home screens.
+2. **Step D (owner's spec):**
+   - Welcome picture: the same school drawing, with the STARUCATION mark merged in (on the flag or above the door), as a vector in the v3 palette.
+   - App icon redesign: adaptive icon with separate foreground and background layers; the star and folio inside the 66 dp safe zone, with no tile inside the tile; a monochrome layer; an opaque iOS set at every size.
+   - Show the icon on light and dark home screens in the PR.
+   - One PR, with before/after sheets.
+3. **Store publishing only after the owner's approval.** First the native language reviews, and making star-app private before any release key is created.
 
-| Check | Result |
-|---|---|
-| Shared core tests (78) via `scripts/local-core/run-core-tests.sh` | Executed, all pass |
-| Gates: name, palette, strings, no-AI, privacy, CI | Executed, all pass |
-| Gradle build, detekt, Android lint, unit tests, merged-manifest permissions | PR #1 CI |
-| Import fonts workflow | Executed on `main` (run 1): both jobs passed; its fonts PR #3 passed CI and is merged |
-| Dev APK workflow | Executed on `main` with the Dev host as input (run of 2026-12-04): built, host checked inside the APK and masked in the log; artifact kept 1 day |
-| Device runs, Compose UI tests, accessibility, Arabic and 200% text | Not executed |
-
-## Waiting on others
-
-- Platform: APIS-NEEDED #4, #15 and #18 first, then the rest of the list.
-- Owner: when native sign-in opens beyond Dev, students on the app, session renewal.
-
-## Known limits of this session's GitHub access
-
-Not owner steps; the work is arranged so nothing depends on them (D-047, D-048).
-
-| Action | GitHub's answer |
-|---|---|
-| Repository secrets and variables (create, read, delete) | "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) |
-| Actions permissions (read or change) | "Access to this GitHub Actions path is not permitted through this proxy." (HTTP 403) |
-| Deleting a branch through the API | "Write access to this GitHub API path is not permitted through this proxy." (HTTP 403). Merged branches stay; they are harmless |
-| GraphQL (used by `gh pr create`) | "GitHub GraphQL is not available from Claude Code sessions". PRs are opened through the REST API instead |
-
-## Demo data: the platform's set and what the app adds
-
-The copy in `shared/demo/platform/` is the platform's demo generator output from platform `main` at c6d4e99, anchor day 2026-12-07; re-checked on 2026-12-04. Taken as is (the demo teacher's classes and pupils too, for the attendance register): the three schools (Starucation River School, CAD, English; Starucation Lycée, EUR, French; مدرسة ستاريوكيشن العربية, QAR, Arabic), principal, office, teachers, families, pupils, classes, subjects, timetable, announcements, messages and invoices. The guardian is the platform's third family, the student its first child, the teacher that child's class teacher.
-
-Added by the app only (`scripts/demo/build_demo_dataset.py`, `EXTRA`), per school in its data language (English / French / Arabic):
-
-| Record | For | Values |
-|---|---|---|
-| Vice principal persona | `{school}-vice` | Ms Laila Brennan / Mme Claire Vasseur / أ. سامر الحداد |
-| Board member persona | `{school}-board` | Mr Owen Hartley / M. Henri Lacombe / د. منى العطار |
-| Guardian and student persona ids | `{school}-guardian`, `{school}-student` | Names from the platform family; ids are the app's |
-| Homework, 3 per child of the guardian (due in days, subject) | each child | Reading log, chapter 4 (1, English); Fractions practice sheet (2, Mathematics); Plant cell diagram (4, Science) / Exercices 4 à 9, page 52 (1, Mathématiques); Lecture du chapitre 3 (3, Français); Préparer un exposé de deux minutes sur les volcans (5, Sciences) / حل تمارين الكسور، صفحة 22 (1, الرياضيات); كتابة فقرة عن فصل الشتاء (2, اللغة العربية); رسم دورة الماء في الطبيعة (6, العلوم). Each subject is one the child has on the timetable (the builder checks) |
-| Signature request, due in 3 days | first child | Museum trip consent / Autorisation de sortie au musée / إذن رحلة إلى المتحف |
-| Form, due in 10 days | guardian | Dietary needs update / Fiche d'urgence / تحديث بيانات التواصل مع العائلة |
-| Signature request, due in 5 days | teacher, office | Cleaning services agreement / Contrat d'entretien des locaux / عقد صيانة المختبر |
-| Expense claims (minor units, category, days ago) | teacher, office | Science club materials 4250 submitted, Classroom materials, 3; Train fare, teacher training 1890 approved, Travel, 12 / Matériel de laboratoire 12990 submitted, Matériel pédagogique, 4 / مستلزمات نادي العلوم 35750 submitted, مستلزمات صفية, 2 |
-| Expense categories, 5 per school | every staff role | the platform's five: Classroom materials, Travel, Training, Events, Equipment / Matériel pédagogique, Déplacements, Formation, Événements, Équipement / مستلزمات صفية، سفر وتنقل، تدريب، فعاليات، معدات |
-| Leave (starts in days, length, status) | teacher, office | Training day +9, 1, approved; Personal leave +21, 2, pending / Formation +12, 2, pending / إجازة تدريب +7, 1, approved |
-| Approvals, 3 each | principal, vice principal, board, office | the first expense claim, from the teacher; leave "Personal leave, 2 days" / "Formation, 2 jours" / "إجازة تدريب، يوم واحد", from the office; the staff signature request, from the office |
-
-Derived from platform records, not new: lesson times (periods 1 to 5: 08:30, 09:25, 10:30, 11:25, 13:00, 45 minutes each); announcements as notifications for every persona, the newest two unread; messages to their addressees, unread if under 120 hours old; the guardian's invoice as its outstanding amount; themes (River and the Arabic school Classic navy, Lycée Ocean).
-
-## Next items, in order
-
-0. Owner steps after Step A (four languages, D-068): Step B layout and polish, Step C colour refresh, Step D artwork, one PR each. Device test for the language switch: on Android 13 or later, More > Language changes the app at once and the phone's Settings > Apps > STARUCATION > Language shows the same choice; "Same as phone" follows the phone again. On Android 12 or earlier, the choice survives closing the app. Native review of the Arabic, French and German catalogues before the store release (docs/i18n).
-1. Every demo journey is built. 14.7 raise a safeguarding concern (D-065) has had two independent reviews and two re-checks, recorded in PR #22. On the owner's device test list before the store release: hardware Ctrl+C, Ctrl+X and Shift+Delete with a Bluetooth keyboard, TalkBack copy and cut, and, on an Android 14 phone, that locking the phone while the app is in the background clears an unsent concern, once with nothing playing and once with music playing (the known limit in D-065) (the unit-test setup can't exercise these); its real mode waits for the platform's concern route (CONCERN-INTAKE-1, then the mobile contract). Done in demo: 14.4 attendance, 14.3 homework with a photo (D-062, D-063), 14.5 expense claim with a receipt photo (D-064); their real mode waits for the platform's routes. 14.8 is removed from the plan (D-049).
-2. Settings, About: an "Open-source licences" page showing the bundled font licences (they ship in the app's assets today).
-3. Contract test comparing `ContractV1.routes` with the platform's machine-readable contract.
-4. Capability-driven screens as the platform ships them.
-5. The next security controls from the brief (sections 11 and 18), as the screens that need them arrive.
+## Standing rules (owner)
+- **Repositories:** change only star-app; the platform repository is read-only. Its earlier internal name, and the Dev host, never appear in files, branches, commits or PR text.
+- **Pull requests:**
+  - No direct commits to main. One PR per step, with before/after screenshots (light and dark, EN and AR).
+  - Merge nothing without the owner's yes, squash-merged pinned to the head that was approved.
+- **Additions:** no new library, permission, network call or personal data without asking.
+- **Child safety:** no analytics, crash reporting, push service or Firebase until approved. No pupil names in logs, notifications or file names. Demo data only.
+- **The repo is public:** never commit secrets, keystores or tokens. Stop and ask before any release signing key.
+- **Arabic:** follow the platform glossary: العائلة, تحميل, تصدير, ستاريوكيشن, all six plural forms, Western digits.
+- **CI cost:** skip drafts, use concurrency, keep artifacts 3 days or less, the timing job only weekly or on request.
+- **Report for each PR:**
+  - the screen changes;
+  - any library, permission, network call or personal data;
+  - checks as Executed, Not executed (why) or Failed.
