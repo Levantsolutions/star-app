@@ -2,6 +2,13 @@ package com.starucation.app.ui.components
 
 import com.starucation.app.ui.theme.StarAccents
 import com.starucation.app.ui.theme.AccentColors
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import com.starucation.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -93,19 +100,21 @@ object TileAccents {
     /** The one warm tile (owner, Step C: warm colours only as small accents). */
     val orange: TileAccent get() = TileAccent(StarAccents.orange)
 
-    /** Each feature keeps its own colour everywhere: its tile, its icon in lists. */
+    /**
+     * Each feature keeps its own colour everywhere: its tile, its icon in lists. No tile is the main action blue, so a
+     * tile never looks like the screen's button (owner, Step B); blue stays for children's chips.
+     */
     fun of(m: Module): TileAccent = when (m) {
-        Module.HOMEWORK -> blue
-        Module.TIMETABLE -> purple
+        Module.HOMEWORK -> purple
+        Module.TIMETABLE, Module.DOCUMENTS, Module.POLICIES -> sky
         Module.MESSAGES, Module.CHAT -> teal
         Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS -> pink
         Module.FEES, Module.EXPENSES -> green
-        Module.ATTENDANCE, Module.CLASSES -> sky
-        Module.CALENDAR, Module.LEAVE -> indigo
+        Module.ATTENDANCE, Module.CLASSES -> indigo
+        Module.CALENDAR, Module.LEAVE -> fuchsia
         Module.ANNOUNCEMENTS, Module.NOTIFICATIONS -> orange
         Module.GRADES, Module.REPORTS -> rose
-        Module.DOCUMENTS, Module.POLICIES -> fuchsia
-        else -> blue
+        else -> indigo
     }
 
     /** A child's own colour, by their place in the family list (never the warm one). */
@@ -132,8 +141,15 @@ fun StarTile(
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(if (calm) StarRadius.xxl else StarRadius.xxxl)
     val spoken = if (countDescription != null && count > 0) "$label, $countDescription" else label
+    val labelStyle = MaterialTheme.typography.titleLarge
+    // Every tile is exactly this tall: padding, the icon row, the gap and two lines of label. A one-line label and
+    // a two-line one give the same tile, and a longer label shrinks to fit two lines rather than grow the tile.
+    // Two lines are measured with the real fonts (Arabic letters stand taller than the style's line height).
+    val measurer = rememberTextMeasurer()
+    val twoLines = remember(labelStyle, measurer) { measurer.measure(TWO_LINE_SAMPLE, labelStyle).size.height }
+    val height = with(LocalDensity.current) { StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp() }
     Box(
-        modifier.heightIn(min = if (calm) 100.dp else 112.dp).widthIn(min = TileMinTouch)
+        modifier.height(height).widthIn(min = TileMinTouch)
             .pressFeedback(interaction)
             .then(if (calm) Modifier.starCard(shape) else Modifier.background(accent.solid, shape))
             .clip(shape)
@@ -141,25 +157,31 @@ fun StarTile(
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
             .padding(StarSpace.lg),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            val disc = if (calm) 40.dp else 44.dp
-            Box(
-                // Family tiles: a light ring of white on the tile's own colour; staff tiles: the soft tint.
-                Modifier.size(disc).background(if (calm) accent.soft else StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onSolid,
-                    modifier = Modifier.size(24.dp),
-                )
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+            // The icon at the start and the count at the end of one row: the same place in every tile.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    // Family tiles: a light ring of white on the tile's own colour; staff tiles: the soft tint.
+                    Modifier.size(TILE_DISC)
+                        .background(if (calm) accent.soft else StarColors.onSolid.copy(alpha = DISC_ON_SOLID), RoundedCornerShape(StarRadius.xl)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (calm) accent.strong else StarColors.onSolid, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                // A white ring on bright tiles, the card's own colour on staff tiles: the badge stands clear on each.
+                if (count > 0) CountBadge(count, ring = if (calm) StarColors.surface else StarColors.onSolid)
             }
-            WordSafeText(label, MaterialTheme.typography.titleLarge, if (calm) StarColors.ink else StarColors.onSolid, maxLines = 3)
-        }
-        if (count > 0) {
-            CountBadge(count, accent, onTile = !calm, modifier = Modifier.align(Alignment.TopEnd))
+            WordSafeText(label, labelStyle, if (calm) StarColors.ink else StarColors.onSolid, maxLines = 2)
         }
     }
 }
+
+/** The icon disc of a home tile, the same size on family and staff screens. */
+private val TILE_DISC = 44.dp
+
+/** Two lines with Latin and Arabic letters, the tallest a tile's label can be. */
+private const val TWO_LINE_SAMPLE = "Ag \u0645\u0640\u062c\nAg \u0645\u0640\u062c"
 
 /**
  * Text that never breaks inside a word and is never cut short: when a single word is wider than the space, or the
@@ -194,23 +216,32 @@ private fun TextStyle.scaled(f: Float): TextStyle =
     if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
 /**
- * A waiting count (never a score or reward). 99+ above 99. On a bright family tile it is a white pill in the tile's
- * colour; elsewhere the main action blue with white text.
+ * A waiting count (never a score or reward), 99+ above 99. The one badge style of the app (owner, Step B): the main
+ * action blue with white text and a ring in the colour behind it, the same shape and size on home tiles and on the
+ * header's notifications button, in every theme. Its size does not grow with the phone's text size, so it never
+ * pushes a label or an icon out of place.
  */
 @Composable
-fun CountBadge(count: Int, accent: TileAccent, onTile: Boolean = false, modifier: Modifier = Modifier) {
-    Box(
-        modifier.heightIn(min = 26.dp).widthIn(min = 26.dp)
-            .background(if (onTile) StarColors.onSolid else StarColors.action, RoundedCornerShape(StarRadius.pill))
-            .padding(horizontal = StarSpace.sm),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (count > 99) "99+" else count.toString(), style = MaterialTheme.typography.labelSmall,
-            color = if (onTile) accent.solid else StarColors.onSolid,
-        )
+fun CountBadge(count: Int, modifier: Modifier = Modifier, ring: Color = StarColors.surface) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) {
+        Box(
+            modifier.heightIn(min = BADGE_SIZE).widthIn(min = BADGE_SIZE)
+                .border(2.dp, ring, RoundedCornerShape(StarRadius.pill))
+                .background(StarColors.action, RoundedCornerShape(StarRadius.pill))
+                .padding(horizontal = 6.dp)
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (count > 99) stringResource(R.string.badge_overflow) else count.toString(),
+                style = MaterialTheme.typography.labelSmall, color = StarColors.onSolid, maxLines = 1,
+            )
+        }
     }
 }
+
+private val BADGE_SIZE = 22.dp
 
 /** A selectable chip: selected states are chips, with a tick so colour is not the only signal. */
 @Composable

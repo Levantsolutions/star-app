@@ -27,6 +27,15 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.starucation.core.capability.Module
 
@@ -48,10 +57,12 @@ object StarIcons {
     val profile: ImageVector get() = Icons.Rounded.AccountCircle
     val more: ImageVector get() = Icons.Rounded.MoreHoriz
 
+    /** One icon per area, none shared, so two entries on one screen never look alike (owner, Step B). */
     fun module(m: Module): ImageVector = when (m) {
         Module.TODAY -> Icons.Rounded.Home
         Module.CALENDAR -> Icons.Rounded.CalendarMonth
-        Module.MESSAGES, Module.CHAT -> Icons.AutoMirrored.Rounded.Message
+        Module.MESSAGES -> Icons.AutoMirrored.Rounded.Message
+        Module.CHAT -> Icons.Rounded.Forum
         Module.ANNOUNCEMENTS -> Icons.Rounded.Campaign
         Module.NOTIFICATIONS -> Icons.Rounded.Notifications
         Module.FEES -> Icons.Rounded.Payments
@@ -59,12 +70,19 @@ object StarIcons {
         Module.HOMEWORK -> Icons.AutoMirrored.Rounded.MenuBook
         Module.CLASSES -> Icons.Rounded.Groups
         Module.ATTENDANCE -> Icons.Rounded.Checklist
-        Module.APPROVALS, Module.EXPENSE_APPROVALS -> Icons.Rounded.TaskAlt
+        Module.APPROVALS -> Icons.Rounded.TaskAlt
+        Module.EXPENSE_APPROVALS -> Icons.Rounded.RequestQuote
         Module.GRADES -> Icons.Rounded.School
-        Module.DOCUMENTS, Module.POLICIES -> Icons.Rounded.Folder
-        Module.SIGNATURES, Module.SEND_FOR_SIGNATURE -> Icons.Rounded.Draw
+        Module.DOCUMENTS -> Icons.Rounded.Folder
+        Module.POLICIES -> Icons.Rounded.Policy
+        Module.SIGNATURES -> Icons.Rounded.Draw
+        Module.SEND_FOR_SIGNATURE -> Icons.AutoMirrored.Rounded.Send
         Module.FORMS -> Icons.Rounded.Description
         Module.EXPENSES -> Icons.AutoMirrored.Rounded.ReceiptLong
-        else -> Icons.Rounded.MoreHoriz
+        Module.LEAVE -> Icons.Rounded.EventBusy
+        Module.HR -> Icons.Rounded.Badge
+        Module.REPORTS -> Icons.Rounded.BarChart
+        Module.SAFEGUARDING_RAISE -> Icons.Rounded.HealthAndSafety
+        Module.SAFEGUARDING_HANDLE -> Icons.Rounded.Shield
     }
 }

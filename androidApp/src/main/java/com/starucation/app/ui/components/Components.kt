@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -168,7 +170,9 @@ private fun BackButton(onBack: () -> Unit) {
 @Composable
 fun FormScreen(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(StarColors.canvas).imePadding().verticalScroll(rememberScrollState())
+        // Edge to edge: the content keeps clear of the status bar, a camera cutout, the gesture bar and the keyboard.
+        Modifier.fillMaxSize().background(StarColors.canvas).windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = StarSpace.lg, bottom = StarSpace.xl),
         verticalArrangement = Arrangement.spacedBy(StarSpace.lg),
     ) {

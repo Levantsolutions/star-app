@@ -22,6 +22,8 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -235,7 +237,10 @@ class MainActivity : FragmentActivity() {
             )
             if (isLocked) {
                 // Nothing of the session shows while locked; the button asks again if the prompt was cancelled.
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
                     com.starucation.app.ui.components.PrimaryButton(
                         androidx.compose.ui.res.stringResource(R.string.settings_app_lock), ::askToUnlock,
                         Modifier.padding(com.starucation.app.ui.theme.StarSpace.xl),

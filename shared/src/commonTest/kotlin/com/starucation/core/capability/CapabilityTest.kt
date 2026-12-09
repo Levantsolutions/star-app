@@ -41,6 +41,21 @@ class CapabilityTest {
     }
 
     @Test
+    fun oneEntryPerTask() {
+        val e = CapabilityEngine(all())
+        for (role in Role.entries) {
+            val more = RoleNavigation.moreList(role, e)
+            assertFalse(Module.EXPENSE_APPROVALS in more, "$role: expense claims wait in Approvals")
+            assertFalse(Module.DOCUMENTS in more, "$role: Documents to sign is the documents entry")
+        }
+        // Without the first of a pair, the second stays.
+        val noApprovals = CapabilityEngine(CapabilityAnswer(Module.entries.filter { it != Module.APPROVALS }.associateWith { Access(true, true) }, "1.1"))
+        assertTrue(Module.EXPENSE_APPROVALS in RoleNavigation.moreList(Role.TEACHER, noApprovals))
+        val noSigning = CapabilityEngine(CapabilityAnswer(Module.entries.filter { it != Module.SIGNATURES }.associateWith { Access(true, true) }, "1.1"))
+        assertTrue(Module.DOCUMENTS in RoleNavigation.moreList(Role.GUARDIAN, noSigning))
+    }
+
+    @Test
     fun bottomBarPerRoleHasAtMostFiveItems() {
         val e = CapabilityEngine(all())
         for (role in Role.entries) {
