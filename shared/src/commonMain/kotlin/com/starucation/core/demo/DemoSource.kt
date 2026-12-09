@@ -129,8 +129,8 @@ class DemoSource(
      */
     private val seesExpenseClaims = Module.EXPENSE_APPROVALS in school.modules && roleMayUse(persona.role, Module.EXPENSE_APPROVALS)
 
-    private fun myApprovals(): List<DemoApproval> =
-        data.approvals.filter { it.forId == persona.id && (seesExpenseClaims || it.kind != "expense") }
+    private val myApprovals: List<DemoApproval>
+        get() = data.approvals.filter { it.forId == persona.id && (seesExpenseClaims || it.kind != "expense") }
 
     override suspend fun me(): ApiResult<Me> = ApiResult.Ok(
         Me(persona.id, persona.name, persona.role, school.name, expiresAt = "")
@@ -179,7 +179,7 @@ class DemoSource(
                     }
             }
 
-            val waiting = myApprovals().count { !progress.isDone(it.id) }
+            val waiting = myApprovals.count { !progress.isDone(it.id) }
             if (waiting > 0) add(TodayItem(TodayItem.Kind.APPROVALS_WAITING, "approvals", "", null, waiting, target = Module.APPROVALS))
 
             val unreadNotes = data.notifications.count { it.forId == persona.id && !it.read && !progress.isDone(it.id) }
@@ -259,7 +259,7 @@ class DemoSource(
     }
 
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> {
-        val mine = myApprovals().map {
+        val mine = myApprovals.map {
             val kind = when (it.kind) {
                 "expense" -> ApprovalKind.EXPENSE
                 "leave" -> ApprovalKind.LEAVE
@@ -273,7 +273,7 @@ class DemoSource(
 
     /** Recorded on the device only. A decision, once made, stands until the demo is reset. */
     override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> {
-        val request = myApprovals().firstOrNull { it.id == id } ?: return ApiResult.Failed(ApiError.NotFound)
+        val request = myApprovals.firstOrNull { it.id == id } ?: return ApiResult.Failed(ApiError.NotFound)
         if (decisionOf(request.id) != null) return ApiResult.Failed(ApiError.Conflict("already_decided"))
         progress.markDone(if (decision == Decision.REJECTED) listOf(request.id, request.id + REJECTED) else listOf(request.id))
         return ApiResult.Ok(Unit)
