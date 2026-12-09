@@ -101,11 +101,33 @@ class ContrastTest {
         assertNone()
     }
 
+    /**
+     * Count badges (owner, Step B2): the badge shape stands out from what it sits on (3:1) and its number reads on the
+     * badge (4.5:1). On a bright tile: a white badge with the number in the tile's colour. On staff tiles and the
+     * header: the action blue with a white number.
+     */
+    @Test
+    fun countBadges() = bothThemes {
+        val c = StarColors
+        StarAccents.all.forEachIndexed { i, a ->
+            shape("accent $i: white badge on its bright tile", c.onSolid, a.solid)
+            aa("accent $i: number in the tile's colour on the white badge", a.solid, c.onSolid)
+        }
+        shape("blue badge on a staff tile and the header", c.action, c.surface)
+        aa("white number on the blue badge", c.onSolid, c.action)
+        assertNone()
+    }
+
+    private fun shape(what: String, badge: Color, background: Color) {
+        val r = ratio(badge, background)
+        if (r < SHAPE) problems += "${if (StarColors.dark) "dark" else "light"}: $what is %.2f:1".format(r)
+    }
+
     @Test
     fun attendanceSegments() = bothThemes {
         val c = StarColors
         aa("Present, chosen", c.onSolid, StarAccents.green.solid)
-        aa("Absent, chosen", c.onSolid, StarAccents.rose.solid)
+        aa("Absent, chosen", c.onSolid, StarAccents.red.solid)
         aa("Late, chosen", c.onSolid, StarAccents.orange.solid)
         assertNone()
     }
@@ -114,3 +136,6 @@ class ContrastTest {
 }
 
 private const val AA = 4.5
+
+/** WCAG 1.4.11, non-text contrast: a shape against what is next to it. */
+private const val SHAPE = 3.0

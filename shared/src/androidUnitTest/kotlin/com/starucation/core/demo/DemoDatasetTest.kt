@@ -297,4 +297,31 @@ class DemoDatasetTest {
             assertEquals(null, store.saved)
         }
     }
+
+    /**
+     * Without the expense-approval permission, no expense claim is in Approvals, it cannot be decided, and the
+     * waiting count on Today and the home tile counts only what the person can see (owner, Step B2).
+     */
+    @Test
+    fun expenseClaimsOnlyForThoseWhoMayApproveThem() = runSuspend {
+        // River School without expense approvals: its principal keeps Approvals but loses the expense permission.
+        val first = text.indexOf("\"expense_approvals\",")
+        val without = DemoDataset.parse(text.removeRange(first, first + "\"expense_approvals\",".length))
+        assertFalse(Module.EXPENSE_APPROVALS in without.school("river").modules)
+        fun sourceIn(d: DemoDataset, persona: String) =
+            DemoSource(d, DemoProgress(Memory()), persona, today = { CalendarDate(2026, 12, 7) }, nowIso = { "2026-12-03T10:00:00Z" }, nowTime = { "09:00" })
+
+        for ((d, maySee) in listOf(data to true, without to false)) {
+            val s = sourceIn(d, "river-principal")
+            val inbox = (s.approvals() as ApiResult.Ok).value
+            assertEquals(maySee, inbox.any { it.kind == ApprovalKind.EXPENSE }, "expense claims shown: $maySee")
+            val waiting = (s.today(null) as ApiResult.Ok).value.items.filter { it.kind == TodayItem.Kind.APPROVALS_WAITING }.sumOf { it.count }
+            assertEquals(inbox.count { it.decision == null }, waiting, "the count matches what can be seen")
+            if (!maySee) {
+                val hidden = d.approvals.first { it.forId == "river-principal" && it.kind == "expense" }
+                assertTrue(s.decide(hidden.id, Decision.APPROVED) is ApiResult.Failed, "a hidden claim cannot be decided")
+            }
+        }
+    }
+
 }

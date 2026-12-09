@@ -209,11 +209,11 @@ object StarAccents {
     val purple: AccentColors get() = pick(Color(0xFF7C3AED), Color(0xFF6D28D9), Color(0xFFEDE9FE), Color(0xFFDDD6FE), Color(0xFF4C1D95))
     val pink: AccentColors get() = pick(Color(0xFFBE185D), Color(0xFF9D174D), Color(0xFFFCE7F3), Color(0xFFFBCFE8), Color(0xFF831843))
     val sky: AccentColors get() = pick(Color(0xFF0369A1), Color(0xFF075985), Color(0xFFE0F2FE), Color(0xFFBAE6FD), Color(0xFF0C4A6E))
-    val indigo: AccentColors get() = pick(Color(0xFF4F46E5), Color(0xFF4338CA), Color(0xFFE0E7FF), Color(0xFFC7D2FE), Color(0xFF312E81))
-    val rose: AccentColors get() = pick(Color(0xFFE11D48), Color(0xFFBE123C), Color(0xFFFFE4E6), Color(0xFFFECDD3), Color(0xFF881337))
-    val fuchsia: AccentColors get() = pick(Color(0xFFA21CAF), Color(0xFF86198F), Color(0xFFFAE8FF), Color(0xFFF5D0FE), Color(0xFF701A75))
     val orange: AccentColors get() = pick(Color(0xFFC2410C), Color(0xFF9A3412), Color(0xFFFFEDD5), Color(0xFFFED7AA), Color(0xFF7C2D12))
-    val all: List<AccentColors> get() = listOf(blue, green, teal, purple, pink, sky, indigo, rose, fuchsia, orange)
+    val red: AccentColors get() = pick(Color(0xFFDC2626), Color(0xFFB91C1C), Color(0xFFFEE2E2), Color(0xFFFECACA), Color(0xFF7F1D1D))
+    val olive: AccentColors get() = pick(Color(0xFF4D7C0F), Color(0xFF3F6212), Color(0xFFECFCCB), Color(0xFFD9F99D), Color(0xFF365314))
+    val slate: AccentColors get() = pick(Color(0xFF475569), Color(0xFF334155), Color(0xFFE2E8F0), Color(0xFFCBD5E1), Color(0xFF334155))
+    val all: List<AccentColors> get() = listOf(blue, green, teal, purple, pink, sky, orange, red, olive, slate)
 }
 
 data class ThemeAccentColors(val brand: Color, val brandHover: Color, val brandSoft: Color, val onDarkMuted: Color)

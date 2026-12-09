@@ -75,9 +75,11 @@ import kotlinx.coroutines.launch
 
 /** The order of tiles on home: the family brief's order, then the staff modules. Only what the role can open. */
 private val tileOrder = listOf(
-    Module.HOMEWORK, Module.TIMETABLE, Module.MESSAGES, Module.SIGNATURES, Module.FEES, Module.ATTENDANCE,
-    Module.CALENDAR, Module.ANNOUNCEMENTS, Module.GRADES, Module.DOCUMENTS,
-    Module.CLASSES, Module.APPROVALS, Module.EXPENSE_APPROVALS, Module.EXPENSES, Module.LEAVE, Module.FORMS, Module.POLICIES,
+    // Related tiles share a colour family, so this order keeps them from touching on every role's home, in two
+    // columns or one (owner, Step B2; checked by HomeColourTest).
+    Module.HOMEWORK, Module.TIMETABLE, Module.SIGNATURES, Module.MESSAGES, Module.FEES, Module.ATTENDANCE,
+    Module.CALENDAR, Module.FORMS, Module.GRADES, Module.DOCUMENTS, Module.CLASSES, Module.APPROVALS,
+    Module.ANNOUNCEMENTS, Module.EXPENSES, Module.LEAVE, Module.EXPENSE_APPROVALS, Module.POLICIES,
 )
 
 /** What is waiting for action now: these items go in "Needs you today", with the single amber button. */
@@ -87,7 +89,7 @@ private const val COMING_UP_SHOWN = 3
 private val TWO_COLUMN_MIN = 240.dp
 private val TILE_GAP = StarSpace.md
 
-/** Marks the home tiles for the grid test. */
+/** Marks the home tiles for the grid and colour tests ("home-tile:homework"). */
 const val HOME_TILE_TAG = "home-tile"
 private val nameTitles = setOf("mr", "mrs", "ms", "miss", "dr", "prof", "mme", "mlle", "frau", "herr")
 
@@ -163,7 +165,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                                     val count = tileCount(m, items)
                                     StarTile(
                                         moduleName(m), StarIcons.module(m), TileAccents.of(m), onClick = { onOpen(m, null) },
-                                        modifier = Modifier.weight(1f).sharedTile(tileKey(m)).testTag(HOME_TILE_TAG), count = count,
+                                        modifier = Modifier.weight(1f).sharedTile(tileKey(m)).testTag("$HOME_TILE_TAG:${m.key}"), count = count,
                                         countDescription = if (count > 0) stringResource(R.string.home_tile_waiting, count) else null,
                                         calm = !friendly,
                                     )
