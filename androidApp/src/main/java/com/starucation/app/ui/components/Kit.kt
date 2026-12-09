@@ -209,7 +209,7 @@ fun StarTile(
 }
 
 /** The narrowest a staff tile's label may be beside its icon; narrower tiles stack. */
-private val STAFF_LABEL_MIN = 120.dp
+private val STAFF_LABEL_MIN = 96.dp
 
 /** The icon disc of a staff tile, beside its label. */
 private val STAFF_DISC = 40.dp
