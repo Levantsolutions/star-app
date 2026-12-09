@@ -1,7 +1,7 @@
 package com.starucation.app.ui.components
 
-import com.starucation.app.ui.theme.StarAccents
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,9 +13,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.starucation.app.R
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.app.ui.theme.TagColors
@@ -24,8 +26,8 @@ import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
 
 /*
- * Simple flat drawings for the welcome screen and empty states, drawn in code from brand colours: no files, no
- * downloads, no gradients. They are decorative, so screen readers skip them; the words next to them say everything.
+ * Simple flat drawings for empty states and confirmations, drawn in code from brand colours: no downloads, no
+ * gradients. The welcome picture is a vector resource instead. They are decorative, so screen readers skip them; the words next to them say everything.
  * Each drawing works on a 100 x 100 grid scaled to its size.
  */
 
@@ -41,7 +43,6 @@ private object LightTag {
     val emerald get() = light(StarTags.emerald)
     val violet get() = light(StarTags.violet)
     val rose get() = light(StarTags.rose)
-    val cyan get() = light(StarTags.cyan)
 }
 
 private fun DrawScope.u(v: Float) = v * size.minDimension / 100f
@@ -59,34 +60,14 @@ private fun DrawScope.sparkle(cx: Float, cy: Float, r: Float, color: Color) {
     drawPath(path, color)
 }
 
-/** Welcome: a bright school with a sun, a flag and a path. The sun is the picture's one warm accent (owner, Step C). */
+/**
+ * Welcome: the school drawing with the STARUCATION mark in the gable above the door (Step D). It is a vector
+ * resource (res/drawable/welcome_school.xml) in the v3 palette, so the website and stores can reuse the same art.
+ * The sun is the picture's one warm accent; the picture keeps its light colours in both themes, like the mark.
+ */
 @Composable
 fun WelcomePicture(size: Dp = 200.dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size).clearAndSetSemantics { }) {
-        drawCircle(LightTag.blue.soft, u(48f), p(50f, 50f))
-        drawCircle(L.sun, u(9f), p(78f, 24f))
-        sparkle(20f, 22f, 5f, LightTag.blue.text)
-        sparkle(86f, 48f, 3.5f, LightTag.violet.text)
-        // ground
-        box(8f, 78f, 84f, 10f, LightTag.emerald.soft, 5f)
-        // building
-        box(26f, 46f, 48f, 34f, L.surface, 3f)
-        drawRoundRect(brandBlue, p(26f, 46f), Size(u(48f), u(34f)), CornerRadius(u(3f)), style = Stroke(u(2.2f)))
-        val roof = Path().apply { moveTo(u(22f), u(48f)); lineTo(u(50f), u(28f)); lineTo(u(78f), u(48f)); close() }
-        drawPath(roof, StarAccents.red.solid)
-        // flag
-        drawLine(brandBlue, p(50f, 28f), p(50f, 15f), u(1.8f), StrokeCap.Round)
-        box(50f, 15f, 11f, 7f, L.emerald, 1.5f)
-        // door and windows
-        box(44f, 62f, 12f, 18f, L.action, 3f)
-        box(31f, 54f, 9f, 9f, LightTag.cyan.soft, 2f)
-        box(60f, 54f, 9f, 9f, LightTag.cyan.soft, 2f)
-        drawCircle(L.surface, u(4.5f), p(50f, 41f))
-        drawCircle(L.emerald, u(4.5f), p(50f, 41f), style = Stroke(u(1.6f)))
-        // path to the door
-        val walk = Path().apply { moveTo(u(46f), u(80f)); lineTo(u(54f), u(80f)); lineTo(u(60f), u(88f)); lineTo(u(40f), u(88f)); close() }
-        drawPath(walk, L.line)
-    }
+    Image(painterResource(R.drawable.welcome_school), contentDescription = null, modifier = modifier.size(size).clearAndSetSemantics { })
 }
 
 /** Nothing waiting: an empty tray with a tick floating above it. */

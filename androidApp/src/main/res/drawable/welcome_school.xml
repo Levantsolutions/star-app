@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Welcome picture (Step D): the school drawing as a vector, in the v3 palette, with the STARUCATION mark set in the
+  gable above the door. The mark keeps its own colours (light tile, emerald edge and star, brand-blue folio) and its
+  brand-kit paths. The picture keeps its light colours in both themes. Drawn on a 100 x 100 grid.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp" android:height="200dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/star_action_border"
+        android:pathData="M2,50A48,48 0 1 1 98,50A48,48 0 1 1 2,50Z" />
+    <path android:fillColor="@color/star_sun"
+        android:pathData="M69,24A9,9 0 1 1 87,24A9,9 0 1 1 69,24Z" />
+    <path android:fillColor="@color/star_brand"
+        android:pathData="M18,21Q18,26 23,26Q18,26 18,31Q18,26 13,26Q18,26 18,21Z" />
+    <path android:fillColor="@color/star_action"
+        android:pathData="M86,46.5Q86,50 89.5,50Q86,50 86,53.5Q86,50 82.5,50Q86,50 86,46.5Z" />
+    <!-- ground and the path to the door -->
+    <path android:fillColor="@color/star_on_dark_mint"
+        android:pathData="M13,78H87A5,5 0 0 1 92,83V83A5,5 0 0 1 87,88H13A5,5 0 0 1 8,83V83A5,5 0 0 1 13,78Z" />
+    <path android:fillColor="@color/star_line"
+        android:pathData="M46,80L54,80L60,88L40,88Z" />
+    <!-- building -->
+    <path android:fillColor="@color/star_surface"
+        android:strokeColor="@color/star_brand" android:strokeWidth="2.2"
+        android:pathData="M29,46H71A3,3 0 0 1 74,49V77A3,3 0 0 1 71,80H29A3,3 0 0 1 26,77V49A3,3 0 0 1 29,46Z" />
+    <path android:fillColor="@color/star_coral_border"
+        android:pathData="M20,48L50,24L80,48Z" />
+    <!-- flag -->
+    <path android:strokeColor="@color/star_brand" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M50,24V11" />
+    <path android:fillColor="@color/star_emerald"
+        android:pathData="M51.5,11H59.5A1.5,1.5 0 0 1 61,12.5V16.5A1.5,1.5 0 0 1 59.5,18H51.5A1.5,1.5 0 0 1 50,16.5V12.5A1.5,1.5 0 0 1 51.5,11Z" />
+    <!-- door and windows -->
+    <path android:fillColor="@color/star_action"
+        android:pathData="M47,62H53A3,3 0 0 1 56,65V77A3,3 0 0 1 53,80H47A3,3 0 0 1 44,77V65A3,3 0 0 1 47,62Z" />
+    <path android:fillColor="@color/star_action_border"
+        android:pathData="M33,54H38A2,2 0 0 1 40,56V61A2,2 0 0 1 38,63H33A2,2 0 0 1 31,61V56A2,2 0 0 1 33,54Z" />
+    <path android:fillColor="@color/star_action_border"
+        android:pathData="M62,54H67A2,2 0 0 1 69,56V61A2,2 0 0 1 67,63H62A2,2 0 0 1 60,61V56A2,2 0 0 1 62,54Z" />
+    <!-- the STARUCATION mark in the gable, from the brand kit's 64 x 64 paths -->
+    <group android:translateX="42.5333" android:translateY="32.5333" android:scaleX="0.23333" android:scaleY="0.23333">
+        <path android:fillColor="@color/star_canvas" android:strokeColor="@color/star_emerald" android:strokeWidth="4"
+            android:pathData="M16,2 L48,2 A14,14 0 0 1 62,16 L62,48 A14,14 0 0 1 48,62 L16,62 A14,14 0 0 1 2,48 L2,16 A14,14 0 0 1 16,2 Z" />
+        <group android:translateX="9.6" android:translateY="9.6" android:scaleX="0.7" android:scaleY="0.7">
+            <path android:fillColor="@color/star_emerald"
+                android:pathData="M32,4L36.06,16.42L49.12,16.44L38.56,24.13L42.58,36.56L32,28.9L21.42,36.56L25.44,24.13L14.88,16.44L27.94,16.42Z" />
+            <path android:fillColor="@color/star_brand"
+                android:pathData="M12,40L30,49V59L12,50V40ZM52,40L34,49V59L52,50V40Z" />
+        </group>
+    </group>
+</vector>
