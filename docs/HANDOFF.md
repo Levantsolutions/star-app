@@ -1,9 +1,9 @@
-# Handoff (current state, 2026-12-09)
+# Handoff (current state, 2026-12-10)
 
 ## Where things stand
-- **main:** b0196c9, Step B2 (#28). Latest test build: **0.1.0-dev.8**, made from b0196c9 in Dev APK run 48431394441 (artifact `starucation-0.1.0-dev.8`, kept 1 day).
-- **Open PRs:** none. Merged on 9 Dec: #25 four languages, #26 colour, #27 layout, #28 Step B2, and this handoff PR.
-- **Not started:** Step D, the artwork. Nothing from it is on any branch.
+- **main:** ae64075 (handoff #29). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** the display-size fix (branch `claude/display-size`, below). Step D, the artwork, is on `step-d-artwork` (another session).
+- **Display size fix** (owner, dev.8: "does not change anything"): the Appearance sheet is its own window and took the phone's density, so it and its preview never changed; it now gets the app's. Home tiles are sized in whole pixels, so labels keep two lines ("Documents to s…" on 420 dpi phones). Tested end to end (DisplaySizeFlowTest) and for tile labels at every size and 200% text (NoClippedLabelsTest). The Small guardian Today screenshots changed by a pixel row from the whole-pixel tiles.
 
 ## Done
 - **Four languages** (D-068): English, Arabic, French and German.
@@ -23,11 +23,9 @@
   - related tiles may share a colour family: documents to sign, forms and policies; timetable and calendar; fees and expenses; approvals and leave; attendance and classes;
   - unrelated tiles never share one;
   - tiles that touch never share one.
+- **Earlier work:** demo journeys (D-065: signing, fees, approvals, attendance, homework photo, expense claim, raise a concern); test signing (D-067); the build number in the app.
 - **Badges:** one shape. White with the tile's colour on bright tiles; blue with a white number on staff tiles and the header (3:1 shape, 4.5:1 number, tested).
 - **Approvals:** expense claims appear only with the expense-approval permission. The list, the decision and the waiting count follow one rule (demo, tested).
-- **Earlier work:**
-  - Demo journeys: signing, fees, approvals, attendance, homework photo, expense claim, raise a concern (D-065).
-  - Test signing for test builds (D-067). The build number is shown in the app.
 
 ## Platform contract
 - The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md` and `openapi.yaml` (`info.version: "1"`), read at platform commit c6d4e99. `ContractV1` (shared/.../api/Contract.kt) holds its routes:
@@ -61,8 +59,10 @@
 
 ## Known issues
 - **Maven Central rate limits** (HTTP 429) sometimes fail CI or screenshot runs on a download. Re-run the failed job (`gh run rerun <id> --failed`).
+- **Other dialogs ignore display size** (follow-up): the review sheet in Approvals, the AlertDialogs (Fees, Attendance, Approvals, Settings), the date picker in Expenses and the menu in Demo take the phone's density; hand in `LocalDensity` as AppearanceSheet does.
+- **German at 200% text** (follow-up): "Hausaufgaben" and "Stundenplan" are cut on two-column student tiles at Large and Extra large; NoClippedLabelsTest checks 200% in EN and AR only until fixed.
 - **detekt TooManyFunctions** (threshold 25): DemoSource and ShellModel are at the limit. Use properties or move code out.
-- **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused.
+- **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused. Local Android builds: the default cloud environment blocks Google Maven, so Gradle cannot build the app; use CI, or the personal environment `star-app` (allows dl.google.com) for new sessions.
 - **Device checks not run here:**
   - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
   - the language switch also showing in Android Settings;

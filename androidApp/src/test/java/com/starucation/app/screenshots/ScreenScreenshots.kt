@@ -58,6 +58,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import com.starucation.app.R
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedContent
 import com.starucation.app.ui.screens.DemoBar
@@ -189,6 +194,42 @@ abstract class ScreenScreenshots(private val lang: String) {
             )
         }
     }
+
+    /**
+     * Display size as the person sees it (owner report, 2026-12-10): Home, or the real Appearance sheet opened from the
+     * top bar over it, at [size], on a common phone density (the test's @Config adds 420 dpi).
+     */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun displaySize(role: Role, size: DisplaySize, dark: Boolean, sheet: Boolean) {
+        assumeTrue("display size is drawn in English and Arabic only", everyScreen)
+        val persona = data.personasOf(school).first { it.role == role }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+        )
+        compose.setContent {
+            AsTheAppDoes(1f) {
+                StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace, arabic = arabic, displaySize = size, dark = dark) {
+                    val model = remember {
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                    }
+                    Shell(
+                        model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
+                        displaySize = size, language = LanguageChoice(null) {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        if (sheet) {
+            compose.onNodeWithContentDescription(context().getString(R.string.appearance)).performClick()
+            compose.waitForIdle()
+        }
+        val name = "display_${role.name.lowercase()}_${if (sheet) "sheet" else "home"}_${size.name.lowercase()}${if (dark) "_dark" else ""}"
+        captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
+    }
+
+    private fun context() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
 
     private fun refusal(r: Refusal) = shot("refusal_${r.name.lowercase()}") { RefusalContent(Screen.Refused(r), origin, {}, {}) }
 
@@ -465,6 +506,31 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherTodayExtraLarge() = demo(Role.TEACHER, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
     @Test fun studentTodayExtraLarge() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
 
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeSmall() = displaySize(Role.STUDENT, DisplaySize.SMALL, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeSmallDark() = displaySize(Role.STUDENT, DisplaySize.SMALL, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeDefault() = displaySize(Role.STUDENT, DisplaySize.DEFAULT, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeDefaultDark() = displaySize(Role.STUDENT, DisplaySize.DEFAULT, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeLarge() = displaySize(Role.STUDENT, DisplaySize.LARGE, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeLargeDark() = displaySize(Role.STUDENT, DisplaySize.LARGE, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeXl() = displaySize(Role.STUDENT, DisplaySize.EXTRA_LARGE, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentHomeXlDark() = displaySize(Role.STUDENT, DisplaySize.EXTRA_LARGE, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetSmall() = displaySize(Role.STUDENT, DisplaySize.SMALL, dark = false, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetSmallDark() = displaySize(Role.STUDENT, DisplaySize.SMALL, dark = true, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetDefault() = displaySize(Role.STUDENT, DisplaySize.DEFAULT, dark = false, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetDefaultDark() = displaySize(Role.STUDENT, DisplaySize.DEFAULT, dark = true, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetLarge() = displaySize(Role.STUDENT, DisplaySize.LARGE, dark = false, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetLargeDark() = displaySize(Role.STUDENT, DisplaySize.LARGE, dark = true, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetXl() = displaySize(Role.STUDENT, DisplaySize.EXTRA_LARGE, dark = false, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayStudentSheetXlDark() = displaySize(Role.STUDENT, DisplaySize.EXTRA_LARGE, dark = true, sheet = true)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeSmall() = displaySize(Role.PRINCIPAL, DisplaySize.SMALL, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeSmallDark() = displaySize(Role.PRINCIPAL, DisplaySize.SMALL, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeDefault() = displaySize(Role.PRINCIPAL, DisplaySize.DEFAULT, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeDefaultDark() = displaySize(Role.PRINCIPAL, DisplaySize.DEFAULT, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeLarge() = displaySize(Role.PRINCIPAL, DisplaySize.LARGE, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeLargeDark() = displaySize(Role.PRINCIPAL, DisplaySize.LARGE, dark = true, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeXl() = displaySize(Role.PRINCIPAL, DisplaySize.EXTRA_LARGE, dark = false, sheet = false)
+    @Test @Config(qualifiers = PHONE_DENSITY) fun displayPrincipalHomeXlDark() = displaySize(Role.PRINCIPAL, DisplaySize.EXTRA_LARGE, dark = true, sheet = false)
+
     @Test fun guardianTodaySmall() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_small", size = DisplaySize.SMALL)
     @Test fun guardianTodayLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_large", size = DisplaySize.LARGE)
     @Test fun guardianTodayExtraLarge() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl", size = DisplaySize.EXTRA_LARGE)
@@ -566,6 +632,9 @@ private val LATIN_SET = setOf(
     "demo_principal_approvals", "demo_principal_approvals_dark", "demo_principal_approval_review",
     "demo_principal_approval_review_dark", "demo_staff_today", "appearance", "appearance_dark", "appearance_xl",
 )
+
+/** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
+private const val PHONE_DENSITY = "+420dpi"
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
