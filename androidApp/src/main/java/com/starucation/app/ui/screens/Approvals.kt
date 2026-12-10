@@ -13,12 +13,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,6 +36,8 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarAlertDialog
+import com.starucation.app.ui.components.StarBottomSheet
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StatusBadge
@@ -89,10 +87,10 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
         )
     }
     rejecting?.let { id ->
-        AlertDialog(
+        StarAlertDialog(
             onDismissRequest = { rejecting = null },
-            title = { Text(stringResource(R.string.approvals_reject_title)) },
-            text = { Text(stringResource(R.string.approvals_reject_body)) },
+            title = stringResource(R.string.approvals_reject_title),
+            text = stringResource(R.string.approvals_reject_body),
             confirmButton = { QuietButton(stringResource(R.string.approvals_reject), { rejecting = null; model.decide(id, Decision.REJECTED) }) },
             dismissButton = { QuietButton(stringResource(R.string.cancel), { rejecting = null }) },
         )
@@ -131,16 +129,9 @@ private fun RequestSummary(request: ApprovalRequest) {
     Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewSheet(request: ApprovalRequest, onApprove: () -> Unit, onReject: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = StarColors.canvas,
-    ) {
-        ApprovalReviewContent(request, onApprove, onReject, Modifier.navigationBarsPadding())
-    }
+    StarBottomSheet(onDismiss) { ApprovalReviewContent(request, onApprove, onReject, Modifier.navigationBarsPadding()) }
 }
 
 /** The review sheet's content: the request, then its one amber action and Reject. */

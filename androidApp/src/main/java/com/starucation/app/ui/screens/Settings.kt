@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.heightIn
 import com.starucation.app.ui.theme.MinTouchTarget
@@ -38,6 +37,7 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.StarColors
@@ -155,10 +155,10 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
     }
 
     if (confirmSignOut) {
-        AlertDialog(
+        StarAlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
-            text = { Text(stringResource(R.string.sign_out_confirm_body)) },
+            title = stringResource(R.string.sign_out_confirm_title),
+            text = stringResource(R.string.sign_out_confirm_body),
             confirmButton = { QuietButton(stringResource(R.string.settings_sign_out), { confirmSignOut = false; a.onSignOut() }) },
             dismissButton = { QuietButton(stringResource(R.string.cancel), { confirmSignOut = false }) },
         )

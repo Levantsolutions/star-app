@@ -39,6 +39,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -235,11 +238,14 @@ private const val ARABIC_TWO_LINES = "\u0623\u0645\u0640\u062c\n\u0625\u0645\u06
  * Text that never breaks inside a word and is never cut short: when a single word is wider than the space, or the
  * whole text needs more than [maxLines] lines (a long label, or 200% text), the size steps down until it fits,
  * to at most [minScale] of the style's size (60% unless a caller, such as the school name, asks to go further).
+ * When even that is not enough (German's long words, "Hausaufgaben", at 200% text), a word too wide for a line is
+ * hyphenated between syllables ("Hausauf-gaben") on up to two lines, at the largest size that then fits; TalkBack
+ * still reads the word whole. A [minScale] of 1 never shrinks: words wrap, and a word too wide is hyphenated.
  */
 @Composable
 fun WordSafeText(
     text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
-    minScale: Float = MIN_TEXT_SCALE,
+    minScale: Float = MIN_TEXT_SCALE, textAlign: TextAlign? = null,
 ) {
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer()
@@ -250,10 +256,18 @@ fun WordSafeText(
                 (maxLines == Int.MAX_VALUE || !measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow)
             var scale = 1f
             while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
-            style.scaled(scale.coerceAtLeast(minScale))
+            val smallest = style.scaled(scale.coerceAtLeast(minScale))
+            if (fits(smallest)) FittedText(text, smallest, maxLines) else hyphenated(words, style, width, maxLines, minScale, measurer)
+                ?: FittedText(text, smallest, maxLines)
         }
         val watcher = LocalTextFitWatcher.current
-        Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { watcher?.invoke(it) })
+        val shown = @Composable {
+            Text(
+                fitted.text, style = fitted.style, color = color, maxLines = fitted.maxLines, overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign, onTextLayout = { watcher?.invoke(it) },
+            )
+        }
+        if (fitted.text == text) shown() else Box(Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) { shown() }
     }
 }
 
@@ -265,9 +279,9 @@ val LocalTextFitWatcher = staticCompositionLocalOf<((TextLayoutResult) -> Unit)?
 
 private const val MIN_TEXT_SCALE = 0.6f
 private val SEGMENT_STACK_BELOW = 80.dp
-private const val TEXT_SCALE_STEP = 0.05f
+internal const val TEXT_SCALE_STEP = 0.05f
 
-private fun TextStyle.scaled(f: Float): TextStyle =
+internal fun TextStyle.scaled(f: Float): TextStyle =
     if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
 /**
@@ -359,54 +373,80 @@ data class Segment(val label: String, val icon: ImageVector? = null, val tone: S
 /** Large segmented choice (attendance marks and the like): 56dp tall, the chosen segment filled. */
 @Composable
 fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val accent = LocalStarPalette.current.accent
-    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-        segments.forEachIndexed { i, seg ->
-            val on = i == selected
-            // Deep fills with white text and tick in both themes (never a dark tick on a light fill).
-            val fill = when (seg.tone) {
-                SegmentTone.ACCENT -> LocalStarPalette.current.fill
-                SegmentTone.GOOD -> StarAccents.green.solid
-                SegmentTone.BAD -> StarAccents.red.solid
-                SegmentTone.CAUTION -> StarAccents.orange.solid
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Side by side while every label fits its segment on two lines (stepping down in size as [WordSafeText] does);
+        // otherwise (four segments at Extra large with 200% text, long French words) one segment per row, so no label
+        // is cut or broken. Attendance's three marks stay side by side.
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelMedium.scaled(MIN_TEXT_SCALE)
+        val gaps = StarSpace.sm * (segments.size - 1)
+        // The label's width inside a segment: beside the tick (20dp and a 6dp gap) unless the segment is narrow enough
+        // to put the tick above it, as [SegmentBox] does.
+        val segment = (maxWidth - gaps) / segments.size - StarSpace.sm * 2
+        val inner = with(LocalDensity.current) { (if (segment < SEGMENT_STACK_BELOW) segment else segment - 26.dp).roundToPx() }
+        val across = remember(segments, style, inner, measurer) {
+            segments.all { seg ->
+                seg.label.split(' ').all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= inner } &&
+                    !measurer.measure(seg.label, style, maxLines = 2, constraints = Constraints(maxWidth = inner.coerceAtLeast(0))).hasVisualOverflow
             }
-            val shape = RoundedCornerShape(StarRadius.xl)
-            val interaction = remember { MutableInteractionSource() }
-            // In dark a light edge sets the deep chosen fill apart from the dark card around it.
-            val chosenEdge = if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill
-            Box(
-                Modifier.weight(1f).heightIn(min = TileMinTouch).pressFeedback(interaction)
-                    .background(if (on) fill else StarColors.surface, shape)
-                    .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
-                    .clip(shape)
-                    .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = { onSelect(i) })
-                    .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
-                    .padding(horizontal = StarSpace.sm, vertical = StarSpace.sm),
-                contentAlignment = Alignment.Center,
-            ) {
-                val ink = if (on) StarColors.onSolid else StarColors.ink
-                val shown = if (on) StarIcons.check else seg.icon
-                BoxWithConstraints(contentAlignment = Alignment.Center) {
-                    // A narrow segment (four in a row at Extra large, long French or German words) puts the tick above
-                    // the label, so the label keeps the whole width and is never cut ("Très grande", "Sehr groß").
-                    val stacked = shown != null && maxWidth < SEGMENT_STACK_BELOW
-                    val icon: @Composable () -> Unit = {
-                        if (shown != null) Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        }
+        if (across) {
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                segments.forEachIndexed { i, seg -> SegmentBox(seg, i == selected, { onSelect(i) }, Modifier.weight(1f)) }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                segments.forEachIndexed { i, seg -> SegmentBox(seg, i == selected, { onSelect(i) }, Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+}
+
+/** One segment of [SegmentedChoice]. */
+@Composable
+private fun SegmentBox(seg: Segment, on: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    // Deep fills with white text and tick in both themes (never a dark tick on a light fill).
+    val fill = when (seg.tone) {
+        SegmentTone.ACCENT -> LocalStarPalette.current.fill
+        SegmentTone.GOOD -> StarAccents.green.solid
+        SegmentTone.BAD -> StarAccents.red.solid
+        SegmentTone.CAUTION -> StarAccents.orange.solid
+    }
+    val shape = RoundedCornerShape(StarRadius.xl)
+    val interaction = remember { MutableInteractionSource() }
+    // In dark a light edge sets the deep chosen fill apart from the dark card around it.
+    val chosenEdge = if (StarColors.dark) StarColors.onDark.copy(alpha = 0.7f) else fill
+    Box(
+        modifier.heightIn(min = TileMinTouch).pressFeedback(interaction)
+            .background(if (on) fill else StarColors.surface, shape)
+            .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
+            .clip(shape)
+            .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = onClick)
+            .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
+            .padding(horizontal = StarSpace.sm, vertical = StarSpace.sm),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ink = if (on) StarColors.onSolid else StarColors.ink
+        val shown = if (on) StarIcons.check else seg.icon
+        BoxWithConstraints(contentAlignment = Alignment.Center) {
+            // A narrow segment (four in a row at Extra large, long French or German words) puts the tick above
+            // the label, so the label keeps the whole width and is never cut ("Très grande", "Sehr groß").
+            val stacked = shown != null && maxWidth < SEGMENT_STACK_BELOW
+            val icon: @Composable () -> Unit = {
+                if (shown != null) Icon(shown, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+            }
+            if (stacked) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    icon()
+                    WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (shown != null) {
+                        icon()
+                        Spacer(Modifier.size(6.dp))
                     }
-                    if (stacked) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            icon()
-                            WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            if (shown != null) {
-                                icon()
-                                Spacer(Modifier.size(6.dp))
-                            }
-                            WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
-                        }
-                    }
+                    WordSafeText(seg.label, MaterialTheme.typography.labelMedium, ink, maxLines = 2)
                 }
             }
         }
@@ -447,7 +487,8 @@ fun NeedsYouCard(
                     Icon(item.icon, contentDescription = null, tint = StarColors.actionInk, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(item.text, style = MaterialTheme.typography.titleSmall)
+                    // Long German words ("Unterschreiben") hyphenate at 200% text rather than shrink or break anywhere.
+                    WordSafeText(item.text, MaterialTheme.typography.titleSmall, LocalContentColor.current, minScale = 1f)
                     if (item.detail != null) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
                 }
                 Icon(StarIcons.forward, contentDescription = null, tint = StarColors.actionInk, modifier = Modifier.size(20.dp))

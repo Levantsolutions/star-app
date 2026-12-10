@@ -126,7 +126,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         elevation = null,
         contentPadding = PaddingValues(horizontal = StarSpace.xl, vertical = StarSpace.md),
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) StarColors.onSolid else StarColors.textMuted, textAlign = TextAlign.Center)
+        // Wraps between words, and hyphenates a word too long for the button ("Unterschreiben" at 200% text); never shrinks.
+        WordSafeText(
+            text, MaterialTheme.typography.labelLarge, if (enabled) StarColors.onSolid else StarColors.textMuted, minScale = 1f, textAlign = TextAlign.Center,
+        )
     }
 }
 

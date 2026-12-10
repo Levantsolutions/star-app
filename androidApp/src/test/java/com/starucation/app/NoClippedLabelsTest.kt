@@ -35,7 +35,6 @@ import com.starucation.core.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,8 +48,9 @@ import java.time.ZoneOffset
 
 /**
  * No label is cut off, in any of the four languages (owner decision of 2026-12-09; German's long words especially):
- * on the main screens and the Appearance sheet at Default and Extra large, no text on screen is cut with "…" or breaks a word in the middle
- * (a label too long for its place shrinks within limits, then must wrap between words). Measured with the real fonts (native graphics), like the screenshots.
+ * on the main screens and the Appearance sheet at Default and Extra large, and on every home and the bottom bar at 200% text, no text
+ * on screen is cut with "…" or breaks a word in the middle (a label too long for its place shrinks within limits, then wraps between
+ * words, and only a word too long for any line is hyphenated between syllables). Measured with the real fonts (native graphics), like the screenshots.
  */
 abstract class NoClippedLabelsTest(private val lang: String) {
     @get:Rule
@@ -85,14 +85,8 @@ abstract class NoClippedLabelsTest(private val lang: String) {
         }
     }
 
-    /**
-     * At 200% text, in English and Arabic. German's longest single words ("Hausaufgaben") do not fit a two-column
-     * tile at Large and Extra large even at the smallest label size; a follow-up (docs/HANDOFF.md).
-     */
-    private fun checkLargestText(role: Role, tab: Tab, size: DisplaySize) {
-        assumeTrue("200% text is checked in English and Arabic", lang == "en" || lang == "ar")
-        check(role, tab, size)
-    }
+    /** At 200% text, the largest a phone offers, in all four languages (owner, 2026-12-10: "Hausaufgaben" was cut). */
+    private fun checkLargestText(role: Role, tab: Tab, size: DisplaySize) = check(role, tab, size)
 
     /** The Appearance sheet's content, with [size] chosen (its segments are four in a row). */
     private fun checkAppearance(size: DisplaySize) = check("Appearance", size, familyFace = true) {
@@ -186,6 +180,19 @@ abstract class NoClippedLabelsTest(private val lang: String) {
     @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun principalTodayXlLargestText() = checkLargestText(Role.PRINCIPAL, today, DisplaySize.EXTRA_LARGE)
     @Test fun appearance() = checkAppearance(DisplaySize.DEFAULT)
     @Test fun appearanceXl() = checkAppearance(xl)
+    // Every role's home and bottom bar at 200% text, at Default and Extra large; the Appearance sheet too.
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun guardianTodayLargestText() = checkLargestText(Role.GUARDIAN, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun guardianTodayXlLargestText() = checkLargestText(Role.GUARDIAN, today, xl)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun teacherTodayLargestText() = checkLargestText(Role.TEACHER, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun teacherTodayXlLargestText() = checkLargestText(Role.TEACHER, today, xl)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun vicePrincipalTodayLargestText() = checkLargestText(Role.VICE_PRINCIPAL, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun vicePrincipalTodayXlLargestText() = checkLargestText(Role.VICE_PRINCIPAL, today, xl)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun boardTodayLargestText() = checkLargestText(Role.BOARD, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun boardTodayXlLargestText() = checkLargestText(Role.BOARD, today, xl)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun staffTodayLargestText() = checkLargestText(Role.STAFF, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun staffTodayXlLargestText() = checkLargestText(Role.STAFF, today, xl)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun appearanceLargestText() = checkAppearance(DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun appearanceXlLargestText() = checkAppearance(xl)
 }
 
 /** A common phone density (420 dpi), which does not divide into whole pixels, on top of the class's language and size. */

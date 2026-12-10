@@ -19,14 +19,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,6 +38,7 @@ import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarTile
 import com.starucation.app.ui.components.TileAccents
 import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.components.StarBottomSheet
 import com.starucation.app.ui.theme.DarkMode
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
@@ -85,19 +81,10 @@ fun displaySizeName(s: DisplaySize): String = stringResource(
 const val APPEARANCE_PREVIEW_TAG = "appearance-preview"
 
 /** The Appearance sheet, opened from the top bar on every screen (home included). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceSheet(choice: AppearanceChoice, onDismiss: () -> Unit) {
-    // The sheet is a window of its own, which takes the phone's density again; the app's (display size included)
-    // is handed in, so the sheet and its preview grow with the choice like the rest of the app.
-    val density = LocalDensity.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = StarColors.canvas,
-    ) {
-        CompositionLocalProvider(LocalDensity provides density) { AppearanceContent(choice, Modifier.navigationBarsPadding()) }
-    }
+    // A sheet of the kit's, so it and its preview grow with the display size like the rest of the app.
+    StarBottomSheet(onDismiss) { AppearanceContent(choice, Modifier.navigationBarsPadding()) }
 }
 
 /**

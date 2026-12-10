@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +53,7 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarDatePickerDialog
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
@@ -264,7 +264,7 @@ private fun DayChoice(form: ExpenseFormState, today: CalendarDate, months: Month
                 override fun isSelectableYear(year: Int) = year in today.year - 1..today.year
             },
         )
-        DatePickerDialog(
+        StarDatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {
                 QuietButton(stringResource(R.string.expenses_pick_day), {

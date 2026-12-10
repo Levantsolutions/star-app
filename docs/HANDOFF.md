@@ -1,9 +1,10 @@
 # Handoff (current state, 2026-12-10)
 
 ## Where things stand
-- **main:** ae64075 (handoff #29). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
-- **Open work:** the display-size fix (branch `claude/display-size`, below). Step D, the artwork, is on `step-d-artwork` (another session).
-- **Display size fix** (owner, dev.8: "does not change anything"): the Appearance sheet is its own window and took the phone's density, so it and its preview never changed; it now gets the app's. Home tiles are sized in whole pixels, so labels keep two lines ("Documents to s…" on 420 dpi phones). Tested end to end (DisplaySizeFlowTest) and for tile labels at every size and 200% text (NoClippedLabelsTest). The Small guardian Today screenshots changed by a pixel row from the whole-pixel tiles.
+- **main:** 4f3c693 (Step D #30 and the display-size fix #31). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** PR #32 (branch `claude/dialog-display-size`): dialogs follow the display size, and long words hyphenate at 200% text.
+- **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
+- **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
 ## Done
 - **Four languages** (D-068): English, Arabic, French and German.
@@ -59,8 +60,7 @@
 
 ## Known issues
 - **Maven Central rate limits** (HTTP 429) sometimes fail CI or screenshot runs on a download. Re-run the failed job (`gh run rerun <id> --failed`).
-- **Other dialogs ignore display size** (follow-up): the review sheet in Approvals, the AlertDialogs (Fees, Attendance, Approvals, Settings), the date picker in Expenses and the menu in Demo take the phone's density; hand in `LocalDensity` as AppearanceSheet does.
-- **German at 200% text** (follow-up): "Hausaufgaben" and "Stundenplan" are cut on two-column student tiles at Large and Extra large; NoClippedLabelsTest checks 200% in EN and AR only until fixed.
+- **Hyphenation is a simple rule**, not a dictionary. It breaks between syllables, so a German compound can split in a less natural place ("Hau-saufgaben" is possible when only that part fits). Native reviewers should look at the 200% screenshots (`home200_*_de.png`, `home200_*_fr.png`).
 - **detekt TooManyFunctions** (threshold 25): DemoSource and ShellModel are at the limit. Use properties or move code out.
 - **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused. Local Android builds: the default cloud environment blocks Google Maven, so Gradle cannot build the app; use CI, or the personal environment `star-app` (allows dl.google.com) for new sessions.
 - **Device checks not run here:**
