@@ -3,7 +3,7 @@
 ## Where things stand
 - **main:** ae64075 (handoff #29). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
 - **Open work:** the display-size fix (branch `claude/display-size`, below). Step D, the artwork, is on `step-d-artwork` (another session).
-- **Display size fix** (owner, dev.8: "does not change anything"): the Appearance sheet is its own window and took the phone's density, so it and its preview never changed; it now gets the app's. Home tiles are sized in whole pixels, so labels keep two lines ("Documents to s…" on 420 dpi phones). Tested end to end (DisplaySizeFlowTest) and for tile labels at every size and 200% text (NoClippedLabelsTest).
+- **Display size fix** (owner, dev.8: "does not change anything"): the Appearance sheet is its own window and took the phone's density, so it and its preview never changed; it now gets the app's. Home tiles are sized in whole pixels, so labels keep two lines ("Documents to s…" on 420 dpi phones). Tested end to end (DisplaySizeFlowTest) and for tile labels at every size and 200% text (NoClippedLabelsTest). The Small guardian Today screenshots changed by a pixel row from the whole-pixel tiles.
 
 ## Done
 - **Four languages** (D-068): English, Arabic, French and German.
