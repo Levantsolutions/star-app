@@ -48,6 +48,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -235,6 +237,9 @@ private const val ARABIC_TWO_LINES = "\u0623\u0645\u0640\u062c\n\u0625\u0645\u06
  * Text that never breaks inside a word and is never cut short: when a single word is wider than the space, or the
  * whole text needs more than [maxLines] lines (a long label, or 200% text), the size steps down until it fits,
  * to at most [minScale] of the style's size (60% unless a caller, such as the school name, asks to go further).
+ * When even that is not enough (German's long words, "Hausaufgaben", at 200% text), a word too wide for a line is
+ * hyphenated between syllables ("Hausauf-gaben") on up to two lines, at the largest size that then fits; TalkBack
+ * still reads the word whole.
  */
 @Composable
 fun WordSafeText(
@@ -250,10 +255,18 @@ fun WordSafeText(
                 (maxLines == Int.MAX_VALUE || !measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow)
             var scale = 1f
             while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
-            style.scaled(scale.coerceAtLeast(minScale))
+            val smallest = style.scaled(scale.coerceAtLeast(minScale))
+            if (fits(smallest)) FittedText(text, smallest, maxLines) else hyphenated(words, style, width, maxLines, minScale, measurer)
+                ?: FittedText(text, smallest, maxLines)
         }
         val watcher = LocalTextFitWatcher.current
-        Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { watcher?.invoke(it) })
+        val shown = @Composable {
+            Text(
+                fitted.text, style = fitted.style, color = color, maxLines = fitted.maxLines, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { watcher?.invoke(it) },
+            )
+        }
+        if (fitted.text == text) shown() else Box(Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) { shown() }
     }
 }
 
@@ -265,9 +278,9 @@ val LocalTextFitWatcher = staticCompositionLocalOf<((TextLayoutResult) -> Unit)?
 
 private const val MIN_TEXT_SCALE = 0.6f
 private val SEGMENT_STACK_BELOW = 80.dp
-private const val TEXT_SCALE_STEP = 0.05f
+internal const val TEXT_SCALE_STEP = 0.05f
 
-private fun TextStyle.scaled(f: Float): TextStyle =
+internal fun TextStyle.scaled(f: Float): TextStyle =
     if (f >= 1f) this else copy(fontSize = fontSize * f, lineHeight = if (lineHeight.isSp) lineHeight * f else lineHeight)
 
 /**

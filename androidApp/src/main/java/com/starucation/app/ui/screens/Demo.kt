@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
@@ -42,6 +41,7 @@ import com.starucation.app.ui.components.FormScreen
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarDropdownMenu
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
@@ -145,7 +145,7 @@ private fun CompactDemoChip(label: String, onSwitch: () -> Unit, onEnd: () -> Un
             Text(label, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted, softWrap = false)
             Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = StarColors.textMuted, modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = StarColors.surface) {
+        StarDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.demo_switch_role)) }, onClick = { open = false; onSwitch() })
             DropdownMenuItem(text = { Text(stringResource(R.string.demo_end)) }, onClick = { open = false; onEnd() })
         }

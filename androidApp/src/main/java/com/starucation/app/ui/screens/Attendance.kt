@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.Segment
 import com.starucation.app.ui.components.SegmentTone
@@ -99,9 +99,9 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel) {
                 })
             }
             if (partial) {
-                AlertDialog(
+                StarAlertDialog(
                     onDismissRequest = { partial = false },
-                    title = { Text(stringResource(R.string.attendance_partial_title)) },
+                    title = stringResource(R.string.attendance_partial_title),
                     confirmButton = { QuietButton(stringResource(R.string.attendance_partial_confirm), { partial = false; save() }) },
                     dismissButton = { QuietButton(stringResource(R.string.cancel), { partial = false }) },
                 )

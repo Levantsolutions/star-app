@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
@@ -77,10 +77,10 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         }
     }
     confirm?.let { id ->
-        AlertDialog(
+        StarAlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(stringResource(R.string.fees_continue_to_payment)) },
-            text = { Text(stringResource(R.string.fees_demo_no_payment)) },
+            title = stringResource(R.string.fees_continue_to_payment),
+            text = stringResource(R.string.fees_demo_no_payment),
             confirmButton = { QuietButton(stringResource(R.string.fees_pay), { confirm = null; model.pay(id) { } }) },
             dismissButton = { QuietButton(stringResource(R.string.cancel), { confirm = null }) },
         )
