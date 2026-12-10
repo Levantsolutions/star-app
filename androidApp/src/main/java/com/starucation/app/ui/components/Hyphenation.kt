@@ -71,18 +71,24 @@ internal fun hyphenBreaks(word: String): List<Int> {
     val units = soundUnits(word)
     var k = 0
     while (k < units.size) {
-        var end = k + 1
-        if (units[k].vowel) {
-            while (end < units.size && units[end].consonant) end++
-            val run = end - k - 1
-            if (end < units.size && units[end].vowel && run > 0) {
-                val clusterStart = run >= 2 && units[end - 2].text.lowercase() in OBSTRUENTS && units[end - 1].text.lowercase() in LIQUIDS
-                breaks += units[if (clusterStart) end - 2 else end - 1].start
-            }
+        if (!units[k].vowel) {
+            k++
+            continue
         }
+        var end = k + 1
+        while (end < units.size && units[end].consonant) end++
+        syllableStart(units, k, end)?.let { breaks += it }
         k = end
     }
     return breaks.filter { it in 2..word.length - 3 && (word[it - 1].isLetter() || word[it - 1] == '-') && word[it].isLetter() }
+}
+
+/** Where the syllable after the vowel at [vowel] starts, when [next] is the next vowel after only consonants; else null. */
+private fun syllableStart(units: List<SoundUnit>, vowel: Int, next: Int): Int? {
+    val run = next - vowel - 1
+    if (next >= units.size || !units[next].vowel || run == 0) return null
+    val clusterStart = run >= 2 && units[next - 2].text.lowercase() in OBSTRUENTS && units[next - 1].text.lowercase() in LIQUIDS
+    return units[if (clusterStart) next - 2 else next - 1].start
 }
 
 /** A letter, or letters that sound as one ("sch"); marked vowel or consonant only in Latin script. */
