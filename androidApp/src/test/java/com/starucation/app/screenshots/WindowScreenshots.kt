@@ -114,9 +114,11 @@ abstract class WindowScreenshots(private val lang: String) {
                     val model = remember {
                         ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     }
+                    val demoBar: (@Composable () -> Unit)? = if (settings) null else { { DemoBar(roleName(persona.role), {}, {}) } }
+                    val settingsScreen: (@Composable (PaddingValues) -> Unit)? = if (settings) { { padding -> Settings(padding) } } else null
                     Shell(
-                        model, StarThemeName.CLASSIC, {}, demoBar = if (settings) null else @Composable { DemoBar(roleName(persona.role), {}, {}) },
-                        settings = if (settings) @Composable { padding: PaddingValues -> Settings(padding) } else null,
+                        model, StarThemeName.CLASSIC, {}, demoBar = demoBar,
+                        settings = settingsScreen,
                         initialTab = tab, displaySize = size, initialFocus = focus, language = LanguageChoice(null) {},
                     )
                 }
