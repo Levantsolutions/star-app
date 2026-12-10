@@ -259,6 +259,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun kitStaffHome() = shot("kit_staff_home", familyFace = false) { KitStaffHome(arabic) }
     @Test fun kitControls() = shot("kit_controls") { KitControls() }
     @Test fun kitPictures() = shot("kit_pictures") { KitPictures() }
+    @Test fun kitLauncherIcon() = shot("kit_launcher_icon") { KitLauncherIcon() }
     @Test fun kitFamilyHomeLargeText() = shot("kit_family_home_text200", fontScale = 2f) { KitFamilyHome(arabic) }
 
     // ---- the phone's largest text size (200%) ----
@@ -451,6 +452,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun kitFamilyHomeDark() = shot("kit_family_home_dark", dark = true) { KitFamilyHome(arabic) }
     @Test fun kitControlsDark() = shot("kit_controls_dark", dark = true) { KitControls() }
     @Test fun kitPicturesDark() = shot("kit_pictures_dark", dark = true) { KitPictures() }
+    @Test fun kitLauncherIconDark() = shot("kit_launcher_icon_dark", dark = true) { KitLauncherIcon() }
 
     // ---- display size (Appearance sheet), on top of the phone's text size ----
 

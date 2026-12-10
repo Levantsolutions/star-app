@@ -1,5 +1,18 @@
 package com.starucation.app.screenshots
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -181,6 +194,50 @@ fun KitPictures() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             AllDonePicture()
             DoneTick()
+        }
+    }
+}
+
+/** One launcher icon as a home screen draws it: the 108 dp layers cut to the visible 72 dp by the launcher's mask. */
+@Composable
+private fun HomeIcon(shape: Shape, themed: Boolean = false) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(72.dp).clip(shape).background(if (themed) StarColors.actionSoft else StarColors.surface), contentAlignment = Alignment.Center) {
+            if (!themed) Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(108.dp))
+            Image(
+                painterResource(if (themed) R.drawable.ic_launcher_monochrome else R.drawable.ic_launcher_foreground), null,
+                Modifier.requiredSize(108.dp), colorFilter = if (themed) ColorFilter.tint(StarColors.actionInk) else null,
+            )
+        }
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelSmall, color = StarColors.ink, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * The app icon (Step D) on a home screen: circle, rounded square and square masks, and the themed (monochrome) icon.
+ * Below, the full 108 dp foreground with the 66 dp safe zone drawn round it, to show the star and folio sit inside.
+ */
+@Composable
+fun KitLauncherIcon() {
+    // A light home screen's wallpaper (light grey) or a dark one (deep navy); the icon's own tile is the mark's light colour.
+    val wallpaper = if (StarColors.dark) StarColors.canvas else StarColors.line
+    Column(
+        Modifier.fillMaxSize().background(wallpaper).padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            HomeIcon(CircleShape)
+            HomeIcon(RoundedCornerShape(percent = 30))
+            HomeIcon(RoundedCornerShape(percent = 12))
+            HomeIcon(CircleShape, themed = true)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Box(Modifier.size(216.dp), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.fillMaxSize())
+                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+                val ring = StarColors.divider
+                Canvas(Modifier.fillMaxSize()) { drawCircle(ring, radius = size.minDimension * 33f / 108f, style = Stroke(2.dp.toPx())) }
+            }
         }
     }
 }
