@@ -374,12 +374,16 @@ data class Segment(val label: String, val icon: ImageVector? = null, val tone: S
 @Composable
 fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Side by side while every label fits its segment at full size on two lines; otherwise (four segments at
-        // Extra large with 200% text, long French words) one segment per row, so no label is cut, broken or shrunk.
+        // Side by side while every label fits its segment on two lines (stepping down in size as [WordSafeText] does);
+        // otherwise (four segments at Extra large with 200% text, long French words) one segment per row, so no label
+        // is cut or broken. Attendance's three marks stay side by side.
         val measurer = rememberTextMeasurer()
-        val style = MaterialTheme.typography.labelMedium
+        val style = MaterialTheme.typography.labelMedium.scaled(MIN_TEXT_SCALE)
         val gaps = StarSpace.sm * (segments.size - 1)
-        val inner = with(LocalDensity.current) { ((maxWidth - gaps) / segments.size - StarSpace.sm * 2).roundToPx() }
+        // The label's width inside a segment: beside the tick (20dp and a 6dp gap) unless the segment is narrow enough
+        // to put the tick above it, as [SegmentBox] does.
+        val segment = (maxWidth - gaps) / segments.size - StarSpace.sm * 2
+        val inner = with(LocalDensity.current) { (if (segment < SEGMENT_STACK_BELOW) segment else segment - 26.dp).roundToPx() }
         val across = remember(segments, style, inner, measurer) {
             segments.all { seg ->
                 seg.label.split(' ').all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= inner } &&
