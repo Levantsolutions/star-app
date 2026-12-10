@@ -22,16 +22,13 @@ import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.app.ui.theme.TagColors
 import com.starucation.app.ui.theme.StarTags
-import com.starucation.app.ui.theme.StarThemeName
-import com.starucation.app.ui.theme.StarThemes
 
 /*
  * Simple flat drawings for empty states and confirmations, drawn in code from brand colours: no downloads, no
- * gradients. The welcome picture is a vector resource instead. They are decorative, so screen readers skip them; the words next to them say everything.
+ * gradients. The welcome picture is a vector resource instead. They are decorative, so screen readers skip them;
+ * the words next to them say everything.
  * Each drawing works on a 100 x 100 grid scaled to its size.
  */
-
-private val brandBlue = StarThemes.accents.getValue(StarThemeName.CLASSIC).brand
 
 /** The pictures keep their bright light colours in both themes, like the mark: never dark fills. */
 private val L = StarLightColors
