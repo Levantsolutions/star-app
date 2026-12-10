@@ -25,6 +25,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -86,12 +88,15 @@ const val APPEARANCE_PREVIEW_TAG = "appearance-preview"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceSheet(choice: AppearanceChoice, onDismiss: () -> Unit) {
+    // The sheet is a window of its own, which takes the phone's density again; the app's (display size included)
+    // is handed in, so the sheet and its preview grow with the choice like the rest of the app.
+    val density = LocalDensity.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = StarColors.canvas,
     ) {
-        AppearanceContent(choice, Modifier.navigationBarsPadding())
+        CompositionLocalProvider(LocalDensity provides density) { AppearanceContent(choice, Modifier.navigationBarsPadding()) }
     }
 }
 

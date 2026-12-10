@@ -162,8 +162,13 @@ fun StarTile(
         // Staff tiles put the icon beside the label while the label has room for its words; on a narrow tile (Extra
         // large, long words) they stack like family tiles, so no word is ever broken or cut.
         val beside = calm && maxWidth - StarSpace.md * 2 - STAFF_DISC - StarSpace.md >= STAFF_LABEL_MIN
+        // Added up in whole pixels, part by part as the layout rounds them: a sum in dp can come out a pixel short on
+        // phones whose density is not a whole number (420 dpi, or any display size but Default), and the label then
+        // loses its second line ("Documents to s…").
         val height = with(LocalDensity.current) {
-            if (beside) StarSpace.sm * 2 + maxOf(STAFF_DISC, twoLines.toDp()) else StarSpace.lg * 2 + TILE_DISC + StarSpace.md + twoLines.toDp()
+            val px = if (beside) StarSpace.sm.roundToPx() * 2 + maxOf(STAFF_DISC.roundToPx(), twoLines)
+            else StarSpace.lg.roundToPx() * 2 + TILE_DISC.roundToPx() + StarSpace.md.roundToPx() + twoLines
+            px.toDp()
         }
         Box(
             Modifier.fillMaxWidth().height(height)
