@@ -46,6 +46,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -245,9 +247,16 @@ fun WordSafeText(
             while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
             style.scaled(scale.coerceAtLeast(minScale))
         }
-        Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        val watcher = LocalTextFitWatcher.current
+        Text(text, style = fitted, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { watcher?.invoke(it) })
     }
 }
+
+/**
+ * For tests only: told how each [WordSafeText] was laid out, including text TalkBack does not read on its own (a tile
+ * reads its label as one, so the label's layout is not in the semantics tree). Null in the app.
+ */
+val LocalTextFitWatcher = staticCompositionLocalOf<((TextLayoutResult) -> Unit)?> { null }
 
 private const val MIN_TEXT_SCALE = 0.6f
 private val SEGMENT_STACK_BELOW = 80.dp

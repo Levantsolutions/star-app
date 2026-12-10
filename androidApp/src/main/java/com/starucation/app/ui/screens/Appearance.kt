@@ -25,6 +25,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -78,6 +79,9 @@ fun displaySizeName(s: DisplaySize): String = stringResource(
     },
 )
 
+/** The live preview in the Appearance sheet, for tests. */
+const val APPEARANCE_PREVIEW_TAG = "appearance-preview"
+
 /** The Appearance sheet, opened from the top bar on every screen (home included). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +117,7 @@ fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier, s
         // Live preview: a tile and a line of text at the chosen size.
         // Hidden from TalkBack: it only shows what the chosen size looks like.
         Column(
-            Modifier.fillMaxWidth().clearAndSetSemantics { }.starCard().padding(StarSpace.lg),
+            Modifier.fillMaxWidth().testTag(APPEARANCE_PREVIEW_TAG).clearAndSetSemantics { }.starCard().padding(StarSpace.lg),
             verticalArrangement = Arrangement.spacedBy(StarSpace.md),
         ) {
             Text(stringResource(R.string.appearance_preview), style = MaterialTheme.typography.labelSmall, color = StarColors.textMuted)

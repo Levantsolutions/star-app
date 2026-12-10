@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.rememberDisplaySize
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
 import com.starucation.app.ui.screens.AppearanceChoice
@@ -54,7 +55,6 @@ import com.starucation.app.ui.screens.TwoStepScreen
 import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeScreen
 import com.starucation.app.ui.screens.roleName
-import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
@@ -147,8 +147,7 @@ class MainActivity : FragmentActivity() {
             is Screen.Demo -> "demo:" + screen.personaId
             else -> "device"
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(who.toByteArray())
-        return "displaySize." + digest.take(DISPLAY_KEY_BYTES).joinToString("") { "%02x".format(it) }
+        return com.starucation.app.ui.displaySizeKey(who)
     }
 
     /** The last child chosen, kept as a hash of their id under this person's hashed key. */
@@ -158,9 +157,6 @@ class MainActivity : FragmentActivity() {
         override fun isLast(childId: String) = prefs.getString(key, null) == hash(childId)
         override fun remember(childId: String) = prefs.edit().putString(key, hash(childId)).apply()
     }
-
-    private fun displaySize(key: String): DisplaySize =
-        prefs.getString(key, null)?.let { n -> DisplaySize.entries.firstOrNull { it.name == n } } ?: DisplaySize.DEFAULT
 
     /** The language the app is showing: the phone's (English when the phone's is not one of the four) or the chosen one. */
     private fun currentLanguage(): AppLanguage = AppLanguage.of(resources.configuration.locales[0])
@@ -215,8 +211,7 @@ class MainActivity : FragmentActivity() {
             else -> null
         }
         // Display size is kept per person on this phone (per demo role in the demo), under a hashed key.
-        val sizeKey = displaySizeKey(screen)
-        var size by remember(sizeKey) { mutableStateOf(displaySize(sizeKey)) }
+        val (size, onSize) = rememberDisplaySize(prefs, displaySizeKey(screen))
         var mode by remember {
             mutableStateOf(prefs.getString("darkMode", null)?.let { n -> DarkMode.entries.firstOrNull { it.name == n } } ?: DarkMode.SYSTEM)
         }
@@ -231,7 +226,7 @@ class MainActivity : FragmentActivity() {
         StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
-                theme, onTheme, size, { d -> size = d; prefs.edit().putString(sizeKey, d.name).apply() },
+                theme, onTheme, size, onSize,
                 mode, { m -> mode = m; prefs.edit().putString("darkMode", m.name).apply() },
                 haptics, { h -> haptics = h; prefs.edit().putBoolean("haptics", h).apply() },
             )
@@ -315,7 +310,6 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
-        private const val DISPLAY_KEY_BYTES = 12
     }
 }
 

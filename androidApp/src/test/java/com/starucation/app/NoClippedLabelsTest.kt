@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.starucation.app.ui.components.LocalTextFitWatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -89,13 +90,24 @@ abstract class NoClippedLabelsTest(private val lang: String) {
     }
 
     private fun check(what: String, size: DisplaySize, familyFace: Boolean, content: @Composable () -> Unit) {
+        // Tile labels are read by TalkBack as part of their tile, so their layouts come from the test hook instead.
+        val unread = LinkedHashMap<String, TextLayoutResult>()
         compose.setContent {
             AsTheApp {
-                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = lang == "ar", displaySize = size, dark = false) { content() }
+                CompositionLocalProvider(LocalTextFitWatcher provides { unread[it.layoutInput.text.text] = it }) {
+                    StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = lang == "ar", displaySize = size, dark = false) { content() }
+                }
             }
         }
         compose.waitForIdle()
         val problems = mutableListOf<String>()
+        for ((text, layout) in unread) {
+            for (line in 0 until layout.lineCount) {
+                if (layout.isLineEllipsized(line)) problems += "cut off with an ellipsis: \"$text\""
+                val end = layout.getLineEnd(line)
+                if (end in 1 until text.length && text[end - 1].isLetter() && text[end].isLetter()) problems += "word broken across lines: \"$text\""
+            }
+        }
         val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
             .fetchSemanticsNodes()
         for (node in texts) {
@@ -144,9 +156,33 @@ abstract class NoClippedLabelsTest(private val lang: String) {
     @Test fun principalTodayXl() = check(Role.PRINCIPAL, today, xl)
     @Test fun principalApprovalsXl() = check(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), xl)
     @Test fun staffToday() = check(Role.STAFF, today)
+    // Student and principal homes have two columns of tiles; "Documents to sign" was cut to one line on the owner's
+    // phone (2026-12-10). Every display size, on a common phone density and at the largest text size a phone offers.
+    @Test @Config(qualifiers = PHONE) fun studentTodaySmallOnPhone() = check(Role.STUDENT, today, DisplaySize.SMALL)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun studentTodaySmallLargestText() = check(Role.STUDENT, today, DisplaySize.SMALL)
+    @Test @Config(qualifiers = PHONE) fun studentTodayDefaultOnPhone() = check(Role.STUDENT, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun studentTodayDefaultLargestText() = check(Role.STUDENT, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE) fun studentTodayLargeOnPhone() = check(Role.STUDENT, today, DisplaySize.LARGE)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun studentTodayLargeLargestText() = check(Role.STUDENT, today, DisplaySize.LARGE)
+    @Test @Config(qualifiers = PHONE) fun studentTodayXlOnPhone() = check(Role.STUDENT, today, DisplaySize.EXTRA_LARGE)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun studentTodayXlLargestText() = check(Role.STUDENT, today, DisplaySize.EXTRA_LARGE)
+    @Test @Config(qualifiers = PHONE) fun principalTodaySmallOnPhone() = check(Role.PRINCIPAL, today, DisplaySize.SMALL)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun principalTodaySmallLargestText() = check(Role.PRINCIPAL, today, DisplaySize.SMALL)
+    @Test @Config(qualifiers = PHONE) fun principalTodayDefaultOnPhone() = check(Role.PRINCIPAL, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun principalTodayDefaultLargestText() = check(Role.PRINCIPAL, today, DisplaySize.DEFAULT)
+    @Test @Config(qualifiers = PHONE) fun principalTodayLargeOnPhone() = check(Role.PRINCIPAL, today, DisplaySize.LARGE)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun principalTodayLargeLargestText() = check(Role.PRINCIPAL, today, DisplaySize.LARGE)
+    @Test @Config(qualifiers = PHONE) fun principalTodayXlOnPhone() = check(Role.PRINCIPAL, today, DisplaySize.EXTRA_LARGE)
+    @Test @Config(qualifiers = PHONE, fontScale = LARGEST_TEXT) fun principalTodayXlLargestText() = check(Role.PRINCIPAL, today, DisplaySize.EXTRA_LARGE)
     @Test fun appearance() = checkAppearance(DisplaySize.DEFAULT)
     @Test fun appearanceXl() = checkAppearance(xl)
 }
+
+/** A common phone density (420 dpi), which does not divide into whole pixels, on top of the class's language and size. */
+private const val PHONE = "+420dpi"
+
+/** The largest text size Android offers (200%). */
+private const val LARGEST_TEXT = 2f
 
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
