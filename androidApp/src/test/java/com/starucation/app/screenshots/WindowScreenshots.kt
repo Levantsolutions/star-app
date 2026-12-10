@@ -155,7 +155,10 @@ abstract class WindowScreenshots(private val lang: String) {
         if (compose.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty()) {
             compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label))
         }
-        compose.onAllNodesWithText(label).onFirst().performScrollTo().performClick()
+        val node = compose.onAllNodesWithText(label).onFirst()
+        // A control outside any scrolling list (a dialog's button, a sheet's) is clicked where it is.
+        runCatching { node.performScrollTo() }
+        node.performClick()
         compose.waitForIdle()
     }
 
