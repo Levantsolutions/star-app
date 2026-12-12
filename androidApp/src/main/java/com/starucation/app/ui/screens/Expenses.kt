@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -273,7 +274,13 @@ private fun DayChoice(form: ExpenseFormState, today: CalendarDate, months: Month
                 })
             },
             dismissButton = { QuietButton(stringResource(R.string.cancel), { picking = false }) },
-        ) { DatePicker(picker) }
+        ) {
+            // Material rings the phone's own today, which can differ from the school's day the claim rules use, so the
+            // ring and its colour are drawn as an ordinary day; the school's today is the day already selected.
+            val base = DatePickerDefaults.colors()
+            val colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = base.dayContentColor)
+            DatePicker(picker, colors = colors)
+        }
     }
 }
 
