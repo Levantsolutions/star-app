@@ -75,6 +75,11 @@ import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
 import com.starucation.app.ui.screens.TwoStepContent
+import com.starucation.app.ui.screens.SetUpTwoStepContent
+import com.starucation.app.ui.screens.RecoveryCodesContent
+import com.starucation.app.ui.screens.NewPasswordContent
+import com.starucation.core.api.PasswordRule
+import com.starucation.core.auth.SignInFlow
 import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeContent
 import com.starucation.app.ui.screens.roleName
@@ -242,6 +247,28 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun twoStep() = shot("two_step") { TwoStepContent(Screen.TwoStep(attemptsLeft = 5, wrong = false), {}, {}) }
     @Test fun twoStepWrong() = shot("two_step_wrong") { TwoStepContent(Screen.TwoStep(attemptsLeft = 3, wrong = true), {}, {}) }
     @Test fun challengeEnded() = shot("challenge_ended") { ChallengeEndedContent({}, {}) }
+
+    // Step 1.7. The key and the codes below are made-up examples, not secrets.
+    private val setupKey = SignInFlow.SetupKey("EXAMPLEKEYEXAMPLEKEY2345", "otpauth://totp/Example?secret=EXAMPLEKEYEXAMPLEKEY2345")
+    private val exampleCodes = listOf("ab12-cd34", "ef56-gh78", "jk90-lm12", "np34-qr56", "st78-uv90")
+    @Test fun setUpTwoStep() = shot("setup_two_step") { SetUpTwoStepContent(Screen.SetUpTwoStep(null, false, 5), {}, {}, {}) }
+    @Test fun setUpTwoStepKey() = shot("setup_two_step_key") { SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, false, 5), {}, {}, {}) }
+    @Test fun setUpTwoStepKeyDark() = shot("setup_two_step_key_dark", dark = true) {
+        SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, true, 4), {}, {}, {})
+    }
+    @Test fun setUpTwoStepKeyLargeText() = shot("setup_two_step_key_text200", fontScale = 2f) {
+        SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, false, 5), {}, {}, {})
+    }
+    @Test fun recoveryCodes() = shot("recovery_codes") { RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGNED_IN), {}) }
+    @Test fun recoveryCodesDark() = shot("recovery_codes_dark", dark = true) {
+        RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGN_IN_AGAIN), {})
+    }
+    @Test fun recoveryCodesLargeText() = shot("recovery_codes_text200", fontScale = 2f) {
+        RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGNED_IN), {})
+    }
+    @Test fun newPassword() = shot("new_password") { NewPasswordContent(Screen.NewPassword(null), {}, {}) }
+    @Test fun newPasswordRejected() = shot("new_password_rejected") { NewPasswordContent(Screen.NewPassword(PasswordRule.PERSONAL), {}, {}) }
+    @Test fun newPasswordDark() = shot("new_password_dark", dark = true) { NewPasswordContent(Screen.NewPassword(PasswordRule.WEAK), {}, {}) }
     @Test fun refusalPlatformAccount() = refusal(Refusal.PLATFORM_ACCOUNT)
     @Test fun refusalStudentWebOnly() = refusal(Refusal.STUDENT_WEB_ONLY)
     @Test fun refusalSchoolClosed() = refusal(Refusal.SCHOOL_CLOSED)

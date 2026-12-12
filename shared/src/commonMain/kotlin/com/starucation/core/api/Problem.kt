@@ -9,6 +9,6 @@ fun ApiError.problemKind(): ProblemKind = when (this) {
     is ApiError.Server -> ProblemKind.SERVER
     ApiError.ServiceUnreachable -> ProblemKind.SERVICE_UNREACHABLE
     ApiError.NotFound, ApiError.NotOpenToApp -> ProblemKind.NOT_AVAILABLE
-    ApiError.SignInAgain, ApiError.UpdateRequired, ApiError.Unexpected,
+    ApiError.SignInAgain, ApiError.UpdateRequired, ApiError.Unexpected, ApiError.StepUpRequired,
     is ApiError.Forbidden, is ApiError.Conflict, is ApiError.Invalid -> ProblemKind.GENERIC
 }

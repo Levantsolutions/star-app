@@ -29,6 +29,13 @@ import kotlinx.serialization.json.put
 sealed interface SignInAnswer {
     /** 401 with `mfaRequired`: the password was right; the code step follows within 5 minutes. */
     data class NeedsSecondStep(val challenge: String) : SignInAnswer
+    /**
+     * 401 `two_step_setup` (step 1.7, only when the request accepted "setup"): the password was right and the
+     * account must turn on two-step sign-in in the app before the challenge ends (15 minutes).
+     */
+    data class NeedsTwoStepSetup(val challenge: String) : SignInAnswer {
+        override fun toString(): String = "NeedsTwoStepSetup(challenge=<redacted>)"
+    }
     data class Refused(val refusal: Refusal) : SignInAnswer
     /** 401 without `mfaRequired`: the one generic message for an unknown account or a wrong password. */
     data object WrongCredentials : SignInAnswer
@@ -38,6 +45,10 @@ sealed interface SignInAnswer {
 /** Answers of `POST /api/auth/native/second-step`. */
 sealed interface SecondStepAnswer {
     data class SignedIn(val session: NewSession) : SecondStepAnswer
+    /** 200 with `passwordChangeRequired` (step 1.7, only when the request accepted "password"): no token yet. */
+    data class PasswordChangeRequired(val changeTicket: String, val recoveryCodesLeft: Int?) : SecondStepAnswer {
+        override fun toString(): String = "PasswordChangeRequired(changeTicket=<redacted>)"
+    }
     data object WrongCode : SecondStepAnswer
     /** 401 with `restart: true`: the challenge is gone; start again at sign-in. */
     data object ChallengeEnded : SecondStepAnswer
@@ -81,12 +92,18 @@ class MobileApi(
 ) {
     // ---- sign-in -------------------------------------------------------
 
-    suspend fun signIn(emailOrSignInId: String, password: String): SignInAnswer {
-        val body = buildJsonObject {
-            put("email", emailOrSignInId)
-            put("password", password)
-        }.toString()
-        val response = when (val r = send(ContractV1.SIGN_IN, token = null, body = body)) {
+    /**
+     * [accept] is sent only when the capability answer last read from this server listed step 1.7
+     * (docs/DECISIONS.md D-073); without it the set-up and temporary-password refusals stay as in step 1.1.
+     */
+    suspend fun signIn(emailOrSignInId: String, password: String, accept: Boolean = false): SignInAnswer {
+        val response = when (val r = sendOptingIn(ContractV1.SIGN_IN, accept) { optIn ->
+            buildJsonObject {
+                put("email", emailOrSignInId)
+                put("password", password)
+                if (optIn) put("accept", ACCEPT_STEP_1_7)
+            }.toString()
+        }) {
             is Sent.Response -> r.response
             is Sent.Error -> return SignInAnswer.Failed(r.error)
         }
@@ -94,8 +111,12 @@ class MobileApi(
             when (response.status) {
                 401 -> {
                     val json = parseObject(response.body)
-                    if (json.boolOrFalse("mfaRequired")) SignInAnswer.NeedsSecondStep(json.str("challenge"))
-                    else SignInAnswer.WrongCredentials
+                    when {
+                        json.boolOrFalse("mfaRequired") -> SignInAnswer.NeedsSecondStep(json.str("challenge"))
+                        json.strOrNull("setupRequired") == "two_step" || json.strOrNull("code") == "two_step_setup" ->
+                            SignInAnswer.NeedsTwoStepSetup(json.str("challenge"))
+                        else -> SignInAnswer.WrongCredentials
+                    }
                 }
                 403 -> SignInAnswer.Refused(Refusal.fromCode(codeOrNull(response)))
                 else -> SignInAnswer.Failed(errorFor(response))
@@ -105,12 +126,25 @@ class MobileApi(
         }
     }
 
-    suspend fun secondStep(challenge: String, code: String): SecondStepAnswer {
-        val body = buildJsonObject {
-            put("challenge", challenge)
-            put("code", code.trim())
-        }.toString()
-        val response = when (val r = send(ContractV1.SECOND_STEP, token = null, body = body)) {
+    /**
+     * Sends a sign-in request with the step 1.7 opt-in when [accept] is set (D-073). A server without step 1.7
+     * refuses the unknown `accept` field with 400 before it checks anything else, so that one answer is repeated
+     * once without the opt-in and the person signs in as before.
+     */
+    private suspend fun sendOptingIn(route: Route, accept: Boolean, body: (Boolean) -> String): Sent {
+        val first = send(route, token = null, body = body(accept))
+        val refusedOptIn = accept && first is Sent.Response && first.response.status == HTTP_BAD_REQUEST
+        return if (refusedOptIn) send(route, token = null, body = body(false)) else first
+    }
+
+    suspend fun secondStep(challenge: String, code: String, accept: Boolean = false): SecondStepAnswer {
+        val response = when (val r = sendOptingIn(ContractV1.SECOND_STEP, accept) { optIn ->
+            buildJsonObject {
+                put("challenge", challenge)
+                put("code", code.trim())
+                if (optIn) put("accept", ACCEPT_STEP_1_7)
+            }.toString()
+        }) {
             is Sent.Response -> r.response
             is Sent.Error -> return SecondStepAnswer.Failed(r.error)
         }
@@ -118,15 +152,11 @@ class MobileApi(
             when (response.status) {
                 200 -> {
                     val json = parseObject(response.body)
-                    val expiresAt = json.str("expiresAt")
-                    SecondStepAnswer.SignedIn(
-                        NewSession(
-                            token = json.str("token"),
-                            expiresAt = expiresAt,
-                            me = parseUser(json.obj("user"), expiresAt),
-                            recoveryCodesLeft = json.intOrNull("recoveryCodesLeft"),
-                        )
-                    )
+                    if (json.boolOrFalse("passwordChangeRequired")) {
+                        SecondStepAnswer.PasswordChangeRequired(json.str("changeTicket"), json.intOrNull("recoveryCodesLeft"))
+                    } else {
+                        SecondStepAnswer.SignedIn(parseNewSession(json, json.intOrNull("recoveryCodesLeft")))
+                    }
                 }
                 401 -> if (parseObject(response.body).boolOrFalse("restart")) SecondStepAnswer.ChallengeEnded
                        else SecondStepAnswer.WrongCode
@@ -193,12 +223,12 @@ class MobileApi(
 
     // ---- plumbing ------------------------------------------------------
 
-    private sealed interface Sent {
+    internal sealed interface Sent {
         data class Response(val response: HttpResponse) : Sent
         data class Error(val error: ApiError) : Sent
     }
 
-    private suspend fun send(route: Route, token: String?, body: String? = null, query: String? = null): Sent {
+    internal suspend fun send(route: Route, token: String?, body: String? = null, query: String? = null): Sent {
         check(route in ContractV1.routes) { "route is not in the app contract" }
         val headers = buildMap {
             put("Accept", "application/json")
@@ -240,7 +270,7 @@ class MobileApi(
         }
     }
 
-    private suspend fun <T> call(route: Route, token: String, query: String? = null, body: String? = null, parse: (JsonObject) -> T): ApiResult<T> =
+    internal suspend fun <T> call(route: Route, token: String, query: String? = null, body: String? = null, parse: (JsonObject) -> T): ApiResult<T> =
         when (val r = send(route, token, body = body, query = query)) {
             is Sent.Error -> ApiResult.Failed(r.error)
             is Sent.Response -> {
@@ -257,16 +287,16 @@ class MobileApi(
             }
         }
 
-    private suspend fun unitCall(route: Route, token: String, body: String?): ApiResult<Unit> =
+    internal suspend fun unitCall(route: Route, token: String, body: String?): ApiResult<Unit> =
         when (val r = send(route, token, body = body)) {
             is Sent.Error -> ApiResult.Failed(r.error)
             is Sent.Response ->
                 if (r.response.status in 200..299) ApiResult.Ok(Unit) else ApiResult.Failed(errorFor(r.response))
         }
 
-    private fun errorFor(response: HttpResponse): ApiError = when (response.status) {
+    internal fun errorFor(response: HttpResponse): ApiError = when (response.status) {
         401 -> ApiError.SignInAgain
-        403 -> ApiError.Forbidden(codeOrNull(response))
+        403 -> codeOrNull(response).let { code -> if (code == STEP_UP_REQUIRED) ApiError.StepUpRequired else ApiError.Forbidden(code) }
         404 -> ApiError.NotFound
         409 -> ApiError.Conflict(codeOrNull(response))
         400, 422 -> ApiError.Invalid(codeOrNull(response))
@@ -294,13 +324,22 @@ class MobileApi(
         }
     }
 
-    private fun codeOrNull(response: HttpResponse): String? =
+    internal fun codeOrNull(response: HttpResponse): String? =
         try { parseObject(response.body).strOrNull("code") } catch (ignored: JsonShapeException) { null }
 
     companion object {
         const val MAX_INLINE_RETRY_AFTER_SECONDS = 10L
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
         private val EDGE_REFUSAL_STATUSES = setOf(401, 403, 407)
+        const val STEP_UP_REQUIRED = "step_up_required"
+        private const val HTTP_BAD_REQUEST = 400
+        private val ACCEPT_STEP_1_7 = JsonArray(listOf(JsonPrimitive("setup"), JsonPrimitive("password")))
+
+        /** `{ token, expiresAt, user }`, the answer that opens a session (second step, set-up, password change). */
+        internal fun parseNewSession(json: JsonObject, recoveryCodesLeft: Int? = null): NewSession {
+            val expiresAt = json.str("expiresAt")
+            return NewSession(json.str("token"), expiresAt, parseUser(json.obj("user"), expiresAt), recoveryCodesLeft)
+        }
 
         fun backoffMillis(attempt: Int): Long = 500L shl attempt.coerceAtMost(5)
 

@@ -52,6 +52,9 @@ import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInScreen
 import com.starucation.app.ui.screens.TwoStepScreen
+import com.starucation.app.ui.screens.SetUpTwoStepScreen
+import com.starucation.app.ui.screens.RecoveryCodesScreen
+import com.starucation.app.ui.screens.NewPasswordScreen
 import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeScreen
 import com.starucation.app.ui.screens.roleName
@@ -246,6 +249,9 @@ class MainActivity : FragmentActivity() {
                 is Screen.SignIn -> SignInScreen(vm, s)
                 is Screen.TwoStep -> TwoStepScreen(vm, s)
                 Screen.ChallengeEnded -> ChallengeEndedScreen(vm)
+                is Screen.SetUpTwoStep -> SetUpTwoStepScreen(vm, s)
+                is Screen.RecoveryCodes -> RecoveryCodesScreen(vm, s)
+                is Screen.NewPassword -> NewPasswordScreen(vm, s)
                 is Screen.Refused -> RefusalScreen(vm, s)
                 Screen.DemoPicker -> DemoPickerScreen(vm)
                 is Screen.Signed -> SignedShell(s, look)

@@ -5,6 +5,7 @@ import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -73,15 +74,65 @@ class CapabilityTest {
     @Test
     fun parsesThePlatformShapeIgnoringUnknownFeatures() {
         val a = CapabilityAnswer.parse(
-            """{"contract":{"version":"1.2","steps":["1.1","1.2"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"role":"GUARDIAN",
+            """{"contract":{"version":1,"steps":["1.1","1.2"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"role":"GUARDIAN",
               "features":{"fees":{"read":true,"write":false},"teleport":{"read":true,"write":true}},
               "stepUp":{"proofs":["code","recovery"],"windowSeconds":300},"uploads":{"maxBytes":4194304,"maxFiles":5,"types":["application/pdf"]},
-              "school":{"name":"Sample","timeZone":"Asia/Qatar","locale":"en-AE","currency":"QAR"}}"""
+              "school":{"name":"Sample","timeZone":"Asia/Qatar","locale":"en-AE","currency":"QAR"}}""",
+            wired = setOf("fees"),
         )
+        assertEquals("1", a.contractVersion)
+        assertEquals(300, a.stepUpWindowSeconds)
+        assertEquals(5, a.uploadMaxFiles)
+        assertTrue(a.has("teleport"))
         assertEquals(Access(true, false), a.features[Module.FEES])
         assertEquals(setOf("1.1", "1.2"), a.steps)
         assertEquals("QAR", a.schoolCurrency)
         assertEquals(4194304L, a.uploadMaxBytes)
         assertTrue(CapabilityEngine(a).isVisible(Module.TODAY))
+    }
+
+    private val guardianAnswer = """{"contract":{"version":1,"steps":["1.1","1.2","1.7"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},
+        "role":"GUARDIAN","features":{"notifications":{"read":true,"write":true},"fees":{"read":true,"write":false},
+        "account.password":{"read":true,"write":true},"account.recovery":{"read":true,"write":false}},
+        "stepUp":{"proofs":["code"],"windowSeconds":300},"uploads":{"maxBytes":1,"maxFiles":1,"types":[]},
+        "school":{"name":"S","timeZone":"Asia/Qatar","locale":"en"}}"""
+
+    @Test
+    fun aListedFeatureStaysHiddenUntilTheAppWiresIt() {
+        val a = CapabilityAnswer.parse(guardianAnswer)
+        val e = CapabilityEngine(a)
+        assertTrue(e.isVisible(Module.NOTIFICATIONS))
+        assertFalse(e.isVisible(Module.FEES), "fees is listed but its screens are not wired yet")
+        assertEquals(null, a.schoolCurrency)
+    }
+
+    @Test
+    fun accountKeysComeOnlyFromTheAnswer() {
+        val a = CapabilityAnswer.parse(guardianAnswer)
+        assertTrue(a.canWrite(PlatformFeatures.ACCOUNT_PASSWORD))
+        assertFalse(a.canWrite(PlatformFeatures.ACCOUNT_RECOVERY), "read without write is not enough to act")
+        assertFalse(CapabilityAnswer.contractV1Only().has(PlatformFeatures.ACCOUNT_PASSWORD))
+        assertTrue(PlatformFeatures.STEP_ACCOUNT in a.steps)
+    }
+
+    @Test
+    fun severalKeysOnOneAreaCombineAndUnreadableKeysOpenNothing() {
+        val m = PlatformFeatures.modules(
+            mapOf("pupil" to Access(true, false), "teacher.assignments" to Access(true, true), "chat" to Access(false, true)),
+            wired = setOf("pupil", "teacher.assignments", "chat"),
+        )
+        assertEquals(Access(true, true), m[Module.HOMEWORK])
+        assertEquals(Access(true, false), m[Module.GRADES])
+        assertFalse(Module.CHAT in m)
+    }
+
+    @Test
+    fun aMalformedAnswerFails() {
+        assertFailsWith<com.starucation.core.json.JsonShapeException> {
+            CapabilityAnswer.parse("""{"contract":{"steps":[]},"features":{}}""")
+        }
+        assertFailsWith<com.starucation.core.json.JsonShapeException> {
+            CapabilityAnswer.parse("""{"contract":{"version":1},"features":{"fees":true}}""")
+        }
     }
 }

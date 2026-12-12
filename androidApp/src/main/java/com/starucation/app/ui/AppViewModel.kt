@@ -9,8 +9,10 @@ import com.starucation.app.BuildConfig
 import com.starucation.app.StarApplication
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.NewSession
+import com.starucation.core.api.PasswordRule
 import com.starucation.core.api.Refusal
 import com.starucation.core.auth.SignInFlow
+import com.starucation.core.capability.capabilities
 import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.demo.DemoSource
@@ -36,6 +38,16 @@ sealed interface Screen {
     data class SignIn(val wrong: Boolean = false, val busy: Boolean = false, val problem: ApiError? = null, val again: Boolean = false) : Screen
     data class TwoStep(val attemptsLeft: Int, val wrong: Boolean, val busy: Boolean = false, val problem: ApiError? = null) : Screen
     data object ChallengeEnded : Screen
+    /** Step 1.7: turn on two-step sign-in in the app. [key] is a secret: the screen is a secure window. */
+    data class SetUpTwoStep(
+        val key: SignInFlow.SetupKey?, val wrong: Boolean, val attemptsLeft: Int, val busy: Boolean = false, val problem: ApiError? = null,
+    ) : Screen
+    /** Recovery codes, shown once in a secure window. */
+    data class RecoveryCodes(val codes: List<String>, val then: SignInFlow.AfterCodes) : Screen {
+        override fun toString(): String = "RecoveryCodes(${codes.size})"
+    }
+    /** Step 1.7: replace a temporary password. */
+    data class NewPassword(val rejected: PasswordRule?, val busy: Boolean = false, val problem: ApiError? = null) : Screen
     data class Refused(val refusal: Refusal) : Screen
     data class Signed(val session: SchoolSession, val source: SchoolDataSource, val fewRecoveryCodes: Boolean) : Screen
     data object DemoPicker : Screen
@@ -59,14 +71,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             graph.updateRequiredByConfig() -> _screen.value = Screen.UpdateRequired
             else -> graph.savedSession()?.let { saved ->
-                if (!saved.isExpired(System.currentTimeMillis())) enterSession(saved, fewCodes = false)
+                if (!saved.isExpired(System.currentTimeMillis())) _screen.value = enterSessionScreen(saved, fewCodes = false)
                 else _screen.value = Screen.SignIn(again = true)
             }
         }
     }
 
+    private fun newFlow() = SignInFlow(graph.api(), System::currentTimeMillis)
+
     fun chooseSignIn() {
-        flow = SignInFlow(graph.api(), System::currentTimeMillis)
+        flow = newFlow()
         _screen.value = Screen.SignIn()
     }
 
@@ -75,7 +89,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- sign-in -------------------------------------------------------------
 
     fun signIn(id: String, password: String) {
-        val f = flow ?: SignInFlow(graph.api(), System::currentTimeMillis).also { flow = it }
+        val f = flow ?: newFlow().also { flow = it }
         _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, problem = null) ?: return
         viewModelScope.launch { render(f.submitCredentials(id, password)) }
     }
@@ -84,6 +98,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val f = flow ?: return
         (screen.value as? Screen.TwoStep)?.let { _screen.value = it.copy(busy = true, problem = null) }
         viewModelScope.launch { render(f.submitCode(code)) }
+    }
+
+    /** Two-step set-up: a null [code] fetches (or replaces) the key; a code confirms it. */
+    fun setUpTwoStep(code: String?) {
+        val f = flow ?: return
+        (screen.value as? Screen.SetUpTwoStep)?.let { _screen.value = it.copy(busy = true, problem = null) }
+        viewModelScope.launch { render(if (code == null) f.fetchSetupKey() else f.confirmSetup(code)) }
+    }
+
+    fun codesKept() { flow?.let { render(it.codesKept()) } }
+
+    fun submitNewPassword(password: String) {
+        val f = flow ?: return
+        (screen.value as? Screen.NewPassword)?.let { _screen.value = it.copy(busy = true, problem = null) }
+        viewModelScope.launch { render(f.submitNewPassword(password)) }
     }
 
     fun startAgain() {
@@ -98,10 +127,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is SignInFlow.State.EnterCode -> Screen.TwoStep(state.attemptsLeft, state.wrongCode)
             is SignInFlow.State.Refused -> Screen.Refused(state.refusal)
             SignInFlow.State.ChallengeEnded -> Screen.ChallengeEnded
+            is SignInFlow.State.SetUpTwoStep -> Screen.SetUpTwoStep(state.key, state.wrongCode, state.attemptsLeft)
+            is SignInFlow.State.KeepRecoveryCodes -> Screen.RecoveryCodes(state.codes, state.then)
+            is SignInFlow.State.ChangeTemporaryPassword -> Screen.NewPassword(state.rejected)
             is SignInFlow.State.Problem ->
                 if (state.error == ApiError.UpdateRequired) Screen.UpdateRequired
                 else when (val cur = screen.value) {
                     is Screen.TwoStep -> cur.copy(busy = false, problem = state.error)
+                    is Screen.SetUpTwoStep -> cur.copy(busy = false, problem = state.error)
+                    is Screen.NewPassword -> cur.copy(busy = false, problem = state.error)
                     is Screen.SignIn -> cur.copy(busy = false, problem = state.error)
                     else -> Screen.SignIn(problem = state.error)
                 }
@@ -120,14 +154,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         me = s.me,
     )
 
-    private fun enterSession(session: SchoolSession, fewCodes: Boolean) {
-        _screen.value = enterSessionScreen(session, fewCodes)
-    }
-
     private fun enterSessionScreen(session: SchoolSession, fewCodes: Boolean): Screen.Signed {
         // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
         val source = OfflineSource(
-            PlatformSource(graph.api(), token = { session.token }, today = { today() }), graph.offlineStore(session), System::currentTimeMillis,
+            PlatformSource(
+                graph.api(), token = { session.token }, today = { today() },
+                capabilityFetcher = { graph.api().capabilities(session.token) },
+            ),
+            graph.offlineStore(session), System::currentTimeMillis,
         )
         return Screen.Signed(session, source, fewCodes)
     }
@@ -137,7 +171,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ConcernDraft.clear()
         returnPoint = place
         graph.clearSession()
-        flow = SignInFlow(graph.api(), System::currentTimeMillis)
+        flow = newFlow()
         _screen.value = Screen.SignIn(again = true)
     }
 

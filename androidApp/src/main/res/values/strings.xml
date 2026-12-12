@@ -39,6 +39,27 @@
     <string name="two_step_ended">This sign-in took too long or had too many tries. Start again with your password.</string>
     <string name="start_again">Back to sign in</string>
 
+    <!-- Step 1.7: two-step set-up, recovery codes, temporary password -->
+    <string name="setup_two_step_title">Turn on two-step sign-in</string>
+    <string name="setup_two_step_body">Your school asks for two-step sign-in. Add a key to an authenticator app on this phone or another device, then enter the code it shows.</string>
+    <string name="setup_two_step_show_key">Show the set-up key</string>
+    <string name="setup_two_step_key_label">Set-up key</string>
+    <string name="setup_two_step_key_hint">Type this key into your authenticator app as a new entry. Keep it private.</string>
+    <string name="setup_two_step_turn_on">Turn on</string>
+    <string name="setup_two_step_new_key">Show a new key</string>
+    <string name="recovery_codes_title">Your recovery codes</string>
+    <string name="recovery_codes_body">Each code signs you in once if you lose your authenticator app. Write them down or keep them in a password manager.</string>
+    <string name="recovery_codes_once">These codes are shown only now. The app does not keep them.</string>
+    <string name="recovery_codes_sign_in_again">Two-step sign-in is on. Sign in again to continue.</string>
+    <string name="recovery_codes_kept">I have kept them</string>
+    <string name="new_password_title">Choose a new password</string>
+    <string name="new_password_body">Your account has a temporary password. Choose your own to continue.</string>
+    <string name="new_password_label">New password</string>
+    <string name="new_password_save">Save and continue</string>
+    <string name="password_rules">At least 8 characters, with a letter and a digit. Avoid common passwords and parts of your address.</string>
+    <string name="password_rejected_weak">This password is too weak. Use at least 8 characters with a letter and a digit, and avoid common passwords.</string>
+    <string name="password_rejected_personal">This password contains part of your address or the temporary password. Choose another.</string>
+
     <!-- Refusals of contract v1 -->
     <string name="refusal_platform_title">This app is for schools</string>
     <string name="refusal_platform_body">This account is not a school account. Please use the website.</string>

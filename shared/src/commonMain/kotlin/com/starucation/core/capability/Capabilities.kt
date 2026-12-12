@@ -1,13 +1,18 @@
 package com.starucation.core.capability
 
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.ContractV1
+import com.starucation.core.api.MobileApi
 import com.starucation.core.json.JsonShapeException
+import com.starucation.core.json.intOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import com.starucation.core.json.arrOrEmpty
 import com.starucation.core.json.objOrNull
 import com.starucation.core.json.parseObject
 import com.starucation.core.json.bool
 import com.starucation.core.json.long
 import com.starucation.core.json.obj
-import com.starucation.core.json.str
 import com.starucation.core.json.strOrNull
 import com.starucation.core.json.strings
 import com.starucation.core.model.Role
@@ -50,15 +55,13 @@ data class Access(val read: Boolean, val write: Boolean)
 
 /**
  * What the platform says this person, at this school, may use: the answer of
- * `GET /api/v1/mobile/capabilities`:
+ * `GET /api/v1/mobile/capabilities` (contract v1 step 1.1):
  * `{ contract: { version, steps[] }, minAppVersion: { android, ios }, role,
- *    features: { <key>: { read, write } }, stepUp, uploads: { maxBytes, maxFiles, types },
- *    school: { name, timeZone, locale, currency } }`.
+ *    features: { <key>: { read, write } }, stepUp: { proofs, windowSeconds },
+ *    uploads: { maxBytes, maxFiles, types }, school: { name, timeZone, locale, currency? } }`.
  * The server computes `features` from the role, permissions and the school's modules, and a
- * feature that is off is absent. The app never adds to it.
- *
- * Feature key names are the platform's `NATIVE_FEATURES` table, defined in slice 1.1; until
- * that lands, the app's [Module.key] values are the expected names (docs/APIS-NEEDED.md #2).
+ * feature that is off is absent. The app never adds to it. [featureKeys] keeps the platform's keys
+ * as answered; [features] is what the app's screens may show ([PlatformFeatures]).
  */
 data class CapabilityAnswer(
     val features: Map<Module, Access>,
@@ -69,39 +72,58 @@ data class CapabilityAnswer(
     val schoolLocale: String? = null,
     val schoolCurrency: String? = null,
     val uploadMaxBytes: Long? = null,
+    val featureKeys: Map<String, Access> = emptyMap(),
+    val stepUpWindowSeconds: Int? = null,
+    val uploadMaxFiles: Int? = null,
+    val uploadTypes: List<String> = emptyList(),
 ) {
+    /** True when the answer lists the platform feature [key] for reading. */
+    fun has(key: String): Boolean = featureKeys[key]?.read == true
+
+    /** True when the answer lists the platform feature [key] with write access. */
+    fun canWrite(key: String): Boolean = featureKeys[key]?.let { it.read && it.write } == true
+
     companion object {
         /**
-         * Before the capability endpoint exists, real mode shows only what contract v1 serves:
-         * Today (with notifications) and Notifications. Nothing is guessed.
+         * Before the capability answer is read (or when it cannot be read), real mode shows only what the
+         * first contract routes serve: Today (with notifications) and Notifications. Nothing is guessed.
          */
         fun contractV1Only(): CapabilityAnswer = CapabilityAnswer(
             features = mapOf(Module.TODAY to Access(true, false), Module.NOTIFICATIONS to Access(true, true)),
             contractVersion = "1",
         )
 
-        fun parse(text: String): CapabilityAnswer {
-            val json = parseObject(text)
+        fun parse(text: String, wired: Set<String> = PlatformFeatures.WIRED): CapabilityAnswer = fromJson(parseObject(text), wired)
+
+        fun fromJson(json: JsonObject, wired: Set<String> = PlatformFeatures.WIRED): CapabilityAnswer {
             val contract = json.obj("contract")
-            val features = json.obj("features").mapNotNull { (key, value) ->
-                val module = Module.fromKey(key) ?: return@mapNotNull null // unknown feature: ignored
-                val o = value as? kotlinx.serialization.json.JsonObject ?: throw JsonShapeException("feature is not an object")
-                module to Access(o.bool("read"), o.bool("write"))
-            }.toMap()
+            val keys = json.obj("features").mapValues { (_, value) ->
+                val o = value as? JsonObject ?: throw JsonShapeException("feature is not an object")
+                Access(o.bool("read"), o.bool("write"))
+            }
             val school = json.objOrNull("school")
+            val uploads = json.objOrNull("uploads")
             return CapabilityAnswer(
-                features = features + (Module.TODAY to Access(true, false)),
-                contractVersion = contract.str("version"),
+                features = PlatformFeatures.modules(keys, wired) + (Module.TODAY to Access(true, false)),
+                contractVersion = (contract["version"] as? JsonPrimitive)?.content ?: throw JsonShapeException("no contract version"),
                 steps = contract.arrOrEmpty("steps").strings().toSet(),
                 schoolName = school?.strOrNull("name"),
                 schoolTimeZone = school?.strOrNull("timeZone"),
                 schoolLocale = school?.strOrNull("locale"),
                 schoolCurrency = school?.strOrNull("currency"),
-                uploadMaxBytes = json.objOrNull("uploads")?.let { u -> u["maxBytes"]?.let { u.long("maxBytes") } },
+                uploadMaxBytes = uploads?.let { u -> u["maxBytes"]?.let { u.long("maxBytes") } },
+                featureKeys = keys,
+                stepUpWindowSeconds = json.objOrNull("stepUp")?.intOrNull("windowSeconds"),
+                uploadMaxFiles = uploads?.intOrNull("maxFiles"),
+                uploadTypes = uploads?.arrOrEmpty("types")?.strings().orEmpty(),
             )
         }
     }
 }
+
+/** `GET /api/v1/mobile/capabilities`: call after sign-in and on each app start. */
+suspend fun MobileApi.capabilities(token: String): ApiResult<CapabilityAnswer> =
+    call(ContractV1.CAPABILITIES, token) { CapabilityAnswer.fromJson(it) }
 
 /**
  * Decides what the app shows: a feature the answer grants for reading, not paused by a
