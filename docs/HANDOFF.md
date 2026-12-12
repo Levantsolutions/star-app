@@ -1,8 +1,8 @@
-# Handoff (current state, 2026-12-10)
+# Handoff (current state, 2026-12-12)
 
 ## Where things stand
-- **main:** 4f3c693 (Step D #30 and the display-size fix #31). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
-- **Open work:** PR #32 (branch `claude/dialog-display-size`): dialogs follow the display size, and long words hyphenate at 200% text.
+- **main:** 72a3a5f (#32 merged: dialogs follow the display size; long words hyphenate at 200% text). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** none on main. The real-mode wiring plan below starts with this docs PR.
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
@@ -29,14 +29,28 @@
 - **Approvals:** expense claims appear only with the expense-approval permission. The list, the decision and the waiting count follow one rule (demo, tested).
 
 ## Platform contract
-- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md` and `openapi.yaml` (`info.version: "1"`), read at platform commit c6d4e99. `ContractV1` (shared/.../api/Contract.kt) holds its routes:
+- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md`, `openapi.yaml` (`info.version: "1"`) and `PLANNED-STEPS.md`, read at platform main **d01bba0** (2026-12-12). Earlier reads: c6d4e99.
+- The contract now serves steps 1.1, 1.1a, 1.2, pupil, 1.3 (parts 1, 2 and 2b), chat, 1.4, 1.5, 1.6 and 1.7. Planned only: 1.1b (config push), 1.7b (an email), 1.9 (session renewal, owner decision).
+- `ContractV1` (shared/.../api/Contract.kt) holds the routes the app calls. Today, real mode calls only:
   - native sign-in, second step and sign-out;
   - `/api/v1/mobile/me`;
   - notifications list and mark-as-read;
   - device put and delete.
+- Every other contract route joins `ContractV1` in the PR that wires its screen (plan below). Real mode shows "not available" for any feature the capability answer does not list, and for anything the contract does not serve.
 - Native sign-in exists only on local, CI and Dev. On Dev, sign-in shows "Can't reach the school service" (503) until the owner's app-config key exists; do not work around it.
-- The features the app still needs are listed by name in docs/APIS-NEEDED.md.
-- Real mode shows "not available" until each route exists.
+- docs/APIS-NEEDED.md gives each request as Built (with routes), Partial or Open.
+
+## Real-mode wiring plan (one PR per step, squash-merged by the liaison)
+Each PR adds its routes to `ContractV1`, lists every new route call in the PR body, keeps demo mode working, adds unit tests for parsing, errors and permission gating, and shows a feature only when the capability answer lists it.
+
+1. **Docs** (this PR): handoff, APIs-needed reconciled, this plan.
+2. **Account security:** `GET capabilities` drives which tiles show (never client guesses); `POST step-up` and the retry-once rule for 403 `step_up_required`; two-step enrol and confirm, native password (temporary password), account password change and new recovery codes. Independent review before ready.
+3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). May split into 3a (overview, children, week, calendar, timetable, announcements) and 3b (events, forms, notices, inbox).
+4. **Fees:** list, checkout (step-up `fee.pay`, `Idempotency-Key`, system browser tab) and the return by ref; only `GET fees/checkout/{ref}` says paid. Money is integer minor units plus currency. Independent review before ready.
+5. **Pupil:** overview, work, progress, timetable, for a STUDENT token only (test switch on local, CI and Dev).
+6. **Teacher:** classes, roster, attendance (read and save), assignments, grading queue (read only; marking stays on the web).
+7. **Staff:** expenses (list, create, detail, receipts upload, patch, submit, decide with step-up), leave (list, create, decide with step-up, calendar), school family-notices (list, acknowledge or cancel with step-up), event fee reviews (list, review with step-up). May split 7a expenses, 7b the rest.
+8. **Chat and signing:** chat list, contacts, thread, send, block and unblock (block always offered); signing list, session, document (shown before signing), sign with step-up. Independent review before ready.
 
 ## CI, screenshots, test builds
 - **CI** (`ci.yml`): runs on pull requests (not drafts) and `v*` tags, never on pushes to main (owner, 9 Dec). It runs the gates, then lint, detekt, the unit and screenshot-verify tests and a debug build. No macOS or iOS jobs.
@@ -69,13 +83,15 @@
   - edge to edge on Android 15.
 
 ## Next steps
-1. **Owner:** check dev.8 on an Android 15 phone. Top and bottom bars in English and Arabic, light and dark, on the welcome, sign-in, guardian home and principal home screens.
-2. **Step D (owner's spec):**
-   - Welcome picture: the same school drawing, with the STARUCATION mark merged in (on the flag or above the door), as a vector in the v3 palette.
-   - App icon redesign: adaptive icon with separate foreground and background layers; the star and folio inside the 66 dp safe zone, with no tile inside the tile; a monochrome layer; an opaque iOS set at every size.
-   - Show the icon on light and dark home screens in the PR.
-   - One PR, with before/after sheets.
-3. **Store publishing only after the owner's approval.** First the native language reviews, and making star-app private before any release key is created.
+1. **Claude:** the wiring plan above, in order.
+2. **Owner items (not Claude's):**
+   - check dev.8 on an Android 15 phone (top and bottom bars, EN and AR, light and dark, welcome, sign-in, guardian and principal homes);
+   - the app-config signing keys (public keys to pin) and a Dev address the app can reach;
+   - turning on native sign-in and the pupil test switch per environment on the Control Plane;
+   - publishing `/.well-known/assetlinks.json` and `apple-app-site-association` on starucation.com, so fee payments return to the app;
+   - native language review of Arabic, French and German;
+   - making star-app private before any release key is created; the release key itself;
+   - store publishing.
 
 ## Standing rules (owner)
 - **Repositories:** change only star-app; the platform repository is read-only. Its earlier internal name, and the Dev host, never appear in files, branches, commits or PR text.
