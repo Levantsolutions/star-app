@@ -80,6 +80,9 @@ import com.starucation.app.ui.screens.RecoveryCodesContent
 import com.starucation.app.ui.screens.NewPasswordContent
 import com.starucation.core.api.PasswordRule
 import com.starucation.core.auth.SignInFlow
+import com.starucation.core.auth.AccountFlow
+import com.starucation.app.ui.screens.AccountActions
+import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeContent
 import com.starucation.app.ui.screens.roleName
@@ -281,18 +284,52 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     // ---- signed in (settings) ----
 
-    @Test fun settings() = shot("settings", familyFace = false) {
+    @Test fun settings() = settingsShot("settings", account = false)
+    // Step 1.7: the account section appears only where the capability answer gives write access.
+    @Test fun settingsAccount() = settingsShot("settings_account", account = true)
+    @Test fun settingsAccountDark() = settingsShot("settings_account_dark", account = true, dark = true)
+
+    private fun settingsShot(name: String, account: Boolean, dark: Boolean = false) = shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
         val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
         Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
             SettingsScreen(
                 padding,
-                SettingsActions(StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {}),
+                SettingsActions(
+                    StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {},
+                    canChangePassword = account, canRenewCodes = account, passwordChanged = account,
+                ),
                 updater = null, bundles = NoConfig, metered = { false },
             )
         })
     }
+
+    // ---- signed in (Settings > Account, step 1.7) ----
+
+    private val noAccount = AccountActions({}, { _, _ -> }, {}, {}, {})
+    private fun account(name: String, state: AccountFlow.State, fontScale: Float = 1f, dark: Boolean = false) =
+        shot(name, familyFace = false, fontScale = fontScale, dark = dark) { AccountContent(PaddingValues(), state, noAccount) }
+    private val passwordForm = AccountFlow.State.Form(AccountFlow.Task.PASSWORD)
+    private val stepUp = AccountFlow.State.StepUp(AccountFlow.Task.PASSWORD)
+    @Test fun accountPassword() = account("account_password", passwordForm)
+    @Test fun accountPasswordDark() = account("account_password_dark", passwordForm, dark = true)
+    @Test fun accountPasswordLargeText() = account("account_password_text200", passwordForm, fontScale = 2f)
+    @Test fun accountPasswordWrong() =
+        account("account_password_wrong", passwordForm.copy(problem = AccountFlow.Problem.CurrentPasswordWrong))
+    @Test fun accountPasswordRejected() =
+        account("account_password_rejected", passwordForm.copy(problem = AccountFlow.Problem.Rejected(PasswordRule.WEAK)))
+    @Test fun accountNewCodes() = account("account_new_codes", AccountFlow.State.Form(AccountFlow.Task.RECOVERY_CODES))
+    @Test fun accountNewCodesOff() = account(
+        "account_new_codes_off", AccountFlow.State.Form(AccountFlow.Task.RECOVERY_CODES, problem = AccountFlow.Problem.TwoStepOff),
+    )
+    @Test fun stepUpPrompt() = account("step_up", stepUp)
+    @Test fun stepUpDark() = account("step_up_dark", stepUp, dark = true)
+    @Test fun stepUpLargeText() = account("step_up_text200", stepUp, fontScale = 2f)
+    @Test fun stepUpWrong() = account("step_up_wrong", stepUp.copy(problem = AccountFlow.Problem.WrongCode))
+    @Test fun accountCodes() = account("account_codes", AccountFlow.State.Codes(exampleCodes))
+    @Test fun accountCodesDark() = account("account_codes_dark", AccountFlow.State.Codes(exampleCodes), dark = true)
+    @Test fun accountCodesLargeText() = account("account_codes_text200", AccountFlow.State.Codes(exampleCodes), fontScale = 2f)
 
     // ---- demo: Today and the journeys, per role ----
 

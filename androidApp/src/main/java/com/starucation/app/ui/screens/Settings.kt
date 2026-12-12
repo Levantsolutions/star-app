@@ -43,6 +43,7 @@ import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
+import com.starucation.core.auth.AccountFlow
 import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.UpdateOutcome
@@ -60,6 +61,12 @@ data class SettingsActions(
     val onAppLock: (Boolean) -> Unit,
     val schoolOrigin: String,
     val onSignOut: () -> Unit,
+    /** Shown only when the capability answer lists `account.password` / `account.recovery` with write access. */
+    val canChangePassword: Boolean = false,
+    val canRenewCodes: Boolean = false,
+    val onAccount: (AccountFlow.Task) -> Unit = {},
+    /** The password was just changed here: other sessions were signed out. */
+    val passwordChanged: Boolean = false,
 )
 
 @Composable
@@ -103,6 +110,17 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
                 Text(stringResource(R.string.settings_app_lock_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Switch(checked = a.appLock, onCheckedChange = a.onAppLock,
                     colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.surface))
+            }
+        }
+
+        if (a.canChangePassword || a.canRenewCodes || a.passwordChanged) {
+            item { SectionTitle(stringResource(R.string.settings_account)) }
+            if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
+            if (a.canChangePassword) {
+                item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
+            }
+            if (a.canRenewCodes) {
+                item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
             }
         }
 

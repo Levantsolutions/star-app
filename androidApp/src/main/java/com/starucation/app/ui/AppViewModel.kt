@@ -11,6 +11,8 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.NewSession
 import com.starucation.core.api.PasswordRule
 import com.starucation.core.api.Refusal
+import com.starucation.core.api.AccountSecurityApi
+import com.starucation.core.auth.AccountFlow
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.capability.capabilities
 import com.starucation.core.data.PlatformSource
@@ -168,6 +170,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). */
     fun sessionEnded(place: ReturnPoint?) {
+        closeAccount()
+        _passwordChanged.value = false
         ConcernDraft.clear()
         returnPoint = place
         graph.clearSession()
@@ -175,15 +179,89 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.SignIn(again = true)
     }
 
-    fun updateRequired() { ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
+    fun updateRequired() { closeAccount(); ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 
     fun signOut(session: SchoolSession) {
+        closeAccount()
+        _passwordChanged.value = false
         ConcernDraft.clear()
         viewModelScope.launch {
             graph.signOut(session)
             _screen.value = Screen.Welcome
+        }
+    }
+
+    // ---- account (Settings, contract step 1.7) -------------------------------------
+
+    private var account: AccountFlow? = null
+    private val _account = MutableStateFlow<AccountFlow.State?>(null)
+
+    /** The open account screen in Settings, or null. Kept here so new recovery codes survive a rotation. */
+    val accountState: StateFlow<AccountFlow.State?> = _account
+
+    private val _passwordChanged = MutableStateFlow(false)
+
+    /** True after a password change in this session, so Settings can say other sessions were signed out. */
+    val passwordChanged: StateFlow<Boolean> = _passwordChanged
+
+    fun openAccount(task: AccountFlow.Task) {
+        if (_screen.value !is Screen.Signed) return
+        val f = AccountFlow(AccountSecurityApi(graph.api())) { (_screen.value as? Screen.Signed)?.session?.token.orEmpty() }
+        account = f
+        _passwordChanged.value = false
+        _account.value = f.open(task)
+    }
+
+    fun changePassword(current: String, new: String) = runAccount { it.changePassword(current, new) }
+    fun newRecoveryCodes(code: String) = runAccount { it.newRecoveryCodes(code) }
+    fun confirmStepUp(code: String) = runAccount { it.confirmStepUp(code) }
+
+    /** Leaves the account screens; a password or code held for a step-up is dropped. */
+    fun closeAccount() {
+        account?.close()
+        account = null
+        _account.value = null
+    }
+
+    private fun runAccount(call: suspend (AccountFlow) -> AccountFlow.State) {
+        val f = account ?: return
+        _account.value = when (val now = _account.value) {
+            is AccountFlow.State.Form -> if (now.busy) return else now.copy(busy = true, problem = null)
+            is AccountFlow.State.StepUp -> if (now.busy) return else now.copy(busy = true, problem = null)
+            else -> return
+        }
+        viewModelScope.launch {
+            val next = call(f)
+            if (account === f) onAccount(next) // closed meanwhile: the answer is dropped
+        }
+    }
+
+    private fun onAccount(state: AccountFlow.State) {
+        val problem = (state as? AccountFlow.State.Form)?.problem ?: (state as? AccountFlow.State.StepUp)?.problem
+        when {
+            (problem as? AccountFlow.Problem.Error)?.error == ApiError.UpdateRequired -> updateRequired()
+            state is AccountFlow.State.PasswordChanged -> {
+                // Store the new token at once: the old one and every other session are already signed out.
+                closeAccount()
+                val session = toSession(state.session)
+                graph.saveSession(session)
+                _passwordChanged.value = true
+                _screen.value = enterSessionScreen(session, fewCodes = false)
+            }
+            state is AccountFlow.State.SignInAgain -> {
+                closeAccount()
+                val refusal = state.refusal
+                if (refusal == null) sessionEnded(null)
+                else {
+                    ConcernDraft.clear()
+                    graph.clearSession()
+                    flow = newFlow()
+                    _screen.value = Screen.Refused(refusal)
+                }
+            }
+            else -> _account.value = state
         }
     }
 

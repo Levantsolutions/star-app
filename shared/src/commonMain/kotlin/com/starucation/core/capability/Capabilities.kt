@@ -140,6 +140,9 @@ class CapabilityEngine(
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
+    /** True when the answer lists the platform feature [key] (one with no area of its own, such as `account.password`) for writing. */
+    fun canWriteFeature(key: String): Boolean = answer.canWrite(key)
+
     /** Students never see fees, whatever any answer says (platform rule). */
     fun isVisibleFor(role: Role, module: Module): Boolean {
         if (role == Role.STUDENT && module == Module.FEES) return false

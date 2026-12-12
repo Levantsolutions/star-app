@@ -57,6 +57,23 @@
     <string name="password_rules">Mindestens 8 Zeichen, mit einem Buchstaben und einer Ziffer. Vermeiden Sie gängige Passwörter und Teile Ihrer Adresse.</string>
     <string name="password_rejected_weak">Dieses Passwort ist zu schwach. Verwenden Sie mindestens 8 Zeichen mit einem Buchstaben und einer Ziffer und vermeiden Sie gängige Passwörter.</string>
     <string name="password_rejected_personal">Dieses Passwort enthält einen Teil Ihrer Adresse oder das vorläufige Passwort. Wählen Sie ein anderes.</string>
+    <string name="settings_account">Konto</string>
+    <string name="account_change_password">Passwort ändern</string>
+    <string name="account_new_codes">Neue Wiederherstellungscodes erhalten</string>
+    <string name="account_password_body">Wenn Sie Ihr Passwort ändern, werden Sie auf allen anderen Telefonen und im Web abgemeldet.</string>
+    <string name="account_current_password">Aktuelles Passwort</string>
+    <string name="account_password_wrong">Das aktuelle Passwort ist nicht richtig.</string>
+    <string name="account_password_conflict">Ihr Passwort wurde inzwischen geändert. Versuchen Sie es erneut.</string>
+    <string name="account_password_changed">Ihr Passwort ist geändert. Auf Ihren anderen Telefonen und im Web wurden Sie abgemeldet.</string>
+    <string name="account_codes_body">Neue Codes ersetzen Ihre alten, die dann nicht mehr funktionieren. Geben Sie einen Code aus Ihrer Authentifizierungs-App ein.</string>
+    <string name="account_codes_get">Neue Codes erhalten</string>
+    <string name="account_code_wrong">Dieser Code wurde nicht angenommen. Warten Sie auf einen neuen Code und versuchen Sie es erneut.</string>
+    <string name="account_two_step_off">Die Zwei-Schritt-Anmeldung ist für Ihr Konto aus. Aktivieren Sie sie zuerst im Web.</string>
+    <string name="step_up_title">Bestätigen Sie, dass Sie es sind</string>
+    <string name="step_up_body">Geben Sie einen Code aus Ihrer Authentifizierungs-App oder einen Ihrer Wiederherstellungscodes ein.</string>
+    <string name="step_up_code_label">Code</string>
+    <string name="step_up_confirm">Bestätigen</string>
+    <string name="step_up_not_accepted">Die Schule verlangt weiterhin eine Bestätigung. Versuchen Sie es gleich noch einmal.</string>
 
     <string name="refusal_platform_title">Diese App ist für Schulen</string>
     <string name="refusal_platform_body">Dieses Konto ist kein Schulkonto. Bitte nutzen Sie die Website.</string>

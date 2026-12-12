@@ -158,7 +158,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 
 /** Back, as a quiet action with the arrow pointing the reading direction. */
 @Composable
-private fun BackButton(onBack: () -> Unit) {
+internal fun BackButton(onBack: () -> Unit) {
     TextButton(
         onClick = onBack, modifier = Modifier.heightIn(min = MinTouchTarget), shape = ControlShape,
         contentPadding = PaddingValues(start = StarSpace.xs, end = StarSpace.md),

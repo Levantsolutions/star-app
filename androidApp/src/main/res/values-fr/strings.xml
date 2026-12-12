@@ -57,6 +57,23 @@
     <string name="password_rules">Au moins 8 caractères, avec une lettre et un chiffre. Évitez les mots de passe courants et les parties de votre adresse.</string>
     <string name="password_rejected_weak">Ce mot de passe est trop faible. Utilisez au moins 8 caractères avec une lettre et un chiffre, et évitez les mots de passe courants.</string>
     <string name="password_rejected_personal">Ce mot de passe contient une partie de votre adresse ou le mot de passe temporaire. Choisissez-en un autre.</string>
+    <string name="settings_account">Compte</string>
+    <string name="account_change_password">Changer le mot de passe</string>
+    <string name="account_new_codes">Obtenir de nouveaux codes de récupération</string>
+    <string name="account_password_body">Changer votre mot de passe vous déconnecte de tous les autres téléphones et du site web.</string>
+    <string name="account_current_password">Mot de passe actuel</string>
+    <string name="account_password_wrong">Le mot de passe actuel n\'est pas correct.</string>
+    <string name="account_password_conflict">Votre mot de passe a été modifié entre-temps. Réessayez.</string>
+    <string name="account_password_changed">Votre mot de passe est modifié. Vous avez été déconnecté de vos autres téléphones et du site web.</string>
+    <string name="account_codes_body">Les nouveaux codes remplacent les anciens, qui ne fonctionnent plus. Saisissez un code de votre application d\'authentification.</string>
+    <string name="account_codes_get">Obtenir de nouveaux codes</string>
+    <string name="account_code_wrong">Ce code n\'a pas été accepté. Attendez un nouveau code et réessayez.</string>
+    <string name="account_two_step_off">La connexion en deux étapes est désactivée pour votre compte. Activez-la d\'abord sur le site web.</string>
+    <string name="step_up_title">Confirmez votre identité</string>
+    <string name="step_up_body">Saisissez un code de votre application d\'authentification ou l\'un de vos codes de récupération.</string>
+    <string name="step_up_code_label">Code</string>
+    <string name="step_up_confirm">Confirmer</string>
+    <string name="step_up_not_accepted">L\'école demande encore une confirmation. Réessayez dans un instant.</string>
 
     <string name="refusal_platform_title">Cette application est destinée aux écoles</string>
     <string name="refusal_platform_body">Ce compte n’est pas un compte d’école. Veuillez utiliser le site web.</string>
