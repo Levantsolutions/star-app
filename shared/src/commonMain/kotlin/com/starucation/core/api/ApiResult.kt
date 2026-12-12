@@ -13,6 +13,12 @@ sealed interface ApiError {
     /** 403 with an optional machine code. */
     data class Forbidden(val code: String?) : ApiError
 
+    /**
+     * 403 `step_up_required`: confirm the person with a fresh code (`POST /api/v1/mobile/step-up`), then repeat the
+     * same request once (see [withStepUp]).
+     */
+    data object StepUpRequired : ApiError
+
     data object NotFound : ApiError
     data class Conflict(val code: String?) : ApiError
     data class Invalid(val code: String?) : ApiError

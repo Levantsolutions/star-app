@@ -60,4 +60,74 @@ class SignInFlowTest {
         val f = flow(FakeTransport(status(403, """{"error":"x","code":"school_closed"}""")))
         assertEquals(SignInFlow.State.Refused(Refusal.SCHOOL_CLOSED), f.submitCredentials("a", "b"))
     }
+
+    // ---- step 1.7 ---------------------------------------------------------------------------------
+
+    private val setup = status(401, """{"error":"x","code":"two_step_setup","setupRequired":"two_step","challenge":"setup-challenge","expiresAt":"z"}""")
+    private val key = ok("""{"otpauthUri":"otpauth://totp/x?secret=K","manualKey":"KEYKEY","expiresAt":"z"}""")
+    private fun flow17(t: FakeTransport) =
+        SignInFlow(MobileApi(t, ApiHost.production, "0.1.0", delay = {}), nowMillis = { now }, acceptAccountStep = { true })
+
+    @Test
+    fun setUpTwoStepThenKeepCodesThenSignedIn() = runSuspend {
+        val t = FakeTransport(setup, key, status(401, """{"error":"x","code":"code_invalid"}"""),
+            ok("""{"recoveryCodes":["r1","r2"],"token":"T","expiresAt":"z","user":{"id":"u","name":"N","role":"GUARDIAN","schoolName":"S"}}"""))
+        val f = flow17(t)
+        assertEquals(SignInFlow.State.SetUpTwoStep(null, wrongCode = false, attemptsLeft = 5), f.submitCredentials("a", "b"))
+        val withKey = assertIs<SignInFlow.State.SetUpTwoStep>(f.fetchSetupKey())
+        assertEquals("KEYKEY", withKey.key?.manualKey)
+        val wrongOnce = assertIs<SignInFlow.State.SetUpTwoStep>(f.confirmSetup("000000"))
+        assertTrue(wrongOnce.wrongCode)
+        assertEquals(4, wrongOnce.attemptsLeft)
+        val codes = assertIs<SignInFlow.State.KeepRecoveryCodes>(f.confirmSetup("123456"))
+        assertEquals(listOf("r1", "r2"), codes.codes)
+        assertTrue("r1" !in codes.toString())
+        assertIs<SignInFlow.State.SignedIn>(f.codesKept())
+    }
+
+    @Test
+    fun setupChallengeEndsAfterFifteenMinutes() = runSuspend {
+        val t = FakeTransport(setup)
+        val f = flow17(t)
+        f.submitCredentials("a", "b")
+        now += SignInFlow.SETUP_LIFETIME_MILLIS
+        assertEquals(SignInFlow.State.ChallengeEnded, f.fetchSetupKey())
+        assertEquals(1, t.sent.size)
+    }
+
+    @Test
+    fun setupThatEndsWithCodesShowsThemThenSignsInAgain() = runSuspend {
+        val f = flow17(FakeTransport(setup, key, status(401, """{"error":"x","code":"challenge_gone","recoveryCodes":["r1"]}""")))
+        f.submitCredentials("a", "b"); f.fetchSetupKey()
+        val codes = assertIs<SignInFlow.State.KeepRecoveryCodes>(f.confirmSetup("123456"))
+        assertEquals(SignInFlow.AfterCodes.SIGN_IN_AGAIN, codes.then)
+        assertEquals(SignInFlow.State.ChallengeEnded, f.codesKept())
+    }
+
+    @Test
+    fun temporaryPasswordAfterTheCode() = runSuspend {
+        val f = flow17(FakeTransport(mfa, ok("""{"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z"}"""),
+            status(400), ok("""{"token":"T","expiresAt":"z","user":{"id":"u","name":"N","role":"GUARDIAN","schoolName":"S"}}""")))
+        f.submitCredentials("a", "b")
+        assertEquals(SignInFlow.State.ChangeTemporaryPassword(null), f.submitCode("123456"))
+        assertEquals(SignInFlow.State.ChangeTemporaryPassword(com.starucation.core.api.PasswordRule.WEAK), f.submitNewPassword("short"))
+        assertIs<SignInFlow.State.SignedIn>(f.submitNewPassword("long-enough-1"))
+    }
+
+    @Test
+    fun ticketEndsAfterTenMinutes() = runSuspend {
+        val t = FakeTransport(mfa, ok("""{"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z"}"""))
+        val f = flow17(t)
+        f.submitCredentials("a", "b"); f.submitCode("123456")
+        now += SignInFlow.TICKET_LIFETIME_MILLIS
+        assertEquals(SignInFlow.State.ChallengeEnded, f.submitNewPassword("long-enough-1"))
+        assertEquals(2, t.sent.size)
+    }
+
+    @Test
+    fun withoutTheOptInNothingIsAccepted() = runSuspend {
+        val t = FakeTransport(mfa)
+        flow(t).submitCredentials("a", "b")
+        assertTrue("accept" !in t.sent.single().body.orEmpty())
+    }
 }

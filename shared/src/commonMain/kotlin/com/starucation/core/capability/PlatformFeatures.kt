@@ -1,0 +1,55 @@
+package com.starucation.core.capability
+
+/**
+ * The platform's feature keys (capability answer `features`, contract v1) and the app areas each one opens.
+ *
+ * A module shows in real mode only when the answer lists one of its keys AND the app has wired that key's
+ * routes ([WIRED]). A key the answer lists but the app has not wired yet keeps its area hidden, so a person
+ * never reaches a screen the app cannot fill. Keys are never renamed or reused on the platform.
+ */
+object PlatformFeatures {
+    const val NOTIFICATIONS = "notifications"
+    const val STEP_UP = "stepup"
+    const val ACCOUNT_PASSWORD = "account.password"
+    const val ACCOUNT_RECOVERY = "account.recovery"
+
+    /** The step that brings two-step set-up and the temporary-password change into the app. */
+    const val STEP_ACCOUNT = "1.7"
+
+    /** Platform key to the app areas it opens. Keys that open no area of their own (step-up, account) are absent. */
+    val MODULES: Map<String, Set<Module>> = mapOf(
+        NOTIFICATIONS to setOf(Module.NOTIFICATIONS),
+        "calendar" to setOf(Module.CALENDAR),
+        "timetable" to setOf(Module.TIMETABLE),
+        "announcements" to setOf(Module.ANNOUNCEMENTS),
+        "forms" to setOf(Module.FORMS),
+        "fees" to setOf(Module.FEES),
+        "inbox" to setOf(Module.MESSAGES),
+        "chat" to setOf(Module.CHAT),
+        "pupil" to setOf(Module.HOMEWORK, Module.GRADES, Module.TIMETABLE),
+        "expenses" to setOf(Module.EXPENSES),
+        "leave" to setOf(Module.LEAVE),
+        "approvals" to setOf(Module.APPROVALS),
+        "signing" to setOf(Module.SIGNATURES),
+        "teacher.classes" to setOf(Module.CLASSES),
+        "teacher.attendance" to setOf(Module.ATTENDANCE),
+        "teacher.assignments" to setOf(Module.HOMEWORK),
+        "teacher.grading" to setOf(Module.GRADES),
+    )
+
+    /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
+    val WIRED: Set<String> = setOf(NOTIFICATIONS)
+
+    /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
+    fun modules(features: Map<String, Access>, wired: Set<String> = WIRED): Map<Module, Access> {
+        val out = mutableMapOf<Module, Access>()
+        for ((key, access) in features) {
+            if (key !in wired || !access.read) continue
+            for (module in MODULES[key].orEmpty()) {
+                val held = out[module]
+                out[module] = if (held == null) access else Access(true, held.write || access.write)
+            }
+        }
+        return out
+    }
+}

@@ -27,9 +27,22 @@ object ContractV1 {
     val DEVICE_PUT = Route(HttpMethod.PUT, "/api/v1/mobile/device")
     val DEVICE_DELETE = Route(HttpMethod.DELETE, "/api/v1/mobile/device")
 
+    // Step 1.1: capabilities and step-up.
+    val CAPABILITIES = Route(HttpMethod.GET, "/api/v1/mobile/capabilities")
+    val STEP_UP = Route(HttpMethod.POST, "/api/v1/mobile/step-up")
+
+    // Step 1.7: two-step set-up, temporary password, password change, recovery codes.
+    val TWO_STEP_ENROL = Route(HttpMethod.POST, "/api/auth/native/two-step/enrol")
+    val TWO_STEP_CONFIRM = Route(HttpMethod.POST, "/api/auth/native/two-step/confirm")
+    val NATIVE_PASSWORD = Route(HttpMethod.POST, "/api/auth/native/password")
+    val ACCOUNT_PASSWORD = Route(HttpMethod.POST, "/api/v1/mobile/account/password")
+    val ACCOUNT_RECOVERY_CODES = Route(HttpMethod.POST, "/api/v1/mobile/account/recovery-codes")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
+        CAPABILITIES, STEP_UP,
+        TWO_STEP_ENROL, TWO_STEP_CONFIRM, NATIVE_PASSWORD, ACCOUNT_PASSWORD, ACCOUNT_RECOVERY_CODES,
     )
 
     /** Notification page size bounds from the contract. */
