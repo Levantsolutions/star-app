@@ -232,9 +232,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is AccountFlow.State.StepUp -> if (now.busy) return else now.copy(busy = true, problem = null)
             else -> return
         }
+        val signedAs = (_screen.value as? Screen.Signed)?.session?.token
         viewModelScope.launch {
             val next = call(f)
-            if (account === f) onAccount(next) // closed meanwhile: the answer is dropped
+            val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
+            when {
+                account === f -> onAccount(next)
+                // Closed meanwhile (back, another tab): a new session or a sign-out still applies while the same session is
+                // signed in, so a changed password never leaves the app on the revoked token. Anything else is dropped.
+                ends && signedAs != null && (_screen.value as? Screen.Signed)?.session?.token == signedAs -> onAccount(next)
+            }
         }
     }
 

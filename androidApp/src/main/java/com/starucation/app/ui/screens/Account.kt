@@ -60,7 +60,7 @@ data class AccountActions(
 fun AccountContent(padding: PaddingValues, state: AccountFlow.State, a: AccountActions) {
     SecureWindow()
     // The codes are shown once: leaving them needs the button, so they are not lost to a stray back gesture.
-    BackHandler { if (state is AccountFlow.State.Codes) a.onCodesKept() else a.onBack() }
+    BackHandler { if (state !is AccountFlow.State.Codes) a.onBack() }
     when (state) {
         is AccountFlow.State.Form -> when (state.task) {
             Task.PASSWORD -> ChangePassword(padding, state, a)

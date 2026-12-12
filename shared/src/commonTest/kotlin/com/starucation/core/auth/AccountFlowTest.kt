@@ -134,4 +134,13 @@ class AccountFlowTest {
         assertFalse(f.holdsSecret)
         assertEquals(State.Form(Task.RECOVERY_CODES), f.open(Task.RECOVERY_CODES))
     }
+
+    @Test
+    fun anAnswerAfterCloseHoldsNoSecret() = runSuspend {
+        // The person left while the request was on its way; its step-up answer must not keep the passwords.
+        val f = flow(FakeTransport(stepUpRequired))
+        f.close()
+        assertEquals(State.StepUp(Task.PASSWORD), f.changePassword("a", "b"))
+        assertFalse(f.holdsSecret)
+    }
 }

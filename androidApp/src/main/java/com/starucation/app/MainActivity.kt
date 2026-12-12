@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -282,6 +283,9 @@ class MainActivity : FragmentActivity() {
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             settings = { padding ->
+                // Leaving Settings for another tab closes the account screens, so no typed secret or shown code stays in
+                // memory; a rotation keeps them.
+                DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) vm.closeAccount() } }
                 val account = accountState
                 if (account != null) {
                     AccountContent(

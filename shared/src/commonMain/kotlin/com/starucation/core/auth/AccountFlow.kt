@@ -60,11 +60,12 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
     }
 
     private var pending: Pending? = null
+    private var closed = false
 
-    fun open(task: Task): State { pending = null; return State.Form(task) }
+    fun open(task: Task): State { pending = null; closed = false; return State.Form(task) }
 
-    /** Leaves the flow: any held secret is dropped. */
-    fun close() { pending = null }
+    /** Leaves the flow: any held secret is dropped, and an answer still on its way cannot hold one again. */
+    fun close() { pending = null; closed = true }
 
     suspend fun changePassword(current: String, new: String): State = send(Pending.Password(current, new), afterStepUp = false)
 
@@ -116,7 +117,7 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
 
     private fun stepUp(request: Pending, task: Task, afterStepUp: Boolean): State =
         if (afterStepUp) done(State.Form(task, problem = Problem.StepUpNotAccepted))
-        else { pending = request; State.StepUp(task) }
+        else { if (!closed) pending = request; State.StepUp(task) }
 
     private fun failed(task: Task, error: ApiError): State =
         done(if (error == ApiError.SignInAgain) State.SignInAgain(null) else State.Form(task, problem = Problem.Error(error)))
