@@ -77,7 +77,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun newFlow() = SignInFlow(graph.api(), System::currentTimeMillis, acceptAccountStep = graph::serverServesAccountStep)
+    private fun newFlow() = SignInFlow(graph.api(), System::currentTimeMillis)
 
     fun chooseSignIn() {
         flow = newFlow()
@@ -159,11 +159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val source = OfflineSource(
             PlatformSource(
                 graph.api(), token = { session.token }, today = { today() },
-                capabilityFetcher = {
-                    graph.api().capabilities(session.token).also { r ->
-                        (r as? com.starucation.core.api.ApiResult.Ok)?.let { graph.rememberServerSteps(it.value.steps) }
-                    }
-                },
+                capabilityFetcher = { graph.api().capabilities(session.token) },
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )

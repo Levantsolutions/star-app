@@ -97,12 +97,13 @@ class MobileApi(
      * (docs/DECISIONS.md D-073); without it the set-up and temporary-password refusals stay as in step 1.1.
      */
     suspend fun signIn(emailOrSignInId: String, password: String, accept: Boolean = false): SignInAnswer {
-        val body = buildJsonObject {
-            put("email", emailOrSignInId)
-            put("password", password)
-            if (accept) put("accept", ACCEPT_STEP_1_7)
-        }.toString()
-        val response = when (val r = send(ContractV1.SIGN_IN, token = null, body = body)) {
+        val response = when (val r = sendOptingIn(ContractV1.SIGN_IN, accept) { optIn ->
+            buildJsonObject {
+                put("email", emailOrSignInId)
+                put("password", password)
+                if (optIn) put("accept", ACCEPT_STEP_1_7)
+            }.toString()
+        }) {
             is Sent.Response -> r.response
             is Sent.Error -> return SignInAnswer.Failed(r.error)
         }
@@ -125,13 +126,25 @@ class MobileApi(
         }
     }
 
+    /**
+     * Sends a sign-in request with the step 1.7 opt-in when [accept] is set (D-073). A server without step 1.7
+     * refuses the unknown `accept` field with 400 before it checks anything else, so that one answer is repeated
+     * once without the opt-in and the person signs in as before.
+     */
+    private suspend fun sendOptingIn(route: Route, accept: Boolean, body: (Boolean) -> String): Sent {
+        val first = send(route, token = null, body = body(accept))
+        val refusedOptIn = accept && first is Sent.Response && first.response.status == HTTP_BAD_REQUEST
+        return if (refusedOptIn) send(route, token = null, body = body(false)) else first
+    }
+
     suspend fun secondStep(challenge: String, code: String, accept: Boolean = false): SecondStepAnswer {
-        val body = buildJsonObject {
-            put("challenge", challenge)
-            put("code", code.trim())
-            if (accept) put("accept", ACCEPT_STEP_1_7)
-        }.toString()
-        val response = when (val r = send(ContractV1.SECOND_STEP, token = null, body = body)) {
+        val response = when (val r = sendOptingIn(ContractV1.SECOND_STEP, accept) { optIn ->
+            buildJsonObject {
+                put("challenge", challenge)
+                put("code", code.trim())
+                if (optIn) put("accept", ACCEPT_STEP_1_7)
+            }.toString()
+        }) {
             is Sent.Response -> r.response
             is Sent.Error -> return SecondStepAnswer.Failed(r.error)
         }
@@ -319,6 +332,7 @@ class MobileApi(
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
         private val EDGE_REFUSAL_STATUSES = setOf(401, 403, 407)
         const val STEP_UP_REQUIRED = "step_up_required"
+        private const val HTTP_BAD_REQUEST = 400
         private val ACCEPT_STEP_1_7 = JsonArray(listOf(JsonPrimitive("setup"), JsonPrimitive("password")))
 
         /** `{ token, expiresAt, user }`, the answer that opens a session (second step, set-up, password change). */

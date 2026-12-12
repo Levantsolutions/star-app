@@ -48,7 +48,6 @@ sealed interface ConfirmAnswer {
     data class ChallengeEnded(val recoveryCodes: List<String>) : ConfirmAnswer {
         override fun toString(): String = "ConfirmAnswer.ChallengeEnded(codes=${recoveryCodes.size})"
     }
-    data object AlreadyOn : ConfirmAnswer
     data class Failed(val error: ApiError) : ConfirmAnswer
 }
 
@@ -151,9 +150,7 @@ class AccountSecurityApi(private val api: MobileApi) {
                     if (json.strOrNull("code") == CODE_INVALID) ConfirmAnswer.WrongCode
                     else ConfirmAnswer.ChallengeEnded(json.arrOrEmpty("recoveryCodes").strings())
                 }
-                400 -> ConfirmAnswer.WrongCode
-                409 -> ConfirmAnswer.AlreadyOn
-                410 -> ConfirmAnswer.ChallengeEnded(emptyList())
+                // The contract names only 401 answers here; any other status is a plain failure, never a wrong code.
                 else -> ConfirmAnswer.Failed(api.errorFor(response))
             }
         }

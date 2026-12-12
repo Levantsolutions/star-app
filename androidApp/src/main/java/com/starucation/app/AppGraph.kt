@@ -12,7 +12,6 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
 import com.starucation.core.capability.Module
-import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.host.ApiHost
@@ -62,8 +61,6 @@ class AppGraph(private val context: Context) {
     private val demoStore = SecureStore(context, "demo")
     private val pendingStore = SecureStore(context, "pending")
     private val offline = SecureStore(context, "offline")
-    /** What the fixed host serves (contract steps): server facts, nothing about a person (D-073). */
-    private val serverStore = SecureStore(context, "server")
     val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     // ---- app config (nightly update) -----------------------------------------
@@ -176,19 +173,6 @@ class AppGraph(private val context: Context) {
         }
     }
 
-    /**
-     * Remembers the contract steps the server listed in its last capabilities answer (D-073). Only step names
-     * such as "1.7" are kept: they describe the server, not the account, so sign-out keeps them.
-     */
-    fun rememberServerSteps(steps: Collection<String>) {
-        val known = steps.filter { STEP_NAME.matches(it) }.distinct().sorted().joinToString(",")
-        if (serverStore.read("steps") != known) serverStore.write("steps", known)
-    }
-
-    /** True when the server listed step 1.7, so sign-in may opt in to its answers. */
-    fun serverServesAccountStep(): Boolean =
-        serverStore.read("steps")?.split(",")?.contains(PlatformFeatures.STEP_ACCOUNT) == true
-
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     fun clearSession() = sessionStore.delete("sessions")
 
@@ -227,6 +211,5 @@ class AppGraph(private val context: Context) {
     companion object {
         /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
-        private val STEP_NAME = Regex("[a-z0-9.]{1,16}")
     }
 }

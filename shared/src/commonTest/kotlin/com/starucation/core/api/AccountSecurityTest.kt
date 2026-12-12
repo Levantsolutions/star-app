@@ -92,7 +92,9 @@ class AccountSecurityTest {
         assertEquals(ConfirmAnswer.WrongCode, security(FakeTransport(status(401, """{"error":"x","code":"code_invalid"}"""))).confirm("c", "1"))
         assertEquals(ConfirmAnswer.ChallengeEnded(listOf("k1")), security(FakeTransport(status(401, """{"error":"x","code":"challenge_gone","restart":true,"recoveryCodes":["k1"]}"""))).confirm("c", "1"))
         assertEquals(ConfirmAnswer.ChallengeEnded(emptyList()), security(FakeTransport(status(401, """{"error":"x","code":"challenge_gone"}"""))).confirm("c", "1"))
-        assertEquals(ConfirmAnswer.AlreadyOn, security(FakeTransport(status(409))).confirm("c", "1"))
+        // Statuses the contract does not name for confirm are failures, never a wrong code that uses up an attempt.
+        assertIs<ConfirmAnswer.Failed>(security(FakeTransport(status(400, """{"error":"x"}"""))).confirm("c", "1"))
+        assertIs<ConfirmAnswer.Failed>(security(FakeTransport(status(409))).confirm("c", "1"))
         assertEquals(ConfirmAnswer.Failed(ApiError.Unexpected), security(FakeTransport(ok("""{"token":"x"}"""))).confirm("c", "1"))
     }
 

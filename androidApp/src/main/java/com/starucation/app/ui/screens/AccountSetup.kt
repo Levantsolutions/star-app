@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,7 +49,8 @@ fun SetUpTwoStepScreen(vm: AppViewModel, s: Screen.SetUpTwoStep) =
 @Composable
 fun SetUpTwoStepContent(s: Screen.SetUpTwoStep, onBack: () -> Unit, onShowKey: () -> Unit, onConfirm: (String) -> Unit) {
     if (s.key != null) SecureWindow()
-    var code by rememberSaveable { mutableStateOf("") }
+    // Codes and passwords stay out of saved state: they never reach the saved-instance bundle.
+    var code by remember { mutableStateOf("") }
     FormScreen(stringResource(R.string.setup_two_step_title), onBack = onBack) {
         Text(stringResource(R.string.setup_two_step_body), style = MaterialTheme.typography.bodyLarge)
         val key = s.key
@@ -68,7 +70,8 @@ fun SetUpTwoStepContent(s: Screen.SetUpTwoStep, onBack: () -> Unit, onShowKey: (
             if (s.wrong) Notice(pluralStringResource(R.plurals.two_step_wrong, s.attemptsLeft, s.attemptsLeft), NoticeTone.ERROR)
             s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
             PrimaryButton(stringResource(R.string.setup_two_step_turn_on), { onConfirm(code) }, enabled = !s.busy && code.length >= 6)
-            QuietButton(stringResource(R.string.setup_two_step_new_key), onShowKey)
+            // A new key replaces the one already in the authenticator, so a tap while a request runs is ignored.
+            QuietButton(stringResource(R.string.setup_two_step_new_key), { if (!s.busy) onShowKey() })
         }
     }
 }
@@ -98,7 +101,8 @@ fun NewPasswordScreen(vm: AppViewModel, s: Screen.NewPassword) = NewPasswordCont
 
 @Composable
 fun NewPasswordContent(s: Screen.NewPassword, onBack: () -> Unit, onSubmit: (String) -> Unit) {
-    var password by rememberSaveable { mutableStateOf("") }
+    SecureWindow()
+    var password by remember { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
     FormScreen(stringResource(R.string.new_password_title), onBack = onBack) {
         Text(stringResource(R.string.new_password_body), style = MaterialTheme.typography.bodyLarge)

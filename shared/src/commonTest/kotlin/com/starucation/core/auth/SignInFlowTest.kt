@@ -66,7 +66,7 @@ class SignInFlowTest {
     private val setup = status(401, """{"error":"x","code":"two_step_setup","setupRequired":"two_step","challenge":"setup-challenge","expiresAt":"z"}""")
     private val key = ok("""{"otpauthUri":"otpauth://totp/x?secret=K","manualKey":"KEYKEY","expiresAt":"z"}""")
     private fun flow17(t: FakeTransport) =
-        SignInFlow(MobileApi(t, ApiHost.production, "0.1.0", delay = {}), nowMillis = { now }, acceptAccountStep = { true })
+        SignInFlow(MobileApi(t, ApiHost.production, "0.1.0", delay = {}), nowMillis = { now })
 
     @Test
     fun setUpTwoStepThenKeepCodesThenSignedIn() = runSuspend {
@@ -125,9 +125,34 @@ class SignInFlowTest {
     }
 
     @Test
-    fun withoutTheOptInNothingIsAccepted() = runSuspend {
-        val t = FakeTransport(mfa)
-        flow(t).submitCredentials("a", "b")
-        assertTrue("accept" !in t.sent.single().body.orEmpty())
+    fun aServerWithoutStep17IsAskedOnceMoreWithoutTheOptIn() = runSuspend {
+        val t = FakeTransport(status(400, """{"error":"x"}"""), mfa)
+        assertEquals(SignInFlow.State.EnterCode(SignInFlow.CHALLENGE_ATTEMPTS, wrongCode = false), flow(t).submitCredentials("a", "b"))
+        assertEquals(2, t.sent.size)
+        assertTrue("accept" in t.sent[0].body.orEmpty())
+        assertTrue("accept" !in t.sent[1].body.orEmpty())
+    }
+
+    @Test
+    fun aSecondRefusalIsNotRepeatedAgain() = runSuspend {
+        val t = FakeTransport(status(400, """{"error":"x"}"""), status(400, """{"error":"x"}"""))
+        assertIs<SignInFlow.State.Problem>(flow(t).submitCredentials("a", "b"))
+        assertEquals(2, t.sent.size)
+    }
+
+    @Test
+    fun onlyARefusedCodeUsesUpASetUpAttempt() = runSuspend {
+        val wrong = status(401, """{"error":"x","code":"code_invalid"}""")
+        val busy = status(429, """{"error":"x","code":"rate_limited"}""")
+        val t = FakeTransport(setup, key, busy, busy, wrong, wrong, wrong, wrong, wrong)
+        val f = flow17(t)
+        f.submitCredentials("a", "b"); f.fetchSetupKey()
+        assertIs<SignInFlow.State.Problem>(f.confirmSetup("111111"))
+        assertIs<SignInFlow.State.Problem>(f.confirmSetup("111111"))
+        repeat(4) { i ->
+            val s = assertIs<SignInFlow.State.SetUpTwoStep>(f.confirmSetup("222222"))
+            assertEquals(SignInFlow.CHALLENGE_ATTEMPTS - 1 - i, s.attemptsLeft)
+        }
+        assertEquals(SignInFlow.State.ChallengeEnded, f.confirmSetup("333333"))
     }
 }

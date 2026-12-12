@@ -20,15 +20,14 @@ import com.starucation.core.api.SignInAnswer
  * tracks both so the person is told kindly to start again instead of seeing a
  * bare error.
  *
- * Step 1.7: when [acceptAccountStep] is true (the server listed step "1.7" the last time the app asked, D-073)
- * the requests opt in to the set-up and temporary-password answers. The set-up challenge, the authenticator
+ * Step 1.7: the requests opt in to the set-up and temporary-password answers (D-073); a server without step 1.7
+ * is asked again without the opt-in. The set-up challenge, the authenticator
  * key, the recovery codes and the change ticket live only in this object's memory and are dropped as soon as
  * the step ends; none is stored or logged.
  */
 class SignInFlow(
     private val api: MobileApi,
     private val nowMillis: () -> Long,
-    private val acceptAccountStep: () -> Boolean = { false },
 ) {
     private val security = AccountSecurityApi(api)
 
@@ -77,7 +76,7 @@ class SignInFlow(
 
     suspend fun submitCredentials(emailOrSignInId: String, password: String): State {
         reset()
-        state = when (val answer = api.signIn(emailOrSignInId.trim(), password, accept = acceptAccountStep())) {
+        state = when (val answer = api.signIn(emailOrSignInId.trim(), password, accept = true)) {
             is SignInAnswer.NeedsSecondStep -> {
                 challenge = answer.challenge
                 challengeStartedAt = nowMillis()
@@ -104,7 +103,7 @@ class SignInFlow(
             return state
         }
         attemptsUsed++
-        state = when (val answer = api.secondStep(current, code, accept = acceptAccountStep())) {
+        state = when (val answer = api.secondStep(current, code, accept = true)) {
             is SecondStepAnswer.SignedIn -> {
                 reset()
                 val left = answer.session.recoveryCodesLeft
@@ -148,7 +147,6 @@ class SignInFlow(
     suspend fun confirmSetup(code: String): State {
         val current = setupChallenge
         if (current == null || isSetupOver()) return ended()
-        setupAttemptsUsed++
         state = when (val answer = security.confirm(current, code)) {
             is ConfirmAnswer.SignedIn -> {
                 reset()
@@ -160,17 +158,14 @@ class SignInFlow(
                 startTicket(answer.changeTicket)
                 State.KeepRecoveryCodes(answer.recoveryCodes, AfterCodes.CHANGE_PASSWORD)
             }
+            // Only a code the platform refused uses up one of the challenge's attempts.
             ConfirmAnswer.WrongCode ->
-                if (setupAttemptsUsed >= CHALLENGE_ATTEMPTS) return ended()
+                if (++setupAttemptsUsed >= CHALLENGE_ATTEMPTS) return ended()
                 else State.SetUpTwoStep(setupKey, wrongCode = true, attemptsLeft = CHALLENGE_ATTEMPTS - setupAttemptsUsed)
             is ConfirmAnswer.ChallengeEnded ->
                 if (answer.recoveryCodes.isEmpty()) return ended()
                 else { reset(); State.KeepRecoveryCodes(answer.recoveryCodes, AfterCodes.SIGN_IN_AGAIN) }
-            ConfirmAnswer.AlreadyOn -> return ended()
-            is ConfirmAnswer.Failed -> {
-                if (answer.error == ApiError.Offline || answer.error == ApiError.ServiceUnreachable) setupAttemptsUsed--
-                State.Problem(answer.error)
-            }
+            is ConfirmAnswer.Failed -> State.Problem(answer.error)
         }
         return state
     }
