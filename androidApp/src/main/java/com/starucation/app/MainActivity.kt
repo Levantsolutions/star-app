@@ -276,8 +276,8 @@ class MainActivity : FragmentActivity() {
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()
-        val accountState by vm.accountState.collectAsState()
-        val passwordChanged by vm.passwordChanged.collectAsState()
+        val accountState by vm.account.state.collectAsState()
+        val passwordChanged by vm.account.passwordChanged.collectAsState()
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
@@ -285,14 +285,14 @@ class MainActivity : FragmentActivity() {
             settings = { padding ->
                 // Leaving Settings for another tab closes the account screens, so no typed secret or shown code stays in
                 // memory; a rotation keeps them.
-                DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) vm.closeAccount() } }
+                DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) vm.account.close() } }
                 val account = accountState
                 if (account != null) {
                     AccountContent(
                         padding, account,
                         AccountActions(
-                            onBack = vm::closeAccount, onChangePassword = vm::changePassword, onNewCodes = vm::newRecoveryCodes,
-                            onStepUp = vm::confirmStepUp, onCodesKept = vm::closeAccount,
+                            onBack = vm.account::close, onChangePassword = vm.account::changePassword, onNewCodes = vm.account::newRecoveryCodes,
+                            onStepUp = vm.account::confirmStepUp, onCodesKept = vm.account::close,
                         ),
                     )
                 } else SettingsScreen(
@@ -307,7 +307,7 @@ class MainActivity : FragmentActivity() {
                         },
                         canChangePassword = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_PASSWORD),
                         canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY),
-                        onAccount = vm::openAccount,
+                        onAccount = vm.account::open,
                         passwordChanged = passwordChanged,
                     ),
                     graph.updater, graph.configStore, graph::isMetered,

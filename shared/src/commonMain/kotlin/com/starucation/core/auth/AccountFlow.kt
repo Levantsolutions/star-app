@@ -115,9 +115,11 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
         }
     }
 
-    private fun stepUp(request: Pending, task: Task, afterStepUp: Boolean): State =
-        if (afterStepUp) done(State.Form(task, problem = Problem.StepUpNotAccepted))
-        else { if (!closed) pending = request; State.StepUp(task) }
+    private fun stepUp(request: Pending, task: Task, afterStepUp: Boolean): State {
+        if (afterStepUp) return done(State.Form(task, problem = Problem.StepUpNotAccepted))
+        if (!closed) pending = request
+        return State.StepUp(task)
+    }
 
     private fun failed(task: Task, error: ApiError): State =
         done(if (error == ApiError.SignInAgain) State.SignInAgain(null) else State.Form(task, problem = Problem.Error(error)))

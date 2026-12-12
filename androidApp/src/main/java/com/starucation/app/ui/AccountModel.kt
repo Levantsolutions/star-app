@@ -1,0 +1,87 @@
+package com.starucation.app.ui
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.auth.AccountFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Settings > Account (contract step 1.7) for the view model: the open account flow and what Settings shows. It lives in
+ * the view model so new recovery codes survive a rotation; a typed password or code is held only by the flow while a
+ * step-up is open and is dropped on close. [onOutcome] gets the answers that leave Settings: a new session after a
+ * password change, an ended or refused session, or "update required".
+ */
+class AccountModel internal constructor(
+    private val scope: CoroutineScope,
+    private val newFlow: () -> AccountFlow,
+    private val signedToken: () -> String?,
+    private val onOutcome: (AccountFlow.State) -> Unit,
+) {
+    private var flow: AccountFlow? = null
+    private val _state = MutableStateFlow<AccountFlow.State?>(null)
+
+    /** The open account screen in Settings, or null. */
+    val state: StateFlow<AccountFlow.State?> = _state
+
+    private val _passwordChanged = MutableStateFlow(false)
+
+    /** True after a password change in this session, so Settings can say other sessions were signed out. */
+    val passwordChanged: StateFlow<Boolean> = _passwordChanged
+
+    fun open(task: AccountFlow.Task) {
+        if (signedToken() == null) return
+        val f = newFlow()
+        flow = f
+        _passwordChanged.value = false
+        _state.value = f.open(task)
+    }
+
+    fun changePassword(current: String, new: String) = send { it.changePassword(current, new) }
+    fun newRecoveryCodes(code: String) = send { it.newRecoveryCodes(code) }
+    fun confirmStepUp(code: String) = send { it.confirmStepUp(code) }
+
+    /** Leaves the account screens; a password or code held for a step-up is dropped. */
+    fun close() {
+        flow?.close()
+        flow = null
+        _state.value = null
+    }
+
+    /** Sign-out or an ended session: also forgets the password-changed note. */
+    fun reset() {
+        close()
+        _passwordChanged.value = false
+    }
+
+    private fun send(call: suspend (AccountFlow) -> AccountFlow.State) {
+        val f = flow ?: return
+        _state.value = when (val now = _state.value) {
+            is AccountFlow.State.Form -> if (now.busy) return else now.copy(busy = true, problem = null)
+            is AccountFlow.State.StepUp -> if (now.busy) return else now.copy(busy = true, problem = null)
+            else -> return
+        }
+        val signedAs = signedToken()
+        scope.launch {
+            val next = call(f)
+            val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
+            when {
+                flow === f -> answer(next)
+                // Closed meanwhile (back, another tab): a new session or a sign-out still applies while the same session is
+                // signed in, so a changed password never leaves the app on the revoked token. Anything else is dropped.
+                ends && signedAs != null && signedToken() == signedAs -> answer(next)
+            }
+        }
+    }
+
+    private fun answer(state: AccountFlow.State) {
+        val problem = (state as? AccountFlow.State.Form)?.problem ?: (state as? AccountFlow.State.StepUp)?.problem
+        val updateRequired = (problem as? AccountFlow.Problem.Error)?.error == ApiError.UpdateRequired
+        if (updateRequired || state is AccountFlow.State.PasswordChanged || state is AccountFlow.State.SignInAgain) {
+            close()
+            if (state is AccountFlow.State.PasswordChanged) _passwordChanged.value = true
+            onOutcome(state)
+        } else _state.value = state
+    }
+}
