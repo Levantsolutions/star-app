@@ -204,14 +204,17 @@ class AccountSecurityApi(private val api: MobileApi) {
         409 -> PasswordAnswer.Conflict
         // On the ticket route a 401 is the ticket, not the session; on the account route it ends the session.
         401 -> if (route == ContractV1.NATIVE_PASSWORD) PasswordAnswer.TicketEnded else PasswordAnswer.Failed(ApiError.SignInAgain)
-        403 -> when (val code = api.codeOrNull(response)) {
-            MobileApi.STEP_UP_REQUIRED -> PasswordAnswer.StepUpRequired
-            PASSWORD_INCORRECT -> PasswordAnswer.CurrentPasswordWrong
-            else -> Refusal.fromCode(code).let { r ->
-                if (r == Refusal.UNKNOWN) PasswordAnswer.Failed(ApiError.Forbidden(code)) else PasswordAnswer.Refused(r)
-            }
-        }
+        403 -> passwordForbidden(api.codeOrNull(response))
         else -> PasswordAnswer.Failed(api.errorFor(response))
+    }
+
+    private fun passwordForbidden(code: String?): PasswordAnswer = when (code) {
+        MobileApi.STEP_UP_REQUIRED -> PasswordAnswer.StepUpRequired
+        PASSWORD_INCORRECT -> PasswordAnswer.CurrentPasswordWrong
+        else -> {
+            val refusal = Refusal.fromCode(code)
+            if (refusal == Refusal.UNKNOWN) PasswordAnswer.Failed(ApiError.Forbidden(code)) else PasswordAnswer.Refused(refusal)
+        }
     }
 
     private inline fun <T> parsing(failed: (ApiError) -> T, block: () -> T): T =
