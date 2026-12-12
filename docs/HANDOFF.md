@@ -59,6 +59,10 @@
 - **Local checks:** `bash scripts/gates/run_all.sh` and `bash scripts/local-core/run-core-tests.sh`.
 
 ## Known issues
+- **Account security (wiring step 2a, PR #35):** the account password change, new recovery codes and the step-up prompt have client code and tests but no screen yet; they come in step 2b (Settings), gated by `canWrite("account.password")` / `canWrite("account.recovery")`. Until then a real 403 `step_up_required` shows the generic problem text.
+- **Platform marker header:** the app does not yet check the platform's marker response header on answers; add it with the next client change.
+- **Sign-in field in saved state:** the existing sign-in screen keeps the typed password in saved screen state (`rememberSaveable`); the step 1.7 screens no longer do. Fix it with the next sign-in change.
+- **Expense date picker:** days after the school's today are drawn at full colour though they cannot be picked (seen in the screenshots before and after #34).
 - **Maven Central rate limits** (HTTP 429) sometimes fail CI or screenshot runs on a download. Re-run the failed job (`gh run rerun <id> --failed`).
 - **Hyphenation is a simple rule**, not a dictionary. It breaks between syllables, so a German compound can split in a less natural place ("Hau-saufgaben" is possible when only that part fits). Native reviewers should look at the 200% screenshots (`home200_*_de.png`, `home200_*_fr.png`).
 - **detekt TooManyFunctions** (threshold 25): DemoSource and ShellModel are at the limit. Use properties or move code out.
