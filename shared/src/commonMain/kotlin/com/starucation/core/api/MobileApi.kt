@@ -93,8 +93,9 @@ class MobileApi(
     // ---- sign-in -------------------------------------------------------
 
     /**
-     * [accept] is sent only when the capability answer last read from this server listed step 1.7
-     * (docs/DECISIONS.md D-073); without it the set-up and temporary-password refusals stay as in step 1.1.
+     * With [accept] the body opts in to the step 1.7 answers; SignInFlow always sends it (docs/DECISIONS.md D-073).
+     * A 400 to the opted-in request is repeated once without it, and then the set-up and temporary-password
+     * refusals stay as in step 1.1.
      */
     suspend fun signIn(emailOrSignInId: String, password: String, accept: Boolean = false): SignInAnswer {
         val response = when (val r = sendOptingIn(ContractV1.SIGN_IN, accept) { optIn ->
