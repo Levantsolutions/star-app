@@ -53,6 +53,8 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +79,7 @@ import com.starucation.app.ui.screens.ChildPageScreen
 import com.starucation.app.ui.screens.NoticesModel
 import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
+import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
@@ -428,6 +431,33 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
 
+    /** The end of the notice form (wiring step 3d-3b), scrolled to the bottom so the problem and the Send button show. */
+    private fun noticeFormEnd(name: String, fontScale: Float = 1f, write: (NoticesModel, String) -> Unit) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+        )
+        shot("demo_guardian_$name", fontScale = fontScale) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                model.notices.refresh()
+                write(model.notices, persona.children.first())
+            }
+            val state by model.notices.state.collectAsState()
+            val months = com.starucation.app.ui.monthNames()
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    // An offset past the end; the list settles on its last screenful.
+                    state = rememberLazyListState(0, FORM_END_OFFSET),
+                    contentPadding = PaddingValues(StarSpace.lg),
+                ) { noticeWriting(state, persona.children.first(), months, model.notices) }
+            }
+        }
+    }
+
     /** The lower part of the same page (wiring step 3b): progress, graded work and the last 30 days' attendance. */
     private fun childPartsShot(name: String, dark: Boolean = false, fontScale: Float = 1f, fromAttendance: Boolean = false) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
@@ -501,8 +531,8 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianNoticeCancelLargeText() = childPage("notice_cancel_text200", fontScale = 2f, askCancel = true)
     @Test fun guardianNoticeAbsence() = childPage("notice_absence", write = ::absenceDraft)
     @Test fun guardianNoticeAbsenceDark() = childPage("notice_absence_dark", dark = true, write = ::absenceDraft)
-    @Test fun guardianNoticeAbsenceLargeText() = childPage("notice_absence_text200", fontScale = 2f, write = ::absenceDraft)
-    @Test fun guardianNoticePickupMissing() = childPage("notice_pickup_missing", write = ::pickupTried)
+    @Test fun guardianNoticeAbsenceLargeText() = noticeFormEnd("notice_absence_text200", fontScale = 2f, write = ::absenceDraft)
+    @Test fun guardianNoticePickupMissing() = noticeFormEnd("notice_pickup_missing", write = ::pickupTried)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
     @Test fun guardianAnnouncementsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_dark", dark = true)
     @Test fun guardianAnnouncementsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_text200", fontScale = 2f)
@@ -857,6 +887,7 @@ private const val PHONE_DENSITY = "+420dpi"
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
+private const val FORM_END_OFFSET = 100_000
 
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
 private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
