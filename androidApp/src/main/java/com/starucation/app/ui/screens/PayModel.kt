@@ -1,0 +1,172 @@
+package com.starucation.app.ui.screens
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.data.Invoice
+import com.starucation.core.data.Receipt
+import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.fees.CheckoutFlow
+import com.starucation.core.model.Me
+import com.starucation.core.model.Role
+import java.security.SecureRandom
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * What the fees screen shows about paying. Held in memory only, never saved: no key, ref or URL is in it (they stay in
+ * [CheckoutFlow]), only which invoice the latest outcome is about.
+ */
+data class PayState(
+    /** The latest outcome, shown once; never [CheckoutFlow.State.Open], which is acted on at once. */
+    val outcome: CheckoutFlow.State = CheckoutFlow.State.Idle,
+    /** True while a request is on its way: every "Pay" is disabled, so a double tap sends nothing twice. */
+    val inFlight: Boolean = false,
+    /** The invoices with a checkout open, which offer "Check payment". */
+    val open: Set<String> = emptySet(),
+    /** Demo only: the receipt of the payment just simulated. */
+    val lastReceipt: Receipt? = null,
+)
+
+/**
+ * Paying a fee by card (wiring step 4b). The checkout page opens outside the app through [CheckoutFlow]; this model only
+ * runs it on [scope] and keeps one request at a time. [opener] is given by the screen with each tap and is never kept.
+ */
+class PayModel(
+    private val source: SchoolDataSource,
+    private val scope: CoroutineScope,
+    newKey: () -> String,
+    private val onError: (ApiError) -> Unit,
+    /** Reads the fee list (and Today) again after a payment or a refusal that may have changed an invoice. */
+    private val refresh: suspend () -> Unit,
+) {
+    private val flow = CheckoutFlow(source, stepUp = { source.confirmStepUp(it) }, newKey = newKey)
+    private val _state = MutableStateFlow(PayState())
+    val state: StateFlow<PayState> = _state
+
+    /** The person's own tap on "Pay". Ignored while anything is on its way. */
+    fun pay(invoiceId: String, opener: (String) -> Unit) = run(invoiceId, opener) { flow.pay(invoiceId) }
+
+    /** The code typed into the step-up prompt. */
+    fun confirmStepUp(code: String, opener: (String) -> Unit) {
+        val s = _state.value.outcome as? CheckoutFlow.State.StepUp ?: return
+        if (s.busy) return
+        _state.value = _state.value.copy(outcome = s.copy(busy = true, problem = null))
+        run(s.invoiceId, opener, busyOk = true) { flow.confirmStepUp(code) }
+    }
+
+    /** Leaves the step-up prompt: that attempt ends and nothing is sent. */
+    fun cancelStepUp() {
+        if (_state.value.outcome !is CheckoutFlow.State.StepUp) return
+        flow.cancelStepUp()
+        _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, inFlight = false)
+    }
+
+    /** "Check payment" on one invoice. */
+    fun check(invoiceId: String) = run(invoiceId, opener = {}) { flow.readResult(invoiceId) }
+
+    /** Coming back to the app: reads the result of every open checkout, one after another. */
+    fun checkOpen() {
+        val ids = flow.openCheckouts()
+        if (ids.isEmpty() || _state.value.inFlight) return
+        _state.value = _state.value.copy(inFlight = true)
+        scope.launch {
+            var last: CheckoutFlow.State = CheckoutFlow.State.Idle
+            for (id in ids) last = settle(guarded(id) { flow.readResult(id) }, opener = {}) ?: last
+            _state.value = _state.value.copy(inFlight = false, open = flow.openCheckouts().toSet())
+        }
+    }
+
+    /** Clears the shown outcome (the person read it). */
+    fun dismiss() {
+        if (_state.value.inFlight || _state.value.outcome is CheckoutFlow.State.StepUp) return
+        _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, lastReceipt = null)
+    }
+
+    /** Sign-out: every key, ref and URL is dropped. */
+    fun clear() {
+        flow.clear()
+        _state.value = PayState()
+    }
+
+    /** Runs one request; [busyOk] only for the step-up confirm, which already marked the prompt busy. */
+    private fun run(invoiceId: String, opener: (String) -> Unit, busyOk: Boolean = false, call: suspend () -> CheckoutFlow.State) {
+        val s = _state.value
+        if (!busyOk && (s.inFlight || s.outcome is CheckoutFlow.State.StepUp)) return
+        val busy = if (s.outcome is CheckoutFlow.State.StepUp) s.outcome else CheckoutFlow.State.Idle
+        _state.value = s.copy(inFlight = true, outcome = busy)
+        scope.launch {
+            settle(guarded(invoiceId) { call() }, opener)
+            _state.value = _state.value.copy(inFlight = false, open = flow.openCheckouts().toSet())
+        }
+    }
+
+    /** Shows [result]; opens the page when it is ready. Returns what is shown. */
+    private suspend fun settle(result: CheckoutFlow.State, opener: (String) -> Unit): CheckoutFlow.State? {
+        when (result) {
+            is CheckoutFlow.State.Open -> {
+                // Opened only if the URL is still Stripe's own checkout page by Android's own reading of it.
+                if (isSafeCheckout(result.url)) {
+                    opener(result.url)
+                    _state.value = _state.value.copy(outcome = CheckoutFlow.State.Pending(result.invoiceId))
+                } else {
+                    flow.forget(result.invoiceId)
+                    _state.value = _state.value.copy(outcome = CheckoutFlow.State.Refused(result.invoiceId, CheckoutFlow.Problem.CannotOpen))
+                }
+            }
+            is CheckoutFlow.State.Simulated -> {
+                _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, lastReceipt = result.receipt)
+                refresh()
+            }
+            is CheckoutFlow.State.Paid, is CheckoutFlow.State.Expired -> {
+                _state.value = _state.value.copy(outcome = result)
+                refresh()
+            }
+            is CheckoutFlow.State.Refused -> {
+                (result.problem as? CheckoutFlow.Problem.Error)?.let { onError(it.error) }
+                _state.value = _state.value.copy(outcome = result)
+                if (result.refresh) refresh()
+            }
+            CheckoutFlow.State.Idle -> return null
+            else -> _state.value = _state.value.copy(outcome = result)
+        }
+        return result
+    }
+
+    /** Anything the client throws shows as a problem, never a crash or a button stuck disabled. */
+    private suspend fun guarded(invoiceId: String, call: suspend () -> CheckoutFlow.State): CheckoutFlow.State =
+        try {
+            call()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ignored: Exception) {
+            CheckoutFlow.State.Refused(invoiceId, CheckoutFlow.Problem.Error(ApiError.Unexpected))
+        }
+
+    companion object {
+        private const val KEY_BYTES = 24
+        private val random = SecureRandom()
+
+        /** A new payment attempt's key: 24 random bytes, URL-safe base64 without padding (32 characters). */
+        fun newPaymentKey(): String {
+            val bytes = ByteArray(KEY_BYTES).also(random::nextBytes)
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
+
+        /** Pay shows only for a guardian (the contract's only paying role), on an owed invoice the source allows. */
+        fun offersPay(invoice: Invoice, me: Me?, demo: Boolean): Boolean =
+            invoice.open && invoice.canPay && (demo || me?.role == Role.GUARDIAN)
+
+        /**
+         * A second, independent reading of the URL must agree with the core's check: https, exactly checkout.stripe.com,
+         * no user part or port. A URL Java cannot parse strictly (a space, a backslash) is refused.
+         */
+        fun isSafeCheckout(url: String): Boolean {
+            val uri = try { java.net.URI(url) } catch (ignored: java.net.URISyntaxException) { return false }
+            return uri.scheme == "https" && uri.rawAuthority == CHECKOUT_HOST && uri.host == CHECKOUT_HOST && uri.rawUserInfo == null && uri.port == -1
+        }
+
+        private const val CHECKOUT_HOST = "checkout.stripe.com"
+    }
+}

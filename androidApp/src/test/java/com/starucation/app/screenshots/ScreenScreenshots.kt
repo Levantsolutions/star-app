@@ -13,6 +13,8 @@ import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailSent
 import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.Invoice
+import com.starucation.core.data.CheckoutStatus
+import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Receipt
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.offline.OfflineSource
@@ -151,21 +153,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     private val origin = "https://app.starucation.com"
     private val data: DemoDataset by lazy {
         DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
-    }
-
-    private class Memory : DemoProgressStore {
-        private var saved: String? = null
-        override fun load() = saved
-        override fun save(json: String) { saved = json }
-        override fun clear() { saved = null }
-    }
-
-    private object NoConfig : ConfigStore {
-        override fun current(): StoredConfig? = null
-        override fun commit(config: StoredConfig) = Unit
-        override fun rollback(): ConfigVersion? = null
-        override val state = UpdaterState()
-        override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
     }
 
     private fun shot(
@@ -752,6 +739,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianFeesPlatform() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform", wrap = { feesSource(it, arabic) })
     @Test fun guardianFeesPlatformDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_dark", dark = true, wrap = { feesSource(it, arabic) })
     @Test fun guardianFeesPlatformLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_text200", fontScale = 2f, wrap = { feesSource(it, arabic) })
+    // ---- paying by card (wiring step 4b): back from the checkout page, and the step-up prompt before it opens ----
+    @Test fun guardianFeesCheckout() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_checkout", wrap = { checkoutSource(it, arabic) }, prepare = ::payFirst)
+    @Test fun guardianFeesCheckoutDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_checkout_dark", dark = true, wrap = { checkoutSource(it, arabic) }, prepare = ::payFirst)
+    @Test fun guardianFeesStepUp() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_step_up", wrap = { checkoutSource(it, arabic, stepUp = true) }, prepare = ::payFirst)
     @Test fun studentTodayDark() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDark() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDarkXl() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
@@ -861,6 +852,21 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
+}
+
+private class Memory : DemoProgressStore {
+    private var saved: String? = null
+    override fun load() = saved
+    override fun save(json: String) { saved = json }
+    override fun clear() { saved = null }
+}
+
+private object NoConfig : ConfigStore {
+    override fun current(): StoredConfig? = null
+    override fun commit(config: StoredConfig) = Unit
+    override fun rollback(): ConfigVersion? = null
+    override val state = UpdaterState()
+    override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
 }
 
 private const val SAVED_AT = 1_796_631_300_000L // 2026-12-07T08:15:00Z
@@ -990,14 +996,14 @@ private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSou
 
 /**
  * Made-up invoices as the platform lists them (wiring step 4a), in the school's language and currency: one overdue, one
- * pending with no due day, one paid with its receipt, one cancelled and one refunded. None offers "Pay" yet.
+ * pending with no due day, one paid with its receipt, one cancelled and one refunded. None offers "Pay" unless [payable].
  */
-private fun feesSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
+private fun feesSource(inner: SchoolDataSource, arabic: Boolean, payable: Boolean = false): SchoolDataSource =
     object : SchoolDataSource by inner {
         override suspend fun fees(): ApiResult<List<Invoice>> {
             val cur = if (arabic) "QAR" else "CAD"
             fun inv(id: String, title: String, open: Long, status: FeeStatus, due: CalendarDate?, receipt: Receipt? = null) = Invoice(
-                id, title, if (arabic) "الطفل الأول" else "Child One", Money(open, cur), due, receipt, status, "INV-10$id", canPay = false,
+                id, title, if (arabic) "الطفل الأول" else "Child One", Money(open, cur), due, receipt, status, "INV-10$id", canPay = payable && open > 0,
             )
             val titles = if (arabic) {
                 listOf("رحلة الصف إلى المتحف", "رسوم الكتب", "الرسوم الدراسية للفصل الأول", "نادي الشطرنج", "الزي المدرسي")
@@ -1015,3 +1021,17 @@ private fun feesSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSour
             )
         }
     }
+
+/**
+ * The same invoices, payable by card (wiring step 4b): the checkout answers with a made-up Stripe page, or first asks for
+ * a step-up when [stepUp], and the payment has not arrived yet when the screen asks.
+ */
+private fun checkoutSource(inner: SchoolDataSource, arabic: Boolean, stepUp: Boolean = false): SchoolDataSource =
+    object : SchoolDataSource by feesSource(inner, arabic, payable = true) {
+        override suspend fun checkout(invoiceId: String, idempotencyKey: String): ApiResult<CheckoutStep> =
+            if (stepUp) ApiResult.Failed(ApiError.StepUpRequired) else ApiResult.Ok(CheckoutStep.Hosted("AbCdEfGhIjKlMnOpQr_-12", "https://checkout.stripe.com/c/pay/cs_test_a1B2c3"))
+        override suspend fun checkoutStatus(ref: String, invoiceId: String): ApiResult<CheckoutStatus> = ApiResult.Ok(CheckoutStatus.PENDING)
+    }
+
+/** The guardian has just tapped "Pay" on the overdue class trip. Nothing opens in a screenshot. */
+private fun payFirst(model: ShellModel) = model.pay.pay("1") { }

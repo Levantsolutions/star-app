@@ -19,7 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Wiring step 4a: the fee list; its request, parsing, errors and gating. Paying is step 4b. */
+/** Wiring step 4a: the fee list; its request, parsing, errors and gating. Paying (step 4b) is in FeesCheckoutTest. */
 class FeesApiTest {
     private fun api(t: FakeTransport) = MobileApi(t, ApiHost.production, "0.1.0", delay = {})
     private fun fees(t: FakeTransport) = FeesApi(api(t))
@@ -140,15 +140,6 @@ class FeesApiTest {
     }
 
     @Test
-    fun nothingIsPaidFromTheAppYet() = runSuspend {
-        val t = FakeTransport()
-        val s = source(t, answer(""""fees":{"read":true,"write":true},"fees.checkout":{"read":true,"write":true}"""))
-        s.capabilities()
-        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.checkout("p1"))
-        assertTrue(t.sent.isEmpty())
-    }
-
-    @Test
     fun theScreenGetsOpenInvoicesFirstDatedInTheSchoolsZone() = runSuspend {
         val paid = item("p2", "PAID", open = 0, paid = 4500, due = "2026-11-01T07:00:00Z", receipts = """{"id":"r1","number":"R-1"},{"id":"r2","number":"R-2"}""")
         val body = list(paid, item("p4", "CANCELLED", open = 0), item("p5", due = UNDATED), item("p1"), item("p3", "OVERDUE", due = "2026-11-20T07:00:00Z"))
@@ -165,7 +156,7 @@ class FeesApiTest {
         assertEquals("INV-p1", open.number)
         assertEquals(Money(4500, "CAD"), open.amount)
         assertTrue(open.open)
-        assertFalse(open.canPay, "the platform says it can be paid, but paying is not wired yet")
+        assertFalse(open.canPay, "the platform says it can be paid, but the answer does not list fees.checkout for writing")
         assertNull(open.receipt)
         val settled = got[3]
         assertTrue(settled.paid)

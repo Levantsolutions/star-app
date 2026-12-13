@@ -162,15 +162,15 @@ class DemoDatasetTest {
         assertEquals(Module.FEES, item.target)
         val invoice = (s.fees() as ApiResult.Ok).value.single { it.id == item.id }
         assertFalse(invoice.paid)
-        val step = (s.checkout(item.id) as ApiResult.Ok).value
+        val step = (s.checkout(item.id, "demo-attempt-key-0001") as ApiResult.Ok).value
         val receipt = (step as CheckoutStep.Simulated).receipt
         assertEquals(invoice.amount, receipt.amount)
         val after = (source("river-guardian", store).fees() as ApiResult.Ok).value.single { it.id == item.id }
         assertEquals(receipt, after.receipt)
         assertFalse((s.today(null) as ApiResult.Ok).value.items.any { it.id == item.id })
         // Paying twice is refused, and nobody pays another family's invoice.
-        assertTrue(s.checkout(item.id) is ApiResult.Failed)
-        assertTrue(source("river-office").checkout(item.id) is ApiResult.Failed)
+        assertTrue(s.checkout(item.id, "demo-attempt-key-0001") is ApiResult.Failed)
+        assertTrue(source("river-office").checkout(item.id, "demo-attempt-key-0001") is ApiResult.Failed)
         assertTrue(source("river-student").fees() is ApiResult.Failed)
     }
 

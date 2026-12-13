@@ -86,8 +86,17 @@ interface FeesData {
     /** The fees of the person's children (guardians), open ones first. */
     suspend fun fees(): ApiResult<List<Invoice>>
 
-    /** Starts paying one invoice in full. Never pays without the person's own tap on that invoice. */
-    suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep>
+    /**
+     * Starts paying one invoice in full. Never pays without the person's own tap on that invoice. [idempotencyKey] names
+     * this payment attempt (contract step 1.5): the same key only when the same attempt is sent again.
+     */
+    suspend fun checkout(invoiceId: String, idempotencyKey: String): ApiResult<CheckoutStep>
+
+    /**
+     * The result of a hosted checkout started from the app ([CheckoutStep.Hosted.ref]) for [invoiceId]. Only
+     * [CheckoutStatus.PAID] means paid; the return from the browser tab alone never does.
+     */
+    suspend fun checkoutStatus(ref: String, invoiceId: String): ApiResult<CheckoutStatus>
 }
 
 /** A guardian's linked child. [summary] is the overview's line for home, when the source has one. */
@@ -130,12 +139,20 @@ data class Receipt(val reference: String?, val amount: Money)
 
 /** What happens after "Pay": the school's hosted checkout (real mode), or a finished simulated payment (demo). */
 sealed interface CheckoutStep {
-    /** Open in the system browser tab; the app returns to the invoice when the checkout ends. */
-    data class Hosted(val url: String) : CheckoutStep
+    /**
+     * The provider's hosted card page (real mode), opened in the system browser tab, never in the app. [ref] reads the
+     * result afterwards. Both stay in memory only and out of logs.
+     */
+    data class Hosted(val ref: String, val url: String) : CheckoutStep {
+        override fun toString(): String = "Hosted(<redacted>)"
+    }
 
     /** Demo only: no gateway, no card, no money moves. */
     data class Simulated(val receipt: Receipt) : CheckoutStep
 }
+
+/** `status` of `GET fees/checkout/{ref}`: only [PAID] means paid. */
+enum class CheckoutStatus { PENDING, PAID, EXPIRED }
 
 data class HomeworkTask(
     val id: String,

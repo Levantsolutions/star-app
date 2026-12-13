@@ -203,7 +203,15 @@
     <string name="fees_status_overdue">Überfällig</string>
     <string name="fees_status_cancelled">Storniert</string>
     <string name="fees_status_refunded">Erstattet</string>
-    <string name="fees_pay_not_available">Bezahlen in der App ist noch nicht möglich. Die Schule sagt Ihnen, wie Sie bezahlen können.</string>
+    <string name="fees_pay_not_available">Einige Gebühren können nicht in der App bezahlt werden. Die Schule sagt Ihnen, wie Sie bezahlen können.</string>
+    <string name="fees_check_payment">Zahlung prüfen</string>
+    <string name="fees_pay_pending">Schließen Sie die Zahlung auf der geöffneten Seite ab. Tippen Sie nach der Rückkehr auf „Zahlung prüfen“, falls die Gebühr nicht aktualisiert ist.</string>
+    <string name="fees_pay_received">Zahlung erhalten. Vielen Dank.</string>
+    <string name="fees_pay_expired">Die Zahlungsseite wurde vor der Zahlung geschlossen. Tippen Sie auf Bezahlen, um neu zu beginnen.</string>
+    <string name="fees_pay_still_preparing">Die Zahlungsseite wird noch vorbereitet. Versuchen Sie es gleich noch einmal.</string>
+    <string name="fees_pay_try_shortly">Zu viele Versuche. Versuchen Sie es in Kürze erneut.</string>
+    <string name="fees_pay_not_payable">Diese Gebühr kann jetzt nicht bezahlt werden. Die Liste wurde aktualisiert.</string>
+    <string name="fees_pay_cannot_open">Die Zahlungsseite konnte nicht sicher geöffnet werden und wurde daher nicht geöffnet.</string>
     <string name="module_send_for_signature">Zur Unterschrift senden</string>
     <string name="module_fees">Gebühren</string>
     <string name="module_expenses">Meine Spesen</string>

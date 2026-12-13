@@ -78,6 +78,10 @@ object ContractV1 {
     // Step 1.2 (wiring step 4a): the fees of the guardian's linked children, read only.
     val FEES = Route(HttpMethod.GET, "/api/v1/mobile/fees")
 
+    // Step 1.5 (wiring step 4b): paying one invoice through the school's hosted card checkout, and reading its result.
+    val FEES_CHECKOUT = Route(HttpMethod.POST, "/api/v1/mobile/fees/checkout")
+    val FEES_CHECKOUT_STATUS = Route(HttpMethod.GET, "/api/v1/mobile/fees/checkout/{id}")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -88,7 +92,7 @@ object ContractV1 {
         FORMS, FORM, FORM_SLIP,
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
         INBOX, INBOX_SEND,
-        FEES,
+        FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
     )
 
     /** Notification page size bounds from the contract. */

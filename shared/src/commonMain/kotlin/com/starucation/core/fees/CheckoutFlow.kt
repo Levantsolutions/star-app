@@ -1,0 +1,202 @@
+package com.starucation.core.fees
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.CheckoutStatus
+import com.starucation.core.data.CheckoutStep
+import com.starucation.core.data.FeesData
+import com.starucation.core.data.Receipt
+
+/**
+ * Paying one invoice by card (contract v1 step 1.5, wiring step 4b). The app never sees card data: it asks the platform
+ * for a checkout, opens the provider's hosted page outside the app, and reads the result from the platform afterwards.
+ * Only `paid` from that read means paid; coming back from the browser tab never does.
+ *
+ * Each payment attempt has its own random `Idempotency-Key`. The key is kept for the next tap only when the platform says
+ * the same attempt is still being prepared (409 `checkout_in_progress`), or when the request may have reached it but no
+ * answer came back (offline), so a retry cannot start a second checkout. Every other answer ends the attempt and the next
+ * tap sends a new key. A 403 `step_up_required` asks for a code; the request is then sent once more, and a second refusal
+ * is shown, never looped.
+ *
+ * At most one checkout per invoice is held. While one is open, "Pay" on that invoice reads its result first and opens the
+ * same page again if it is still pending, rather than starting another. Keys, refs and URLs live in memory only, never in
+ * saved state, logs or notifications, and [clear] drops them all (sign-out).
+ */
+class CheckoutFlow(
+    private val source: FeesData,
+    private val stepUp: suspend (code: String) -> StepUpAnswer,
+    private val newKey: () -> String,
+) {
+
+    sealed interface Problem {
+        data object WrongCode : Problem
+        /** 403 `two_step_setup_required` on step-up: the account has no authenticator app. */
+        data object NoAuthenticator : Problem
+        /** The repeated request was refused again for a step-up: the app does not ask a third time. */
+        data object StepUpNotAccepted : Problem
+        /** 409 `checkout_in_progress`: the same attempt is still being prepared. The next tap sends the same key. */
+        data object StillPreparing : Problem
+        /** 429: try again shortly. Nothing is retried on its own. */
+        data object TryShortly : Problem
+        /** The invoice cannot be paid now (paid, cancelled, nothing due, missing, or refused as sent). The list is read again. */
+        data object NotPayable : Problem
+        /** The answer was not a checkout the app can open safely (not the card provider's own page). Nothing was opened. */
+        data object CannotOpen : Problem
+        data class Error(val error: ApiError) : Problem
+    }
+
+    sealed interface State {
+        data object Idle : State
+        data class Busy(val invoiceId: String) : State
+        data class StepUp(val invoiceId: String, val busy: Boolean = false, val problem: Problem? = null) : State
+        /** Open [url] outside the app now. */
+        data class Open(val invoiceId: String, val url: String) : State {
+            override fun toString(): String = "Open(invoiceId=$invoiceId, url=<redacted>)"
+        }
+        /** The hosted page is open or was left; the platform has no payment yet. */
+        data class Pending(val invoiceId: String) : State
+        data class Paid(val invoiceId: String) : State
+        /** Demo only: a simulated payment finished at once. */
+        data class Simulated(val invoiceId: String, val receipt: Receipt) : State
+        /** That checkout closed without a payment (timed out, or the invoice was settled another way). */
+        data class Expired(val invoiceId: String) : State
+        /** [refresh]: read the fee list again, because the invoice may have changed. */
+        data class Refused(val invoiceId: String, val problem: Problem, val refresh: Boolean = false) : State
+    }
+
+    private class Attempt(val key: String, var ref: String? = null, var url: String? = null) {
+        override fun toString(): String = "Attempt(<redacted>)"
+    }
+
+    /** Invoice id to its one attempt. */
+    private val attempts = mutableMapOf<String, Attempt>()
+
+    /** The invoice waiting for a step-up code. */
+    private var waiting: String? = null
+
+    /** Moves on at every [clear] and [cancelStepUp], so an older answer can neither hold nor re-send anything. */
+    private var generation = 0
+
+    /** True while a hosted checkout is held for [invoiceId] (its result can be read). */
+    fun hasCheckout(invoiceId: String): Boolean = attempts[invoiceId]?.ref != null
+
+    /** The invoices with a hosted checkout held, for reading their results when the person comes back to the app. */
+    fun openCheckouts(): List<String> = attempts.filterValues { it.ref != null }.keys.toList()
+
+    /** Drops the checkout held for [invoiceId] (the app refused to open its page). */
+    fun forget(invoiceId: String) { attempts.remove(invoiceId) }
+
+    /** Drops every key, ref and URL (sign-out, or leaving the account). */
+    fun clear() { attempts.clear(); waiting = null; generation++ }
+
+    /** Leaves the step-up prompt without a code: that attempt ends. */
+    fun cancelStepUp() {
+        waiting?.let { attempts.remove(it) }
+        waiting = null
+        generation++
+    }
+
+    /** The person's tap on "Pay" for [invoiceId]. */
+    suspend fun pay(invoiceId: String): State {
+        val held = attempts[invoiceId]
+        if (held?.ref != null) return payAgain(invoiceId)
+        val attempt = held ?: Attempt(newKey()).also { attempts[invoiceId] = it }
+        return send(invoiceId, attempt, afterStepUp = false, asked = generation)
+    }
+
+    /** A checkout is already held: read its result first, and open the same page again only while it is pending. */
+    private suspend fun payAgain(invoiceId: String): State = when (val s = readResult(invoiceId)) {
+        is State.Pending -> attempts[invoiceId]?.url?.let { State.Open(invoiceId, it) } ?: s
+        is State.Expired -> {
+            // Closed without a payment: a new attempt with a new key.
+            val attempt = Attempt(newKey()).also { attempts[invoiceId] = it }
+            send(invoiceId, attempt, afterStepUp = false, asked = generation)
+        }
+        else -> s
+    }
+
+    /** Reads the result of the held checkout for [invoiceId] ("Check payment", or coming back to the app). */
+    suspend fun readResult(invoiceId: String): State {
+        val attempt = attempts[invoiceId]
+        val ref = attempt?.ref ?: return State.Idle
+        val asked = generation
+        val r = source.checkoutStatus(ref, invoiceId)
+        if (asked != generation || attempts[invoiceId] !== attempt) return State.Idle
+        return when (r) {
+            is ApiResult.Ok -> when (r.value) {
+                CheckoutStatus.PAID -> { attempts.remove(invoiceId); State.Paid(invoiceId) }
+                CheckoutStatus.PENDING -> State.Pending(invoiceId)
+                CheckoutStatus.EXPIRED -> { attempts.remove(invoiceId); State.Expired(invoiceId) }
+            }
+            is ApiResult.Failed -> when (r.error) {
+                ApiError.NotFound -> { attempts.remove(invoiceId); State.Refused(invoiceId, Problem.NotPayable, refresh = true) }
+                is ApiError.TooManyRequests -> State.Refused(invoiceId, Problem.TryShortly)
+                else -> State.Refused(invoiceId, Problem.Error(r.error))
+            }
+        }
+    }
+
+    /** The code typed into the step-up prompt: an authenticator code or a recovery code. */
+    suspend fun confirmStepUp(code: String): State {
+        val invoiceId = waiting ?: return State.Idle
+        val asked = generation
+        return when (val a = stepUp(code.trim())) {
+            // Sent again only if the person is still on that prompt, with a new key: the refused request started nothing.
+            is StepUpAnswer.Confirmed -> if (asked == generation && waiting == invoiceId) {
+                waiting = null
+                val attempt = Attempt(newKey()).also { attempts[invoiceId] = it }
+                send(invoiceId, attempt, afterStepUp = true, asked = asked)
+            } else {
+                State.Idle
+            }
+            StepUpAnswer.WrongCode -> State.StepUp(invoiceId, problem = Problem.WrongCode)
+            StepUpAnswer.NoAuthenticator -> end(invoiceId, State.Refused(invoiceId, Problem.NoAuthenticator))
+            is StepUpAnswer.Failed ->
+                if (a.error == ApiError.SignInAgain || a.error == ApiError.UpdateRequired) end(invoiceId, State.Refused(invoiceId, Problem.Error(a.error)))
+                else State.StepUp(invoiceId, problem = Problem.Error(a.error))
+        }
+    }
+
+    private suspend fun send(invoiceId: String, attempt: Attempt, afterStepUp: Boolean, asked: Int): State {
+        val r = source.checkout(invoiceId, attempt.key)
+        if (asked != generation || attempts[invoiceId] !== attempt) return State.Idle
+        return when (r) {
+            is ApiResult.Ok -> when (val step = r.value) {
+                is CheckoutStep.Hosted -> {
+                    attempt.ref = step.ref
+                    attempt.url = step.url
+                    State.Open(invoiceId, step.url)
+                }
+                is CheckoutStep.Simulated -> end(invoiceId, State.Simulated(invoiceId, step.receipt))
+            }
+            is ApiResult.Failed -> refused(invoiceId, r.error, afterStepUp)
+        }
+    }
+
+    private fun refused(invoiceId: String, error: ApiError, afterStepUp: Boolean): State = when (error) {
+        ApiError.StepUpRequired ->
+            if (afterStepUp) end(invoiceId, State.Refused(invoiceId, Problem.StepUpNotAccepted))
+            else { attempts.remove(invoiceId); waiting = invoiceId; State.StepUp(invoiceId) }
+        // The same attempt is still being prepared: keep its key for the person's next tap.
+        is ApiError.Conflict ->
+            if (error.code == IN_PROGRESS) State.Refused(invoiceId, Problem.StillPreparing)
+            else end(invoiceId, State.Refused(invoiceId, if (error.code in ATTEMPT_ENDED) Problem.Error(error) else Problem.NotPayable, refresh = true))
+        // No answer: the request may have reached the platform, so a retry must be the same attempt.
+        ApiError.Offline -> State.Refused(invoiceId, Problem.Error(error))
+        ApiError.NotFound, is ApiError.Invalid -> end(invoiceId, State.Refused(invoiceId, Problem.NotPayable, refresh = true))
+        is ApiError.TooManyRequests -> end(invoiceId, State.Refused(invoiceId, Problem.TryShortly))
+        ApiError.Unexpected -> end(invoiceId, State.Refused(invoiceId, Problem.CannotOpen))
+        else -> end(invoiceId, State.Refused(invoiceId, Problem.Error(error)))
+    }
+
+    /** Every answer that ends the attempt drops its key. */
+    private fun end(invoiceId: String, state: State): State { attempts.remove(invoiceId); return state }
+
+    companion object {
+        const val IN_PROGRESS = "checkout_in_progress"
+
+        /** 409 codes about the attempt itself rather than the invoice: start again with a new key. */
+        private val ATTEMPT_ENDED = setOf("checkout_abandoned", "idempotency_key_reused")
+    }
+}

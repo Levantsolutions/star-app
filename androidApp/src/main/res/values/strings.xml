@@ -215,7 +215,15 @@
     <string name="fees_status_overdue">Overdue</string>
     <string name="fees_status_cancelled">Cancelled</string>
     <string name="fees_status_refunded">Refunded</string>
-    <string name="fees_pay_not_available">Paying in the app is not available yet. The school can tell you how to pay.</string>
+    <string name="fees_pay_not_available">Some fees can\'t be paid in the app. The school can tell you how to pay.</string>
+    <string name="fees_check_payment">Check payment</string>
+    <string name="fees_pay_pending">Finish paying on the page that opened. When you come back, tap Check payment if the fee has not updated.</string>
+    <string name="fees_pay_received">Payment received. Thank you.</string>
+    <string name="fees_pay_expired">That payment page closed before paying. Tap Pay to start again.</string>
+    <string name="fees_pay_still_preparing">The payment page is still being prepared. Try again in a moment.</string>
+    <string name="fees_pay_try_shortly">Too many tries. Try again shortly.</string>
+    <string name="fees_pay_not_payable">This fee can\'t be paid now. The list has been refreshed.</string>
+    <string name="fees_pay_cannot_open">The payment page could not be opened safely, so it was not opened.</string>
     <string name="module_send_for_signature">Send for signature</string>
     <string name="module_fees">Fees</string>
     <string name="module_expenses">My expenses</string>

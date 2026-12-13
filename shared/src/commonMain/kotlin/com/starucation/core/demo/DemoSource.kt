@@ -10,6 +10,7 @@ import com.starucation.core.data.AttendanceRegister
 import com.starucation.core.data.Mark
 import com.starucation.core.data.RegisterPupil
 import com.starucation.core.data.ApprovalRequest
+import com.starucation.core.data.CheckoutStatus
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
@@ -263,12 +264,16 @@ class DemoSource(
         return ApiResult.Ok(list.sortedWith(Invoice.ORDER))
     }
 
-    override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> {
+    /** Demo payments finish at once ([CheckoutStep.Simulated]); the key is not needed, and nothing is sent. */
+    override suspend fun checkout(invoiceId: String, idempotencyKey: String): ApiResult<CheckoutStep> {
         val invoice = payable().firstOrNull { it.id == invoiceId } ?: return ApiResult.Failed(ApiError.NotFound)
         if (invoice.paid || progress.isDone(invoice.id)) return ApiResult.Failed(ApiError.Conflict("already_paid"))
         progress.markDone(listOf(invoice.id))
         return ApiResult.Ok(CheckoutStep.Simulated(receiptFor(invoice.id, invoice.amount)))
     }
+
+    /** No hosted checkout in demo mode, so there is no result to read. */
+    override suspend fun checkoutStatus(ref: String, invoiceId: String): ApiResult<CheckoutStatus> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> {
         val mine = myApprovals.map {
