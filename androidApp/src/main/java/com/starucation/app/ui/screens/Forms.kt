@@ -141,7 +141,11 @@ private fun FormPage(padding: PaddingValues, model: ShellModel, state: FormsStat
             is Load.Ready -> {
                 formHeader(d.value, shell.schoolTimeZone)
                 val slip = d.value.slip
-                if (slip == null) questions(d.value) else slipPart(d.value, slip, state, SlipActions(model.forms, SlipFlow.signable(d.value, canWrite), canWrite))
+                if (slip == null) {
+                    questions(d.value)
+                } else {
+                    slipPart(d.value, slip, state, SlipActions(model.forms, SlipFlow.signable(d.value, canWrite), canWrite))
+                }
             }
         }
     }
