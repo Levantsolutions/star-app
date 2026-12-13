@@ -399,4 +399,10 @@
     <string name="family_shared_on">Geteilt am %1$s</string>
     <string name="announcements_none">Gerade keine Mitteilungen.</string>
     <string name="announcements_pinned">Angeheftet</string>
+    <string name="timetable_none">Die Schule hat noch keinen Stundenplan veröffentlicht.</string>
+    <string name="timetable_no_lessons">An diesem Tag gibt es keinen Unterricht.</string>
+    <!-- A period's start and end, always left to right ("08:45–09:30") -->
+    <string name="timetable_times">%1$s–%2$s</string>
+    <string name="timetable_room">Raum %1$s</string>
+    <string-array name="weekdays_long"><item>Montag</item><item>Dienstag</item><item>Mittwoch</item><item>Donnerstag</item><item>Freitag</item><item>Samstag</item><item>Sonntag</item></string-array>
 </resources>

@@ -424,4 +424,10 @@
     <string name="family_shared_on">Shared %1$s</string>
     <string name="announcements_none">No announcements right now.</string>
     <string name="announcements_pinned">Pinned</string>
+    <string name="timetable_none">The school has not published a timetable yet.</string>
+    <string name="timetable_no_lessons">No lessons on this day.</string>
+    <!-- A period's start and end, always left to right ("08:45–09:30") -->
+    <string name="timetable_times">%1$s–%2$s</string>
+    <string name="timetable_room">Room %1$s</string>
+    <string-array name="weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
 </resources>

@@ -14,6 +14,9 @@ interface FamilyData {
 
     /** The live announcements the person's audience sees, pinned first, then newest. */
     suspend fun announcements(): ApiResult<List<Announcement>>
+
+    /** The published timetable of the current term for the person's children (or, in the demo, a pupil's own). */
+    suspend fun timetable(): ApiResult<Timetable>
 }
 
 /**

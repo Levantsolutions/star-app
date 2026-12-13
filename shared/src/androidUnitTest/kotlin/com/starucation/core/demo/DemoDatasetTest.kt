@@ -340,6 +340,24 @@ class DemoDatasetTest {
     }
 
     @Test
+    fun timetableComesFromTheDemoLessons() = runSuspend {
+        val tt = (source("river-guardian").timetable() as ApiResult.Ok).value
+        assertTrue(tt.published)
+        assertEquals(listOf(1, 2, 3, 4, 5), tt.days)
+        assertEquals(tt.periods.sortedBy { it.startMin }, tt.periods)
+        assertTrue(tt.periods.all { it.startMin < it.endMin })
+        val periodIds = tt.periods.map { it.id }.toSet()
+        assertTrue(tt.entries.all { it.periodId in periodIds && it.day in tt.days })
+        val child = tt.children.single { it.id == "river-pup-5" }
+        assertTrue(tt.entriesOn(1, child.classIds).isNotEmpty(), "the child has lessons on Monday")
+        assertTrue(tt.entries.all { e -> tt.children.any { e.classId in it.classIds } }, "only the guardian's children's classes")
+        assertEquals(tt, (source("river-guardian").timetable() as ApiResult.Ok).value, "the same every time")
+        // Anyone else sees their own lessons, with no children listed.
+        val teacher = (source("river-tch-3").timetable() as ApiResult.Ok).value
+        assertTrue(teacher.published && teacher.children.isEmpty() && teacher.entries.isNotEmpty())
+    }
+
+    @Test
     fun childPageOnlyForTheGuardiansOwnChildren() = runSuspend {
         val s = source("river-guardian")
         val page = (s.childPage("river-pup-5") as ApiResult.Ok).value

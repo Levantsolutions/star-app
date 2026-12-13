@@ -7,6 +7,7 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.data.Announcement
 import com.starucation.core.data.ChildPage
 import com.starucation.core.data.FamilyData
+import com.starucation.core.data.Timetable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -18,6 +19,7 @@ class FamilyModelTest {
     private class Throwing : FamilyData {
         override suspend fun childPage(id: String): ApiResult<ChildPage> = error("boom")
         override suspend fun announcements(): ApiResult<List<Announcement>> = throw IllegalArgumentException("boom")
+        override suspend fun timetable(): ApiResult<Timetable> = error("boom")
     }
 
     private fun model(errors: MutableList<ApiError>) =
@@ -39,6 +41,15 @@ class FamilyModelTest {
         val m = model(errors)
         m.refreshAnnouncements()
         assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.announcements)
+        assertEquals(listOf<ApiError>(ApiError.Unexpected), errors)
+    }
+
+    @Test
+    fun aThrowingTimetableShowsAProblem() = runBlocking {
+        val errors = mutableListOf<ApiError>()
+        val m = model(errors)
+        m.refreshTimetable()
+        assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.timetable)
         assertEquals(listOf<ApiError>(ApiError.Unexpected), errors)
     }
 }

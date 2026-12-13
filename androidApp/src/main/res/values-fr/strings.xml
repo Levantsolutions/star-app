@@ -403,4 +403,10 @@
     <string name="family_shared_on">Partagé le %1$s</string>
     <string name="announcements_none">Aucune annonce pour le moment.</string>
     <string name="announcements_pinned">Épinglée</string>
+    <string name="timetable_none">L\'école n\'a pas encore publié d\'emploi du temps.</string>
+    <string name="timetable_no_lessons">Aucun cours ce jour-là.</string>
+    <!-- A period's start and end, always left to right ("08:45–09:30") -->
+    <string name="timetable_times">%1$s–%2$s</string>
+    <string name="timetable_room">Salle %1$s</string>
+    <string-array name="weekdays_long"><item>lundi</item><item>mardi</item><item>mercredi</item><item>jeudi</item><item>vendredi</item><item>samedi</item><item>dimanche</item></string-array>
 </resources>
