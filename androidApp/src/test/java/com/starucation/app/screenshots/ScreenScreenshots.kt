@@ -441,7 +441,8 @@ abstract class ScreenScreenshots(private val lang: String) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
-            TimetableScreen(PaddingValues(0.dp), model)
+            // In the app the shell draws the canvas behind the screen; here the shot draws it, so dark mode reads right.
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) { TimetableScreen(PaddingValues(0.dp), model) }
         }
     }
 

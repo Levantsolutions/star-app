@@ -151,7 +151,8 @@ private fun PeriodCard(p: Period, entries: List<TimetableEntry>) = FamilyCard {
     entries.forEach { e ->
         Text(isolate(e.className), style = MaterialTheme.typography.titleMedium)
         val line = listOfNotNull(
-            e.roomName?.let { stringResource(R.string.timetable_room, isolate(it)) },
+            // The platform's room name already says what it is ("Room 103", "Lab 2"), so it is shown as given.
+            e.roomName?.let { isolate(it) },
             e.teacherName?.let { isolate(it) },
         ).joinToString(" · ")
         if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium)
