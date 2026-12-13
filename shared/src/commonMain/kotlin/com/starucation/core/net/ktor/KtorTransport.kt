@@ -46,6 +46,7 @@ class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientCon
                     HttpMethod.POST -> KtorMethod.Post
                     HttpMethod.PUT -> KtorMethod.Put
                     HttpMethod.DELETE -> KtorMethod.Delete
+                    HttpMethod.PATCH -> KtorMethod.Patch
                 }
                 headers { request.headers.forEach { (k, v) -> append(k, v) } }
                 request.body?.let { setBody(it) }

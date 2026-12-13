@@ -504,4 +504,32 @@
     <string name="forms_give">Give permission</string>
     <string name="forms_refuse">Refuse</string>
     <string name="forms_changed">The slip changed or closed since you opened it. Read it again and choose again.</string>
+    <!-- Notices to the school, list and cancel (wiring step 3d-3a). -->
+    <string name="notices_title">Notices to the school</string>
+    <string name="notices_none">No notices.</string>
+    <string name="notices_absent_on">Absent on %1$s</string>
+    <string name="notices_absent_from_to">Absent %1$s to %2$s</string>
+    <string name="notices_pickup_on">Pickup on %1$s</string>
+    <string name="notices_reason_illness">Illness</string>
+    <string name="notices_reason_appointment">Appointment</string>
+    <string name="notices_reason_family">Family reasons</string>
+    <string name="notices_reason_observance">Religious observance</string>
+    <string name="notices_reason_other">Other reason</string>
+    <string name="notices_relation_parent">Parent</string>
+    <string name="notices_relation_grandparent">Grandparent</string>
+    <string name="notices_relation_relative">Relative</string>
+    <string name="notices_relation_family_friend">Family friend</string>
+    <string name="notices_relation_carer">Carer</string>
+    <string name="notices_relation_driver">Driver</string>
+    <string name="notices_relation_other">Other</string>
+    <string name="notices_status_open">Sent to the school</string>
+    <string name="notices_status_seen">Seen by the school</string>
+    <string name="notices_status_cancelled">Cancelled</string>
+    <string name="notices_note">Note: %1$s</string>
+    <string name="notices_cancel">Cancel this notice</string>
+    <string name="notices_cancel_ask">Cancel this notice?</string>
+    <string name="notices_cancel_yes">Yes, cancel</string>
+    <string name="notices_keep">Keep it</string>
+    <string name="notices_cancelling">Cancelling…</string>
+    <string name="notices_cancel_too_late">This notice can no longer be cancelled.</string>
 </resources>

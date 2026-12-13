@@ -389,8 +389,11 @@ abstract class ScreenScreenshots(private val lang: String) {
         val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
     }
 
-    /** A guardian's first child's page, as it opens from the card on home. */
-    private fun childPage(name: String, dark: Boolean = false, fontScale: Float = 1f) {
+    /**
+     * A guardian's first child's page, as it opens from the card on home. With [askCancel], the open absence notice
+     * waits for the second tap of its cancel (wiring step 3d-3a).
+     */
+    private fun childPage(name: String, dark: Boolean = false, fontScale: Float = 1f, askCancel: Boolean = false) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
@@ -401,6 +404,12 @@ abstract class ScreenScreenshots(private val lang: String) {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             ChildPageScreen(PaddingValues(0.dp), model, persona.children.first(), onBack = {})
+            if (askCancel) {
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    model.notices.refresh()
+                    model.notices.ask(DEMO_ABSENCE)
+                }
+            }
         }
     }
 
@@ -472,6 +481,9 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianSlipLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_text200", fontScale = 2f, focus = SLIP)
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
+    @Test fun guardianNoticeCancel() = childPage("notice_cancel", askCancel = true)
+    @Test fun guardianNoticeCancelDark() = childPage("notice_cancel_dark", dark = true, askCancel = true)
+    @Test fun guardianNoticeCancelLargeText() = childPage("notice_cancel_text200", fontScale = 2f, askCancel = true)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
     @Test fun guardianAnnouncementsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_dark", dark = true)
     @Test fun guardianAnnouncementsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_text200", fontScale = 2f)
@@ -789,6 +801,7 @@ private val LATIN_SET = setOf(
     "demo_guardian_language", "demo_guardian_language_dark", "demo_guardian_language_xl",
     "demo_guardian_signatures", "demo_guardian_signatures_dark", "demo_guardian_fees", "demo_guardian_fees_dark",
     "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_events", "demo_guardian_event_dark", "demo_guardian_forms", "demo_guardian_slip_dark",
+    "demo_guardian_notice_cancel_dark",
     "demo_guardian_notifications",
     "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
     "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
@@ -802,6 +815,9 @@ private val LATIN_SET = setOf(
 /** The demo's priced class trip, the event page with the most on it. */
 private const val TRIP = "demo-event-trip"
 private const val SLIP = "demo-form-trip-slip"
+
+/** The demo's open absence notice, the one a guardian can still cancel. */
+private const val DEMO_ABSENCE = "demo-notice-absence"
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"

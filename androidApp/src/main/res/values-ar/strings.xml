@@ -498,4 +498,32 @@
     <string name="forms_give">الموافقة</string>
     <string name="forms_refuse">الرفض</string>
     <string name="forms_changed">تغيّر الإذن أو أُغلق منذ أن فتحته. اقرأه مرة أخرى واختر من جديد.</string>
+    <!-- Notices to the school, list and cancel (wiring step 3d-3a). -->
+    <string name="notices_title">إشعارات إلى المدرسة</string>
+    <string name="notices_none">لا توجد إشعارات.</string>
+    <string name="notices_absent_on">غياب يوم %1$s</string>
+    <string name="notices_absent_from_to">غياب من %1$s إلى %2$s</string>
+    <string name="notices_pickup_on">الاستلام يوم %1$s</string>
+    <string name="notices_reason_illness">مرض</string>
+    <string name="notices_reason_appointment">موعد</string>
+    <string name="notices_reason_family">ظروف عائلية</string>
+    <string name="notices_reason_observance">مناسبة دينية</string>
+    <string name="notices_reason_other">سبب آخر</string>
+    <string name="notices_relation_parent">أحد الوالدين</string>
+    <string name="notices_relation_grandparent">أحد الأجداد</string>
+    <string name="notices_relation_relative">قريب</string>
+    <string name="notices_relation_family_friend">صديق للعائلة</string>
+    <string name="notices_relation_carer">مقدّم رعاية</string>
+    <string name="notices_relation_driver">سائق</string>
+    <string name="notices_relation_other">آخر</string>
+    <string name="notices_status_open">أُرسل إلى المدرسة</string>
+    <string name="notices_status_seen">اطّلعت عليه المدرسة</string>
+    <string name="notices_status_cancelled">أُلغي</string>
+    <string name="notices_note">ملاحظة: %1$s</string>
+    <string name="notices_cancel">إلغاء هذا الإشعار</string>
+    <string name="notices_cancel_ask">هل تريد إلغاء هذا الإشعار؟</string>
+    <string name="notices_cancel_yes">نعم، ألغِه</string>
+    <string name="notices_keep">لا، أبقِه</string>
+    <string name="notices_cancelling">جارٍ الإلغاء…</string>
+    <string name="notices_cancel_too_late">لم يعد بالإمكان إلغاء هذا الإشعار.</string>
 </resources>

@@ -7,6 +7,7 @@ import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.FormsApi
+import com.starucation.core.api.NoticesApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.WeekApi
@@ -37,7 +38,8 @@ class PlatformSource(
      */
     private val answers: CapabilityHolder = CapabilityHolder(),
 ) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers),
-    FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers) {
+    FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers),
+    NoticesData by PlatformNotices(NoticesApi(api), token, answers) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)

@@ -479,4 +479,32 @@
     <string name="forms_give">Erlauben</string>
     <string name="forms_refuse">Ablehnen</string>
     <string name="forms_changed">Die Erklärung wurde seit dem Öffnen geändert oder geschlossen. Lesen Sie sie erneut und wählen Sie neu.</string>
+    <!-- Notices to the school, list and cancel (wiring step 3d-3a). -->
+    <string name="notices_title">Mitteilungen an die Schule</string>
+    <string name="notices_none">Keine Mitteilungen.</string>
+    <string name="notices_absent_on">Abwesend am %1$s</string>
+    <string name="notices_absent_from_to">Abwesend vom %1$s bis %2$s</string>
+    <string name="notices_pickup_on">Abholung am %1$s</string>
+    <string name="notices_reason_illness">Krankheit</string>
+    <string name="notices_reason_appointment">Termin</string>
+    <string name="notices_reason_family">Familiäre Gründe</string>
+    <string name="notices_reason_observance">Religiöser Feiertag</string>
+    <string name="notices_reason_other">Anderer Grund</string>
+    <string name="notices_relation_parent">Elternteil</string>
+    <string name="notices_relation_grandparent">Großelternteil</string>
+    <string name="notices_relation_relative">Verwandte Person</string>
+    <string name="notices_relation_family_friend">Freund der Familie</string>
+    <string name="notices_relation_carer">Betreuungsperson</string>
+    <string name="notices_relation_driver">Fahrer</string>
+    <string name="notices_relation_other">Andere Person</string>
+    <string name="notices_status_open">An die Schule gesendet</string>
+    <string name="notices_status_seen">Von der Schule gesehen</string>
+    <string name="notices_status_cancelled">Storniert</string>
+    <string name="notices_note">Notiz: %1$s</string>
+    <string name="notices_cancel">Diese Mitteilung stornieren</string>
+    <string name="notices_cancel_ask">Diese Mitteilung stornieren?</string>
+    <string name="notices_cancel_yes">Ja, stornieren</string>
+    <string name="notices_keep">Nein, behalten</string>
+    <string name="notices_cancelling">Wird storniert…</string>
+    <string name="notices_cancel_too_late">Diese Mitteilung kann nicht mehr storniert werden.</string>
 </resources>

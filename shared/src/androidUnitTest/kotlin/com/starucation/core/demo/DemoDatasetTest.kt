@@ -11,6 +11,8 @@ import com.starucation.core.data.Decision
 import com.starucation.core.data.EventCounts
 import com.starucation.core.data.EventResponse
 import com.starucation.core.data.EventWindow
+import com.starucation.core.data.NoticeKind
+import com.starucation.core.data.NoticeStatus
 import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipSignature
 import com.starucation.core.forms.SlipFlow
@@ -432,6 +434,30 @@ class DemoDatasetTest {
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").forms())
         assertEquals("Autorisation de sortie au musée", (source("lycee-guardian").form(slipId) as ApiResult.Ok).value.title)
         assertEquals("إذن رحلة المتحف", (source("arabic-guardian").form(slipId) as ApiResult.Ok).value.title)
+    }
+
+    @Test
+    fun noticesAreTheGuardiansAndACancelStaysInMemory() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val list = (s.familyNotices() as ApiResult.Ok).value
+        assertEquals(listOf(NoticeKind.PICKUP, NoticeKind.ABSENCE), list.notices.map { it.kind })
+        assertTrue(list.notices.all { it.studentId == "river-pup-5" })
+        val pickup = list.notices[0]
+        val absence = list.notices[1]
+        assertFalse(pickup.cancellable)
+        assertEquals(NoticeStatus.ACKNOWLEDGED, pickup.status)
+        assertTrue(absence.cancellable)
+
+        assertEquals(ApiResult.Failed(ApiError.Conflict("not_cancellable")), s.cancelNotice(pickup.id, NoticeKind.PICKUP))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.cancelNotice(absence.id, NoticeKind.PICKUP), "the kind must match")
+        assertEquals(NoticeStatus.CANCELLED, (s.cancelNotice(absence.id, NoticeKind.ABSENCE) as ApiResult.Ok).value.status)
+        val again = (s.familyNotices() as ApiResult.Ok).value.notices[1]
+        assertEquals(NoticeStatus.CANCELLED, again.status)
+        assertFalse(again.cancellable)
+        assertEquals(null, store.saved, "nothing of a cancel is saved on the phone")
+        assertEquals(NoticeStatus.OPEN, (source("river-guardian").familyNotices() as ApiResult.Ok).value.notices[1].status)
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").familyNotices())
     }
 
     @Test

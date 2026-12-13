@@ -15,7 +15,10 @@ interface HttpTransport {
 }
 
 enum class HttpMethod(val idempotent: Boolean) {
-    GET(true), PUT(true), DELETE(true), POST(false)
+    GET(true), PUT(true), DELETE(true), POST(false),
+
+    /** Never retried: a cancel that reached the server must not be sent twice (wiring step 3d-3). */
+    PATCH(false)
 }
 
 data class HttpRequest(

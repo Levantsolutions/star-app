@@ -104,9 +104,12 @@ fun ChildCard(child: Child, onOpen: () -> Unit) {
 fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, onBack: () -> Unit) {
     val close = { model.family.closeChild(); onBack() }
     BackHandler(onBack = close)
-    LaunchedEffect(childId) { model.family.openChild(childId) }
+    LaunchedEffect(childId) { model.family.openChild(childId); model.notices.refresh() }
     val state by model.family.state.collectAsState()
-    val zone = model.state.collectAsState().value.schoolTimeZone
+    val notices by model.notices.state.collectAsState()
+    val shell by model.state.collectAsState()
+    val canCancel = canCancelNotices(model.isDemo, shell.engine)
+    val zone = shell.schoolTimeZone
     val months = monthNames()
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -117,13 +120,21 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
         when (val p = state.page.takeIf { state.pageFor == childId } ?: Load.Loading) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(familyProblem(p.error), NoticeTone.ERROR) }
-            is Load.Ready -> childPage(p.value, zone, months)
+            is Load.Ready -> childPage(p.value, zone, months) {
+                familyNotices(notices, childId, canCancel, showEmpty = true, months, model.notices)
+            }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.childPage(page: ChildPage, zone: String?, months: MonthNames) {
+private fun androidx.compose.foundation.lazy.LazyListScope.childPage(
+    page: ChildPage,
+    zone: String?,
+    months: MonthNames,
+    notices: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
     item { Text(page.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
+    notices()
     item { SectionTitle(stringResource(R.string.family_classes)) }
     if (page.enrollments.isEmpty()) item { FamilyMuted(stringResource(R.string.family_nothing_yet)) }
     items(page.enrollments) { EnrollmentCard(it) }
