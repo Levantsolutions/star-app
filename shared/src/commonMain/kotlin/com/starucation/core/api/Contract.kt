@@ -38,15 +38,24 @@ object ContractV1 {
     val ACCOUNT_PASSWORD = Route(HttpMethod.POST, "/api/v1/mobile/account/password")
     val ACCOUNT_RECOVERY_CODES = Route(HttpMethod.POST, "/api/v1/mobile/account/recovery-codes")
 
+    // Step 1.2 (wiring step 3a): the guardian's overview, one child's page and the announcements.
+    val FAMILY_OVERVIEW = Route(HttpMethod.GET, "/api/v1/mobile/family/overview")
+    val FAMILY_CHILD = Route(HttpMethod.GET, "/api/v1/mobile/family/children/{id}")
+    val ANNOUNCEMENTS = Route(HttpMethod.GET, "/api/v1/mobile/announcements")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
         CAPABILITIES, STEP_UP,
         TWO_STEP_ENROL, TWO_STEP_CONFIRM, NATIVE_PASSWORD, ACCOUNT_PASSWORD, ACCOUNT_RECOVERY_CODES,
+        FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS,
     )
 
     /** Notification page size bounds from the contract. */
     val NOTIFICATION_LIMIT = 1..50
     const val NOTIFICATION_LIMIT_DEFAULT = 20
     val MARK_READ_IDS = 1..100
+
+    /** Announcements page size bounds (step 1.2). */
+    val ANNOUNCEMENT_LIMIT = 1..200
 }

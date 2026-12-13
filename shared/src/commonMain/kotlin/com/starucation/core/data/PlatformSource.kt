@@ -2,10 +2,12 @@ package com.starucation.core.data
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationPage
@@ -24,12 +26,31 @@ class PlatformSource(
 ) : SchoolDataSource {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
+    private val family = FamilyApi(api)
+
+    /**
+     * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
+     * feature, so another role never calls them and a school without the feature never sees a refusal for it.
+     */
+    private var answer: CapabilityAnswer = CapabilityAnswer.contractV1Only()
+
     override suspend fun me(): ApiResult<Me> = api.me(token())
 
-    override suspend fun capabilities(): ApiResult<CapabilityAnswer> =
-        capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())
+    override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
+        val result = capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())
+        if (result is ApiResult.Ok) answer = result.value
+        return result
+    }
 
-    override suspend fun children(): ApiResult<List<Child>> = ApiResult.Failed(ApiError.NotOpenToApp)
+    /** The guardian's linked children, from the overview (step 1.2, feature `family`). */
+    override suspend fun children(): ApiResult<List<Child>> =
+        if (answer.has(PlatformFeatures.FAMILY)) family.children(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun childPage(id: String): ApiResult<ChildPage> =
+        if (answer.has(PlatformFeatures.FAMILY)) family.child(token(), id) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun announcements(): ApiResult<List<Announcement>> =
+        if (answer.has(PlatformFeatures.ANNOUNCEMENTS)) family.announcements(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** On contract v1, Today shows unread notifications only. Other items join as their routes open. */
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> =

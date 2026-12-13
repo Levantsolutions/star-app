@@ -1,8 +1,8 @@
-# Handoff (current state, 2026-12-12)
+# Handoff (current state, 2026-12-13)
 
 ## Where things stand
-- **main:** 4761fa9 (#35 merged: account security client, wiring step 2a). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
-- **Open work:** wiring step 2b (Settings > Account).
+- **main:** b01c373 (#36 merged: Settings > Account, wiring step 2b). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** wiring step 3a (family overview, child page, announcements). 3b and 3c wait on the liaison's answer about the contract parts given only "as built" (see the plan).
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
@@ -35,7 +35,9 @@
   - native sign-in, second step and sign-out;
   - `/api/v1/mobile/me`;
   - notifications list and mark-as-read;
-  - device put and delete.
+  - device put and delete;
+  - account security (capabilities, step-up, two-step set-up, password change, recovery codes);
+  - family overview, `family/children/{id}` and announcements (step 3a).
 - Every other contract route joins `ContractV1` in the PR that wires its screen (plan below). Real mode shows "not available" for any feature the capability answer does not list, and for anything the contract does not serve.
 - Native sign-in exists only on local, CI and Dev. On Dev, sign-in shows "Can't reach the school service" (503) until the owner's app-config key exists; do not work around it.
 - docs/APIS-NEEDED.md gives each request as Built (with routes), Partial or Open.
@@ -45,7 +47,10 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
 
 1. **Docs** (this PR): handoff, APIs-needed reconciled, this plan.
 2. **Account security:** `GET capabilities` drives which tiles show (never client guesses); `POST step-up` and the retry-once rule for 403 `step_up_required`; two-step enrol and confirm, native password (temporary password), account password change and new recovery codes. Independent review before ready.
-3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). May split into 3a (overview, children, week, calendar, timetable, announcements) and 3b (events, forms, notices, inbox).
+3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). Split in three:
+   - **3a** (open): overview, children/{id}, announcements. Only the fields the contract lists are read; the child page's progress, graded work, attendance, decisions and portfolio, which the contract gives only "as built", are not shown yet. Credentials show as text only, with no verify link (the school's public address is not in the contract).
+   - **3b:** calendar, timetable, week. The contract gives their items only "as built", with no field list; asked the liaison before building.
+   - **3c:** events and reply, forms and slip (step-up `consent.sign`), notices, inbox.
 4. **Fees:** list, checkout (step-up `fee.pay`, `Idempotency-Key`, system browser tab) and the return by ref; only `GET fees/checkout/{ref}` says paid. Money is integer minor units plus currency. Independent review before ready.
 5. **Pupil:** overview, work, progress, timetable, for a STUDENT token only (test switch on local, CI and Dev).
 6. **Teacher:** classes, roster, attendance (read and save), assignments, grading queue (read only; marking stays on the web).

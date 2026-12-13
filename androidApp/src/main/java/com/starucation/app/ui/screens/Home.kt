@@ -122,6 +122,13 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     var showAll by rememberSaveable { mutableStateOf(false) }
     val friendly = LocalFamilyFace.current
     val tiles = homeTiles(role, state.engine)
+    // The child page opens over home and survives rotation; back returns here.
+    var openChild by rememberSaveable { mutableStateOf<String?>(null) }
+    val pageFor = openChild
+    if (pageFor != null) {
+        ChildPageScreen(padding, model, pageFor, onBack = { openChild = null })
+        return
+    }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -150,6 +157,8 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                         }
                     }
                 }
+                val chosen = state.children.firstOrNull { it.id == state.selectedChild }
+                if (role == Role.GUARDIAN && chosen != null && chosen.summary != null) item { ChildCard(chosen) { openChild = chosen.id } }
                 val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
                 when (val t = state.today) {
                     Load.Loading -> item { Skeleton(1) }

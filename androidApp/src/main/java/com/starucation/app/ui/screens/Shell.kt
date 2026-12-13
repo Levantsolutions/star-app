@@ -279,6 +279,7 @@ private fun ShellScreen(
             Module.ATTENDANCE -> AttendanceScreen(padding, model)
             Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
+            Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

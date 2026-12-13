@@ -15,9 +15,11 @@ import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.ExpensesData
+import com.starucation.core.data.FamilyData
 import com.starucation.core.json.objects
 import kotlinx.serialization.json.JsonObject
 import com.starucation.core.data.Child
+import com.starucation.core.data.ChildSummary
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.Lesson
@@ -117,7 +119,8 @@ class DemoSource(
     private val nowIso: (hoursAgo: Int) -> String,
     /** Wall-clock time "HH:mm" in the school's zone. */
     private val nowTime: () -> String = { "09:00" },
-) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns {
+) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns,
+    FamilyData by DemoFamily(data, progress, personaId, today, nowIso) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
@@ -142,7 +145,8 @@ class DemoSource(
     }
 
     override suspend fun children(): ApiResult<List<Child>> = ApiResult.Ok(
-        persona.children.map { id -> data.children.first { it.id == id } }.map { Child(it.id, it.name, it.className) }
+        persona.children.map { id -> data.children.first { it.id == id } }
+            .map { Child(it.id, it.name, it.className, ChildSummary(attendancePct = null, progressPct = null, classNames = listOf(it.className))) }
     )
 
     // One flat list of what needs the person today; each line is a simple filter, kept together to read as the screen does.

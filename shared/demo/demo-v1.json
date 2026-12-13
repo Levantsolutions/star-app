@@ -4102,5 +4102,79 @@
    "title": "عقد صيانة المختبر",
    "requestedBy": "أ. باسل العطار"
   }
+ ],
+ "announcements": [
+  {
+   "id": "river-ann-1",
+   "schoolId": "river",
+   "title": "Science fair entries",
+   "body": "Projects are due on the Friday before the fair. Each class will have a table in the gym.",
+   "hoursAgo": 26,
+   "pinned": true
+  },
+  {
+   "id": "river-ann-2",
+   "schoolId": "river",
+   "title": "Winter concert",
+   "body": "Families are welcome. Doors open thirty minutes before the start.",
+   "hoursAgo": 98,
+   "pinned": false
+  },
+  {
+   "id": "river-ann-3",
+   "schoolId": "river",
+   "title": "Library hours",
+   "body": "The library now stays open until four on Tuesdays and Thursdays.",
+   "hoursAgo": 170,
+   "pinned": false
+  },
+  {
+   "id": "lycee-ann-1",
+   "schoolId": "lycee",
+   "title": "Fête de la science",
+   "body": "Les projets sont à rendre le vendredi précédent. Chaque classe aura une table au gymnase.",
+   "hoursAgo": 26,
+   "pinned": true
+  },
+  {
+   "id": "lycee-ann-2",
+   "schoolId": "lycee",
+   "title": "Concert d'hiver",
+   "body": "Les familles sont les bienvenues. Ouverture des portes trente minutes avant le début.",
+   "hoursAgo": 98,
+   "pinned": false
+  },
+  {
+   "id": "lycee-ann-3",
+   "schoolId": "lycee",
+   "title": "Horaires de la bibliothèque",
+   "body": "La bibliothèque reste ouverte jusqu'à 16 h le mardi et le jeudi.",
+   "hoursAgo": 170,
+   "pinned": false
+  },
+  {
+   "id": "arabic-ann-1",
+   "schoolId": "arabic",
+   "title": "مشاركات معرض العلوم",
+   "body": "تسلم المشاريع يوم الجمعة الذي يسبق المعرض، ولكل صف طاولة في الصالة الرياضية.",
+   "hoursAgo": 26,
+   "pinned": true
+  },
+  {
+   "id": "arabic-ann-2",
+   "schoolId": "arabic",
+   "title": "الحفل الشتوي",
+   "body": "نرحب بالعائلات، وتفتح الأبواب قبل البدء بثلاثين دقيقة.",
+   "hoursAgo": 98,
+   "pinned": false
+  },
+  {
+   "id": "arabic-ann-3",
+   "schoolId": "arabic",
+   "title": "ساعات المكتبة",
+   "body": "تبقى المكتبة مفتوحة حتى الرابعة يومي الثلاثاء والخميس.",
+   "hoursAgo": 170,
+   "pinned": false
+  }
  ]
 }

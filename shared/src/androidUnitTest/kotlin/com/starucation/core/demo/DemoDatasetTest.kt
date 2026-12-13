@@ -1,5 +1,6 @@
 package com.starucation.core.demo
 
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
@@ -10,6 +11,7 @@ import com.starucation.core.data.Mark
 import com.starucation.core.model.Money
 import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.data.ExpenseStatus
+import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.TodayItem
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
@@ -324,4 +326,38 @@ class DemoDatasetTest {
         }
     }
 
+    @Test
+    fun childPageOnlyForTheGuardiansOwnChildren() = runSuspend {
+        val s = source("river-guardian")
+        val page = (s.childPage("river-pup-5") as ApiResult.Ok).value
+        assertTrue(page.enrollments.isNotEmpty())
+        assertTrue(page.enrollments.all { it.className == "Grade 4A" && it.subject != null })
+        assertEquals(page.enrollments.size, page.enrollments.map { it.subject }.toSet().size, "one line per subject")
+        assertTrue(page.fees.isNotEmpty())
+        assertTrue(page.fees.all { it.dueAt.endsWith("T12:00:00.000Z") })
+        // Another school's child, a child not linked to this guardian, and a non-guardian all read as missing.
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.childPage("lycee-pup-5"))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), source("river-tch-3").childPage("river-pup-5"))
+        val children = (s.children() as ApiResult.Ok).value
+        assertTrue(children.all { it.summary?.classNames == listOf(it.className) })
+    }
+
+    @Test
+    fun aPaidFeeHasNothingOpen() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val fee = (s.childPage("river-pup-5") as ApiResult.Ok).value.fees.first { it.status != FeeStatus.PAID }
+        DemoProgress(store).markDone(listOf(fee.id))
+        val after = (source("river-guardian", store).childPage("river-pup-5") as ApiResult.Ok).value.fees.single { it.id == fee.id }
+        assertEquals(FeeStatus.PAID, after.status)
+        assertEquals(0L, after.open.minor)
+    }
+
+    @Test
+    fun announcementsForTheSchoolPinnedFirst() = runSuspend {
+        val list = (source("lycee-student").announcements() as ApiResult.Ok).value
+        assertEquals(listOf("lycee-ann-1", "lycee-ann-2", "lycee-ann-3"), list.map { it.id })
+        assertTrue(list.first().pinned)
+        assertTrue(list.all { it.publishedAt != null && it.author == null })
+    }
 }

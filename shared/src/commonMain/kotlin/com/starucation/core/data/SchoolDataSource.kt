@@ -13,7 +13,8 @@ import com.starucation.core.model.NotificationPage
  * calls the real API and is the default; DemoSource reads the bundled made-up
  * dataset. Screens are written once against this interface.
  */
-interface SchoolDataSource : SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData {
+interface SchoolDataSource :
+    SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData, FamilyData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -88,7 +89,8 @@ interface FeesData {
     suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep>
 }
 
-data class Child(val id: String, val name: String, val className: String?)
+/** A guardian's linked child. [summary] is the overview's line for home, when the source has one. */
+data class Child(val id: String, val name: String, val className: String?, val summary: ChildSummary? = null)
 
 /** One invoice. [receipt] is set once it is paid. */
 data class Invoice(
