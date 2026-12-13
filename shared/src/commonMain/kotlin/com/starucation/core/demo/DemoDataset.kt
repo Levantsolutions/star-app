@@ -42,6 +42,8 @@ data class DemoDataset(
     val approvals: List<DemoApproval>,
     /** Each school's expense categories, the platform's five, named in the school's data language. */
     val expenseCategories: List<DemoCategory> = emptyList(),
+    /** Each school's announcements, newest first, from the platform's demo dataset. */
+    val announcements: List<DemoAnnouncement> = emptyList(),
 ) {
     fun school(id: String) = schools.first { it.id == id }
     fun personasOf(schoolId: String) = personas.filter { it.schoolId == schoolId }
@@ -71,6 +73,7 @@ data class DemoDataset(
                 leave = j.arrOrEmpty("leave").objects().map(DemoLeave::from),
                 approvals = j.arrOrEmpty("approvals").objects().map(DemoApproval::from),
                 expenseCategories = j.arrOrEmpty("expenseCategories").objects().map(DemoCategory::from),
+                announcements = j.arrOrEmpty("announcements").objects().map(DemoAnnouncement::from),
             )
             data.validate()
             return data
@@ -96,6 +99,7 @@ data class DemoDataset(
             messages.map { it.forId }, invoices.map { it.forId }, signRequests.map { it.forId }, forms.map { it.forId },
             expenseClaims.map { it.forId }, leave.map { it.forId }, approvals.map { it.forId }).flatten()
         if (owners.any { it !in known }) throw JsonShapeException("item for unknown person")
+        if (announcements.any { it.schoolId !in schoolIds }) throw JsonShapeException("announcement in unknown school")
     }
 }
 
@@ -224,5 +228,11 @@ data class DemoApproval(val id: String, val forId: String, val kind: String, val
                 minor?.let { Money(it, o.str("currency")) },
             )
         }
+    }
+}
+
+data class DemoAnnouncement(val id: String, val schoolId: String, val title: String, val body: String, val hoursAgo: Int, val pinned: Boolean) {
+    companion object {
+        fun from(o: JsonObject) = DemoAnnouncement(o.str("id"), o.str("schoolId"), o.str("title"), o.str("body"), o.int("hoursAgo"), o.boolOrFalse("pinned"))
     }
 }

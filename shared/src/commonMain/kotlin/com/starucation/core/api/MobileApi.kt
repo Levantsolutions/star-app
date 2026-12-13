@@ -229,8 +229,11 @@ class MobileApi(
         data class Error(val error: ApiError) : Sent
     }
 
-    internal suspend fun send(route: Route, token: String?, body: String? = null, query: String? = null): Sent {
+    internal suspend fun send(route: Route, token: String?, body: String? = null, query: String? = null, pathId: String? = null): Sent {
         check(route in ContractV1.routes) { "route is not in the app contract" }
+        // A route with `{id}` takes exactly one id of the contract's id pattern; callers check it first (isPathId).
+        check((pathId != null) == (ID_SLOT in route.path) && (pathId == null || isPathId(pathId))) { "path id does not fit the route" }
+        val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
         val headers = buildMap {
             put("Accept", "application/json")
             if (body != null) put("Content-Type", "application/json")
@@ -238,7 +241,7 @@ class MobileApi(
             put("Cache-Control", "no-store")
             put("X-App-Version", appVersion)
         }
-        val url = host.origin + route.path + (if (query.isNullOrEmpty()) "" else "?$query")
+        val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
         val request = HttpRequest(route.method, url, headers, body)
 
         var attempt = 0
@@ -271,8 +274,10 @@ class MobileApi(
         }
     }
 
-    internal suspend fun <T> call(route: Route, token: String, query: String? = null, body: String? = null, parse: (JsonObject) -> T): ApiResult<T> =
-        when (val r = send(route, token, body = body, query = query)) {
+    internal suspend fun <T> call(
+        route: Route, token: String, query: String? = null, body: String? = null, pathId: String? = null, parse: (JsonObject) -> T,
+    ): ApiResult<T> =
+        when (val r = send(route, token, body = body, query = query, pathId = pathId)) {
             is Sent.Error -> ApiResult.Failed(r.error)
             is Sent.Response -> {
                 val response = r.response
@@ -362,6 +367,12 @@ class MobileApi(
             readAt = item.strOrNull("readAt"),
             createdAt = item.str("createdAt"),
         )
+
+        private const val ID_SLOT = "{id}"
+        private val PATH_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+        /** True for an id the contract allows in a path (`^[A-Za-z0-9_-]{1,64}$`); anything else is never sent. */
+        fun isPathId(id: String): Boolean = PATH_ID.matches(id)
 
         private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 

@@ -366,4 +366,25 @@
     <string name="concern_count">%1$s من %2$s حرف</string>
     <string name="tab_timetable">الجدول</string>
     <string name="app_version">الإصدار %1$s</string>
+    <string name="family_attendance_30">الحضور في آخر 30 يومًا: %1$d%%</string>
+    <string name="family_attendance">الحضور %1$d%%</string>
+    <string name="family_progress">التقدّم %1$d%%</string>
+    <string name="family_open_page">فتح الصفحة</string>
+    <string name="family_classes">الصفوف</string>
+    <string name="family_credentials">الشهادات</string>
+    <string name="family_teachers">المعلّمون: %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">"، "</string>
+    <string name="family_issued">صدرت في %1$s</string>
+    <string name="family_revoked">مسحوبة</string>
+    <string name="family_fee_due">يستحق في %1$s</string>
+    <string name="family_fee_pending">للدفع</string>
+    <string name="family_fee_paid">مدفوعة</string>
+    <string name="family_fee_overdue">متأخرة</string>
+    <string name="family_fee_cancelled">ملغاة</string>
+    <string name="family_fee_refunded">مستردّة</string>
+    <string name="family_page_missing">هذه الصفحة غير متاحة.</string>
+    <string name="family_nothing_yet">لا شيء هنا بعد.</string>
+    <string name="announcements_none">لا توجد إعلانات حاليًا.</string>
+    <string name="announcements_pinned">مثبّت</string>
 </resources>

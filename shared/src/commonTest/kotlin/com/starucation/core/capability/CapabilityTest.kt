@@ -139,4 +139,14 @@ class CapabilityTest {
             CapabilityAnswer.parse("""{"contract":{"version":1},"features":{"fees":true}}""")
         }
     }
+
+    @Test
+    fun familyAndAnnouncementsAreWired() {
+        assertTrue(PlatformFeatures.FAMILY in PlatformFeatures.WIRED)
+        assertTrue(PlatformFeatures.ANNOUNCEMENTS in PlatformFeatures.WIRED)
+        val a = CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"family\":{\"read\":true,\"write\":false},\"announcements\":{\"read\":true,\"write\":false},\"fees\":"))
+        assertTrue(a.has(PlatformFeatures.FAMILY))
+        assertTrue(CapabilityEngine(a).isVisible(Module.ANNOUNCEMENTS))
+        assertFalse(CapabilityEngine(CapabilityAnswer.parse(guardianAnswer)).isVisible(Module.ANNOUNCEMENTS), "not listed, not shown")
+    }
 }

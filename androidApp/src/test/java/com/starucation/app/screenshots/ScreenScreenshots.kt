@@ -71,6 +71,7 @@ import com.starucation.app.ui.screens.RefusalContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
+import com.starucation.app.ui.screens.ChildPageScreen
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
@@ -188,7 +189,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val demoSource = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
-            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         val source = if (offline) offlineCopyOf(demoSource) else demoSource
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
@@ -374,6 +375,35 @@ abstract class ScreenScreenshots(private val lang: String) {
     }
     @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
+
+    // ---- family (wiring step 3a): the child page and announcements, light, dark and at 200% text ----
+
+    private companion object {
+        /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
+        val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
+    }
+
+    /** A guardian's first child's page, as it opens from the card on home. */
+    private fun childPage(name: String, dark: Boolean = false, fontScale: Float = 1f) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+        )
+        shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+            }
+            ChildPageScreen(PaddingValues(0.dp), model, persona.children.first(), onBack = {})
+        }
+    }
+
+    @Test fun guardianChildPage() = childPage("child_page")
+    @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
+    @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
+    @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
+    @Test fun guardianAnnouncementsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_dark", dark = true)
+    @Test fun guardianAnnouncementsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_text200", fontScale = 2f)
 
     /**
      * The demo data as an offline copy: saved once while "online" at 08:15 UTC on 7 Dec 2026, then every read

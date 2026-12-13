@@ -97,6 +97,9 @@ class ShellModel(
      */
     val concerns: ConcernsData get() = source
 
+    /** The child page and the announcements (wiring step 3a). */
+    val family = FamilyModel(source, scope, now) { handle(it) }
+
     /**
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the
      * school's day wherever the phone is. Until the school's zone is known (or if it is not a valid zone), the phone's.

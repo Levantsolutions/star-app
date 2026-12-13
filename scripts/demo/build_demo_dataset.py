@@ -72,7 +72,7 @@ def day(s):
 def build():
     data = {"schema": 1, "schools": [], "personas": [], "children": [], "classes": [], "pupils": [], "lessons": [], "homework": [],
             "notifications": [], "messages": [], "invoices": [], "signRequests": [], "forms": [],
-            "expenseClaims": [], "expenseCategories": [], "leave": [], "approvals": []}
+            "expenseClaims": [], "expenseCategories": [], "leave": [], "approvals": [], "announcements": []}
     for key in ("river", "lycee", "arabic"):
         p = json.loads((SRC / f"{key}.json").read_text(encoding="utf-8"))
         meta, anchor = p["school"], day(p["today"])
@@ -162,6 +162,12 @@ def build():
                 hours = max(1, int((dt.datetime.combine(anchor, dt.time(17)) - dt.datetime.fromisoformat(a["at"].replace("Z", ""))).total_seconds() // 3600))
                 data["notifications"].append({"id": f"{pid[role]}-{a['id']}", "for": pid[role], "title": a["title"],
                                               "body": a["body"], "hoursAgo": hours, "read": n >= 2})
+
+        # The school's announcements as the Announcements screen lists them, newest first; the newest is pinned.
+        for n, a in enumerate(p["announcements"]):
+            hours = max(1, int((dt.datetime.combine(anchor, dt.time(17)) - dt.datetime.fromisoformat(a["at"].replace("Z", ""))).total_seconds() // 3600))
+            data["announcements"].append({"id": a["id"], "schoolId": key, "title": a["title"], "body": a["body"],
+                                          "hoursAgo": hours, "pinned": n == 0})
 
         # The family's invoice, outstanding amount, from the platform's dataset.
         for inv in (i for i in p["invoices"] if i["familyId"] == family["id"]):

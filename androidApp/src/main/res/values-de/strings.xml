@@ -347,4 +347,25 @@
     <string name="concern_count">%1$s von %2$s Zeichen</string>
     <string name="tab_timetable">Stundenplan</string>
     <string name="app_version">Version %1$s</string>
+    <string name="family_attendance_30">Anwesenheit, letzte 30 Tage: %1$d %%</string>
+    <string name="family_attendance">Anwesenheit %1$d %%</string>
+    <string name="family_progress">Fortschritt %1$d %%</string>
+    <string name="family_open_page">Seite öffnen</string>
+    <string name="family_classes">Klassen</string>
+    <string name="family_credentials">Nachweise</string>
+    <string name="family_teachers">Lehrkräfte: %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">", "</string>
+    <string name="family_issued">Ausgestellt am %1$s</string>
+    <string name="family_revoked">Zurückgezogen</string>
+    <string name="family_fee_due">Fällig am %1$s</string>
+    <string name="family_fee_pending">Zu zahlen</string>
+    <string name="family_fee_paid">Bezahlt</string>
+    <string name="family_fee_overdue">Überfällig</string>
+    <string name="family_fee_cancelled">Storniert</string>
+    <string name="family_fee_refunded">Erstattet</string>
+    <string name="family_page_missing">Diese Seite ist nicht verfügbar.</string>
+    <string name="family_nothing_yet">Hier ist noch nichts.</string>
+    <string name="announcements_none">Gerade keine Mitteilungen.</string>
+    <string name="announcements_pinned">Angeheftet</string>
 </resources>
