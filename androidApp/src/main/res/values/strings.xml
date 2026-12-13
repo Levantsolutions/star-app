@@ -428,5 +428,27 @@
     <string name="timetable_no_lessons">No lessons on this day.</string>
     <!-- A period's start and end, always left to right ("08:45–09:30") -->
     <string name="timetable_times">%1$s–%2$s</string>
+    <string name="calendar_previous">Previous month</string>
+    <string name="calendar_next">Next month</string>
+    <string name="calendar_month">%1$s %2$s</string>
+    <string name="calendar_all_children">All children</string>
+    <string name="calendar_truncated">This month has more than fits here, so some items are not shown.</string>
+    <string name="calendar_empty">Nothing on the calendar this month.</string>
+    <string name="calendar_day">%1$s, %2$s</string>
+    <string name="calendar_day_today">%1$s · Today</string>
+    <string name="calendar_event">Event</string>
+    <string name="calendar_event_cancelled">Event cancelled</string>
+    <string name="calendar_event_span">%1$s – %2$s</string>
+    <string name="calendar_homework">Homework</string>
+    <string name="calendar_child_state">%1$s: %2$s</string>
+    <string name="calendar_state_todo">To do</string>
+    <string name="calendar_state_started">Started</string>
+    <string name="calendar_state_graded">Graded</string>
+    <string name="calendar_state_missing">Missing</string>
+    <string name="calendar_payment">Payment due</string>
+    <string name="calendar_absence">Absence</string>
+    <string name="calendar_pickup">Pickup</string>
+    <string name="calendar_collected_by">Collected by %1$s</string>
+    <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
 </resources>

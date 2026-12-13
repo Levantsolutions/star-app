@@ -17,6 +17,9 @@ interface FamilyData {
 
     /** The published timetable of the current term for the person's children (or, in the demo, a pupil's own). */
     suspend fun timetable(): ApiResult<Timetable>
+
+    /** One month of the family calendar ([month] null: the school's current month). */
+    suspend fun calendar(month: MonthId?): ApiResult<CalendarMonth>
 }
 
 /**

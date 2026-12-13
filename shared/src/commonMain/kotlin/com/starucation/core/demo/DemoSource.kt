@@ -119,8 +119,10 @@ class DemoSource(
     private val nowIso: (hoursAgo: Int) -> String,
     /** Wall-clock time "HH:mm" in the school's zone. */
     private val nowTime: () -> String = { "09:00" },
+    /** The platform instant of a wall-clock time ("HH:mm") on a school day, in the school's zone. */
+    atSchoolTime: (CalendarDate, String) -> String = { d, _ -> noonUtc(d) },
 ) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns,
-    FamilyData by DemoFamily(data, progress, personaId, today, nowIso) {
+    FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }

@@ -46,12 +46,15 @@ object ContractV1 {
     // Step 1.2 (wiring step 3c-1): the children's published timetable.
     val TIMETABLE = Route(HttpMethod.GET, "/api/v1/mobile/timetable")
 
+    // Step 1.2 (wiring step 3c-2): a month of the family calendar.
+    val CALENDAR = Route(HttpMethod.GET, "/api/v1/mobile/calendar")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
         CAPABILITIES, STEP_UP,
         TWO_STEP_ENROL, TWO_STEP_CONFIRM, NATIVE_PASSWORD, ACCOUNT_PASSWORD, ACCOUNT_RECOVERY_CODES,
-        FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS, TIMETABLE,
+        FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS, TIMETABLE, CALENDAR,
     )
 
     /** Notification page size bounds from the contract. */

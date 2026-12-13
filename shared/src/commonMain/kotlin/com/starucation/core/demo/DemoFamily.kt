@@ -3,6 +3,8 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.Announcement
+import com.starucation.core.data.CalendarItem
+import com.starucation.core.data.CalendarMonth
 import com.starucation.core.data.AttendanceCounts
 import com.starucation.core.data.AttendanceMark
 import com.starucation.core.data.ChildAttendance
@@ -12,12 +14,15 @@ import com.starucation.core.data.Enrollment
 import com.starucation.core.data.FamilyData
 import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.GradedWork
+import com.starucation.core.data.HomeworkState
 import com.starucation.core.data.MarkStatus
+import com.starucation.core.data.MonthId
 import com.starucation.core.data.Period
 import com.starucation.core.data.Timetable
 import com.starucation.core.data.TimetableChild
 import com.starucation.core.data.TimetableEntry
 import com.starucation.core.data.UnitProgress
+import com.starucation.core.data.WorkState
 import com.starucation.core.data.WorkType
 import com.starucation.core.format.plusDays
 import com.starucation.core.model.CalendarDate
@@ -31,6 +36,8 @@ internal class DemoFamily(
     personaId: String,
     private val today: () -> CalendarDate,
     private val nowIso: (hoursAgo: Int) -> String,
+    /** The platform instant of a school-day wall-clock time ("HH:mm") in the school's zone. */
+    private val atSchoolTime: (CalendarDate, String) -> String = { d, _ -> noonUtc(d) },
 ) : FamilyData {
     private val persona = data.personas.first { it.id == personaId }
 
@@ -123,6 +130,49 @@ internal class DemoFamily(
         return ApiResult.Ok(Timetable(true, DEMO_TIMETABLE_NAME, demoTermName(), days, periods, entries, children))
     }
 
+    /**
+     * A month of the demo calendar for a guardian: the children's homework (one item per piece set to several of
+     * them, with each child's state) and their open invoices. The demo has no events, absences or pickups. Like the
+     * platform, it refuses other roles (403) and months more than 12 from the current one (400).
+     */
+    override suspend fun calendar(month: MonthId?): ApiResult<CalendarMonth> {
+        if (persona.role != Role.GUARDIAN) return ApiResult.Failed(ApiError.Forbidden("forbidden"))
+        val date = today()
+        val current = MonthId.of(date)
+        val shown = month ?: current
+        if (kotlin.math.abs(current.monthsUntil(shown)) > MonthId.MONTHS) return ApiResult.Failed(ApiError.Invalid("invalid_month"))
+        val from = CalendarDate(shown.year, shown.month, 1)
+        val to = CalendarDate(shown.year, shown.month, CalendarDate.daysInMonth(shown.year, shown.month))
+        val homework = data.homework.filter { it.forId in persona.children }
+            .groupBy { Triple(it.subject, it.title, it.dueInDays) }
+            .map { (k, set) ->
+                val due = date.plusDays(k.third)
+                val first = set.first()
+                CalendarItem.Homework(
+                    key = "homework:${first.id}", id = first.id, days = listOf(due), childIds = childOrder(set.map { it.forId }),
+                    title = k.second, dueAt = atSchoolTime(due, HOMEWORK_DUE), className = data.children.first { it.id == first.forId }.className,
+                    subjectName = k.first,
+                    states = childOrder(set.map { it.forId }).map { c ->
+                        val h = set.first { it.forId == c }
+                        HomeworkState(c, if (progress.isDone(h.id)) WorkState.HANDED_IN else WorkState.TODO)
+                    },
+                )
+            }
+        val payments = data.invoices.filter { it.forId in persona.children && !it.paid && !progress.isDone(it.id) }.map {
+            val due = date.plusDays(it.dueInDays)
+            CalendarItem.Payment(
+                key = "payment:${it.id}", id = it.id, days = listOf(due), childIds = listOf(it.forId),
+                invoiceNumber = it.id.uppercase(), description = it.title, dueDate = noonUtc(due), open = it.amount, canPay = false,
+            )
+        }
+        val items = (homework + payments).filter { item -> item.days.all { it in from..to } }
+        return ApiResult.Ok(CalendarMonth(shown, date, from, to, items, truncated = false))
+    }
+
+    /** [ids] in the family's order. */
+    private fun childOrder(ids: List<String>) = persona.children.filter { it in ids }
+
+
     /** The term's name in the school's data language, as the rest of its records are. */
     private fun demoTermName() = when (data.school(persona.schoolId).dataLanguage) {
         "ar" -> "الفصل الدراسي الأول"
@@ -147,3 +197,9 @@ internal class DemoFamily(
         const val DEMO_TIMETABLE_NAME = "Timetable"
     }
 }
+
+/** Noon UTC is the same calendar day in every school's zone. */
+internal fun noonUtc(d: CalendarDate) = "${d.year}-${d.month.toString().padStart(2, '0')}-${d.day.toString().padStart(2, '0')}T12:00:00.000Z"
+
+/** Demo homework has a due day only; the calendar shows it due at the end of the school day. */
+private const val HOMEWORK_DUE = "15:00"
