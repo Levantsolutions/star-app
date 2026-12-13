@@ -89,23 +89,7 @@ class PlatformSource(
             is ApiResult.Ok -> r.value
         }
         val child = week.children.firstOrNull { it.id == (childId ?: week.children.firstOrNull()?.id) }
-        return ApiResult.Ok(TodaySnapshot(today(), unread + weekItems(child), emptyList()))
-    }
-
-    /** The child's open homework, soonest first, then what is due to pay (paying opens with wiring step 4). */
-    private fun weekItems(child: WeekChild?): List<TodayItem> {
-        if (child == null) return emptyList()
-        val zone = answer.schoolTimeZone
-        val homework = child.homework.filter { it.open }.sortedBy { it.dueAt }.map {
-            TodayItem(
-                TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subjectName ?: it.className,
-                due = schoolDay(it.dueAt, zone), target = Module.CALENDAR,
-            )
-        }
-        val payments = child.payments.filter { it.open.minor > 0 }.map {
-            TodayItem(TodayItem.Kind.TO_PAY, it.id, it.description, null, due = schoolDay(it.dueDate, zone), amount = it.open, target = Module.FEES)
-        }
-        return homework + payments
+        return ApiResult.Ok(TodaySnapshot(today(), unread + weekItems(child, answer.schoolTimeZone, schoolDay), emptyList()))
     }
 
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> =
@@ -147,6 +131,21 @@ class PlatformSource(
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
+}
+
+/** The child's open homework, soonest first, then what is due to pay (paying opens with wiring step 4). */
+private fun weekItems(child: WeekChild?, zone: String?, schoolDay: (String, String?) -> CalendarDate?): List<TodayItem> {
+    if (child == null) return emptyList()
+    val homework = child.homework.filter { it.open }.sortedBy { it.dueAt }.map {
+        TodayItem(
+            TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subjectName ?: it.className,
+            due = schoolDay(it.dueAt, zone), target = Module.CALENDAR,
+        )
+    }
+    val payments = child.payments.filter { it.open.minor > 0 }.map {
+        TodayItem(TodayItem.Kind.TO_PAY, it.id, it.description, null, due = schoolDay(it.dueDate, zone), amount = it.open, target = Module.FEES)
+    }
+    return homework + payments
 }
 
 /** The UTC day of an ISO instant, used until the app gives the school's zone; null when it is not one. */
