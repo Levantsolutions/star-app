@@ -6,6 +6,10 @@ import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.MailFolder
+import com.starucation.core.data.MailItem
+import com.starucation.core.data.MailPage
+import com.starucation.core.data.MailPerson
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.offline.OfflineSource
 import com.starucation.app.ui.theme.StarLightColors
@@ -195,6 +199,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
+        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {},
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -203,11 +208,11 @@ abstract class ScreenScreenshots(private val lang: String) {
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
             atSchoolTime = { day, clock -> schoolInstant(zone, day, clock) },
         )
-        val source = if (offline) offlineCopyOf(demoSource) else demoSource
+        val source = wrap(if (offline) offlineCopyOf(demoSource) else demoSource)
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also(prepare)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -511,6 +516,54 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianCalendarDark() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_dark", dark = true)
     @Test fun guardianCalendarLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_text200", fontScale = 2f)
     // ---- events (wiring step 3d-1): the upcoming list and the priced trip's page, light, dark and at 200% text ----
+    // ---- the school inbox, read only (wiring step 3d-4a) ---------------------------------------
+
+    /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
+    private fun inboxMail(): List<MailItem> {
+        fun m(id: String, from: String, subject: String, preview: String, hoursAgo: Long, read: Boolean, starred: Boolean = false, replies: Int = 0) = MailItem(
+            id = id, mailId = "m-$id", subject = subject, preview = preview, sender = MailPerson("u-$id", from, "TEACHER"),
+            recipients = listOf(MailPerson("g1", if (arabic) "ولي الأمر الأول" else "Guardian One", "GUARDIAN")), recipientCount = 1,
+            recipientsWithheld = false, createdAt = SHOT_NOW.minusSeconds(hoursAgo * 3600).toString(),
+            readAt = if (read) SHOT_NOW.toString() else null, starred = starred, archived = false, replyCount = replies, isSystem = false, parentId = null,
+        )
+        return if (arabic) {
+            listOf(
+                m("a", "المعلمة الأولى", "رحلة الصف إلى المتحف", "يرجى قراءة الرسالة المرفقة على موقع المدرسة وإرسال الموافقة قبل يوم الخميس. سنغادر المدرسة صباحًا ونعود قبل نهاية اليوم الدراسي، ويحتاج كل طفل إلى وجبة غداء.", 3, read = false, replies = 2),
+                m("b", "مكتب المدرسة", "تذكير بموعد اجتماع أولياء الأمور", "الاجتماع يوم الثلاثاء في القاعة الكبرى.", 30, read = true, starred = true),
+                m("c", "المعلم الثاني", "", "شكرًا على مساعدتكم في معرض الكتاب.", 80, read = true),
+            )
+        } else {
+            listOf(
+                m("a", "Teacher One", "Class trip to the museum", "Please read the letter on the school's website and send your consent before Thursday. We leave school in the morning and are back before the end of the day; every child needs a packed lunch.", 3, read = false, replies = 2),
+                m("b", "School Office", "Reminder: parents' evening", "The meeting is on Tuesday in the main hall.", 30, read = true, starred = true),
+                m("c", "Teacher Two", "", "Thank you for your help at the book fair.", 80, read = true),
+            )
+        }
+    }
+
+    private fun inboxShot(name: String, folder: MailFolder = MailFolder.INBOX, fontScale: Float = 1f, dark: Boolean = false) = demo(
+        Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
+        wrap = { inner ->
+            object : SchoolDataSource by inner {
+                override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
+                    val items = when (folder) {
+                        MailFolder.INBOX -> inboxMail()
+                        MailFolder.SENT -> inboxMail().take(1).map { it.copy(id = "s", recipients = emptyList(), recipientsWithheld = true, recipientCount = 28, readAt = SHOT_NOW.toString(), replyCount = 0) }
+                        else -> emptyList()
+                    }
+                    return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
+                }
+            }
+        },
+        prepare = { it.inbox.open(folder) },
+    )
+
+    @Test fun guardianInbox() = inboxShot("inbox")
+    @Test fun guardianInboxDark() = inboxShot("inbox_dark", dark = true)
+    @Test fun guardianInboxLargeText() = inboxShot("inbox_text200", fontScale = 2f)
+    @Test fun guardianInboxSent() = inboxShot("inbox_sent", folder = MailFolder.SENT)
+    @Test fun guardianInboxEmpty() = inboxShot("inbox_archived_empty", folder = MailFolder.ARCHIVED)
+
     @Test fun guardianEvents() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events")
     @Test fun guardianEventsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_dark", dark = true)
     @Test fun guardianEventsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_text200", fontScale = 2f)

@@ -569,4 +569,28 @@
     <string name="notices_outside_rules">The school\'s rules do not allow these days.</string>
     <string name="notices_overlap">There is already an absence notice for these days.</string>
     <string name="notices_pickup_exists">There is already a pickup change for this day.</string>
+    <!-- The school inbox, read only (wiring step 3d-4a). -->
+    <string name="inbox_folder_inbox">Inbox</string>
+    <string name="inbox_folder_sent">Sent</string>
+    <string name="inbox_folder_starred">Starred</string>
+    <string name="inbox_folder_archived">Archived</string>
+    <string name="inbox_none_inbox">No messages.</string>
+    <string name="inbox_none_sent">No sent messages.</string>
+    <string name="inbox_none_starred">No starred messages.</string>
+    <string name="inbox_none_archived">No archived messages.</string>
+    <string name="inbox_to">To %1$s</string>
+    <plurals name="inbox_to_count">
+        <item quantity="one">To %d person</item>
+        <item quantity="other">To %d people</item>
+    </plurals>
+    <plurals name="inbox_replies">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="inbox_unread">Unread</string>
+    <string name="inbox_starred">Starred</string>
+    <string name="inbox_no_subject">No subject</string>
+    <string name="inbox_more">Show more</string>
+    <string name="inbox_loading_more">Loading…</string>
+    <string name="inbox_web_note">To read a whole message, open it on the school\'s website.</string>
 </resources>
