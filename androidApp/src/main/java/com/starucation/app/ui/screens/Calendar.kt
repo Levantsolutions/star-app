@@ -67,7 +67,7 @@ fun CalendarScreen(padding: PaddingValues, model: ShellModel) {
     val current = MonthId.of(model.today)
     val shown = state.calendarMonth ?: (state.calendar as? Load.Ready)?.value?.month ?: current
     val child = remember { mutableStateOf<String?>(null) }
-    val view = CalendarView(shell.children, child, shell.schoolTimeZone, model.today)
+    val view = CalendarView(shell.children, child, shell.schoolTimeZone, model.today, stringResource(R.string.family_list_separator))
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -97,12 +97,14 @@ internal class CalendarView(
     val child: MutableState<String?>,
     val zone: String?,
     val today: CalendarDate,
+    /** ", " or the Arabic comma, from the strings. */
+    private val separator: String,
 ) {
     /** The chosen child, while they are still one of the family's. Null shows every child. */
     val chosen: String? get() = child.value?.takeIf { id -> children.any { it.id == id } }
 
     fun names(ids: List<String>): String? =
-        ids.mapNotNull { id -> children.firstOrNull { it.id == id }?.name }.map { isolate(it) }.ifEmpty { null }?.joinToString(", ")
+        ids.mapNotNull { id -> children.firstOrNull { it.id == id }?.name }.map { isolate(it) }.ifEmpty { null }?.joinToString(separator)
 }
 
 internal fun LazyListScope.calendar(m: CalendarMonth, view: CalendarView) {
@@ -163,8 +165,9 @@ private fun DayHeading(day: CalendarDate, isToday: Boolean) {
 
 @Composable
 private fun ItemCard(item: CalendarItem, view: CalendarView) = FamilyCard {
-    // Whose it is, when the list shows every child.
-    val whose = if (view.chosen == null && view.children.size > 1) view.names(item.childIds) else null
+    // Whose it is, when the list shows every child; homework already names each child beside their state.
+    val named = item is CalendarItem.Homework && item.states.any { it.childId != null }
+    val whose = if (view.chosen == null && view.children.size > 1 && !named) view.names(item.childIds) else null
     when (item) {
         is CalendarItem.Event -> EventBody(item, view.zone)
         is CalendarItem.Homework -> HomeworkBody(item, view)

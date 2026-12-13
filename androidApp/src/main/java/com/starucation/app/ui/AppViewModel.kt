@@ -230,6 +230,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             data, graph.demoProgress, personaId, { today(zone) },
             nowIso = { hoursAgo -> Instant.now().minusSeconds(hoursAgo * 3600L).toString() },
             nowTime = { nowTime(zone) },
+            atSchoolTime = { day, clock -> schoolInstant(zone, day, clock) },
         )
         _screen.value = Screen.Demo(personaId, source)
     }
@@ -255,4 +256,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
     }
+}
+
+/** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */
+internal fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String {
+    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    return LocalDate.of(day.year, day.month, day.day).atTime(LocalTime.parse(clock)).atZone(id).toInstant().toString()
 }

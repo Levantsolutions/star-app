@@ -36,6 +36,8 @@ internal class DemoFamily(
     personaId: String,
     private val today: () -> CalendarDate,
     private val nowIso: (hoursAgo: Int) -> String,
+    /** The platform instant of a school-day wall-clock time ("HH:mm") in the school's zone. */
+    private val atSchoolTime: (CalendarDate, String) -> String = { d, _ -> noonUtc(d) },
 ) : FamilyData {
     private val persona = data.personas.first { it.id == personaId }
 
@@ -148,7 +150,7 @@ internal class DemoFamily(
                 val first = set.first()
                 CalendarItem.Homework(
                     key = "homework:${first.id}", id = first.id, days = listOf(due), childIds = childOrder(set.map { it.forId }),
-                    title = k.second, dueAt = noonUtc(due), className = data.children.first { it.id == first.forId }.className,
+                    title = k.second, dueAt = atSchoolTime(due, HOMEWORK_DUE), className = data.children.first { it.id == first.forId }.className,
                     subjectName = k.first,
                     states = childOrder(set.map { it.forId }).map { c ->
                         val h = set.first { it.forId == c }
@@ -170,8 +172,6 @@ internal class DemoFamily(
     /** [ids] in the family's order. */
     private fun childOrder(ids: List<String>) = persona.children.filter { it in ids }
 
-    /** Noon UTC is the same calendar day in every school's zone. */
-    private fun noonUtc(d: CalendarDate) = "${d.year}-${pad(d.month)}-${pad(d.day)}T12:00:00.000Z"
 
     /** The term's name in the school's data language, as the rest of its records are. */
     private fun demoTermName() = when (data.school(persona.schoolId).dataLanguage) {
@@ -197,3 +197,9 @@ internal class DemoFamily(
         const val DEMO_TIMETABLE_NAME = "Timetable"
     }
 }
+
+/** Noon UTC is the same calendar day in every school's zone. */
+internal fun noonUtc(d: CalendarDate) = "${d.year}-${d.month.toString().padStart(2, '0')}-${d.day.toString().padStart(2, '0')}T12:00:00.000Z"
+
+/** Demo homework has a due day only; the calendar shows it due at the end of the school day. */
+private const val HOMEWORK_DUE = "15:00"

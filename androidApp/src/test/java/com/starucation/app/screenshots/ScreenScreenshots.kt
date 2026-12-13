@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.schoolInstant
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
@@ -190,9 +191,11 @@ abstract class ScreenScreenshots(private val lang: String) {
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
+        val zone = data.school(persona.schoolId).timeZone
         val demoSource = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+            atSchoolTime = { day, clock -> schoolInstant(zone, day, clock) },
         )
         val source = if (offline) offlineCopyOf(demoSource) else demoSource
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.

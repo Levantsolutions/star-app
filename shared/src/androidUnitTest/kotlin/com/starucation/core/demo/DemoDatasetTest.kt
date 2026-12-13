@@ -384,6 +384,14 @@ class DemoDatasetTest {
         assertEquals(ApiResult.Failed(ApiError.Invalid("invalid_month")), source("river-guardian").calendar(MonthId(2028, 1)))
         assertEquals(ApiResult.Failed(ApiError.Invalid("invalid_month")), source("river-guardian").calendar(MonthId(2025, 11)))
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").calendar(null))
+        // Homework is due at the end of the school day, in the school's zone as the app gives it; without one, noon UTC.
+        assertTrue(homework.all { it.dueAt.endsWith("T12:00:00.000Z") })
+        val zoned = DemoSource(
+            data, DemoProgress(Memory()), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "2026-12-03T10:00:00Z" },
+            atSchoolTime = { d, clock -> "$d $clock" },
+        )
+        val due = (zoned.calendar(null) as ApiResult.Ok).value.items.filterIsInstance<CalendarItem.Homework>().map { it.dueAt }
+        assertTrue(due.isNotEmpty() && due.all { it.endsWith(" 15:00") }, due.toString())
     }
 
     @Test
