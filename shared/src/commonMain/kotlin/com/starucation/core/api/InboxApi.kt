@@ -6,6 +6,7 @@ import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arr
 import com.starucation.core.json.bool
 import com.starucation.core.json.boolOrFalse
@@ -34,11 +35,11 @@ class InboxApi(private val api: MobileApi) {
     /**
      * `POST /api/v1/mobile/inbox` with exactly `{ body, parentId }`: JSON, no recipients, subject, attachments or
      * reply-all. A body that is empty or over the contract's limit, or an empty parent, is never sent: it reads as
-     * invalid. Never retried (a POST is not idempotent).
+     * invalid. Never retried (a POST is not idempotent). Any 2xx is a sent message, even when its answer cannot be read.
      */
     suspend fun reply(token: String, parentId: String, body: String): ApiResult<MailSent> {
         val json = replyBody(parentId, body) ?: return ApiResult.Failed(ApiError.Invalid(null))
-        return api.call(ContractV1.INBOX_SEND, token, body = json, parse = ::parseSent)
+        return api.call(ContractV1.INBOX_SEND, token, body = json, unreadable = MailSent.UNREADABLE, parse = ::parseSent)
     }
 
     companion object {
@@ -52,14 +53,27 @@ class InboxApi(private val api: MobileApi) {
             }.toString()
         }
 
-        /** 201 `{ id, recipients }`, plus `flagged`, `heldFromGuardian` and `notice` when the school's review flagged it. */
-        fun parseSent(o: JsonObject) = MailSent(
-            id = o.str("id"),
-            recipients = o.int("recipients"),
-            flagged = o.boolOrFalse("flagged"),
-            heldFromGuardian = o.boolOrFalse("heldFromGuardian"),
-            notice = o.strOrNull("notice"),
-        )
+        /**
+         * 201 `{ id, recipients }`, plus `flagged`, `heldFromGuardian` and `notice` when the school's review flagged it.
+         * Each field is read on its own: one of the wrong shape marks the answer unreadable but never drops the others,
+         * so a notice is kept whenever it is a string.
+         */
+        fun parseSent(o: JsonObject): MailSent {
+            var readable = true
+            fun <T> read(field: () -> T): T? =
+                try {
+                    field()
+                } catch (ignored: JsonShapeException) {
+                    readable = false
+                    null
+                }
+            val id = read { o.str("id") }
+            val recipients = read { o.int("recipients") }
+            val flagged = read { o.boolOrFalse("flagged") } ?: false
+            val held = read { o.boolOrFalse("heldFromGuardian") } ?: false
+            val notice = read { o.strOrNull("notice") }
+            return MailSent(id, recipients, flagged, held, notice, readable)
+        }
 
         fun query(folder: MailFolder, page: Int) = "folder=${folder.wire}&page=$page&pageSize=${MailFolder.PAGE_SIZE}"
 

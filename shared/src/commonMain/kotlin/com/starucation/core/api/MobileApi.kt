@@ -274,8 +274,14 @@ class MobileApi(
         }
     }
 
+    /**
+     * Sends [route] and parses a 2xx answer with [parse]. An answer that cannot be parsed is [ApiError.Unexpected],
+     * unless [unreadable] is given: then the success stands and [unreadable] is the value (for a send, so a message the
+     * school already has is never offered for sending again).
+     */
     internal suspend fun <T> call(
-        route: Route, token: String, query: String? = null, body: String? = null, pathId: String? = null, parse: (JsonObject) -> T,
+        route: Route, token: String, query: String? = null, body: String? = null, pathId: String? = null, unreadable: T? = null,
+        parse: (JsonObject) -> T,
     ): ApiResult<T> =
         when (val r = send(route, token, body = body, query = query, pathId = pathId)) {
             is Sent.Error -> ApiResult.Failed(r.error)
@@ -285,9 +291,9 @@ class MobileApi(
                     try {
                         ApiResult.Ok(parse(parseObject(response.body)))
                     } catch (ignored: JsonShapeException) {
-                        ApiResult.Failed(ApiError.Unexpected)
+                        unreadable?.let { ApiResult.Ok(it) } ?: ApiResult.Failed(ApiError.Unexpected)
                     } catch (ignored: IllegalArgumentException) {
-                        ApiResult.Failed(ApiError.Unexpected)
+                        unreadable?.let { ApiResult.Ok(it) } ?: ApiResult.Failed(ApiError.Unexpected)
                     }
                 } else ApiResult.Failed(errorFor(response))
             }

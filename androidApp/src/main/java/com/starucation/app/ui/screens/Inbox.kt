@@ -72,7 +72,8 @@ fun InboxScreen(padding: PaddingValues, model: ShellModel) {
     val zone = shell.schoolTimeZone
     val canReply = model.isDemo || shell.engine.canWriteFeature(PlatformFeatures.INBOX)
     val scroll = rememberLazyListState()
-    // After a reply, the confirmation or the school's safeguarding notice is at the top: bring it into view.
+    // After a reply, the confirmation or the school's safeguarding notice sits just under the heading and folders: go
+    // back to the top so it is in view with the heading that names the screen.
     LaunchedEffect(state.sent) { if (state.sent != null) scroll.animateScrollToItem(0) }
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -82,6 +83,19 @@ fun InboxScreen(padding: PaddingValues, model: ShellModel) {
     ) {
         item { Text(stringResource(R.string.module_messages), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
         item { FolderChips(state.folder) { model.inbox.open(it) } }
+        // The note stays whatever the list does (loading, failed, another folder), so a school's notice never vanishes.
+        state.sent?.let { sent -> item(key = "reply:sent") { SentNote(sent) } }
+        // A draft whose message is not in the list (a later page, or gone) is shown on its own, so it can still be
+        // sent or discarded.
+        val listed = (state.list as? Load.Ready)?.value?.items.orEmpty()
+        state.reply?.takeIf { d -> state.folder == MailFolder.INBOX && listed.none { it.id == d.to.id } }?.let { d ->
+            item(key = "reply:draft") {
+                Column {
+                    MailCard(d.to, sent = false, zone, onReply = null)
+                    ReplyForm(d, state, model.inbox)
+                }
+            }
+        }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(familyProblem(l.error), NoticeTone.ERROR) }
@@ -113,7 +127,6 @@ private fun emptyText(f: MailFolder) = when (f) {
 }
 
 private fun LazyListScope.mailList(list: MailList, state: InboxState, zone: String?, canReply: Boolean, model: InboxModel) {
-    state.sent?.let { sent -> item(key = "reply:sent") { SentNote(sent) } }
     if (list.items.isEmpty()) {
         item { CenteredMessage(stringResource(emptyText(state.folder))) }
         return
@@ -174,7 +187,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
         OutlinedTextField(
-            value = d.text, onValueChange = model::editReply, minLines = 4, isError = d.empty, enabled = !state.sending,
+            value = d.text, onValueChange = model::editReply, minLines = 4, isError = d.empty || d.tooLong, enabled = !state.sending,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             supportingText = if (d.text.length < MailRules.MAX_BODY - REPLY_COUNT_FROM) null else {
                 { Text(stringResource(R.string.notices_note_count, d.text.length.toString(), MailRules.MAX_BODY.toString())) }
@@ -182,6 +195,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
         )
         if (d.empty) Notice(stringResource(R.string.inbox_reply_empty), NoticeTone.ERROR)
+        if (d.tooLong) Notice(stringResource(R.string.inbox_reply_too_long), NoticeTone.ERROR)
         state.sendProblem?.let { Notice(replyProblemText(it), NoticeTone.ERROR) }
         if (state.sending) {
             FamilyMuted(stringResource(R.string.notices_sending))
@@ -194,14 +208,17 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
 
 /**
  * After a reply: a plain confirmation, or, when the school's safeguarding review flagged it, the school's own notice
- * exactly as returned (untrimmed, uncut), with a fixed line only if the school sent none.
+ * exactly as returned (untrimmed, uncut), with a fixed line only if the school sent none. A success whose answer could
+ * not be read says it was sent, and still shows any notice that could be read.
  */
 @Composable
 private fun SentNote(sent: MailSent) {
-    if (sent.flagged) {
-        Notice(sent.notice?.let { isolate(it) } ?: stringResource(R.string.inbox_reply_flagged), NoticeTone.INFO)
-    } else {
-        Confirmation(stringResource(R.string.inbox_reply_sent))
+    val notice = sent.notice?.takeIf { it.isNotBlank() && (sent.flagged || !sent.readable) }
+    when {
+        notice != null -> Notice(isolate(notice), NoticeTone.INFO)
+        sent.flagged -> Notice(stringResource(R.string.inbox_reply_flagged), NoticeTone.INFO)
+        !sent.readable -> Notice(stringResource(R.string.inbox_reply_sent_unread), NoticeTone.INFO)
+        else -> Confirmation(stringResource(R.string.inbox_reply_sent))
     }
 }
 
@@ -210,6 +227,8 @@ private fun SentNote(sent: MailSent) {
 private fun replyProblemText(e: ApiError): String = when (e) {
     is ApiError.Invalid, is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
     ApiError.NotFound -> stringResource(R.string.inbox_reply_gone)
+    // The request may have reached the school before the connection dropped: never invite a blind second send.
+    ApiError.Offline -> stringResource(R.string.inbox_reply_unsure)
     else -> problemText(e)
 }
 

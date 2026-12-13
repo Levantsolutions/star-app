@@ -50,7 +50,10 @@ data class InboxState(
  */
 data class ReplyDraft(val to: MailItem, val text: String = "", val tried: Boolean = false) {
     /** Send was tapped with nothing to send. */
-    val empty: Boolean get() = tried && MailRules.body(text) == null
+    val empty: Boolean get() = tried && text.isBlank()
+
+    /** Longer than the contract allows. The text is kept whole, never cut, and Send waits until it is shorter. */
+    val tooLong: Boolean get() = text.trim().length > MailRules.MAX_BODY
 
     override fun toString() = "ReplyDraft(to=${to.id}, length=${text.length})"
 }
@@ -123,7 +126,10 @@ class InboxModel(
         }
     }
 
-    /** Starts a reply to [item], when the app offers one there and no other reply is open. */
+    /**
+     * Starts a reply to [item], when the app offers one there and no other reply is open. The draft then stays until
+     * sent or discarded, and the screen shows it even when its message is no longer in the list.
+     */
     fun startReply(item: MailItem) {
         val s = _state.value
         if (s.reply != null || s.sending || !item.canReply(s.folder)) return
@@ -133,14 +139,17 @@ class InboxModel(
     fun editReply(text: String) {
         val s = _state.value
         val d = s.reply ?: return
-        if (!s.sending) _state.value = s.copy(reply = d.copy(text = text.take(MailRules.MAX_BODY)), sendProblem = null)
+        if (!s.sending) _state.value = s.copy(reply = d.copy(text = text), sendProblem = null)
     }
 
     fun discardReply() {
         if (!_state.value.sending) _state.value = _state.value.copy(reply = null, sendProblem = null)
     }
 
-    /** Sends the reply once, never retried. An empty reply is not sent; the field says so. */
+    /**
+     * Sends the reply once, never retried. An empty or overlong reply is not sent; the field says so. Any success,
+     * even one whose answer could not be read, ends the draft, so a message the school has is never offered again.
+     */
     fun sendReply() {
         val s = _state.value
         val d = s.reply ?: return

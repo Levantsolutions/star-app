@@ -4,6 +4,7 @@ import com.starucation.core.FakeTransport
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailRules
+import com.starucation.core.data.MailSent
 import com.starucation.core.data.PlatformSource
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.CalendarDate
@@ -162,8 +163,34 @@ class InboxApiTest {
     }
 
     @Test
-    fun aReplyAnswerWithoutItsFieldsIsUnexpected() = runSuspend {
-        assertEquals(ApiResult.Failed(ApiError.Unexpected), inbox(FakeTransport(status(201, """{"id":"m9"}"""))).reply("tok", "m1", "Hi"))
+    fun aSuccessWhoseAnswerCannotBeReadIsStillSentOnce() = runSuspend {
+        suspend fun reply(body: String): Pair<MailSent, Int> {
+            val t = FakeTransport(status(201, body), status(201, body))
+            return (inbox(t).reply("tok", "m1", "Hi") as ApiResult.Ok).value to t.sent.size
+        }
+        // A field missing: sent, unreadable, never sent again.
+        val (missing, sentMissing) = reply("""{"id":"m9"}""")
+        assertFalse(missing.readable)
+        assertEquals(1, sentMissing)
+        assertEquals("m9", missing.id)
+        // Not JSON at all: still sent.
+        val (garbled, sentGarbled) = reply("not json")
+        assertFalse(garbled.readable)
+        assertEquals(1, sentGarbled)
+        assertNull(garbled.notice)
+        // A flag of the wrong shape: the notice is kept exactly.
+        val (wrongFlag, _) = reply("""{"id":"m9","recipients":1,"flagged":"true","notice":" Read first. "}""")
+        assertFalse(wrongFlag.readable)
+        assertEquals(" Read first. ", wrongFlag.notice)
+        // A notice of the wrong shape: no notice, the rest kept.
+        val (wrongNotice, _) = reply("""{"id":"m9","recipients":1,"flagged":true,"notice":7}""")
+        assertFalse(wrongNotice.readable)
+        assertTrue(wrongNotice.flagged)
+        assertNull(wrongNotice.notice)
+        // A notice that is JSON null is simply absent.
+        val (nullNotice, _) = reply("""{"id":"m9","recipients":1,"notice":null}""")
+        assertTrue(nullNotice.readable)
+        assertNull(nullNotice.notice)
     }
 
     @Test

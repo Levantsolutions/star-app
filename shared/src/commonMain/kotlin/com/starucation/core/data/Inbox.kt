@@ -27,15 +27,23 @@ object MailRules {
 /**
  * The school's answer to a sent message (201). When its safeguarding review flagged the message, [flagged] is true and
  * [notice] is the school's own plain text for the sender, shown exactly as returned. [toString] never prints the notice.
+ * A success whose answer could not be read in full is still a sent message ([readable] false), so it is never offered
+ * for sending again; whatever could be read, a notice above all, is kept.
  */
 data class MailSent(
-    val id: String,
-    val recipients: Int,
+    val id: String?,
+    val recipients: Int?,
     val flagged: Boolean,
     val heldFromGuardian: Boolean,
     val notice: String?,
+    val readable: Boolean = true,
 ) {
-    override fun toString() = "MailSent(id=$id, recipients=$recipients, flagged=$flagged, held=$heldFromGuardian)"
+    override fun toString() = "MailSent(id=$id, recipients=$recipients, flagged=$flagged, held=$heldFromGuardian, readable=$readable)"
+
+    companion object {
+        /** A success whose answer was not a JSON object at all. */
+        val UNREADABLE = MailSent(null, null, flagged = false, heldFromGuardian = false, notice = null, readable = false)
+    }
 }
 
 /** The folders the contract serves, by their wire names. */

@@ -600,5 +600,8 @@
     <string name="inbox_reply_sent">Reply sent.</string>
     <string name="inbox_reply_flagged">The school\'s safeguarding review flagged this message.</string>
     <string name="inbox_reply_refused">The school did not accept this reply. Check it and try again.</string>
-    <string name="inbox_reply_gone">This message is no longer available, so the reply was not sent.</string>
+    <string name="inbox_reply_gone">The reply was not sent. The message, or messages in the app, may no longer be available.</string>
+    <string name="inbox_reply_sent_unread">Reply sent. The school\'s answer could not be read.</string>
+    <string name="inbox_reply_unsure">The connection dropped, so this reply may have been sent. Check Sent before you try again.</string>
+    <string name="inbox_reply_too_long">This reply is too long. Make it shorter to send it.</string>
 </resources>

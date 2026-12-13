@@ -602,5 +602,8 @@
     <string name="inbox_reply_sent">أُرسل الرد.</string>
     <string name="inbox_reply_flagged">علّمت مراجعة الحماية في المدرسة هذه الرسالة.</string>
     <string name="inbox_reply_refused">لم تقبل المدرسة هذا الرد. راجعه وحاول مرة أخرى.</string>
-    <string name="inbox_reply_gone">هذه الرسالة لم تعد متاحة، لذلك لم يُرسل الرد.</string>
+    <string name="inbox_reply_gone">لم يُرسل الرد. ربما لم تعد الرسالة، أو الرسائل في التطبيق، متاحة.</string>
+    <string name="inbox_reply_sent_unread">أُرسل الرد. تعذّرت قراءة جواب المدرسة.</string>
+    <string name="inbox_reply_unsure">انقطع الاتصال، لذلك ربما أُرسل هذا الرد. راجع المرسلة قبل أن تحاول مرة أخرى.</string>
+    <string name="inbox_reply_too_long">هذا الرد طويل جدًا. اختصره لإرساله.</string>
 </resources>

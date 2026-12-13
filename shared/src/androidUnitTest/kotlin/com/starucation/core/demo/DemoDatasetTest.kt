@@ -515,6 +515,7 @@ class DemoDatasetTest {
         assertFalse(sent.flagged)
         assertNull(sent.notice)
         assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.reply(m, "  "))
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.reply(m.copy(isSystem = true), "Thank you"), "no reply to a system message")
         assertEquals(listOf(m), (s.inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value.items, "nothing new is listed or saved")
     }
 

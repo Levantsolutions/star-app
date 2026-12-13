@@ -9,6 +9,7 @@ import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
+import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -213,6 +214,85 @@ class InboxModelTest {
         m.sendReply()
         assertEquals(ApiError.Unexpected, m.state.value.sendProblem)
         assertFalse(m.state.value.sending)
+    }
+
+    @Test
+    fun aSuccessWhoseAnswerCannotBeReadEndsTheDraft() = runBlocking {
+        val fake = Fake().apply { replyAnswer = ApiResult.Ok(MailSent.UNREADABLE) }
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Hello")
+        m.sendReply()
+        assertNull(m.state.value.reply)
+        assertFalse(m.state.value.sent!!.readable)
+        m.sendReply()
+        assertEquals(1, fake.replies.size)
+    }
+
+    @Test
+    fun anOfflineSendKeepsTheDraftAndSaysItMayHaveGone() = runBlocking {
+        val fake = Fake().apply { replyAnswer = ApiResult.Failed(ApiError.Offline) }
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Hello")
+        m.sendReply()
+        assertEquals(1, fake.replies.size)
+        assertEquals("Hello", m.state.value.reply?.text)
+        assertEquals(ApiError.Offline, m.state.value.sendProblem)
+        assertNull(m.state.value.sent)
+    }
+
+    @Test
+    fun anOverlongReplyIsKeptWholeAndNotSent() = runBlocking {
+        val fake = Fake()
+        val m = ready(fake)
+        m.startReply(first(m))
+        val long = "a".repeat(MailRules.MAX_BODY + 1)
+        m.editReply(long)
+        assertEquals(long, m.state.value.reply?.text)
+        assertTrue(m.state.value.reply!!.tooLong)
+        assertFalse(m.state.value.reply!!.empty)
+        m.sendReply()
+        assertTrue(fake.replies.isEmpty())
+        m.editReply("a".repeat(MailRules.MAX_BODY))
+        assertFalse(m.state.value.reply!!.tooLong)
+    }
+
+    @Test
+    fun theSchoolsNoticeOutlivesAFailedReadAndAFolderVisit() = runBlocking {
+        val notice = "Read first."
+        val fake = Fake().apply { replyAnswer = ApiResult.Ok(MailSent("m9", 1, flagged = true, heldFromGuardian = true, notice = notice)) }
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Hello")
+        fake.fail = ApiError.Server(503)
+        m.sendReply()
+        assertTrue(m.state.value.list is Load.Failed)
+        assertEquals(notice, m.state.value.sent?.notice)
+        m.open(MailFolder.SENT)
+        assertEquals(notice, m.state.value.sent?.notice)
+    }
+
+    @Test
+    fun aDraftWhoseMessageLeftTheFirstPageCanStillBeSentOrDiscarded() = runBlocking {
+        val fake = Fake()
+        val m = ready(fake)
+        m.more()
+        val late = (m.state.value.list as Load.Ready).value.items.last()
+        m.startReply(late)
+        m.editReply("Draft")
+        m.open(MailFolder.SENT)
+        m.open(MailFolder.INBOX)
+        assertFalse((m.state.value.list as Load.Ready).value.items.any { it.id == late.id })
+        assertEquals(late.id, m.state.value.reply?.to?.id)
+        m.sendReply()
+        assertEquals(listOf(late.id to "Draft"), fake.replies)
+        assertNull(m.state.value.reply)
+        m.startReply(first(m))
+        m.discardReply()
+        assertNull(m.state.value.reply)
+        m.startReply(first(m))
+        assertEquals("r1", m.state.value.reply?.to?.id)
     }
 
     @Test

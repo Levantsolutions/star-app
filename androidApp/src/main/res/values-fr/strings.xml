@@ -581,5 +581,8 @@
     <string name="inbox_reply_sent">Réponse envoyée.</string>
     <string name="inbox_reply_flagged">L\'examen de protection de l\'école a signalé ce message.</string>
     <string name="inbox_reply_refused">L\'école n\'a pas accepté cette réponse. Vérifiez-la et réessayez.</string>
-    <string name="inbox_reply_gone">Ce message n\'est plus disponible, la réponse n\'a donc pas été envoyée.</string>
+    <string name="inbox_reply_gone">La réponse n\'a pas été envoyée. Le message, ou la messagerie de l\'app, n\'est peut-être plus disponible.</string>
+    <string name="inbox_reply_sent_unread">Réponse envoyée. La réponse de l\'école n\'a pas pu être lue.</string>
+    <string name="inbox_reply_unsure">La connexion a été coupée : cette réponse a peut-être été envoyée. Vérifiez les messages envoyés avant de réessayer.</string>
+    <string name="inbox_reply_too_long">Cette réponse est trop longue. Raccourcissez-la pour l\'envoyer.</string>
 </resources>
