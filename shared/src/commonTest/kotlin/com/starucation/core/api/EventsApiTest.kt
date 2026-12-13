@@ -128,7 +128,9 @@ class EventsApiTest {
             reply.replace("\"response\":\"NOT_GOING\"", "\"response\":null"),
             reply.replace(",\n        \"released\":[{\"invoiceNumber\":\"INV-9\",\"kind\":\"VOIDED\"}]", ""),
         )
-        badReplies.forEach { assertEquals(ApiResult.Failed(ApiError.Unexpected), events(FakeTransport(ok(it))).reply("t", "e1", "s1", EventResponse.GOING), it) }
+        badReplies.forEach {
+            assertEquals(ApiResult.Failed(ApiError.Unexpected), events(FakeTransport(ok(it))).reply("t", "e1", "s1", EventResponse.GOING), it)
+        }
     }
 
     // ---- errors --------------------------------------------------------------------------------
