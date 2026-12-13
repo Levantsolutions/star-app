@@ -14,6 +14,41 @@ interface NoticesData {
 
     /** Cancels one of the guardian's notices before its first day. Never retried. 409 when it has started or is not open. */
     suspend fun cancelNotice(id: String, kind: NoticeKind): ApiResult<FamilyNotice>
+
+    /**
+     * Sends a new absence notice or pickup change (wiring step 3d-3b). Never retried. 422 for days outside the school's
+     * rules, 409 for an overlap or a pickup already on file. The answer is the notice as the school holds it.
+     */
+    suspend fun sendNotice(notice: NewNotice): ApiResult<FamilyNotice>
+}
+
+/**
+ * What a guardian writes in a new notice (`POST /api/v1/mobile/family/notices`). Days are YYYY-MM-DD in the school's
+ * zone. Held in memory only until it is sent; [toString] never prints a collector's name or a note.
+ */
+sealed interface NewNotice {
+    val studentId: String
+    val note: String?
+
+    data class Absence(
+        override val studentId: String,
+        val firstDay: String,
+        val lastDay: String,
+        val reason: AbsenceReason,
+        override val note: String?,
+    ) : NewNotice {
+        override fun toString() = "NewNotice.Absence(firstDay=$firstDay, lastDay=$lastDay, reason=$reason)"
+    }
+
+    data class Pickup(
+        override val studentId: String,
+        val day: String,
+        val collectorName: String,
+        val collectorRelation: CollectorRelation,
+        override val note: String?,
+    ) : NewNotice {
+        override fun toString() = "NewNotice.Pickup(day=$day, relation=$collectorRelation)"
+    }
 }
 
 /** `GET /api/v1/mobile/family/notices`: the school's today (YYYY-MM-DD) and the notices. */

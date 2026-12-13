@@ -66,6 +66,9 @@ object ContractV1 {
     val FAMILY_NOTICES = Route(HttpMethod.GET, "/api/v1/mobile/family/notices")
     val FAMILY_NOTICE_CANCEL = Route(HttpMethod.PATCH, "/api/v1/mobile/family/notices/{id}")
 
+    // Wiring step 3d-3b: a new absence notice or pickup change.
+    val FAMILY_NOTICE_CREATE = Route(HttpMethod.POST, "/api/v1/mobile/family/notices")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -74,7 +77,7 @@ object ContractV1 {
         FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS, TIMETABLE, CALENDAR, FAMILY_WEEK,
         EVENTS, EVENT, EVENT_REPLY,
         FORMS, FORM, FORM_SLIP,
-        FAMILY_NOTICES, FAMILY_NOTICE_CANCEL,
+        FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
     )
 
     /** Notification page size bounds from the contract. */

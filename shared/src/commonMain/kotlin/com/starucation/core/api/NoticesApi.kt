@@ -4,6 +4,8 @@ import com.starucation.core.data.AbsenceReason
 import com.starucation.core.data.CollectorRelation
 import com.starucation.core.data.FamilyNotice
 import com.starucation.core.data.FamilyNotices
+import com.starucation.core.data.NewNotice
+import com.starucation.core.data.NoticeRules
 import com.starucation.core.data.NoticeKind
 import com.starucation.core.data.NoticeStatus
 import com.starucation.core.json.JsonShapeException
@@ -39,7 +41,47 @@ class NoticesApi(private val api: MobileApi) {
         return api.call(ContractV1.FAMILY_NOTICE_CANCEL, token, body = cancelBody(kind), pathId = id) { o -> parseNotice(o.obj("notice")) }
     }
 
+    /**
+     * `POST /api/v1/mobile/family/notices` (201 `{ notice }`). The body has only the contract's fields for the kind;
+     * the note is trimmed and left out when empty. A body outside the contract's lengths is never sent: it reads as
+     * invalid. Never retried.
+     */
+    suspend fun create(token: String, notice: NewNotice): ApiResult<FamilyNotice> {
+        val body = createBody(notice) ?: return ApiResult.Failed(ApiError.Invalid(null))
+        return api.call(ContractV1.FAMILY_NOTICE_CREATE, token, body = body) { o -> parseNotice(o.obj("notice")) }
+    }
+
     companion object {
+        private const val MAX_STUDENT_ID = 40
+
+        /** The request body, or null when a field is outside the contract's lengths. */
+        fun createBody(n: NewNotice): String? {
+            val note = n.note?.trim()?.ifEmpty { null }
+            if (n.studentId.isEmpty() || n.studentId.length > MAX_STUDENT_ID || (note?.length ?: 0) > NoticeRules.MAX_NOTE) return null
+            return when (n) {
+                is NewNotice.Absence -> buildJsonObject {
+                    put("kind", NoticeKind.ABSENCE.wire)
+                    put("studentId", n.studentId)
+                    put("firstDay", n.firstDay)
+                    put("lastDay", n.lastDay)
+                    put("reason", n.reason.wire)
+                    if (note != null) put("note", note)
+                }
+                is NewNotice.Pickup -> {
+                    val name = n.collectorName.trim()
+                    if (name.isEmpty() || name.length > NoticeRules.MAX_NAME) return null
+                    buildJsonObject {
+                        put("kind", NoticeKind.PICKUP.wire)
+                        put("studentId", n.studentId)
+                        put("day", n.day)
+                        put("collectorName", name)
+                        put("collectorRelation", n.collectorRelation.wire)
+                        if (note != null) put("note", note)
+                    }
+                }
+            }.toString()
+        }
+
         /** The contract's pattern for a notice id. */
         private val ID = Regex("^[A-Za-z0-9_-]{1,40}$")
 
