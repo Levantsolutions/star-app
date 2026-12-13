@@ -604,6 +604,6 @@
     <string name="inbox_reply_refused">لم تقبل المدرسة هذا الرد. راجعه وحاول مرة أخرى.</string>
     <string name="inbox_reply_gone">لم يُرسل الرد. ربما لم تعد الرسالة، أو الرسائل في التطبيق، متاحة.</string>
     <string name="inbox_reply_sent_unread">أُرسل الرد. تعذّرت قراءة جواب المدرسة.</string>
-    <string name="inbox_reply_unsure">انقطع الاتصال، لذلك ربما أُرسل هذا الرد. راجع المرسلة قبل أن تحاول مرة أخرى.</string>
+    <string name="inbox_reply_unsure">تعطّل الاتصال أو الخادم، لذلك ربما أُرسل هذا الرد. راجع المرسلة قبل أن تحاول مرة أخرى.</string>
     <string name="inbox_reply_too_long">هذا الرد طويل جدًا. اختصره لإرساله.</string>
 </resources>

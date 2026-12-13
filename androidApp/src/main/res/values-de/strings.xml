@@ -577,6 +577,6 @@
     <string name="inbox_reply_refused">Die Schule hat diese Antwort nicht angenommen. Prüfen Sie sie und versuchen Sie es erneut.</string>
     <string name="inbox_reply_gone">Die Antwort wurde nicht gesendet. Die Nachricht oder die Nachrichten in der App sind vielleicht nicht mehr verfügbar.</string>
     <string name="inbox_reply_sent_unread">Antwort gesendet. Die Rückmeldung der Schule konnte nicht gelesen werden.</string>
-    <string name="inbox_reply_unsure">Die Verbindung wurde unterbrochen, daher wurde diese Antwort vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>
+    <string name="inbox_reply_unsure">Die Verbindung oder der Server ist ausgefallen, daher wurde diese Antwort vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>
     <string name="inbox_reply_too_long">Diese Antwort ist zu lang. Kürzen Sie sie, um sie zu senden.</string>
 </resources>

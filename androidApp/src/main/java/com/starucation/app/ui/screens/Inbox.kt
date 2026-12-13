@@ -189,8 +189,11 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         OutlinedTextField(
             value = d.text, onValueChange = model::editReply, minLines = 4, isError = d.empty || d.tooLong, enabled = !state.sending,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            supportingText = if (d.text.length < MailRules.MAX_BODY - REPLY_COUNT_FROM) null else {
-                { Text(stringResource(R.string.notices_note_count, d.text.length.toString(), MailRules.MAX_BODY.toString())) }
+            // The count is of the text as it is sent (trimmed), the same measure as the limit.
+            supportingText = d.text.trim().length.let { n ->
+                if (n < MailRules.MAX_BODY - REPLY_COUNT_FROM) null else {
+                    { Text(stringResource(R.string.notices_note_count, n.toString(), MailRules.MAX_BODY.toString())) }
+                }
             },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
         )
@@ -227,8 +230,9 @@ private fun SentNote(sent: MailSent) {
 private fun replyProblemText(e: ApiError): String = when (e) {
     is ApiError.Invalid, is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
     ApiError.NotFound -> stringResource(R.string.inbox_reply_gone)
-    // The request may have reached the school before the connection dropped: never invite a blind second send.
-    ApiError.Offline -> stringResource(R.string.inbox_reply_unsure)
+    // The request may have reached the school before the connection dropped or the server failed (a POST is never
+    // retried): never invite a blind second send.
+    ApiError.Offline, is ApiError.Server -> stringResource(R.string.inbox_reply_unsure)
     else -> problemText(e)
 }
 
