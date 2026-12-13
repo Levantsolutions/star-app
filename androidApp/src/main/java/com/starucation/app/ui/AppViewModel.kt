@@ -1,5 +1,6 @@
 package com.starucation.app.ui
 
+import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.offline.OfflineSource
 import android.app.Application
@@ -162,6 +163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             PlatformSource(
                 graph.api(), token = { session.token }, today = { today() },
                 capabilityFetcher = { graph.api().capabilities(session.token) },
+                schoolDay = { iso, zone -> schoolDate(iso, zone) },
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
