@@ -53,7 +53,8 @@ internal fun LazyListScope.childPageParts(page: ChildPage, zone: String?, months
 private fun ProgressCard(u: UnitProgress) = FamilyCard {
     Text(u.title, style = MaterialTheme.typography.titleSmall)
     val state = if (u.started) stringResource(R.string.family_progress, u.pct) else stringResource(R.string.family_not_started)
-    FamilyMuted(listOf(isolate(u.subject), state).joinToString(DOT))
+    // The subject only when it says more than the unit's title.
+    FamilyMuted(listOfNotNull(u.subject.takeIf { it != u.title }?.let { isolate(it) }, state).joinToString(DOT))
 }
 
 @Composable
