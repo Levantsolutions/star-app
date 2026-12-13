@@ -59,7 +59,7 @@ class FormsModelTest {
 
     private class Throwing : FormsData {
         override suspend fun forms(): ApiResult<List<FormSummary>> = error("boom")
-        override suspend fun form(id: String): ApiResult<FormDetail> = throw IllegalStateException("boom")
+        override suspend fun form(id: String): ApiResult<FormDetail> = error("boom")
         override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> = error("boom")
         override suspend fun confirmStepUp(code: String): StepUpAnswer = error("boom")
     }
