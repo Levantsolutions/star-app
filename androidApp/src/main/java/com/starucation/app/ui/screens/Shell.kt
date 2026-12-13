@@ -292,6 +292,8 @@ private fun ShellScreen(
             }
             // Events are a guardian's (step 1.2); a calendar card or the More list opens them.
             Module.EVENTS -> if (role == Role.GUARDIAN) EventsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
+            // Forms and permission slips are a guardian's (step 1.2).
+            Module.FORMS -> if (role == Role.GUARDIAN) FormsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

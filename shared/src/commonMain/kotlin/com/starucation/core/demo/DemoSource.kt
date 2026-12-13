@@ -15,6 +15,7 @@ import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.EventsData
+import com.starucation.core.data.FormsData
 import com.starucation.core.data.ExpensesData
 import com.starucation.core.data.FamilyData
 import com.starucation.core.json.objects
@@ -124,7 +125,7 @@ class DemoSource(
     atSchoolTime: (CalendarDate, String) -> String = { d, _ -> noonUtc(d) },
 ) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns,
     FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime),
-    EventsData by DemoEvents(data, personaId, today, atSchoolTime) {
+    EventsData by DemoEvents(data, personaId, today, atSchoolTime), FormsData by DemoForms(data, personaId, today, nowIso, atSchoolTime) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }

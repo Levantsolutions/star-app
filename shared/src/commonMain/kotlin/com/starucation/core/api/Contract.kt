@@ -57,6 +57,11 @@ object ContractV1 {
     val EVENT = Route(HttpMethod.GET, "/api/v1/mobile/events/{id}")
     val EVENT_REPLY = Route(HttpMethod.POST, "/api/v1/mobile/events/{id}/reply")
 
+    // Step 1.2 (wiring step 3d-2): the forms list, one form, and signing a permission slip (step-up `consent.sign`).
+    val FORMS = Route(HttpMethod.GET, "/api/v1/mobile/forms")
+    val FORM = Route(HttpMethod.GET, "/api/v1/mobile/forms/{id}")
+    val FORM_SLIP = Route(HttpMethod.POST, "/api/v1/mobile/forms/{id}/slip")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -64,6 +69,7 @@ object ContractV1 {
         TWO_STEP_ENROL, TWO_STEP_CONFIRM, NATIVE_PASSWORD, ACCOUNT_PASSWORD, ACCOUNT_RECOVERY_CODES,
         FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS, TIMETABLE, CALENDAR, FAMILY_WEEK,
         EVENTS, EVENT, EVENT_REPLY,
+        FORMS, FORM, FORM_SLIP,
     )
 
     /** Notification page size bounds from the contract. */

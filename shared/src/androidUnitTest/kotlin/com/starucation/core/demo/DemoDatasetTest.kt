@@ -11,6 +11,9 @@ import com.starucation.core.data.Decision
 import com.starucation.core.data.EventCounts
 import com.starucation.core.data.EventResponse
 import com.starucation.core.data.EventWindow
+import com.starucation.core.data.SlipDecision
+import com.starucation.core.data.SlipSignature
+import com.starucation.core.forms.SlipFlow
 import com.starucation.core.data.Mark
 import com.starucation.core.data.MonthId
 import com.starucation.core.model.Money
@@ -395,6 +398,40 @@ class DemoDatasetTest {
         )
         val due = (zoned.calendar(null) as ApiResult.Ok).value.items.filterIsInstance<CalendarItem.Homework>().map { it.dueAt }
         assertTrue(due.isNotEmpty() && due.all { it.endsWith(" 15:00") }, due.toString())
+    }
+
+    @Test
+    fun formsAreTheGuardiansAndASignatureStaysInMemory() = runSuspend {
+        val slipId = "demo-form-trip-slip"
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val list = (s.forms() as ApiResult.Ok).value
+        assertEquals(listOf(slipId, "river-guardian-form-1"), list.map { it.id })
+        assertTrue(list[0].permissionSlip)
+        assertFalse(list[1].permissionSlip)
+        val slip = (s.form(slipId) as ApiResult.Ok).value
+        assertEquals(listOf("river-pup-5"), slip.slip!!.children.map { it.id }, "the trip's slip is for that class's child only")
+        assertTrue(SlipFlow.signable(slip, canWrite = true))
+        assertFalse(SlipFlow.signable((s.form("river-guardian-form-1") as ApiResult.Ok).value, canWrite = true), "answered on the web")
+
+        val sig = SlipFlow.signature(slip, mapOf("river-pup-5" to SlipDecision.GRANTED), "Demo Guardian", consent = true)!!
+        val r = (s.signSlip(slipId, sig) as ApiResult.Ok).value
+        assertEquals(1, r.granted)
+        val again = (s.form(slipId) as ApiResult.Ok).value
+        assertEquals(SlipDecision.GRANTED, again.slip!!.children.single().mine?.decision)
+        assertTrue(again.answered)
+        assertEquals(null, store.saved, "nothing of a signature is saved on the phone")
+        assertEquals(null, (source("river-guardian").form(slipId) as ApiResult.Ok).value.slip!!.children.single().mine)
+
+        // A changed checksum, another family's child, an unknown form and other roles are refused.
+        val stale = SlipSignature(sig.decisions, "Demo Guardian", "old")
+        assertEquals(ApiResult.Failed(ApiError.Conflict("changed")), s.signSlip(slipId, stale))
+        val other = SlipSignature(listOf("river-pup-6" to SlipDecision.GRANTED), "Demo Guardian", sig.formChecksum)
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.signSlip(slipId, other))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.form("nope"))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").forms())
+        assertEquals("Autorisation de sortie au musée", (source("lycee-guardian").form(slipId) as ApiResult.Ok).value.title)
+        assertEquals("إذن رحلة المتحف", (source("arabic-guardian").form(slipId) as ApiResult.Ok).value.title)
     }
 
     @Test

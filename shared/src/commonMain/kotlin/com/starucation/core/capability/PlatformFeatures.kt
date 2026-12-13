@@ -17,6 +17,7 @@ object PlatformFeatures {
     const val TIMETABLE = "timetable"
     const val CALENDAR = "calendar"
     const val EVENTS = "events"
+    const val FORMS = "forms"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -31,7 +32,7 @@ object PlatformFeatures {
         EVENTS to setOf(Module.EVENTS),
         TIMETABLE to setOf(Module.TIMETABLE),
         ANNOUNCEMENTS to setOf(Module.ANNOUNCEMENTS),
-        "forms" to setOf(Module.FORMS),
+        FORMS to setOf(Module.FORMS),
         "fees" to setOf(Module.FEES),
         "inbox" to setOf(Module.MESSAGES),
         "chat" to setOf(Module.CHAT),
@@ -47,7 +48,7 @@ object PlatformFeatures {
     )
 
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
-    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS)
+    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS)
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
     fun modules(features: Map<String, Access>, wired: Set<String> = WIRED): Map<Module, Access> {
