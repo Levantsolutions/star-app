@@ -106,7 +106,7 @@ class ShellModel(
     val events = EventsModel(source, scope, now) { handle(it) }
 
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
-    fun instant(): java.time.Instant = clock.instant()
+    val instant: java.time.Instant get() = clock.instant()
 
     /**
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the

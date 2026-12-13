@@ -164,7 +164,7 @@ private fun EventPage(padding: PaddingValues, model: ShellModel, state: EventsSt
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(familyProblem(d.error), NoticeTone.ERROR) }
-            is Load.Ready -> eventPage(d.value, state, EventPageView(shell.schoolTimeZone, canReply && open(d.value, model.instant())) { c, r ->
+            is Load.Ready -> eventPage(d.value, state, EventPageView(shell.schoolTimeZone, canReply && open(d.value, model.instant)) { c, r ->
                 model.events.reply(c, r)
             })
         }
