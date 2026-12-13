@@ -118,7 +118,7 @@ object TileAccents {
      */
     fun of(m: Module): TileAccent = when (m) {
         Module.HOMEWORK -> purple
-        Module.TIMETABLE, Module.CALENDAR -> sky
+        Module.TIMETABLE, Module.CALENDAR, Module.EVENTS -> sky
         Module.MESSAGES, Module.CHAT -> teal
         Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS, Module.POLICIES, Module.DOCUMENTS -> pink
         Module.FEES, Module.EXPENSES -> green

@@ -451,4 +451,27 @@
     <string name="calendar_collected_by">Collected by %1$s</string>
     <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
+    <string name="module_events">Events</string>
+    <string name="events_upcoming">Upcoming</string>
+    <string name="events_past">Past</string>
+    <string name="events_truncated">Showing the first 200 events. Ask the school for older ones.</string>
+    <string name="events_none_upcoming">No upcoming events.</string>
+    <string name="events_none_past">No past events.</string>
+    <string name="events_open">Open event</string>
+    <string name="events_going">Going</string>
+    <string name="events_maybe">Maybe</string>
+    <string name="events_not_going">Not going</string>
+    <string name="events_no_reply">No reply yet</string>
+    <string name="events_fee">Fee: %1$s</string>
+    <string name="events_fee_unknown">This event has a fee.</string>
+    <string name="events_fee_awaiting">The school still has to approve this fee.</string>
+    <string name="events_cancelled_notice">The school cancelled this event.</string>
+    <string name="events_capacity">Places: %1$s</string>
+    <string name="events_counts">Going: %1$s · Maybe: %2$s · Not going: %3$s</string>
+    <string name="events_replies">Your replies</string>
+    <string name="events_replies_closed">Replies are closed for this event.</string>
+    <string name="events_released">Invoice %1$s was updated.</string>
+    <string name="events_reply_conflict">This reply could not be saved. The event may be full or closed. Open it again to see the latest.</string>
+    <string name="events_sending">Sending…</string>
+    <string name="events_charge">Invoice %1$s was created for this reply.</string>
 </resources>

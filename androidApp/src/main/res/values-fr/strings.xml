@@ -430,4 +430,27 @@
     <string name="calendar_collected_by">Récupéré par %1$s</string>
     <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>lundi</item><item>mardi</item><item>mercredi</item><item>jeudi</item><item>vendredi</item><item>samedi</item><item>dimanche</item></string-array>
+    <string name="module_events">Événements</string>
+    <string name="events_upcoming">À venir</string>
+    <string name="events_past">Passés</string>
+    <string name="events_truncated">Seuls les 200 premiers événements sont affichés. Demandez les plus anciens à l’école.</string>
+    <string name="events_none_upcoming">Aucun événement à venir.</string>
+    <string name="events_none_past">Aucun événement passé.</string>
+    <string name="events_open">Ouvrir l’événement</string>
+    <string name="events_going">Participe</string>
+    <string name="events_maybe">Peut-être</string>
+    <string name="events_not_going">Ne participe pas</string>
+    <string name="events_no_reply">Pas encore de réponse</string>
+    <string name="events_fee">Frais : %1$s</string>
+    <string name="events_fee_unknown">Cet événement est payant.</string>
+    <string name="events_fee_awaiting">L’école doit encore approuver ces frais.</string>
+    <string name="events_cancelled_notice">L’école a annulé cet événement.</string>
+    <string name="events_capacity">Places : %1$s</string>
+    <string name="events_counts">Participe : %1$s · Peut-être : %2$s · Ne participe pas : %3$s</string>
+    <string name="events_replies">Vos réponses</string>
+    <string name="events_replies_closed">Les réponses sont closes pour cet événement.</string>
+    <string name="events_released">La facture %1$s a été mise à jour.</string>
+    <string name="events_reply_conflict">Cette réponse n’a pas pu être enregistrée. L’événement est peut-être complet ou clos. Rouvrez-le pour voir la situation.</string>
+    <string name="events_sending">Envoi…</string>
+    <string name="events_charge">La facture %1$s a été créée pour cette réponse.</string>
 </resources>

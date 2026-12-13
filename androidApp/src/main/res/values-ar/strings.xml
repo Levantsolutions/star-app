@@ -445,4 +445,27 @@
     <string name="calendar_collected_by">يستلمه %1$s</string>
     <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>الاثنين</item><item>الثلاثاء</item><item>الأربعاء</item><item>الخميس</item><item>الجمعة</item><item>السبت</item><item>الأحد</item></string-array>
+    <string name="module_events">الفعاليات</string>
+    <string name="events_upcoming">القادمة</string>
+    <string name="events_past">السابقة</string>
+    <string name="events_truncated">تظهر أول 200 فعالية. اطلب الأقدم من المدرسة.</string>
+    <string name="events_none_upcoming">لا توجد فعاليات قادمة.</string>
+    <string name="events_none_past">لا توجد فعاليات سابقة.</string>
+    <string name="events_open">فتح الفعالية</string>
+    <string name="events_going">سيحضر</string>
+    <string name="events_maybe">ربما</string>
+    <string name="events_not_going">لن يحضر</string>
+    <string name="events_no_reply">لا رد بعد</string>
+    <string name="events_fee">الرسوم: %1$s</string>
+    <string name="events_fee_unknown">لهذه الفعالية رسوم.</string>
+    <string name="events_fee_awaiting">ما زالت المدرسة لم توافق على هذه الرسوم.</string>
+    <string name="events_cancelled_notice">ألغت المدرسة هذه الفعالية.</string>
+    <string name="events_capacity">عدد المقاعد: %1$s</string>
+    <string name="events_counts">سيحضر: %1$s · ربما: %2$s · لن يحضر: %3$s</string>
+    <string name="events_replies">ردودك</string>
+    <string name="events_replies_closed">انتهى وقت الرد على هذه الفعالية.</string>
+    <string name="events_released">تم تحديث الفاتورة %1$s.</string>
+    <string name="events_reply_conflict">تعذر حفظ هذا الرد. ربما اكتمل العدد أو أُغلقت الفعالية. افتحها مجددًا لرؤية آخر حالة.</string>
+    <string name="events_sending">جارٍ الإرسال…</string>
+    <string name="events_charge">أُنشئت الفاتورة %1$s لهذا الرد.</string>
 </resources>

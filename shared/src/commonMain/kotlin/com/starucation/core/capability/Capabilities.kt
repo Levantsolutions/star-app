@@ -25,6 +25,7 @@ enum class Module(val key: String) {
     CHAT("chat"),
     ANNOUNCEMENTS("announcements"),
     CALENDAR("calendar"),
+    EVENTS("events"),
     TIMETABLE("timetable"),
     HOMEWORK("homework"),
     ATTENDANCE("attendance"),

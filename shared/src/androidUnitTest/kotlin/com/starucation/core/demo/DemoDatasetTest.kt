@@ -8,6 +8,9 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.CalendarItem
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
+import com.starucation.core.data.EventCounts
+import com.starucation.core.data.EventResponse
+import com.starucation.core.data.EventWindow
 import com.starucation.core.data.Mark
 import com.starucation.core.data.MonthId
 import com.starucation.core.model.Money
@@ -392,6 +395,50 @@ class DemoDatasetTest {
         )
         val due = (zoned.calendar(null) as ApiResult.Ok).value.items.filterIsInstance<CalendarItem.Homework>().map { it.dueAt }
         assertTrue(due.isNotEmpty() && due.all { it.endsWith(" 15:00") }, due.toString())
+    }
+
+    @Test
+    fun eventsAreTheGuardiansAndRepliesStayInMemory() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val upcoming = (s.events(EventWindow.UPCOMING) as ApiResult.Ok).value
+        assertEquals(listOf("demo-event-fair", "demo-event-coffee", "demo-event-trip"), upcoming.events.map { it.id }, "soonest first")
+        assertFalse(upcoming.truncated)
+        val trip = upcoming.events.single { it.id == "demo-event-trip" }
+        assertEquals(Money(1500, "CAD"), trip.fee?.amount)
+        assertEquals(listOf("river-pup-5"), trip.children.map { it.studentId }, "a class trip is for that class's child only")
+        assertTrue(upcoming.events.single { it.id == "demo-event-coffee" }.cancelled)
+        val past = (s.events(EventWindow.PAST) as ApiResult.Ok).value.events
+        assertEquals(listOf("demo-event-sports"), past.map { it.id })
+
+        // A priced "going" shows a demo charge; the counts and the child's answer follow the reply.
+        val r = (s.replyEvent("demo-event-trip", "river-pup-5", EventResponse.GOING) as ApiResult.Ok).value
+        assertEquals(19, r.counts.going)
+        assertTrue(r.charge != null)
+        val again = (s.event("demo-event-trip") as ApiResult.Ok).value
+        assertEquals(EventResponse.GOING, again.children.single().response)
+        val changed = (s.replyEvent("demo-event-trip", "river-pup-5", EventResponse.NOT_GOING) as ApiResult.Ok).value
+        assertEquals(EventCounts(18, 2, 2), changed.counts)
+        assertEquals(null, changed.charge)
+        assertEquals(null, store.saved, "nothing of a reply is saved on the phone")
+        assertEquals(null, (source("river-guardian").event("demo-event-trip") as ApiResult.Ok).value.children.single().response)
+
+        // Another family's child, an unknown event, a cancelled or past one, and other roles are refused.
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.replyEvent("demo-event-trip", "river-pup-6", EventResponse.GOING))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.replyEvent("demo-event-fair", "lycee-pup-5", EventResponse.GOING))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.event("nope"))
+        assertEquals(ApiResult.Failed(ApiError.Conflict("closed")), s.replyEvent("demo-event-coffee", "river-pup-5", EventResponse.GOING))
+        assertEquals(ApiResult.Failed(ApiError.Conflict("closed")), s.replyEvent("demo-event-sports", "river-pup-5", EventResponse.MAYBE))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").events(EventWindow.UPCOMING))
+
+        // The calendar shows the same events, with the event's id to open it.
+        val month = (s.calendar(null) as ApiResult.Ok).value.items.filterIsInstance<CalendarItem.Event>()
+        assertEquals(setOf("demo-event-fair", "demo-event-coffee", "demo-event-trip"), month.map { it.id }.toSet())
+        assertEquals("Fête de la science", (source("lycee-guardian").event("demo-event-fair") as ApiResult.Ok).value.title)
+        assertEquals("معرض العلوم", (source("arabic-guardian").event("demo-event-fair") as ApiResult.Ok).value.title)
+        val engine = CapabilityEngine((s.capabilities() as ApiResult.Ok).value)
+        assertTrue(engine.isVisibleFor(Role.GUARDIAN, Module.EVENTS))
+        assertFalse(CapabilityEngine((source("river-tch-3").capabilities() as ApiResult.Ok).value).isVisible(Module.EVENTS))
     }
 
     @Test

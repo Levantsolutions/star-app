@@ -165,7 +165,14 @@ internal class DemoFamily(
                 invoiceNumber = it.id.uppercase(), description = it.title, dueDate = noonUtc(due), open = it.amount, canPay = false,
             )
         }
-        val items = (homework + payments).filter { item -> item.days.all { it in from..to } }
+        val events = demoEvents(data, persona, date, atSchoolTime).map { d ->
+            val e = d.event
+            CalendarItem.Event(
+                key = "event:${e.id}", id = e.id, days = listOf(d.day), childIds = childOrder(e.children.map { it.studentId }),
+                title = e.title, place = e.place, startsAt = e.startsAt, endsAt = e.endsAt, cancelled = e.cancelled, className = e.className,
+            )
+        }
+        val items = (events + homework + payments).filter { item -> item.days.all { it in from..to } }
         return ApiResult.Ok(CalendarMonth(shown, date, from, to, items, truncated = false))
     }
 

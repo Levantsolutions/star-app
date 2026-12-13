@@ -3,6 +3,7 @@ package com.starucation.core.data
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
+import com.starucation.core.api.EventsApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.TimetableApi
@@ -28,7 +29,12 @@ class PlatformSource(
     private val capabilityFetcher: (suspend () -> ApiResult<CapabilityAnswer>)? = null,
     /** The calendar day of a platform instant in the school's zone (the second argument; null if unknown). */
     private val schoolDay: (iso: String, zone: String?) -> CalendarDate? = { iso, _ -> utcDay(iso) },
-) : SchoolDataSource {
+    /**
+     * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
+     * feature, so another role never calls them and a school without the feature never sees a refusal for it.
+     */
+    private val answers: CapabilityHolder = CapabilityHolder(),
+) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
@@ -36,17 +42,13 @@ class PlatformSource(
     private val calendars = CalendarApi(api)
     private val weeks = WeekApi(api)
 
-    /**
-     * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
-     * feature, so another role never calls them and a school without the feature never sees a refusal for it.
-     */
-    private var answer: CapabilityAnswer = CapabilityAnswer.contractV1Only()
+    private val answer: CapabilityAnswer get() = answers.value
 
     override suspend fun me(): ApiResult<Me> = api.me(token())
 
     override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
         val result = capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())
-        if (result is ApiResult.Ok) answer = result.value
+        if (result is ApiResult.Ok) answers.value = result.value
         return result
     }
 

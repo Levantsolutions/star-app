@@ -178,7 +178,7 @@ abstract class HomeColourTest(private val lang: String) {
 /** The related areas the owner chose on 9 Dec: they may share a colour family when they do not touch. */
 private val RELATED: List<Set<Module>> = listOf(
     setOf(Module.SIGNATURES, Module.SEND_FOR_SIGNATURE, Module.FORMS, Module.POLICIES, Module.DOCUMENTS),
-    setOf(Module.TIMETABLE, Module.CALENDAR),
+    setOf(Module.TIMETABLE, Module.CALENDAR, Module.EVENTS),
     setOf(Module.FEES, Module.EXPENSES),
     setOf(Module.APPROVALS, Module.EXPENSE_APPROVALS, Module.LEAVE),
     setOf(Module.ATTENDANCE, Module.CLASSES),
