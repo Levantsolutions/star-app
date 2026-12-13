@@ -544,4 +544,28 @@
     <string name="notices_outside_rules">Die Regeln der Schule erlauben diese Tage nicht.</string>
     <string name="notices_overlap">Für diese Tage ist bereits eine Abwesenheit gemeldet.</string>
     <string name="notices_pickup_exists">Für diesen Tag ist bereits eine Abholänderung eingetragen.</string>
+    <!-- The school inbox, read only (wiring step 3d-4a). -->
+    <string name="inbox_folder_inbox">Posteingang</string>
+    <string name="inbox_folder_sent">Gesendet</string>
+    <string name="inbox_folder_starred">Markiert</string>
+    <string name="inbox_folder_archived">Archiviert</string>
+    <string name="inbox_none_inbox">Keine Nachrichten.</string>
+    <string name="inbox_none_sent">Keine gesendeten Nachrichten.</string>
+    <string name="inbox_none_starred">Keine markierten Nachrichten.</string>
+    <string name="inbox_none_archived">Keine archivierten Nachrichten.</string>
+    <string name="inbox_to">An %1$s</string>
+    <plurals name="inbox_to_count">
+        <item quantity="one">An %d Person</item>
+        <item quantity="other">An %d Personen</item>
+    </plurals>
+    <plurals name="inbox_replies">
+        <item quantity="one">%d Antwort</item>
+        <item quantity="other">%d Antworten</item>
+    </plurals>
+    <string name="inbox_unread">Ungelesen</string>
+    <string name="inbox_starred">Markiert</string>
+    <string name="inbox_no_subject">Kein Betreff</string>
+    <string name="inbox_more">Mehr anzeigen</string>
+    <string name="inbox_loading_more">Wird geladen…</string>
+    <string name="inbox_web_note">Ganze Nachrichten öffnen Sie auf der Website der Schule.</string>
 </resources>

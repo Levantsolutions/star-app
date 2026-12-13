@@ -13,6 +13,7 @@ import com.starucation.core.data.EventResponse
 import com.starucation.core.data.EventWindow
 import com.starucation.core.data.AbsenceReason
 import com.starucation.core.data.CollectorRelation
+import com.starucation.core.data.MailFolder
 import com.starucation.core.data.NewNotice
 import com.starucation.core.data.NoticeKind
 import com.starucation.core.data.NoticeStatus
@@ -485,6 +486,24 @@ class DemoDatasetTest {
         assertEquals(null, store.saved, "nothing of a new notice is saved on the phone")
         assertEquals(2, (source("river-guardian").familyNotices() as ApiResult.Ok).value.notices.size)
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").sendNotice(away))
+    }
+
+    @Test
+    fun theInboxListsThisPersonsMessagesOnly() = runSuspend {
+        val s = source("river-guardian")
+        val page = (s.inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value
+        assertEquals(listOf("river-guardian-river-msg-2"), page.items.map { it.id })
+        val m = page.items.single()
+        assertEquals("Reading at home", m.subject)
+        assertTrue(m.unread)
+        assertEquals(1, page.unread)
+        assertFalse(page.more)
+        val today = (s.today(null) as ApiResult.Ok).value.items.single { it.kind == TodayItem.Kind.UNREAD_MESSAGES }
+        assertEquals(today.count, page.unread, "home and the inbox agree on unread")
+        MailFolder.entries.filter { it != MailFolder.INBOX }.forEach { assertTrue((s.inbox(it, 1) as ApiResult.Ok).value.items.isEmpty(), it.wire) }
+        assertTrue((s.inbox(MailFolder.INBOX, 2) as ApiResult.Ok).value.items.isEmpty())
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.inbox(MailFolder.INBOX, 0))
+        assertTrue((source("river-principal").inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value.items.none { it.id == m.id })
     }
 
     @Test

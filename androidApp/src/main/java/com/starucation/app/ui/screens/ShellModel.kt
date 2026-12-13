@@ -111,6 +111,9 @@ class ShellModel(
     /** The guardian's absence notices and pickup changes, on home and the child page (wiring step 3d-3a). */
     val notices = NoticesModel(source, scope, now) { handle(it) }
 
+    /** The school inbox, read only (wiring step 3d-4a). */
+    val inbox = InboxModel(source, scope, now) { handle(it) }
+
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
 

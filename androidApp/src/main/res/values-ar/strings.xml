@@ -563,4 +563,36 @@
     <string name="notices_outside_rules">قواعد المدرسة لا تسمح بهذه الأيام.</string>
     <string name="notices_overlap">يوجد بالفعل إشعار غياب لهذه الأيام.</string>
     <string name="notices_pickup_exists">يوجد بالفعل تغيير في الاستلام لهذا اليوم.</string>
+    <!-- The school inbox, read only (wiring step 3d-4a). -->
+    <string name="inbox_folder_inbox">الوارد</string>
+    <string name="inbox_folder_sent">المرسلة</string>
+    <string name="inbox_folder_starred">المميزة بنجمة</string>
+    <string name="inbox_folder_archived">المؤرشفة</string>
+    <string name="inbox_none_inbox">لا توجد رسائل.</string>
+    <string name="inbox_none_sent">لا توجد رسائل مرسلة.</string>
+    <string name="inbox_none_starred">لا توجد رسائل مميزة بنجمة.</string>
+    <string name="inbox_none_archived">لا توجد رسائل مؤرشفة.</string>
+    <string name="inbox_to">إلى %1$s</string>
+    <plurals name="inbox_to_count">
+        <item quantity="zero">إلى لا أحد</item>
+        <item quantity="one">إلى شخص واحد</item>
+        <item quantity="two">إلى شخصين</item>
+        <item quantity="few">إلى %d أشخاص</item>
+        <item quantity="many">إلى %d شخصًا</item>
+        <item quantity="other">إلى %d شخص</item>
+    </plurals>
+    <plurals name="inbox_replies">
+        <item quantity="zero">لا توجد ردود</item>
+        <item quantity="one">رد واحد</item>
+        <item quantity="two">ردّان</item>
+        <item quantity="few">%d ردود</item>
+        <item quantity="many">%d ردًّا</item>
+        <item quantity="other">%d رد</item>
+    </plurals>
+    <string name="inbox_unread">غير مقروءة</string>
+    <string name="inbox_starred">مميزة بنجمة</string>
+    <string name="inbox_no_subject">بلا موضوع</string>
+    <string name="inbox_more">عرض المزيد</string>
+    <string name="inbox_loading_more">جارٍ جلب الرسائل…</string>
+    <string name="inbox_web_note">لقراءة الرسالة كاملة، افتحها على موقع المدرسة.</string>
 </resources>

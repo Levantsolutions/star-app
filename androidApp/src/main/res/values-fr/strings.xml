@@ -548,4 +548,30 @@
     <string name="notices_outside_rules">Les règles de l\'établissement n\'autorisent pas ces jours.</string>
     <string name="notices_overlap">Une absence est déjà signalée pour ces jours.</string>
     <string name="notices_pickup_exists">Un changement est déjà prévu pour ce jour.</string>
+    <!-- The school inbox, read only (wiring step 3d-4a). -->
+    <string name="inbox_folder_inbox">Boîte de réception</string>
+    <string name="inbox_folder_sent">Envoyés</string>
+    <string name="inbox_folder_starred">Favoris</string>
+    <string name="inbox_folder_archived">Archivés</string>
+    <string name="inbox_none_inbox">Aucun message.</string>
+    <string name="inbox_none_sent">Aucun message envoyé.</string>
+    <string name="inbox_none_starred">Aucun message favori.</string>
+    <string name="inbox_none_archived">Aucun message archivé.</string>
+    <string name="inbox_to">À %1$s</string>
+    <plurals name="inbox_to_count">
+        <item quantity="one">À %d personne</item>
+        <item quantity="many">À %d personnes</item>
+        <item quantity="other">À %d personnes</item>
+    </plurals>
+    <plurals name="inbox_replies">
+        <item quantity="one">%d réponse</item>
+        <item quantity="many">%d réponses</item>
+        <item quantity="other">%d réponses</item>
+    </plurals>
+    <string name="inbox_unread">Non lu</string>
+    <string name="inbox_starred">Favori</string>
+    <string name="inbox_no_subject">Sans objet</string>
+    <string name="inbox_more">Afficher plus</string>
+    <string name="inbox_loading_more">Chargement…</string>
+    <string name="inbox_web_note">Pour lire un message en entier, ouvrez-le sur le site de l\'école.</string>
 </resources>

@@ -69,6 +69,9 @@ object ContractV1 {
     // Wiring step 3d-3b: a new absence notice or pickup change.
     val FAMILY_NOTICE_CREATE = Route(HttpMethod.POST, "/api/v1/mobile/family/notices")
 
+    // Step 1.2 (wiring step 3d-4a): one page of a folder of the school inbox.
+    val INBOX = Route(HttpMethod.GET, "/api/v1/mobile/inbox")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -78,6 +81,7 @@ object ContractV1 {
         EVENTS, EVENT, EVENT_REPLY,
         FORMS, FORM, FORM_SLIP,
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
+        INBOX,
     )
 
     /** Notification page size bounds from the contract. */
