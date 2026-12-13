@@ -87,6 +87,7 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
 - **Hyphenation is a simple rule**, not a dictionary. It breaks between syllables, so a German compound can split in a less natural place ("Hau-saufgaben" is possible when only that part fits). Native reviewers should look at the 200% screenshots (`home200_*_de.png`, `home200_*_fr.png`).
 - **detekt TooManyFunctions** (threshold 25): DemoSource and ShellModel are at the limit. Use properties or move code out.
 - **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused. Local Android builds: the default cloud environment blocks Google Maven, so Gradle cannot build the app; use CI, or the personal environment `star-app` (allows dl.google.com) for new sessions.
+- **CI follow-up (later, no workflow change yet):** GitHub warns that the Node 20 actions and `actions/setup-java@v4` are deprecated. Update the workflow actions in a separate CI step when the liaison schedules it.
 - **Device checks not run here:**
   - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
   - the language switch also showing in Android Settings;
