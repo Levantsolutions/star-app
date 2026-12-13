@@ -110,7 +110,7 @@ private fun InvoiceCard(invoice: Invoice, months: MonthNames, onPay: () -> Unit)
             FeeStatus.CANCELLED -> StatusLine(stringResource(R.string.fees_status_cancelled))
             FeeStatus.REFUNDED -> StatusLine(stringResource(R.string.fees_status_refunded))
             FeeStatus.PENDING, FeeStatus.OVERDUE, FeeStatus.OTHER -> {
-                if (invoice.status == FeeStatus.OVERDUE) {
+                if (invoice.status == FeeStatus.OVERDUE && invoice.open) {
                     Text(stringResource(R.string.fees_status_overdue), style = MaterialTheme.typography.labelLarge, color = StarColors.error)
                 }
                 if (invoice.amount.minor > 0) {

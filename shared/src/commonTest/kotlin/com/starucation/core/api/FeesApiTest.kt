@@ -2,7 +2,9 @@ package com.starucation.core.api
 
 import com.starucation.core.FakeTransport
 import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.data.FeeItem
 import com.starucation.core.data.FeeStatus
+import com.starucation.core.data.Invoice
 import com.starucation.core.data.PlatformSource
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.CalendarDate
@@ -102,11 +104,23 @@ class FeesApiTest {
             "school":{"name":"S","timeZone":"America/Vancouver","locale":"en"}}"""
     )
 
-    /** Dates instants as the app does, with the school's zone: 07:00 UTC on 8 December is still 7 December in Vancouver. */
+    /**
+     * Dates instants as the app does, in the school's zone: 07:00 UTC is still the day before in Vancouver. Every instant
+     * these tests use is dated; [UNDATED] stands for one the school's calendar cannot date.
+     */
     private fun source(t: FakeTransport, answer: CapabilityAnswer) = PlatformSource(
         api(t), { "tok" }, { CalendarDate(2026, 12, 7) }, capabilityFetcher = { ApiResult.Ok(answer) },
-        schoolDay = { iso, zone -> if (zone == "America/Vancouver" && iso == "2026-12-08T07:00:00Z") CalendarDate(2026, 12, 7) else null },
+        schoolDay = { iso, zone -> if (zone == "America/Vancouver") VANCOUVER_DAYS[iso] else null },
     )
+
+    private companion object {
+        const val UNDATED = "2027-01-15T12:00:00Z"
+        val VANCOUVER_DAYS = mapOf(
+            "2026-12-08T07:00:00Z" to CalendarDate(2026, 12, 7),
+            "2026-11-20T07:00:00Z" to CalendarDate(2026, 11, 19),
+            "2026-11-01T07:00:00Z" to CalendarDate(2026, 10, 31),
+        )
+    }
 
     @Test
     fun theListNeedsItsFeature() = runSuspend {
@@ -137,12 +151,14 @@ class FeesApiTest {
     @Test
     fun theScreenGetsOpenInvoicesFirstDatedInTheSchoolsZone() = runSuspend {
         val paid = item("p2", "PAID", open = 0, paid = 4500, due = "2026-11-01T07:00:00Z", receipts = """{"id":"r1","number":"R-1"},{"id":"r2","number":"R-2"}""")
-        val body = list(paid, item("p4", "CANCELLED", open = 0), item("p1"), item("p3", "OVERDUE", due = "2026-11-20T07:00:00Z"))
+        val body = list(paid, item("p4", "CANCELLED", open = 0), item("p5", due = UNDATED), item("p1"), item("p3", "OVERDUE", due = "2026-11-20T07:00:00Z"))
         val s = source(FakeTransport(ok(body)), answer(""""fees":{"read":true,"write":false}"""))
         s.capabilities()
         val got = (s.fees() as ApiResult.Ok).value
-        assertEquals(listOf("p1", "p3", "p4", "p2"), got.map { it.id }, "open first, then by due day, undated last within each group")
-        val open = got[0]
+        assertEquals(listOf("p3", "p1", "p5", "p2", "p4"), got.map { it.id }, "open first, each group by school day, undated last")
+        assertEquals(CalendarDate(2026, 11, 19), got[0].due, "07:00 UTC on 20 November is 19 November at the school")
+        assertNull(got[2].due)
+        val open = got[1]
         assertEquals(CalendarDate(2026, 12, 7), open.due)
         assertEquals("Museum trip", open.title)
         assertEquals("Child One", open.childName)
@@ -153,12 +169,40 @@ class FeesApiTest {
         assertNull(open.receipt)
         val settled = got[3]
         assertTrue(settled.paid)
+        assertEquals(CalendarDate(2026, 10, 31), settled.due)
         assertEquals("R-2", settled.receipt?.reference, "the latest receipt")
         assertEquals(Money(4500, "CAD"), settled.receipt?.amount)
-        val cancelled = got[2]
+        val cancelled = got[4]
         assertEquals(FeeStatus.CANCELLED, cancelled.status)
         assertFalse(cancelled.open)
         assertFalse(cancelled.paid)
         assertNull(cancelled.receipt)
+    }
+
+    @Test
+    fun aStatusAddedLaterWithMoneyLeftCountsAsOwedButIsNeverPayable() = runSuspend {
+        val body = list(item("p6", "DISPUTED"), item("p7", "DISPUTED", open = 0), item("p8", "REFUNDED", open = 0))
+        val s = source(FakeTransport(ok(body)), answer(""""fees":{"read":true,"write":false}"""))
+        s.capabilities()
+        val got = (s.fees() as ApiResult.Ok).value
+        val owed = got.single { it.id == "p6" }
+        assertEquals(FeeStatus.OTHER, owed.status)
+        assertTrue(owed.open, "money left to pay is never shown under 'No fees are due'")
+        assertFalse(owed.canPay)
+        assertEquals("p6", got.first().id)
+        assertFalse(got.single { it.id == "p7" }.open)
+        assertFalse(got.single { it.id == "p8" }.open)
+    }
+
+    @Test
+    fun printingAnInvoiceShowsNoNames() {
+        val item = FeeItem("p1", "INV-1", "Museum trip", "Child One", FeeStatus.PENDING, Money(4500, "CAD"), Money(0, "CAD"), "x", listOf("R-1"), true)
+        val invoice = Invoice("p1", "Museum trip", "Child One", Money(4500, "CAD"), null, null, number = "INV-1")
+        for (text in listOf(item.toString(), invoice.toString())) {
+            assertFalse("Child One" in text, text)
+            assertFalse("Museum trip" in text, text)
+            assertFalse("INV-1" in text, text)
+            assertTrue("p1" in text, text)
+        }
     }
 }

@@ -111,12 +111,17 @@ data class Invoice(
 ) {
     val paid: Boolean get() = status == FeeStatus.PAID
 
-    /** Still owed: pending or overdue with something left to pay. */
-    val open: Boolean get() = (status == FeeStatus.PENDING || status == FeeStatus.OVERDUE) && amount.minor > 0
+    /** Still owed: something left to pay and not paid, cancelled or refunded (a status added later counts as owed). */
+    val open: Boolean get() = status !in SETTLED && amount.minor > 0
+
+    /** Names, titles and numbers stay out of logs and crash text. */
+    override fun toString(): String = "Invoice(id=$id, status=$status, amount=$amount, due=$due, paid=${receipt != null}, canPay=$canPay)"
 
     companion object {
         /** Open invoices first, then by due day (undated last). */
         val ORDER: Comparator<Invoice> = compareBy<Invoice> { !it.open }.thenBy(nullsLast()) { it.due }
+
+        private val SETTLED = setOf(FeeStatus.PAID, FeeStatus.CANCELLED, FeeStatus.REFUNDED)
     }
 }
 

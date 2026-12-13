@@ -20,4 +20,7 @@ data class FeeItem(
     val receipts: List<String>,
     /** The platform's hint that the invoice can be paid; paying is step 1.5 (`fees.checkout`). */
     val canPay: Boolean,
-)
+) {
+    /** Names, titles and numbers stay out of logs and crash text. */
+    override fun toString(): String = "FeeItem(id=$id, status=$status, open=$open, paid=$paid, receipts=${receipts.size}, canPay=$canPay)"
+}

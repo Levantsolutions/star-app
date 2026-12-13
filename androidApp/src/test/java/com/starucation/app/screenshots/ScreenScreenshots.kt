@@ -749,11 +749,9 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianSignaturesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures_dark", dark = true)
     @Test fun guardianFeesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_dark", dark = true)
     // ---- fees from the platform (wiring step 4a): every status, and the note that paying in the app is not available ----
-    private fun platformFees(name: String, fontScale: Float = 1f, dark: Boolean = false) =
-        demo(Role.GUARDIAN, Tab.Feature(Module.FEES), name, fontScale = fontScale, dark = dark, wrap = { feesSource(it, arabic) })
-    @Test fun guardianFeesPlatform() = platformFees("fees_platform")
-    @Test fun guardianFeesPlatformDark() = platformFees("fees_platform_dark", dark = true)
-    @Test fun guardianFeesPlatformLargeText() = platformFees("fees_platform_text200", fontScale = 2f)
+    @Test fun guardianFeesPlatform() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform", wrap = { feesSource(it, arabic) })
+    @Test fun guardianFeesPlatformDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_dark", dark = true, wrap = { feesSource(it, arabic) })
+    @Test fun guardianFeesPlatformLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_text200", fontScale = 2f, wrap = { feesSource(it, arabic) })
     @Test fun studentTodayDark() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDark() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDarkXl() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
