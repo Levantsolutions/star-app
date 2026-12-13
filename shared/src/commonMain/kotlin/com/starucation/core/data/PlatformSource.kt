@@ -6,6 +6,7 @@ import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.TimetableApi
+import com.starucation.core.api.WeekApi
 import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
@@ -25,12 +26,15 @@ class PlatformSource(
     private val today: () -> CalendarDate,
     /** Returns the capability answer once the endpoint exists (APIs needed #2); null until then. */
     private val capabilityFetcher: (suspend () -> ApiResult<CapabilityAnswer>)? = null,
+    /** The calendar day of a platform instant in the school's zone (the second argument; null if unknown). */
+    private val schoolDay: (iso: String, zone: String?) -> CalendarDate? = { iso, _ -> utcDay(iso) },
 ) : SchoolDataSource {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
     private val timetables = TimetableApi(api)
     private val calendars = CalendarApi(api)
+    private val weeks = WeekApi(api)
 
     /**
      * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
@@ -64,21 +68,29 @@ class PlatformSource(
     override suspend fun calendar(month: MonthId?): ApiResult<CalendarMonth> =
         if (answer.has(PlatformFeatures.CALENDAR)) calendars.calendar(token(), month) else ApiResult.Failed(ApiError.NotOpenToApp)
 
-    /** On contract v1, Today shows unread notifications only. Other items join as their routes open. */
-    override suspend fun today(childId: String?): ApiResult<TodaySnapshot> =
-        when (val page = api.notifications(token(), limit = 1, unreadOnly = true)) {
-            is ApiResult.Failed -> page
-            is ApiResult.Ok -> {
-                val unread = page.value.unread
-                val items = if (unread > 0) listOf(
-                    TodayItem(
-                        kind = TodayItem.Kind.UNREAD_NOTIFICATIONS, id = "notifications",
-                        title = "", detail = null, count = unread, target = Module.NOTIFICATIONS,
-                    )
-                ) else emptyList()
-                ApiResult.Ok(TodaySnapshot(today(), items, emptyList()))
-            }
+    /**
+     * Today: unread notifications, and for a guardian (feature `family`) the chosen child's open homework and the
+     * invoices due this week or overdue, from `GET family/week`. With no child chosen, the week's first child.
+     */
+    override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
+        val page = when (val r = api.notifications(token(), limit = 1, unreadOnly = true)) {
+            is ApiResult.Failed -> return r
+            is ApiResult.Ok -> r.value
         }
+        val unread = if (page.unread > 0) listOf(
+            TodayItem(
+                kind = TodayItem.Kind.UNREAD_NOTIFICATIONS, id = "notifications",
+                title = "", detail = null, count = page.unread, target = Module.NOTIFICATIONS,
+            )
+        ) else emptyList()
+        if (!answer.has(PlatformFeatures.FAMILY)) return ApiResult.Ok(TodaySnapshot(today(), unread, emptyList()))
+        val week = when (val r = weeks.week(token())) {
+            is ApiResult.Failed -> return r
+            is ApiResult.Ok -> r.value
+        }
+        val child = week.children.firstOrNull { it.id == (childId ?: week.children.firstOrNull()?.id) }
+        return ApiResult.Ok(TodaySnapshot(today(), unread + weekItems(child, answer.schoolTimeZone, schoolDay), emptyList()))
+    }
 
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> =
         api.notifications(token(), before, limit, unreadOnly)
@@ -120,3 +132,24 @@ class PlatformSource(
 
     override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 }
+
+/** The child's open homework, soonest first, then what is due to pay (paying opens with wiring step 4). */
+private fun weekItems(child: WeekChild?, zone: String?, schoolDay: (String, String?) -> CalendarDate?): List<TodayItem> {
+    if (child == null) return emptyList()
+    val homework = child.homework.filter { it.open }.sortedBy { it.dueAt }.map {
+        TodayItem(
+            TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.subjectName ?: it.className,
+            due = schoolDay(it.dueAt, zone), target = Module.CALENDAR,
+        )
+    }
+    val payments = child.payments.filter { it.open.minor > 0 }.map {
+        TodayItem(TodayItem.Kind.TO_PAY, it.id, it.description, null, due = schoolDay(it.dueDate, zone), amount = it.open, target = Module.FEES)
+    }
+    return homework + payments
+}
+
+/** The UTC day of an ISO instant, used until the app gives the school's zone; null when it is not one. */
+internal fun utcDay(iso: String): CalendarDate? =
+    if (iso.length >= DATE_LENGTH && iso.endsWith("Z")) runCatching { CalendarDate.parse(iso.take(DATE_LENGTH)) }.getOrNull() else null
+
+private const val DATE_LENGTH = 10
