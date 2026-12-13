@@ -62,6 +62,10 @@ object ContractV1 {
     val FORM = Route(HttpMethod.GET, "/api/v1/mobile/forms/{id}")
     val FORM_SLIP = Route(HttpMethod.POST, "/api/v1/mobile/forms/{id}/slip")
 
+    // Step 1.2 (wiring step 3d-3a): the guardian's absence notices and pickup changes, and cancelling one.
+    val FAMILY_NOTICES = Route(HttpMethod.GET, "/api/v1/mobile/family/notices")
+    val FAMILY_NOTICE_CANCEL = Route(HttpMethod.PATCH, "/api/v1/mobile/family/notices/{id}")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -70,6 +74,7 @@ object ContractV1 {
         FAMILY_OVERVIEW, FAMILY_CHILD, ANNOUNCEMENTS, TIMETABLE, CALENDAR, FAMILY_WEEK,
         EVENTS, EVENT, EVENT_REPLY,
         FORMS, FORM, FORM_SLIP,
+        FAMILY_NOTICES, FAMILY_NOTICE_CANCEL,
     )
 
     /** Notification page size bounds from the contract. */

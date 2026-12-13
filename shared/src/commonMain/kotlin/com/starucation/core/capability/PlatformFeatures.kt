@@ -18,13 +18,15 @@ object PlatformFeatures {
     const val CALENDAR = "calendar"
     const val EVENTS = "events"
     const val FORMS = "forms"
+    const val NOTICES = "notices"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
 
     /**
-     * Platform key to the app areas it opens. Keys that open no area of their own are absent: step-up, account, and
-     * `family`, which fills home (the children and each child's page) rather than an area.
+     * Platform key to the app areas it opens. Keys that open no area of their own are absent: step-up, account,
+     * `family`, which fills home (the children and each child's page) rather than an area, and `notices`, which shows on
+     * home and each child's page.
      */
     val MODULES: Map<String, Set<Module>> = mapOf(
         NOTIFICATIONS to setOf(Module.NOTIFICATIONS),
@@ -48,7 +50,7 @@ object PlatformFeatures {
     )
 
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
-    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS)
+    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES)
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
     fun modules(features: Map<String, Access>, wired: Set<String> = WIRED): Map<Module, Access> {

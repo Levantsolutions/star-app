@@ -155,7 +155,7 @@ class MobileApiTest {
     @Test
     fun contractListsExactlyTheV1Routes() {
         // Grows only as a wiring PR adds contract routes (docs/PLATFORM_CHANGES.md).
-        assertEquals(27, ContractV1.routes.size)
+        assertEquals(29, ContractV1.routes.size)
         assertEquals(ContractV1.routes.size, ContractV1.routes.map { it.method to it.path }.toSet().size)
         assertTrue(ContractV1.routes.all { it.path.startsWith("/api/auth/native/") || it.path.startsWith("/api/v1/mobile/") })
     }
