@@ -108,7 +108,7 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
     val state by model.family.state.collectAsState()
     val notices by model.notices.state.collectAsState()
     val shell by model.state.collectAsState()
-    val canCancel = canCancelNotices(model.isDemo, shell.engine)
+    val canWrite = canWriteNotices(model.isDemo, shell.engine)
     val zone = shell.schoolTimeZone
     val months = monthNames()
     LazyColumn(
@@ -121,7 +121,7 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(familyProblem(p.error), NoticeTone.ERROR) }
             is Load.Ready -> childPage(p.value, zone, months) {
-                familyNotices(notices, childId, canCancel, showEmpty = true, months, model.notices)
+                familyNotices(notices, childId, canWrite, showEmpty = true, months, model.notices)
             }
         }
     }

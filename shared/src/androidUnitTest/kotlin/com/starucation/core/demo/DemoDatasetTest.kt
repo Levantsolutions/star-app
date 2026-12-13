@@ -11,6 +11,9 @@ import com.starucation.core.data.Decision
 import com.starucation.core.data.EventCounts
 import com.starucation.core.data.EventResponse
 import com.starucation.core.data.EventWindow
+import com.starucation.core.data.AbsenceReason
+import com.starucation.core.data.CollectorRelation
+import com.starucation.core.data.NewNotice
 import com.starucation.core.data.NoticeKind
 import com.starucation.core.data.NoticeStatus
 import com.starucation.core.data.SlipDecision
@@ -458,6 +461,30 @@ class DemoDatasetTest {
         assertEquals(null, store.saved, "nothing of a cancel is saved on the phone")
         assertEquals(NoticeStatus.OPEN, (source("river-guardian").familyNotices() as ApiResult.Ok).value.notices[1].status)
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").familyNotices())
+    }
+
+    @Test
+    fun aNewNoticeFollowsTheRulesAndStaysInMemory() = runSuspend {
+        val store = Memory()
+        val s = source("river-guardian", store)
+        val child = "river-pup-5"
+        val away = NewNotice.Absence(child, "2026-12-14", "2026-12-15", AbsenceReason.ILLNESS, " Fever ")
+        val sent = (s.sendNotice(away) as ApiResult.Ok).value
+        assertEquals(NoticeStatus.OPEN, sent.status)
+        assertEquals("Fever", sent.note)
+        assertTrue(sent.cancellable)
+        assertEquals(3, (s.familyNotices() as ApiResult.Ok).value.notices.size)
+        assertEquals(ApiResult.Failed(ApiError.Conflict("overlap")), s.sendNotice(away.copy(firstDay = "2026-12-15", lastDay = "2026-12-16")))
+        assertEquals(ApiResult.Failed(ApiError.Conflict("overlap")), s.sendNotice(away.copy(firstDay = "2026-12-10", lastDay = "2026-12-10")))
+        val pickup = NewNotice.Pickup(child, "2026-12-08", "A Collector", CollectorRelation.CARER, null)
+        assertEquals(ApiResult.Failed(ApiError.Conflict("pickup_exists")), s.sendNotice(pickup), "one is already on file that day")
+        assertTrue(s.sendNotice(pickup.copy(day = "2026-12-09")) is ApiResult.Ok)
+        assertEquals(ApiResult.Failed(ApiError.Invalid("outside_rules")), s.sendNotice(pickup.copy(day = "2026-12-06")))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), s.sendNotice(pickup.copy(studentId = "lycee-pup-1")))
+        assertEquals(NoticeStatus.CANCELLED, (s.cancelNotice(sent.id, NoticeKind.ABSENCE) as ApiResult.Ok).value.status)
+        assertEquals(null, store.saved, "nothing of a new notice is saved on the phone")
+        assertEquals(2, (source("river-guardian").familyNotices() as ApiResult.Ok).value.notices.size)
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").sendNotice(away))
     }
 
     @Test

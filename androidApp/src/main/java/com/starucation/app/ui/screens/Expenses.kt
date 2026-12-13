@@ -224,7 +224,7 @@ private fun NewClaimCard(
  * shrinks away while typing. The field takes the label as its accessible name; [hint] shows only while it is empty.
  */
 @Composable
-private fun LabelledField(
+internal fun LabelledField(
     label: String, value: String, onValueChange: (String) -> Unit, hint: String, isError: Boolean, keyboard: KeyboardOptions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
@@ -349,7 +349,7 @@ private fun statusTone(status: ExpenseStatus): NoticeTone = when (status) {
 
 private const val AMOUNT_CHARS = 20
 
-private fun CalendarDate.utcMillis(): Long = LocalDate.of(year, month, day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+internal fun CalendarDate.utcMillis(): Long = LocalDate.of(year, month, day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-private fun calendarDateOf(utcMillis: Long): CalendarDate =
+internal fun calendarDateOf(utcMillis: Long): CalendarDate =
     java.time.Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate().let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
