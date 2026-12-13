@@ -105,6 +105,9 @@ class ShellModel(
     /** School events and the replies for each child (wiring step 3d-1). */
     val events = EventsModel(source, scope, now) { handle(it) }
 
+    /** Forms and permission slips (wiring step 3d-2). */
+    val forms = FormsModel(source, scope, now) { handle(it) }
+
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
 

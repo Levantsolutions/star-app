@@ -1,0 +1,196 @@
+package com.starucation.app
+
+import com.starucation.app.ui.screens.FormsModel
+import com.starucation.app.ui.screens.Load
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.FormDetail
+import com.starucation.core.data.FormSummary
+import com.starucation.core.data.FormsData
+import com.starucation.core.data.SlipChild
+import com.starucation.core.data.SlipDecision
+import com.starucation.core.data.SlipResult
+import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipView
+import com.starucation.core.forms.SlipFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The forms screen's state: the name starts empty and is dropped after signing, a step-up re-sends the same request
+ * once, a changed slip is read again, and a throw never crashes.
+ */
+class FormsModelTest {
+    private fun slipForm(checksum: String = "c1") = FormDetail(
+        id = "f1", title = "Trip", description = null, className = null, status = "PUBLISHED", dueAt = null, permissionSlip = true,
+        fields = emptyList(), answeredAt = null, answered = false, canRespond = true,
+        slip = SlipView(
+            consentText = "I agree to the trip.", formChecksum = checksum, status = "OPEN",
+            children = listOf(SlipChild("s1", "Child One", null), SlipChild("s2", "Child Two", null)), canSign = true, withdrawOnly = false,
+        ),
+    )
+
+    private class Fake(val detail: FormDetail) : FormsData {
+        val sent = mutableListOf<SlipSignature>()
+        val codes = mutableListOf<String>()
+        var answers = ArrayDeque<ApiResult<SlipResult>>()
+        var stepUp: StepUpAnswer = StepUpAnswer.Confirmed
+        var reads = 0
+        override suspend fun forms(): ApiResult<List<FormSummary>> = ApiResult.Ok(emptyList())
+        override suspend fun form(id: String): ApiResult<FormDetail> {
+            reads++
+            return if (id == detail.id) ApiResult.Ok(detail) else ApiResult.Failed(ApiError.NotFound)
+        }
+        override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> {
+            sent += signature
+            return answers.removeFirst()
+        }
+        override suspend fun confirmStepUp(code: String): StepUpAnswer {
+            codes += code
+            return stepUp
+        }
+    }
+
+    private class Throwing : FormsData {
+        override suspend fun forms(): ApiResult<List<FormSummary>> = error("boom")
+        override suspend fun form(id: String): ApiResult<FormDetail> = throw IllegalStateException("boom")
+        override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> = error("boom")
+        override suspend fun confirmStepUp(code: String): StepUpAnswer = error("boom")
+    }
+
+    private fun model(source: FormsData, errors: MutableList<ApiError>) =
+        FormsModel(source, CoroutineScope(Dispatchers.Unconfined), now = { 0L }) { errors += it }
+
+    private fun FormsModel.fillIn() {
+        choose("s1", SlipDecision.GRANTED)
+        choose("s2", SlipDecision.DECLINED)
+        typeName("  A Guardian ")
+        agree(true)
+    }
+
+    private val ok = ApiResult.Ok(SlipResult(signed = 2, granted = 1, declined = 1, signedAt = "2027-01-10T10:00:00Z"))
+
+    @Test
+    fun theNameStartsEmptyAndNothingSendsUntilEverythingIsThere() = runBlocking {
+        val fake = Fake(slipForm())
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        assertEquals("", m.state.value.typedName)
+        assertFalse(m.state.value.consent)
+        m.choose("s1", SlipDecision.GRANTED)
+        m.typeName("A Guardian")
+        m.agree(true)
+        m.sign()
+        assertTrue("one child has no decision", fake.sent.isEmpty())
+        m.choose("s2", SlipDecision.GRANTED)
+        m.agree(false)
+        m.sign()
+        assertTrue("consent is not ticked", fake.sent.isEmpty())
+    }
+
+    @Test
+    fun signingSendsTheTypedNameAndThenDropsIt() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ok) }
+        val errors = mutableListOf<ApiError>()
+        val m = model(fake, errors)
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        val sent = fake.sent.single()
+        assertEquals("A Guardian", sent.typedName)
+        assertEquals("c1", sent.formChecksum)
+        assertEquals(listOf("s1" to SlipDecision.GRANTED, "s2" to SlipDecision.DECLINED), sent.decisions)
+        val s = m.state.value
+        assertTrue(s.sign is SlipFlow.State.Signed)
+        assertEquals("", s.typedName)
+        assertFalse(s.consent)
+        assertTrue(s.decisions.isEmpty())
+        assertEquals("the page is read again", 2, fake.reads)
+        assertFalse("the state never prints the name", s.toString().contains("Guardian"))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun aStepUpSendsTheSameRequestOnceMore() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ApiResult.Failed(ApiError.StepUpRequired)); answers.add(ok) }
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        assertTrue(m.state.value.sign is SlipFlow.State.StepUp)
+        m.typeName("Someone Else")
+        assertEquals("choices are locked during the step-up", "A Guardian", m.state.value.typedName.trim())
+        m.confirmStepUp("123456")
+        assertEquals(listOf("123456"), fake.codes)
+        assertEquals(2, fake.sent.size)
+        assertTrue(fake.sent[0] === fake.sent[1])
+        assertTrue(m.state.value.sign is SlipFlow.State.Signed)
+    }
+
+    @Test
+    fun leavingTheStepUpDropsTheHeldSignature() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ApiResult.Failed(ApiError.StepUpRequired)) }
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        m.cancelStepUp()
+        assertEquals(SlipFlow.State.Idle, m.state.value.sign)
+        m.confirmStepUp("123456")
+        assertTrue("no code goes once the prompt is left", fake.codes.isEmpty())
+        m.close()
+        assertEquals("", m.state.value.typedName)
+        assertEquals(null, m.state.value.openId)
+    }
+
+    @Test
+    fun aChangedSlipIsReadAgainAndChosenAgain() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ApiResult.Failed(ApiError.Conflict("changed"))) }
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        val s = m.state.value
+        assertEquals(SlipFlow.State.Refused(SlipFlow.Problem.Changed), s.sign)
+        assertEquals("", s.typedName)
+        assertTrue(s.decisions.isEmpty())
+        assertEquals(2, fake.reads)
+    }
+
+    @Test
+    fun signInAgainGoesToTheShell() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ApiResult.Failed(ApiError.SignInAgain)) }
+        val errors = mutableListOf<ApiError>()
+        val m = model(fake, errors)
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        assertEquals(listOf<ApiError>(ApiError.SignInAgain), errors)
+    }
+
+    @Test
+    fun aThrowShowsAsAProblem() = runBlocking {
+        val m = model(Throwing(), mutableListOf())
+        m.refreshList()
+        assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.list)
+        m.open("f1")
+        assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.detail)
+    }
+
+    @Test
+    fun anotherFormsPageNeverShows() = runBlocking {
+        val fake = Fake(slipForm())
+        val m = model(fake, mutableListOf())
+        m.open("other")
+        assertEquals(Load.Failed(ApiError.NotFound), m.state.value.detail)
+        m.choose("s1", SlipDecision.GRANTED)
+        m.open("f1")
+        assertTrue("a new page starts with nothing chosen", m.state.value.decisions.isEmpty())
+    }
+}
