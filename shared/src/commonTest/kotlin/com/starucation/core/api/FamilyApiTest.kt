@@ -34,7 +34,7 @@ class FamilyApiTest {
           {"className":"Year 4 Maple","subject":{"id":"s","name":"Science","colorHex":"#000"},
            "teachers":[{"name":"Assistant","isLead":false},{"name":"Lead","isLead":true}],"progressPct":71.4,"attendancePct":null},
           {"subject":{"id":"x","name":"No class"}}],
-        "progress":[{"anything":1}],"gradedWork":[],"attendance":{"rows":[]},"decisions":[],
+        "progress":[],"gradedWork":[],"attendance":{"rows":[],"counts":null,"calendar":[]},"decisions":[],
         "credentials":[{"id":"cr1","type":"BADGE","title":"Reading","verificationId":"v","issuedAt":"2026-11-01T09:00:00Z","revokedAt":null,"issuedBy":"S"},
                        {"id":"cr2","type":"BADGE","title":"Old","verificationId":"w","issuedAt":"2026-01-01T09:00:00Z","revokedAt":"2026-02-01T09:00:00Z","issuedBy":"S"}],
         "fees":[{"id":"f1","invoiceNumber":"1","description":"Term 2","amountCents":370000,"currency":"CAD","status":"OVERDUE",

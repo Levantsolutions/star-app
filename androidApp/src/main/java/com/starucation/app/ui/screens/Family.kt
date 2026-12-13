@@ -72,7 +72,7 @@ private fun familyProblem(error: ApiError): String = when (error) {
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun FamilyCard(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(StarColors.surface, RoundedCornerShape(StarRadius.lg))
             .border(1.dp, StarColors.line, RoundedCornerShape(StarRadius.lg)).padding(StarSpace.lg),
@@ -81,22 +81,25 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Muted(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+internal fun FamilyMuted(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
 
 /** Home's card for the chosen child: classes, the last 30 days' attendance and progress, and the way to their page. */
 @Composable
 fun ChildCard(child: Child, onOpen: () -> Unit) {
     val summary = child.summary
-    Card {
+    FamilyCard {
         Text(child.name, style = MaterialTheme.typography.titleMedium)
-        summary?.classNames?.takeIf { it.isNotEmpty() }?.let { Muted(it.joinToString(" · ") { c -> isolate(c) }) }
+        summary?.classNames?.takeIf { it.isNotEmpty() }?.let { FamilyMuted(it.joinToString(" · ") { c -> isolate(c) }) }
         summary?.attendancePct?.let { Text(stringResource(R.string.family_attendance_30, it), style = MaterialTheme.typography.bodyMedium) }
         summary?.progressPct?.let { Text(stringResource(R.string.family_progress, it), style = MaterialTheme.typography.bodyMedium) }
         QuietButton(stringResource(R.string.family_open_page), onOpen)
     }
 }
 
-/** One linked child's page (step 1.2): classes, credentials and fees. Back returns to home and drops the page. */
+/**
+ * One linked child's page (step 1.2): classes, progress, graded work, attendance, decisions, credentials, fees and
+ * portfolio. Back returns to home and drops the page.
+ */
 @Composable
 fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, onBack: () -> Unit) {
     val close = { model.family.closeChild(); onBack() }
@@ -122,8 +125,9 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
 private fun androidx.compose.foundation.lazy.LazyListScope.childPage(page: ChildPage, zone: String?, months: MonthNames) {
     item { Text(page.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
     item { SectionTitle(stringResource(R.string.family_classes)) }
-    if (page.enrollments.isEmpty()) item { Muted(stringResource(R.string.family_nothing_yet)) }
+    if (page.enrollments.isEmpty()) item { FamilyMuted(stringResource(R.string.family_nothing_yet)) }
     items(page.enrollments) { EnrollmentCard(it) }
+    childPageParts(page, zone, months)
     if (page.credentials.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.family_credentials)) }
         items(page.credentials, key = { it.id }) { CredentialCard(it, zone, months) }
@@ -135,31 +139,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.childPage(page: Child
 }
 
 @Composable
-private fun EnrollmentCard(e: Enrollment) = Card {
+private fun EnrollmentCard(e: Enrollment) = FamilyCard {
     Text(listOfNotNull(e.subject, e.className).distinct().joinToString(" · ") { isolate(it) }, style = MaterialTheme.typography.titleSmall)
     if (e.teachers.isNotEmpty()) {
         val names = e.teachers.joinToString(stringResource(R.string.family_list_separator)) { isolate(it) }
-        Muted(stringResource(R.string.family_teachers, names))
+        FamilyMuted(stringResource(R.string.family_teachers, names))
     }
     val figures = listOfNotNull(
         e.attendancePct?.let { stringResource(R.string.family_attendance, it) },
         e.progressPct?.let { stringResource(R.string.family_progress, it) },
     )
-    if (figures.isNotEmpty()) Muted(figures.joinToString(" · "))
+    if (figures.isNotEmpty()) FamilyMuted(figures.joinToString(" · "))
 }
 
 @Composable
-private fun CredentialCard(c: Credential, zone: String?, months: MonthNames) = Card {
+private fun CredentialCard(c: Credential, zone: String?, months: MonthNames) = FamilyCard {
     Text(c.title, style = MaterialTheme.typography.titleSmall)
     val issued = schoolDate(c.issuedAt, zone)?.let { stringResource(R.string.family_issued, formatCalendarDate(it, months)) }
-    Muted(listOfNotNull(issued, if (c.revoked) stringResource(R.string.family_revoked) else null).joinToString(" · "))
+    FamilyMuted(listOfNotNull(issued, if (c.revoked) stringResource(R.string.family_revoked) else null).joinToString(" · "))
 }
 
 @Composable
-private fun FeeCard(f: ChildFee, zone: String?, months: MonthNames) = Card {
+private fun FeeCard(f: ChildFee, zone: String?, months: MonthNames) = FamilyCard {
     Text(f.description, style = MaterialTheme.typography.titleSmall)
     val due = schoolDate(f.dueAt, zone)?.let { stringResource(R.string.family_fee_due, formatCalendarDate(it, months)) }
-    Muted(listOfNotNull(feeStatus(f.status), due).joinToString(" · "))
+    FamilyMuted(listOfNotNull(feeStatus(f.status), due).joinToString(" · "))
     if (f.open.minor > 0) Text(stringResource(R.string.fees_owed_amount, leftToRight(formatMoney(f.open))), style = MaterialTheme.typography.bodyMedium)
 }
 
@@ -200,11 +204,11 @@ fun AnnouncementsScreen(padding: PaddingValues, model: ShellModel) {
 }
 
 @Composable
-private fun AnnouncementCard(a: Announcement, zone: String?, months: MonthNames) = Card {
+private fun AnnouncementCard(a: Announcement, zone: String?, months: MonthNames) = FamilyCard {
     if (a.pinned) Text(stringResource(R.string.announcements_pinned), style = MaterialTheme.typography.labelLarge, color = StarColors.textMuted)
     Text(a.title, style = MaterialTheme.typography.titleMedium)
     val date = a.publishedAt?.let { schoolDate(it, zone) }?.let { formatCalendarDate(it, months) }
     val line = listOfNotNull(date, a.className?.let { isolate(it) }, a.author?.let { isolate(it) }).joinToString(" · ")
-    if (line.isNotEmpty()) Muted(line)
+    if (line.isNotEmpty()) FamilyMuted(line)
     Text(a.body, style = MaterialTheme.typography.bodyMedium)
 }

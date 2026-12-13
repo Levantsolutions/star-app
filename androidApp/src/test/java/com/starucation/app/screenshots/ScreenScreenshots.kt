@@ -46,6 +46,7 @@ import com.starucation.app.ui.screens.AppearanceChoice
 import com.starucation.app.ui.screens.AppearanceContent
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
+import com.starucation.app.ui.theme.StarSpace
 import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
@@ -72,6 +73,7 @@ import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
+import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
@@ -388,7 +390,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
-            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
             val model = remember {
@@ -398,7 +400,33 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
 
+    /** The lower part of the same page (wiring step 3b): progress, graded work and the last 30 days' attendance. */
+    private fun childPartsShot(name: String, dark: Boolean = false, fontScale: Float = 1f, fromAttendance: Boolean = false) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+        )
+        val page = runBlocking { (source.childPage(persona.children.first()) as ApiResult.Ok).value }
+        shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
+            val months = com.starucation.app.ui.monthNames()
+            // Attendance starts after the progress title and units and the graded-work title and items.
+            val first = if (fromAttendance) 1 + page.progress.size + page.gradedWork.size.let { if (it > 0) it + 1 else 0 } else 0
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    state = rememberLazyListState(first),
+                    contentPadding = PaddingValues(StarSpace.lg),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(StarSpace.md),
+                ) { childPageParts(page, null, months) }
+            }
+        }
+    }
+
     @Test fun guardianChildPage() = childPage("child_page")
+    @Test fun guardianChildPageParts() = childPartsShot("child_page_parts")
+    @Test fun guardianChildPagePartsDark() = childPartsShot("child_page_parts_dark", dark = true)
+    @Test fun guardianChildPageAttendance() = childPartsShot("child_page_attendance", fromAttendance = true)
+    @Test fun guardianChildPagePartsLargeText() = childPartsShot("child_page_parts_text200", fontScale = 2f)
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")

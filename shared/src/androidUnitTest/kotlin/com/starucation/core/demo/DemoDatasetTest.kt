@@ -327,6 +327,19 @@ class DemoDatasetTest {
     }
 
     @Test
+    fun childPagePartsAreSteadyAndWithinRange() = runSuspend {
+        val page = (source("river-guardian").childPage("river-pup-5") as ApiResult.Ok).value
+        assertEquals(page.enrollments.size, page.progress.size, "one unit per subject")
+        assertTrue(page.progress.all { it.pct in 0..100 && (it.started || it.pct == 0) })
+        assertEquals(3, page.gradedWork.size, "the child's three homework items, marked")
+        assertTrue(page.gradedWork.all { it.grade != null && it.pct in 0..100 && it.className == "Grade 4A" })
+        assertEquals(20, page.attendance.counts?.total)
+        assertTrue(page.attendance.marks.all { it.date < CalendarDate(2026, 12, 7) })
+        assertTrue(page.decisions.isEmpty() && page.portfolio.isEmpty(), "not in the demo data, so not shown")
+        assertEquals(page, (source("river-guardian").childPage("river-pup-5") as ApiResult.Ok).value, "the same every time")
+    }
+
+    @Test
     fun childPageOnlyForTheGuardiansOwnChildren() = runSuspend {
         val s = source("river-guardian")
         val page = (s.childPage("river-pup-5") as ApiResult.Ok).value

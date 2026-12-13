@@ -29,9 +29,9 @@ import kotlin.math.roundToInt
 
 /**
  * The guardian routes of wiring step 3a (contract v1 step 1.2): the overview, one child's page and the announcements.
- * Each answer is an explicit field list; fields the app does not know are ignored, and a list the contract describes
- * only "as built" is not read. Another role's token gets 403 `forbidden`; a child or school the guardian may not see
- * is 404, the same as a child that does not exist.
+ * Each answer is an explicit field list (platform 21e0ab03); fields the app does not know are ignored. Another role's
+ * token gets 403 `forbidden`; a child or school the guardian may not see is 404, the same as a child that does not
+ * exist.
  */
 class FamilyApi(private val api: MobileApi) {
 
@@ -65,7 +65,7 @@ class FamilyApi(private val api: MobileApi) {
             return Child(card.str("id"), card.str("name"), classes.firstOrNull(), summary)
         }
 
-        /** `ChildDetail`: the child, enrolments, credentials and fees. The lists described only "as built" are left out. */
+        /** `ChildDetail`: the child, enrolments, credentials, fees and the five lists of MOBILE-CONTRACT-2 ([ChildParts]). */
         fun parseChildPage(json: JsonObject): ChildPage {
             val child = json.obj("child")
             return ChildPage(
@@ -76,6 +76,11 @@ class FamilyApi(private val api: MobileApi) {
                     Credential(c.str("id"), c.str("title"), c.str("issuedAt"), revoked = c.strOrNull("revokedAt") != null)
                 },
                 fees = json.arr("fees").objects().map(::parseFee),
+                progress = ChildParts.progress(json),
+                gradedWork = ChildParts.gradedWork(json),
+                attendance = ChildParts.attendance(json),
+                decisions = ChildParts.decisions(json),
+                portfolio = ChildParts.portfolio(json),
             )
         }
 
