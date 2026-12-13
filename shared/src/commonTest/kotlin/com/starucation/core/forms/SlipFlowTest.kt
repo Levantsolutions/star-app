@@ -27,10 +27,12 @@ class SlipFlowTest {
         val sent = mutableListOf<SlipSignature>()
         var stepUp: StepUpAnswer = StepUpAnswer.Confirmed(false, "2026-12-13T10:05:00Z")
         val codes = mutableListOf<String>()
+        /** Runs while a call is on its way, as a person leaving the page would. */
+        var during: () -> Unit = {}
         override suspend fun forms(): ApiResult<List<FormSummary>> = error("not used")
         override suspend fun form(id: String): ApiResult<FormDetail> = error("not used")
-        override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> { sent += signature; return signs.removeFirst() }
-        override suspend fun confirmStepUp(code: String): StepUpAnswer { codes += code; return stepUp }
+        override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> { sent += signature; during(); return signs.removeFirst() }
+        override suspend fun confirmStepUp(code: String): StepUpAnswer { codes += code; during(); return stepUp }
     }
 
     private val done = SlipResult(2, 1, 1, "2026-12-13T10:00:00Z")
@@ -79,6 +81,8 @@ class SlipFlowTest {
         assertTrue(SlipFlow.signable(detail(), canWrite = true))
         assertFalse(SlipFlow.signable(detail(), canWrite = false))
         assertFalse(SlipFlow.signable(detail(slip(canSign = false)), canWrite = true))
+        assertTrue(SlipFlow.signable(detail(slip(withdrawOnly = true, canSign = false)), canWrite = true), "a closed slip still takes withdrawals")
+        assertFalse(SlipFlow.signable(detail(slip(withdrawOnly = true, canSign = false)), canWrite = false))
         assertFalse(SlipFlow.signable(detail(slip = null), canWrite = true))
         val required = FormField("a", "Allergies", null, "TEXT", required = true, options = emptyList())
         assertFalse(SlipFlow.signable(detail(fields = listOf(required)), canWrite = true), "answers are given on the web")
@@ -142,6 +146,38 @@ class SlipFlowTest {
         assertFalse(flow.holdsSignature)
         assertEquals(SlipFlow.State.Idle, flow.confirmStepUp("123456"), "nothing is sent after closing")
         assertEquals(1, f.sent.size)
+    }
+
+    @Test
+    fun leavingWhileTheCodeIsCheckedSendsNothing() = runSuspend {
+        val f = Fake(stepUpRequired, ApiResult.Ok(done))
+        val flow = SlipFlow(f)
+        flow.sign("f1", sig)
+        f.during = { flow.close() }
+        assertEquals(SlipFlow.State.Idle, flow.confirmStepUp("123456"))
+        assertEquals(1, f.sent.size, "the slip is not sent after the person left")
+        assertFalse(flow.holdsSignature)
+    }
+
+    @Test
+    fun leavingWhileTheSlipIsSentHoldsNothing() = runSuspend {
+        val f = Fake(stepUpRequired)
+        val flow = SlipFlow(f)
+        f.during = { flow.close(); flow.open() }
+        assertEquals(SlipFlow.State.Idle, flow.sign("f1", sig))
+        assertFalse(flow.holdsSignature, "a late step-up refusal does not hold the old name on a page opened again")
+    }
+
+    @Test
+    fun signInOrUpdateOnStepUpEndsTheFlow() = runSuspend {
+        for (error in listOf(ApiError.SignInAgain, ApiError.UpdateRequired)) {
+            val f = Fake(stepUpRequired)
+            f.stepUp = StepUpAnswer.Failed(error)
+            val flow = SlipFlow(f)
+            flow.sign("f1", sig)
+            assertEquals(SlipFlow.State.Refused(SlipFlow.Problem.Error(error)), flow.confirmStepUp("123456"))
+            assertFalse(flow.holdsSignature)
+        }
     }
 
     @Test

@@ -40,7 +40,7 @@ class FormsModelTest {
         val sent = mutableListOf<SlipSignature>()
         val codes = mutableListOf<String>()
         var answers = ArrayDeque<ApiResult<SlipResult>>()
-        var stepUp: StepUpAnswer = StepUpAnswer.Confirmed
+        var stepUp: StepUpAnswer = StepUpAnswer.Confirmed(false, "2027-01-10T10:05:00Z")
         var reads = 0
         override suspend fun forms(): ApiResult<List<FormSummary>> = ApiResult.Ok(emptyList())
         override suspend fun form(id: String): ApiResult<FormDetail> {
@@ -147,6 +147,28 @@ class FormsModelTest {
         m.close()
         assertEquals("", m.state.value.typedName)
         assertEquals(null, m.state.value.openId)
+    }
+
+    @Test
+    fun choosingTheSameDecisionAgainTakesItBack() = runBlocking {
+        val m = model(Fake(slipForm()), mutableListOf())
+        m.open("f1")
+        m.choose("s1", SlipDecision.GRANTED)
+        m.choose("s1", SlipDecision.GRANTED)
+        assertTrue(m.state.value.decisions.isEmpty())
+    }
+
+    @Test
+    fun anUpdateRequiredOnStepUpGoesToTheShell() = runBlocking {
+        val fake = Fake(slipForm()).apply { answers.add(ApiResult.Failed(ApiError.StepUpRequired)); stepUp = StepUpAnswer.Failed(ApiError.UpdateRequired) }
+        val errors = mutableListOf<ApiError>()
+        val m = model(fake, errors)
+        m.open("f1")
+        m.fillIn()
+        m.sign()
+        m.confirmStepUp("123456")
+        assertEquals(listOf<ApiError>(ApiError.UpdateRequired), errors)
+        assertEquals(1, fake.sent.size)
     }
 
     @Test

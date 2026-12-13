@@ -42,16 +42,21 @@ class FormsModel(
     private val onError: (ApiError) -> Unit,
 ) {
     private val flow = SlipFlow(source)
+
+    /** Moves on at every open and close, so an answer for a page that was left never lands on a page opened later. */
+    private var page = 0
     private val _state = MutableStateFlow(FormsState())
     val state: StateFlow<FormsState> = _state
 
     suspend fun refreshList() {
-        _state.value = _state.value.copy(list = guarded { source.forms() }.toLoad(_state.value.list))
+        val r = guarded { source.forms() }
+        _state.value = _state.value.copy(list = r.toLoad(_state.value.list))
     }
 
     /** Opens one form's page. Another form's page never shows while this one loads. */
     fun open(id: String) {
         if (_state.value.openId != id) {
+            page++
             flow.open()
             _state.value = _state.value.copy(openId = id, detail = Load.Loading).cleared()
         }
@@ -60,6 +65,7 @@ class FormsModel(
 
     /** Closing the page drops it from memory, with any typed name and a signature held for a step-up. */
     fun close() {
+        page++
         flow.close()
         _state.value = _state.value.copy(openId = null, detail = Load.Loading).cleared()
     }
@@ -70,7 +76,10 @@ class FormsModel(
         _state.value = _state.value.copy(detail = r.toLoad(_state.value.detail))
     }
 
-    fun choose(childId: String, decision: SlipDecision) = edit { it.copy(decisions = it.decisions + (childId to decision)) }
+    /** Chooses a decision for one child; choosing the same one again takes it back. */
+    fun choose(childId: String, decision: SlipDecision) = edit {
+        it.copy(decisions = if (it.decisions[childId] == decision) it.decisions - childId else it.decisions + (childId to decision))
+    }
 
     fun typeName(name: String) = edit { it.copy(typedName = name.take(NAME_MAX)) }
 
@@ -84,7 +93,8 @@ class FormsModel(
         if (s.sign == SlipFlow.State.Sending || s.sign is SlipFlow.State.StepUp) return
         val signature = SlipFlow.signature(detail, s.decisions, s.typedName, s.consent) ?: return
         _state.value = s.copy(sign = SlipFlow.State.Sending)
-        scope.launch { settle(id, guardedSign { flow.sign(id, signature) }) }
+        val asked = page
+        scope.launch { settle(id, asked, guardedSign { flow.sign(id, signature) }) }
     }
 
     /** The code typed into the step-up prompt. */
@@ -93,17 +103,24 @@ class FormsModel(
         val id = s.openId ?: return
         if (s.sign !is SlipFlow.State.StepUp || s.sign.busy) return
         _state.value = s.copy(sign = SlipFlow.State.StepUp(busy = true))
-        scope.launch { settle(id, guardedSign { flow.confirmStepUp(code) }) }
+        val asked = page
+        scope.launch { settle(id, asked, guardedSign { flow.confirmStepUp(code) }) }
     }
 
     /** Leaves the step-up prompt without signing: the held signature is dropped. */
     fun cancelStepUp() {
+        if (_state.value.sign !is SlipFlow.State.StepUp) return
         flow.close()
-        edit { it.copy(sign = SlipFlow.State.Idle) }
+        page++
+        _state.value = _state.value.copy(sign = SlipFlow.State.Idle)
     }
 
-    private suspend fun settle(id: String, result: SlipFlow.State) {
-        if (_state.value.openId != id) return
+    private suspend fun settle(id: String, asked: Int, result: SlipFlow.State) {
+        if (_state.value.openId != id || page != asked) {
+            // Left meanwhile: only a sign-in or update refusal still matters, and it goes to the shell.
+            ((result as? SlipFlow.State.Refused)?.problem as? SlipFlow.Problem.Error)?.let { onError(it.error) }
+            return
+        }
         when (result) {
             is SlipFlow.State.Signed -> {
                 _state.value = _state.value.cleared().copy(sign = result)

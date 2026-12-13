@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -43,6 +45,7 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
+import com.starucation.app.ui.components.findActivity
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
@@ -66,6 +69,10 @@ import com.starucation.core.forms.SlipFlow
 @Composable
 fun FormsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     LaunchedEffect(focusId) { if (focusId != null) model.forms.open(focusId) }
+    // Leaving the screen for another tab drops the open page, any typed name and a signature held for a step-up.
+    // A rotation keeps them: the page is still in front of the person.
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) model.forms.close() } }
     val state by model.forms.state.collectAsState()
     if (state.openId != null) {
         if (state.sign is SlipFlow.State.StepUp) SlipStepUp(padding, model, state.sign as SlipFlow.State.StepUp) else FormPage(padding, model, state)
@@ -134,7 +141,7 @@ private fun FormPage(padding: PaddingValues, model: ShellModel, state: FormsStat
             is Load.Ready -> {
                 formHeader(d.value, shell.schoolTimeZone)
                 val slip = d.value.slip
-                if (slip == null) questions(d.value) else slipPart(d.value, slip, state, SlipActions(model.forms, SlipFlow.signable(d.value, canWrite)))
+                if (slip == null) questions(d.value) else slipPart(d.value, slip, state, SlipActions(model.forms, SlipFlow.signable(d.value, canWrite), canWrite))
             }
         }
     }
@@ -168,7 +175,7 @@ private fun LazyListScope.questions(f: FormDetail) {
 }
 
 /** What the slip part needs besides the slip: the model to act on, and whether this person can sign it here. */
-private class SlipActions(val model: FormsModel, val signable: Boolean)
+private class SlipActions(val model: FormsModel, val signable: Boolean, val canWrite: Boolean)
 
 /**
  * The slip, in the order the person reads it: the full consent text, each child with their decision, the name field
@@ -184,6 +191,7 @@ private fun LazyListScope.slipPart(f: FormDetail, slip: SlipView, state: FormsSt
     items(slip.children, key = { it.id }) { c -> ChildDecision(c, slip.withdrawOnly, state.decisions[c.id], c.id in choosable && !busy, a.model) }
     when {
         f.needsAnswers -> item { Notice(stringResource(R.string.forms_slip_on_web), NoticeTone.INFO) }
+        !a.canWrite -> item { FamilyMuted(stringResource(R.string.forms_slip_read_only)) }
         !a.signable -> item { FamilyMuted(stringResource(R.string.forms_slip_closed)) }
         else -> signPart(f, state, a.model, slip.withdrawOnly)
     }

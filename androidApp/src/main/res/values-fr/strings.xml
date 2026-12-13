@@ -460,7 +460,7 @@
     <string name="forms_not_answered">Pas encore répondu</string>
     <string name="forms_answered">Répondu</string>
     <string name="forms_answered_on">Répondu le %1$s</string>
-    <string name="forms_answer_on_web">Répondez à ce formulaire sur le site de l\'école. L\'application ne peut pas encore envoyer de réponses.</string>
+    <string name="forms_answer_on_web">Répondez à ce formulaire sur le site de l\'école. L\'application ne peut pas y envoyer de réponses.</string>
     <string name="forms_closed">Ce formulaire est fermé.</string>
     <string name="forms_questions">Questions</string>
     <string name="forms_required">Obligatoire</string>
@@ -468,8 +468,9 @@
     <string name="forms_children">Vos enfants</string>
     <string name="forms_slip_on_web">Cette autorisation contient une question obligatoire : signez-la sur le site de l\'école.</string>
     <string name="forms_slip_closed">La signature est fermée pour cette autorisation.</string>
+    <string name="forms_slip_read_only">Vous pouvez lire cette autorisation, mais votre compte ne peut pas la signer dans l\'application.</string>
     <string name="forms_signed">Signé. Autorisations données : %1$s. Refus : %2$s.</string>
-    <string name="forms_withdraw_only">La date limite est passée. Vous pouvez seulement retirer une autorisation donnée.</string>
+    <string name="forms_withdraw_only">Cette autorisation est fermée. Vous pouvez seulement retirer une autorisation donnée.</string>
     <string name="forms_step_up_notice">Avant l\'envoi, l\'école vous demande de confirmer votre identité avec un code.</string>
     <string name="forms_sign">Signer</string>
     <string name="forms_name_label">Saisissez votre nom complet</string>

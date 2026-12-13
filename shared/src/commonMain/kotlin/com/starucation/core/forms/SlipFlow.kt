@@ -47,40 +47,42 @@ class SlipFlow(private val source: FormsData) {
     }
 
     private var pending: Pending? = null
-    private var closed = false
 
-    fun open(): State { pending = null; closed = false; return State.Idle }
+    /** Moves on at every open and close, so an answer to an older request can neither hold nor re-send a signature. */
+    private var generation = 0
+
+    fun open(): State { pending = null; generation++; return State.Idle }
 
     /** Leaves the slip: a held signature is dropped, and an answer still on its way cannot hold one again. */
-    fun close() { pending = null; closed = true }
+    fun close() { pending = null; generation++ }
 
     /** True while a typed name is held for a step-up. */
     val holdsSignature: Boolean get() = pending != null
 
-    suspend fun sign(formId: String, signature: SlipSignature): State {
-        closed = false
-        return answer(Pending(formId, signature), afterStepUp = false)
-    }
+    suspend fun sign(formId: String, signature: SlipSignature): State = answer(Pending(formId, signature), afterStepUp = false, generation)
 
     /** The code typed into the step-up prompt: an authenticator code or a recovery code. */
     suspend fun confirmStepUp(code: String): State {
         val waiting = pending ?: return State.Idle
+        val asked = generation
         return when (val a = source.confirmStepUp(code.trim())) {
-            is StepUpAnswer.Confirmed -> answer(waiting, afterStepUp = true)
+            // Re-sent only if the person is still on that prompt: leaving it while the code was checked sends nothing.
+            is StepUpAnswer.Confirmed -> if (asked == generation && pending === waiting) answer(waiting, afterStepUp = true, asked) else State.Idle
             StepUpAnswer.WrongCode -> State.StepUp(problem = Problem.WrongCode)
             StepUpAnswer.NoAuthenticator -> done(State.Refused(Problem.NoAuthenticator))
             is StepUpAnswer.Failed ->
-                if (a.error == ApiError.SignInAgain) done(State.Refused(Problem.Error(a.error))) else State.StepUp(problem = Problem.Error(a.error))
+                if (a.error == ApiError.SignInAgain || a.error == ApiError.UpdateRequired) done(State.Refused(Problem.Error(a.error)))
+                else State.StepUp(problem = Problem.Error(a.error))
         }
     }
 
-    private suspend fun answer(request: Pending, afterStepUp: Boolean): State =
+    private suspend fun answer(request: Pending, afterStepUp: Boolean, asked: Int): State =
         when (val r = source.signSlip(request.formId, request.signature)) {
             is ApiResult.Ok -> done(State.Signed(r.value))
             is ApiResult.Failed -> when (r.error) {
                 ApiError.StepUpRequired ->
                     if (afterStepUp) done(State.Refused(Problem.StepUpNotAccepted))
-                    else { if (!closed) pending = request; State.StepUp() }
+                    else if (asked == generation) { pending = request; State.StepUp() } else State.Idle
                 is ApiError.Conflict -> done(State.Refused(Problem.Changed))
                 else -> done(State.Refused(Problem.Error(r.error)))
             }
@@ -90,10 +92,14 @@ class SlipFlow(private val source: FormsData) {
     private fun done(state: State): State { pending = null; return state }
 
     companion object {
-        /** Whether the app can sign this slip at all: the platform allows it and it asks no required question. */
+        /**
+         * Whether the app can sign this slip at all: the platform allows it and it asks no required question. A closed
+         * slip still takes a withdrawal of a permission given (contract: 409 for anything else), so `withdrawOnly`
+         * counts even if `canSign` is false; [allows] then accepts withdrawals only.
+         */
         fun signable(detail: FormDetail, canWrite: Boolean): Boolean {
             val slip = detail.slip ?: return false
-            return canWrite && slip.canSign && !detail.needsAnswers && slip.children.isNotEmpty()
+            return canWrite && (slip.canSign || slip.withdrawOnly) && !detail.needsAnswers && choosable(slip).isNotEmpty()
         }
 
         /**
