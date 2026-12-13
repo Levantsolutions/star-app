@@ -420,7 +420,10 @@ abstract class ScreenScreenshots(private val lang: String) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
-            ChildPageScreen(PaddingValues(0.dp), model, persona.children.first(), onBack = {})
+            // The app's Scaffold paints the page; without it the shot's root is see-through and dark mode showed a light page.
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
+                ChildPageScreen(PaddingValues(0.dp), model, persona.children.first(), onBack = {})
+            }
             if (askCancel) {
                 androidx.compose.runtime.LaunchedEffect(Unit) {
                     model.notices.refresh()
