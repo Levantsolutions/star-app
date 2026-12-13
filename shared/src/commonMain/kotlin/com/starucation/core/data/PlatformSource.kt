@@ -1,10 +1,12 @@
 package com.starucation.core.data
 
+import com.starucation.core.api.AccountSecurityApi
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
 import com.starucation.core.api.FamilyApi
+import com.starucation.core.api.FormsApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.WeekApi
@@ -34,7 +36,8 @@ class PlatformSource(
      * feature, so another role never calls them and a school without the feature never sees a refusal for it.
      */
     private val answers: CapabilityHolder = CapabilityHolder(),
-) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers) {
+) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers),
+    FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
