@@ -75,6 +75,9 @@ object ContractV1 {
     // Wiring step 3d-4b: a reply to a message in the inbox.
     val INBOX_SEND = Route(HttpMethod.POST, "/api/v1/mobile/inbox")
 
+    // Step 1.2 (wiring step 4a): the fees of the guardian's linked children, read only.
+    val FEES = Route(HttpMethod.GET, "/api/v1/mobile/fees")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -85,6 +88,7 @@ object ContractV1 {
         FORMS, FORM, FORM_SLIP,
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
         INBOX, INBOX_SEND,
+        FEES,
     )
 
     /** Notification page size bounds from the contract. */

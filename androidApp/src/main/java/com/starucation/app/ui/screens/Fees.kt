@@ -39,14 +39,17 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.Invoice
+import com.starucation.core.data.Receipt
 import com.starucation.core.format.MonthNames
 import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
 
 /**
  * Fees (journey 14.2): open invoices first; "Pay" goes to the school's checkout and the receipt shows
- * on return. In the demo the checkout is simulated and says so before anything happens.
+ * on return. In the demo the checkout is simulated and says so before anything happens. In real mode the list comes
+ * from the platform (wiring step 4a); paying from the app is not wired yet, so no invoice offers "Pay" and a note says so.
  */
 @Composable
 fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
@@ -62,14 +65,15 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     ) {
         item { Text(stringResource(R.string.module_fees), style = MaterialTheme.typography.headlineSmall) }
         state.lastReceipt?.let { r ->
-            item { Confirmation(stringResource(R.string.fees_receipt_line, leftToRight(formatMoney(r.amount)), isolate(r.reference))) }
+            item { Confirmation(stringResource(R.string.fees_receipt_line, leftToRight(formatMoney(r.amount)), isolate(r.reference.orEmpty()))) }
         }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(f.error), NoticeTone.ERROR) }
             is Load.Ready -> {
-                val list = f.value.sortedByDescending { it.id == focusId && !it.paid }
-                if (list.none { !it.paid }) item { CenteredMessage(stringResource(R.string.fees_none_due)) }
+                val list = f.value.sortedByDescending { it.id == focusId && it.open }
+                if (list.none { it.open }) item { CenteredMessage(stringResource(R.string.fees_none_due)) }
+                if (list.any { it.open && !it.canPay }) item { Notice(stringResource(R.string.fees_pay_not_available), NoticeTone.INFO) }
                 items(list, key = { it.id }) { invoice ->
                     InvoiceCard(invoice, months, onPay = { if (model.isDemo) confirm = invoice.id else model.pay(invoice.id) { openInBrowser(context, it) } })
                 }
@@ -95,21 +99,41 @@ private fun InvoiceCard(invoice: Invoice, months: MonthNames, onPay: () -> Unit)
         verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         Text(invoice.title, style = MaterialTheme.typography.titleMedium)
-        val details = listOfNotNull(invoice.childName, stringResource(R.string.today_due, formatCalendarDate(invoice.due, months)))
+        val details = listOfNotNull(
+            invoice.childName,
+            invoice.number?.let { stringResource(R.string.fees_invoice_number, isolate(it)) },
+            invoice.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) },
+        )
         Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-        val receipt = invoice.receipt
-        if (receipt != null) {
-            Text(
-                stringResource(R.string.fees_paid_amount, leftToRight(formatMoney(receipt.amount))),
-                style = MaterialTheme.typography.labelLarge, color = StarColors.emerald,
-            )
-            Text(
-                stringResource(R.string.fees_receipt_number, isolate(receipt.reference)),
-                style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted,
-            )
-        } else {
-            Text(stringResource(R.string.fees_owed_amount, leftToRight(formatMoney(invoice.amount))), style = MaterialTheme.typography.titleSmall)
-            PrimaryButton(stringResource(R.string.fees_pay), onPay)
+        when (invoice.status) {
+            FeeStatus.PAID -> invoice.receipt?.let { PaidLines(it) }
+            FeeStatus.CANCELLED -> StatusLine(stringResource(R.string.fees_status_cancelled))
+            FeeStatus.REFUNDED -> StatusLine(stringResource(R.string.fees_status_refunded))
+            FeeStatus.PENDING, FeeStatus.OVERDUE, FeeStatus.OTHER -> {
+                if (invoice.status == FeeStatus.OVERDUE) {
+                    Text(stringResource(R.string.fees_status_overdue), style = MaterialTheme.typography.labelLarge, color = StarColors.error)
+                }
+                if (invoice.amount.minor > 0) {
+                    Text(stringResource(R.string.fees_owed_amount, leftToRight(formatMoney(invoice.amount))), style = MaterialTheme.typography.titleSmall)
+                }
+                if (invoice.open && invoice.canPay) PrimaryButton(stringResource(R.string.fees_pay), onPay)
+            }
         }
     }
+}
+
+@Composable
+private fun PaidLines(receipt: Receipt) {
+    Text(
+        stringResource(R.string.fees_paid_amount, leftToRight(formatMoney(receipt.amount))),
+        style = MaterialTheme.typography.labelLarge, color = StarColors.emerald,
+    )
+    receipt.reference?.let {
+        Text(stringResource(R.string.fees_receipt_number, isolate(it)), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+    }
+}
+
+@Composable
+private fun StatusLine(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = StarColors.textMuted)
 }
