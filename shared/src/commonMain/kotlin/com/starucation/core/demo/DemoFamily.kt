@@ -13,6 +13,10 @@ import com.starucation.core.data.FamilyData
 import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.GradedWork
 import com.starucation.core.data.MarkStatus
+import com.starucation.core.data.Period
+import com.starucation.core.data.Timetable
+import com.starucation.core.data.TimetableChild
+import com.starucation.core.data.TimetableEntry
 import com.starucation.core.data.UnitProgress
 import com.starucation.core.data.WorkType
 import com.starucation.core.format.plusDays
@@ -94,6 +98,43 @@ internal class DemoFamily(
             .map { Announcement(it.id, it.title, it.body, className = null, pinned = it.pinned, publishedAt = nowIso(it.hoursAgo), author = null) }
     )
 
+    /**
+     * The demo's timetable, from its lessons: a guardian's children (each lesson its own class, one per subject), or
+     * the persona's own lessons for anyone else. Periods are the distinct lesson times of those lessons.
+     */
+    override suspend fun timetable(): ApiResult<Timetable> {
+        val owners = if (persona.role == Role.GUARDIAN) persona.children else listOf(persona.pupilId ?: persona.id)
+        val lessons = data.lessons.filter { it.forId in owners }
+        if (lessons.isEmpty()) return ApiResult.Ok(Timetable.NONE)
+        val times = lessons.map { minutes(it.start) to minutes(it.end) }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+        val periodOf = times.mapIndexed { i, (start, end) -> (start to end) to Period("demo-p${i + 1}", "${i + 1}", start, end, isBreak = false) }.toMap()
+        val periods = periodOf.values.toList()
+        val entries = lessons.mapIndexed { i, l ->
+            TimetableEntry(
+                id = "demo-tt-$i", periodId = periodOf.getValue(minutes(l.start) to minutes(l.end)).id, day = l.weekday,
+                classId = demoClassId(l.forId, l.subject), className = l.subject, roomName = l.room, teacherName = l.teacher,
+            )
+        }
+        val children = if (persona.role != Role.GUARDIAN) emptyList() else persona.children.map { id ->
+            val child = data.children.first { it.id == id }
+            TimetableChild(id, child.name, lessons.filter { it.forId == id }.map { demoClassId(id, it.subject) }.toSet())
+        }
+        val days = entries.map { it.day }.distinct().sorted()
+        return ApiResult.Ok(Timetable(true, DEMO_TIMETABLE_NAME, demoTermName(), days, periods, entries, children))
+    }
+
+    /** The term's name in the school's data language, as the rest of its records are. */
+    private fun demoTermName() = when (data.school(persona.schoolId).dataLanguage) {
+        "ar" -> "الفصل الدراسي الأول"
+        "fr" -> "Premier trimestre"
+        else -> "Autumn term"
+    }
+
+    private fun demoClassId(owner: String, subject: String) = "demo-class-$owner-${subject.lowercase().filter { it.isLetterOrDigit() }}"
+
+    /** Minutes since midnight from the demo's "HH:mm". */
+    private fun minutes(clock: String): Int = clock.substringBefore(':').toInt() * MINUTES_PER_HOUR + clock.substringAfter(':').toInt()
+
     private fun pad(n: Int) = n.toString().padStart(2, '0')
 
     private companion object {
@@ -102,5 +143,7 @@ internal class DemoFamily(
         const val DEMO_PCT_SPREAD = 55
         const val DEMO_POINTS = 10
         const val DEMO_HOURS_PER_WEEK = 168
+        const val MINUTES_PER_HOUR = 60
+        const val DEMO_TIMETABLE_NAME = "Timetable"
     }
 }

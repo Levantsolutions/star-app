@@ -418,4 +418,9 @@
     <string name="family_shared_on">تمّت المشاركة في %1$s</string>
     <string name="announcements_none">لا توجد إعلانات حاليًا.</string>
     <string name="announcements_pinned">مثبّت</string>
+    <string name="timetable_none">لم تنشر المدرسة جدولًا دراسيًا بعد.</string>
+    <string name="timetable_no_lessons">لا توجد حصص في هذا اليوم.</string>
+    <!-- A period's start and end, always left to right ("08:45–09:30") -->
+    <string name="timetable_times">%1$s–%2$s</string>
+    <string-array name="weekdays_long"><item>الاثنين</item><item>الثلاثاء</item><item>الأربعاء</item><item>الخميس</item><item>الجمعة</item><item>السبت</item><item>الأحد</item></string-array>
 </resources>

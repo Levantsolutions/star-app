@@ -4,6 +4,7 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
@@ -27,6 +28,7 @@ class PlatformSource(
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
+    private val timetables = TimetableApi(api)
 
     /**
      * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
@@ -51,6 +53,10 @@ class PlatformSource(
 
     override suspend fun announcements(): ApiResult<List<Announcement>> =
         if (answer.has(PlatformFeatures.ANNOUNCEMENTS)) family.announcements(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    /** The children's published timetable (step 1.2, feature `timetable`). */
+    override suspend fun timetable(): ApiResult<Timetable> =
+        if (answer.has(PlatformFeatures.TIMETABLE)) timetables.timetable(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** On contract v1, Today shows unread notifications only. Other items join as their routes open. */
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> =

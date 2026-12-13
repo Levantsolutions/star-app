@@ -112,3 +112,9 @@ fun JsonArray.strings(): List<String> = map {
 }
 
 fun JsonElement?.isPresent(): Boolean = this != null && this !is JsonNull
+
+fun JsonArray.ints(): List<Int> = map {
+    val p = it as? JsonPrimitive ?: throw JsonShapeException("array item is not a number")
+    if (p.isString) throw JsonShapeException("array item is not a number")
+    p.intOrNull ?: throw JsonShapeException("array item is not an integer")
+}

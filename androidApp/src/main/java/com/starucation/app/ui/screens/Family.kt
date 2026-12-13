@@ -65,7 +65,7 @@ internal fun schoolDate(iso: String, schoolZone: String?, fallback: ZoneId = Zon
 
 /** A page the platform does not serve to the app says so plainly; anything else reads as every other problem. */
 @Composable
-private fun familyProblem(error: ApiError): String = when (error) {
+internal fun familyProblem(error: ApiError): String = when (error) {
     ApiError.NotOpenToApp -> stringResource(R.string.module_screen_pending)
     ApiError.NotFound -> stringResource(R.string.family_page_missing)
     else -> problemText(error)

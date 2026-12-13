@@ -5,18 +5,20 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.data.Announcement
 import com.starucation.core.data.ChildPage
 import com.starucation.core.data.FamilyData
+import com.starucation.core.data.Timetable
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** What the child page and the announcements screen show. Held in memory only; nothing of it is saved (docs/SECURITY.md). */
+/** What the child page, the announcements and the timetable screens show. Held in memory only; nothing of it is saved (docs/SECURITY.md). */
 data class FamilyState(
     /** The child whose page is open, and that page. */
     val pageFor: String? = null,
     val page: Load<ChildPage> = Load.Loading,
     val announcements: Load<List<Announcement>> = Load.Loading,
+    val timetable: Load<Timetable> = Load.Loading,
 )
 
 /**
@@ -54,6 +56,11 @@ class FamilyModel(
     suspend fun refreshAnnouncements() {
         val r = guarded { source.announcements() }
         _state.value = _state.value.copy(announcements = r.toLoad(_state.value.announcements))
+    }
+
+    suspend fun refreshTimetable() {
+        val r = guarded { source.timetable() }
+        _state.value = _state.value.copy(timetable = r.toLoad(_state.value.timetable))
     }
 
     /** Anything the client throws shows as a problem on screen, never a crash or an endless spinner. */

@@ -14,6 +14,9 @@ interface FamilyData {
 
     /** The live announcements the person's audience sees, pinned first, then newest. */
     suspend fun announcements(): ApiResult<List<Announcement>>
+
+    /** The published timetable of the current term for the person's children (or, in the demo, a pupil's own). */
+    suspend fun timetable(): ApiResult<Timetable>
 }
 
 /**
@@ -60,7 +63,7 @@ data class ChildPage(
 )
 
 /** The child's progress in one published unit of a subject; [pct] is 0 to 100 and 0 until [started]. */
-data class UnitProgress(val unitId: String, val title: String, val subject: String, val pct: Int, val started: Boolean)
+data class UnitProgress(val unitId: String, val title: String, val subject: String?, val pct: Int, val started: Boolean)
 
 /** A graded or returned piece of work. [pct] is rounded; null without a grade. Dates are ISO instants. */
 data class GradedWork(

@@ -73,6 +73,7 @@ import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
+import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
@@ -427,6 +428,27 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianChildPagePartsDark() = childPartsShot("child_page_parts_dark", dark = true)
     @Test fun guardianChildPageAttendance() = childPartsShot("child_page_attendance", fromAttendance = true)
     @Test fun guardianChildPagePartsLargeText() = childPartsShot("child_page_parts_text200", fontScale = 2f)
+
+    // ---- timetable (wiring step 3c-1): Monday of the demo week, light, dark and at 200% text ----
+
+    private fun timetableShot(name: String, dark: Boolean = false, fontScale: Float = 1f) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val source = DemoSource(
+            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+        )
+        shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+            }
+            // In the app the shell draws the canvas behind the screen; here the shot draws it, so dark mode reads right.
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) { TimetableScreen(PaddingValues(0.dp), model) }
+        }
+    }
+
+    @Test fun guardianTimetable() = timetableShot("timetable")
+    @Test fun guardianTimetableDark() = timetableShot("timetable_dark", dark = true)
+    @Test fun guardianTimetableLargeText() = timetableShot("timetable_text200", fontScale = 2f)
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
