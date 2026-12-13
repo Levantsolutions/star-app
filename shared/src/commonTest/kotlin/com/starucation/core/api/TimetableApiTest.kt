@@ -25,11 +25,10 @@ class TimetableApiTest {
         """{"id":"$id","periodId":"$period","day":$day,"classId":"$cls","className":"Class $cls","roomName":$room,
             "teacherName":$teacher,"mine":true,"extra":1}"""
 
-    private val body = """{"timetable":{"id":"tt","name":"Main","days":[1,2,3,4,5,9],"termName":"Term 2","other":"x"},
+    private val body = """{"timetable":{"id":"tt","name":"Main","days":[1,2,3,4,5],"termName":"Term 2","other":"x"},
         "periods":[{"id":"p2","label":"Lunch","startMin":720,"endMin":765,"isBreak":true},
                    {"id":"p1","label":"P1","startMin":525,"endMin":570,"isBreak":false}],
-        "entries":[${entry("e1", "p1", 1, "k1", "\"R4\"", "\"Lead\"")},${entry("e2", "p1", 2, "k2")},
-                   ${entry("e3", "p1", 9, "k1")},${entry("e4", "gone", 1, "k1")}],
+        "entries":[${entry("e1", "p1", 1, "k1", "\"R4\"", "\"Lead\"")},${entry("e2", "p1", 2, "k2")},${entry("e4", "gone", 1, "k1")}],
         "children":[{"id":"c1","name":"Child One","classIds":["k1"]},{"id":"c2","name":"Child Two","classIds":["k2"]}]}"""
 
     // ---- parsing -------------------------------------------------------------------------------
@@ -40,9 +39,9 @@ class TimetableApiTest {
         val tt = (timetables(t).timetable("tok") as ApiResult.Ok).value
         assertTrue(tt.published)
         assertEquals("Term 2", tt.termName)
-        assertEquals(listOf(1, 2, 3, 4, 5), tt.days, "a day outside 1 to 7 is left out")
+        assertEquals(listOf(1, 2, 3, 4, 5), tt.days)
         assertEquals(listOf("p1", "p2"), tt.periods.map { it.id }, "periods in the order of the day")
-        assertEquals(listOf("e1", "e2"), tt.entries.map { it.id }, "an entry on an unknown day or period is left out")
+        assertEquals(listOf("e1", "e2"), tt.entries.map { it.id }, "an entry whose period is not listed is left out")
         val e1 = tt.entries.first()
         assertEquals("R4", e1.roomName)
         assertEquals("Lead", e1.teacherName)
@@ -67,7 +66,9 @@ class TimetableApiTest {
             """{"periods":[],"entries":[],"children":[]}""",
             body.replace("\"day\":1,", "\"day\":\"1\","),
             body.replace("\"isBreak\":true", "\"isBreak\":\"yes\""),
-            body.replace("\"days\":[1,2,3,4,5,9]", "\"days\":[\"Mon\"]"),
+            body.replace("\"days\":[1,2,3,4,5]", "\"days\":[\"Mon\"]"),
+            body.replace("\"days\":[1,2,3,4,5]", "\"days\":[1,2,3,4,5,9]"),
+            body.replace("\"day\":2,", "\"day\":0,"),
             body.replace("\"classIds\":[\"k1\"]", "\"classIds\":[1]"),
         )
         broken.forEach { assertEquals(ApiResult.Failed(ApiError.Unexpected), timetables(FakeTransport(ok(it))).timetable("t"), it) }
@@ -80,6 +81,9 @@ class TimetableApiTest {
         assertEquals("23:59", TimetableDays.clock(2000))
         assertNull(TimetableDays.iso(0))
         assertEquals(7, TimetableDays.iso(7))
+        assertEquals(listOf(7, 1, 2, 3, 4), TimetableDays.inWeekOrder(listOf(1, 2, 3, 4, 7), weekStart = 7), "a Sunday-to-Thursday school")
+        assertEquals(listOf(1, 2, 3, 4, 5), TimetableDays.inWeekOrder(listOf(1, 2, 3, 4, 5), weekStart = 7))
+        assertEquals(listOf(6, 7, 1, 2, 3), TimetableDays.inWeekOrder(listOf(1, 2, 3, 6, 7), weekStart = 6))
     }
 
     // ---- errors --------------------------------------------------------------------------------

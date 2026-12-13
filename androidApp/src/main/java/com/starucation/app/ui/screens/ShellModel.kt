@@ -65,6 +65,8 @@ data class ShellState(
     val expenses: Load<ExpenseClaims> = Load.Loading,
     /** The school's IANA time zone from the platform, for the school's "today". */
     val schoolTimeZone: String? = null,
+    /** The school's locale from the platform (BCP 47), for the order of the school's week. */
+    val schoolLocale: String? = null,
     /** Set once a claim has been submitted in this visit, for the confirmation line. */
     val justClaimed: Boolean = false,
 )
@@ -117,6 +119,7 @@ class ShellModel(
             val children = (source.children() as? ApiResult.Ok)?.value.orEmpty()
             _state.value = _state.value.copy(
                 me = me, engine = CapabilityEngine(caps, killSwitches()), children = children, schoolTimeZone = caps.schoolTimeZone,
+                schoolLocale = caps.schoolLocale,
                 selectedChild = children.firstOrNull { lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
             )
             refreshToday()

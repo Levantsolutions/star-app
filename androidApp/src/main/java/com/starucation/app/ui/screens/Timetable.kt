@@ -40,6 +40,8 @@ import com.starucation.core.data.Timetable
 import com.starucation.core.data.TimetableDays
 import com.starucation.core.data.TimetableEntry
 import com.starucation.core.format.isoDayOfWeek
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 /**
  * The children's published timetable (step 1.2, feature `timetable`; wiring step 3c-1): one day at a time, for one
@@ -50,7 +52,9 @@ import com.starucation.core.format.isoDayOfWeek
 fun TimetableScreen(padding: PaddingValues, model: ShellModel) {
     LaunchedEffect(Unit) { model.family.refreshTimetable() }
     val state by model.family.state.collectAsState()
-    val selectedChild = model.state.collectAsState().value.selectedChild
+    val shell = model.state.collectAsState().value
+    val selectedChild = shell.selectedChild
+    val weekStart = weekStartOf(shell.schoolLocale)
     val today = model.today.isoDayOfWeek()
     val day = remember { mutableStateOf<Int?>(null) }
     val child = remember { mutableStateOf<String?>(null) }
@@ -65,9 +69,15 @@ fun TimetableScreen(padding: PaddingValues, model: ShellModel) {
         when (val t = state.timetable) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(familyProblem(t.error), NoticeTone.ERROR) }
-            is Load.Ready -> timetable(t.value, TimetablePick(day, child, today, selectedChild))
+            is Load.Ready -> timetable(t.value, TimetablePick(day, child, today, selectedChild), weekStart)
         }
     }
+}
+
+/** The first day of the school's week (ISO) from its locale; the phone's locale until the school's is known. */
+internal fun weekStartOf(schoolLocale: String?): Int {
+    val locale = schoolLocale?.let { Locale.forLanguageTag(it) }?.takeIf { it.language.isNotEmpty() } ?: Locale.getDefault()
+    return WeekFields.of(locale).firstDayOfWeek.value
 }
 
 /** The day and child chosen on screen, with what they start as: today (else the first school day) and home's child. */
@@ -84,7 +94,7 @@ internal class TimetablePick(
             ?: t.children.firstOrNull()?.id
 }
 
-internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick) {
+internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick, weekStart: Int) {
     if (!t.published) {
         item { CenteredMessage(stringResource(R.string.timetable_none)) }
         return
@@ -96,7 +106,7 @@ internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick) {
         item { CenteredMessage(stringResource(R.string.timetable_no_lessons)) }
         return
     }
-    item { DayChips(t.days, day) { pick.day.value = it } }
+    item { DayChips(TimetableDays.inWeekOrder(t.days, weekStart), day) { pick.day.value = it } }
     // A guardian sees one child's classes; a pupil's answer has no children and every entry is theirs.
     val classIds = t.children.firstOrNull { it.id == childId }?.classIds
     val entries = t.entriesOn(day, classIds).groupBy { it.periodId }

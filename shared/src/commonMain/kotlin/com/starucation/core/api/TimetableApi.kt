@@ -28,8 +28,9 @@ class TimetableApi(private val api: MobileApi) {
 
     companion object {
         /**
-         * `{ timetable, periods[], entries[], children[] }`. `timetable` null means none is published. A day number
-         * outside [TimetableDays.RANGE] is left out, with its entries; so is an entry whose period is not listed.
+         * `{ timetable, periods[], entries[], children[] }`. `timetable` null means none is published. Days are ISO
+         * (platform `timetable-rules`): a day outside [TimetableDays.RANGE] is a shape error. An entry whose period
+         * is not listed is left out.
          */
         fun parseTimetable(json: JsonObject): Timetable {
             val periods = json.arr("periods").objects().map(::parsePeriod)
@@ -44,12 +45,14 @@ class TimetableApi(private val api: MobileApi) {
                 published = true,
                 name = head.str("name"),
                 termName = head.str("termName"),
-                days = head.arr("days").ints().filter { TimetableDays.iso(it) != null }.distinct(),
+                days = head.arr("days").ints().onEach(::checkDay).distinct(),
                 periods = periods.sortedWith(compareBy({ it.startMin }, { it.endMin })),
-                entries = entries.filter { TimetableDays.iso(it.day) != null && it.periodId in periodIds },
+                entries = entries.filter { it.periodId in periodIds },
                 children = children,
             )
         }
+
+        private fun checkDay(day: Int): Int = day.also { if (it !in TimetableDays.RANGE) throw JsonShapeException("day out of range") }
 
         private fun parsePeriod(p: JsonObject) = Period(
             id = p.str("id"),
@@ -63,7 +66,7 @@ class TimetableApi(private val api: MobileApi) {
         private fun parseEntry(e: JsonObject) = TimetableEntry(
             id = e.str("id"),
             periodId = e.str("periodId"),
-            day = e.int("day"),
+            day = checkDay(e.int("day")),
             classId = e.str("classId"),
             className = e.str("className"),
             roomName = e.strOrNull("roomName"),

@@ -44,15 +44,17 @@ data class TimetableEntry(
 data class TimetableChild(val id: String, val name: String, val classIds: Set<String>)
 
 /**
- * The day numbering of the timetable. Contract 21e0ab03 types `days[]` and `entries[].day` as integers without
- * naming the numbering; the app reads them as ISO (Monday 1 to Sunday 7) until the platform confirms it. This is the
- * only place that assumption lives.
+ * The day numbering of the timetable: ISO, Monday 1 to Sunday 7 (confirmed by the platform for contract 21e0ab03;
+ * `days[]` holds only the school's days, so a Sunday-to-Thursday school sends 1, 2, 3, 4, 7).
  */
 object TimetableDays {
     val RANGE = 1..7
 
     /** The ISO day of the week for a platform day number, or null when it is outside the range. */
     fun iso(day: Int): Int? = day.takeIf { it in RANGE }
+
+    /** The school's days in the order of its week, which starts on [weekStart] (ISO): 7, 1, 2, 3, 4 from a Sunday. */
+    fun inWeekOrder(days: List<Int>, weekStart: Int): List<Int> = days.sortedBy { (it - weekStart + DAYS_PER_WEEK) % DAYS_PER_WEEK }
 
     /** "08:45" from minutes since midnight, Western digits as the glossary asks. */
     fun clock(minutes: Int): String {
@@ -61,4 +63,5 @@ object TimetableDays {
     }
 
     const val MINUTES_PER_DAY = 24 * 60
+    const val DAYS_PER_WEEK = 7
 }

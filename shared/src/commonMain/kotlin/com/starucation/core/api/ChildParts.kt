@@ -40,7 +40,7 @@ object ChildParts {
         UnitProgress(
             unitId = u.str("unitId"),
             title = u.str("title"),
-            subject = u.obj("subject").str("name"),
+            subject = u.objOrNull("subject")?.str("name"),
             pct = if (started) u.int("pct").coerceIn(0, PERCENT) else 0,
             started = started,
         )

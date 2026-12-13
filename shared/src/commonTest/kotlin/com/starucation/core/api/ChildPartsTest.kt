@@ -51,6 +51,15 @@ class ChildPartsTest {
     }
 
     @Test
+    fun aUnitWithoutASubjectStillShows() {
+        val text = json.toString().replaceFirst("""{"id":"m","name":"Mathematics","colorHex":"#123456"}""", "null")
+        val p = ChildParts.progress(parseObject(text))
+        assertEquals(listOf("Fractions", "Decimals"), p.map { it.title })
+        assertNull(p[0].subject)
+        assertEquals("Mathematics", p[1].subject)
+    }
+
+    @Test
     fun gradedWorkRoundsAndKeepsUnknownTypes() {
         val g = ChildParts.gradedWork(json)
         assertEquals(85, g[0].pct)
