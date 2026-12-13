@@ -396,11 +396,6 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     // ---- family (wiring step 3a): the child page and announcements, light, dark and at 200% text ----
 
-    private companion object {
-        /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
-        val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
-    }
-
     /**
      * A guardian's first child's page, as it opens from the card on home. With [askCancel], the open absence notice
      * waits for the second tap of its cancel (wiring step 3d-3a); with [write], a new notice is being written (3d-3b).
@@ -522,36 +517,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     // ---- events (wiring step 3d-1): the upcoming list and the priced trip's page, light, dark and at 200% text ----
     // ---- the school inbox, read only (wiring step 3d-4a) ---------------------------------------
 
-    /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
-    private fun inboxMail(): List<MailItem> {
-        fun m(id: String, from: String, subject: String, preview: String, hoursAgo: Long, read: Boolean, starred: Boolean = false, replies: Int = 0) = MailItem(
-            id = id, mailId = "m-$id", subject = subject, preview = preview, sender = MailPerson("u-$id", from, "TEACHER"),
-            recipients = listOf(MailPerson("g1", if (arabic) "ولي الأمر الأول" else "Guardian One", "GUARDIAN")), recipientCount = 1,
-            recipientsWithheld = false, createdAt = SHOT_NOW.minusSeconds(hoursAgo * 3600).toString(),
-            readAt = if (read) SHOT_NOW.toString() else null, starred = starred, archived = false, replyCount = replies, isSystem = false, parentId = null,
-        )
-        return if (arabic) {
-            listOf(
-                m("a", "المعلمة الأولى", "رحلة الصف إلى المتحف", "يرجى قراءة الرسالة المرفقة على موقع المدرسة وإرسال الموافقة قبل يوم الخميس. سنغادر المدرسة صباحًا ونعود قبل نهاية اليوم الدراسي، ويحتاج كل طفل إلى وجبة غداء.", 3, read = false, replies = 2),
-                m("b", "مكتب المدرسة", "تذكير بموعد اجتماع أولياء الأمور", "الاجتماع يوم الثلاثاء في القاعة الكبرى.", 30, read = true, starred = true),
-                m("c", "المعلم الثاني", "", "شكرًا على مساعدتكم في معرض الكتاب.", 80, read = true),
-            )
-        } else {
-            listOf(
-                m("a", "Teacher One", "Class trip to the museum", "Please read the letter on the school's website and send your consent before Thursday. We leave school in the morning and are back before the end of the day; every child needs a packed lunch.", 3, read = false, replies = 2),
-                m("b", "School Office", "Reminder: parents' evening", "The meeting is on Tuesday in the main hall.", 30, read = true, starred = true),
-                m("c", "Teacher Two", "", "Thank you for your help at the book fair.", 80, read = true),
-            )
-        }
-    }
-
-    /** A made-up safeguarding notice in the school's language, as a school might word it. */
-    private fun shotNotice(): String = if (arabic) {
-        "شكرًا لرسالتك. وفق سياسة الحماية في المدرسة، سيقرأ أحد أعضاء الفريق رسالتك قبل وصولها إلى المعلم. إذا كنت قلقًا على سلامة طفل، فاتصل بمكتب المدرسة."
-    } else {
-        "Thank you for your message. Under the school's safeguarding policy, a member of staff will read it before it reaches the teacher. If you are worried about a child's safety, call the school office."
-    }
-
     private fun inboxShot(
         name: String,
         folder: MailFolder = MailFolder.INBOX,
@@ -561,25 +526,11 @@ abstract class ScreenScreenshots(private val lang: String) {
         send: Boolean = false,
     ) = demo(
         Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
-        wrap = { inner ->
-            object : SchoolDataSource by inner {
-                override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
-                    val items = when (folder) {
-                        MailFolder.INBOX -> inboxMail()
-                        MailFolder.SENT -> inboxMail().take(1).map { it.copy(id = "s", recipients = emptyList(), recipientsWithheld = true, recipientCount = 28, readAt = SHOT_NOW.toString(), replyCount = 0) }
-                        else -> emptyList()
-                    }
-                    return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
-                }
-
-                override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
-                    ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice()))
-            }
-        },
+        wrap = { inner -> inboxSource(inner, arabic) },
         prepare = { shell ->
             shell.inbox.open(folder)
             reply?.let { text ->
-                shell.inbox.startReply(inboxMail().first())
+                shell.inbox.startReply(inboxMail(arabic).first())
                 shell.inbox.editReply(text)
                 if (send) shell.inbox.sendReply()
             }
@@ -978,5 +929,54 @@ private const val PHONE_DENSITY = "+420dpi"
 private const val RECEIPT_SCROLL = 1100
 private const val FORM_END_OFFSET = 100_000
 
+/** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
+private val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
+
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
 private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
+
+/** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
+private fun inboxMail(arabic: Boolean): List<MailItem> {
+    fun m(id: String, from: String, subject: String, preview: String, hoursAgo: Long, read: Boolean, starred: Boolean = false, replies: Int = 0) = MailItem(
+        id = id, mailId = "m-$id", subject = subject, preview = preview, sender = MailPerson("u-$id", from, "TEACHER"),
+        recipients = listOf(MailPerson("g1", if (arabic) "ولي الأمر الأول" else "Guardian One", "GUARDIAN")), recipientCount = 1,
+        recipientsWithheld = false, createdAt = SHOT_NOW.minusSeconds(hoursAgo * 3600).toString(),
+        readAt = if (read) SHOT_NOW.toString() else null, starred = starred, archived = false, replyCount = replies, isSystem = false, parentId = null,
+    )
+    return if (arabic) {
+        listOf(
+            m("a", "المعلمة الأولى", "رحلة الصف إلى المتحف", "يرجى قراءة الرسالة المرفقة على موقع المدرسة وإرسال الموافقة قبل يوم الخميس. سنغادر المدرسة صباحًا ونعود قبل نهاية اليوم الدراسي، ويحتاج كل طفل إلى وجبة غداء.", 3, read = false, replies = 2),
+            m("b", "مكتب المدرسة", "تذكير بموعد اجتماع أولياء الأمور", "الاجتماع يوم الثلاثاء في القاعة الكبرى.", 30, read = true, starred = true),
+            m("c", "المعلم الثاني", "", "شكرًا على مساعدتكم في معرض الكتاب.", 80, read = true),
+        )
+    } else {
+        listOf(
+            m("a", "Teacher One", "Class trip to the museum", "Please read the letter on the school's website and send your consent before Thursday. We leave school in the morning and are back before the end of the day; every child needs a packed lunch.", 3, read = false, replies = 2),
+            m("b", "School Office", "Reminder: parents' evening", "The meeting is on Tuesday in the main hall.", 30, read = true, starred = true),
+            m("c", "Teacher Two", "", "Thank you for your help at the book fair.", 80, read = true),
+        )
+    }
+}
+
+/** A made-up safeguarding notice in the school's language, as a school might word it. */
+private fun shotNotice(arabic: Boolean): String = if (arabic) {
+    "شكرًا لرسالتك. وفق سياسة الحماية في المدرسة، سيقرأ أحد أعضاء الفريق رسالتك قبل وصولها إلى المعلم. إذا كنت قلقًا على سلامة طفل، فاتصل بمكتب المدرسة."
+} else {
+    "Thank you for your message. Under the school's safeguarding policy, a member of staff will read it before it reaches the teacher. If you are worried about a child's safety, call the school office."
+}
+
+/** The demo source with [inboxMail] in the inbox and one sent message, and a reply that the school flags with [shotNotice]. */
+private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
+    object : SchoolDataSource by inner {
+        override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
+            val items = when (folder) {
+                MailFolder.INBOX -> inboxMail(arabic)
+                MailFolder.SENT -> inboxMail(arabic).take(1).map { it.copy(id = "s", recipients = emptyList(), recipientsWithheld = true, recipientCount = 28, readAt = SHOT_NOW.toString(), replyCount = 0) }
+                else -> emptyList()
+            }
+            return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
+        }
+
+        override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
+            ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice(arabic)))
+    }

@@ -287,17 +287,21 @@ class MobileApi(
             is Sent.Error -> ApiResult.Failed(r.error)
             is Sent.Response -> {
                 val response = r.response
-                if (response.status in 200..299) {
-                    try {
-                        ApiResult.Ok(parse(parseObject(response.body)))
-                    } catch (ignored: JsonShapeException) {
-                        unreadable?.let { ApiResult.Ok(it) } ?: ApiResult.Failed(ApiError.Unexpected)
-                    } catch (ignored: IllegalArgumentException) {
-                        unreadable?.let { ApiResult.Ok(it) } ?: ApiResult.Failed(ApiError.Unexpected)
-                    }
-                } else ApiResult.Failed(errorFor(response))
+                if (response.status in 200..299) parsed(response.body, unreadable, parse) else ApiResult.Failed(errorFor(response))
             }
         }
+
+    /** A 2xx [body] parsed with [parse]; when it cannot be read, [unreadable] if given, else [ApiError.Unexpected]. */
+    private fun <T> parsed(body: String, unreadable: T?, parse: (JsonObject) -> T): ApiResult<T> {
+        val fallback: () -> ApiResult<T> = { unreadable?.let { ApiResult.Ok(it) } ?: ApiResult.Failed(ApiError.Unexpected) }
+        return try {
+            ApiResult.Ok(parse(parseObject(body)))
+        } catch (ignored: JsonShapeException) {
+            fallback()
+        } catch (ignored: IllegalArgumentException) {
+            fallback()
+        }
+    }
 
     internal suspend fun unitCall(route: Route, token: String, body: String?): ApiResult<Unit> =
         when (val r = send(route, token, body = body)) {
