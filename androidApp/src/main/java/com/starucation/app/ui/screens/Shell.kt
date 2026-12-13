@@ -281,6 +281,8 @@ private fun ShellScreen(
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
             Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)
             Module.TIMETABLE -> TimetableScreen(padding, model)
+            // The calendar route is a guardian's (step 1.2); other roles' calendars come with their own steps.
+            Module.CALENDAR -> if (role == Role.GUARDIAN) CalendarScreen(padding, model) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

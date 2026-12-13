@@ -3,6 +3,7 @@ package com.starucation.app.ui.components
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Message
@@ -47,6 +48,7 @@ import com.starucation.core.capability.Module
 object StarIcons {
     val back: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
     val forward: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    val previous: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowLeft
     val check: ImageVector get() = Icons.Rounded.Check
     val done: ImageVector get() = Icons.Rounded.CheckCircle
     val info: ImageVector get() = Icons.Rounded.Info

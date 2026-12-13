@@ -2,6 +2,7 @@ package com.starucation.core.data
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.TimetableApi
@@ -29,6 +30,7 @@ class PlatformSource(
 
     private val family = FamilyApi(api)
     private val timetables = TimetableApi(api)
+    private val calendars = CalendarApi(api)
 
     /**
      * The capability answer last read through [capabilities]. Guardian routes are called only while it lists their
@@ -57,6 +59,10 @@ class PlatformSource(
     /** The children's published timetable (step 1.2, feature `timetable`). */
     override suspend fun timetable(): ApiResult<Timetable> =
         if (answer.has(PlatformFeatures.TIMETABLE)) timetables.timetable(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    /** A month of the family calendar (step 1.2, feature `calendar`). */
+    override suspend fun calendar(month: MonthId?): ApiResult<CalendarMonth> =
+        if (answer.has(PlatformFeatures.CALENDAR)) calendars.calendar(token(), month) else ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** On contract v1, Today shows unread notifications only. Other items join as their routes open. */
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> =

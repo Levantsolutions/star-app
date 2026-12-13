@@ -5,9 +5,11 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
+import com.starucation.core.data.CalendarItem
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.Mark
+import com.starucation.core.data.MonthId
 import com.starucation.core.model.Money
 import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.data.ExpenseStatus
@@ -359,6 +361,29 @@ class DemoDatasetTest {
         assertEquals("Autumn term", tt.termName)
         assertEquals("Premier trimestre", (source("lycee-guardian").timetable() as ApiResult.Ok).value.termName)
         assertEquals("الفصل الدراسي الأول", (source("arabic-guardian").timetable() as ApiResult.Ok).value.termName)
+    }
+
+    @Test
+    fun calendarComesFromTheDemoHomeworkAndInvoices() = runSuspend {
+        val month = (source("river-guardian").calendar(null) as ApiResult.Ok).value
+        assertEquals(MonthId(2026, 12), month.month)
+        assertEquals(CalendarDate(2026, 12, 7), month.today)
+        assertEquals(CalendarDate(2026, 12, 1) to CalendarDate(2026, 12, 31), month.from to month.to)
+        val homework = month.items.filterIsInstance<CalendarItem.Homework>()
+        assertEquals(3, homework.size, "one item per piece set to both children")
+        assertTrue(homework.all { it.childIds == listOf("river-pup-5", "river-pup-6") && it.states.size == 2 })
+        val payment = month.items.filterIsInstance<CalendarItem.Payment>().single()
+        assertEquals(listOf("river-pup-5"), payment.childIds)
+        assertEquals(listOf(CalendarDate(2026, 12, 21)), payment.days)
+        assertFalse(payment.canPay, "paying is not wired yet")
+        assertEquals(month.items.map { it.key }.toSet().size, month.items.size, "keys are unique")
+        assertTrue(month.agenda("river-pup-6").none { (_, items) -> items.any { it is CalendarItem.Payment } }, "the other child's invoice")
+        assertEquals(month, (source("river-guardian").calendar(MonthId(2026, 12)) as ApiResult.Ok).value, "the same every time")
+        // Another month has nothing due; more than 12 months away is refused, as the platform does; other roles get 403.
+        assertTrue((source("river-guardian").calendar(MonthId(2027, 12)) as ApiResult.Ok).value.items.isEmpty())
+        assertEquals(ApiResult.Failed(ApiError.Invalid("invalid_month")), source("river-guardian").calendar(MonthId(2028, 1)))
+        assertEquals(ApiResult.Failed(ApiError.Invalid("invalid_month")), source("river-guardian").calendar(MonthId(2025, 11)))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").calendar(null))
     }
 
     @Test

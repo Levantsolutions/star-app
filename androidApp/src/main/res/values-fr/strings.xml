@@ -407,5 +407,27 @@
     <string name="timetable_no_lessons">Aucun cours ce jour-là.</string>
     <!-- A period's start and end, always left to right ("08:45–09:30") -->
     <string name="timetable_times">%1$s–%2$s</string>
+    <string name="calendar_previous">Mois précédent</string>
+    <string name="calendar_next">Mois suivant</string>
+    <string name="calendar_month">%1$s %2$s</string>
+    <string name="calendar_all_children">Tous les enfants</string>
+    <string name="calendar_truncated">Ce mois compte plus d\'éléments qu\'il n\'en tient ici : certains ne sont pas affichés.</string>
+    <string name="calendar_empty">Rien au calendrier ce mois-ci.</string>
+    <string name="calendar_day">%1$s %2$s</string>
+    <string name="calendar_day_today">%1$s · Aujourd\'hui</string>
+    <string name="calendar_event">Événement</string>
+    <string name="calendar_event_cancelled">Événement annulé</string>
+    <string name="calendar_event_span">%1$s – %2$s</string>
+    <string name="calendar_homework">Devoir</string>
+    <string name="calendar_child_state">%1$s : %2$s</string>
+    <string name="calendar_state_todo">À faire</string>
+    <string name="calendar_state_started">Commencé</string>
+    <string name="calendar_state_graded">Noté</string>
+    <string name="calendar_state_missing">Manquant</string>
+    <string name="calendar_payment">Paiement dû</string>
+    <string name="calendar_absence">Absence</string>
+    <string name="calendar_pickup">Récupération</string>
+    <string name="calendar_collected_by">Récupéré par %1$s</string>
+    <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>lundi</item><item>mardi</item><item>mercredi</item><item>jeudi</item><item>vendredi</item><item>samedi</item><item>dimanche</item></string-array>
 </resources>

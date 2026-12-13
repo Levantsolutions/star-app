@@ -422,5 +422,27 @@
     <string name="timetable_no_lessons">لا توجد حصص في هذا اليوم.</string>
     <!-- A period's start and end, always left to right ("08:45–09:30") -->
     <string name="timetable_times">%1$s–%2$s</string>
+    <string name="calendar_previous">الشهر السابق</string>
+    <string name="calendar_next">الشهر التالي</string>
+    <string name="calendar_month">%1$s %2$s</string>
+    <string name="calendar_all_children">كل الأبناء</string>
+    <string name="calendar_truncated">في هذا الشهر عناصر أكثر مما يتسع هنا، لذا بعضها غير معروض.</string>
+    <string name="calendar_empty">لا شيء في التقويم هذا الشهر.</string>
+    <string name="calendar_day">%1$s، %2$s</string>
+    <string name="calendar_day_today">%1$s · اليوم</string>
+    <string name="calendar_event">فعالية</string>
+    <string name="calendar_event_cancelled">فعالية ملغاة</string>
+    <string name="calendar_event_span">%1$s – %2$s</string>
+    <string name="calendar_homework">واجب</string>
+    <string name="calendar_child_state">%1$s: %2$s</string>
+    <string name="calendar_state_todo">لم يبدأ</string>
+    <string name="calendar_state_started">بدأ</string>
+    <string name="calendar_state_graded">قُيّم</string>
+    <string name="calendar_state_missing">لم يُسلَّم</string>
+    <string name="calendar_payment">دفعة مستحقة</string>
+    <string name="calendar_absence">غياب</string>
+    <string name="calendar_pickup">استلام</string>
+    <string name="calendar_collected_by">يستلمه %1$s</string>
+    <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>الاثنين</item><item>الثلاثاء</item><item>الأربعاء</item><item>الخميس</item><item>الجمعة</item><item>السبت</item><item>الأحد</item></string-array>
 </resources>

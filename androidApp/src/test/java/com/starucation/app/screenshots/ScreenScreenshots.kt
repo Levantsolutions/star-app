@@ -449,6 +449,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianTimetable() = timetableShot("timetable")
     @Test fun guardianTimetableDark() = timetableShot("timetable_dark", dark = true)
     @Test fun guardianTimetableLargeText() = timetableShot("timetable_text200", fontScale = 2f)
+    // ---- calendar (wiring step 3c-2): December of the demo, both children, light, dark and at 200% text ----
+    @Test fun guardianCalendar() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar")
+    @Test fun guardianCalendarDark() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_dark", dark = true)
+    @Test fun guardianCalendarLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_text200", fontScale = 2f)
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
