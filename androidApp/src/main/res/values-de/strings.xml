@@ -199,6 +199,11 @@
     <string name="fees_receipt_line">Bezahlt: %1$s. Beleg %2$s</string>
     <string name="fees_none_due">Keine Gebühren fällig.</string>
     <string name="fees_demo_no_payment">Dies ist die Demo: Es wird nichts bezahlt und nichts verlässt dieses Telefon.</string>
+    <string name="fees_invoice_number">Rechnung %1$s</string>
+    <string name="fees_status_overdue">Überfällig</string>
+    <string name="fees_status_cancelled">Storniert</string>
+    <string name="fees_status_refunded">Erstattet</string>
+    <string name="fees_pay_not_available">Bezahlen in der App ist noch nicht möglich. Die Schule sagt Ihnen, wie Sie bezahlen können.</string>
     <string name="module_send_for_signature">Zur Unterschrift senden</string>
     <string name="module_fees">Gebühren</string>
     <string name="module_expenses">Meine Spesen</string>

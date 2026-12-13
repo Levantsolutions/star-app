@@ -202,6 +202,11 @@
     <string name="fees_receipt_line">Payé : %1$s. Reçu %2$s</string>
     <string name="fees_none_due">Aucun frais n’est dû.</string>
     <string name="fees_demo_no_payment">Ceci est la démonstration : aucun paiement n’est effectué et rien ne quitte ce téléphone.</string>
+    <string name="fees_invoice_number">Facture %1$s</string>
+    <string name="fees_status_overdue">En retard</string>
+    <string name="fees_status_cancelled">Annulée</string>
+    <string name="fees_status_refunded">Remboursée</string>
+    <string name="fees_pay_not_available">Le paiement dans l’application n’est pas encore disponible. L’école peut vous indiquer comment payer.</string>
     <string name="module_send_for_signature">Envoyer pour signature</string>
     <string name="module_fees">Frais</string>
     <string name="module_expenses">Mes notes de frais</string>

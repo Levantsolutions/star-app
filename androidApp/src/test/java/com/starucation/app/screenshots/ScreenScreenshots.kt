@@ -11,6 +11,9 @@ import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailSent
+import com.starucation.core.data.FeeStatus
+import com.starucation.core.data.Invoice
+import com.starucation.core.data.Receipt
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.offline.OfflineSource
 import com.starucation.app.ui.theme.StarLightColors
@@ -745,6 +748,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianTodayDarkXl() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
     @Test fun guardianSignaturesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures_dark", dark = true)
     @Test fun guardianFeesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_dark", dark = true)
+    // ---- fees from the platform (wiring step 4a): every status, and the note that paying in the app is not available ----
+    @Test fun guardianFeesPlatform() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform", wrap = { feesSource(it, arabic) })
+    @Test fun guardianFeesPlatformDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_dark", dark = true, wrap = { feesSource(it, arabic) })
+    @Test fun guardianFeesPlatformLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FEES), "fees_platform_text200", fontScale = 2f, wrap = { feesSource(it, arabic) })
     @Test fun studentTodayDark() = demo(Role.STUDENT, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDark() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun principalTodayDarkXl() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
@@ -979,4 +986,32 @@ private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSou
 
         override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
             ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice(arabic)))
+    }
+
+/**
+ * Made-up invoices as the platform lists them (wiring step 4a), in the school's language and currency: one overdue, one
+ * pending with no due day, one paid with its receipt, one cancelled and one refunded. None offers "Pay" yet.
+ */
+private fun feesSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
+    object : SchoolDataSource by inner {
+        override suspend fun fees(): ApiResult<List<Invoice>> {
+            val cur = if (arabic) "QAR" else "CAD"
+            fun inv(id: String, title: String, open: Long, status: FeeStatus, due: CalendarDate?, receipt: Receipt? = null) = Invoice(
+                id, title, if (arabic) "الطفل الأول" else "Child One", Money(open, cur), due, receipt, status, "INV-10$id", canPay = false,
+            )
+            val titles = if (arabic) {
+                listOf("رحلة الصف إلى المتحف", "رسوم الكتب", "الرسوم الدراسية للفصل الأول", "نادي الشطرنج", "الزي المدرسي")
+            } else {
+                listOf("Class trip to the museum", "Book fees", "Term one tuition", "Chess club", "School uniform")
+            }
+            return ApiResult.Ok(
+                listOf(
+                    inv("1", titles[0], 4500, FeeStatus.OVERDUE, CalendarDate(2026, 12, 1)),
+                    inv("2", titles[1], 2000, FeeStatus.PENDING, null),
+                    inv("3", titles[2], 0, FeeStatus.PAID, CalendarDate(2026, 9, 15), Receipt("R-2041", Money(120000, cur))),
+                    inv("4", titles[3], 0, FeeStatus.CANCELLED, CalendarDate(2026, 10, 1)),
+                    inv("5", titles[4], 0, FeeStatus.REFUNDED, CalendarDate(2026, 9, 1)),
+                ).sortedWith(Invoice.ORDER),
+            )
+        }
     }

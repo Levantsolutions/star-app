@@ -211,6 +211,11 @@
     <string name="fees_receipt_line">Paid %1$s. Receipt %2$s</string>
     <string name="fees_none_due">No fees are due.</string>
     <string name="fees_demo_no_payment">This is the demo: no payment is taken and nothing leaves this phone.</string>
+    <string name="fees_invoice_number">Invoice %1$s</string>
+    <string name="fees_status_overdue">Overdue</string>
+    <string name="fees_status_cancelled">Cancelled</string>
+    <string name="fees_status_refunded">Refunded</string>
+    <string name="fees_pay_not_available">Paying in the app is not available yet. The school can tell you how to pay.</string>
     <string name="module_send_for_signature">Send for signature</string>
     <string name="module_fees">Fees</string>
     <string name="module_expenses">My expenses</string>

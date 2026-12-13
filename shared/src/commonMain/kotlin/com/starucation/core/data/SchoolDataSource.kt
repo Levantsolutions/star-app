@@ -93,19 +93,40 @@ interface FeesData {
 /** A guardian's linked child. [summary] is the overview's line for home, when the source has one. */
 data class Child(val id: String, val name: String, val className: String?, val summary: ChildSummary? = null)
 
-/** One invoice. [receipt] is set once it is paid. */
+/**
+ * One invoice. [amount] is what is still owed; [receipt] is set once it is paid. [due] is the school day it is due, or
+ * null when the source could not date it. [canPay] is whether the app offers "Pay"; the checkout route still decides.
+ */
 data class Invoice(
     val id: String,
     val title: String,
     val childName: String?,
     val amount: Money,
-    val due: CalendarDate,
+    val due: CalendarDate?,
     val receipt: Receipt?,
+    val status: FeeStatus = if (receipt != null) FeeStatus.PAID else FeeStatus.PENDING,
+    /** The school's invoice number, when the source has one. */
+    val number: String? = null,
+    val canPay: Boolean = receipt == null,
 ) {
-    val paid: Boolean get() = receipt != null
+    val paid: Boolean get() = status == FeeStatus.PAID
+
+    /** Still owed: something left to pay and not paid, cancelled or refunded (a status added later counts as owed). */
+    val open: Boolean get() = status !in SETTLED && amount.minor > 0
+
+    /** Names, titles and numbers stay out of logs and crash text. */
+    override fun toString(): String = "Invoice(id=$id, status=$status, amount=$amount, due=$due, paid=${receipt != null}, canPay=$canPay)"
+
+    companion object {
+        /** Open invoices first, then by due day (undated last). */
+        val ORDER: Comparator<Invoice> = compareBy<Invoice> { !it.open }.thenBy(nullsLast()) { it.due }
+
+        private val SETTLED = setOf(FeeStatus.PAID, FeeStatus.CANCELLED, FeeStatus.REFUNDED)
+    }
 }
 
-data class Receipt(val reference: String, val amount: Money)
+/** A payment's receipt: its number, when the school issued one, and the amount paid. */
+data class Receipt(val reference: String?, val amount: Money)
 
 /** What happens after "Pay": the school's hosted checkout (real mode), or a finished simulated payment (demo). */
 sealed interface CheckoutStep {

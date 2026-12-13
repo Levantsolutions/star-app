@@ -260,7 +260,7 @@ class DemoSource(
             val paid = it.paid || progress.isDone(it.id)
             Invoice(it.id, it.title, names[it.forId], it.amount, date.plusDays(it.dueInDays), if (paid) receiptFor(it.id, it.amount) else null)
         }
-        return ApiResult.Ok(list.sortedWith(compareBy<Invoice> { it.paid }.thenBy { it.due }))
+        return ApiResult.Ok(list.sortedWith(Invoice.ORDER))
     }
 
     override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> {

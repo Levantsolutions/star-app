@@ -5,6 +5,7 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
+import com.starucation.core.api.FeesApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.FormsApi
 import com.starucation.core.api.InboxApi
@@ -40,7 +41,8 @@ class PlatformSource(
     private val answers: CapabilityHolder = CapabilityHolder(),
 ) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers),
     FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers),
-    NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers) {
+    NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers),
+    FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
@@ -111,11 +113,6 @@ class PlatformSource(
     override suspend fun documentsToSign(): ApiResult<List<SignRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
-
-    /** Fees and the checkout return are not open to the app token yet (APIS-NEEDED #1 and #9). */
-    override suspend fun fees(): ApiResult<List<Invoice>> = ApiResult.Failed(ApiError.NotOpenToApp)
-
-    override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** Homework hand-in is not open to the app token yet (APIS-NEEDED #1 and #10). */
     override suspend fun homework(): ApiResult<List<HomeworkTask>> = ApiResult.Failed(ApiError.NotOpenToApp)
