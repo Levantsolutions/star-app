@@ -34,6 +34,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DemoDatasetTest {
@@ -504,6 +505,17 @@ class DemoDatasetTest {
         assertTrue((s.inbox(MailFolder.INBOX, 2) as ApiResult.Ok).value.items.isEmpty())
         assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.inbox(MailFolder.INBOX, 0))
         assertTrue((source("river-principal").inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value.items.none { it.id == m.id })
+    }
+
+    @Test
+    fun aDemoReplyIsAcceptedAndKeptNowhere() = runSuspend {
+        val s = source("river-guardian")
+        val m = (s.inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value.items.single()
+        val sent = (s.reply(m, "Thank you") as ApiResult.Ok).value
+        assertFalse(sent.flagged)
+        assertNull(sent.notice)
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.reply(m, "  "))
+        assertEquals(listOf(m), (s.inbox(MailFolder.INBOX, 1) as ApiResult.Ok).value.items, "nothing new is listed or saved")
     }
 
     @Test

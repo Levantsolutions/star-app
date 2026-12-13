@@ -3,6 +3,7 @@ package com.starucation.core.api
 import com.starucation.core.FakeTransport
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.data.MailFolder
+import com.starucation.core.data.MailRules
 import com.starucation.core.data.PlatformSource
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.CalendarDate
@@ -16,7 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Wiring step 3d-4a: one page of an inbox folder, its query, its parsing, its errors and its gating. */
+/** Wiring steps 3d-4a and 3d-4b: one page of an inbox folder and a reply; their requests, parsing, errors and gating. */
 class InboxApiTest {
     private fun api(t: FakeTransport) = MobileApi(t, ApiHost.production, "0.1.0", delay = {})
     private fun inbox(t: FakeTransport) = InboxApi(api(t))
@@ -113,6 +114,84 @@ class InboxApiTest {
         listOf("Trip letter", "Please read", "Teacher One", "Guardian One").forEach { assertFalse(it in text, it) }
     }
 
+    // ---- reply (3d-4b) ------------------------------------------------------------------------
+
+    private val sentOk = """{"id":"m9","recipients":1}"""
+    private val flagged = """{"id":"m9","recipients":1,"flagged":true,"heldFromGuardian":true,
+        "notice":"  Thank you. The school's safeguarding lead will read this message first.\nThey may contact you.  "}"""
+
+    @Test
+    fun aReplyPostsOnlyBodyAndParent() = runSuspend {
+        val t = FakeTransport(status(201, sentOk))
+        val r = inbox(t).reply("tok", "m1", "  Thank you, we will be there.  ")
+        assertTrue(r is ApiResult.Ok)
+        val sent = t.sent.single()
+        assertEquals(HttpMethod.POST, sent.method)
+        assertEquals("https://app.starucation.com/api/v1/mobile/inbox", sent.url)
+        assertEquals("""{"body":"Thank you, we will be there.","parentId":"m1"}""", sent.body)
+    }
+
+    @Test
+    fun anEmptyOrOverlongReplyOrNoParentIsNeverSent() = runSuspend {
+        val t = FakeTransport()
+        val invalid = ApiResult.Failed(ApiError.Invalid(null))
+        assertEquals(invalid, inbox(t).reply("tok", "m1", "   \n "))
+        assertEquals(invalid, inbox(t).reply("tok", "m1", "x".repeat(MailRules.MAX_BODY + 1)))
+        assertEquals(invalid, inbox(t).reply("tok", " ", "Hello"))
+        assertTrue(t.sent.isEmpty())
+        assertEquals("x".repeat(MailRules.MAX_BODY), MailRules.body("x".repeat(MailRules.MAX_BODY)))
+    }
+
+    @Test
+    fun anUnflaggedAnswerHasNoNotice() = runSuspend {
+        val s = (inbox(FakeTransport(status(201, sentOk))).reply("tok", "m1", "Hi") as ApiResult.Ok).value
+        assertEquals("m9", s.id)
+        assertEquals(1, s.recipients)
+        assertFalse(s.flagged)
+        assertFalse(s.heldFromGuardian)
+        assertNull(s.notice)
+    }
+
+    @Test
+    fun aFlaggedAnswerKeepsTheNoticeExactly() = runSuspend {
+        val s = (inbox(FakeTransport(status(201, flagged))).reply("tok", "m1", "Hi") as ApiResult.Ok).value
+        assertTrue(s.flagged)
+        assertTrue(s.heldFromGuardian)
+        assertEquals("  Thank you. The school's safeguarding lead will read this message first.\nThey may contact you.  ", s.notice)
+        assertFalse("safeguarding" in s.toString())
+    }
+
+    @Test
+    fun aReplyAnswerWithoutItsFieldsIsUnexpected() = runSuspend {
+        assertEquals(ApiResult.Failed(ApiError.Unexpected), inbox(FakeTransport(status(201, """{"id":"m9"}"""))).reply("tok", "m1", "Hi"))
+    }
+
+    @Test
+    fun replyErrorsMapAndAreNeverRetried() = runSuspend {
+        suspend fun reply(code: Int, body: String = """{"error":"x"}"""): Pair<ApiResult<*>, Int> {
+            val t = FakeTransport(status(code, body), status(code, body), status(code, body))
+            return inbox(t).reply("tok", "m1", "Hi") to t.sent.size
+        }
+        assertEquals(ApiResult.Failed(ApiError.SignInAgain) to 1, reply(401))
+        assertEquals(ApiResult.Failed(ApiError.NotFound) to 1, reply(404))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")) to 1, reply(403, """{"error":"x","code":"forbidden"}"""))
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)) to 1, reply(400))
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)) to 1, reply(422))
+        assertEquals(ApiResult.Failed(ApiError.Conflict(null)) to 1, reply(409))
+        assertEquals(ApiResult.Failed(ApiError.Unexpected) to 1, reply(413))
+        assertEquals(1, reply(500).second)
+        assertTrue(reply(429).first.let { it is ApiResult.Failed && it.error is ApiError.TooManyRequests })
+    }
+
+    @Test
+    fun replyGoesOnlyToReceivedMessagesFromPeople() {
+        val m = (InboxApi.parseItem(com.starucation.core.json.parseObject(item)))
+        assertEquals("m1", m.replyParent)
+        assertTrue(m.canReply(MailFolder.INBOX))
+        listOf(MailFolder.SENT, MailFolder.STARRED, MailFolder.ARCHIVED).forEach { assertFalse(m.canReply(it), it.wire) }
+        assertFalse(m.copy(isSystem = true).canReply(MailFolder.INBOX))
+    }
+
     // ---- gating --------------------------------------------------------------------------------
 
     private fun answer(features: String) = CapabilityAnswer.parse(
@@ -136,5 +215,21 @@ class InboxApiTest {
         with.capabilities()
         assertTrue(with.inbox(MailFolder.INBOX, 1) is ApiResult.Ok)
         assertEquals(1, t.sent.size)
+    }
+
+    @Test
+    fun aReplyNeedsTheFeatureForWriting() = runSuspend {
+        val m = InboxApi.parseItem(com.starucation.core.json.parseObject(item))
+        val t = FakeTransport(status(201, sentOk))
+        val readOnly = source(t, answer(""""inbox":{"read":true,"write":false}"""))
+        readOnly.capabilities()
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), readOnly.reply(m, "Hi"))
+        assertTrue(t.sent.isEmpty())
+        val writer = source(t, answer(""""inbox":{"read":true,"write":true}"""))
+        writer.capabilities()
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), writer.reply(m.copy(isSystem = true), "Hi"))
+        assertTrue(t.sent.isEmpty())
+        assertTrue(writer.reply(m, "Hi") is ApiResult.Ok)
+        assertEquals("""{"body":"Hi","parentId":"m1"}""", t.sent.single().body)
     }
 }

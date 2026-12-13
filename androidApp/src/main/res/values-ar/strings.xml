@@ -595,4 +595,12 @@
     <string name="inbox_more">عرض المزيد</string>
     <string name="inbox_loading_more">جارٍ جلب الرسائل…</string>
     <string name="inbox_web_note">لقراءة الرسالة كاملة، افتحها على موقع المدرسة.</string>
+    <string name="inbox_reply">ردّ</string>
+    <string name="inbox_reply_label">ردّك</string>
+    <string name="inbox_reply_send">إرسال الرد</string>
+    <string name="inbox_reply_empty">اكتب ردّك أولًا.</string>
+    <string name="inbox_reply_sent">أُرسل الرد.</string>
+    <string name="inbox_reply_flagged">علّمت مراجعة الحماية في المدرسة هذه الرسالة.</string>
+    <string name="inbox_reply_refused">لم تقبل المدرسة هذا الرد. راجعه وحاول مرة أخرى.</string>
+    <string name="inbox_reply_gone">هذه الرسالة لم تعد متاحة، لذلك لم يُرسل الرد.</string>
 </resources>

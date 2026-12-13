@@ -5,7 +5,10 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.api.InboxApi
 import com.starucation.core.capability.PlatformFeatures
 
-/** The inbox in real mode (step 1.2, feature `inbox`). Read only while the answer lists `inbox`; otherwise nothing is sent. */
+/**
+ * The inbox in real mode (step 1.2, feature `inbox`). Reading needs the answer to list `inbox`; a reply needs it for
+ * writing, and only to a message the app offers a reply to. Otherwise nothing is sent.
+ */
 class PlatformInbox(
     private val api: InboxApi,
     private val token: () -> String,
@@ -13,4 +16,10 @@ class PlatformInbox(
 ) : InboxData {
     override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> =
         if (answers.value.has(PlatformFeatures.INBOX)) api.page(token(), folder, page) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> = when {
+        !answers.value.canWrite(PlatformFeatures.INBOX) -> ApiResult.Failed(ApiError.NotOpenToApp)
+        item.isSystem -> ApiResult.Failed(ApiError.Invalid(null))
+        else -> api.reply(token(), item.replyParent, body)
+    }
 }

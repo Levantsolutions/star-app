@@ -10,6 +10,7 @@ import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
+import com.starucation.core.data.MailSent
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.offline.OfflineSource
 import com.starucation.app.ui.theme.StarLightColors
@@ -544,7 +545,21 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
 
-    private fun inboxShot(name: String, folder: MailFolder = MailFolder.INBOX, fontScale: Float = 1f, dark: Boolean = false) = demo(
+    /** A made-up safeguarding notice in the school's language, as a school might word it. */
+    private fun shotNotice(): String = if (arabic) {
+        "شكرًا لرسالتك. وفق سياسة الحماية في المدرسة، سيقرأ أحد أعضاء الفريق رسالتك قبل وصولها إلى المعلم. إذا كنت قلقًا على سلامة طفل، فاتصل بمكتب المدرسة."
+    } else {
+        "Thank you for your message. Under the school's safeguarding policy, a member of staff will read it before it reaches the teacher. If you are worried about a child's safety, call the school office."
+    }
+
+    private fun inboxShot(
+        name: String,
+        folder: MailFolder = MailFolder.INBOX,
+        fontScale: Float = 1f,
+        dark: Boolean = false,
+        reply: String? = null,
+        send: Boolean = false,
+    ) = demo(
         Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
         wrap = { inner ->
             object : SchoolDataSource by inner {
@@ -556,9 +571,19 @@ abstract class ScreenScreenshots(private val lang: String) {
                     }
                     return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
                 }
+
+                override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
+                    ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice()))
             }
         },
-        prepare = { it.inbox.open(folder) },
+        prepare = { shell ->
+            shell.inbox.open(folder)
+            reply?.let { text ->
+                shell.inbox.startReply(inboxMail().first())
+                shell.inbox.editReply(text)
+                if (send) shell.inbox.sendReply()
+            }
+        },
     )
 
     @Test fun guardianInbox() = inboxShot("inbox")
@@ -566,6 +591,14 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianInboxLargeText() = inboxShot("inbox_text200", fontScale = 2f)
     @Test fun guardianInboxSent() = inboxShot("inbox_sent", folder = MailFolder.SENT)
     @Test fun guardianInboxEmpty() = inboxShot("inbox_archived_empty", folder = MailFolder.ARCHIVED)
+    // ---- a reply (wiring step 3d-4b): the form, and the school's safeguarding notice after a flagged reply ----
+    private val shotReply get() = if (arabic) "شكرًا، سنرسل الموافقة اليوم." else "Thank you, we will send the consent today."
+    @Test fun guardianInboxReply() = inboxShot("inbox_reply", reply = shotReply)
+    @Test fun guardianInboxReplyDark() = inboxShot("inbox_reply_dark", dark = true, reply = shotReply)
+    @Test fun guardianInboxReplyLargeText() = inboxShot("inbox_reply_text200", fontScale = 2f, reply = shotReply)
+    @Test fun guardianInboxReplyFlagged() = inboxShot("inbox_reply_flagged", reply = shotReply, send = true)
+    @Test fun guardianInboxReplyFlaggedDark() = inboxShot("inbox_reply_flagged_dark", dark = true, reply = shotReply, send = true)
+    @Test fun guardianInboxReplyFlaggedLargeText() = inboxShot("inbox_reply_flagged_text200", fontScale = 2f, reply = shotReply, send = true)
 
     @Test fun guardianEvents() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events")
     @Test fun guardianEventsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_dark", dark = true)
