@@ -7,10 +7,13 @@ import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
+import com.starucation.core.data.MailRules
+import com.starucation.core.data.MailSent
 
 /**
  * The demo's inbox: the dataset's made-up messages for this persona in the inbox folder, newest first; the other
- * folders are empty. A message reads as unread until the demo marks it done, as on home. No network call.
+ * folders are empty. A message reads as unread until the demo marks it done, as on home. A reply is accepted and kept
+ * nowhere. No network call.
  */
 internal class DemoInbox(
     private val data: DemoDataset,
@@ -25,6 +28,14 @@ internal class DemoInbox(
         val items = all.drop((page - 1) * size).take(size)
         return ApiResult.Ok(MailPage(items, all.size, messages().count { it.unread }, page, size))
     }
+
+    override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> {
+        if (item.isSystem || MailRules.body(body) == null) return ApiResult.Failed(ApiError.Invalid(null))
+        replies += 1
+        return ApiResult.Ok(MailSent("demo-reply-$replies", 1, flagged = false, heldFromGuardian = false, notice = null))
+    }
+
+    private var replies = 0
 
     private fun messages(): List<MailItem> = data.messages.filter { it.forId == personaId }.sortedBy { it.hoursAgo }.map { m ->
         MailItem(

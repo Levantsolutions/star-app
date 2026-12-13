@@ -6,6 +6,8 @@ import com.starucation.core.data.InboxData
 import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
+import com.starucation.core.data.MailRules
+import com.starucation.core.data.MailSent
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,14 +33,35 @@ data class InboxState(
     val loadingMore: Boolean = false,
     /** Why the next page did not come, or null. What is already on screen stays. */
     val moreProblem: ApiError? = null,
+    /** The reply being written (wiring step 3d-4b), one at a time; kept across folders until sent or discarded. */
+    val reply: ReplyDraft? = null,
+    val sending: Boolean = false,
+    /** Why the last send did not go through; the draft stays so nothing has to be written again. */
+    val sendProblem: ApiError? = null,
+    /** The school's answer to the last reply, with its safeguarding notice when it flagged it. */
+    val sent: MailSent? = null,
 ) {
-    override fun toString() = "InboxState(folder=$folder, loadingMore=$loadingMore)"
+    override fun toString() = "InboxState(folder=$folder, loadingMore=$loadingMore, reply=$reply, sending=$sending, sent=$sent)"
 }
 
 /**
- * The school inbox (wiring step 3d-4a): one folder at a time, a page at a time. Read only: the contract has no
- * message page or mark-read route, so the full message opens on the school's website. Kept apart from [ShellModel]
- * so each stays small; refusals go through [onError] as on every screen.
+ * A reply being written. Held in the shell's memory only: never in saved screen state, a log, a notification or a
+ * file, and gone on send, on Discard and on sign-out. [toString] prints neither the text nor the message.
+ */
+data class ReplyDraft(val to: MailItem, val text: String = "", val tried: Boolean = false) {
+    /** Send was tapped with nothing to send. */
+    val empty: Boolean get() = tried && text.isBlank()
+
+    /** Longer than the contract allows. The text is kept whole, never cut, and Send waits until it is shorter. */
+    val tooLong: Boolean get() = text.trim().length > MailRules.MAX_BODY
+
+    override fun toString() = "ReplyDraft(to=${to.id}, length=${text.length})"
+}
+
+/**
+ * The school inbox (wiring steps 3d-4a and 3d-4b): one folder at a time, a page at a time, and a reply to a received
+ * message. The contract has no message page or mark-read route, so the full message opens on the school's website.
+ * Kept apart from [ShellModel] so each stays small; refusals go through [onError] as on every screen.
  */
 class InboxModel(
     private val source: InboxData,
@@ -52,7 +75,9 @@ class InboxModel(
     /** Switches folder. The other folder's messages never show while this one loads. */
     fun open(folder: MailFolder) {
         val current = _state.value
-        if (current.folder != folder) _state.value = InboxState(folder = folder)
+        if (current.folder != folder) {
+            _state.value = InboxState(folder = folder, reply = current.reply, sending = current.sending, sendProblem = current.sendProblem, sent = current.sent)
+        }
         scope.launch { refresh() }
     }
 
@@ -96,6 +121,54 @@ class InboxModel(
                 is ApiResult.Failed -> {
                     onError(r.error)
                     s.copy(loadingMore = false, moreProblem = r.error)
+                }
+            }
+        }
+    }
+
+    /**
+     * Starts a reply to [item], when the app offers one there and no other reply is open. The draft then stays until
+     * sent or discarded, and the screen shows it even when its message is no longer in the list.
+     */
+    fun startReply(item: MailItem) {
+        val s = _state.value
+        if (s.reply != null || s.sending || !item.canReply(s.folder)) return
+        _state.value = s.copy(reply = ReplyDraft(item), sendProblem = null, sent = null)
+    }
+
+    fun editReply(text: String) {
+        val s = _state.value
+        val d = s.reply ?: return
+        if (!s.sending) _state.value = s.copy(reply = d.copy(text = text), sendProblem = null)
+    }
+
+    fun discardReply() {
+        if (!_state.value.sending) _state.value = _state.value.copy(reply = null, sendProblem = null)
+    }
+
+    /**
+     * Sends the reply once, never retried. An empty or overlong reply is not sent; the field says so. Any success,
+     * even one whose answer could not be read, ends the draft, so a message the school has is never offered again.
+     */
+    fun sendReply() {
+        val s = _state.value
+        val d = s.reply ?: return
+        if (s.sending) return
+        if (MailRules.body(d.text) == null) {
+            _state.value = s.copy(reply = d.copy(tried = true))
+            return
+        }
+        _state.value = s.copy(reply = d.copy(tried = true), sending = true, sendProblem = null)
+        scope.launch {
+            when (val r = guarded { source.reply(d.to, d.text) }) {
+                is ApiResult.Ok -> {
+                    _state.value = _state.value.copy(reply = null, sending = false, sent = r.value)
+                    // The reply count changed: show what the school has now.
+                    refresh()
+                }
+                is ApiResult.Failed -> {
+                    onError(r.error)
+                    _state.value = _state.value.copy(sending = false, sendProblem = r.error)
                 }
             }
         }

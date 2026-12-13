@@ -3,14 +3,47 @@ package com.starucation.core.data
 import com.starucation.core.api.ApiResult
 
 /**
- * The school inbox (contract v1 step 1.2, feature `inbox`; wiring step 3d-4a): one page of a folder at a time. The
- * contract serves no message page and no mark-read, so a message shows as its subject and preview only. Every answer is
- * read fresh and held in memory only (docs/SECURITY.md): a subject, preview or name is never saved, logged or put in a
- * notification.
+ * The school inbox (contract v1 step 1.2, feature `inbox`; wiring steps 3d-4a and 3d-4b): one page of a folder at a
+ * time, and a reply to a received message. The contract serves no message page and no mark-read, so a message shows as
+ * its subject and preview only. Every answer is read fresh and held in memory only (docs/SECURITY.md): a subject,
+ * preview, name or reply text is never saved, logged or put in a notification.
  */
 interface InboxData {
     /** Page [page] (from 1) of [folder], newest first, [MailFolder.PAGE_SIZE] at a time. */
     suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage>
+
+    /** Replies to [item] with [body] (wiring step 3d-4b). Sent once, never retried. */
+    suspend fun reply(item: MailItem, body: String): ApiResult<MailSent>
+}
+
+/** The contract's limits on a message body (openapi `MailSend`). */
+object MailRules {
+    const val MAX_BODY = 20_000
+
+    /** The body as it is sent: trimmed; null when empty or over the limit, so it is never sent. */
+    fun body(text: String): String? = text.trim().takeIf { it.isNotEmpty() && it.length <= MAX_BODY }
+}
+
+/**
+ * The school's answer to a sent message (201). When its safeguarding review flagged the message, [flagged] is true and
+ * [notice] is the school's own plain text for the sender, shown exactly as returned. [toString] never prints the notice.
+ * A success whose answer could not be read in full is still a sent message ([readable] false), so it is never offered
+ * for sending again; whatever could be read, a notice above all, is kept.
+ */
+data class MailSent(
+    val id: String?,
+    val recipients: Int?,
+    val flagged: Boolean,
+    val heldFromGuardian: Boolean,
+    val notice: String?,
+    val readable: Boolean = true,
+) {
+    override fun toString() = "MailSent(id=$id, recipients=$recipients, flagged=$flagged, held=$heldFromGuardian, readable=$readable)"
+
+    companion object {
+        /** A success whose answer was not a JSON object at all. */
+        val UNREADABLE = MailSent(null, null, flagged = false, heldFromGuardian = false, notice = null, readable = false)
+    }
 }
 
 /** The folders the contract serves, by their wire names. */
@@ -53,6 +86,12 @@ data class MailItem(
     val parentId: String?,
 ) {
     val unread: Boolean get() = readAt == null
+
+    /** The id a reply names as its `parentId`. */
+    val replyParent: String get() = mailId
+
+    /** Whether the app offers a reply: a message a person sent to this account, listed in [folder]. */
+    fun canReply(folder: MailFolder): Boolean = folder == MailFolder.INBOX && !isSystem
 
     override fun toString() = "MailItem(id=$id, unread=$unread, replies=$replyCount, system=$isSystem)"
 }
