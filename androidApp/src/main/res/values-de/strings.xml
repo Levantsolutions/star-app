@@ -354,6 +354,8 @@
     <string name="family_classes">Klassen</string>
     <string name="family_credentials">Nachweise</string>
     <string name="family_teachers">Lehrkräfte: %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">", "</string>
     <string name="family_issued">Ausgestellt am %1$s</string>
     <string name="family_revoked">Zurückgezogen</string>
     <string name="family_fee_due">Fällig am %1$s</string>

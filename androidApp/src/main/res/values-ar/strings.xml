@@ -373,6 +373,8 @@
     <string name="family_classes">الصفوف</string>
     <string name="family_credentials">الشهادات</string>
     <string name="family_teachers">المعلّمون: %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">"، "</string>
     <string name="family_issued">صدرت في %1$s</string>
     <string name="family_revoked">مسحوبة</string>
     <string name="family_fee_due">يستحق في %1$s</string>

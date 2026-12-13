@@ -379,6 +379,8 @@
     <string name="family_classes">Classes</string>
     <string name="family_credentials">Credentials</string>
     <string name="family_teachers">Teachers: %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">", "</string>
     <string name="family_issued">Issued %1$s</string>
     <string name="family_revoked">Withdrawn</string>
     <string name="family_fee_due">Due %1$s</string>

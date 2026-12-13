@@ -189,7 +189,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val demoSource = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
-            nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         val source = if (offline) offlineCopyOf(demoSource) else demoSource
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
@@ -377,6 +377,11 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
 
     // ---- family (wiring step 3a): the child page and announcements, light, dark and at 200% text ----
+
+    private companion object {
+        /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
+        val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
+    }
 
     /** A guardian's first child's page, as it opens from the card on home. */
     private fun childPage(name: String, dark: Boolean = false, fontScale: Float = 1f) {

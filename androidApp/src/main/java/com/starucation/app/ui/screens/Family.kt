@@ -137,7 +137,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.childPage(page: Child
 @Composable
 private fun EnrollmentCard(e: Enrollment) = Card {
     Text(listOfNotNull(e.subject, e.className).distinct().joinToString(" · ") { isolate(it) }, style = MaterialTheme.typography.titleSmall)
-    if (e.teachers.isNotEmpty()) Muted(stringResource(R.string.family_teachers, e.teachers.joinToString(", ") { isolate(it) }))
+    if (e.teachers.isNotEmpty()) {
+        val names = e.teachers.joinToString(stringResource(R.string.family_list_separator)) { isolate(it) }
+        Muted(stringResource(R.string.family_teachers, names))
+    }
     val figures = listOfNotNull(
         e.attendancePct?.let { stringResource(R.string.family_attendance, it) },
         e.progressPct?.let { stringResource(R.string.family_progress, it) },

@@ -358,6 +358,8 @@
     <string name="family_classes">Classes</string>
     <string name="family_credentials">Attestations</string>
     <string name="family_teachers">Enseignants : %1$s</string>
+    <!-- Between names in a list. -->
+    <string name="family_list_separator">", "</string>
     <string name="family_issued">Délivrée le %1$s</string>
     <string name="family_revoked">Retirée</string>
     <string name="family_fee_due">Échéance le %1$s</string>

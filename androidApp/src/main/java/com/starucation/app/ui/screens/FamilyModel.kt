@@ -5,6 +5,7 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.data.Announcement
 import com.starucation.core.data.ChildPage
 import com.starucation.core.data.FamilyData
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,15 +46,25 @@ class FamilyModel(
     }
 
     suspend fun refreshChild(id: String) {
-        val r = source.childPage(id)
+        val r = guarded { source.childPage(id) }
         if (_state.value.pageFor != id) return
         _state.value = _state.value.copy(page = r.toLoad(_state.value.page))
     }
 
     suspend fun refreshAnnouncements() {
-        val r = source.announcements()
+        val r = guarded { source.announcements() }
         _state.value = _state.value.copy(announcements = r.toLoad(_state.value.announcements))
     }
+
+    /** Anything the client throws shows as a problem on screen, never a crash or an endless spinner. */
+    private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
+        try {
+            call()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ignored: Exception) {
+            ApiResult.Failed(ApiError.Unexpected)
+        }
 
     private fun <T> ApiResult<T>.toLoad(previous: Load<T>): Load<T> = when (this) {
         is ApiResult.Ok -> Load.Ready(value, now())
