@@ -355,6 +355,10 @@ class DemoDatasetTest {
         // Anyone else sees their own lessons, with no children listed.
         val teacher = (source("river-tch-3").timetable() as ApiResult.Ok).value
         assertTrue(teacher.published && teacher.children.isEmpty() && teacher.entries.isNotEmpty())
+        // The term is named in the school's data language, as its other records are.
+        assertEquals("Autumn term", tt.termName)
+        assertEquals("Premier trimestre", (source("lycee-guardian").timetable() as ApiResult.Ok).value.termName)
+        assertEquals("الفصل الدراسي الأول", (source("arabic-guardian").timetable() as ApiResult.Ok).value.termName)
     }
 
     @Test

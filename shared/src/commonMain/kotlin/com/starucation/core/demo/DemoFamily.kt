@@ -120,7 +120,14 @@ internal class DemoFamily(
             TimetableChild(id, child.name, lessons.filter { it.forId == id }.map { demoClassId(id, it.subject) }.toSet())
         }
         val days = entries.map { it.day }.distinct().sorted()
-        return ApiResult.Ok(Timetable(true, DEMO_TIMETABLE_NAME, DEMO_TERM_NAME, days, periods, entries, children))
+        return ApiResult.Ok(Timetable(true, DEMO_TIMETABLE_NAME, demoTermName(), days, periods, entries, children))
+    }
+
+    /** The term's name in the school's data language, as the rest of its records are. */
+    private fun demoTermName() = when (data.school(persona.schoolId).dataLanguage) {
+        "ar" -> "الفصل الدراسي الأول"
+        "fr" -> "Premier trimestre"
+        else -> "Autumn term"
     }
 
     private fun demoClassId(owner: String, subject: String) = "demo-class-$owner-${subject.lowercase().filter { it.isLetterOrDigit() }}"
@@ -138,6 +145,5 @@ internal class DemoFamily(
         const val DEMO_HOURS_PER_WEEK = 168
         const val MINUTES_PER_HOUR = 60
         const val DEMO_TIMETABLE_NAME = "Timetable"
-        const val DEMO_TERM_NAME = "Autumn term"
     }
 }
