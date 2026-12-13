@@ -3,11 +3,18 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.Announcement
+import com.starucation.core.data.AttendanceCounts
+import com.starucation.core.data.AttendanceMark
+import com.starucation.core.data.ChildAttendance
 import com.starucation.core.data.ChildFee
 import com.starucation.core.data.ChildPage
 import com.starucation.core.data.Enrollment
 import com.starucation.core.data.FamilyData
 import com.starucation.core.data.FeeStatus
+import com.starucation.core.data.GradedWork
+import com.starucation.core.data.MarkStatus
+import com.starucation.core.data.UnitProgress
+import com.starucation.core.data.WorkType
 import com.starucation.core.format.plusDays
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
@@ -43,8 +50,42 @@ internal class DemoFamily(
             val dueAt = "${due.year}-${pad(due.month)}-${pad(due.day)}T12:00:00.000Z"
             ChildFee(it.id, it.title, if (paid) Money(0, it.amount.currency) else it.amount, status, dueAt)
         }
-        return ApiResult.Ok(ChildPage(child.id, child.name, enrollments, credentials = emptyList(), fees = fees))
+        return ApiResult.Ok(
+            ChildPage(
+                child.id, child.name, enrollments, credentials = emptyList(), fees = fees,
+                progress = enrollments.mapIndexedNotNull { i, e -> e.subject?.let { unitFor(id, i, it) } },
+                gradedWork = gradedFor(id, child.className),
+                attendance = attendanceFor(child.className, date),
+            )
+        )
     }
+
+    /** One made-up unit per subject, with a steady figure so screenshots stay the same; the last one not started yet. */
+    private fun unitFor(childId: String, index: Int, subject: String): UnitProgress {
+        val started = index < DEMO_STARTED_UNITS
+        val pct = if (started) DEMO_BASE_PCT + (childId.length * 7 + index * 13) % DEMO_PCT_SPREAD else 0
+        return UnitProgress("$childId-unit-$index", subject, subject, pct, started)
+    }
+
+    /** The child's homework, as if handed in and marked a week earlier. */
+    private fun gradedFor(childId: String, className: String): List<GradedWork> =
+        data.homework.filter { it.forId == childId }.mapIndexed { i, h ->
+            val grade = DEMO_POINTS - 1 - i % 3
+            GradedWork(
+                id = "${h.id}-graded", title = h.title, type = WorkType.ASSIGNMENT, className = className,
+                grade = grade, points = DEMO_POINTS, pct = grade * 100 / DEMO_POINTS, feedback = null,
+                gradedAt = nowIso((i + 1) * DEMO_HOURS_PER_WEEK), returned = false,
+            )
+        }
+
+    /** A steady 30 days: one absence and one late arrival among 20 marks. */
+    private fun attendanceFor(className: String, today: CalendarDate) = ChildAttendance(
+        AttendanceCounts(present = 18, absent = 1, late = 1, excused = 0, total = 20, pct = 95),
+        listOf(
+            AttendanceMark(today.plusDays(-3), MarkStatus.LATE, note = null, className = className),
+            AttendanceMark(today.plusDays(-9), MarkStatus.ABSENT, note = null, className = className),
+        ),
+    )
 
     /** The school's announcements, pinned first, then newest; everyone at the school sees them. */
     override suspend fun announcements(): ApiResult<List<Announcement>> = ApiResult.Ok(
@@ -54,4 +95,12 @@ internal class DemoFamily(
     )
 
     private fun pad(n: Int) = n.toString().padStart(2, '0')
+
+    private companion object {
+        const val DEMO_STARTED_UNITS = 4
+        const val DEMO_BASE_PCT = 40
+        const val DEMO_PCT_SPREAD = 55
+        const val DEMO_POINTS = 10
+        const val DEMO_HOURS_PER_WEEK = 168
+    }
 }

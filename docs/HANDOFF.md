@@ -1,8 +1,8 @@
 # Handoff (current state, 2026-12-13)
 
 ## Where things stand
-- **main:** b01c373 (#36 merged: Settings > Account, wiring step 2b). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
-- **Open work:** wiring step 3a (family overview, child page, announcements). 3b and 3c wait on the liaison's answer about the contract parts given only "as built" (see the plan).
+- **main:** 9339019 (#37 merged: family overview, child page and announcements, wiring step 3a). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** wiring step 3b (the rest of the child page: progress, graded work, attendance, decisions, portfolio). No new route; the same `family/children/{id}` answer, now read in full.
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
@@ -29,7 +29,7 @@
 - **Approvals:** expense claims appear only with the expense-approval permission. The list, the decision and the waiting count follow one rule (demo, tested).
 
 ## Platform contract
-- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md`, `openapi.yaml` (`info.version: "1"`) and `PLANNED-STEPS.md`, read at platform main **d01bba0** (2026-12-12). Earlier reads: c6d4e99.
+- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md`, `openapi.yaml` (`info.version: "1"`) and `PLANNED-STEPS.md`, read at platform main **21e0ab03** (2026-12-13; adds the child page's field lists and the week, calendar and timetable items). Earlier reads: d01bba0, c6d4e99.
 - The contract now serves steps 1.1, 1.1a, 1.2, pupil, 1.3 (parts 1, 2 and 2b), chat, 1.4, 1.5, 1.6 and 1.7. Planned only: 1.1b (config push), 1.7b (an email; the liaison reports it is now in the platform's train 17, not yet in contract v1), 1.9 (session renewal, owner decision).
 - `ContractV1` (shared/.../api/Contract.kt) holds the routes the app calls. Today, real mode calls only:
   - native sign-in, second step and sign-out;
@@ -47,10 +47,11 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
 
 1. **Docs** (this PR): handoff, APIs-needed reconciled, this plan.
 2. **Account security:** `GET capabilities` drives which tiles show (never client guesses); `POST step-up` and the retry-once rule for 403 `step_up_required`; two-step enrol and confirm, native password (temporary password), account password change and new recovery codes. Independent review before ready.
-3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). Split in three:
-   - **3a** (open): overview, children/{id}, announcements. Only the fields the contract lists are read; the child page's progress, graded work, attendance, decisions and portfolio, which the contract gives only "as built", are not shown yet. Credentials show as text only, with no verify link (the school's public address is not in the contract).
-   - **3b:** calendar, timetable, week. The contract gives their items only "as built", with no field list; asked the liaison before building.
-   - **3c:** events and reply, forms and slip (step-up `consent.sign`), notices, inbox.
+3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). Split in four:
+   - **3a** (merged, #37): overview, children/{id}, announcements. Credentials show as text only, with no verify link (the school's public address is not in the contract).
+   - **3b** (open): the child page's progress, graded work, attendance (counts and marks; the register calendar is not read), decisions and portfolio, with the fields listed at 21e0ab03 only.
+   - **3c:** week, calendar, timetable (`WeekHomework`, `CalendarItem`, `TimetableEntry` at 21e0ab03).
+   - **3d:** events and reply, forms and slip (step-up `consent.sign`), notices, inbox.
 4. **Fees:** list, checkout (step-up `fee.pay`, `Idempotency-Key`, system browser tab) and the return by ref; only `GET fees/checkout/{ref}` says paid. Money is integer minor units plus currency. Independent review before ready.
 5. **Pupil:** overview, work, progress, timetable, for a STUDENT token only (test switch on local, CI and Dev).
 6. **Teacher:** classes, roster, attendance (read and save), assignments, grading queue (read only; marking stays on the web).

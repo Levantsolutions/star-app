@@ -1,6 +1,7 @@
 package com.starucation.core.data
 
 import com.starucation.core.api.ApiResult
+import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
 
 /**
@@ -44,14 +45,83 @@ enum class FeeStatus {
     }
 }
 
-/** One linked child's page: only the parts the contract states field by field. */
+/** One linked child's page: only the parts the contract states field by field (MOBILE-CONTRACT-2 for the last five). */
 data class ChildPage(
     val id: String,
     val name: String,
     val enrollments: List<Enrollment>,
     val credentials: List<Credential>,
     val fees: List<ChildFee>,
+    val progress: List<UnitProgress> = emptyList(),
+    val gradedWork: List<GradedWork> = emptyList(),
+    val attendance: ChildAttendance = ChildAttendance(null, emptyList()),
+    val decisions: List<ChildDecision> = emptyList(),
+    val portfolio: List<PortfolioEntry> = emptyList(),
 )
+
+/** The child's progress in one published unit of a subject; [pct] is 0 to 100 and 0 until [started]. */
+data class UnitProgress(val unitId: String, val title: String, val subject: String, val pct: Int, val started: Boolean)
+
+/** A graded or returned piece of work. [pct] is rounded; null without a grade. Dates are ISO instants. */
+data class GradedWork(
+    val id: String,
+    val title: String,
+    val type: WorkType,
+    val className: String,
+    val grade: Int?,
+    val points: Int,
+    val pct: Int?,
+    val feedback: String?,
+    val gradedAt: String?,
+    val returned: Boolean,
+)
+
+enum class WorkType {
+    QUIZ, ASSIGNMENT, EXAM, PROJECT, OTHER;
+
+    companion object {
+        fun fromWire(value: String): WorkType = entries.firstOrNull { it.name == value && it != OTHER } ?: OTHER
+    }
+}
+
+/** The last 30 days' register: the totals (null when nothing was marked) and the marks themselves. */
+data class ChildAttendance(val counts: AttendanceCounts?, val marks: List<AttendanceMark>)
+
+/** [pct] counts present and late over the marks that are not excused, rounded; null when there are none. */
+data class AttendanceCounts(val present: Int, val absent: Int, val late: Int, val excused: Int, val total: Int, val pct: Int?)
+
+/** One register mark of one class on one school day. */
+data class AttendanceMark(val date: CalendarDate, val status: MarkStatus, val note: String?, val className: String)
+
+enum class MarkStatus {
+    PRESENT, ABSENT, LATE, EXCUSED, OTHER;
+
+    companion object {
+        fun fromWire(value: String): MarkStatus = entries.firstOrNull { it.name == value && it != OTHER } ?: OTHER
+    }
+}
+
+/** An official pass or fail decision about the child. [decidedBy] is a staff member's name; [decidedAt] an ISO instant. */
+data class ChildDecision(
+    val id: String,
+    val horizon: Horizon,
+    val passed: Boolean,
+    val note: String?,
+    val decidedAt: String,
+    val decidedBy: String?,
+    val className: String?,
+)
+
+enum class Horizon {
+    DAILY, WEEKLY, MONTHLY, YEARLY, OTHER;
+
+    companion object {
+        fun fromWire(value: String): Horizon = entries.firstOrNull { it.name == value && it != OTHER } ?: OTHER
+    }
+}
+
+/** A portfolio entry the child chose to share with guardians. Plain text. */
+data class PortfolioEntry(val id: String, val title: String, val body: String, val className: String?, val sharedAt: String?)
 
 /** A live announcement. Title and body are plain text written by the school; [publishedAt] is an ISO instant. */
 data class Announcement(
