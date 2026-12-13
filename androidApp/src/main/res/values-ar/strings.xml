@@ -60,6 +60,23 @@
     <string name="password_rules">8 أحرف على الأقل، تتضمن حرفًا ورقمًا. يُرجى تجنّب كلمات المرور الشائعة وأجزاء من عنوان البريد.</string>
     <string name="password_rejected_weak">كلمة المرور هذه ضعيفة. يلزم 8 أحرف على الأقل تتضمن حرفًا ورقمًا، مع تجنّب كلمات المرور الشائعة.</string>
     <string name="password_rejected_personal">تتضمن كلمة المرور هذه جزءًا من عنوان البريد أو كلمة المرور المؤقتة. يُرجى اختيار غيرها.</string>
+    <string name="settings_account">الحساب</string>
+    <string name="account_change_password">تغيير كلمة المرور</string>
+    <string name="account_new_codes">الحصول على رموز استرداد جديدة</string>
+    <string name="account_password_body">يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الهواتف الأخرى ومن الموقع.</string>
+    <string name="account_current_password">كلمة المرور الحالية</string>
+    <string name="account_password_wrong">كلمة المرور الحالية غير صحيحة.</string>
+    <string name="account_password_conflict">تغيّرت كلمة المرور في هذه الأثناء. يُرجى المحاولة مجددًا.</string>
+    <string name="account_password_changed">تم تغيير كلمة المرور. تم تسجيل خروجك من هواتفك الأخرى ومن الموقع.</string>
+    <string name="account_codes_body">تحلّ الرموز الجديدة محل الرموز القديمة التي تتوقف عن العمل. يُرجى إدخال رمز من تطبيق المصادقة.</string>
+    <string name="account_codes_get">الحصول على رموز جديدة</string>
+    <string name="account_code_wrong">لم يُقبل هذا الرمز. يُرجى انتظار رمز جديد والمحاولة مجددًا.</string>
+    <string name="account_two_step_off">تسجيل الدخول بخطوتين غير مفعّل لحسابك. يُرجى تفعيله من الموقع أولًا.</string>
+    <string name="step_up_title">تأكيد الهوية</string>
+    <string name="step_up_body">يُرجى إدخال رمز من تطبيق المصادقة أو أحد رموز الاسترداد.</string>
+    <string name="step_up_code_label">الرمز</string>
+    <string name="step_up_confirm">تأكيد</string>
+    <string name="step_up_not_accepted">لا تزال المدرسة تطلب التأكيد. يُرجى المحاولة بعد قليل.</string>
 
     <string name="refusal_platform_title">هذا التطبيق مخصّص للمدارس</string>
     <string name="refusal_platform_body">هذا الحساب ليس حساب مدرسة. يُرجى استخدام الموقع الإلكتروني.</string>

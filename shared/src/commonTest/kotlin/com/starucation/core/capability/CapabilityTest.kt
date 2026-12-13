@@ -113,6 +113,10 @@ class CapabilityTest {
         assertFalse(a.canWrite(PlatformFeatures.ACCOUNT_RECOVERY), "read without write is not enough to act")
         assertFalse(CapabilityAnswer.contractV1Only().has(PlatformFeatures.ACCOUNT_PASSWORD))
         assertTrue(PlatformFeatures.STEP_ACCOUNT in a.steps)
+        // Settings shows the account actions through the engine, which grants nothing the answer does not.
+        assertTrue(CapabilityEngine(a).canWriteFeature(PlatformFeatures.ACCOUNT_PASSWORD))
+        assertFalse(CapabilityEngine(a).canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY))
+        assertFalse(CapabilityEngine(CapabilityAnswer.contractV1Only()).canWriteFeature(PlatformFeatures.ACCOUNT_PASSWORD))
     }
 
     @Test

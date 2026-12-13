@@ -59,6 +59,23 @@
     <string name="password_rules">At least 8 characters, with a letter and a digit. Avoid common passwords and parts of your address.</string>
     <string name="password_rejected_weak">This password is too weak. Use at least 8 characters with a letter and a digit, and avoid common passwords.</string>
     <string name="password_rejected_personal">This password contains part of your address or the temporary password. Choose another.</string>
+    <string name="settings_account">Account</string>
+    <string name="account_change_password">Change password</string>
+    <string name="account_new_codes">Get new recovery codes</string>
+    <string name="account_password_body">Changing your password signs you out on every other phone and on the web.</string>
+    <string name="account_current_password">Current password</string>
+    <string name="account_password_wrong">The current password is not right.</string>
+    <string name="account_password_conflict">Your password was changed meanwhile. Try again.</string>
+    <string name="account_password_changed">Your password is changed. You were signed out on your other phones and on the web.</string>
+    <string name="account_codes_body">New codes replace your old ones, which stop working. Enter a code from your authenticator app.</string>
+    <string name="account_codes_get">Get new codes</string>
+    <string name="account_code_wrong">That code did not work. Wait for a new code and try again.</string>
+    <string name="account_two_step_off">Two-step sign-in is off for your account. Turn it on on the web first.</string>
+    <string name="step_up_title">Confirm it is you</string>
+    <string name="step_up_body">Enter a code from your authenticator app, or one of your recovery codes.</string>
+    <string name="step_up_code_label">Code</string>
+    <string name="step_up_confirm">Confirm</string>
+    <string name="step_up_not_accepted">The school still asks for confirmation. Try again in a moment.</string>
 
     <!-- Refusals of contract v1 -->
     <string name="refusal_platform_title">This app is for schools</string>

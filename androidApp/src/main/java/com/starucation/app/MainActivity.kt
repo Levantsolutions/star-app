@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,8 @@ import com.starucation.app.ui.screens.ChildMemory
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
 import com.starucation.app.ui.screens.RefusalScreen
+import com.starucation.app.ui.screens.AccountActions
+import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
@@ -63,6 +66,7 @@ import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
 import com.starucation.app.update.UpdateScheduling
 import com.starucation.core.capability.Module
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.Role
 import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
@@ -271,12 +275,27 @@ class MainActivity : FragmentActivity() {
             )
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
+        val shell by model.state.collectAsState()
+        val accountState by vm.account.state.collectAsState()
+        val passwordChanged by vm.account.passwordChanged.collectAsState()
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             settings = { padding ->
-                SettingsScreen(
+                // Leaving Settings for another tab closes the account screens, so no typed secret or shown code stays in
+                // memory; a rotation keeps them.
+                DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) vm.account.close() } }
+                val account = accountState
+                if (account != null) {
+                    AccountContent(
+                        padding, account,
+                        AccountActions(
+                            onBack = vm.account::close, onChangePassword = vm.account::changePassword, onNewCodes = vm.account::newRecoveryCodes,
+                            onStepUp = vm.account::confirmStepUp, onCodesKept = vm.account::close,
+                        ),
+                    )
+                } else SettingsScreen(
                     padding,
                     SettingsActions(
                         theme = look.theme, onTheme = look.onTheme,
@@ -286,6 +305,10 @@ class MainActivity : FragmentActivity() {
                             prefs.edit().remove(displaySizeKey(s) + ".child").apply()
                             vm.signOut(s.session)
                         },
+                        canChangePassword = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_PASSWORD),
+                        canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY),
+                        onAccount = vm.account::open,
+                        passwordChanged = passwordChanged,
                     ),
                     graph.updater, graph.configStore, graph::isMetered,
                 )

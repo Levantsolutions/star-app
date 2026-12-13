@@ -1,8 +1,8 @@
 # Handoff (current state, 2026-12-12)
 
 ## Where things stand
-- **main:** 72a3a5f (#32 merged: dialogs follow the display size; long words hyphenate at 200% text). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
-- **Open work:** none on main. The real-mode wiring plan below starts with this docs PR.
+- **main:** 4761fa9 (#35 merged: account security client, wiring step 2a). Latest test build: **0.1.0-dev.8**, from b0196c9 (Dev APK run 48431394441).
+- **Open work:** wiring step 2b (Settings > Account).
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
@@ -73,7 +73,7 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
 - **Local checks:** `bash scripts/gates/run_all.sh` and `bash scripts/local-core/run-core-tests.sh`.
 
 ## Known issues
-- **Account security (wiring step 2a, PR #35):** the account password change, new recovery codes and the step-up prompt have client code and tests but no screen yet; they come in step 2b (Settings), gated by `canWrite("account.password")` / `canWrite("account.recovery")`. Until then a real 403 `step_up_required` shows the generic problem text.
+- **Account security (wiring steps 2a, PR #35, and 2b):** Settings > Account offers "Change password" and "New recovery codes" only when the capability answer gives write access (`account.password`, `account.recovery`). A 403 `step_up_required` opens the step-up prompt (authenticator or recovery code); after it the same request is sent once more, never in a loop. New codes are shown once in a secure window. A password change stores the new session at once through the existing secure storage (D-074).
 - **Platform marker header:** the app does not yet check the platform's marker response header on answers; add it with the next client change.
 - **Sign-in field in saved state:** the existing sign-in screen keeps the typed password in saved screen state (`rememberSaveable`); the step 1.7 screens no longer do. Fix it with the next sign-in change.
 - **Expense date picker:** days after the school's today are drawn at full colour though they cannot be picked (seen in the screenshots before and after #34).
