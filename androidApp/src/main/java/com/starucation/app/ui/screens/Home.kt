@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +123,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     var showAll by rememberSaveable { mutableStateOf(false) }
     val friendly = LocalFamilyFace.current
     val tiles = homeTiles(role, state.engine)
+    val notices by model.notices.state.collectAsState()
+    val months = monthNames()
+    LaunchedEffect(role) { if (role == Role.GUARDIAN) model.notices.refresh() }
     // The child page opens over home and survives rotation; back returns here.
     var openChild by rememberSaveable { mutableStateOf<String?>(null) }
     val pageFor = openChild
@@ -133,7 +137,11 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
-            scope.launch { model.refreshToday(); model.refreshNotifications(); refreshing = false }
+            scope.launch {
+                model.refreshToday(); model.refreshNotifications()
+                if (role == Role.GUARDIAN) model.notices.refresh()
+                refreshing = false
+            }
         },
         modifier = Modifier.padding(padding).fillMaxSize(),
     ) {
@@ -159,6 +167,10 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                 }
                 val chosen = state.children.firstOrNull { it.id == state.selectedChild }
                 if (role == Role.GUARDIAN && chosen != null && chosen.summary != null) item { ChildCard(chosen) { openChild = chosen.id } }
+                // The chosen child's notices to the school, when there are any (wiring step 3d-3a).
+                if (role == Role.GUARDIAN && chosen != null) {
+                    familyNotices(notices, chosen.id, canCancelNotices(model.isDemo, state.engine), showEmpty = false, months, model.notices)
+                }
                 val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
                 when (val t = state.today) {
                     Load.Loading -> item { Skeleton(1) }

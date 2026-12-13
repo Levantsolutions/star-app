@@ -483,4 +483,32 @@
     <string name="forms_give">Donner l\'autorisation</string>
     <string name="forms_refuse">Refuser</string>
     <string name="forms_changed">L\'autorisation a changé ou a été fermée depuis son ouverture. Relisez-la et choisissez à nouveau.</string>
+    <!-- Notices to the school, list and cancel (wiring step 3d-3a). -->
+    <string name="notices_title">Avis à l\'établissement</string>
+    <string name="notices_none">Aucun avis.</string>
+    <string name="notices_absent_on">Absent le %1$s</string>
+    <string name="notices_absent_from_to">Absent du %1$s au %2$s</string>
+    <string name="notices_pickup_on">Récupération le %1$s</string>
+    <string name="notices_reason_illness">Maladie</string>
+    <string name="notices_reason_appointment">Rendez-vous</string>
+    <string name="notices_reason_family">Raisons familiales</string>
+    <string name="notices_reason_observance">Fête religieuse</string>
+    <string name="notices_reason_other">Autre raison</string>
+    <string name="notices_relation_parent">Parent</string>
+    <string name="notices_relation_grandparent">Grand-parent</string>
+    <string name="notices_relation_relative">Proche</string>
+    <string name="notices_relation_family_friend">Ami de la famille</string>
+    <string name="notices_relation_carer">Aidant</string>
+    <string name="notices_relation_driver">Chauffeur</string>
+    <string name="notices_relation_other">Autre</string>
+    <string name="notices_status_open">Envoyé à l\'établissement</string>
+    <string name="notices_status_seen">Vu par l\'établissement</string>
+    <string name="notices_status_cancelled">Annulé</string>
+    <string name="notices_note">Note : %1$s</string>
+    <string name="notices_cancel">Annuler cet avis</string>
+    <string name="notices_cancel_ask">Annuler cet avis ?</string>
+    <string name="notices_cancel_yes">Oui, annuler</string>
+    <string name="notices_keep">Non, le garder</string>
+    <string name="notices_cancelling">Annulation…</string>
+    <string name="notices_cancel_too_late">Cet avis ne peut plus être annulé.</string>
 </resources>
