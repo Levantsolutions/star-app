@@ -1,0 +1,32 @@
+package com.starucation.core.data
+
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.EventsApi
+import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.PlatformFeatures
+
+/** The capability answer [PlatformSource] last read, shared with the parts it hands whole features to. */
+class CapabilityHolder {
+    var value: CapabilityAnswer = CapabilityAnswer.contractV1Only()
+}
+
+/**
+ * Events in real mode (step 1.2, feature `events`). Reading needs the answer to list `events`; a reply needs it for
+ * writing. Without it nothing is sent and the area stays hidden.
+ */
+class PlatformEvents(
+    private val api: EventsApi,
+    private val token: () -> String,
+    private val answers: CapabilityHolder,
+) : EventsData {
+    override suspend fun events(window: EventWindow): ApiResult<EventList> =
+        if (answers.value.has(PlatformFeatures.EVENTS)) api.events(token(), window) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun event(id: String): ApiResult<SchoolEvent> =
+        if (answers.value.has(PlatformFeatures.EVENTS)) api.event(token(), id) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun replyEvent(id: String, studentId: String, response: EventResponse): ApiResult<EventReplyResult> =
+        if (answers.value.canWrite(PlatformFeatures.EVENTS)) api.reply(token(), id, studentId, response)
+        else ApiResult.Failed(ApiError.NotOpenToApp)
+}

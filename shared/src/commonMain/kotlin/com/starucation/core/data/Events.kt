@@ -1,6 +1,22 @@
 package com.starucation.core.data
 
+import com.starucation.core.api.ApiResult
 import com.starucation.core.model.Money
+
+/**
+ * School events a guardian's children see, and the guardian's reply for one child (contract v1 step 1.2, feature
+ * `events`; wiring step 3d-1). Every answer is read fresh and held in memory only (docs/SECURITY.md).
+ */
+interface EventsData {
+    /** The upcoming or past events, at most 200 ([EventList.truncated] says when there were more). */
+    suspend fun events(window: EventWindow): ApiResult<EventList>
+
+    /** One event. An event the family does not see, or of another school, is [com.starucation.core.api.ApiError.NotFound]. */
+    suspend fun event(id: String): ApiResult<SchoolEvent>
+
+    /** Replies for one linked child. Never retried: the person taps again if it did not go through. */
+    suspend fun replyEvent(id: String, studentId: String, response: EventResponse): ApiResult<EventReplyResult>
+}
 
 /** A guardian's reply to an event for one child (contract 21e0ab03 `GOING | MAYBE | NOT_GOING`). */
 enum class EventResponse(val wire: String) {

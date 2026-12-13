@@ -102,6 +102,12 @@ class ShellModel(
     /** The child page and the announcements (wiring step 3a). */
     val family = FamilyModel(source, scope, now) { handle(it) }
 
+    /** School events and the replies for each child (wiring step 3d-1). */
+    val events = EventsModel(source, scope, now) { handle(it) }
+
+    /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
+    fun instant(): java.time.Instant = clock.instant()
+
     /**
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the
      * school's day wherever the phone is. Until the school's zone is known (or if it is not a valid zone), the phone's.

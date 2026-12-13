@@ -282,7 +282,16 @@ private fun ShellScreen(
             Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)
             Module.TIMETABLE -> TimetableScreen(padding, model)
             // The calendar route is a guardian's (step 1.2); other roles' calendars come with their own steps.
-            Module.CALENDAR -> if (role == Role.GUARDIAN) CalendarScreen(padding, model) else ModulePendingScreen(padding, t.module)
+            Module.CALENDAR -> if (role == Role.GUARDIAN) {
+                // An event card opens that event, but only where the school serves events to this person.
+                val engine = model.state.collectAsState().value.engine
+                val openEvent: (String) -> Unit = { id -> onFocus(id); onTab(Tab.Feature(Module.EVENTS)) }
+                CalendarScreen(padding, model, onOpenEvent = openEvent.takeIf { engine.isVisibleFor(role, Module.EVENTS) })
+            } else {
+                ModulePendingScreen(padding, t.module)
+            }
+            // Events are a guardian's (step 1.2); a calendar card or the More list opens them.
+            Module.EVENTS -> if (role == Role.GUARDIAN) EventsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }
@@ -458,6 +467,7 @@ fun moduleName(m: Module): String = stringResource(
         Module.CHAT -> R.string.module_chat
         Module.ANNOUNCEMENTS -> R.string.module_announcements
         Module.CALENDAR -> R.string.module_calendar
+        Module.EVENTS -> R.string.module_events
         Module.TIMETABLE -> R.string.module_timetable
         Module.HOMEWORK -> R.string.module_homework
         Module.ATTENDANCE -> R.string.module_attendance

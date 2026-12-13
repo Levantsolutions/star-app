@@ -33,6 +33,7 @@ import com.starucation.app.R
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.isolate
@@ -60,14 +61,14 @@ import java.time.ZoneId
  * is open. The platform serves 12 months either side of the school's current month, so the arrows stop there.
  */
 @Composable
-fun CalendarScreen(padding: PaddingValues, model: ShellModel) {
+fun CalendarScreen(padding: PaddingValues, model: ShellModel, onOpenEvent: ((String) -> Unit)? = null) {
     LaunchedEffect(Unit) { model.family.refreshCalendar() }
     val state by model.family.state.collectAsState()
     val shell = model.state.collectAsState().value
     val current = MonthId.of(model.today)
     val shown = state.calendarMonth ?: (state.calendar as? Load.Ready)?.value?.month ?: current
     val child = remember { mutableStateOf<String?>(null) }
-    val view = CalendarView(shell.children, child, shell.schoolTimeZone, model.today, stringResource(R.string.family_list_separator))
+    val view = CalendarView(shell.children, child, shell.schoolTimeZone, model.today, stringResource(R.string.family_list_separator), onOpenEvent)
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -99,6 +100,8 @@ internal class CalendarView(
     val today: CalendarDate,
     /** ", " or the Arabic comma, from the strings. */
     private val separator: String,
+    /** Opens an event's page in Events; null when the person cannot open Events. */
+    val onOpenEvent: ((String) -> Unit)? = null,
 ) {
     /** The chosen child, while they are still one of the family's. Null shows every child. */
     val chosen: String? get() = child.value?.takeIf { id -> children.any { it.id == id } }
@@ -169,7 +172,10 @@ private fun ItemCard(item: CalendarItem, view: CalendarView) = FamilyCard {
     val named = item is CalendarItem.Homework && item.states.any { it.childId != null }
     val whose = if (view.chosen == null && view.children.size > 1 && !named) view.names(item.childIds) else null
     when (item) {
-        is CalendarItem.Event -> EventBody(item, view.zone)
+        is CalendarItem.Event -> {
+            EventBody(item, view.zone)
+            view.onOpenEvent?.let { open -> QuietButton(stringResource(R.string.events_open), { open(item.id) }) }
+        }
         is CalendarItem.Homework -> HomeworkBody(item, view)
         is CalendarItem.Payment -> PaymentBody(item)
         is CalendarItem.Absence -> AbsenceBody(item)
@@ -182,18 +188,26 @@ private fun ItemCard(item: CalendarItem, view: CalendarView) = FamilyCard {
 private fun EventBody(e: CalendarItem.Event, zone: String?) {
     FamilyMuted(if (e.cancelled) stringResource(R.string.calendar_event_cancelled) else stringResource(R.string.calendar_event))
     Text(isolate(e.title), style = MaterialTheme.typography.titleMedium, color = if (e.cancelled) StarColors.textMuted else StarColors.ink)
-    val line = listOfNotNull(eventTimes(e, zone), e.place.takeIf { it.isNotBlank() }?.let { isolate(it) }, e.className?.let { isolate(it) })
+    val line = listOfNotNull(eventTimes(e.startsAt, e.endsAt, zone), e.place.takeIf { it.isNotBlank() }?.let { isolate(it) }, e.className?.let { isolate(it) })
     if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
 }
 
-/** "16:00–18:00" on one school day; with the dates when it runs over several. Null when a time is not an instant. */
+/**
+ * "16:00–18:00" on one school day ([withDay] puts the day first, for lists that are not under a day heading); with
+ * the dates when it runs over several. Null when a time is not an instant.
+ */
 @Composable
-private fun eventTimes(e: CalendarItem.Event, zone: String?): String? {
-    val start = schoolMoment(e.startsAt, zone)
-    val end = schoolMoment(e.endsAt, zone)
+internal fun eventTimes(startsAt: String, endsAt: String, zone: String?, withDay: Boolean = false): String? {
+    val start = schoolMoment(startsAt, zone)
+    val end = schoolMoment(endsAt, zone)
     if (start == null || end == null) return null
-    if (start.first == end.first) return leftToRight(stringResource(R.string.timetable_times, start.second, end.second))
     val months = monthNames()
+    if (start.first == end.first && withDay) {
+        val weekday = stringArrayResource(R.array.weekdays_long)[start.first.isoDayOfWeek() - 1]
+        val day = stringResource(R.string.calendar_day, weekday, formatCalendarDate(start.first, months))
+        return "$day ${leftToRight(stringResource(R.string.timetable_times, start.second, end.second))}"
+    }
+    if (start.first == end.first) return leftToRight(stringResource(R.string.timetable_times, start.second, end.second))
     return stringResource(
         R.string.calendar_event_span,
         "${formatCalendarDate(start.first, months)} ${leftToRight(start.second)}",

@@ -30,7 +30,7 @@ object RoleNavigation {
      * platform's navigation order can be read (docs/HANDOFF.md).
      */
     private val moreOrder: List<Module> = listOf(
-        Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.CALENDAR, Module.TIMETABLE,
+        Module.NOTIFICATIONS, Module.ANNOUNCEMENTS, Module.CALENDAR, Module.EVENTS, Module.TIMETABLE,
         Module.HOMEWORK, Module.ATTENDANCE, Module.GRADES, Module.CLASSES, Module.CHAT,
         Module.DOCUMENTS, Module.FORMS, Module.POLICIES, Module.SIGNATURES, Module.SEND_FOR_SIGNATURE,
         Module.FEES, Module.EXPENSES, Module.EXPENSE_APPROVALS, Module.LEAVE, Module.HR,

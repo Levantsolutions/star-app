@@ -14,6 +14,7 @@ import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.ConcernsData
+import com.starucation.core.data.EventsData
 import com.starucation.core.data.ExpensesData
 import com.starucation.core.data.FamilyData
 import com.starucation.core.json.objects
@@ -122,7 +123,8 @@ class DemoSource(
     /** The platform instant of a wall-clock time ("HH:mm") on a school day, in the school's zone. */
     atSchoolTime: (CalendarDate, String) -> String = { d, _ -> noonUtc(d) },
 ) : SchoolDataSource, ExpensesData by DemoExpenses(data, progress, personaId, today), ConcernsData by DemoConcerns,
-    FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime) {
+    FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime),
+    EventsData by DemoEvents(data, personaId, today, atSchoolTime) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
@@ -384,6 +386,8 @@ class DemoSource(
             Module.HOMEWORK, Module.GRADES, Module.ATTENDANCE -> role != Role.BOARD && role != Role.STAFF
             Module.REPORTS -> role != Role.GUARDIAN && role != Role.STUDENT
             Module.CHAT -> role != Role.GUARDIAN
+            // Event replies are a guardian's, for their children (contract v1 step 1.2).
+            Module.EVENTS -> role == Role.GUARDIAN
             else -> true
         }
     }

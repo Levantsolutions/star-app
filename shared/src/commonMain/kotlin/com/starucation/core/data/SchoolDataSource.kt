@@ -14,7 +14,7 @@ import com.starucation.core.model.NotificationPage
  * dataset. Screens are written once against this interface.
  */
 interface SchoolDataSource :
-    SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData, FamilyData {
+    SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData, FamilyData, EventsData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>

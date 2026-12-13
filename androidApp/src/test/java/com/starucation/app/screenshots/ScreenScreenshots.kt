@@ -456,6 +456,13 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianCalendar() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar")
     @Test fun guardianCalendarDark() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_dark", dark = true)
     @Test fun guardianCalendarLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.CALENDAR), "calendar_text200", fontScale = 2f)
+    // ---- events (wiring step 3d-1): the upcoming list and the priced trip's page, light, dark and at 200% text ----
+    @Test fun guardianEvents() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events")
+    @Test fun guardianEventsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_dark", dark = true)
+    @Test fun guardianEventsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_text200", fontScale = 2f)
+    @Test fun guardianEvent() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "event", focus = TRIP)
+    @Test fun guardianEventDark() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "event_dark", dark = true, focus = TRIP)
+    @Test fun guardianEventLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "event_text200", fontScale = 2f, focus = TRIP)
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
@@ -774,7 +781,7 @@ private val LATIN_SET = setOf(
     "demo_guardian_today_text200", "demo_guardian_more", "demo_guardian_more_dark",
     "demo_guardian_language", "demo_guardian_language_dark", "demo_guardian_language_xl",
     "demo_guardian_signatures", "demo_guardian_signatures_dark", "demo_guardian_fees", "demo_guardian_fees_dark",
-    "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_notifications",
+    "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_events", "demo_guardian_event_dark", "demo_guardian_notifications",
     "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
     "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
     "demo_teacher_attendance_xl_dark", "demo_teacher_expenses_new", "demo_teacher_expenses_new_dark",
@@ -783,6 +790,9 @@ private val LATIN_SET = setOf(
     "demo_principal_approvals", "demo_principal_approvals_dark", "demo_principal_approval_review",
     "demo_principal_approval_review_dark", "demo_staff_today", "appearance", "appearance_dark", "appearance_xl",
 )
+
+/** The demo's priced class trip, the event page with the most on it. */
+private const val TRIP = "demo-event-trip"
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"

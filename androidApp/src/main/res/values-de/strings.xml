@@ -426,4 +426,27 @@
     <string name="calendar_collected_by">Abgeholt von %1$s</string>
     <string name="calendar_collector_relation">%1$s (%2$s)</string>
     <string-array name="weekdays_long"><item>Montag</item><item>Dienstag</item><item>Mittwoch</item><item>Donnerstag</item><item>Freitag</item><item>Samstag</item><item>Sonntag</item></string-array>
+    <string name="module_events">Veranstaltungen</string>
+    <string name="events_upcoming">Anstehend</string>
+    <string name="events_past">Vergangen</string>
+    <string name="events_truncated">Es werden die ersten 200 Veranstaltungen angezeigt. Ältere erhalten Sie bei der Schule.</string>
+    <string name="events_none_upcoming">Keine anstehenden Veranstaltungen.</string>
+    <string name="events_none_past">Keine vergangenen Veranstaltungen.</string>
+    <string name="events_open">Veranstaltung öffnen</string>
+    <string name="events_going">Nimmt teil</string>
+    <string name="events_maybe">Vielleicht</string>
+    <string name="events_not_going">Nimmt nicht teil</string>
+    <string name="events_no_reply">Noch keine Antwort</string>
+    <string name="events_fee">Gebühr: %1$s</string>
+    <string name="events_fee_unknown">Für diese Veranstaltung fällt eine Gebühr an.</string>
+    <string name="events_fee_awaiting">Die Schule muss diese Gebühr noch genehmigen.</string>
+    <string name="events_cancelled_notice">Die Schule hat diese Veranstaltung abgesagt.</string>
+    <string name="events_capacity">Plätze: %1$s</string>
+    <string name="events_counts">Nimmt teil: %1$s · Vielleicht: %2$s · Nimmt nicht teil: %3$s</string>
+    <string name="events_replies">Ihre Antworten</string>
+    <string name="events_replies_closed">Für diese Veranstaltung sind keine Antworten mehr möglich.</string>
+    <string name="events_released">Rechnung %1$s wurde aktualisiert.</string>
+    <string name="events_reply_conflict">Diese Antwort konnte nicht gespeichert werden. Die Veranstaltung ist vielleicht voll oder geschlossen. Öffnen Sie sie erneut.</string>
+    <string name="events_sending">Wird gesendet…</string>
+    <string name="events_charge">Für diese Antwort wurde Rechnung %1$s erstellt.</string>
 </resources>

@@ -1,12 +1,16 @@
 package com.starucation.core.api
 
 import com.starucation.core.FakeTransport
+import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.Module
 import com.starucation.core.data.EventCharge
 import com.starucation.core.data.EventCounts
 import com.starucation.core.data.EventResponse
 import com.starucation.core.data.EventWindow
+import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.ReleasedCharge
 import com.starucation.core.host.ApiHost
+import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.ok
@@ -157,5 +161,53 @@ class EventsApiTest {
         val t = FakeTransport(status(503), ok(reply))
         assertTrue(events(t).reply("t", "e1", "s1", EventResponse.GOING) is ApiResult.Failed)
         assertEquals(1, t.sent.size)
+    }
+
+    // ---- permission gating ---------------------------------------------------------------------
+
+    private fun answer(write: Boolean, vararg features: String) = CapabilityAnswer.parse(
+        """{"contract":{"version":1,"steps":["1.1","1.2"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"role":"GUARDIAN",
+            "features":{${features.joinToString(",") { "\"$it\":{\"read\":true,\"write\":$write}" }}},
+            "stepUp":{"proofs":["code"],"windowSeconds":300},"uploads":{"maxBytes":1,"maxFiles":1,"types":[]},
+            "school":{"name":"S","timeZone":"America/Vancouver","locale":"en"}}"""
+    )
+
+    private fun source(t: FakeTransport, answer: CapabilityAnswer) =
+        PlatformSource(api(t), { "tok" }, { CalendarDate(2026, 12, 7) }, capabilityFetcher = { ApiResult.Ok(answer) })
+
+    @Test
+    fun noEventCallWithoutTheFeature() = runSuspend {
+        val t = FakeTransport()
+        val s = source(t, answer(true, "family", "calendar"))
+        // Before the answer is read, and after it, nothing is sent while `events` is absent.
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.events(EventWindow.UPCOMING))
+        s.capabilities()
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.events(EventWindow.PAST))
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.event("e1"))
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.replyEvent("e1", "s1", EventResponse.GOING))
+        assertTrue(t.sent.isEmpty())
+        assertFalse(Module.EVENTS in answer(true, "calendar").features)
+    }
+
+    @Test
+    fun readingWithoutWriteNeverSendsAReply() = runSuspend {
+        val t = FakeTransport(ok(body), ok("""{"event":$fair}"""))
+        val s = source(t, answer(false, "events"))
+        s.capabilities()
+        assertEquals(3, (s.events(EventWindow.UPCOMING) as ApiResult.Ok).value.events.size)
+        assertEquals("e1", (s.event("e1") as ApiResult.Ok).value.id)
+        assertEquals(ApiResult.Failed(ApiError.NotOpenToApp), s.replyEvent("e1", "s1", EventResponse.GOING))
+        assertEquals(2, t.sent.size)
+        assertTrue(Module.EVENTS in answer(false, "events").features)
+    }
+
+    @Test
+    fun writeOpensTheReply() = runSuspend {
+        val t = FakeTransport(ok(reply))
+        val s = source(t, answer(true, "events"))
+        s.capabilities()
+        assertEquals(EventResponse.NOT_GOING, (s.replyEvent("e1", "s1", EventResponse.NOT_GOING) as ApiResult.Ok).value.response)
+        assertEquals(HttpMethod.POST, t.sent.single().method)
+        assertTrue(t.sent.single().url.endsWith("/api/v1/mobile/events/e1/reply"))
     }
 }

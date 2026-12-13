@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BarChart
@@ -63,6 +64,7 @@ object StarIcons {
     fun module(m: Module): ImageVector = when (m) {
         Module.TODAY -> Icons.Rounded.Home
         Module.CALENDAR -> Icons.Rounded.CalendarMonth
+        Module.EVENTS -> Icons.Rounded.Event
         Module.MESSAGES -> Icons.AutoMirrored.Rounded.Message
         Module.CHAT -> Icons.Rounded.Forum
         Module.ANNOUNCEMENTS -> Icons.Rounded.Campaign
