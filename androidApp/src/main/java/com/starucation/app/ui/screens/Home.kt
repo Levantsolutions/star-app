@@ -169,7 +169,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                 if (role == Role.GUARDIAN && chosen != null && chosen.summary != null) item { ChildCard(chosen) { openChild = chosen.id } }
                 // The chosen child's notices to the school, when there are any (wiring step 3d-3a).
                 if (role == Role.GUARDIAN && chosen != null) {
-                    familyNotices(notices, chosen.id, canCancelNotices(model.isDemo, state.engine), showEmpty = false, months, model.notices)
+                    familyNotices(notices, chosen.id, canWriteNotices(model.isDemo, state.engine), showEmpty = false, months, model.notices)
                 }
                 val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
                 when (val t = state.today) {

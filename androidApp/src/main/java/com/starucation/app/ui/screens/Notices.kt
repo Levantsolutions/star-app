@@ -32,12 +32,13 @@ import com.starucation.core.model.CalendarDate
 /**
  * One child's absence notices and pickup changes (wiring step 3d-3a), on home and on the child page. Hidden when the
  * platform does not serve notices to the app. The words say what the school has, never when it will read a notice.
- * A collector's name and a note are the platform's plain text.
+ * A collector's name and a note are the platform's plain text. The child page ([showEmpty]) also offers a new notice
+ * (step 3d-3b) when the account may write notices.
  */
 internal fun LazyListScope.familyNotices(
     state: NoticesState,
     childId: String,
-    canCancel: Boolean,
+    canWrite: Boolean,
     showEmpty: Boolean,
     months: MonthNames,
     model: NoticesModel,
@@ -53,13 +54,14 @@ internal fun LazyListScope.familyNotices(
             if (mine.isEmpty() && !showEmpty) return
             item { SectionTitle(stringResource(R.string.notices_title)) }
             if (mine.isEmpty()) item { FamilyMuted(stringResource(R.string.notices_none)) }
-            items(mine, key = { "notice:${it.id}" }) { n -> NoticeCard(n, state, canCancel, months, model) }
+            items(mine, key = { "notice:${it.id}" }) { n -> NoticeCard(n, state, canWrite, months, model) }
+            if (showEmpty && canWrite) noticeWriting(state, childId, months, model)
         }
     }
 }
 
-/** A notice can be cancelled in the demo (whose answer lists no feature keys), or when the answer lists `notices` for writing. */
-internal fun canCancelNotices(isDemo: Boolean, engine: CapabilityEngine): Boolean =
+/** Notices can be sent and cancelled in the demo (whose answer lists no feature keys), or when the answer lists `notices` for writing. */
+internal fun canWriteNotices(isDemo: Boolean, engine: CapabilityEngine): Boolean =
     isDemo || engine.canWriteFeature(PlatformFeatures.NOTICES)
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -116,7 +118,7 @@ private fun statusText(s: NoticeStatus): String = stringResource(
 )
 
 @Composable
-private fun reasonText(r: AbsenceReason): String = stringResource(
+internal fun reasonText(r: AbsenceReason): String = stringResource(
     when (r) {
         AbsenceReason.ILLNESS -> R.string.notices_reason_illness
         AbsenceReason.APPOINTMENT -> R.string.notices_reason_appointment
@@ -127,7 +129,7 @@ private fun reasonText(r: AbsenceReason): String = stringResource(
 )
 
 @Composable
-private fun relationText(r: CollectorRelation): String = stringResource(
+internal fun relationText(r: CollectorRelation): String = stringResource(
     when (r) {
         CollectorRelation.PARENT -> R.string.notices_relation_parent
         CollectorRelation.GRANDPARENT -> R.string.notices_relation_grandparent

@@ -74,6 +74,7 @@ import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
+import com.starucation.app.ui.screens.NoticesModel
 import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.ShellModel
@@ -100,6 +101,8 @@ import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.demo.DemoProgressStore
 import com.starucation.core.demo.DemoSource
+import com.starucation.core.data.AbsenceReason
+import com.starucation.core.data.NoticeKind
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 import com.starucation.core.update.ConfigStore
@@ -391,9 +394,15 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     /**
      * A guardian's first child's page, as it opens from the card on home. With [askCancel], the open absence notice
-     * waits for the second tap of its cancel (wiring step 3d-3a).
+     * waits for the second tap of its cancel (wiring step 3d-3a); with [write], a new notice is being written (3d-3b).
      */
-    private fun childPage(name: String, dark: Boolean = false, fontScale: Float = 1f, askCancel: Boolean = false) {
+    private fun childPage(
+        name: String,
+        dark: Boolean = false,
+        fontScale: Float = 1f,
+        askCancel: Boolean = false,
+        write: ((NoticesModel, String) -> Unit)? = null,
+    ) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
@@ -408,6 +417,12 @@ abstract class ScreenScreenshots(private val lang: String) {
                 androidx.compose.runtime.LaunchedEffect(Unit) {
                     model.notices.refresh()
                     model.notices.ask(DEMO_ABSENCE)
+                }
+            }
+            if (write != null) {
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    model.notices.refresh()
+                    write(model.notices, persona.children.first())
                 }
             }
         }
@@ -484,6 +499,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianNoticeCancel() = childPage("notice_cancel", askCancel = true)
     @Test fun guardianNoticeCancelDark() = childPage("notice_cancel_dark", dark = true, askCancel = true)
     @Test fun guardianNoticeCancelLargeText() = childPage("notice_cancel_text200", fontScale = 2f, askCancel = true)
+    @Test fun guardianNoticeAbsence() = childPage("notice_absence", write = ::absenceDraft)
+    @Test fun guardianNoticeAbsenceDark() = childPage("notice_absence_dark", dark = true, write = ::absenceDraft)
+    @Test fun guardianNoticeAbsenceLargeText() = childPage("notice_absence_text200", fontScale = 2f, write = ::absenceDraft)
+    @Test fun guardianNoticePickupMissing() = childPage("notice_pickup_missing", write = ::pickupTried)
     @Test fun guardianAnnouncements() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements")
     @Test fun guardianAnnouncementsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_dark", dark = true)
     @Test fun guardianAnnouncementsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_text200", fontScale = 2f)
@@ -802,6 +821,7 @@ private val LATIN_SET = setOf(
     "demo_guardian_signatures", "demo_guardian_signatures_dark", "demo_guardian_fees", "demo_guardian_fees_dark",
     "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_events", "demo_guardian_event_dark", "demo_guardian_forms", "demo_guardian_slip_dark",
     "demo_guardian_notice_cancel_dark",
+    "demo_guardian_notice_absence_dark",
     "demo_guardian_notifications",
     "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
     "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
@@ -818,6 +838,19 @@ private const val SLIP = "demo-form-trip-slip"
 
 /** The demo's open absence notice, the one a guardian can still cancel. */
 private const val DEMO_ABSENCE = "demo-notice-absence"
+
+/** An absence being written for the day after the screenshots' today, with a reason chosen (wiring step 3d-3b). */
+private fun absenceDraft(notices: NoticesModel, childId: String) {
+    notices.write(childId, NoticeKind.ABSENCE)
+    notices.edit { it.copy(firstDay = CalendarDate(2026, 12, 8), reason = AbsenceReason.ILLNESS) }
+}
+
+/** A pickup change sent with no name yet: the form says what is missing, and nothing is sent. */
+private fun pickupTried(notices: NoticesModel, childId: String) {
+    notices.write(childId, NoticeKind.PICKUP)
+    notices.edit { it.copy(firstDay = CalendarDate(2026, 12, 7)) }
+    notices.send()
+}
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
