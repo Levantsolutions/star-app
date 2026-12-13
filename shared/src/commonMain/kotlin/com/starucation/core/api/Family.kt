@@ -29,8 +29,9 @@ import kotlin.math.roundToInt
 
 /**
  * The guardian routes of wiring step 3a (contract v1 step 1.2): the overview, one child's page and the announcements.
- * Each answer is an explicit field list (platform 21e0ab03); fields the app does not know are ignored. Another role's token gets 403 `forbidden`; a child or school the guardian may not see
- * is 404, the same as a child that does not exist.
+ * Each answer is an explicit field list (platform 21e0ab03); fields the app does not know are ignored. Another role's
+ * token gets 403 `forbidden`; a child or school the guardian may not see is 404, the same as a child that does not
+ * exist.
  */
 class FamilyApi(private val api: MobileApi) {
 
