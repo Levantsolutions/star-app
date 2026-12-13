@@ -105,7 +105,7 @@ private fun LazyListScope.eventList(list: EventList, window: EventWindow, zone: 
         FamilyCard {
             EventHeader(e, zone)
             e.fee?.let { FeeLine(it, zone) }
-            replies(e.children)?.let { FamilyMuted(it) }
+            if (!e.cancelled) replies(e.children)?.let { FamilyMuted(it) }
             QuietButton(stringResource(R.string.events_open), { onOpen(e.id) })
         }
     }

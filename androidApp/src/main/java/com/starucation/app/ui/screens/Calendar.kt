@@ -205,7 +205,8 @@ internal fun eventTimes(startsAt: String, endsAt: String, zone: String?, withDay
     if (start.first == end.first && withDay) {
         val weekday = stringArrayResource(R.array.weekdays_long)[start.first.isoDayOfWeek() - 1]
         val day = stringResource(R.string.calendar_day, weekday, formatCalendarDate(start.first, months))
-        return "$day ${leftToRight(stringResource(R.string.timetable_times, start.second, end.second))}"
+        // Isolated and separated, so the day's year never runs into the times in either direction.
+        return "${isolate(day)} · ${leftToRight(stringResource(R.string.timetable_times, start.second, end.second))}"
     }
     if (start.first == end.first) return leftToRight(stringResource(R.string.timetable_times, start.second, end.second))
     return stringResource(
