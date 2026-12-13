@@ -49,7 +49,7 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
 2. **Account security:** `GET capabilities` drives which tiles show (never client guesses); `POST step-up` and the retry-once rule for 403 `step_up_required`; two-step enrol and confirm, native password (temporary password), account password change and new recovery codes. Independent review before ready.
 3. **Family:** overview, children/{id}, week, notices (list, create, cancel), calendar, timetable, announcements, events and reply, forms and slip (with step-up `consent.sign`), inbox (list and send, no attachments). Split in four:
    - **3a** (merged, #37): overview, children/{id}, announcements. Credentials show as text only, with no verify link (the school's public address is not in the contract).
-   - **3b** (open): the child page's progress, graded work, attendance (counts and marks; the register calendar is not read), decisions and portfolio, with the fields listed at 21e0ab03 only.
+   - **3b** (open): the child page's progress, graded work, attendance (counts and marks; the register calendar is not read), decisions and portfolio, with the fields listed at 21e0ab03 only. Screenshots: `child_page_parts` (light, dark, 200% text) and `child_page_attendance`, EN and AR.
    - **3c:** week, calendar, timetable (`WeekHomework`, `CalendarItem`, `TimetableEntry` at 21e0ab03).
    - **3d:** events and reply, forms and slip (step-up `consent.sign`), notices, inbox.
 4. **Fees:** list, checkout (step-up `fee.pay`, `Idempotency-Key`, system browser tab) and the return by ref; only `GET fees/checkout/{ref}` says paid. Money is integer minor units plus currency. Independent review before ready.
