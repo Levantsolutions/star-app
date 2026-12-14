@@ -370,13 +370,6 @@ class MobileApi(
     }
 
     /**
-     * Step 1.1: the answer carries the platform marker. A header repeated by a proxy arrives joined with commas
-     * ("1, 1"); it counts only when every part is the marker value.
-     */
-    private fun fromPlatform(response: HttpResponse): Boolean =
-        response.header(PLATFORM_MARKER)?.split(',')?.all { it.trim() == PLATFORM_MARKER_VALUE } == true
-
-    /**
      * A redirect, 401, 403 or 407 without the contract's JSON error was answered by something in front of
      * the platform: a login wall, a proxy or a captive portal. Other statuses keep their meaning even
      * without JSON, so the platform's own plain 404 still reads as "not available here".
@@ -462,3 +455,10 @@ class MobileApi(
         }
     }
 }
+
+/**
+ * Step 1.1: the answer carries the platform marker. A header repeated by a proxy arrives joined with commas
+ * ("1, 1"); it counts only when every part is the marker value.
+ */
+private fun fromPlatform(response: HttpResponse): Boolean =
+    response.header(MobileApi.PLATFORM_MARKER)?.split(',')?.all { it.trim() == MobileApi.PLATFORM_MARKER_VALUE } == true
