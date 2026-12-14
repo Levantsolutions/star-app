@@ -6,9 +6,13 @@ import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
-import com.starucation.core.data.AttendanceRegister
+import com.starucation.core.data.ClassRegister
 import com.starucation.core.data.Mark
-import com.starucation.core.data.RegisterPupil
+import com.starucation.core.data.RegisterChange
+import com.starucation.core.data.RegisterRow
+import com.starucation.core.data.RosterPupil
+import com.starucation.core.data.SavedRow
+import com.starucation.core.data.TeachingClass
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStatus
 import com.starucation.core.data.CheckoutStep
@@ -336,43 +340,64 @@ class DemoSource(
         return ApiResult.Ok(Unit)
     }
 
-    override suspend fun currentRegister(): ApiResult<AttendanceRegister?> {
+    /**
+     * The classes the demo teacher has lessons with. The class of the lesson in progress or next today comes first, so the
+     * register opens on it. Made-up pupils only.
+     */
+    override suspend fun teachingClasses(): ApiResult<List<TeachingClass>> {
         if (persona.role != Role.TEACHER) return ApiResult.Failed(ApiError.NotFound)
-        val date = today()
-        val lessons = data.lessons.filter { it.forId == persona.id && it.weekday == date.isoDayOfWeek() && it.classId != null }
-            .sortedBy { it.start }
+        val lessons = data.lessons.filter { it.forId == persona.id && it.classId != null }
         val now = nowTime()
-        val lesson = lessons.firstOrNull { now >= it.start && now < it.end }
-            ?: lessons.firstOrNull { now < it.start }
-            ?: lessons.lastOrNull()
-            ?: return ApiResult.Ok(null)
-        val classId = lesson.classId ?: return ApiResult.Ok(null)
-        val key = "${persona.id}-${date.iso()}-${lesson.start}"
-        val saved = progress.isDone(key)
-        val pupils = data.pupils.filter { it.classId == classId }.map {
-            val mark = when {
-                !saved -> null
-                progress.isDone("$key#absent:${it.id}") -> Mark.ABSENT
-                progress.isDone("$key#late:${it.id}") -> Mark.LATE
-                progress.isDone("$key#present:${it.id}") -> Mark.PRESENT
-                else -> null
-            }
-            RegisterPupil(it.id, it.name, mark)
+        val current = lessons.filter { it.weekday == today().isoDayOfWeek() && now < it.end }.minByOrNull { it.start }?.classId
+        val taught = data.classes.filter { c -> lessons.any { it.classId == c.id } }.sortedBy { if (it.id == current) 0 else 1 }
+        val list = taught.map { c ->
+            val first = lessons.filter { it.classId == c.id }.minWith(compareBy({ it.weekday }, { it.start }))
+            TeachingClass(c.id, c.name, first.subject, first.room, null, data.pupils.count { it.classId == c.id })
         }
-        val className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty()
-        return ApiResult.Ok(AttendanceRegister(key, date, lesson.start, lesson.end, lesson.subject, className, pupils, saved))
+        return ApiResult.Ok(list)
     }
 
-    /** Recorded on the device only. Saving again replaces the marks. */
-    override suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit> {
-        val register = (currentRegister() as? ApiResult.Ok)?.value
-        if (register == null || register.lessonKey != lessonKey) return ApiResult.Failed(ApiError.NotFound)
-        val ids = register.pupils.map { it.id }.toSet()
-        if (marks.isEmpty() || !ids.containsAll(marks.keys)) return ApiResult.Failed(ApiError.Invalid("marks"))
-        progress.forget { it.startsWith("$lessonKey#") }
-        progress.markDone(listOf(lessonKey) + marks.map { (id, mark) -> "$lessonKey#${mark.name.lowercase()}:$id" })
-        return ApiResult.Ok(Unit)
+    override suspend fun roster(classId: String): ApiResult<List<RosterPupil>> {
+        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
+        val pupils = data.pupils.filter { it.classId == classId }
+        return ApiResult.Ok(pupils.mapIndexed { i, p -> RosterPupil(p.id, p.name, classId, demoAttendance(i)) })
     }
+
+    override suspend fun register(classId: String, date: CalendarDate?): ApiResult<ClassRegister> {
+        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
+        val day = date ?: today()
+        if (day > today()) return ApiResult.Failed(ApiError.Invalid("date"))
+        val key = registerKey(classId, day)
+        val rows = data.pupils.filter { it.classId == classId }.mapIndexed { i, p ->
+            val mark = Mark.entries.firstOrNull { progress.isDone("$key#${it.name.lowercase()}:${p.id}") }
+            RegisterRow(p.id, p.name, mark, null, demoAttendance(i), familyNotice = day == today() && i == 1)
+        }
+        val className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty()
+        return ApiResult.Ok(ClassRegister(classId, className, day, rows))
+    }
+
+    /** Recorded on the device only. Only the rows sent change; saving again replaces their marks. */
+    override suspend fun saveRegister(classId: String, date: CalendarDate, changes: List<RegisterChange>): ApiResult<List<SavedRow>> {
+        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
+        val ids = data.pupils.filter { it.classId == classId }.map { it.id }.toSet()
+        val sent = changes.map { it.enrollmentId }
+        val valid = changes.isNotEmpty() && changes.size <= MAX_REGISTER_ROWS && sent.toSet().size == sent.size && ids.containsAll(sent)
+        if (!valid || date > today()) return ApiResult.Failed(ApiError.Invalid("rows"))
+        val key = registerKey(classId, date)
+        val mine = sent.toSet()
+        progress.forget { k -> k.startsWith("$key#") && k.substringAfterLast(':') in mine }
+        progress.markDone(changes.map { "$key#${it.mark.name.lowercase()}:${it.enrollmentId}" })
+        val pct = data.pupils.filter { it.classId == classId }.mapIndexed { i, p -> p.id to demoAttendance(i) }.toMap()
+        return ApiResult.Ok(changes.map { SavedRow(it.enrollmentId, it.mark, it.note, pct[it.enrollmentId]) })
+    }
+
+    private fun teaches(classId: String): Boolean =
+        persona.role == Role.TEACHER && data.lessons.any { it.forId == persona.id && it.classId == classId }
+
+    private fun registerKey(classId: String, date: CalendarDate) = "register:${persona.id}:$classId:${date.iso()}"
+
+    /** A made-up attendance rate, fixed per place on the register. */
+    private fun demoAttendance(index: Int): Double = (100 - (index * 7) % 23).toDouble()
 
     /** Simulated payment: no gateway, no card, nothing leaves the device. */
     fun simulatePayment(invoiceId: String): Boolean {
@@ -385,6 +410,7 @@ class DemoSource(
 
     companion object {
         private const val REJECTED = "#rejected"
+        private const val MAX_REGISTER_ROWS = 300
 
         /** Section 4.1, as the demo applies it. Real mode reads permissions from the platform instead. */
         fun roleMayUse(role: Role, module: Module): Boolean = when (module) {
