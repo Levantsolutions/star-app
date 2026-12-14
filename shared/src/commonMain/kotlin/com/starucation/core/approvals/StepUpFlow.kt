@@ -90,7 +90,10 @@ class StepUpFlow<R : Any, T>(
         }
 
     /** Drops the held request, unless the page moved on and a newer one is held: a late answer never touches that. */
-    private fun done(state: State<T>, asked: Int): State<T> { if (asked == generation) pending = null; return state }
+    private fun done(state: State<T>, asked: Int): State<T> {
+        if (asked == generation) pending = null
+        return state
+    }
 
     companion object {
         fun problemOf(error: ApiError): Problem = when (error) {
