@@ -101,27 +101,27 @@ abstract class ExpenseScreenshots(private val lang: String) {
             ExpensesContent(PaddingValues(0.dp), model, ExpenseAccess(role, canWrite = true, camera = false), TODAY, focus)
         }
 
-    private fun sentBack(dark: Boolean = false, fontScale: Float = 1f) = screen("sent_back", Role.TEACHER, dark, fontScale, SENT_BACK)
-    @Test fun sentBack() = sentBack()
-    @Test fun sentBackDark() = sentBack(dark = true)
-    @Test fun sentBackText200() = sentBack(fontScale = 2f)
+    private fun sentBackShot(dark: Boolean = false, fontScale: Float = 1f) = screen("sent_back", Role.TEACHER, dark, fontScale, SENT_BACK)
+    @Test fun sentBack() = sentBackShot()
+    @Test fun sentBackDark() = sentBackShot(dark = true)
+    @Test fun sentBackText200() = sentBackShot(fontScale = 2f)
 
-    private fun queue(dark: Boolean = false, fontScale: Float = 1f) = screen("queue", Role.PRINCIPAL, dark, fontScale, null) { it.showQueue(true) }
-    @Test fun queue() = queue()
-    @Test fun queueDark() = queue(dark = true)
-    @Test fun queueText200() = queue(fontScale = 2f)
+    private fun queueShot(dark: Boolean = false, fontScale: Float = 1f) = screen("queue", Role.PRINCIPAL, dark, fontScale, null) { it.showQueue(true) }
+    @Test fun queue() = queueShot()
+    @Test fun queueDark() = queueShot(dark = true)
+    @Test fun queueText200() = queueShot(fontScale = 2f)
 
-    private fun decide(dark: Boolean = false, fontScale: Float = 1f) = screen("decide", Role.PRINCIPAL, dark, fontScale, WAITING)
-    @Test fun decide() = decide()
-    @Test fun decideDark() = decide(dark = true)
-    @Test fun decideText200() = decide(fontScale = 2f)
+    private fun decideShot(dark: Boolean = false, fontScale: Float = 1f) = screen("decide", Role.PRINCIPAL, dark, fontScale, WAITING)
+    @Test fun decide() = decideShot()
+    @Test fun decideDark() = decideShot(dark = true)
+    @Test fun decideText200() = decideShot(fontScale = 2f)
 
     /** The approver tapped Approve; the platform asked for a fresh code first. */
-    private fun stepUp(dark: Boolean = false, fontScale: Float = 1f) =
+    private fun stepUpShot(dark: Boolean = false, fontScale: Float = 1f) =
         screen("step_up", Role.PRINCIPAL, dark, fontScale, null) { it.open(WAITING); it.decide(ClaimDecision.APPROVED, null) }
-    @Test fun stepUp() = stepUp()
-    @Test fun stepUpDark() = stepUp(dark = true)
-    @Test fun stepUpText200() = stepUp(fontScale = 2f)
+    @Test fun stepUp() = stepUpShot()
+    @Test fun stepUpDark() = stepUpShot(dark = true)
+    @Test fun stepUpText200() = stepUpShot(fontScale = 2f)
 }
 
 /** Made-up claims for the shots. Writes are never reached, except a decision, which asks for step-up. */

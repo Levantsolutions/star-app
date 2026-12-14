@@ -412,6 +412,7 @@
     <string name="expenses_uncertain">We couldn\'t confirm this went through. Check your claims before trying again.</string>
     <string name="expenses_changed">This claim has changed. Here it is as it stands now.</string>
     <string name="expenses_gone">This claim is no longer available.</string>
+    <string name="expenses_receipts_again">These receipts could not be used. Choose them again.</string>
     <string name="expenses_not_yours">This claim isn\'t yours to decide.</string>
     <string name="expenses_need_comment">Add a comment to say why.</string>
     <string name="expenses_receipts_saved">Receipts saved</string>

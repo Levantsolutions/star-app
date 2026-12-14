@@ -77,7 +77,8 @@ data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<R
             val listed = answer.uploadTypes.mapNotNull(ReceiptType::fromMime).toSet()
             return ReceiptLimits(
                 maxBytes = answer.uploadMaxBytes?.takeIf { it > 0 }?.coerceAtMost(CONTRACT_MAX_BYTES) ?: CONTRACT_MAX_BYTES,
-                maxFiles = answer.uploadMaxFiles?.takeIf { it > 0 }?.coerceAtMost(CONTRACT_MAX_FILES) ?: CONTRACT_MAX_FILES,
+                // `uploads.maxFiles` is per request (the inbox takes 3); a receipt goes up alone, and a claim holds 10.
+                maxFiles = CONTRACT_MAX_FILES,
                 types = if (answer.uploadTypes.isEmpty()) CONTRACT.types else listed,
             )
         }

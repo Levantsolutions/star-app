@@ -14,7 +14,8 @@ import com.starucation.core.model.Role
  * signs a slip. A 403 `step_up_required` asks for a code; the same decision is then sent once more, exactly as before.
  * A second `step_up_required` asks the person to confirm again: the app never loops, and never repeats the step-up
  * call itself. No proof is kept: the platform holds the step-up window. The pending decision (with its comment) is held
- * in memory only while the prompt is open, and dropped as soon as it is answered and on [close].
+ * in memory only while the prompt is open, and dropped as soon as it is answered, on cancel and on [close]. Leaving the
+ * screen with the prompt open keeps it in memory, never on disk, until one of those (D-091).
  */
 class DecideFlow(private val source: ExpensesData) {
 

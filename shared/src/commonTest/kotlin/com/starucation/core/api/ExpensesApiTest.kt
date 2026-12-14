@@ -7,6 +7,7 @@ import com.starucation.core.data.ExpenseStatus
 import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.data.PlatformSource
 import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 import com.starucation.core.expenses.ReceiptType
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.CalendarDate
@@ -203,7 +204,7 @@ class ExpensesApiTest {
         writer.capabilities()
         val limits = writer.receiptLimits()
         assertEquals(1_048_576L, limits.maxBytes)
-        assertEquals(3, limits.maxFiles)
+        assertEquals(ReceiptLimits.CONTRACT_MAX_FILES, limits.maxFiles, "uploads.maxFiles is per request, not per claim")
         assertEquals(setOf(ReceiptType.PNG, ReceiptType.PDF), limits.types)
         val jpeg = byteArrayOf(-1, -40, -1, -38, 0, 2, 0x11, -1, -39)
         assertEquals(ApiResult.Failed(ApiError.Invalid("receipt")), writer.uploadReceipt(ReceiptFile(jpeg, ReceiptType.JPEG)), "not a listed type")

@@ -170,7 +170,8 @@ class ExpensesModel(
     private suspend fun settleDecision(id: String, asked: Int, result: DecideFlow.State) {
         val error = ((result as? DecideFlow.State.Refused)?.problem as? DecideFlow.Problem.Error)?.error
         error?.let(onError)
-        if (_state.value.openId != id || page != asked) return
+        // The page closed or moved on: drop the answer, but free the screen for the next write.
+        if (_state.value.openId != id || page != asked) { _state.value = _state.value.copy(sending = false); return }
         _state.value = _state.value.copy(decide = result, sending = false)
         when {
             result is DecideFlow.State.Decided -> { refreshDetail(id); refreshQueue() }

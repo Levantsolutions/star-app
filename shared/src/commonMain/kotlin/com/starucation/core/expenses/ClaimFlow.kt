@@ -25,6 +25,8 @@ class ClaimFlow(private val source: ExpensesData) {
         data object Changed : Problem
         /** 404: the claim is not there for this person. */
         data object Gone : Problem
+        /** 404 on create: a receipt is not the person's own upload any more, so the receipts must be chosen again. */
+        data object ReceiptsRefused : Problem
         data class Error(val error: ApiError) : Problem
     }
 
@@ -45,7 +47,12 @@ class ClaimFlow(private val source: ExpensesData) {
         val ids = when (val u = upload(files)) { is Uploaded.Ids -> u.ids; is Uploaded.Stopped -> return u.outcome }
         val draft = when (val r = source.createClaim(claim, ids)) {
             is ApiResult.Ok -> r.value
-            is ApiResult.Failed -> return if (uncertain(r.error)) Outcome.Uncertain else Outcome.Refused(problem(r.error))
+            is ApiResult.Failed -> return when {
+                uncertain(r.error) -> Outcome.Uncertain
+                // Nothing was made yet, so a 404 can only mean a receipt the platform does not hold as this person's own.
+                r.error == ApiError.NotFound -> Outcome.Refused(Problem.ReceiptsRefused)
+                else -> Outcome.Refused(problem(r.error))
+            }
         }
         return when (val r = source.submitClaim(draft.id)) {
             is ApiResult.Ok -> Outcome.Submitted(r.value)

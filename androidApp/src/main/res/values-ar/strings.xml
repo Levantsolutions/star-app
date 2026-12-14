@@ -410,6 +410,7 @@
     <string name="expenses_uncertain">تعذّر التأكد من إتمام ذلك. يُرجى مراجعة مطالباتك قبل المحاولة مجددًا.</string>
     <string name="expenses_changed">تغيّرت هذه المطالبة. هذه حالتها الآن.</string>
     <string name="expenses_gone">لم تعد هذه المطالبة متاحة.</string>
+    <string name="expenses_receipts_again">تعذّر استخدام هذه الإيصالات. اخترها مرة أخرى.</string>
     <string name="expenses_not_yours">البتّ في هذه المطالبة ليس من صلاحياتك.</string>
     <string name="expenses_need_comment">يلزم تعليق يوضّح السبب.</string>
     <string name="expenses_receipts_saved">حُفظت الإيصالات</string>

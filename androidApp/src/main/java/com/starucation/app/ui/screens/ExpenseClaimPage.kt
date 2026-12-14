@@ -264,6 +264,7 @@ private fun claimProblem(problem: ClaimFlow.Problem): String = when (problem) {
     ClaimFlow.Problem.NeedsReceipt -> stringResource(R.string.expenses_need_receipt)
     ClaimFlow.Problem.Changed -> stringResource(R.string.expenses_changed)
     ClaimFlow.Problem.Gone -> stringResource(R.string.expenses_gone)
+    ClaimFlow.Problem.ReceiptsRefused -> stringResource(R.string.expenses_receipts_again)
     is ClaimFlow.Problem.Error -> problemText(problem.error)
 }
 

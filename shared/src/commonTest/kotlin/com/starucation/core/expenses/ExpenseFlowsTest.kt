@@ -83,10 +83,11 @@ class ExpenseFlowsTest {
         assertEquals(setOf(ReceiptType.PNG), wide.types)
         val narrow = ReceiptLimits.from(caps("""{"maxBytes":1000,"maxFiles":3,"types":[]}"""))
         assertEquals(1000L, narrow.maxBytes)
-        assertEquals(3, narrow.maxFiles)
+        // uploads.maxFiles is per request; a receipt goes up alone, so a claim still holds the contract's 10.
+        assertEquals(ReceiptLimits.CONTRACT_MAX_FILES, narrow.maxFiles)
         assertEquals(ReceiptType.entries.toSet(), narrow.types)
-        assertTrue(narrow.roomFor(2))
-        assertFalse(narrow.roomFor(3))
+        assertTrue(narrow.roomFor(9))
+        assertFalse(narrow.roomFor(10))
         assertFalse(narrow.fits(ByteArray(1001)))
         assertFalse(narrow.fits(ByteArray(0)))
     }
@@ -137,6 +138,13 @@ class ExpenseFlowsTest {
             assertEquals(ClaimFlow.Outcome.Uncertain, ClaimFlow(submitted).send(newClaim, emptyList()))
             assertEquals(listOf("create[]", "submit c1"), submitted.calls)
         }
+    }
+
+    @Test
+    fun aNotFoundOnCreateAsksForTheReceiptsAgain() = runSuspend {
+        val f = Fake(q(ApiResult.Ok("d1")), q(ApiResult.Failed(ApiError.NotFound)))
+        assertEquals(ClaimFlow.Outcome.Refused(ClaimFlow.Problem.ReceiptsRefused), ClaimFlow(f).send(newClaim, listOf(file())))
+        assertEquals(listOf("upload", "create[d1]"), f.calls)
     }
 
     @Test
