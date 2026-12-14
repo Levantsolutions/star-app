@@ -219,7 +219,7 @@ class FeesCheckoutTest {
     }
 
     companion object {
-        const val KEY = "Zk3_q-9TnVw2LbXy0aRc4dEf"
+        const val KEY = "test-key-0000-0000-0000"
         const val REF = "AbCdEfGhIjKlMnOpQr_-12"
         const val OTHER_REF = "zzzzzzzzzzzzzzzzzzzzzz"
         const val URL = "https://checkout.stripe.com/c/pay/cs_test_a1B2c3"
