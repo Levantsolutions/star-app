@@ -171,9 +171,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). With a [refusal] (a pupil's 403 `student_web_only` while the platform's pupil switch is off)
-     * it ends for good: nothing is retried, the token and offline copy are wiped without a network call, and the
-     * refusal's own screen shows.
+     * Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4).
+     *
+     * With a [refusal] (a pupil's 403 `student_web_only` while the platform's pupil switch is off) the session ends
+     * for good: nothing is retried, the token and offline copy are wiped without a network call, and the refusal's
+     * own screen shows.
      */
     fun sessionEnded(place: ReturnPoint?, refusal: Refusal? = null) {
         account.reset()
