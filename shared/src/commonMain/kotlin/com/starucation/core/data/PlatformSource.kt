@@ -6,6 +6,8 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
 import com.starucation.core.api.ExpensesApi
+import com.starucation.core.api.LeaveApi
+import com.starucation.core.api.StaffNoticesApi
 import com.starucation.core.api.PupilApi
 import com.starucation.core.api.FeesApi
 import com.starucation.core.api.FamilyApi
@@ -48,7 +50,9 @@ class PlatformSource(
     NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers),
     FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay), TeachingData by PlatformTeaching(TeacherApi(api), token, answers),
     TeacherWorkData by PlatformTeacherWork(TeacherWorkApi(api), token, answers),
-    ExpensesData by PlatformExpenses(ExpensesApi(api), AccountSecurityApi(api), token, answers, schoolDay) {
+    ExpensesData by PlatformExpenses(ExpensesApi(api), AccountSecurityApi(api), token, answers, schoolDay),
+    LeaveData by PlatformLeave(LeaveApi(api), AccountSecurityApi(api), token, answers, schoolDay),
+    StaffNoticesData by PlatformStaffNotices(StaffNoticesApi(api), token, answers, schoolDay) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
@@ -153,8 +157,8 @@ class PlatformSource(
     override suspend fun raiseConcern(text: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     /**
-     * Leave and signature decisions are not open to the app token yet (wiring step 7b and 8). Expense claims are decided
-     * on the expenses screen (wiring step 7a), not here.
+     * Signature decisions are not open to the app token yet (wiring step 8). Expense claims are decided on the expenses
+     * screen (wiring step 7a), leave on the leave screen and family notices in their own section (wiring step 7b), not here.
      */
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 

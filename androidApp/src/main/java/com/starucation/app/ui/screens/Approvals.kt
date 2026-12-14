@@ -45,6 +45,8 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.capability.Module
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.Decision
@@ -58,6 +60,32 @@ import com.starucation.core.format.formatMoney
  */
 @Composable
 fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
+    if (!model.isDemo) {
+        // Real mode (step 7b): the office's family notices, where the role and the capability answer allow them.
+        val shell by model.state.collectAsState()
+        val engine = shell.engine
+        val access = OfficeAccess(shell.me?.role, engine.isVisible(Module.APPROVALS), engine.canWriteFeature(PlatformFeatures.APPROVALS))
+        val hidden by model.staffNotices.state.collectAsState()
+        if (access.reads && !hidden.hidden) {
+            OfficeNoticesContent(padding, model.staffNotices, access, model.today)
+        } else {
+            // No notices for this person (role, permission or a 403): a quiet empty screen, never an error. The
+            // platform inbox is not open to the app, so it is never asked for here.
+            Column(Modifier.padding(padding).fillMaxSize().padding(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                Text(
+                    stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                EmptyState(stringResource(R.string.approvals_empty))
+            }
+        }
+        return
+    }
+    ApprovalsInbox(padding, model)
+}
+
+@Composable
+private fun ApprovalsInbox(padding: PaddingValues, model: ShellModel) {
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshApprovals() }
     var reviewing by rememberSaveable { mutableStateOf<String?>(null) }

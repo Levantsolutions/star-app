@@ -322,6 +322,8 @@ private fun ShellScreen(
             Module.HOMEWORK, Module.GRADES ->
                 if (role in TEACHING_ROLES) TeacherWorkRoute(t.module, padding, model, role) else PupilWork(t.module, padding, model, role, focus)
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
+            // Leave is real mode's (step 7b); the demo keeps its pending tile.
+            Module.LEAVE -> if (model.isDemo) ModulePendingScreen(padding, t.module) else LeaveScreen(padding, model)
             Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)
             Module.TIMETABLE -> TimetableScreen(padding, model)
             // The calendar route is a guardian's (step 1.2); other roles' calendars come with their own steps.
