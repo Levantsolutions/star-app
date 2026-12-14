@@ -101,6 +101,15 @@ object ContractV1 {
     val TEACHER_ASSIGNMENTS = Route(HttpMethod.GET, "/api/v1/mobile/teacher/assignments")
     val TEACHER_GRADING_QUEUE = Route(HttpMethod.GET, "/api/v1/mobile/teacher/grading-queue")
 
+    // Step 1.3 part 1 (expenses) and step 1.6 (receipts), wiring step 7a. No route here is repeated on its own.
+    val EXPENSES = Route(HttpMethod.GET, "/api/v1/mobile/expenses")
+    val EXPENSE_CREATE = Route(HttpMethod.POST, "/api/v1/mobile/expenses")
+    val EXPENSE = Route(HttpMethod.GET, "/api/v1/mobile/expenses/{id}")
+    val EXPENSE_RECEIPTS = Route(HttpMethod.PATCH, "/api/v1/mobile/expenses/{id}")
+    val EXPENSE_RECEIPT_UPLOAD = Route(HttpMethod.POST, "/api/v1/mobile/expenses/receipts")
+    val EXPENSE_SUBMIT = Route(HttpMethod.POST, "/api/v1/mobile/expenses/{id}/submit")
+    val EXPENSE_DECIDE = Route(HttpMethod.POST, "/api/v1/mobile/expenses/{id}/decide")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -115,6 +124,7 @@ object ContractV1 {
         PUPIL_OVERVIEW, PUPIL_WORK, PUPIL_PROGRESS, PUPIL_TIMETABLE,
         TEACHER_CLASSES, TEACHER_ROSTER, TEACHER_ATTENDANCE, TEACHER_ATTENDANCE_SAVE,
         TEACHER_ASSIGNMENTS, TEACHER_GRADING_QUEUE,
+        EXPENSES, EXPENSE_CREATE, EXPENSE, EXPENSE_RECEIPTS, EXPENSE_RECEIPT_UPLOAD, EXPENSE_SUBMIT, EXPENSE_DECIDE,
     )
 
     /** Notification page size bounds from the contract. */

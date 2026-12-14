@@ -1,0 +1,190 @@
+package com.starucation.app.ui.screens
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.starucation.app.R
+import com.starucation.app.platform.AndroidScratchFiles
+import com.starucation.app.platform.PhotoPrep
+import com.starucation.app.ui.components.Notice
+import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.SecondaryButton
+import com.starucation.app.ui.theme.StarColors
+import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
+import com.starucation.core.expenses.ReceiptType
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Why a picked file was not taken. The person is told about "that file", never by its name. */
+internal enum class ReceiptRefusal { TYPE, SIZE, UNREADABLE, COUNT }
+
+internal sealed interface PickedReceipt {
+    class Taken(val file: ReceiptFile) : PickedReceipt
+    class Refused(val why: ReceiptRefusal) : PickedReceipt
+}
+
+/**
+ * Reads one picked file into memory, in the order the liaison approved for step 7a:
+ * 1. the type from the file's own first bytes (never its name or the type the picker reports), against the types taken;
+ * 2. a JPEG goes through [PhotoPrep], so its location and other metadata never leave the phone (PNG and WebP go as
+ *    picked, and the platform re-encodes them; a PDF is kept as sent);
+ * 3. the size of the bytes that will actually be sent.
+ * Nothing is written to disk: the bytes stay in memory until sent or dropped.
+ */
+internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): PickedReceipt {
+    val resolver = context.contentResolver
+    return try {
+        val head = resolver.openInputStream(uri)?.use { readUpTo(it, HEAD_BYTES) } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+        val type = limits.typeOf(head) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
+        val bytes = if (type == ReceiptType.JPEG) {
+            PhotoPrep.prepare(context, uri)
+        } else {
+            // One byte past the limit is enough to know the file is too large, without reading all of it.
+            val cap = (limits.maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
+        } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+        if (!limits.fits(bytes)) return PickedReceipt.Refused(ReceiptRefusal.SIZE)
+        val file = ReceiptFile(bytes, type)
+        if (limits.sendable(file)) PickedReceipt.Taken(file) else PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (ignored: Exception) {
+        // A file the provider will not open, or one that went away: said as "could not be read", never with its name.
+        PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+    }
+}
+
+private fun readUpTo(input: InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(BUFFER_BYTES)
+    while (out.size() < limit) {
+        val n = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** The receipt's kind as people know it; the same in every language. */
+internal fun ReceiptType.label(): String = when (this) {
+    ReceiptType.PDF -> "PDF"
+    ReceiptType.JPEG -> "JPEG"
+    ReceiptType.PNG -> "PNG"
+    ReceiptType.WEBP -> "WebP"
+}
+
+/**
+ * The receipts of a claim being made or changed: one row each ("Receipt 1 · PDF", never a file name) with Remove, then
+ * "Choose a file" through the system's document picker, which needs no permission. The camera is offered only in the
+ * demo ([camera]). [held] lives in the caller's plain state, so nothing of it is saved or outlives the screen.
+ */
+@Composable
+internal fun ReceiptsField(held: List<ReceiptFile>, onChange: (List<ReceiptFile>) -> Unit, limits: ReceiptLimits, camera: Boolean, enabled: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refusal by remember { mutableStateOf<ReceiptRefusal?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(held)
+    val change by rememberUpdatedState(onChange)
+
+    fun take(uri: Uri, afterRead: () -> Unit) {
+        reading = true
+        scope.launch {
+            val picked = try { withContext(Dispatchers.IO) { readReceipt(context, uri, limits) } } finally { afterRead(); reading = false }
+            when {
+                picked is PickedReceipt.Refused -> refusal = picked.why
+                !limits.roomFor(current.size) -> refusal = ReceiptRefusal.COUNT
+                picked is PickedReceipt.Taken -> { refusal = null; change(current + picked.file) }
+            }
+        }
+    }
+
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) take(uri) { } }
+    // The demo's camera: the shot goes to the app's scratch folder and is deleted as soon as it is read.
+    val files = remember { AndroidScratchFiles(context.applicationContext) }
+    val scratch = remember { AndroidScratchFiles.scratch(context) }
+    var capture by remember { mutableStateOf<String?>(null) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val name = capture ?: return@rememberLauncherForActivityResult
+        capture = null
+        if (taken) take(files.uriFor(name)) { scratch.done(name) } else scratch.done(name)
+    }
+    DisposableEffect(Unit) { onDispose { scratch.sweep() } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        held.forEachIndexed { i, file ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.expenses_receipt_row, i + 1, file.type.label()),
+                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+                )
+                val name = stringResource(R.string.cd_remove_receipt, i + 1)
+                QuietButton(stringResource(R.string.expenses_remove_receipt), {
+                    if (enabled) change(current.filterIndexed { j, _ -> j != i })
+                }, modifier = Modifier.semantics { contentDescription = name })
+            }
+        }
+        refusal?.let { Notice(refusalText(it), NoticeTone.ERROR) }
+        if (limits.roomFor(held.size)) {
+            SecondaryButton(stringResource(R.string.expenses_choose_file), {
+                if (enabled && !reading) {
+                    try { choose.launch(limits.mimeTypes.toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
+                }
+            })
+            if (camera) {
+                SecondaryButton(stringResource(R.string.photo_take), {
+                    if (enabled && !reading) {
+                        val name = scratch.newCapture()
+                        capture = name
+                        try { takePicture.launch(files.uriFor(name)) } catch (ignored: ActivityNotFoundException) {
+                            scratch.done(name); capture = null; refusal = ReceiptRefusal.UNREADABLE
+                        }
+                    }
+                })
+            }
+        } else {
+            Text(stringResource(R.string.expenses_file_count), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+        }
+    }
+}
+
+@Composable
+private fun refusalText(why: ReceiptRefusal): String = stringResource(
+    when (why) {
+        ReceiptRefusal.TYPE -> R.string.expenses_file_type
+        ReceiptRefusal.SIZE -> R.string.expenses_file_size
+        ReceiptRefusal.UNREADABLE -> R.string.expenses_file_unreadable
+        ReceiptRefusal.COUNT -> R.string.expenses_file_count
+    }
+)
+
+private const val HEAD_BYTES = 16
+private const val BUFFER_BYTES = 16 * 1024

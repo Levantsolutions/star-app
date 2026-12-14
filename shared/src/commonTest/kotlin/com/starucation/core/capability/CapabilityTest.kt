@@ -99,10 +99,13 @@ class CapabilityTest {
 
     @Test
     fun aListedFeatureStaysHiddenUntilTheAppWiresIt() {
-        val a = CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"expenses\":"))
+        val a = CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"leave\":"))
         val e = CapabilityEngine(a)
         assertTrue(e.isVisible(Module.NOTIFICATIONS))
-        assertFalse(e.isVisible(Module.EXPENSES), "expenses is listed but its screens are not wired yet")
+        assertFalse(e.isVisible(Module.LEAVE), "leave is listed but its screens are not wired yet")
+        // Expenses are wired from step 7a.
+        assertTrue(PlatformFeatures.EXPENSES in PlatformFeatures.WIRED)
+        assertTrue(CapabilityEngine(CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"expenses\":"))).isVisible(Module.EXPENSES))
         assertEquals(null, a.schoolCurrency)
         // Fees are wired from step 4a: listed, they show; students never see them, whatever the answer says.
         val fees = CapabilityEngine(CapabilityAnswer.parse(guardianAnswer))

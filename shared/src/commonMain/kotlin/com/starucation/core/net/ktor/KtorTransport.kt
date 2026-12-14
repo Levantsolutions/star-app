@@ -13,7 +13,9 @@ import io.ktor.client.request.headers
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod as KtorMethod
+import io.ktor.http.content.ByteArrayContent
 import kotlinx.io.IOException
 import kotlinx.coroutines.CancellationException
 
@@ -48,8 +50,19 @@ class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientCon
                     HttpMethod.DELETE -> KtorMethod.Delete
                     HttpMethod.PATCH -> KtorMethod.Patch
                 }
-                headers { request.headers.forEach { (k, v) -> append(k, v) } }
-                request.body?.let { setBody(it) }
+                val bytes = request.bytes
+                if (bytes == null) {
+                    headers { request.headers.forEach { (k, v) -> append(k, v) } }
+                    request.body?.let { setBody(it) }
+                } else {
+                    // Ktor sets these two from the content itself and refuses them as headers.
+                    headers {
+                        request.headers.filterKeys { !it.equals(CONTENT_TYPE, true) && !it.equals(CONTENT_LENGTH, true) }
+                            .forEach { (k, v) -> append(k, v) }
+                    }
+                    val type = request.headers.entries.first { it.key.equals(CONTENT_TYPE, true) }.value
+                    setBody(ByteArrayContent(bytes, ContentType.parse(type)))
+                }
             }
             val headerMap = response.headers.entries().associate { (k, v) -> k to v.joinToString(",") }
             return HttpResponse(response.status.value, headerMap, response.bodyAsText())
@@ -67,5 +80,7 @@ class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientCon
     companion object {
         const val REQUEST_TIMEOUT_MILLIS = 20_000L
         const val CONNECT_TIMEOUT_MILLIS = 10_000L
+        private const val CONTENT_TYPE = "Content-Type"
+        private const val CONTENT_LENGTH = "Content-Length"
     }
 }

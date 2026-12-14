@@ -1,8 +1,11 @@
 package com.starucation.core.data
 
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.StepUpAnswer
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
 import com.starucation.core.model.Money
@@ -59,17 +62,41 @@ interface HomeworkData {
     suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit>
 }
 
-/** The person's own expense claims, and making one with a receipt photo (journey 14.5). */
+/**
+ * Expense claims (journey 14.5; contract step 1.3 part 1 and step 1.6, wiring step 7a). A claim is made as a draft with
+ * receipts uploaded first, then submitted; approvers decide claims with a fresh step-up. No call here is repeated on its
+ * own, and settling a claim stays on the website.
+ */
 interface ExpensesData {
-    /** The person's claims (newest first), the school's categories and its currency. */
+    /** The person's own claims (newest first), the school's categories, its currency and whether they may decide claims. */
     suspend fun expenses(): ApiResult<ExpenseClaims>
 
-    /**
-     * Makes and submits one claim with one receipt photo. The photo must already be a JPEG within
-     * [com.starucation.core.photo.PhotoLimits] with no metadata, and the claim must pass [NewExpenseClaim.problem];
-     * anything else is refused. Settling a claim stays on the website.
-     */
-    suspend fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray): ApiResult<Unit>
+    /** The claims waiting for this approver; never their own. Only for the approver roles when [expenses] says they may. */
+    suspend fun expenseQueue(): ApiResult<ExpenseClaims>
+
+    /** One claim the person may see. */
+    suspend fun expenseClaim(id: String): ApiResult<ExpenseClaim>
+
+    /** The receipt limits in force: the contract's, narrowed by the capability answer. */
+    fun receiptLimits(): ReceiptLimits
+
+    /** Uploads one checked receipt into the person's private document vault; answers its document id. */
+    suspend fun uploadReceipt(file: ReceiptFile): ApiResult<String>
+
+    /** Makes a draft claim naming receipts uploaded by [uploadReceipt]. */
+    suspend fun createClaim(claim: NewExpenseClaim, receiptIds: List<String>): ApiResult<ExpenseClaim>
+
+    /** Replaces the receipts of the person's own draft or sent-back claim. */
+    suspend fun replaceReceipts(id: String, receiptIds: List<String>): ApiResult<ExpenseClaim>
+
+    /** Sends the person's own draft or sent-back claim for approval. */
+    suspend fun submitClaim(id: String): ApiResult<ExpenseClaim>
+
+    /** Decides the current step of a claim (step-up `expenses.decide`: 403 `step_up_required` comes back as is). */
+    suspend fun decideClaim(id: String, decision: ClaimDecision, comment: String?): ApiResult<ExpenseClaim>
+
+    /** The code typed into the step-up prompt for a decision; sent only to the step-up route. */
+    suspend fun confirmClaimStepUp(code: String): StepUpAnswer
 }
 
 /** Fees and payment (journey 14.2). */

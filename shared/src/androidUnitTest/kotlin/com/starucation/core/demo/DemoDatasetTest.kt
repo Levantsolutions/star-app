@@ -25,6 +25,8 @@ import com.starucation.core.data.RegisterChange
 import com.starucation.core.data.MonthId
 import com.starucation.core.model.Money
 import com.starucation.core.data.NewExpenseClaim
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptType
 import com.starucation.core.data.ExpenseStatus
 import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.TodayItem
@@ -316,10 +318,16 @@ class DemoDatasetTest {
         val s = source("river-tch-3", store)
         val today = CalendarDate(2026, 12, 7)
         val claim = NewExpenseClaim("Glue sticks for the art club", Money(1299, "CAD"), "river-MAT", today)
-        assertTrue(s.submitExpense(claim, jpegWithExif) is ApiResult.Failed)
-        assertTrue(s.submitExpense(claim.copy(amount = Money(1299, "EUR")), cleanJpeg) is ApiResult.Failed)
-        assertTrue(s.submitExpense(claim.copy(categoryId = null), cleanJpeg) is ApiResult.Failed)
-        assertTrue(s.submitExpense(claim, cleanJpeg) is ApiResult.Ok)
+        assertTrue(s.uploadReceipt(ReceiptFile(jpegWithExif, ReceiptType.JPEG)) is ApiResult.Failed, "a photo with metadata never goes")
+        assertTrue(s.uploadReceipt(ReceiptFile(cleanJpeg, ReceiptType.PNG)) is ApiResult.Failed, "the type is the bytes', not the label's")
+        val receipt = (s.uploadReceipt(ReceiptFile(cleanJpeg, ReceiptType.JPEG)) as ApiResult.Ok).value
+        assertTrue(s.createClaim(claim.copy(amount = Money(1299, "EUR")), listOf(receipt)) is ApiResult.Failed)
+        assertTrue(s.createClaim(claim.copy(categoryId = null), listOf(receipt)) is ApiResult.Failed)
+        val bare = (s.createClaim(claim, emptyList()) as ApiResult.Ok).value
+        assertEquals(ExpenseStatus.DRAFT, bare.status)
+        assertTrue(s.submitClaim(bare.id) is ApiResult.Failed, "a claim without a receipt is not submitted")
+        assertTrue(s.replaceReceipts(bare.id, listOf(receipt)) is ApiResult.Ok)
+        assertEquals(ExpenseStatus.SUBMITTED, (s.submitClaim(bare.id) as ApiResult.Ok).value.status)
         val first = (source("river-tch-3", store).expenses() as ApiResult.Ok).value.claims.first()
         assertEquals("Glue sticks for the art club", first.title)
         assertEquals(ExpenseStatus.SUBMITTED, first.status)

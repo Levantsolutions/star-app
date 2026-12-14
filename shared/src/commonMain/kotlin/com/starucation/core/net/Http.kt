@@ -27,8 +27,20 @@ data class HttpRequest(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val body: String? = null,
+    /**
+     * A binary body, sent instead of [body] (a multipart upload, contract step 1.6). The headers then carry its
+     * `Content-Type` and `Content-Length`; the transport passes both with the bytes. Never printed.
+     */
+    val bytes: ByteArray? = null,
 ) {
+    init { require(body == null || bytes == null) { "one body only" } }
+
     override fun toString(): String = "HttpRequest($method ${redactUrl(url)})"
+
+    override fun equals(other: Any?): Boolean = other is HttpRequest && method == other.method && url == other.url &&
+        headers == other.headers && body == other.body && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = ((method.hashCode() * 31 + url.hashCode()) * 31 + headers.hashCode()) * 31 + (body?.hashCode() ?: 0)
 }
 
 data class HttpResponse(
