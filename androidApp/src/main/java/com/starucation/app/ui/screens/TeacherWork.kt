@@ -1,6 +1,7 @@
 package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -129,9 +130,12 @@ private fun QueueCard(s: QueueSubmission, zone: String?, months: MonthNames) = F
  * (403, 404, a feature not listed) is never offered again, so it cannot become a loop.
  */
 @Composable
-private fun WorkProblem(error: ApiError, onRetry: () -> Unit) {
-    Notice(if (error is ApiError.Forbidden) stringResource(R.string.teacher_work_closed) else problemText(error), NoticeTone.ERROR)
-    if (error.problemKind() in RETRYABLE) SecondaryButton(stringResource(R.string.attendance_try_again), onRetry)
+private fun WorkProblem(error: ApiError, onRetry: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+    val kind = error.problemKind()
+    // A refusal (403, 404, a feature not listed) reads as "not open", never as the sign-in wording of problem_not_available.
+    val refused = error is ApiError.Forbidden || kind == ProblemKind.NOT_AVAILABLE
+    Notice(if (refused) stringResource(R.string.teacher_work_closed) else problemText(error), if (refused) NoticeTone.INFO else NoticeTone.ERROR)
+    if (kind in RETRYABLE) SecondaryButton(stringResource(R.string.attendance_try_again), onRetry)
 }
 
 private val RETRYABLE = setOf(ProblemKind.OFFLINE, ProblemKind.BUSY, ProblemKind.SERVER, ProblemKind.SERVICE_UNREACHABLE)
