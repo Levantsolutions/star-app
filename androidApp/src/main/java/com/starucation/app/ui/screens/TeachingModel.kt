@@ -84,7 +84,8 @@ class TeachingModel(
                 is ApiResult.Ok -> {
                     val chosen = previous.classId?.takeIf { id -> r.value.any { it.id == id } } ?: r.value.firstOrNull()?.id
                     _state.value = previous.copy(classes = Load.Ready(r.value, now()), classId = chosen)
-                    if (withRegister && chosen != null && previous.edits.isEmpty() && previous.register != Load.Loading) loadRegister(chosen, shownDate())
+                    val inFlight = previous.register == Load.Loading && previous.classId == chosen
+                    if (withRegister && chosen != null && previous.edits.isEmpty() && !inFlight) loadRegister(chosen, shownDate())
                 }
                 is ApiResult.Failed -> {
                     report(r.error)
@@ -97,7 +98,7 @@ class TeachingModel(
     /** Opens [classId]'s register for today. Unsaved marks of the class left behind are dropped. */
     fun chooseClass(classId: String) {
         if (_state.value.classes.let { it is Load.Ready && it.value.none { c -> c.id == classId } }) return
-        _state.value = _state.value.copy(classId = classId, edits = emptyMap(), justSaved = false, problem = null)
+        _state.value = _state.value.copy(classId = classId, register = Load.Loading, edits = emptyMap(), justSaved = false, problem = null)
         scope.launch { loadRegister(classId, null) }
     }
 
@@ -109,7 +110,7 @@ class TeachingModel(
         val target = shown.plusDays(if (forward) 1 else -1)
         if (target > today) return
         val classId = s.classId ?: return
-        _state.value = s.copy(edits = emptyMap(), justSaved = false, problem = null)
+        _state.value = s.copy(register = Load.Loading, edits = emptyMap(), justSaved = false, problem = null)
         scope.launch { loadRegister(classId, target.takeIf { it != today }) }
     }
 
@@ -118,7 +119,8 @@ class TeachingModel(
         val s = _state.value
         val register = (s.register as? Load.Ready)?.value ?: return
         val row = register.rows.firstOrNull { it.enrollmentId == enrollmentId } ?: return
-        val edits = if (row.mark == mark) s.edits - enrollmentId else s.edits + (enrollmentId to mark)
+        // While a save is on its way the row's mark may be about to change, so every tap is kept and settled when it answers.
+        val edits = if (row.mark == mark && !s.saving) s.edits - enrollmentId else s.edits + (enrollmentId to mark)
         _state.value = s.copy(edits = edits, justSaved = false, problem = if (s.problem == SaveProblem.CHECK_MARKS) null else s.problem)
     }
 
@@ -140,6 +142,8 @@ class TeachingModel(
         val changes = register.changes(s.edits)
         if (changes.isEmpty()) return false
         _state.value = s.copy(saving = true, problem = null, justSaved = false)
+        // A read of this register already on its way answers from before the save, so it is dropped; the screen stays as it is.
+        registerRequest++
         scope.launch {
             val r = guarded { source.saveRegister(register.classId, register.date, changes) }
             val current = _state.value
@@ -154,10 +158,16 @@ class TeachingModel(
             _state.value = when (r) {
                 // The platform's saved rows are the new state; the marks sent are not laid over them. A mark changed while
                 // the save was on its way stays, to be sent next.
-                is ApiResult.Ok -> current.copy(
-                    register = Load.Ready(shown.withSaved(r.value), now()), saving = false, justSaved = true,
-                    edits = current.edits.filterNot { (id, mark) -> changes.any { it.enrollmentId == id && it.mark == mark } },
-                )
+                is ApiResult.Ok -> {
+                    val saved = shown.withSaved(r.value)
+                    current.copy(
+                        register = Load.Ready(saved, now()), saving = false, justSaved = true,
+                        // What was sent is settled by the answer; a later tap stays unless it matches the saved row.
+                        edits = current.edits.filter { (id, mark) ->
+                            changes.none { it.enrollmentId == id && it.mark == mark } && saved.rows.any { it.enrollmentId == id && it.mark != mark }
+                        },
+                    )
+                }
                 is ApiResult.Failed -> {
                     val problem = problemOf(r.error)
                     if (problem == SaveProblem.TRY_AGAIN) report(r.error)

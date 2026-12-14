@@ -75,7 +75,6 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
     val register = (state.register as? Load.Ready)?.value
     // A class or day change waits here while the teacher decides whether to leave unsaved marks behind.
     var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var partial by remember { mutableStateOf(false) }
     var nothingChanged by remember { mutableStateOf(false) }
     val leave: (() -> Unit) -> Unit = { go -> if (state.edits.isEmpty()) go() else leaving = go }
     Column(Modifier.padding(padding).fillMaxSize()) {
@@ -117,29 +116,36 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
             }
         }
         if (canMark && register != null && register.rows.isNotEmpty()) {
-            val confirm = rememberConfirmHaptic()
-            val save = { confirm(); nothingChanged = !teaching.save() }
-            SaveBar(
-                label = stringResource(if (state.problem == SaveProblem.TRY_AGAIN) R.string.attendance_try_again else R.string.attendance_save),
-                enabled = !state.saving,
-            ) {
-                val unmarked = register.rows.count { (state.edits[it.enrollmentId] ?: it.mark) == null }
-                when {
-                    register.changes(state.edits).isEmpty() -> nothingChanged = true
-                    unmarked > 0 -> partial = true
-                    else -> save()
-                }
-            }
-            if (partial) {
-                StarAlertDialog(
-                    onDismissRequest = { partial = false },
-                    title = stringResource(R.string.attendance_partial_title),
-                    confirmButton = { QuietButton(stringResource(R.string.attendance_partial_confirm), { partial = false; save() }) },
-                    dismissButton = { QuietButton(stringResource(R.string.cancel), { partial = false }) },
-                )
-            }
+            RegisterSaveBar(register, state, teaching) { nothingChanged = it }
         }
         leaving?.let { go -> DiscardDialog(onLeave = { leaving = null; go() }, onStay = { leaving = null }) }
+    }
+}
+
+/** "Save register", asking first when some pupils have no mark; [onNothingChanged] says whether there was nothing to send. */
+@Composable
+private fun RegisterSaveBar(register: ClassRegister, state: TeachingState, teaching: TeachingModel, onNothingChanged: (Boolean) -> Unit) {
+    var partial by remember { mutableStateOf(false) }
+    val confirm = rememberConfirmHaptic()
+    val save = { confirm(); onNothingChanged(!teaching.save()) }
+    SaveBar(
+        label = stringResource(if (state.problem == SaveProblem.TRY_AGAIN) R.string.attendance_try_again else R.string.attendance_save),
+        enabled = !state.saving,
+    ) {
+        val unmarked = register.rows.count { (state.edits[it.enrollmentId] ?: it.mark) == null }
+        when {
+            register.changes(state.edits).isEmpty() -> onNothingChanged(true)
+            unmarked > 0 -> partial = true
+            else -> save()
+        }
+    }
+    if (partial) {
+        StarAlertDialog(
+            onDismissRequest = { partial = false },
+            title = stringResource(R.string.attendance_partial_title),
+            confirmButton = { QuietButton(stringResource(R.string.attendance_partial_confirm), { partial = false; save() }) },
+            dismissButton = { QuietButton(stringResource(R.string.cancel), { partial = false }) },
+        )
     }
 }
 

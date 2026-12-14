@@ -44,8 +44,9 @@ class TeachingModelTest {
         var registerGate: ((String, CalendarDate?) -> CompletableDeferred<Unit>?)? = null
         var saveGate: CompletableDeferred<Unit>? = null
 
-        override suspend fun teachingClasses(): ApiResult<List<TeachingClass>> =
-            ApiResult.Ok(listOf(TeachingClass("c1", "Grade 5A", null, null, null, 3), TeachingClass("c2", "Grade 6B", null, null, null, 0)))
+        var classes = listOf(TeachingClass("c1", "Grade 5A", null, null, null, 3), TeachingClass("c2", "Grade 6B", null, null, null, 0))
+
+        override suspend fun teachingClasses(): ApiResult<List<TeachingClass>> = ApiResult.Ok(classes)
         override suspend fun roster(classId: String): ApiResult<List<RosterPupil>> =
             if (classId == "c1") ApiResult.Ok(listOf(RosterPupil("e1", "Child One", "c1", 90.0))) else ApiResult.Failed(ApiError.NotFound)
         override suspend fun register(classId: String, date: CalendarDate?): ApiResult<ClassRegister> {
@@ -290,5 +291,64 @@ class TeachingModelTest {
         assertEquals(SaveProblem.CHECK_MARKS, m.state.value.problem)
         m.markRestPresent()
         assertNull(m.state.value.problem)
+    }
+
+    @Test
+    fun aRowMarkedAgainWhileSavingKeepsTheLastTap() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>().also { fake.saveGate = it }
+        val m = model(fake)
+        m.mark("e1", Mark.ABSENT)
+        m.save()
+        // Back to the loaded mark while the save is on its way: the platform will hold ABSENT, so PRESENT must be sent next.
+        m.mark("e1", Mark.PRESENT)
+        gate.complete(Unit)
+        assertEquals(Mark.ABSENT, m.register().rows[0].mark)
+        assertEquals(mapOf("e1" to Mark.PRESENT), m.state.value.edits)
+        fake.saveGate = null
+        m.save()
+        assertEquals(listOf(RegisterChange("e1", Mark.PRESENT, "Left at noon")), fake.saves.last())
+    }
+
+    @Test
+    fun aClassThatLeftTheListStillLoadsTheOneChosenInstead() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>()
+        fake.registerGate = { id, _ -> gate.takeIf { id == "c2" } }
+        val m = model(fake)
+        m.chooseClass("c2")
+        fake.classes = fake.classes.take(1)
+        m.refresh()
+        assertEquals("c1", m.state.value.classId)
+        assertEquals("c1", m.register().classId)
+        gate.complete(Unit)
+        assertEquals("c1", m.register().classId)
+    }
+
+    @Test
+    fun aReadFromBeforeTheSaveNeverCoversTheSavedRows() {
+        val fake = Fake(today, rows)
+        val m = model(fake)
+        val gate = CompletableDeferred<Unit>()
+        fake.registerGate = { _, _ -> gate }
+        m.refresh()
+        m.mark("e2", Mark.ABSENT)
+        m.save()
+        gate.complete(Unit)
+        assertEquals(Mark.ABSENT, m.register().rows[1].mark)
+        assertTrue(m.state.value.justSaved)
+    }
+
+    @Test
+    fun aRefreshWhileTheSameRegisterLoadsDoesNotReadItTwice() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>()
+        val m = model(fake)
+        fake.registerGate = { _, _ -> gate }
+        m.chooseClass("c2")
+        val before = fake.registerCalls.size
+        m.refresh()
+        assertEquals(before, fake.registerCalls.size)
+        gate.complete(Unit)
     }
 }
