@@ -38,7 +38,11 @@ import java.time.ZoneId
  */
 sealed interface Screen {
     data object Welcome : Screen
-    data class SignIn(val wrong: Boolean = false, val busy: Boolean = false, val problem: ApiError? = null, val again: Boolean = false) : Screen
+    data class SignIn(
+        val wrong: Boolean = false, val busy: Boolean = false, val problem: ApiError? = null, val again: Boolean = false,
+        /** The platform refused the request itself: check the email or sign-in ID (never the server's words). */
+        val checkDetails: Boolean = false,
+    ) : Screen
     data class TwoStep(val attemptsLeft: Int, val wrong: Boolean, val busy: Boolean = false, val problem: ApiError? = null) : Screen
     data object ChallengeEnded : Screen
     /** Step 1.7: turn on two-step sign-in in the app. [key] is a secret: the screen is a secure window. */
@@ -127,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = when (state) {
             SignInFlow.State.EnterCredentials -> Screen.SignIn()
             SignInFlow.State.WrongCredentials -> Screen.SignIn(wrong = true)
+            SignInFlow.State.CheckDetails -> Screen.SignIn(checkDetails = true)
             is SignInFlow.State.EnterCode -> Screen.TwoStep(state.attemptsLeft, state.wrongCode)
             is SignInFlow.State.Refused -> Screen.Refused(state.refusal)
             SignInFlow.State.ChallengeEnded -> Screen.ChallengeEnded

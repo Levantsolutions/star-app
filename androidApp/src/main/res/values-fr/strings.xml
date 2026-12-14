@@ -19,6 +19,7 @@
     <string name="sign_in_hide_password">Masquer</string>
     <string name="sign_in_button">Se connecter</string>
     <string name="sign_in_wrong">Ces identifiants n’ont pas été reconnus. Vérifiez votre adresse e-mail et votre mot de passe.</string>
+    <string name="sign_in_check_details">Vérifiez l’adresse e-mail ou l’identifiant de connexion, puis réessayez.</string>
     <string name="sign_in_again_title">Reconnectez-vous pour continuer</string>
     <string name="sign_in_again_body">Pour votre sécurité, vous avez été déconnecté. Votre brouillon est conservé et vous reviendrez là où vous étiez.</string>
     <string name="privacy_notice">Confidentialité</string>

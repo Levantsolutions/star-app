@@ -22,6 +22,7 @@
     <string name="sign_in_hide_password">Hide</string>
     <string name="sign_in_button">Sign in</string>
     <string name="sign_in_wrong">Those credentials were not recognised. Check your email address and password.</string>
+    <string name="sign_in_check_details">Check the email address or sign-in ID, then try again.</string>
     <string name="sign_in_again_title">Sign in again to continue</string>
     <string name="sign_in_again_body">For your safety you were signed out. Your draft is kept and you will return to where you were.</string>
     <string name="privacy_notice">Privacy</string>
