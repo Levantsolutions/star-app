@@ -111,6 +111,9 @@ class ShellModel(
     /** The school inbox, read only (wiring step 3d-4a). */
     val inbox = InboxModel(source, scope, now) { handle(it) }
 
+    /** A pupil's marked work and overall average, read only (wiring step 5). */
+    val grades = GradesModel(source, scope, now) { handle(it) }
+
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
 

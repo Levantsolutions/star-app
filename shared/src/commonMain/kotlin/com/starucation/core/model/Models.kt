@@ -18,8 +18,11 @@ enum class Role(val wire: String) {
     companion object {
         fun fromWire(value: String): Role? = entries.firstOrNull { it.wire == value }
 
-        /** Roles contract v1 signs in. Pupils get `student_web_only` (open owner decision); STUDENT exists here for the demo. */
-        val NATIVE: Set<Role> = setOf(PRINCIPAL, VICE_PRINCIPAL, BOARD, STAFF, TEACHER, GUARDIAN)
+        /**
+         * Roles contract v1 signs in. A pupil signs in only for testing, where the platform's pupil test switch is on
+         * (step pupil); elsewhere the platform answers `student_web_only` and the app explains that pupils use the web.
+         */
+        val NATIVE: Set<Role> = setOf(PRINCIPAL, VICE_PRINCIPAL, BOARD, STAFF, TEACHER, GUARDIAN, STUDENT)
     }
 }
 

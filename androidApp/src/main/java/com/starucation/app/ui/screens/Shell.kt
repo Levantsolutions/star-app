@@ -295,6 +295,8 @@ private fun ShellScreen(
             // Forms and permission slips are a guardian's (step 1.2).
             Module.FORMS -> if (role == Role.GUARDIAN) FormsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
             Module.MESSAGES -> InboxScreen(padding, model)
+            // Marks are a pupil's own (wiring step 5); other roles' grade views come with their own steps.
+            Module.GRADES -> if (role == Role.STUDENT) GradesScreen(padding, model) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

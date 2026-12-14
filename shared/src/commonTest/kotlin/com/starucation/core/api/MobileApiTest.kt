@@ -135,10 +135,12 @@ class MobileApiTest {
     }
 
     @Test
-    fun meAcceptsNullExpiryAndRefusesStudentRole() = runSuspend {
+    fun meAcceptsNullExpiryAndAPupilButRefusesAnUnknownRole() = runSuspend {
         val me = (api(FakeTransport(ok(meJson.replace("\"2026-12-03T20:00:00Z\"", "null")))).me("tok") as ApiResult.Ok).value
         assertEquals(null, me.expiresAt)
-        assertEquals(ApiResult.Failed(ApiError.Unexpected), api(FakeTransport(ok(meJson.replace("GUARDIAN", "STUDENT")))).me("tok"))
+        // A pupil signs in only where the platform's pupil test switch is on (step pupil); the platform decides that.
+        assertEquals(Role.STUDENT, (api(FakeTransport(ok(meJson.replace("GUARDIAN", "STUDENT")))).me("tok") as ApiResult.Ok).value.role)
+        assertEquals(ApiResult.Failed(ApiError.Unexpected), api(FakeTransport(ok(meJson.replace("GUARDIAN", "PLATFORM_ADMIN")))).me("tok"))
     }
 
     @Test
@@ -155,7 +157,7 @@ class MobileApiTest {
     @Test
     fun contractListsExactlyTheV1Routes() {
         // Grows only as a wiring PR adds contract routes (docs/PLATFORM_CHANGES.md).
-        assertEquals(35, ContractV1.routes.size)
+        assertEquals(39, ContractV1.routes.size)
         assertEquals(ContractV1.routes.size, ContractV1.routes.map { it.method to it.path }.toSet().size)
         assertTrue(ContractV1.routes.all { it.path.startsWith("/api/auth/native/") || it.path.startsWith("/api/v1/mobile/") })
     }

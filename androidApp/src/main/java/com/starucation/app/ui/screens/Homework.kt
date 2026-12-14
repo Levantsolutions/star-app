@@ -111,9 +111,12 @@ private fun HomeworkCard(task: HomeworkTask, months: MonthNames, isOpen: Boolean
                 Text(task.title, style = MaterialTheme.typography.titleMedium)
             }
         }
-        val details = listOfNotNull(task.childName, stringResource(R.string.today_due, formatCalendarDate(task.due, months)))
-        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+        // A pupil's work can come without a due day (wiring step 5); the line then leaves the day out.
+        val due = task.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
+        val details = listOfNotNull(task.childName, due)
+        if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         when {
+            task.marked -> StatusBadge(stringResource(R.string.homework_marked), NoticeTone.SUCCESS)
             task.submitted -> StatusBadge(stringResource(R.string.homework_submitted), NoticeTone.SUCCESS)
             !task.canSubmit -> Unit
             isOpen -> picker()

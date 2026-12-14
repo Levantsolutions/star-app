@@ -174,6 +174,11 @@
     <string name="homework_hand_in_photo">التسليم بصورة</string>
     <string name="homework_hand_in">تسليم</string>
     <string name="homework_submitted">سُلّم</string>
+    <string name="homework_marked">صُحّح</string>
+    <string name="grades_average">المعدل العام</string>
+    <string name="grades_none">لا توجد أعمال مصححة بعد.</string>
+    <string name="grades_score">%1$s / %2$s</string>
+    <string name="grades_marked_on">صُحّح في %1$s</string>
     <string name="homework_handed_in">سُلّم</string>
     <string name="homework_none">لا توجد واجبات مستحقة هذا الأسبوع</string>
     <string name="photo_take">التقاط صورة</string>

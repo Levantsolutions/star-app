@@ -167,6 +167,11 @@
     <string name="homework_hand_in_photo">Hand in with a photo</string>
     <string name="homework_hand_in">Hand in</string>
     <string name="homework_submitted">Handed in</string>
+    <string name="homework_marked">Marked</string>
+    <string name="grades_average">Overall average</string>
+    <string name="grades_none">Nothing has been marked yet.</string>
+    <string name="grades_score">%1$s / %2$s</string>
+    <string name="grades_marked_on">Marked %1$s</string>
     <string name="homework_handed_in">Handed in</string>
     <string name="homework_none">No homework due this week</string>
     <string name="photo_take">Take a photo</string>

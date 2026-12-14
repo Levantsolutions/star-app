@@ -162,6 +162,11 @@
     <string name="homework_hand_in_photo">Rendre avec une photo</string>
     <string name="homework_hand_in">Rendre</string>
     <string name="homework_submitted">Rendu</string>
+    <string name="homework_marked">Corrigé</string>
+    <string name="grades_average">Moyenne générale</string>
+    <string name="grades_none">Rien n’a encore été corrigé.</string>
+    <string name="grades_score">%1$s / %2$s</string>
+    <string name="grades_marked_on">Corrigé le %1$s</string>
     <string name="homework_handed_in">Rendu</string>
     <string name="homework_none">Aucun devoir à rendre cette semaine</string>
     <string name="photo_take">Prendre une photo</string>

@@ -2846,6 +2846,85 @@
    "dueInDays": 6
   }
  ],
+ "grades": [
+  {
+   "id": "river-pup-5-gr-1",
+   "for": "river-pup-5",
+   "task": "Spelling test, week 6",
+   "class": "Grade 5A",
+   "grade": 18,
+   "total": 20,
+   "feedback": "Careful work. Watch the double letters.",
+   "daysAgo": 1
+  },
+  {
+   "id": "river-pup-5-gr-2",
+   "for": "river-pup-5",
+   "task": "Times tables quiz",
+   "class": "Grade 5A",
+   "grade": 27,
+   "total": 30,
+   "daysAgo": 4
+  },
+  {
+   "id": "river-pup-5-gr-3",
+   "for": "river-pup-5",
+   "task": "Weather diary",
+   "class": "Grade 5A",
+   "grade": 8,
+   "total": 10,
+   "feedback": "Lovely drawings. Add the temperature each day.",
+   "daysAgo": 9
+  },
+  {
+   "id": "lycee-pup-5-gr-1",
+   "for": "lycee-pup-5",
+   "task": "Dictée n° 6",
+   "class": "CM2 A",
+   "grade": 16,
+   "total": 20,
+   "feedback": "Bon travail. Attention aux accords.",
+   "daysAgo": 2
+  },
+  {
+   "id": "lycee-pup-5-gr-2",
+   "for": "lycee-pup-5",
+   "task": "Problèmes de division",
+   "class": "CM2 A",
+   "grade": 14,
+   "total": 20,
+   "daysAgo": 6
+  },
+  {
+   "id": "arabic-pup-5-gr-1",
+   "for": "arabic-pup-5",
+   "task": "إملاء الأسبوع السادس",
+   "class": "الصف الخامس أ",
+   "grade": 17,
+   "total": 20,
+   "feedback": "عمل متقن. انتبه للهمزة.",
+   "daysAgo": 1
+  },
+  {
+   "id": "arabic-pup-5-gr-2",
+   "for": "arabic-pup-5",
+   "task": "اختبار جدول الضرب",
+   "class": "الصف الخامس أ",
+   "grade": 26,
+   "total": 30,
+   "daysAgo": 5
+  },
+  {
+   "id": "arabic-pup-5-gr-3",
+   "for": "arabic-pup-5",
+   "task": "مذكرات الطقس",
+   "class": "الصف الخامس أ",
+   "grade": 9,
+   "total": 10,
+   "feedback": "رسوم جميلة. أضف درجة الحرارة كل يوم.",
+   "daysAgo": 8
+  }
+ ],
  "notifications": [
   {
    "id": "river-principal-river-ann-1",

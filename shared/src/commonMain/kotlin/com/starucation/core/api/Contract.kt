@@ -47,6 +47,13 @@ object ContractV1 {
     // Step 1.2 (wiring step 3c-1): the children's published timetable.
     val TIMETABLE = Route(HttpMethod.GET, "/api/v1/mobile/timetable")
 
+    // Step pupil (wiring step 5): a pupil's own overview, work, graded work and timetable. STUDENT tokens only, and
+    // only where the platform's pupil test switch is on.
+    val PUPIL_OVERVIEW = Route(HttpMethod.GET, "/api/v1/mobile/pupil/overview")
+    val PUPIL_WORK = Route(HttpMethod.GET, "/api/v1/mobile/pupil/work")
+    val PUPIL_PROGRESS = Route(HttpMethod.GET, "/api/v1/mobile/pupil/progress")
+    val PUPIL_TIMETABLE = Route(HttpMethod.GET, "/api/v1/mobile/pupil/timetable")
+
     // Step 1.2 (wiring step 3c-2): a month of the family calendar.
     val CALENDAR = Route(HttpMethod.GET, "/api/v1/mobile/calendar")
 
@@ -94,6 +101,7 @@ object ContractV1 {
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
         INBOX, INBOX_SEND,
         FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
+        PUPIL_OVERVIEW, PUPIL_WORK, PUPIL_PROGRESS, PUPIL_TIMETABLE,
     )
 
     /** Notification page size bounds from the contract. */

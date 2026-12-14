@@ -183,7 +183,8 @@ class AppGraph(private val context: Context) {
      */
     suspend fun signOut(s: SchoolSession) {
         val api = api()
-        api.unregisterDevice(s.token)
+        // A pupil's token may not reach the device route (contract step pupil: 403), so it is not asked.
+        if (s.me.role != Role.STUDENT) api.unregisterDevice(s.token)
         val ended = api.signOut(s.token) is ApiResult.Ok
         sessionStore.clear()
         if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
