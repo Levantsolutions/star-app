@@ -641,4 +641,15 @@
     <string name="inbox_reply_sent_unread">Reply sent. The school\'s answer could not be read.</string>
     <string name="inbox_reply_unsure">The connection or the server failed, so this reply may have been sent. Check Sent before you try again.</string>
     <string name="inbox_reply_too_long">This reply is too long. Make it shorter to send it.</string>
+    <!-- Teacher assignments and grading queue (wiring step 6b) -->
+    <string name="teacher_work_on_web">Marking happens on the web.</string>
+    <string name="teacher_work_open_web">Open the web to mark</string>
+    <string name="assignments_none">No assignments to show.</string>
+    <string name="assignments_no_due">No due date</string>
+    <string name="assignments_counts">Handed in %1$d · Marked %2$d · To mark %3$d</string>
+    <string name="queue_none">Nothing waiting to be marked.</string>
+    <string name="queue_handed_in">Handed in %1$s</string>
+    <string name="queue_late">Late</string>
+    <string name="teacher_work_closed">This list is not open right now.</string>
+    <string name="queue_group">Group: %1$s</string>
 </resources>

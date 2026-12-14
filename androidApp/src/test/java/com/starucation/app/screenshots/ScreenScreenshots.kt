@@ -191,7 +191,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
-        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {},
+        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null,
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -204,7 +204,8 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also(prepare)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                    .also { it.webOrigin = webOrigin }.also(prepare)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -568,33 +569,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianAnnouncementsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_dark", dark = true)
     @Test fun guardianAnnouncementsLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.ANNOUNCEMENTS), "announcements_text200", fontScale = 2f)
 
-    /**
-     * The demo data as an offline copy: saved once while "online" at 08:15 UTC on 7 Dec 2026, then every read
-     * answers Offline, so the screens show the saved copy and its time.
-     */
-    private fun offlineCopyOf(demo: DemoSource): OfflineSource {
-        var online = true
-        val network = object : SchoolDataSource by demo {
-            override suspend fun today(childId: String?) = if (online) demo.today(childId) else ApiResult.Failed(ApiError.Offline)
-            override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean) =
-                if (online) demo.notifications(before, limit, unreadOnly) else ApiResult.Failed(ApiError.Offline)
-        }
-        val saved = mutableMapOf<String, String>()
-        val store = object : OfflineStore {
-            override fun read(name: String) = saved[name]
-            override fun write(name: String, value: String) { saved[name] = value }
-            override fun clear() = saved.clear()
-        }
-        val copy = OfflineSource(network, store) { SAVED_AT }
-        runBlocking {
-            val children = (demo.children() as? ApiResult.Ok)?.value.orEmpty()
-            (children.map { it.id } + listOf<String?>(null)).forEach { copy.today(it) }
-            copy.notifications(null, 20, false)
-        }
-        online = false
-        return copy
-    }
-
     @Test fun guardianTodayOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline", offline = true)
     @Test fun guardianNotificationsOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline", offline = true)
     @Test fun guardianTodayOfflineDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_dark", dark = true, offline = true)
@@ -680,18 +654,6 @@ abstract class ScreenScreenshots(private val lang: String) {
                 ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipt = receipt, list = rememberLazyListState(1, RECEIPT_SCROLL))
             }
         }
-    }
-
-    private fun madeUpReceipt(currency: String): ByteArray {
-        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(StarLightColors.surface.toArgb())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = StarLightColors.ink.toArgb(); textSize = 30f; typeface = Typeface.MONOSPACE }
-        listOf(
-            "GREENLEAF ART SUPPLIES", "", "05/12/2026  14:12", "", "Glue sticks x12      8.40", "Card paper A4        4.59",
-            "", "TOTAL $currency        12.99", "", "Paid in cash", "", "Thank you",
-        ).forEachIndexed { i, line -> canvas.drawText(line, 40f, 90f + i * 52f, paint) }
-        return ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
     }
 
     // ---- raise a safeguarding concern (journey 14.7): never any concern text in a screenshot ----
@@ -869,6 +831,57 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherRoster() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster", prepare = ::openFirstRoster)
     @Test fun teacherRosterDark() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_dark", dark = true, prepare = ::openFirstRoster)
     @Test fun teacherRosterLargeText() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_text200", fontScale = 2f, prepare = ::openFirstRoster)
+
+    // ---- a teacher's assignments and grading queue, read only (wiring step 6b) ----
+    // These pass the web address the signed-in app has, so the shots show "Open the web to mark" as a teacher sees it.
+    private val work = Tab.Feature(Module.HOMEWORK)
+    private val queue = Tab.Feature(Module.GRADES)
+    @Test fun teacherAssignments() = demo(Role.TEACHER, work, "assignments", webOrigin = origin)
+    @Test fun teacherAssignmentsDark() = demo(Role.TEACHER, work, "assignments_dark", dark = true, webOrigin = origin)
+    @Test fun teacherAssignmentsLargeText() = demo(Role.TEACHER, work, "assignments_text200", fontScale = 2f, webOrigin = origin)
+    @Test fun teacherGradingQueue() = demo(Role.TEACHER, queue, "grading_queue", webOrigin = origin)
+    @Test fun teacherGradingQueueDark() = demo(Role.TEACHER, queue, "grading_queue_dark", dark = true, webOrigin = origin)
+    @Test fun teacherGradingQueueLargeText() = demo(Role.TEACHER, queue, "grading_queue_text200", fontScale = 2f, webOrigin = origin)
+}
+
+/**
+ * The demo data as an offline copy: saved once while "online" at 08:15 UTC on 7 Dec 2026, then every read
+ * answers Offline, so the screens show the saved copy and its time.
+ */
+private fun offlineCopyOf(demo: DemoSource): OfflineSource {
+    var online = true
+    val network = object : SchoolDataSource by demo {
+        override suspend fun today(childId: String?) = if (online) demo.today(childId) else ApiResult.Failed(ApiError.Offline)
+        override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean) =
+            if (online) demo.notifications(before, limit, unreadOnly) else ApiResult.Failed(ApiError.Offline)
+    }
+    val saved = mutableMapOf<String, String>()
+    val store = object : OfflineStore {
+        override fun read(name: String) = saved[name]
+        override fun write(name: String, value: String) { saved[name] = value }
+        override fun clear() = saved.clear()
+    }
+    val copy = OfflineSource(network, store) { SAVED_AT }
+    runBlocking {
+        val children = (demo.children() as? ApiResult.Ok)?.value.orEmpty()
+        (children.map { it.id } + listOf<String?>(null)).forEach { copy.today(it) }
+        copy.notifications(null, 20, false)
+    }
+    online = false
+    return copy
+}
+
+/** A made-up shop receipt for the expense shots: no real shop, no person. */
+private fun madeUpReceipt(currency: String): ByteArray {
+    val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(StarLightColors.surface.toArgb())
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = StarLightColors.ink.toArgb(); textSize = 30f; typeface = Typeface.MONOSPACE }
+    listOf(
+        "GREENLEAF ART SUPPLIES", "", "05/12/2026  14:12", "", "Glue sticks x12      8.40", "Card paper A4        4.59",
+        "", "TOTAL $currency        12.99", "", "Paid in cash", "", "Thank you",
+    ).forEachIndexed { i, line -> canvas.drawText(line, 40f, 90f + i * 52f, paint) }
+    return ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
 }
 
 /** Opens the first class's roster, as a tap on its card does. */

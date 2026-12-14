@@ -276,6 +276,28 @@ private fun TeachingRoute(module: Module, padding: PaddingValues, model: ShellMo
     }
 }
 
+/**
+ * A teacher's assessments (Homework) and grading queue (Grades), read only (wiring step 6b). Like the register, they
+ * open only where the classes are listed too, so a principal who teaches no class meets no empty teacher screen.
+ */
+@Composable
+private fun TeacherWorkRoute(module: Module, padding: PaddingValues, model: ShellModel, role: Role) {
+    val engine = model.state.collectAsState().value.engine
+    when {
+        !engine.isVisibleFor(role, Module.CLASSES) -> ModulePendingScreen(padding, module)
+        module == Module.HOMEWORK -> AssignmentsScreen(padding, model)
+        else -> GradingQueueScreen(padding, model)
+    }
+}
+
+/** Homework for everyone else, as before; marks are a pupil's own (wiring step 5). */
+@Composable
+private fun PupilWork(module: Module, padding: PaddingValues, model: ShellModel, role: Role, focus: String?) = when {
+    module == Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
+    role == Role.STUDENT -> GradesScreen(padding, model)
+    else -> ModulePendingScreen(padding, module)
+}
+
 private const val SCREEN_IN_MS = 220
 private const val SCREEN_OUT_MS = 90
 
@@ -297,7 +319,8 @@ private fun ShellScreen(
             Module.FEES -> FeesScreen(padding, model, focus)
             Module.APPROVALS -> ApprovalsScreen(padding, model)
             Module.ATTENDANCE, Module.CLASSES -> TeachingRoute(t.module, padding, model, role) { onTab(Tab.Feature(Module.ATTENDANCE)) }
-            Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
+            Module.HOMEWORK, Module.GRADES ->
+                if (role in TEACHING_ROLES) TeacherWorkRoute(t.module, padding, model, role) else PupilWork(t.module, padding, model, role, focus)
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
             Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)
             Module.TIMETABLE -> TimetableScreen(padding, model)
@@ -315,8 +338,6 @@ private fun ShellScreen(
             // Forms and permission slips are a guardian's (step 1.2).
             Module.FORMS -> if (role == Role.GUARDIAN) FormsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
             Module.MESSAGES -> InboxScreen(padding, model)
-            // Marks are a pupil's own (wiring step 5); other roles' grade views come with their own steps.
-            Module.GRADES -> if (role == Role.STUDENT) GradesScreen(padding, model) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

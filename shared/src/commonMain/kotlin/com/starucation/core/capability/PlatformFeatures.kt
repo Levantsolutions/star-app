@@ -25,6 +25,8 @@ object PlatformFeatures {
     const val PUPIL = "pupil"
     const val TEACHER_CLASSES = "teacher.classes"
     const val TEACHER_ATTENDANCE = "teacher.attendance"
+    const val TEACHER_ASSIGNMENTS = "teacher.assignments"
+    const val TEACHER_GRADING = "teacher.grading"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -51,14 +53,14 @@ object PlatformFeatures {
         "signing" to setOf(Module.SIGNATURES),
         TEACHER_CLASSES to setOf(Module.CLASSES),
         TEACHER_ATTENDANCE to setOf(Module.ATTENDANCE),
-        "teacher.assignments" to setOf(Module.HOMEWORK),
-        "teacher.grading" to setOf(Module.GRADES),
+        TEACHER_ASSIGNMENTS to setOf(Module.HOMEWORK),
+        TEACHER_GRADING to setOf(Module.GRADES),
     )
 
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
     val WIRED: Set<String> = setOf(
         NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
-        TEACHER_CLASSES, TEACHER_ATTENDANCE,
+        TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING,
     )
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */

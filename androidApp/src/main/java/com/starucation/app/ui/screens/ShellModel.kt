@@ -88,6 +88,12 @@ class ShellModel(
     val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
 
     /**
+     * The platform's web address, where marking happens (wiring step 6b); null in the demo, which opens no web page. Set
+     * once after construction, to keep the constructor's parameters under detekt's limit.
+     */
+    var webOrigin: String? = null
+
+    /**
      * Where a safeguarding concern goes (journey 14.7). The screen sends it directly and keeps no copy: the model
      * holds no concern in its state, so nothing of it outlives the screen.
      */
@@ -111,6 +117,9 @@ class ShellModel(
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }
+
+    /** A teacher's assessments and grading queue, read only (wiring step 6b). */
+    val teacherWork = TeacherWorkModel(source, scope, now) { handle(it) }
 
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
