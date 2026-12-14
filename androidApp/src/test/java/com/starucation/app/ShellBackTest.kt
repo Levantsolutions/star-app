@@ -2,7 +2,6 @@ package com.starucation.app
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -94,6 +94,11 @@ class ShellNavTest {
         assertEquals(nav, nav.open(calendar, fromBottomBar = true))
     }
 
+    @Test fun languageStartsUnderMore() {
+        assertEquals(listOf(ShellNav.TODAY, Tab.More, Tab.Language), ShellNav.startingAt(Tab.Language).stack)
+        assertEquals(listOf(ShellNav.TODAY, Tab.More), ShellNav.startingAt(Tab.Language).back().stack)
+    }
+
     @Test fun todayClearsTheStack() {
         assertEquals(ShellNav.HOME, ShellNav.HOME.open(Tab.More).open(forms).open(today))
     }
@@ -144,7 +149,7 @@ class ShellBackTest {
 
     private fun tilesShown() = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes().size
 
-    private fun showShell() {
+    private fun showShell(initialTab: Tab = ShellNav.TODAY, focus: String? = null) {
         val persona = data.personasOf("river").first { it.role == Role.GUARDIAN }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
@@ -155,7 +160,7 @@ class ShellBackTest {
                 val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
                 Shell(
                     model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
-                    language = LanguageChoice(null) {},
+                    language = LanguageChoice(null) {}, initialTab = initialTab, initialFocus = focus,
                 )
             }
         }
@@ -197,6 +202,36 @@ class ShellBackTest {
         pressBack()
         assertTrue(tilesShown() > 0, "back on Today")
         assertFalse(appHandlesBack())
+    }
+
+    @Test
+    fun aScreensOwnBackComesBeforeTheShells() {
+        // A form opened from a Today line: the first Back closes the form, the next one returns to Today.
+        showShell(Tab.Feature(Module.FORMS), focus = "demo-form-trip-slip")
+        val pageBack = hasText(text(R.string.cd_back)) and hasClickAction()
+        assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isNotEmpty(), "the form's page is open")
+        pressBack()
+        assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isEmpty(), "Back closed the form first")
+        assertEquals(0, tilesShown(), "still on Forms, not Today")
+        assertTrue(appHandlesBack())
+        pressBack()
+        assertTrue(tilesShown() > 0, "then back on Today")
+        assertFalse(appHandlesBack())
+    }
+
+    @Test
+    fun aScreenBackReturnsToDoesNotReopenTheItemItOpenedBefore() {
+        // Forms opened on a form, the form closed, then Notifications from the top bar: Back shows the list, not the
+        // form again.
+        showShell(Tab.Feature(Module.FORMS), focus = "demo-form-trip-slip")
+        val pageBack = hasText(text(R.string.cd_back)) and hasClickAction()
+        pressBack()
+        compose.onAllNodes(hasContentDescription(text(R.string.cd_notifications), substring = true)).onFirst().performClick()
+        compose.waitForIdle()
+        pressBack()
+        assertEquals(0, tilesShown(), "Back from Notifications returned to Forms")
+        assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isEmpty(), "the closed form stayed closed")
+        assertTrue(appHandlesBack())
     }
 
     @Test

@@ -44,8 +44,11 @@ internal data class ShellNav(val stack: List<Tab>) {
         val TODAY: Tab = Tab.Feature(Module.TODAY)
         val HOME = ShellNav(listOf(TODAY))
 
-        /** Where the shell opens: Today, or Today then [tab] (screenshot tests open on another screen). */
-        fun startingAt(tab: Tab): ShellNav = HOME.open(tab)
+        /**
+         * Where the shell opens: Today, or Today then [tab] (screenshot tests open on another screen). Language sits
+         * under More, as it does when reached by hand, so Back from it walks More, then Today.
+         */
+        fun startingAt(tab: Tab): ShellNav = if (tab == Tab.Language) HOME.open(Tab.More).open(tab) else HOME.open(tab)
 
         /** Rebuilds a saved stack by opening each screen in turn, so a stack read back always keeps the rules. */
         fun of(tabs: List<Tab>): ShellNav = tabs.fold(HOME) { nav, tab -> nav.open(tab) }.restorable()

@@ -147,7 +147,13 @@ fun Shell(
     // Today, and only Today lets the system Back leave the app. A screen's own Back (a form, an event) comes first.
     var nav by rememberSaveable(stateSaver = ShellNavSaver) { mutableStateOf(ShellNav.startingAt(initialTab)) }
     val tab = nav.current
-    BackHandler(enabled = nav.canGoBack) { nav = nav.back() }
+    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
+    // Back clears it: a screen Back returns to was already seen, so the item it opened once does not open again.
+    BackHandler(enabled = nav.canGoBack) {
+        nav = nav.back()
+        focus = null
+    }
     // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen) {
@@ -156,8 +162,6 @@ fun Shell(
             onDismiss = { appearanceOpen = false },
         )
     }
-    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
-    var focus by rememberSaveable { mutableStateOf(initialFocus) }
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
