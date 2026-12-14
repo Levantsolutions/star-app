@@ -1,6 +1,7 @@
 package com.starucation.core.api
 
 import com.starucation.core.FakeTransport
+import com.starucation.core.PLATFORM
 import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.PlatformFeatures
@@ -19,8 +20,6 @@ import com.starucation.core.net.HttpResponse
 import com.starucation.core.ok
 import com.starucation.core.runSuspend
 import com.starucation.core.status
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -28,6 +27,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 /** Wiring step 8c-1: signing routes, listed fields only, the PDF in memory, the exact sign body, refusals and gating. */
 class SigningApiTest {
@@ -60,7 +61,7 @@ class SigningApiTest {
 
     private val pdf = "%PDF-1.7\n...".encodeToByteArray()
     private fun pdfAnswer(bytes: ByteArray? = pdf, type: String = "application/pdf") =
-        HttpResponse(200, mapOf("Content-Type" to type), bytes = bytes)
+        HttpResponse(200, PLATFORM + mapOf("Content-Type" to type), bytes = bytes)
 
     private val drawn = SignValue.Drawn(300.0, 100.0, listOf(listOf(StrokePoint(1.234, 2.0, 0), StrokePoint(3.0, 4.567, 16))))
     private val good = mapOf("f1" to drawn, "f4" to SignValue.Checked)

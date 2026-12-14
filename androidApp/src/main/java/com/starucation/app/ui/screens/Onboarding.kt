@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -84,7 +85,8 @@ fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) = SignInContent(s, vm.webOr
 @Composable
 fun SignInContent(s: Screen.SignIn, webOrigin: String, onBack: () -> Unit, onSignIn: (String, String) -> Unit) {
     var id by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // The password and the code stay in memory only: never in saved screen state, which can be written to disk.
+    var password by remember { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
     FormScreen(stringResource(if (s.again) R.string.sign_in_again_title else R.string.sign_in_title), onBack = onBack) {
         if (s.again) Notice(stringResource(R.string.sign_in_again_body), NoticeTone.INFO)
@@ -118,7 +120,7 @@ fun TwoStepScreen(vm: AppViewModel, s: Screen.TwoStep) = TwoStepContent(s, vm::s
 
 @Composable
 fun TwoStepContent(s: Screen.TwoStep, onBack: () -> Unit, onSubmit: (String) -> Unit) {
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var recovery by rememberSaveable { mutableStateOf(false) }
     FormScreen(stringResource(R.string.two_step_title), onBack = onBack) {
         if (!recovery) Text(stringResource(R.string.two_step_body), style = MaterialTheme.typography.bodyLarge)

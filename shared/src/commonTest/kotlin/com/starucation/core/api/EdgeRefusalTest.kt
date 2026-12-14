@@ -1,6 +1,7 @@
 package com.starucation.core.api
 
 import com.starucation.core.FakeTransport
+import com.starucation.core.PLATFORM
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.edge
 import com.starucation.core.host.ApiHost
@@ -81,7 +82,7 @@ class EdgeRefusalTest {
             mapOf("Content-Type" to "application/problem+json"),
         )
         for (headers in bodies) {
-            val answer = HttpResponse(401, headers, """{"error":"Wrong email or password"}""")
+            val answer = HttpResponse(401, PLATFORM + headers, """{"error":"Wrong email or password"}""")
             assertEquals(SignInAnswer.WrongCredentials, api(FakeTransport(answer)).signIn("a", "b"), headers.toString())
         }
     }
@@ -97,5 +98,41 @@ class EdgeRefusalTest {
         assertEquals(ApiResult.Failed(ApiError.Conflict("busy")), api(FakeTransport(status(409, """{"error":"x","code":"busy"}"""))).me("tok"))
         assertEquals(ApiResult.Failed(ApiError.Invalid("bad")), api(FakeTransport(status(422, """{"error":"x","code":"bad"}"""))).me("tok"))
         assertEquals(SecondStepAnswer.WrongCode, api(FakeTransport(status(400))).secondStep("c", "1"))
+    }
+
+    @Test
+    fun anAnswerWithoutTheMarkerIsNotThePlatforms() = runSuspend {
+        val json = mapOf("Content-Type" to "application/json")
+        // A proxy's JSON 401 is never a sign-out, and a portal's 200 is never read as data.
+        val signedOut = HttpResponse(401, json, """{"error":"Signed out","code":"signed_out"}""")
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(signedOut)).me("tok"))
+        val wrong = HttpResponse(401, json, """{"error":"Wrong email or password"}""")
+        assertEquals(SignInAnswer.Failed(ApiError.ServiceUnreachable), api(FakeTransport(wrong)).signIn("a", "b"))
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(HttpResponse(200, json, "{}"))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(HttpResponse(426, json, """{"error":"x"}"""))).me("tok"))
+        // A wrong value is not the marker either, nor an empty one or one repeated with a different value.
+        for (value in listOf("", "1,2")) {
+            val bad = HttpResponse(401, json + (MobileApi.PLATFORM_MARKER to value), """{"error":"x","code":"signed_out"}""")
+            assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(bad)).me("tok"), value)
+        }
+        val wrongValue = HttpResponse(401, json + (MobileApi.PLATFORM_MARKER to "2"), """{"error":"x","code":"signed_out"}""")
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(wrongValue)).me("tok"))
+    }
+
+    @Test
+    fun theMarkerIsFoundWhateverTheHeaderSpelling() = runSuspend {
+        // A proxy that repeats the header joins the values with commas.
+        for ((name, value) in listOf("x-starucation-platform" to " 1 ", "X-STARUCATION-PLATFORM" to "1", "X-Starucation-Platform" to "1, 1")) {
+            val answer = HttpResponse(401, mapOf(name to value, "Content-Type" to "application/json"), """{"error":"Wrong email or password"}""")
+            assertEquals(SignInAnswer.WrongCredentials, api(FakeTransport(answer)).signIn("a", "b"), name)
+        }
+    }
+
+    @Test
+    fun aGatewayErrorWithoutTheMarkerIsRetriedThenUnreachable() = runSuspend {
+        val gateway = HttpResponse(502, emptyMap(), "Bad gateway")
+        val transport = FakeTransport(gateway, gateway, gateway)
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(transport).me("tok"))
+        assertEquals(3, transport.sent.size)
     }
 }

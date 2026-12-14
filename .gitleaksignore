@@ -1,2 +1,4 @@
 # A made-up Idempotency-Key in a test (wiring step 4b), replaced in a later commit; not a real secret.
 53048692c7febc394a90b71ff523a671d3fdab66:shared/src/commonTest/kotlin/com/starucation/core/api/FeesCheckoutTest.kt:generic-api-key:209
+# A made-up password typed in a sign-in test (hardening step 9a), replaced in a later commit; not a real secret.
+9706c35ffed8a0bd27c7d9ae6b7db0ea94337934:androidApp/src/test/java/com/starucation/app/SignInSavedStateTest.kt:generic-api-key:70

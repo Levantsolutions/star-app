@@ -83,7 +83,7 @@ enum class DevicePlatform(val wire: String) { ANDROID("android"), IOS("ios") }
  * fixed [ApiHost]. Token handling is the caller's: the token is passed per call and never
  * stored or logged here. Every request carries `X-App-Version` (v1 servers ignore it, later
  * ones answer 426 when the app is too old). A redirect or refusal from in front of the platform
- * (no contract JSON error) becomes [ApiError.ServiceUnreachable].
+ * (no contract JSON error), or any answer without the platform marker, becomes [ApiError.ServiceUnreachable].
  */
 class MobileApi(
     private val transport: HttpTransport,
@@ -275,6 +275,13 @@ class MobileApi(
             }
             val retryable = route.method.idempotent && route.retries && attempt < maxRetries
             when {
+                response.status >= 500 && retryable -> {
+                    delay(backoffMillis(attempt)); attempt++; continue
+                }
+                // Step 1.1: an answer without the platform's marker came from in front of it (a login wall, a captive
+                // portal, a proxy). Its body is never read and a 401 there is never a sign-out. A plain 404 keeps meaning
+                // "not available here".
+                !fromPlatform(response) && response.status != HTTP_NOT_FOUND -> return Sent.Error(ApiError.ServiceUnreachable)
                 response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {
                     val wait = retryAfterSeconds(response)
@@ -282,9 +289,6 @@ class MobileApi(
                         delay(wait * 1000); attempt++; continue
                     }
                     return Sent.Error(ApiError.TooManyRequests(wait))
-                }
-                response.status >= 500 && retryable -> {
-                    delay(backoffMillis(attempt)); attempt++; continue
                 }
                 // A redirect or refusal that is not the platform's own JSON error came from in front of it.
                 isEdgeRefusal(response) -> return Sent.Error(ApiError.ServiceUnreachable)
@@ -391,6 +395,10 @@ class MobileApi(
         const val MAX_INLINE_RETRY_AFTER_SECONDS = 10L
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
         private val EDGE_REFUSAL_STATUSES = setOf(401, 403, 407)
+        /** Step 1.1: every answer the platform gives on a contract route carries this header with [PLATFORM_MARKER_VALUE]. */
+        const val PLATFORM_MARKER = "X-Starucation-Platform"
+        const val PLATFORM_MARKER_VALUE = "1"
+        private const val HTTP_NOT_FOUND = 404
         const val STEP_UP_REQUIRED = "step_up_required"
         /** The code given to a 413 that carries none (step 1.6). */
         const val TOO_LARGE = "too_large"
@@ -447,3 +455,10 @@ class MobileApi(
         }
     }
 }
+
+/**
+ * Step 1.1: the answer carries the platform marker. A header repeated by a proxy arrives joined with commas
+ * ("1, 1"); it counts only when every part is the marker value.
+ */
+private fun fromPlatform(response: HttpResponse): Boolean =
+    response.header(MobileApi.PLATFORM_MARKER)?.split(',')?.all { it.trim() == MobileApi.PLATFORM_MARKER_VALUE } == true

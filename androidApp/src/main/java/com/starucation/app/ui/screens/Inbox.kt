@@ -231,8 +231,8 @@ private fun replyProblemText(e: ApiError): String = when (e) {
     is ApiError.Invalid, is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
     ApiError.NotFound -> stringResource(R.string.inbox_reply_gone)
     // The request may have reached the school before the connection dropped or the server failed (a POST is never
-    // retried): never invite a blind second send.
-    ApiError.Offline, is ApiError.Server -> stringResource(R.string.inbox_reply_unsure)
+    // retried): never invite a blind second send. A gateway error in front of the platform is as unsure.
+    ApiError.Offline, ApiError.ServiceUnreachable, is ApiError.Server -> stringResource(R.string.inbox_reply_unsure)
     else -> problemText(e)
 }
 

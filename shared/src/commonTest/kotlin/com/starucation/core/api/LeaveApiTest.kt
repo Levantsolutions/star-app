@@ -212,4 +212,4 @@ class LeaveApiTest {
     }
 }
 
-private fun created(body: String) = com.starucation.core.net.HttpResponse(201, body = body)
+private fun created(body: String) = com.starucation.core.net.HttpResponse(201, com.starucation.core.PLATFORM, body = body)
