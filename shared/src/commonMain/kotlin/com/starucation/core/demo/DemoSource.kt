@@ -18,6 +18,7 @@ import com.starucation.core.data.FormsData
 import com.starucation.core.data.InboxData
 import com.starucation.core.data.LeaveData
 import com.starucation.core.data.StaffNoticesData
+import com.starucation.core.data.ChatData
 import com.starucation.core.data.FeeReviewsData
 import com.starucation.core.data.NoticesData
 import com.starucation.core.data.ExpensesData
@@ -138,7 +139,7 @@ class DemoSource(
     NoticesData by DemoNotices(data, personaId, today, nowIso), InboxData by DemoInbox(data, progress, personaId, nowIso),
     GradesData by DemoGrades(data, personaId, today, nowIso), TeachingData by DemoTeaching(data, progress, personaId, today, nowTime),
     TeacherWorkData by DemoTeacherWork(data, personaId, today, nowIso, atSchoolTime), LeaveData by DemoStaffClosed, StaffNoticesData by DemoStaffClosed,
-    FeeReviewsData by DemoStaffClosed {
+    FeeReviewsData by DemoStaffClosed, ChatData by DemoStaffClosed {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
@@ -363,7 +364,8 @@ class DemoSource(
             Module.CLASSES -> role == Role.TEACHER
             Module.HOMEWORK, Module.GRADES, Module.ATTENDANCE -> role != Role.BOARD && role != Role.STAFF
             Module.REPORTS -> role != Role.GUARDIAN && role != Role.STUDENT
-            Module.CHAT -> role != Role.GUARDIAN
+            // Chat is a guardian's conversations with staff (contract step chat); staff keep the web.
+            Module.CHAT -> role == Role.GUARDIAN
             // Event replies are a guardian's, for their children (contract v1 step 1.2).
             Module.EVENTS -> role == Role.GUARDIAN
             else -> true

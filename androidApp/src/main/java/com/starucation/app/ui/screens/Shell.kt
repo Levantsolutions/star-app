@@ -340,6 +340,8 @@ private fun ShellScreen(
             // Forms and permission slips are a guardian's (step 1.2).
             Module.FORMS -> if (role == Role.GUARDIAN) FormsScreen(padding, model, focus) else ModulePendingScreen(padding, t.module)
             Module.MESSAGES -> InboxScreen(padding, model)
+            // Chat is a guardian's in real mode (step 8a); the demo keeps its pending tile.
+            Module.CHAT -> if (role == Role.GUARDIAN && !model.isDemo) ChatScreen(padding, model) else ModulePendingScreen(padding, t.module)
             Module.SAFEGUARDING_RAISE -> RaiseConcernScreen(padding, model, onLeave = { onTab(Tab.Feature(Module.TODAY)) })
             else -> ModulePendingScreen(padding, t.module)
         }

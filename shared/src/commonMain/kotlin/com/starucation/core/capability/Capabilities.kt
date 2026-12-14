@@ -147,9 +147,10 @@ class CapabilityEngine(
     /** True when the answer lists the platform feature [key] (one with no area of its own, such as `account.password`) for writing. */
     fun canWriteFeature(key: String): Boolean = answer.canWrite(key)
 
-    /** Students never see fees, whatever any answer says (platform rule). */
+    /** Students never see fees, and only guardians see chat, whatever any answer says (platform rules). */
     fun isVisibleFor(role: Role, module: Module): Boolean {
         if (role == Role.STUDENT && module == Module.FEES) return false
+        if (module == Module.CHAT && role != Role.GUARDIAN) return false
         return isVisible(module)
     }
 }

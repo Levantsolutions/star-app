@@ -769,4 +769,21 @@
     <string name="fee_review_whole_school">Toute l\'école</string>
     <string name="fee_review_done_approve">Frais approuvés.</string>
     <string name="fee_review_done_reject">Frais refusés.</string>
+    <!-- Guardian chat, read and block (wiring step 8a, D-094). -->
+    <string name="chat_unavailable">La messagerie n\'est pas disponible pour votre compte.</string>
+    <string name="chat_none">Aucune conversation pour le moment.</string>
+    <string name="chat_you_said">Vous : %1$s</string>
+    <string name="chat_about">Au sujet de %1$s</string>
+    <string name="chat_cant_send">Vous ne pouvez pas envoyer de messages dans cette conversation</string>
+    <string name="chat_blocked_by_me">Vous avez bloqué cette conversation</string>
+    <string name="chat_block">Bloquer la conversation</string>
+    <string name="chat_unblock">Débloquer</string>
+    <string name="chat_block_ask">Bloquer cette conversation ?</string>
+    <string name="chat_block_ask_body">Vous pourrez la débloquer à tout moment.</string>
+    <string name="chat_unblock_ask">Débloquer cette conversation ?</string>
+    <string name="chat_older">Afficher les messages précédents</string>
+    <string name="chat_stale">Actualisation impossible</string>
+    <string name="chat_refresh">Actualiser</string>
+    <string name="chat_you">Vous</string>
+    <string name="chat_read">Lu</string>
 </resources>

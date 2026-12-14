@@ -122,6 +122,12 @@ object ContractV1 {
     val FEE_REVIEWS = Route(HttpMethod.GET, "/api/v1/mobile/events/fee-reviews")
     val FEE_REVIEW = Route(HttpMethod.POST, "/api/v1/mobile/events/{id}/fee/review")
 
+    // Step chat (guardians' conversations), wiring step 8a: read and block. The reads are polled, so the client never
+    // repeats one by itself (the next tick is the retry); the block is a POST and never repeated either.
+    val CHAT = Route(HttpMethod.GET, "/api/v1/mobile/chat", retries = false)
+    val CHAT_THREAD = Route(HttpMethod.GET, "/api/v1/mobile/chat/{id}", retries = false)
+    val CHAT_BLOCK = Route(HttpMethod.POST, "/api/v1/mobile/chat/{id}/block")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -139,6 +145,7 @@ object ContractV1 {
         EXPENSES, EXPENSE_CREATE, EXPENSE, EXPENSE_RECEIPTS, EXPENSE_RECEIPT_UPLOAD, EXPENSE_SUBMIT, EXPENSE_DECIDE,
         LEAVE, LEAVE_CREATE, LEAVE_ACTION, LEAVE_CALENDAR, STAFF_NOTICES, STAFF_NOTICE_ACTION,
         FEE_REVIEWS, FEE_REVIEW,
+        CHAT, CHAT_THREAD, CHAT_BLOCK,
     )
 
     /** Notification page size bounds from the contract. */
