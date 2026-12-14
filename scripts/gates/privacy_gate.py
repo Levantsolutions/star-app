@@ -79,9 +79,13 @@ def push_manifest_problems(path, label: str) -> list:
         if el.get(ANDROID_NS + "name") == "com.google.firebase.provider.FirebaseInitProvider" and el.get(TOOLS_NS + "node") != "remove":
             problems.append(f"{label}: FirebaseInitProvider must be removed (Firebase starts only from ConfigPushSetup, D-103)")
     for el in app.findall("service"):
+        if el.get(ANDROID_NS + "name") == "com.google.firebase.messaging.FirebaseMessagingService" and el.get(TOOLS_NS + "node") != "remove":
+            problems.append(f"{label}: the library's FirebaseMessagingService must be removed (it displays notifications, D-103)")
         actions = [a.get(ANDROID_NS + "name") for a in el.iter("action")]
         if "com.google.firebase.MESSAGING_EVENT" in actions and el.get(ANDROID_NS + "exported") != "false":
             problems.append(f"{label}: messaging service {el.get(ANDROID_NS + 'name')} must not be exported")
+        if "com.google.firebase.MESSAGING_EVENT" in actions and el.get(ANDROID_NS + "directBootAware") == "true":
+            problems.append(f"{label}: messaging service {el.get(ANDROID_NS + 'name')} must not be direct-boot aware")
     return problems
 
 
@@ -147,7 +151,12 @@ def main() -> None:
 
     push = PUSH_LIBRARY in modules
     if push:
-        problems += push_manifest_problems(ROOT / "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/AndroidManifest.xml")
+        main_manifest = ROOT / "androidApp/src/main/AndroidManifest.xml"
+        problems += push_manifest_problems(main_manifest, "androidApp/src/main/AndroidManifest.xml")
+        removed = [el for el in ET.parse(main_manifest).getroot().iter("service")
+                   if el.get(ANDROID_NS + "name") == "com.google.firebase.messaging.FirebaseMessagingService" and el.get(TOOLS_NS + "node") == "remove"]
+        if not removed:
+            problems.append("androidApp/src/main/AndroidManifest.xml: must remove the library's FirebaseMessagingService (D-103)")
 
     allowed = listed(PERMISSIONS)
     for path in tracked_files():

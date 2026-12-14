@@ -25,8 +25,19 @@ fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\
 // The four Firebase values a build needs for the config push (docs/RUNBOOK.md, "Build configuration").
 // A null prefix, or any value missing, leaves all four empty, which turns the push off.
 val fcmKeys = listOf("PROJECT_ID", "APP_ID", "API_KEY", "SENDER_ID")
+// Each value is checked for its Firebase form, so a mistyped or pasted-with-a-newline secret fails the build
+// instead of shipping an app whose push setup fails.
+val fcmForms = mapOf(
+    "PROJECT_ID" to Regex("[a-z][a-z0-9-]{4,28}[a-z0-9]"),
+    "APP_ID" to Regex("1:[0-9]+:android:[0-9a-f]+"),
+    "API_KEY" to Regex("AIza[0-9A-Za-z_-]{35}"),
+    "SENDER_ID" to Regex("[0-9]+"),
+)
 fun com.android.build.api.dsl.VariantDimension.fcmFields(prefix: String?) {
-    val values = fcmKeys.map { key -> prefix?.let { setting(it + key) }.orEmpty() }
+    val values = fcmKeys.map { key -> prefix?.let { setting(it + key) }.orEmpty().trim() }
+    fcmKeys.zip(values).forEach { (key, value) ->
+        check(value.isEmpty() || fcmForms.getValue(key).matches(value)) { "$prefix$key is not a Firebase $key value" }
+    }
     val complete = values.all { it.isNotEmpty() }
     fcmKeys.zip(values).forEach { (key, value) -> buildConfigField("String", "FCM_$key", quoted(if (complete) value else "")) }
 }

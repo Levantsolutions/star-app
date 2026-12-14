@@ -19,19 +19,26 @@ import com.starucation.core.update.UpdateSchedule
  * read from the message beyond `kind` and `v`, nothing is stored and nothing is logged.
  */
 class ConfigPushService : FirebaseMessagingService() {
+    // Skipping the library also skips its delivery acknowledgement to Play services and its duplicate check; a
+    // repeated push only joins the waiting update (D-103).
     override fun handleIntent(intent: Intent) {
-        if (intent.action != RECEIVE) return
-        val extras = intent.extras ?: return
-        @Suppress("DEPRECATION")
-        val data = extras.keySet().associateWith { extras.get(it) as? String }
-        if (ConfigPush.accepts(data)) UpdateScheduling.runAfterPush(this)
+        if (isConfigPush(intent)) UpdateScheduling.runAfterPush(this)
     }
 
     // Tokens are never read or sent anywhere by the app; the topic subscription is all it needs.
     override fun onNewToken(token: String) = Unit
 
-    private companion object {
-        const val RECEIVE = "com.google.android.c2dm.intent.RECEIVE"
+    companion object {
+        private const val RECEIVE = "com.google.android.c2dm.intent.RECEIVE"
+
+        /** Only a delivered message that is exactly the config data message; every other intent is ignored. */
+        internal fun isConfigPush(intent: Intent): Boolean {
+            if (intent.action != RECEIVE) return false
+            val extras = intent.extras ?: return false
+            @Suppress("DEPRECATION")
+            val data = extras.keySet().associateWith { extras.get(it) as? String }
+            return ConfigPush.accepts(data)
+        }
     }
 }
 

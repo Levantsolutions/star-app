@@ -53,7 +53,7 @@
         <!--
           Silent config push (D-103). Only firebase-messaging is in the build. Firebase starts only from
           ConfigPushSetup with values from CI secrets, never from a resource file, so its start-up provider is removed.
-          No token at install (auto-init off), no analytics, no delivery metrics, and Play services may not display
+          No token until ConfigPushSetup subscribes (auto-init off), no analytics, no delivery metrics, and Play services may not display
           notification messages for the app (delegation off). The privacy gate checks every one of these.
         -->
         <provider
@@ -65,8 +65,13 @@
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
         <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
         <meta-data android:name="firebase_messaging_notification_delegation_enabled" android:value="false" />
+        <!-- The library's own service would display notification messages; only ConfigPushService may receive. -->
+        <service
+            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+            tools:node="remove" />
         <service
             android:name=".update.ConfigPushService"
+            android:directBootAware="false"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
