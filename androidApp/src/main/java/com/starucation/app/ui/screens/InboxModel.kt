@@ -50,7 +50,14 @@ data class InboxState(
  * A reply being written. Held in the shell's memory only: never in saved screen state, a log, a notification or a
  * file, and gone on send, on Discard and on sign-out. [toString] prints neither the text nor the message.
  */
-data class ReplyDraft(val to: MailItem, val text: String = "", val tried: Boolean = false, val files: List<ReceiptFile> = emptyList()) {
+data class ReplyDraft(
+    val to: MailItem,
+    val text: String = "",
+    val tried: Boolean = false,
+    val files: List<ReceiptFile> = emptyList(),
+    /** A picked file is still being read: Send waits for it. */
+    val reading: Boolean = false,
+) {
     /** Send was tapped with nothing to send. */
     val empty: Boolean get() = tried && text.isBlank()
 
@@ -151,6 +158,13 @@ class InboxModel(
         if (!s.sending) _state.value = s.copy(reply = d.copy(files = files), sendProblem = null)
     }
 
+    /** A picked file started ([on]) or finished being read. */
+    fun readingFile(on: Boolean) {
+        val s = _state.value
+        val d = s.reply ?: return
+        _state.value = s.copy(reply = d.copy(reading = on))
+    }
+
     /** What a reply may carry. */
     val attachmentLimits: ReceiptLimits get() = source.attachmentLimits()
 
@@ -165,7 +179,7 @@ class InboxModel(
     fun sendReply() {
         val s = _state.value
         val d = s.reply ?: return
-        if (s.sending) return
+        if (s.sending || d.reading) return
         if (MailRules.body(d.text) == null) {
             _state.value = s.copy(reply = d.copy(tried = true))
             return

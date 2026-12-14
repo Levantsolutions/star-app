@@ -682,6 +682,7 @@
     <string name="inbox_files_count">This reply has as many attachments as it can take.</string>
     <string name="inbox_files_total">Together these files are too large to send. Remove one and try again.</string>
     <string name="inbox_reply_files_refused">The reply wasn\'t sent. An attachment may be the wrong type or too large. Check the files and try again.</string>
+    <string name="inbox_reading_file">Reading the file…</string>
     <string name="inbox_reply_gone">The reply was not sent. The message, or messages in the app, may no longer be available.</string>
     <string name="inbox_reply_sent_unread">Reply sent. The school\'s answer could not be read.</string>
     <string name="inbox_reply_unsure">The connection or the server failed, so this reply may have been sent. Check Sent before you try again.</string>

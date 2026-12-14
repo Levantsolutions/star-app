@@ -201,10 +201,16 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         )
         if (d.empty) Notice(stringResource(R.string.inbox_reply_empty), NoticeTone.ERROR)
         if (d.tooLong) Notice(stringResource(R.string.inbox_reply_too_long), NoticeTone.ERROR)
-        ReceiptsField(d.files, model::attach, model.attachmentLimits, camera = false, enabled = !state.sending, use = FileUse.ATTACHMENTS)
+        ReceiptsField(
+            d.files, model::attach, model.attachmentLimits, camera = false, enabled = !state.sending, use = FileUse.ATTACHMENTS,
+            onReading = model::readingFile,
+        )
         state.sendProblem?.let { Notice(replyProblemText(it, hadFiles = d.files.isNotEmpty()), NoticeTone.ERROR) }
         if (state.sending) {
             FamilyMuted(stringResource(R.string.notices_sending))
+        } else if (d.reading) {
+            // A picked file is still being read: Send waits, so the reply never goes without it.
+            FamilyMuted(stringResource(R.string.inbox_reading_file))
         } else {
             PrimaryButton(stringResource(R.string.inbox_reply_send), model::sendReply)
             QuietButton(stringResource(R.string.notices_discard), model::discardReply)

@@ -63,9 +63,11 @@ class InboxAttachmentsTest {
 
     @Test
     fun aSingleFileBodyIsUnchanged() {
-        val body = Multipart.singleFile("file", "receipt.png", "image/png", png, Random(1)).bytes.decodeToString()
-        assertFalse("name=\"payload\"" in body)
-        assertTrue(body.contains("name=\"file\"; filename=\"receipt.png\"\r\nContent-Type: image/png\r\n\r\n"))
+        val body = Multipart.singleFile("file", "receipt.png", "image/png", png, Random(1))
+        val b = body.contentType.substringAfter("boundary=")
+        val head = "--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"receipt.png\"\r\nContent-Type: image/png\r\n\r\n"
+        val expected = head.encodeToByteArray() + png + "\r\n--$b--\r\n".encodeToByteArray()
+        assertTrue(expected.contentEquals(body.bytes), "byte for byte as before step 10a")
     }
 
     @Test
@@ -81,6 +83,9 @@ class InboxAttachmentsTest {
         val first = Multipart.form("payload", "{}", "file", emptyList(), Random(7)).contentType.substringAfter("boundary=")
         val body = Multipart.form("payload", "x--$first", "file", emptyList(), Random(7))
         assertFalse(body.contentType.endsWith(first))
+        // A file holding it does the same.
+        val inFile = Multipart.form("payload", "{}", "file", listOf(FilePart("a.pdf", "application/pdf", "--$first".encodeToByteArray())), Random(7))
+        assertFalse(inFile.contentType.endsWith(first))
     }
 
     // ---- the request ---------------------------------------------------------------------------
@@ -169,6 +174,18 @@ class InboxAttachmentsTest {
     }
 
     @Test
+    fun theTotalIsAllowedUpToExactlyFourMegabytes() {
+        val total = ReceiptLimits.INBOX_MAX_TOTAL_BYTES.toInt()
+        val a = ReceiptFile(pdf + ByteArray(total / 2 - pdf.size), ReceiptType.PDF)
+        val b = ReceiptFile(pdf + ByteArray(total / 2 - pdf.size), ReceiptType.PDF)
+        assertTrue(ReceiptLimits.INBOX.fitsTogether(listOf(a, b)))
+        assertTrue(ReceiptLimits.INBOX.sendableAll(listOf(a, b)))
+        val c = ReceiptFile(pdf + ByteArray(total / 2 - pdf.size + 1), ReceiptType.PDF)
+        assertFalse(ReceiptLimits.INBOX.fitsTogether(listOf(a, c)))
+        assertTrue(ReceiptLimits.CONTRACT.fitsTogether(listOf(a, c, c)), "no total on a claim")
+    }
+
+    @Test
     fun filesAreCheckedBeforeAnythingIsSent() = runSuspend {
         val m = InboxApi.parseItem(parseObject(item))
         val t = FakeTransport(status(201, sentOk))
@@ -180,6 +197,20 @@ class InboxAttachmentsTest {
         assertTrue(pdfOnly.reply(m, "Hi", listOf(ReceiptFile(pdf, ReceiptType.PDF))) is ApiResult.Ok)
         assertEquals(1, t.sent.size)
         assertEquals(setOf(ReceiptType.PDF), pdfOnly.attachmentLimits().types)
+    }
+
+    @Test
+    fun aPhotoWithMetadataOrMoreFilesThanTheSchoolTakesIsNeverSent() = runSuspend {
+        val m = InboxApi.parseItem(parseObject(item))
+        val t = FakeTransport(status(201, sentOk))
+        val two = source(t, answer(true, """{"maxBytes":1048576,"maxFiles":2,"types":[]}"""))
+        two.capabilities()
+        val exif = byteArrayOf(-1, -40, -1, -31, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0, -1, -38, 0, 2, 0x11, -1, -39)
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), two.reply(m, "Hi", listOf(ReceiptFile(exif, ReceiptType.JPEG))), "location could leave")
+        val pdfFile = ReceiptFile(pdf, ReceiptType.PDF)
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), two.reply(m, "Hi", List(3) { pdfFile }), "over the school's maxFiles")
+        assertTrue(t.sent.isEmpty())
+        assertTrue(two.reply(m, "Hi", List(2) { pdfFile }) is ApiResult.Ok)
     }
 
     @Test

@@ -114,6 +114,7 @@ internal fun ReceiptType.label(): String = when (this) {
 internal fun ReceiptsField(
     held: List<ReceiptFile>, onChange: (List<ReceiptFile>) -> Unit, limits: ReceiptLimits, camera: Boolean, enabled: Boolean,
     use: FileUse = FileUse.RECEIPTS,
+    onReading: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -121,11 +122,17 @@ internal fun ReceiptsField(
     var reading by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(held)
     val change by rememberUpdatedState(onChange)
+    val readingNow by rememberUpdatedState(onReading)
 
     fun take(uri: Uri, afterRead: () -> Unit) {
         reading = true
+        readingNow(true)
         scope.launch {
-            val picked = try { withContext(Dispatchers.IO) { readReceipt(context, uri, limits) } } finally { afterRead(); reading = false }
+            // The caller hears when the read ends, even when it is cancelled (the field left the screen), so a send
+            // never waits on a read that will not finish.
+            val picked = try { withContext(Dispatchers.IO) { readReceipt(context, uri, limits) } } finally {
+                afterRead(); reading = false; readingNow(false)
+            }
             when {
                 picked is PickedReceipt.Refused -> refusal = picked.why
                 !limits.roomFor(current.size) -> refusal = ReceiptRefusal.COUNT
@@ -154,7 +161,7 @@ internal fun ReceiptsField(
                 Text(stringResource(row, i + 1, file.type.label()), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 val name = stringResource(if (use == FileUse.ATTACHMENTS) R.string.cd_remove_attachment else R.string.cd_remove_receipt, i + 1)
                 QuietButton(stringResource(R.string.expenses_remove_receipt), {
-                    if (enabled) change(current.filterIndexed { j, _ -> j != i })
+                    if (enabled) { refusal = null; change(current.filterIndexed { j, _ -> j != i }) }
                 }, modifier = Modifier.semantics { contentDescription = name })
             }
         }

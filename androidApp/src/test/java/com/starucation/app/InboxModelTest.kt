@@ -349,4 +349,19 @@ class InboxModelTest {
         m.discardReply()
         assertNull(m.state.value.reply)
     }
+
+    @Test
+    fun sendWaitsWhileAFileIsBeingRead() = runBlocking {
+        val fake = Fake()
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Here is the form.")
+        m.readingFile(true)
+        m.sendReply()
+        assertTrue("nothing sent while the file is read", fake.replies.isEmpty())
+        m.attach(listOf(pdf))
+        m.readingFile(false)
+        m.sendReply()
+        assertEquals(listOf(listOf(pdf)), fake.files)
+    }
 }
