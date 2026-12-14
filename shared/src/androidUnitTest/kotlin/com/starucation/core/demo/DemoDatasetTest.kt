@@ -237,6 +237,23 @@ class DemoDatasetTest {
         assertTrue(source("river-guardian").register(cls.id, null) is ApiResult.Failed)
     }
 
+    @Test
+    fun theDemoTeacherSeesAssignmentsAndAQueueThatMatchesThem() = runSuspend {
+        val s = source("river-tch-3")
+        val taught = (s.teachingClasses() as ApiResult.Ok).value.map { it.id }.toSet()
+        val assignments = (s.assignments() as ApiResult.Ok).value
+        assertTrue(assignments.isNotEmpty() && assignments.all { it.classId in taught })
+        assertTrue(assignments.all { it.graded + it.pending == it.submissions && it.dueAt != null })
+        val queue = (s.gradingQueue() as ApiResult.Ok).value
+        assertTrue(queue.isNotEmpty())
+        for (a in assignments) assertTrue(queue.count { it.assignmentTitle == a.title && it.className == a.className } <= a.pending)
+        assertEquals(queue.size, queue.map { it.id }.toSet().size)
+        for (other in listOf("river-guardian", "river-student", "river-principal")) {
+            assertTrue(source(other).assignments() is ApiResult.Failed)
+            assertTrue(source(other).gradingQueue() is ApiResult.Failed)
+        }
+    }
+
     // A minimal well-formed JPEG: SOI, a scan with one byte of data, EOI.
     private val cleanJpeg = byteArrayOf(-1, -40, -1, -38, 0, 2, 0x11, -1, -39)
     private val jpegWithExif = byteArrayOf(-1, -40, -1, -31, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0, -1, -38, 0, 2, 0x11, -1, -39)

@@ -97,6 +97,10 @@ object ContractV1 {
     val TEACHER_ATTENDANCE = Route(HttpMethod.GET, "/api/v1/mobile/teacher/attendance")
     val TEACHER_ATTENDANCE_SAVE = Route(HttpMethod.PUT, "/api/v1/mobile/teacher/attendance")
 
+    // Step 1.4 (wiring step 6b): a teacher's assessments and grading queue, read only. Marking stays on the web.
+    val TEACHER_ASSIGNMENTS = Route(HttpMethod.GET, "/api/v1/mobile/teacher/assignments")
+    val TEACHER_GRADING_QUEUE = Route(HttpMethod.GET, "/api/v1/mobile/teacher/grading-queue")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -110,6 +114,7 @@ object ContractV1 {
         FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
         PUPIL_OVERVIEW, PUPIL_WORK, PUPIL_PROGRESS, PUPIL_TIMETABLE,
         TEACHER_CLASSES, TEACHER_ROSTER, TEACHER_ATTENDANCE, TEACHER_ATTENDANCE_SAVE,
+        TEACHER_ASSIGNMENTS, TEACHER_GRADING_QUEUE,
     )
 
     /** Notification page size bounds from the contract. */
