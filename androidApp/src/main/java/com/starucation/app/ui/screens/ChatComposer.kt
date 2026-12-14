@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
  * Each tap sends one POST, with no Idempotency-Key, and nothing is ever sent again by itself. While it is on its way the
  * field is read only and Send is off. After an answer that may or may not have landed, the conversation (or, for a new
  * one, the list) is read again with the cursor held when the send started: a message of the guardian's own with exactly
- * the sent text that was not there before means it landed, and the draft goes; otherwise the screen says "Not sent" and
- * the draft stays for the person to send again if they choose.
+ * the sent text that was not there before means it landed, and the draft goes. A read that worked and shows it is not
+ * there says "Not sent"; a read that failed says it couldn't confirm. Either way the draft stays for the person to decide.
  */
 class ChatComposer internal constructor(
     private val chat: ChatModel,
@@ -215,15 +215,21 @@ class ChatComposer internal constructor(
         val arrived = page?.messages?.any { it.mine && it.body.trim() == a.body && it.id !in a.seen } == true
         val held = (s.thread as? Load.Ready)?.value
         val thread = if (page != null && held != null) Load.Ready(ChatModel.newer(held, page), now()) else s.thread
-        store.value = s.copy(sending = false, thread = thread, draft = if (arrived) "" else s.draft, note = if (arrived) null else SendNote.NOT_SENT)
+        // Not there after a read that worked: not sent. The read failed too: the app does not know, and says so.
+        val note = when {
+            arrived -> null
+            page == null -> SendNote.UNCONFIRMED
+            else -> SendNote.NOT_SENT
+        }
+        store.value = s.copy(sending = false, thread = thread, draft = if (arrived) "" else s.draft, note = note)
     }
 
     /**
      * The same for a new conversation: the list is read, and the conversation with this contact about this child whose
      * last message time moved since the send started is read in full. A message of the guardian's own with exactly the
      * sent text, newer than that conversation's last message before the send, means it landed. The list preview alone is
-     * not trusted: it may be shortened, or staff may already have replied. Without a list read before the send nothing
-     * can be told apart, so it reads as not sent.
+     * not trusted: it may be shortened, or staff may already have replied. "Not sent" only when a list read that worked,
+     * from a list held before the send, shows it is not there; otherwise the screen says it couldn't confirm.
      */
     private suspend fun recheckNew(a: Attempt) {
         val to = a.to as ChatTarget.New
@@ -245,13 +251,20 @@ class ChatComposer internal constructor(
             return
         }
         if (moved == null || landed == false) {
-            store.value = cur.copy(sending = false, note = SendNote.NOT_SENT)
+            // Only a list read that worked, from a list held before the send, can say the message is not there.
+            val known = list != null && before != null
+            store.value = cur.copy(sending = false, note = if (known) SendNote.NOT_SENT else SendNote.UNCONFIRMED)
             return
         }
         chat.open(moved.id)
-        // Landed: the conversation opens. Moved but could not be read: it opens with "Not sent" and the draft kept,
+        // Landed: the conversation opens. Moved but could not be read: it opens with "couldn't confirm" and the draft kept,
         // so the guardian sees it and the next read can still confirm the message (and clear both) before any resend.
-        store.value = if (landed == true) store.value.copy(sending = false) else store.value.copy(sending = false, note = SendNote.NOT_SENT, draft = cur.draft)
+        val opened = store.value
+        store.value = if (landed == true) {
+            opened.copy(sending = false)
+        } else {
+            opened.copy(sending = false, note = SendNote.UNCONFIRMED, draft = cur.draft, firstRead = FirstRead(before?.get(moved.id)))
+        }
     }
 
     /** Whether conversation [id] holds a message of the guardian's own with the sent text, newer than [after]; null when it could not be read. */

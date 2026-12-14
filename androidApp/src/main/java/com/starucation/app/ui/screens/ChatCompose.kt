@@ -88,6 +88,7 @@ internal fun Composer(composer: ChatComposer, state: ChatScreenState, notice: St
     ) {
         when (state.note) {
             SendNote.NOT_SENT -> Notice(stringResource(R.string.chat_not_sent), NoticeTone.ERROR)
+            SendNote.UNCONFIRMED -> Notice(stringResource(R.string.chat_unconfirmed), NoticeTone.WARNING)
             SendNote.LIMIT -> Notice(stringResource(R.string.chat_limit), NoticeTone.WARNING)
             else -> Unit
         }

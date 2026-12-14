@@ -824,5 +824,6 @@
     <string name="chat_send">إرسال</string>
     <string name="chat_count">%1$s/%2$s</string>
     <string name="chat_not_sent">لم تُرسَل الرسالة. ما زالت هنا. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="chat_unconfirmed">تعذّر التأكد من إرسال رسالتك. تحقق من المحادثة قبل الإرسال مرة أخرى. رسالتك ما زالت هنا.</string>
     <string name="chat_limit">بلغت الحد المسموح من الرسائل. حاول مرة أخرى لاحقًا.</string>
 </resources>
