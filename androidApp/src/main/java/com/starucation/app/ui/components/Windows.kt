@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -137,8 +139,12 @@ fun StarDatePickerDialog(
                     tonalElevation = DatePickerDefaults.TonalElevation,
                 ) {
                     Column {
-                        // The calendar takes what height is left once the answers have theirs.
-                        Column(Modifier.weight(1f, fill = false), content = content)
+                        // The calendar takes what height is left once the answers have theirs. The app's text styles
+                        // carry the ink colour, which would beat the colour Material gives a day that cannot be picked;
+                        // inside the calendar the styles leave the colour to Material, so those days are drawn muted.
+                        Column(Modifier.weight(1f, fill = false)) {
+                            MaterialTheme(typography = MaterialTheme.typography.withoutColour()) { content() }
+                        }
                         DialogButtons(
                             Modifier.align(Alignment.End).padding(start = StarSpace.sm, end = StarSpace.sm, bottom = StarSpace.sm),
                             dismissButton, confirmButton,
@@ -148,6 +154,18 @@ fun StarDatePickerDialog(
             }
         }
     }
+}
+
+/** The same type scale with no colour of its own, so each text takes the content colour around it. */
+private fun Typography.withoutColour(): Typography {
+    fun TextStyle.plain() = copy(color = Color.Unspecified)
+    return copy(
+        displayLarge = displayLarge.plain(), displayMedium = displayMedium.plain(), displaySmall = displaySmall.plain(),
+        headlineLarge = headlineLarge.plain(), headlineMedium = headlineMedium.plain(), headlineSmall = headlineSmall.plain(),
+        titleLarge = titleLarge.plain(), titleMedium = titleMedium.plain(), titleSmall = titleSmall.plain(),
+        bodyLarge = bodyLarge.plain(), bodyMedium = bodyMedium.plain(), bodySmall = bodySmall.plain(),
+        labelLarge = labelLarge.plain(), labelMedium = labelMedium.plain(), labelSmall = labelSmall.plain(),
+    )
 }
 
 /** A short menu under the control that opened it (the demo's Switch role / End demo). */

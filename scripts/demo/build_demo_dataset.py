@@ -30,6 +30,8 @@ ALL_MODULES = [
 # Period times for the platform's five-period day.
 PERIODS = {1: ("08:30", "09:15"), 2: ("09:25", "10:10"), 3: ("10:30", "11:15"), 4: ("11:25", "12:10"), 5: ("13:00", "13:45")}
 THEME = {"river": "classic", "lycee": "ocean", "arabic": "classic"}
+# The platform's generator pairs some titles with names that do not fit; the app's copy uses a fitting title.
+TITLE_FIX = {"Mr Amelia Lambert": "Ms Amelia Lambert", "Mr Nora Brooks": "Ms Nora Brooks", "Ms Leo Brooks": "Mr Leo Brooks"}
 
 # Made-up additions, in each school's data language.
 EXTRA = {
@@ -75,6 +77,8 @@ def build():
             "expenseClaims": [], "expenseCategories": [], "leave": [], "approvals": [], "announcements": []}
     for key in ("river", "lycee", "arabic"):
         p = json.loads((SRC / f"{key}.json").read_text(encoding="utf-8"))
+        for t in p["teachers"]:
+            t["name"] = TITLE_FIX.get(t["name"], t["name"])
         meta, anchor = p["school"], day(p["today"])
         x = EXTRA[meta["data"]]
         data["schools"].append({"id": key, "name": meta["name"], "language": meta["ui"], "dataLanguage": meta["data"],
