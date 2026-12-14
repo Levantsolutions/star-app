@@ -34,7 +34,7 @@ platform team.
 | Privacy | Crash reporting off; a redactor is ready for an approved vendor |
 | Privacy | Logs and `toString()` of requests, responses and sessions never show tokens, bodies or query strings |
 | Resilience | User-written text in notifications shown as plain text, bidi controls stripped, automatic direction |
-| Code | Name, secret (gitleaks), palette, strings, no-AI, privacy and CI gates on every ready PR |
+| Code | Name, secret (gitleaks), palette, strings, no-AI, privacy, CI and demo gates on every ready PR |
 | Code | R8 minification for release builds |
 | Code | The Dev host is never committed: it is given per Dev APK run (or by an optional secret), checked, masked in the run log, and the APK artifact is kept 1 day; PR builds never receive it |
 | Code | Fonts come from the public google/fonts repository, pinned to one commit, each file checked against its SHA-256 and kept unmodified; the font workflow uses no secrets, runs only the repository's own code, and runs the name gate before keeping any file. No workflow may approve a pull request |
