@@ -271,7 +271,7 @@ class MainActivity : FragmentActivity() {
         val model = remember(s.session.token) {
             ShellModel(
                 s.source, scope, ::killSwitches,
-                onSignInAgain = { refusal -> if (refusal != null) vm.sessionRefused(refusal) else vm.sessionEnded(null) },
+                onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
                 onUpdateRequired = vm::updateRequired,
                 lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
             )
