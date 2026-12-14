@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,7 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.StarDatePicker
 import com.starucation.app.ui.components.StarDatePickerDialog
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
@@ -369,11 +368,7 @@ private fun DayChoice(form: ExpenseFormState, today: CalendarDate, months: Month
             },
             dismissButton = { QuietButton(stringResource(R.string.cancel), { picking = false }) },
         ) {
-            // Material rings the phone's own today, which can differ from the school's day the claim rules use, so the
-            // ring and its colour are drawn as an ordinary day; the school's today is the day already selected.
-            val base = DatePickerDefaults.colors()
-            val colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = base.dayContentColor)
-            DatePicker(picker, colors = colors)
+            StarDatePicker(picker)
         }
     }
 }

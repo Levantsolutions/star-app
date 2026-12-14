@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +34,7 @@ import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.components.StarDatePicker
 import com.starucation.app.ui.components.StarDatePickerDialog
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
@@ -207,8 +206,7 @@ private fun NoticeDayChoice(
         },
         dismissButton = { QuietButton(stringResource(R.string.cancel), { picking = false }) },
     ) {
-        val base = DatePickerDefaults.colors()
-        DatePicker(picker, colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = base.dayContentColor))
+        StarDatePicker(picker)
     }
 }
 
