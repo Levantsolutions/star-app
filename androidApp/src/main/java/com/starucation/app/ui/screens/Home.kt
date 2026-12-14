@@ -1,17 +1,11 @@
 package com.starucation.app.ui.screens
 
-import androidx.compose.ui.platform.testTag
-import com.starucation.app.ui.isolate
-import com.starucation.app.ui.monthNames
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import com.starucation.app.ui.components.OfflineNote
-import com.starucation.app.ui.components.sharedTile
-import com.starucation.app.ui.components.tileKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,11 +24,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -45,6 +41,7 @@ import com.starucation.app.ui.components.NeedItem
 import com.starucation.app.ui.components.NeedsYouCard
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.OfflineNote
 import com.starucation.app.ui.components.PersonChip
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
@@ -52,6 +49,10 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarTile
 import com.starucation.app.ui.components.TileAccents
+import com.starucation.app.ui.components.sharedTile
+import com.starucation.app.ui.components.tileKey
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.LocalFamilyFace
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.capability.CapabilityEngine
@@ -159,7 +160,10 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
             state.todaySavedAt?.let { at -> item { OfflineNote(at) } }
                 if (role == Role.GUARDIAN && state.children.size > 1) item {
                     // The children's chips wrap onto a second line rather than run off the screen at large text.
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+                    FlowRow(
+                        Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+                        verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+                    ) {
                         state.children.forEachIndexed { i, child ->
                             PersonChip(child.name, TileAccents.child(i), child.id == state.selectedChild, onClick = { model.selectChild(child.id) })
                         }

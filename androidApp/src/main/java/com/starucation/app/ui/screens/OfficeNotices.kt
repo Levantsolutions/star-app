@@ -1,7 +1,6 @@
 package com.starucation.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,11 +32,13 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
@@ -89,7 +90,7 @@ private fun OfficeNoticeList(padding: PaddingValues, notices: StaffNoticesModel,
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.module_approvals)) }
         officeNoticeItems(notices, state, months)
     }
 }
@@ -111,7 +112,7 @@ internal fun LazyListScope.officeNoticeItems(notices: StaffNoticesModel, state: 
 @Composable
 private fun OfficeNoticeRow(notice: StaffNotice, months: MonthNames, onOpen: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         Text(isolate(notice.studentName), style = MaterialTheme.typography.titleMedium)

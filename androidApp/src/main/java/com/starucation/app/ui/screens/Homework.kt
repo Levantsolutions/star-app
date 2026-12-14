@@ -1,31 +1,19 @@
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.monthNames
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import com.starucation.app.ui.components.Confirmation
-import com.starucation.app.ui.components.EmptyState
-import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.StarIcons
-import com.starucation.app.ui.components.StatusBadge
-import com.starucation.app.ui.components.TileAccents
-import com.starucation.app.ui.components.cardPadding
-import com.starucation.app.ui.components.rememberConfirmHaptic
-import com.starucation.app.ui.components.starCard
-import com.starucation.core.capability.Module
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,17 +23,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
+import com.starucation.app.ui.components.Confirmation
+import com.starucation.app.ui.components.EmptyState
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarIcons
+import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.TileAccents
+import com.starucation.app.ui.components.cardPadding
+import com.starucation.app.ui.components.rememberConfirmHaptic
+import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.capability.Module
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.format.MonthNames
 import com.starucation.core.format.formatCalendarDate
@@ -70,7 +71,7 @@ fun HomeworkScreen(padding: PaddingValues, model: ShellModel, focusId: String?) 
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.module_homework), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.module_homework)) }
         if (state.justHandedIn != null) item { Confirmation(stringResource(R.string.homework_handed_in)) }
         when (val h = state.homework) {
             Load.Loading -> item { Skeleton(3) }

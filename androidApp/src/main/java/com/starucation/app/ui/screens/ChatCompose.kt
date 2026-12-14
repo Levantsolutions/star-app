@@ -2,19 +2,18 @@ package com.starucation.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +35,7 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.leftToRight
@@ -140,7 +140,7 @@ internal fun ChatPickerPage(padding: PaddingValues, chat: ChatModel, state: Chat
 @Composable
 private fun ContactRow(contact: ChatContact, onChoose: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onChoose).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onChoose).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         PersonLine(ChatPerson(contact.id, contact.name, contact.role), contact.child)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -82,7 +84,7 @@ private fun NoticeForm(d: NoticeDraft, state: NoticesState, today: CalendarDate,
         val absence = d.kind == NoticeKind.ABSENCE
         Text(
             stringResource(if (absence) R.string.notices_write_absence else R.string.notices_write_pickup),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() },
         )
         val problem = if (state.tried) d.problem(today) else null
         if (absence) AbsenceFields(d, today, months, model) else PickupFields(d, today, months, problem, model)
@@ -114,7 +116,7 @@ private fun AbsenceFields(d: NoticeDraft, today: CalendarDate, months: MonthName
         ) { day -> model.edit { it.copy(lastDay = day.takeIf { last -> last != it.firstDay }) } }
     }
     Text(stringResource(R.string.notices_reason), style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         AbsenceReason.entries.forEach { r ->
             StarChip(reasonText(r), selected = d.reason == r, onClick = { model.edit { it.copy(reason = r) } })
         }
@@ -136,7 +138,7 @@ private fun PickupFields(d: NoticeDraft, today: CalendarDate, months: MonthNames
         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Next),
     )
     Text(stringResource(R.string.notices_relation), style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         CollectorRelation.entries.forEach { r ->
             StarChip(relationText(r), selected = d.relation == r, onClick = { model.edit { it.copy(relation = r) } })
         }
@@ -178,7 +180,7 @@ private fun NoticeDayChoice(
 ) {
     var picking by remember { mutableStateOf(false) }
     Text(label, style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         quick.forEach { (text, value) -> StarChip(text, selected = day == value, onClick = { onDay(value) }) }
         val other = day != null && quick.none { it.second == day }
         StarChip(

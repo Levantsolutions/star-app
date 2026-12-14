@@ -3,7 +3,6 @@ package com.starucation.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
@@ -160,7 +160,7 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
 @Composable
 private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         PersonLine(thread.with, thread.child)
@@ -261,7 +261,9 @@ private fun MessageBubble(m: ChatMessage, theirName: String, zone: String?) {
             Modifier.fillMaxWidth(BUBBLE_WIDTH)
                 .background(if (m.mine) StarColors.actionSoft else StarColors.surface, shape)
                 .border(1.dp, StarColors.line, shape)
-                .padding(cardPadding()),
+                .padding(cardPadding())
+                // Sender, message and time read as one TalkBack stop.
+                .semantics(mergeDescendants = true) {},
             verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
         ) {
             Text(

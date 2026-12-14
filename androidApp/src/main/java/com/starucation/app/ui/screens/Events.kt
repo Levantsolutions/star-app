@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,10 +28,10 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -83,15 +82,9 @@ fun EventsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WindowChips(window: EventWindow, onWindow: (EventWindow) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-        FilterChip(
-            selected = window == EventWindow.UPCOMING, onClick = { onWindow(EventWindow.UPCOMING) },
-            label = { Text(stringResource(R.string.events_upcoming)) }, modifier = Modifier.heightIn(min = MinTouchTarget),
-        )
-        FilterChip(
-            selected = window == EventWindow.PAST, onClick = { onWindow(EventWindow.PAST) },
-            label = { Text(stringResource(R.string.events_past)) }, modifier = Modifier.heightIn(min = MinTouchTarget),
-        )
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        StarChip(stringResource(R.string.events_upcoming), selected = window == EventWindow.UPCOMING, onClick = { onWindow(EventWindow.UPCOMING) })
+        StarChip(stringResource(R.string.events_past), selected = window == EventWindow.PAST, onClick = { onWindow(EventWindow.PAST) })
     }
 }
 
@@ -217,11 +210,11 @@ private fun ChildReply(c: EventChild, sending: String?, view: EventPageView) = F
     Text(isolate(c.name), style = MaterialTheme.typography.titleMedium)
     FamilyMuted(responseText(c.response))
     if (view.canReply) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             for (r in EventResponse.entries) {
-                FilterChip(
-                    selected = c.response == r, enabled = sending == null, onClick = { if (c.response != r) view.onReply(c.studentId, r) },
-                    label = { Text(responseText(r)) }, modifier = Modifier.heightIn(min = MinTouchTarget),
+                StarChip(
+                    responseText(r), selected = c.response == r, enabled = sending == null,
+                    onClick = { if (c.response != r) view.onReply(c.studentId, r) },
                 )
             }
         }

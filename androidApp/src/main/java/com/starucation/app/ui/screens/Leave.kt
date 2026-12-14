@@ -1,6 +1,5 @@
 package com.starucation.app.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +45,7 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
@@ -129,7 +130,7 @@ private fun LeaveList(padding: PaddingValues, leave: LeaveModel, state: LeaveSta
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LeaveTabs(tab: LeaveTab, teamShown: Boolean, show: (LeaveTab) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         StarChip(stringResource(R.string.leave_tab_mine), selected = tab == LeaveTab.MINE, onClick = { show(LeaveTab.MINE) })
         if (teamShown) StarChip(stringResource(R.string.leave_tab_team), selected = tab == LeaveTab.TEAM, onClick = { show(LeaveTab.TEAM) })
         StarChip(stringResource(R.string.leave_tab_calendar), selected = tab == LeaveTab.CALENDAR, onClick = { show(LeaveTab.CALENDAR) })
@@ -179,7 +180,7 @@ private fun LazyListScope.requestItems(list: Load<List<LeaveRequest>>, months: M
 @Composable
 private fun LeaveCard(request: LeaveRequest, months: MonthNames, name: Boolean, onOpen: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         Text(leaveTypeText(request.type), style = MaterialTheme.typography.titleMedium)
@@ -250,7 +251,9 @@ private fun NewLeaveCard(
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
         Text(stringResource(R.string.leave_form_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Text(stringResource(R.string.leave_type), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(
+            Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        ) {
             LeaveType.entries.forEach { t -> StarChip(leaveTypeText(t), selected = form.type == t, onClick = { form.type = t }) }
         }
         val request = form.leave(today)

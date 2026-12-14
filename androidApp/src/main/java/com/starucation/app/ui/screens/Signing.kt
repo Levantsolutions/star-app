@@ -1,7 +1,6 @@
 package com.starucation.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +38,7 @@ import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
@@ -146,7 +146,7 @@ private fun SigningListPage(padding: PaddingValues, signing: SigningModel, state
 @Composable
 private fun SigningRow(item: SigningItem, zone: String?, onOpen: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         Text(isolate(item.title), style = MaterialTheme.typography.titleMedium)

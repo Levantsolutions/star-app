@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,13 +41,13 @@ import com.starucation.app.ui.components.SegmentTone
 import com.starucation.app.ui.components.SegmentedChoice
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarAlertDialog
+import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -171,12 +170,9 @@ internal fun teachingProblem(error: ApiError): String = when (error) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClassChips(classes: List<TeachingClass>, selected: String?, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         classes.forEach { c ->
-            FilterChip(
-                selected = c.id == selected, onClick = { onPick(c.id) }, label = { Text(isolate(c.name)) },
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            )
+            StarChip(isolate(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
         }
     }
 }
@@ -196,7 +192,7 @@ private fun RegisterHeader(
             style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted,
         )
         // Earlier days only: "Next day" is offered while the register shown is before the school's today.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             QuietButton(stringResource(R.string.attendance_previous_day), { onStep(false) })
             val today = state.today
             if (today != null && register.date < today) QuietButton(stringResource(R.string.attendance_next_day), { onStep(true) })

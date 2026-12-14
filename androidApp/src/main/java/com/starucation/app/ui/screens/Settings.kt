@@ -2,7 +2,6 @@
 
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.leftToRight
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
@@ -11,11 +10,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.layout.heightIn
-import com.starucation.app.ui.theme.MinTouchTarget
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -30,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import com.starucation.app.BuildConfig
 import com.starucation.app.R
 import com.starucation.app.ui.components.BrandLockup
@@ -37,9 +37,13 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.StarAlertDialog
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.SectionTitle
+import com.starucation.app.ui.components.StarAlertDialog
+import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.leftToRight
+import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
@@ -48,10 +52,10 @@ import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.UpdateOutcome
 import com.starucation.core.update.UpdateSummary
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** Settings for a signed-in person. The language is chosen under More > Language, also in the demo. */
 data class SettingsActions(
@@ -83,15 +87,14 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.settings_title)) }
 
         item { SectionTitle(stringResource(R.string.settings_theme)) }
         item {
             // Wraps at large text sizes instead of clipping (200% font scale).
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
                 StarThemeName.entries.forEach { t ->
-                    FilterChip(selected = t == a.theme, onClick = { a.onTheme(t) }, label = { Text(themeName(t)) },
-                        modifier = Modifier.heightIn(min = MinTouchTarget))
+                    StarChip(themeName(t), selected = t == a.theme, onClick = { a.onTheme(t) })
                 }
             }
         }
@@ -106,9 +109,13 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
 
         item { SectionTitle(stringResource(R.string.settings_app_lock)) }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            // The whole row is the switch, so TalkBack reads the label with its state.
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).toggleable(value = a.appLock, role = Role.Switch, onValueChange = a.onAppLock),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(stringResource(R.string.settings_app_lock_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = a.appLock, onCheckedChange = a.onAppLock,
+                Switch(checked = a.appLock, onCheckedChange = null,
                     colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.surface))
             }
         }

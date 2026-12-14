@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +34,11 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.CalendarItem
@@ -145,12 +144,10 @@ private fun MonthBar(month: MonthId, onPrevious: (() -> Unit)?, onNext: (() -> U
 @Composable
 private fun ChildFilter(view: CalendarView) {
     val chosen = view.chosen
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-        FilterChip(selected = chosen == null, onClick = { view.child.value = null }, label = { Text(stringResource(R.string.calendar_all_children)) },
-            modifier = Modifier.heightIn(min = MinTouchTarget))
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        StarChip(stringResource(R.string.calendar_all_children), selected = chosen == null, onClick = { view.child.value = null })
         view.children.forEach { c ->
-            FilterChip(selected = c.id == chosen, onClick = { view.child.value = c.id }, label = { Text(isolate(c.name)) },
-                modifier = Modifier.heightIn(min = MinTouchTarget))
+            StarChip(isolate(c.name), selected = c.id == chosen, onClick = { view.child.value = c.id })
         }
     }
 }

@@ -1,12 +1,6 @@
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.isolate
-import com.starucation.app.ui.monthNames
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,17 +51,21 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.StarDatePicker
-import com.starucation.app.ui.components.StarDatePickerDialog
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.components.StarDatePicker
+import com.starucation.app.ui.components.StarDatePickerDialog
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.TileAccents
+import com.starucation.app.ui.components.cardClick
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
@@ -185,7 +187,7 @@ private fun ClaimList(
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.module_expenses), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.module_expenses)) }
         if (queueOpen) item { ListTabs(showingQueue, expenses::showQueue) }
         // The last write's outcome; the open form of the next claim takes its place.
         if (draft == null && !showingQueue) state.outcome?.let { out -> item { OutcomeLine(out) } }
@@ -220,7 +222,9 @@ private fun ClaimList(
                         }
                     }
                 }
-                item { Text(stringResource(R.string.expenses_yours), style = MaterialTheme.typography.titleMedium) }
+                item {
+                    Text(stringResource(R.string.expenses_yours), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                }
                 if (e.value.claims.isEmpty()) item { EmptyState(stringResource(R.string.expenses_none)) }
                 items(e.value.claims, key = { it.id }) { ClaimCard(it, months) { expenses.open(it.id) } }
                 item {
@@ -269,7 +273,7 @@ private fun NewClaimCard(
         Modifier.fillMaxWidth().starCard().padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        Text(stringResource(R.string.expenses_form_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.expenses_form_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         val claim = form.claim(data.currency, today)
         // An amount that cannot be read counts as zero, so it shows as the amount problem.
         val problem = if (form.tried) claim.problem(today, data.categories) else null
@@ -388,7 +392,7 @@ private fun problemLine(problem: NewExpenseClaim.Problem, currency: String): Str
 internal fun ClaimCard(claim: ExpenseClaim, months: MonthNames, onOpen: () -> Unit) {
     val accent = TileAccents.of(Module.EXPENSES)
     Column(
-        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
