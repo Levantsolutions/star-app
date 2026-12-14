@@ -77,8 +77,8 @@
 
     <string name="refusal_platform_title">Cette application est destinée aux écoles</string>
     <string name="refusal_platform_body">Ce compte n’est pas un compte d’école. Veuillez utiliser le site web.</string>
-    <string name="refusal_student_title">Les élèves utilisent le site web pour le moment</string>
-    <string name="refusal_student_body">Veuillez vous connecter sur le site web. L’application arrive bientôt pour les élèves.</string>
+    <string name="refusal_student_title">Les élèves se connectent sur le site web</string>
+    <string name="refusal_student_body">Veuillez vous connecter sur le site web de votre école.</string>
     <string name="refusal_closed_title">Le compte de cette école n’est pas actif</string>
     <string name="refusal_closed_body">Connectez-vous sur le site web ou contactez votre école.</string>
     <string name="refusal_two_step_title">Activez d’abord la connexion en deux étapes</string>
@@ -165,10 +165,11 @@
     <string name="homework_marked">Corrigé</string>
     <string name="grades_average">Moyenne générale</string>
     <string name="grades_none">Rien n’a encore été corrigé.</string>
+    <string name="grades_not_marked">Non corrigé</string>
     <string name="grades_score">%1$s / %2$s</string>
     <string name="grades_marked_on">Corrigé le %1$s</string>
     <string name="homework_handed_in">Rendu</string>
-    <string name="homework_none">Aucun devoir à rendre cette semaine</string>
+    <string name="homework_none">Aucun devoir à afficher</string>
     <string name="photo_take">Prendre une photo</string>
     <string name="photo_choose">Choisir une photo</string>
     <string name="photo_retake">Utiliser une autre photo</string>

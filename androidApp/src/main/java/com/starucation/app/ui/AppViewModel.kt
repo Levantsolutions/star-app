@@ -180,6 +180,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.SignIn(again = true)
     }
 
+    /**
+     * A refusal that ends the session for good, such as a pupil's 403 `student_web_only` while the platform's pupil
+     * switch is off: nothing is retried, the token and offline copy are wiped, and the refusal's own screen shows.
+     */
+    fun sessionRefused(refusal: Refusal) {
+        account.reset()
+        ConcernDraft.clear()
+        returnPoint = null
+        graph.dropRefusedSession()
+        flow = newFlow()
+        _screen.value = Screen.Refused(refusal)
+    }
+
     fun updateRequired() { account.close(); ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }

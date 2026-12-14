@@ -9,7 +9,9 @@ import com.starucation.core.model.CalendarDate
  */
 
 /** A task due within a week, from `pupil/overview` `dueSoon[]`. [dueAt] is a platform instant, or null. */
-data class PupilDue(val id: String, val title: String, val className: String?, val dueAt: String?)
+data class PupilDue(val id: String, val title: String, val className: String?, val dueAt: String?) {
+    override fun toString() = "PupilDue(id=$id)"
+}
 
 /** Where the pupil's latest attempt stands, read from its timestamps only, never from the web's status words. */
 enum class AttemptState { NONE, STARTED, HANDED_IN, MARKED }
@@ -22,7 +24,9 @@ data class PupilTask(
     val subjectName: String?,
     val dueAt: String?,
     val attempt: AttemptState,
-)
+) {
+    override fun toString() = "PupilTask(id=$id, attempt=$attempt)"
+}
 
 /** One piece of graded work from `pupil/progress`. [feedback] is the teacher's plain text to the pupil. */
 data class PupilGrade(
@@ -35,10 +39,15 @@ data class PupilGrade(
     val gradedAt: String?,
     /** The school day of [gradedAt], filled in by the source that knows the school's zone. */
     val gradedOn: CalendarDate? = null,
-)
+) {
+    /** Never prints the task, the class, the mark or the feedback: they are the pupil's own. */
+    override fun toString() = "PupilGrade(id=$id, marked=${grade != null}, feedback=${feedback != null})"
+}
 
 /** The pupil's graded work, newest first, and the average the platform gives. */
-data class PupilProgress(val overallAvg: Double?, val graded: List<PupilGrade>)
+data class PupilProgress(val overallAvg: Double?, val graded: List<PupilGrade>) {
+    override fun toString() = "PupilProgress(average=${overallAvg != null}, graded=${graded.size})"
+}
 
 /** The pupil's graded work. Demo mode simulates it; real mode reads `pupil/progress`. */
 interface GradesData {

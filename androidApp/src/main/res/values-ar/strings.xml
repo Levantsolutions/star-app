@@ -80,8 +80,8 @@
 
     <string name="refusal_platform_title">هذا التطبيق مخصّص للمدارس</string>
     <string name="refusal_platform_body">هذا الحساب ليس حساب مدرسة. يُرجى استخدام الموقع الإلكتروني.</string>
-    <string name="refusal_student_title">يستخدم الطلاب الموقع الإلكتروني حاليًا</string>
-    <string name="refusal_student_body">يُرجى تسجيل الدخول من الموقع الإلكتروني. التطبيق قادم للطلاب.</string>
+    <string name="refusal_student_title">يسجّل الطلاب الدخول من الموقع الإلكتروني</string>
+    <string name="refusal_student_body">يُرجى تسجيل الدخول من الموقع الإلكتروني للمدرسة.</string>
     <string name="refusal_closed_title">حساب هذه المدرسة غير نشط</string>
     <string name="refusal_closed_body">يُرجى تسجيل الدخول من الموقع الإلكتروني، أو التواصل مع المدرسة.</string>
     <string name="refusal_two_step_title">يلزم أولًا تفعيل تسجيل الدخول بخطوتين</string>
@@ -177,10 +177,11 @@
     <string name="homework_marked">صُحّح</string>
     <string name="grades_average">المعدل العام</string>
     <string name="grades_none">لا توجد أعمال مصححة بعد.</string>
+    <string name="grades_not_marked">لم يُصحّح بعد</string>
     <string name="grades_score">%1$s / %2$s</string>
     <string name="grades_marked_on">صُحّح في %1$s</string>
     <string name="homework_handed_in">سُلّم</string>
-    <string name="homework_none">لا توجد واجبات مستحقة هذا الأسبوع</string>
+    <string name="homework_none">لا توجد واجبات لعرضها</string>
     <string name="photo_take">التقاط صورة</string>
     <string name="photo_choose">اختيار صورة</string>
     <string name="photo_retake">استخدام صورة أخرى</string>

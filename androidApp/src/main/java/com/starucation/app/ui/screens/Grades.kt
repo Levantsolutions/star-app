@@ -23,6 +23,7 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.PupilGrade
@@ -33,7 +34,8 @@ import com.starucation.core.format.formatScore
 /**
  * A pupil's marked work (wiring step 5), read only: the overall average the platform gives, then each piece of graded
  * work with its mark and the teacher's feedback. Screenshots are blocked here because marks and feedback are the
- * pupil's own. The average has no unit in the contract, so it shows as a bare number.
+ * pupil's own. The average has no unit in the contract, so it shows as a bare number. Nothing ranks, compares with
+ * classmates or celebrates: no badge, streak or praise colour. Feedback is plain text; no link is made clickable.
  */
 @Composable
 fun GradesScreen(padding: PaddingValues, model: ShellModel) {
@@ -57,7 +59,7 @@ fun GradesScreen(padding: PaddingValues, model: ShellModel) {
                     item {
                         FamilyCard {
                             FamilyMuted(stringResource(R.string.grades_average))
-                            Text(formatScore(avg), style = MaterialTheme.typography.headlineMedium)
+                            Text(leftToRight(formatScore(avg)), style = MaterialTheme.typography.headlineMedium)
                         }
                     }
                 }
@@ -72,12 +74,18 @@ fun GradesScreen(padding: PaddingValues, model: ShellModel) {
 @Composable
 private fun GradeCard(grade: PupilGrade, months: MonthNames) = FamilyCard {
     Text(grade.task, style = MaterialTheme.typography.titleMedium)
-    val score = grade.grade?.let { mark ->
-        grade.total?.let { stringResource(R.string.grades_score, formatScore(mark), formatScore(it)) } ?: formatScore(mark)
+    // A missing mark or total reads "Not marked", never zero (liaison condition for step 5). The mark is kept
+    // left to right so "18 / 20" never reads as "20 / 18" in Arabic.
+    val mark = grade.grade
+    val total = grade.total
+    val score = if (mark != null && total != null) {
+        leftToRight(stringResource(R.string.grades_score, formatScore(mark), formatScore(total)))
+    } else {
+        stringResource(R.string.grades_not_marked)
     }
     val marked = grade.gradedOn?.let { stringResource(R.string.grades_marked_on, formatCalendarDate(it, months)) }
     val line = listOfNotNull(grade.className?.let { isolate(it) }, marked).joinToString(" · ")
     if (line.isNotEmpty()) FamilyMuted(line)
-    if (score != null) Text(score, style = MaterialTheme.typography.titleLarge)
+    Text(score, style = MaterialTheme.typography.titleLarge)
     grade.feedback?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 }

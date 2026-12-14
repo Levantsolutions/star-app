@@ -102,6 +102,7 @@ data class DemoDataset(
             messages.map { it.forId }, invoices.map { it.forId }, signRequests.map { it.forId }, forms.map { it.forId },
             expenseClaims.map { it.forId }, leave.map { it.forId }, approvals.map { it.forId }, grades.map { it.forId }).flatten()
         if (owners.any { it !in known }) throw JsonShapeException("item for unknown person")
+        if (grades.any { it.total <= 0 || it.grade < 0 }) throw JsonShapeException("demo grade needs a total above zero")
         if (announcements.any { it.schoolId !in schoolIds }) throw JsonShapeException("announcement in unknown school")
     }
 }

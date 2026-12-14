@@ -3,6 +3,7 @@ package com.starucation.app.ui.screens
 import com.starucation.core.offline.OfflineSource
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.Refusal
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
@@ -75,7 +76,8 @@ class ShellModel(
     private val source: SchoolDataSource,
     private val scope: CoroutineScope,
     private val killSwitches: () -> Set<Module>,
-    private val onSignInAgain: () -> Unit,
+    /** The session ended: null to sign in again, or the refusal that ended it for good (a pupil's `student_web_only`). */
+    private val onSignInAgain: (Refusal?) -> Unit,
     private val onUpdateRequired: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
     /** Hour of the day on the phone, for the home greeting. */
@@ -292,7 +294,9 @@ class ShellModel(
     }
 
     private fun handle(error: ApiError) {
-        if (error == ApiError.SignInAgain) onSignInAgain()
+        if (error == ApiError.SignInAgain) onSignInAgain(null)
+        // A pupil refused mid-session (contract step pupil): never retried, the session ends on the refusal's screen.
+        if (error == ApiError.Forbidden(Refusal.STUDENT_WEB_ONLY.code)) onSignInAgain(Refusal.STUDENT_WEB_ONLY)
         if (error == ApiError.UpdateRequired) onUpdateRequired()
     }
 

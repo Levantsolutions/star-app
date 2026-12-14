@@ -126,7 +126,6 @@ class PlatformSource(
 
     override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
-    /** Homework hand-in is not open to the app token yet (APIS-NEEDED #1 and #10). */
     /** A pupil's own tasks (step pupil, feature `pupil`), read only: handing work in stays on the web. */
     override suspend fun homework(): ApiResult<List<HomeworkTask>> {
         if (!answer.has(PlatformFeatures.PUPIL)) return ApiResult.Failed(ApiError.NotOpenToApp)

@@ -193,6 +193,17 @@ class AppGraph(private val context: Context) {
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
     }
 
+    /**
+     * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
+     * and the offline copy are wiped here and the token is not sent again, not even to sign out.
+     */
+    fun dropRefusedSession() {
+        sessionStore.clear()
+        offline.clear()
+        context.cacheDir.deleteRecursively()
+        java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+    }
+
     /** Retries a sign-out that could not reach the platform. Called at app start. */
     fun retryPendingSignOut() {
         val text = pendingStore.read("pending-sign-out") ?: return

@@ -41,9 +41,9 @@ class PupilApi(private val api: MobileApi) {
             val id = o.strOrNull("id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val title = o.strOrNull("title")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             PupilDue(id, title, o.strOrNull("className"), o.strOrNull("dueAt"))
-        }
+        }.distinctBy { it.id }
 
-        /** `tasks[]`, each with its latest attempt (`submission`, required but nullable). */
+        /** `tasks[]`, each with its latest attempt (`submission`, required but nullable). A repeated id keeps its first. */
         fun parseWork(json: JsonObject): List<PupilTask> = json.arr("tasks").objects().map { o ->
             if (!o.containsKey("submission")) throw JsonShapeException("missing 'submission'")
             PupilTask(
@@ -54,7 +54,7 @@ class PupilApi(private val api: MobileApi) {
                 dueAt = o.strOrNull("dueAt"),
                 attempt = attemptOf(o.objOrNull("submission")),
             )
-        }
+        }.distinctBy { it.id }
 
         /** Marked once it has a marking time, handed in once it has a hand-in time, otherwise started. */
         internal fun attemptOf(submission: JsonObject?): AttemptState = when {
@@ -75,7 +75,7 @@ class PupilApi(private val api: MobileApi) {
                     total = o.numberOrNull("total"), feedback = o.strOrNull("feedback")?.takeIf { it.isNotBlank() },
                     gradedAt = o.strOrNull("gradedAt"),
                 )
-            }
+            }.distinctBy { it.id }
             return PupilProgress(json.numberOrNull("overallAvg"), graded)
         }
     }

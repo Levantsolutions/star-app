@@ -77,8 +77,8 @@
 
     <string name="refusal_platform_title">Diese App ist für Schulen</string>
     <string name="refusal_platform_body">Dieses Konto ist kein Schulkonto. Bitte nutzen Sie die Website.</string>
-    <string name="refusal_student_title">Schülerinnen und Schüler nutzen vorerst die Website</string>
-    <string name="refusal_student_body">Bitte melden Sie sich auf der Website an. Die App für Schülerinnen und Schüler folgt.</string>
+    <string name="refusal_student_title">Schülerinnen und Schüler melden sich auf der Website an</string>
+    <string name="refusal_student_body">Bitte melden Sie sich auf der Website Ihrer Schule an.</string>
     <string name="refusal_closed_title">Das Konto dieser Schule ist nicht aktiv</string>
     <string name="refusal_closed_body">Melden Sie sich auf der Website an oder wenden Sie sich an Ihre Schule.</string>
     <string name="refusal_two_step_title">Aktivieren Sie zuerst die Anmeldung in zwei Schritten</string>
@@ -162,10 +162,11 @@
     <string name="homework_marked">Bewertet</string>
     <string name="grades_average">Gesamtdurchschnitt</string>
     <string name="grades_none">Noch nichts bewertet.</string>
+    <string name="grades_not_marked">Nicht bewertet</string>
     <string name="grades_score">%1$s / %2$s</string>
     <string name="grades_marked_on">Bewertet am %1$s</string>
     <string name="homework_handed_in">Abgegeben</string>
-    <string name="homework_none">Diese Woche sind keine Hausaufgaben fällig</string>
+    <string name="homework_none">Keine Hausaufgaben vorhanden</string>
     <string name="photo_take">Foto aufnehmen</string>
     <string name="photo_choose">Foto auswählen</string>
     <string name="photo_retake">Anderes Foto verwenden</string>

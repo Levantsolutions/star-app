@@ -107,7 +107,7 @@ private fun HomeworkCard(task: HomeworkTask, months: MonthNames, isOpen: Boolean
                 Icon(StarIcons.module(Module.HOMEWORK), contentDescription = null, tint = accent.strong, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(task.subject, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
+                if (task.subject.isNotBlank()) Text(task.subject, style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
                 Text(task.title, style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -116,7 +116,7 @@ private fun HomeworkCard(task: HomeworkTask, months: MonthNames, isOpen: Boolean
         val details = listOfNotNull(task.childName, due)
         if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         when {
-            task.marked -> StatusBadge(stringResource(R.string.homework_marked), NoticeTone.SUCCESS)
+            task.marked -> StatusBadge(stringResource(R.string.homework_marked), NoticeTone.INFO)
             task.submitted -> StatusBadge(stringResource(R.string.homework_submitted), NoticeTone.SUCCESS)
             !task.canSubmit -> Unit
             isOpen -> picker()

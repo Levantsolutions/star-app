@@ -233,4 +233,14 @@ class PupilApiTest {
         s.capabilities()
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), s.today(null))
     }
+
+    @Test
+    fun aRepeatedIdIsShownOnceNeverTwice() = runSuspend {
+        val t = FakeTransport(
+            ok("""{"overallAvg":null,"graded":[{"id":"g1","task":"Quiz"},{"id":"g1","task":"Quiz again"}]}"""),
+            ok("""{"tasks":[{"id":"t1","title":"Read","submission":null},{"id":"t1","title":"Read again","submission":null}]}"""),
+        )
+        assertEquals(listOf("Quiz"), (pupils(t).progress("tok") as ApiResult.Ok).value.graded.map { it.task })
+        assertEquals(listOf("Read"), (pupils(t).work("tok") as ApiResult.Ok).value.map { it.title })
+    }
 }
