@@ -23,7 +23,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -177,7 +176,8 @@ private fun DocumentPage(pages: SignPages, index: Int, total: Int, fields: List<
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
             val widthPx = constraints.maxWidth
-            val bitmap by produceState<Bitmap?>(null, pages, index, widthPx) { value = pages.render(index, widthPx) }
+            var bitmap by remember(pages, index, widthPx) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(pages, index, widthPx) { bitmap = pages.render(index, widthPx) }
             // The bitmap this effect was keyed on is the one recycled, never the one now being drawn.
             val shown = bitmap
             DisposableEffect(shown) { onDispose { shown?.recycle() } }
