@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,13 +67,13 @@ private const val REPLY_COUNT_FROM = 500
  * previews, names and replies are shown as plain text and never logged or notified.
  */
 @Composable
-fun InboxScreen(padding: PaddingValues, model: ShellModel) {
+fun InboxScreen(padding: PaddingValues, model: ShellModel, list: LazyListState = rememberLazyListState()) {
     val state by model.inbox.state.collectAsState()
     LaunchedEffect(Unit) { model.inbox.refresh() }
     val shell = model.state.collectAsState().value
     val zone = shell.schoolTimeZone
     val canReply = model.isDemo || shell.engine.canWriteFeature(PlatformFeatures.INBOX)
-    val scroll = rememberLazyListState()
+    val scroll = list
     // After a reply, the confirmation or the school's safeguarding notice sits just under the heading and folders: go
     // back to the top so it is in view with the heading that names the screen.
     LaunchedEffect(state.sent) { if (state.sent != null) scroll.animateScrollToItem(0) }

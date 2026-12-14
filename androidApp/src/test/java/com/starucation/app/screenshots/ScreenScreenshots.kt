@@ -32,6 +32,7 @@ import java.time.Clock
 import androidx.compose.ui.graphics.toArgb
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.ExpensesScreen
+import com.starucation.app.ui.screens.InboxScreen
 import com.starucation.app.ui.screens.ExpenseFormState
 import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.expenses.ReceiptType
@@ -518,7 +519,6 @@ abstract class ScreenScreenshots(private val lang: String) {
         dark: Boolean = false,
         reply: String? = null,
         send: Boolean = false,
-        files: Int = 0,
     ) = demo(
         Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
         wrap = { inner -> inboxSource(inner, arabic) },
@@ -527,8 +527,6 @@ abstract class ScreenScreenshots(private val lang: String) {
             reply?.let { text ->
                 shell.inbox.startReply(inboxMail(arabic).first())
                 shell.inbox.editReply(text)
-                // Made-up PDFs, as the picker hands them on: the rows show only their place and kind.
-                if (files > 0) shell.inbox.attach(List(files) { ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF) })
                 if (send) shell.inbox.sendReply()
             }
         },
@@ -544,10 +542,36 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianInboxReply() = inboxShot("inbox_reply", reply = shotReply)
     @Test fun guardianInboxReplyDark() = inboxShot("inbox_reply_dark", dark = true, reply = shotReply)
     @Test fun guardianInboxReplyLargeText() = inboxShot("inbox_reply_text200", fontScale = 2f, reply = shotReply)
-    // ---- a reply with two attachments (wiring step 10a), light, dark and at 200% text ----
-    @Test fun guardianInboxReplyFiles() = inboxShot("inbox_reply_files", reply = shotReply, files = 2)
-    @Test fun guardianInboxReplyFilesDark() = inboxShot("inbox_reply_files_dark", dark = true, reply = shotReply, files = 2)
-    @Test fun guardianInboxReplyFilesLargeText() = inboxShot("inbox_reply_files_text200", fontScale = 2f, reply = shotReply, files = 2)
+    // ---- a reply with two attachments (wiring step 10a), scrolled to the end of the form; light, dark and 200% text ----
+    @Test fun guardianInboxReplyFiles() = replyFilesShot("inbox_reply_files")
+    @Test fun guardianInboxReplyFilesDark() = replyFilesShot("inbox_reply_files_dark", dark = true)
+    @Test fun guardianInboxReplyFilesLargeText() = replyFilesShot("inbox_reply_files_text200", fontScale = 2f)
+
+    private fun replyFilesShot(name: String, fontScale: Float = 1f, dark: Boolean = false) {
+        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
+        val source = inboxSource(
+            DemoSource(
+                data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+                nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+            ),
+            arabic,
+        )
+        shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
+            val model = remember {
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also {
+                    it.inbox.open(MailFolder.INBOX)
+                    it.inbox.startReply(inboxMail(arabic).first())
+                    it.inbox.editReply(shotReply)
+                    // Made-up PDFs, as the picker hands them on: the rows show only their place and kind.
+                    it.inbox.attach(List(2) { ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF) })
+                }
+            }
+            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
+                // Past the last item: the list settles at its end, so the rows, Attach a file and Send are in view.
+                InboxScreen(PaddingValues(0.dp), model, list = rememberLazyListState(LIST_END))
+            }
+        }
+    }
     @Test fun guardianInboxReplyFlagged() = inboxShot("inbox_reply_flagged", reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedDark() = inboxShot("inbox_reply_flagged_dark", dark = true, reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedLargeText() = inboxShot("inbox_reply_flagged_text200", fontScale = 2f, reply = shotReply, send = true)
@@ -987,6 +1011,9 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
+
+/** An index past any list's last item: a lazy list given it settles at its end. */
+private const val LIST_END = 999
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
