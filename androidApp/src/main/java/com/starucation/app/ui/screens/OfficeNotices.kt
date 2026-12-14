@@ -167,11 +167,11 @@ private fun OfficeNoticeSummary(notice: StaffNotice, months: MonthNames) {
         Text(spanText(notice.firstDay, notice.lastDay, months), style = MaterialTheme.typography.bodyMedium)
         notice.reason?.let { OfficeField(stringResource(R.string.office_notice_reason), reasonText(it)) }
         notice.collectorName?.let { name ->
-            val relation = notice.collectorRelation?.let { r -> CollectorRelation.of(r)?.let { relationText(it) } ?: r }
+            val relation = notice.collectorRelation?.let { relationLabel(it) }
             OfficeField(stringResource(R.string.office_notice_collector), listOfNotNull(isolate(name), relation).joinToString(" · "))
         }
         notice.note?.let { OfficeField(stringResource(R.string.office_notice_note), it) }
-        val reporterRelation = notice.reportedByRelation?.let { r -> CollectorRelation.of(r)?.let { relationText(it) } ?: r }
+        val reporterRelation = notice.reportedByRelation?.let { relationLabel(it) }
         val reporter = listOfNotNull(isolate(notice.reportedBy), reporterRelation).joinToString(" · ")
         OfficeField(stringResource(R.string.office_notice_reported_by), reporter)
         notice.acknowledgedBy?.let { who ->
@@ -236,3 +236,9 @@ private fun officeStatusTone(status: NoticeStatus): NoticeTone = when (status) {
     NoticeStatus.ACKNOWLEDGED -> NoticeTone.SUCCESS
     NoticeStatus.CANCELLED -> NoticeTone.WARNING
 }
+
+/** A wire code the app knows reads in the person's language; an unknown code (all capitals) is left out, never shown raw. */
+private val RELATION_CODE = Regex("[A-Z_]+")
+
+@Composable
+private fun relationLabel(raw: String): String? = CollectorRelation.of(raw)?.let { relationText(it) } ?: raw.takeUnless { RELATION_CODE.matches(it) }

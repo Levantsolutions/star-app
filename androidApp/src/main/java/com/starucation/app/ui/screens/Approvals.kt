@@ -72,7 +72,10 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
             // No notices for this person (role, permission or a 403): a quiet empty screen, never an error. The
             // platform inbox is not open to the app, so it is never asked for here.
             Column(Modifier.padding(padding).fillMaxSize().padding(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                Text(stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
                 EmptyState(stringResource(R.string.approvals_empty))
             }
         }

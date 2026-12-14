@@ -186,7 +186,7 @@ class LeaveModel(
         val id = s.openId ?: return
         val prompt = s.act as? StepUpFlow.State.StepUp ?: return
         if (prompt.busy) return
-        _state.value = s.copy(act = StepUpFlow.State.StepUp(busy = true))
+        _state.value = s.copy(act = StepUpFlow.State.StepUp(busy = true), sending = true)
         val asked = page
         scope.launch { settle(id, asked, guardedAct { flow.confirmStepUp(code) }) }
     }
@@ -205,10 +205,12 @@ class LeaveModel(
         error?.let(onError)
         // The page moved on: drop the answer, but end this write so the next may start (only one is ever in flight).
         val problem = (result as? StepUpFlow.State.Refused)?.problem
+        val reread = result is StepUpFlow.State.Done || problem == StepUpFlow.Problem.Changed ||
+            problem == StepUpFlow.Problem.Gone || (error != null && StepUpFlow.uncertain(error))
         if (_state.value.openId != id || page != asked) {
             _state.value = _state.value.copy(sending = false)
             // Still read the lists again after a write that landed (or may have), so they never show an old status.
-            if (result is StepUpFlow.State.Done || problem == StepUpFlow.Problem.Changed || (error != null && StepUpFlow.uncertain(error))) rereadLists()
+            if (reread) rereadLists()
             return
         }
         _state.value = _state.value.copy(act = result, sending = false)

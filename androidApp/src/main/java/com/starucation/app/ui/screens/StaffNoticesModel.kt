@@ -100,7 +100,7 @@ class StaffNoticesModel(
         val id = s.openId ?: return
         val prompt = s.act as? StepUpFlow.State.StepUp ?: return
         if (prompt.busy) return
-        _state.value = s.copy(act = StepUpFlow.State.StepUp(busy = true))
+        _state.value = s.copy(act = StepUpFlow.State.StepUp(busy = true), sending = true)
         val asked = page
         scope.launch { settle(id, asked, today, guardedAct { flow.confirmStepUp(code) }) }
     }
