@@ -315,7 +315,8 @@ private fun ShellScreen(
         is Tab.Feature -> when (t.module) {
             Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> onFocus(id); onTab(Tab.Feature(module)) })
             Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
-            Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
+            // Signing is real mode's (step 8c-2); the demo keeps its own documents to sign.
+            Module.SIGNATURES -> if (model.isDemo) SignaturesScreen(padding, model, focus) else SigningScreen(padding, model, focus)
             Module.FEES -> FeesScreen(padding, model, focus)
             Module.APPROVALS -> ApprovalsScreen(padding, model)
             Module.ATTENDANCE, Module.CLASSES -> TeachingRoute(t.module, padding, model, role) { onTab(Tab.Feature(Module.ATTENDANCE)) }

@@ -32,7 +32,7 @@ object PlatformFeatures {
     const val APPROVALS = "approvals"
     const val EVENTS_FEES = "events.fees"
     const val CHAT = "chat"
-    /** Wired in step 8c; added to [WIRED] only once its screens are in (8c-2). */
+    /** Wired in step 8c: the core in 8c-1, the screens in 8c-2. */
     const val SIGNING = "signing"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
@@ -70,7 +70,7 @@ object PlatformFeatures {
     val WIRED: Set<String> = setOf(
         NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
         TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING, EXPENSES, LEAVE, APPROVALS, EVENTS_FEES,
-        CHAT,
+        CHAT, SIGNING,
     )
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
