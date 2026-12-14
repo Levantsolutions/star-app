@@ -36,6 +36,7 @@ import com.starucation.app.ui.screens.InboxScreen
 import com.starucation.app.ui.screens.ExpenseFormState
 import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.expenses.ReceiptType
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import java.io.ByteArrayOutputStream
@@ -65,6 +66,7 @@ import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -566,9 +568,20 @@ abstract class ScreenScreenshots(private val lang: String) {
                     it.inbox.attach(List(2) { ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF) })
                 }
             }
+            val list = rememberLazyListState()
+            // Bring the end of the replied-to message (its form: the rows, Attach a file, Send) to the foot of the
+            // screen, whatever the text size: find the message's item, then scroll its bottom into view.
+            LaunchedEffect(Unit) {
+                val key = inboxMail(arabic).first().id
+                var index = 0
+                while (list.layoutInfo.visibleItemsInfo.none { it.key == key } && index < FIND_LIMIT) list.scrollToItem(++index)
+                list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let {
+                    val end = list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding
+                    list.scrollBy((it.offset + it.size - end).toFloat())
+                }
+            }
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
-                // Past the last item: the list settles at its end, so the rows, Attach a file and Send are in view.
-                InboxScreen(PaddingValues(0.dp), model, list = rememberLazyListState(LIST_END))
+                InboxScreen(PaddingValues(0.dp), model, list = list)
             }
         }
     }
@@ -1012,8 +1025,8 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
 
-/** An index past any list's last item: a lazy list given it settles at its end. */
-private const val LIST_END = 999
+/** How many items the reply-with-files shot looks through for the replied-to message. */
+private const val FIND_LIMIT = 10
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
