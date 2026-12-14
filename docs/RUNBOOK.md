@@ -65,7 +65,9 @@ Read by the Gradle build from environment variables (in GitHub Actions) or, for 
 | `STARUCATION_CONFIG_ENV`, `STARUCATION_CONFIG_KEYS` | Variables of the `release` environment | Release builds: environment name (default `production`) and pinned keys (current and next). A release build fails when the keys are missing or malformed |
 | `STARUCATION_DEMO_ENABLED` | Build setting | `false` hides "Explore a demo school" |
 | `STARUCATION_VERSION_NAME`, `STARUCATION_VERSION_CODE` | Release workflow | Version, from the tag and run number |
-| `UPLOAD_STORE_*`, `UPLOAD_KEY_*` | Secrets of the `release` environment | Upload key for release builds. The app has no push service, Firebase or Google project until the owner approves one near the store release (D-061) |
+| `UPLOAD_STORE_*`, `UPLOAD_KEY_*` | Secrets of the `release` environment | Upload key for release builds |
+| `STARUCATION_FCM_PROJECT_ID`, `STARUCATION_FCM_APP_ID`, `STARUCATION_FCM_API_KEY`, `STARUCATION_FCM_SENDER_ID` | Secrets of the `release` environment, optional | Release builds: the Firebase app for `com.starucation.app`, for the silent config push only (D-103). All four or none; without them the build has no push |
+| `STARUCATION_DEV_FCM_PROJECT_ID`, `STARUCATION_DEV_FCM_APP_ID`, `STARUCATION_DEV_FCM_API_KEY`, `STARUCATION_DEV_FCM_SENDER_ID` | Repository secrets, optional | Dev APK builds: the same for `com.starucation.app.debug` (its own app ID) |
 
 **Config keys are public verification keys only.** Both `..._CONFIG_KEYS` settings hold Ed25519 public keys
 written `kid:epoch:base64` (32-byte keys), comma-separated. No private key may ever be in the app, this
@@ -73,6 +75,15 @@ repository, or GitHub variables or secrets; the platform signs and keeps its pri
 publish these keys yet, so these settings stay empty for now (docs/HANDOFF.md, Blockers).
 
 Release builds always talk to app.starucation.com; no setting changes that.
+
+**Config push values (D-103).** The owner creates them in the Firebase console, never in this repository: one
+Firebase project may serve both builds; register two Android apps, `com.starucation.app` and
+`com.starucation.app.debug`, and copy each app's project ID, app ID (`1:...:android:...`), Web API key and sender ID
+(project number) into the secrets above. Restrict the API key (Google Cloud console) to those two Android packages
+and to the Firebase Cloud Messaging and Firebase Installations APIs. Do not download or commit `google-services.json`
+(the privacy gate fails on it); no Google services Gradle plugin is used. Nothing else in Firebase is turned on.
+The platform sends `{ kind: "config", v: "1" }` as a data message (no notification block) to the topic
+`config-<environment>`, for example `config-dev` or `config-production`.
 
 ## Build, test, release (Android)
 
@@ -90,7 +101,7 @@ Release builds always talk to app.starucation.com; no setting changes that.
 
 ## Nightly update
 
-- Runs once a night after local midnight (plus up to 60 minutes), at launch or foreground when the last success is over 24 hours old, on a "config changed" push, and from Settings, "Check for updates now".
+- Runs once a night after local midnight (plus up to 60 minutes), at launch or foreground when the last success is over 24 hours old, 0 to 10 minutes after a "config changed" push (builds with the push values only, D-103), and from Settings, "Check for updates now".
 - A config that is unsigned, signed with an unknown key or a key of another epoch, older, expired, rolled back or of an unknown schema is discarded; the last good config stays.
 - If the app fails to start twice after an update, it goes back to the previous config by itself and never reapplies that version.
 - Settings, About shows the last update time and the config version in use.

@@ -126,6 +126,7 @@ class NightlyUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
 object UpdateScheduling {
     private const val NIGHTLY = "star-nightly-update"
     private const val NOW = "star-update-now"
+    private const val PUSH = "star-update-push"
 
     /** Every run, nightly or on demand, takes this lock so two updates never commit at once. */
     val lock = Mutex()
@@ -159,6 +160,18 @@ object UpdateScheduling {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
+    }
+
+    /**
+     * After a "config changed" push: one update 0 to 10 minutes later, from the install value (D-103). Pushes that
+     * arrive while one is waiting join it, so a burst of pushes still makes one request per device.
+     */
+    fun runAfterPush(context: Context) {
+        val request = OneTimeWorkRequestBuilder<NightlyUpdateWorker>()
+            .setInitialDelay(Duration.ofMillis(UpdateSchedule.pushDelay(installFraction(context))))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(PUSH, ExistingWorkPolicy.KEEP, request)
     }
 }
 

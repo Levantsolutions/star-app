@@ -37,3 +37,4 @@ org.robolectric:robolectric                                  D-053 screenshot te
 androidx.profileinstaller:profileinstaller                   D-060 installs the app's startup profile on first launch (no network, no data)
 androidx.benchmark:benchmark-macro-junit4                    D-060 startup-profile generation only (baselineprofile module, CI emulator)
 androidx.test.uiautomator:uiautomator                        D-060 startup-profile generation only
+com.google.firebase:firebase-messaging                       D-103 silent config push only (owner decision D-102 of 2026-12-14)

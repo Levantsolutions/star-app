@@ -23,5 +23,7 @@ class StarApplication : Application() {
         if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) {
             UpdateScheduling.runSoon(this)
         }
+        // The silent config push (D-103); does nothing in a build without the push values.
+        com.starucation.app.update.ConfigPushSetup.start(this)
     }
 }

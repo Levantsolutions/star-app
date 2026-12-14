@@ -26,6 +26,21 @@ DENY = ["firebase-analytics", "firebase-crashlytics", "firebase-perf", "firebase
 # Child safety (owner instruction of 2026-12-05, D-061): no push service, no Firebase or Google project and no
 # Google Play services library until the owner approves one near the store release.
 NOT_YET = ["com.google.firebase", "com.google.gms", "com.google.android.gms", "google-services", "firebase-"]
+# The one exception (owner decision of 2026-12-14, D-102; D-103): firebase-messaging for the silent config push.
+# Only this exact library and its classes; the google-services plugin, Play services libraries and every other
+# Firebase product stay blocked.
+PUSH_LIBRARY = "com.google.firebase:firebase-messaging"
+PUSH_REFERENCES = ('"com.google.firebase:firebase-messaging"', "import com.google.firebase.firebaseapp",
+                   "import com.google.firebase.firebaseoptions", "import com.google.firebase.messaging.")
+# With the push library in the build, the main manifest must keep every one of these (D-103): Firebase never starts
+# by itself, no token at install, no analytics, no delivery metrics, and Play services never shows a notification.
+PUSH_MANIFEST_FLAGS = {
+    "firebase_messaging_auto_init_enabled": "false",
+    "firebase_analytics_collection_enabled": "false",
+    "firebase_analytics_collection_deactivated": "true",
+    "delivery_metrics_exported_to_big_query_enabled": "false",
+    "firebase_messaging_notification_delegation_enabled": "false",
+}
 # Permissions libraries add for their own internal use, reviewed and accepted (docs/DECISIONS.md D-023).
 LIBRARY_INTERNAL = {
     "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -44,6 +59,30 @@ TOOLS_NS = "{http://schemas.android.com/tools}"
 
 def listed(path):
     return {line.split()[0] for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
+
+
+def push_manifest_problems(path, label: str) -> list:
+    """With the push library in the build (D-103): the flags in PUSH_MANIFEST_FLAGS, no Firebase start-up provider,
+    and every messaging service private to the app."""
+    root = ET.parse(path).getroot()
+    app = root.find("application")
+    found = {}
+    problems = []
+    if app is None:
+        return [f"{label}: no application element"]
+    for el in app.findall("meta-data"):
+        found[el.get(ANDROID_NS + "name")] = el.get(ANDROID_NS + "value")
+    for name, value in PUSH_MANIFEST_FLAGS.items():
+        if found.get(name) != value:
+            problems.append(f"{label}: push needs meta-data {name}={value} (D-103)")
+    for el in app.findall("provider"):
+        if el.get(ANDROID_NS + "name") == "com.google.firebase.provider.FirebaseInitProvider" and el.get(TOOLS_NS + "node") != "remove":
+            problems.append(f"{label}: FirebaseInitProvider must be removed (Firebase starts only from ConfigPushSetup, D-103)")
+    for el in app.findall("service"):
+        actions = [a.get(ANDROID_NS + "name") for a in el.iter("action")]
+        if "com.google.firebase.MESSAGING_EVENT" in actions and el.get(ANDROID_NS + "exported") != "false":
+            problems.append(f"{label}: messaging service {el.get(ANDROID_NS + 'name')} must not be exported")
+    return problems
 
 
 def manifest_permissions(path):
@@ -103,8 +142,12 @@ def main() -> None:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
         if any(d in module.lower() for d in DENY):
             problems.append(f"tracking or analytics library: {module}")
-        if any(d in module.lower() for d in NOT_YET):
-            problems.append(f"push, Firebase or Google project library waits for the owner's approval (D-061): {module}")
+        if module != PUSH_LIBRARY and any(d in module.lower() for d in NOT_YET):
+            problems.append(f"push, Firebase or Google project library waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {module}")
+
+    push = PUSH_LIBRARY in modules
+    if push:
+        problems += push_manifest_problems(ROOT / "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/AndroidManifest.xml")
 
     allowed = listed(PERMISSIONS)
     for path in tracked_files():
@@ -127,8 +170,11 @@ def main() -> None:
                 if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", read_text(path) or ""):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
-                if f'"{d}' in low or f"id(\"{d}" in low:
-                    problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061): {d}")
+                checked = low
+                for allowed_ref in PUSH_REFERENCES:
+                    checked = checked.replace(allowed_ref, "")
+                if f'"{d}' in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
+                    problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
 
     for path in tracked_files():
         r = rel(path)
@@ -140,6 +186,8 @@ def main() -> None:
         for name in manifest_permissions(merged):
             if name not in allowed and name not in LIBRARY_INTERNAL:
                 problems.append(f"merged manifest: permission added by a library: {name}")
+        if push:
+            problems += push_manifest_problems(merged, "merged manifest")
         # USE_FINGERPRINT is allowed only for Android 8.0 and 8.1 (D-023): the merged manifest must keep the limit.
         for el in ET.parse(merged).getroot().iter("uses-permission"):
             if el.get(ANDROID_NS + "name") == "android.permission.USE_FINGERPRINT" and el.get(ANDROID_NS + "maxSdkVersion") != "27":
