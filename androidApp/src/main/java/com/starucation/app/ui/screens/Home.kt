@@ -222,7 +222,7 @@ private fun Greeting(name: String?, role: Role, hour: Int) {
 }
 
 /**
- * The name the greeting uses: the first name, or a title such as "Ms" or "أ." with the name after it ("Ms Leo",
+ * The name the greeting uses: the first name, or a title such as "Ms" or "أ." with the name after it ("Mr Leo",
  * "أ. هالة"). The greeting isolates it, so an Arabic name in an English greeting (or the reverse) never reorders.
  */
 internal fun greetingName(name: String?): String {

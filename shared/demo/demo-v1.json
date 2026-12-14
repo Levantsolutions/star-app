@@ -146,7 +146,7 @@
    "id": "river-tch-3",
    "schoolId": "river",
    "role": "TEACHER",
-   "name": "Ms Leo Brooks",
+   "name": "Mr Leo Brooks",
    "children": []
   },
   {
@@ -199,7 +199,7 @@
    "id": "lycee-tch-3",
    "schoolId": "lycee",
    "role": "TEACHER",
-   "name": "Mme Hugo Dupont",
+   "name": "M. Hugo Dupont",
    "children": []
   },
   {
@@ -624,7 +624,7 @@
    "end": "09:15",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -633,7 +633,7 @@
    "end": "10:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -642,7 +642,7 @@
    "end": "11:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -660,7 +660,7 @@
    "end": "13:45",
    "subject": "English",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -669,7 +669,7 @@
    "end": "09:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -678,7 +678,7 @@
    "end": "10:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -687,7 +687,7 @@
    "end": "11:15",
    "subject": "English",
    "room": "Room 103",
-   "teacher": "Mr Amelia Lambert"
+   "teacher": "Ms Amelia Lambert"
   },
   {
    "for": "river-pup-5",
@@ -696,7 +696,7 @@
    "end": "12:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -705,7 +705,7 @@
    "end": "13:45",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -714,7 +714,7 @@
    "end": "09:15",
    "subject": "English",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -723,7 +723,7 @@
    "end": "10:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -732,7 +732,7 @@
    "end": "11:15",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -741,7 +741,7 @@
    "end": "12:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -750,7 +750,7 @@
    "end": "13:45",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -768,7 +768,7 @@
    "end": "10:10",
    "subject": "Art",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -777,7 +777,7 @@
    "end": "11:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -786,7 +786,7 @@
    "end": "12:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -795,7 +795,7 @@
    "end": "13:45",
    "subject": "English",
    "room": "Room 103",
-   "teacher": "Mr Amelia Lambert"
+   "teacher": "Ms Amelia Lambert"
   },
   {
    "for": "river-pup-5",
@@ -804,7 +804,7 @@
    "end": "09:15",
    "subject": "Physical Education",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -813,7 +813,7 @@
    "end": "10:10",
    "subject": "Mathematics",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -822,7 +822,7 @@
    "end": "11:15",
    "subject": "English",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -831,7 +831,7 @@
    "end": "12:10",
    "subject": "Science",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-5",
@@ -840,7 +840,7 @@
    "end": "13:45",
    "subject": "Social Studies",
    "room": "Room 103",
-   "teacher": "Ms Leo Brooks"
+   "teacher": "Mr Leo Brooks"
   },
   {
    "for": "river-pup-6",
@@ -849,7 +849,7 @@
    "end": "09:15",
    "subject": "Mathematics",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -858,7 +858,7 @@
    "end": "10:10",
    "subject": "English",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -867,7 +867,7 @@
    "end": "11:15",
    "subject": "Science",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -885,7 +885,7 @@
    "end": "13:45",
    "subject": "Art",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -894,7 +894,7 @@
    "end": "09:15",
    "subject": "Science",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -903,7 +903,7 @@
    "end": "10:10",
    "subject": "Social Studies",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -921,7 +921,7 @@
    "end": "12:10",
    "subject": "Physical Education",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -930,7 +930,7 @@
    "end": "13:45",
    "subject": "Mathematics",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -939,7 +939,7 @@
    "end": "09:15",
    "subject": "Art",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -948,7 +948,7 @@
    "end": "10:10",
    "subject": "Physical Education",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -957,7 +957,7 @@
    "end": "11:15",
    "subject": "Mathematics",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -966,7 +966,7 @@
    "end": "12:10",
    "subject": "English",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -975,7 +975,7 @@
    "end": "13:45",
    "subject": "Science",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -993,7 +993,7 @@
    "end": "10:10",
    "subject": "English",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1002,7 +1002,7 @@
    "end": "11:15",
    "subject": "Science",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1011,7 +1011,7 @@
    "end": "12:10",
    "subject": "Social Studies",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1029,7 +1029,7 @@
    "end": "09:15",
    "subject": "Science",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1038,7 +1038,7 @@
    "end": "10:10",
    "subject": "Social Studies",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1047,7 +1047,7 @@
    "end": "11:15",
    "subject": "Art",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1056,7 +1056,7 @@
    "end": "12:10",
    "subject": "Physical Education",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-pup-6",
@@ -1065,7 +1065,7 @@
    "end": "13:45",
    "subject": "Mathematics",
    "room": "Room 106",
-   "teacher": "Mr Nora Brooks"
+   "teacher": "Ms Nora Brooks"
   },
   {
    "for": "river-tch-3",
@@ -1324,7 +1324,7 @@
    "end": "09:15",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1333,7 +1333,7 @@
    "end": "10:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1342,7 +1342,7 @@
    "end": "11:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1351,7 +1351,7 @@
    "end": "12:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": "Mme Théo Moreau"
+   "teacher": "M. Théo Moreau"
   },
   {
    "for": "lycee-pup-5",
@@ -1360,7 +1360,7 @@
    "end": "13:45",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1369,7 +1369,7 @@
    "end": "09:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1378,7 +1378,7 @@
    "end": "10:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1396,7 +1396,7 @@
    "end": "12:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1405,7 +1405,7 @@
    "end": "13:45",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1414,7 +1414,7 @@
    "end": "09:15",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1423,7 +1423,7 @@
    "end": "10:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1432,7 +1432,7 @@
    "end": "11:15",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1441,7 +1441,7 @@
    "end": "12:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1450,7 +1450,7 @@
    "end": "13:45",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1468,7 +1468,7 @@
    "end": "10:10",
    "subject": "Arts plastiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1477,7 +1477,7 @@
    "end": "11:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1486,7 +1486,7 @@
    "end": "12:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1504,7 +1504,7 @@
    "end": "09:15",
    "subject": "Éducation physique",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1513,7 +1513,7 @@
    "end": "10:10",
    "subject": "Mathématiques",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1522,7 +1522,7 @@
    "end": "11:15",
    "subject": "Français",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1531,7 +1531,7 @@
    "end": "12:10",
    "subject": "Sciences",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-5",
@@ -1540,7 +1540,7 @@
    "end": "13:45",
    "subject": "Histoire-Géographie",
    "room": "Salle 103",
-   "teacher": "Mme Hugo Dupont"
+   "teacher": "M. Hugo Dupont"
   },
   {
    "for": "lycee-pup-6",
@@ -1684,7 +1684,7 @@
    "end": "09:15",
    "subject": "Mathématiques",
    "room": "Salle 106",
-   "teacher": "Mme Théo Moreau"
+   "teacher": "M. Théo Moreau"
   },
   {
    "for": "lycee-pup-6",
@@ -3913,7 +3913,7 @@
    "for": "river-principal",
    "kind": "expense",
    "title": "Science club materials",
-   "requestedBy": "Ms Leo Brooks",
+   "requestedBy": "Mr Leo Brooks",
    "amountMinor": 4250,
    "currency": "CAD"
   },
@@ -3936,7 +3936,7 @@
    "for": "river-vice",
    "kind": "expense",
    "title": "Science club materials",
-   "requestedBy": "Ms Leo Brooks",
+   "requestedBy": "Mr Leo Brooks",
    "amountMinor": 4250,
    "currency": "CAD"
   },
@@ -3959,7 +3959,7 @@
    "for": "river-board",
    "kind": "expense",
    "title": "Science club materials",
-   "requestedBy": "Ms Leo Brooks",
+   "requestedBy": "Mr Leo Brooks",
    "amountMinor": 4250,
    "currency": "CAD"
   },
@@ -3982,7 +3982,7 @@
    "for": "river-office",
    "kind": "expense",
    "title": "Science club materials",
-   "requestedBy": "Ms Leo Brooks",
+   "requestedBy": "Mr Leo Brooks",
    "amountMinor": 4250,
    "currency": "CAD"
   },
@@ -4005,7 +4005,7 @@
    "for": "lycee-principal",
    "kind": "expense",
    "title": "Matériel de laboratoire",
-   "requestedBy": "Mme Hugo Dupont",
+   "requestedBy": "M. Hugo Dupont",
    "amountMinor": 12990,
    "currency": "EUR"
   },
@@ -4028,7 +4028,7 @@
    "for": "lycee-vice",
    "kind": "expense",
    "title": "Matériel de laboratoire",
-   "requestedBy": "Mme Hugo Dupont",
+   "requestedBy": "M. Hugo Dupont",
    "amountMinor": 12990,
    "currency": "EUR"
   },
@@ -4051,7 +4051,7 @@
    "for": "lycee-board",
    "kind": "expense",
    "title": "Matériel de laboratoire",
-   "requestedBy": "Mme Hugo Dupont",
+   "requestedBy": "M. Hugo Dupont",
    "amountMinor": 12990,
    "currency": "EUR"
   },
@@ -4074,7 +4074,7 @@
    "for": "lycee-office",
    "kind": "expense",
    "title": "Matériel de laboratoire",
-   "requestedBy": "Mme Hugo Dupont",
+   "requestedBy": "M. Hugo Dupont",
    "amountMinor": 12990,
    "currency": "EUR"
   },

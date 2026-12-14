@@ -14,16 +14,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,12 +36,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
+import java.time.LocalDate
 
 /*
  * Dialogs, sheets and menus. Each opens in a window of its own, and a new window takes the phone's density again, so
@@ -137,8 +144,15 @@ fun StarDatePickerDialog(
                     tonalElevation = DatePickerDefaults.TonalElevation,
                 ) {
                     Column {
-                        // The calendar takes what height is left once the answers have theirs.
-                        Column(Modifier.weight(1f, fill = false), content = content)
+                        // The calendar takes what height is left once the answers have theirs. The app's text styles
+                        // carry the ink colour, which would beat the colour Material gives a day that cannot be picked.
+                        // Inside the calendar the current style (set outright: ProvideTextStyle merges, which keeps the
+                        // ink) and the type scale leave the colour to Material, so those days are drawn muted.
+                        Column(Modifier.weight(1f, fill = false)) {
+                            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(color = Color.Unspecified)) {
+                                MaterialTheme(typography = MaterialTheme.typography.withoutColour()) { content() }
+                            }
+                        }
                         DialogButtons(
                             Modifier.align(Alignment.End).padding(start = StarSpace.sm, end = StarSpace.sm, bottom = StarSpace.sm),
                             dismissButton, confirmButton,
@@ -148,6 +162,34 @@ fun StarDatePickerDialog(
             }
         }
     }
+}
+
+/**
+ * The calendar for [StarDatePickerDialog]. Material rings the phone's own today, which can differ from the school's day
+ * the rules use, so it is drawn as an ordinary day: no ring, and muted when it cannot be picked (Material's today colour
+ * would otherwise beat the muted one).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StarDatePicker(state: DatePickerState) {
+    val base = DatePickerDefaults.colors()
+    val phoneToday = remember { LocalDate.now().toEpochDay() * MILLIS_PER_DAY }
+    val todayColour = if (state.selectableDates.isSelectableDate(phoneToday)) base.dayContentColor else base.disabledDayContentColor
+    DatePicker(state, colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = todayColour))
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L
+
+/** The same type scale with no colour of its own, so each text takes the content colour around it. */
+private fun Typography.withoutColour(): Typography {
+    fun TextStyle.plain() = copy(color = Color.Unspecified)
+    return copy(
+        displayLarge = displayLarge.plain(), displayMedium = displayMedium.plain(), displaySmall = displaySmall.plain(),
+        headlineLarge = headlineLarge.plain(), headlineMedium = headlineMedium.plain(), headlineSmall = headlineSmall.plain(),
+        titleLarge = titleLarge.plain(), titleMedium = titleMedium.plain(), titleSmall = titleSmall.plain(),
+        bodyLarge = bodyLarge.plain(), bodyMedium = bodyMedium.plain(), bodySmall = bodySmall.plain(),
+        labelLarge = labelLarge.plain(), labelMedium = labelMedium.plain(), labelSmall = labelSmall.plain(),
+    )
 }
 
 /** A short menu under the control that opened it (the demo's Switch role / End demo). */
