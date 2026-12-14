@@ -256,6 +256,21 @@ fun Shell(
     }
 }
 
+private val TEACHING_ROLES = setOf(Role.TEACHER, Role.PRINCIPAL, Role.VICE_PRINCIPAL)
+
+/**
+ * Registers and classes are a teacher's (wiring step 6a); a principal or vice principal reaches them from More when the
+ * school lists them. Other roles never open a register. "Take the register" shows only where Attendance is listed.
+ */
+@Composable
+private fun TeachingRoute(module: Module, padding: PaddingValues, model: ShellModel, role: Role, openAttendance: () -> Unit) {
+    val engine = model.state.collectAsState().value.engine
+    when {
+        role !in TEACHING_ROLES -> ModulePendingScreen(padding, module)
+        module == Module.ATTENDANCE -> AttendanceScreen(padding, model)
+        else -> ClassesScreen(padding, model, onTakeRegister = openAttendance.takeIf { engine.isVisibleFor(role, Module.ATTENDANCE) })
+    }
+}
 private const val SCREEN_IN_MS = 220
 private const val SCREEN_OUT_MS = 90
 
@@ -276,7 +291,7 @@ private fun ShellScreen(
             Module.SIGNATURES -> SignaturesScreen(padding, model, focus)
             Module.FEES -> FeesScreen(padding, model, focus)
             Module.APPROVALS -> ApprovalsScreen(padding, model)
-            Module.ATTENDANCE -> AttendanceScreen(padding, model)
+            Module.ATTENDANCE, Module.CLASSES -> TeachingRoute(t.module, padding, model, role) { onTab(Tab.Feature(Module.ATTENDANCE)) }
             Module.HOMEWORK -> HomeworkScreen(padding, model, focus)
             Module.EXPENSES -> ExpensesScreen(padding, model, focus)
             Module.ANNOUNCEMENTS -> AnnouncementsScreen(padding, model)

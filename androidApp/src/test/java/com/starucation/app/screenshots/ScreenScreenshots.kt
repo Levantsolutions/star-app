@@ -90,6 +90,7 @@ import com.starucation.app.ui.screens.NoticesModel
 import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting
+import com.starucation.app.ui.screens.Load
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
@@ -860,6 +861,20 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
+
+    // ---- a teacher's classes and rosters (wiring step 6a) ----
+    @Test fun teacherClasses() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "classes")
+    @Test fun teacherClassesDark() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "classes_dark", dark = true)
+    @Test fun teacherClassesLargeText() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "classes_text200", fontScale = 2f)
+    @Test fun teacherRoster() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster", prepare = ::openFirstRoster)
+    @Test fun teacherRosterDark() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_dark", dark = true, prepare = ::openFirstRoster)
+    @Test fun teacherRosterLargeText() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_text200", fontScale = 2f, prepare = ::openFirstRoster)
+}
+
+/** Opens the first class's roster, as a tap on its card does. */
+private fun openFirstRoster(shell: ShellModel) {
+    shell.teaching.refresh(withRegister = false)
+    (shell.teaching.state.value.classes as? Load.Ready)?.value?.firstOrNull()?.let { shell.teaching.showRoster(it.id) }
 }
 
 private class Memory : DemoProgressStore {
