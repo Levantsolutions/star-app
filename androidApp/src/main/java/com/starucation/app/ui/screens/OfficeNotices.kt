@@ -156,7 +156,10 @@ internal fun OfficeNoticePage(
         }
         item { OfficeNoticeSummary(notice, months) }
         val actions = StaffGates.noticeActions(notice, access.canWrite)
-        if (actions.isNotEmpty()) item { OfficeNoticeActions(actions, notice.authorGrants, state.sending) { notices.act(it, today) } }
+        // Once acted on, the page shows the answer only: no second action from it while the list catches up.
+        if (actions.isNotEmpty() && state.act !is StepUpFlow.State.Done) {
+            item { OfficeNoticeActions(actions, notice.authorGrants, state.sending) { notices.act(it, today) } }
+        }
     }
 }
 

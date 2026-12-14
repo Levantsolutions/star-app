@@ -89,7 +89,7 @@ class StaffNoticesModel(
     fun act(action: StaffNoticeAction, today: CalendarDate) {
         val s = _state.value
         val notice = opened(s) ?: return
-        if (s.act is StepUpFlow.State.StepUp || s.sending) return
+        if (s.act is StepUpFlow.State.StepUp || s.act is StepUpFlow.State.Done || s.sending) return
         _state.value = s.copy(sending = true, acted = action, act = StepUpFlow.State.Idle)
         val asked = page
         scope.launch { settle(notice.id, asked, today, guardedAct { flow.start(Act(notice.kind, notice.id, action)) }) }

@@ -52,13 +52,17 @@ class FeeReviewsModel(
 
     private val flow = StepUpFlow<Review, FeeDecision>({ source.reviewFee(it.id, it.decision, it.note) }, { confirm(it) })
     private var page = 0
+    private var reads = 0
     private val _state = MutableStateFlow(FeeReviewsState())
     val state: StateFlow<FeeReviewsState> = _state
 
     /** One read per screen open. A 403 hides the section. */
     suspend fun refresh() {
         if (_state.value.hidden) return
+        val read = ++reads
         val r = guarded { source.feeReviews() }
+        // Two reads can overlap (the screen's own and one after a review): only the latest one asked for is shown.
+        if (read != reads) return
         if (r is ApiResult.Failed && r.error is ApiError.Forbidden) {
             _state.value = _state.value.copy(hidden = true, openId = null, asking = false)
             return
@@ -85,13 +89,16 @@ class FeeReviewsModel(
     }
 
     fun editNote(text: String) {
-        _state.value = _state.value.copy(note = text.take(FeeDecision.NOTE_MAX), noteError = false)
+        var cut = text.take(FeeDecision.NOTE_MAX)
+        // Never split a character made of two UTF-16 units at the cap.
+        if (cut.length < text.length && cut.lastOrNull()?.isHighSurrogate() == true) cut = cut.dropLast(1)
+        _state.value = _state.value.copy(note = cut, noteError = false)
     }
 
     /** Reject asks first, and only once the note says why (2 to 300 characters after trimming). */
     fun askReject() {
         val s = _state.value
-        if (s.sending || opened(s) == null) return
+        if (s.sending || s.act is StepUpFlow.State.Done || opened(s) == null) return
         _state.value = if (FeeDecision.noteFits(FeeDecision.REJECT, s.note)) s.copy(asking = true) else s.copy(noteError = true)
     }
 
@@ -103,7 +110,8 @@ class FeeReviewsModel(
     fun review(decision: FeeDecision) {
         val s = _state.value
         val event = opened(s) ?: return
-        if (s.act is StepUpFlow.State.StepUp || s.sending) return
+        // Once reviewed, the page shows the answer only: no second review from it.
+        if (s.act is StepUpFlow.State.StepUp || s.act is StepUpFlow.State.Done || s.sending) return
         if (!FeeDecision.noteFits(decision, s.note)) {
             _state.value = s.copy(noteError = true, asking = false)
             return

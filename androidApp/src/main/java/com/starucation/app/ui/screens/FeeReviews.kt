@@ -153,7 +153,7 @@ private fun FeeReviewPage(padding: PaddingValues, fees: FeeReviewsModel, state: 
             return@LazyColumn
         }
         item { FeeReviewSummary(event, view.zone) }
-        if (view.fees.canWrite) item { FeeReviewActions(fees, state) }
+        if (view.fees.canWrite && state.act !is StepUpFlow.State.Done) item { FeeReviewActions(fees, state) }
     }
 }
 
