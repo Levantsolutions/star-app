@@ -49,10 +49,10 @@ EXTRA = {
         "categories": [("MAT", "Classroom materials"), ("TRV", "Travel"), ("TRN", "Training"), ("EVT", "Events"), ("EQP", "Equipment")],
         "leave": [("Training day", 9, 1, "approved"), ("Personal leave", 21, 2, "pending")],
         "leaveApproval": "Personal leave, 2 days",
-        # (task, class as written, mark, out of, feedback or None, days ago), for the student.
-        "grades": [("Spelling test, week 6", "Grade 5A", 18, 20, "Careful work. Watch the double letters.", 1),
-                   ("Times tables quiz", "Grade 5A", 27, 30, None, 4),
-                   ("Weather diary", "Grade 5A", 8, 10, "Lovely drawings. Add the temperature each day.", 9)],
+        # (task, mark, out of, feedback or None, days ago), for the student; the class is the student's own.
+        "grades": [("Spelling test, week 6", 18, 20, "Careful work. Watch the double letters.", 1),
+                   ("Times tables quiz", 27, 30, None, 4),
+                   ("Weather diary", 8, 10, "Lovely drawings. Add the temperature each day.", 9)],
     },
     "fr": {
         "vice": "Mme Claire Vasseur", "board": "M. Henri Lacombe",
@@ -63,8 +63,8 @@ EXTRA = {
         "categories": [("MAT", "Matériel pédagogique"), ("TRV", "Déplacements"), ("TRN", "Formation"), ("EVT", "Événements"), ("EQP", "Équipement")],
         "leave": [("Formation", 12, 2, "pending")],
         "leaveApproval": "Formation, 2 jours",
-        "grades": [("Dictée n° 6", "CM2 A", 16, 20, "Bon travail. Attention aux accords.", 2),
-                   ("Problèmes de division", "CM2 A", 14, 20, None, 6)],
+        "grades": [("Dictée n° 6", 16, 20, "Bon travail. Attention aux accords.", 2),
+                   ("Problèmes de division", 14, 20, None, 6)],
     },
     "ar": {
         "vice": "أ. سامر الحداد", "board": "د. منى العطار",
@@ -75,9 +75,9 @@ EXTRA = {
         "categories": [("MAT", "مستلزمات صفية"), ("TRV", "سفر وتنقل"), ("TRN", "تدريب"), ("EVT", "فعاليات"), ("EQP", "معدات")],
         "leave": [("إجازة تدريب", 7, 1, "approved")],
         "leaveApproval": "إجازة تدريب، يوم واحد",
-        "grades": [("إملاء الأسبوع السادس", "الصف الخامس أ", 17, 20, "عمل متقن. انتبه للهمزة.", 1),
-                   ("اختبار جدول الضرب", "الصف الخامس أ", 26, 30, None, 5),
-                   ("مذكرات الطقس", "الصف الخامس أ", 9, 10, "رسوم جميلة. أضف درجة الحرارة كل يوم.", 8)],
+        "grades": [("إملاء الأسبوع السادس", 17, 20, "عمل متقن. انتبه للهمزة.", 1),
+                   ("اختبار جدول الضرب", 26, 30, None, 5),
+                   ("مذكرات الطقس", 9, 10, "رسوم جميلة. أضف درجة الحرارة كل يوم.", 8)],
     },
 }
 
@@ -159,8 +159,9 @@ def build():
                                          "title": title, "dueInDays": due})
 
         # Grades (made up): recent marked work for the student.
-        for n, (task, cls, mark, total, feedback, ago) in enumerate(x["grades"]):
-            grade = {"id": f"{student['id']}-gr-{n + 1}", "for": student["id"], "task": task, "class": cls,
+        for n, (task, mark, total, feedback, ago) in enumerate(x["grades"]):
+            grade = {"id": f"{student['id']}-gr-{n + 1}", "for": student["id"], "task": task,
+                     "class": classes[student["classId"]]["name"],
                      "grade": mark, "total": total}
             if feedback is not None:
                 grade["feedback"] = feedback

@@ -615,6 +615,9 @@ class DemoDatasetTest {
         assertEquals(ApiResult.Failed(ApiError.NotFound), source("river-tch-3").childPage("river-pup-5"))
         val children = (s.children() as ApiResult.Ok).value
         assertTrue(children.all { it.summary?.classNames == listOf(it.className) })
+        // Every grade names the student's own class, in each school.
+        assertTrue(data.grades.isNotEmpty())
+        assertTrue(data.grades.all { g -> g.className == data.children.single { it.id == g.forId }.className })
     }
 
     @Test
