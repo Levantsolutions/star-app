@@ -32,11 +32,9 @@ import java.time.Clock
 import androidx.compose.ui.graphics.toArgb
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.ExpensesScreen
-import com.starucation.app.ui.screens.InboxScreen
 import com.starucation.app.ui.screens.ExpenseFormState
 import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.expenses.ReceiptType
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import java.io.ByteArrayOutputStream
@@ -66,7 +64,6 @@ import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -544,47 +541,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianInboxReply() = inboxShot("inbox_reply", reply = shotReply)
     @Test fun guardianInboxReplyDark() = inboxShot("inbox_reply_dark", dark = true, reply = shotReply)
     @Test fun guardianInboxReplyLargeText() = inboxShot("inbox_reply_text200", fontScale = 2f, reply = shotReply)
-    // ---- a reply with two attachments (wiring step 10a), scrolled to the end of the form; light, dark and 200% text ----
-    @Test fun guardianInboxReplyFiles() = replyFilesShot("inbox_reply_files")
-    @Test fun guardianInboxReplyFilesDark() = replyFilesShot("inbox_reply_files_dark", dark = true)
-    @Test fun guardianInboxReplyFilesLargeText() = replyFilesShot("inbox_reply_files_text200", fontScale = 2f)
-
-    private fun replyFilesShot(name: String, fontScale: Float = 1f, dark: Boolean = false) {
-        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
-        val source = inboxSource(
-            DemoSource(
-                data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
-                nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
-            ),
-            arabic,
-        )
-        shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
-            val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also {
-                    it.inbox.open(MailFolder.INBOX)
-                    it.inbox.startReply(inboxMail(arabic).first())
-                    it.inbox.editReply(shotReply)
-                    // Made-up PDFs, as the picker hands them on: the rows show only their place and kind.
-                    it.inbox.attach(List(2) { ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF) })
-                }
-            }
-            val list = rememberLazyListState()
-            // Bring the end of the replied-to message (its form: the rows, Attach a file, Send) to the foot of the
-            // screen, whatever the text size: find the message's item, then scroll its bottom into view.
-            LaunchedEffect(Unit) {
-                val key = inboxMail(arabic).first().id
-                var index = 0
-                while (list.layoutInfo.visibleItemsInfo.none { it.key == key } && index < FIND_LIMIT) list.scrollToItem(++index)
-                list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let {
-                    val end = list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding
-                    list.scrollBy((it.offset + it.size - end).toFloat())
-                }
-            }
-            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
-                InboxScreen(PaddingValues(0.dp), model, list = list)
-            }
-        }
-    }
     @Test fun guardianInboxReplyFlagged() = inboxShot("inbox_reply_flagged", reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedDark() = inboxShot("inbox_reply_flagged_dark", dark = true, reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedLargeText() = inboxShot("inbox_reply_flagged_text200", fontScale = 2f, reply = shotReply, send = true)
@@ -1025,21 +981,19 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
 
-/** How many items the reply-with-files shot looks through for the replied-to message. */
-private const val FIND_LIMIT = 10
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
 private const val FORM_END_OFFSET = 100_000
 
 /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
-private val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
+internal val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
 
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
-private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
+internal val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
-private fun inboxMail(arabic: Boolean): List<MailItem> {
+internal fun inboxMail(arabic: Boolean): List<MailItem> {
     fun m(id: String, from: String, subject: String, preview: String, hoursAgo: Long, read: Boolean, starred: Boolean = false, replies: Int = 0) = MailItem(
         id = id, mailId = "m-$id", subject = subject, preview = preview, sender = MailPerson("u-$id", from, "TEACHER"),
         recipients = listOf(MailPerson("g1", if (arabic) "ولي الأمر الأول" else "Guardian One", "GUARDIAN")), recipientCount = 1,
@@ -1069,7 +1023,7 @@ private fun shotNotice(arabic: Boolean): String = if (arabic) {
 }
 
 /** The demo source with [inboxMail] in the inbox and one sent message, and a reply that the school flags with [shotNotice]. */
-private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
+internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
     object : SchoolDataSource by inner {
         override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
             val items = when (folder) {
