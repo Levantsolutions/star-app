@@ -177,8 +177,9 @@ private fun DocumentPage(pages: SignPages, index: Int, total: Int, fields: List<
         ) {
             val widthPx = constraints.maxWidth
             val bitmap by produceState<Bitmap?>(null, pages, index, widthPx) { value = pages.render(index, widthPx) }
-            DisposableEffect(bitmap) { onDispose { bitmap?.recycle() } }
+            // The bitmap this effect was keyed on is the one recycled, never the one now being drawn.
             val shown = bitmap
+            DisposableEffect(shown) { onDispose { shown?.recycle() } }
             if (shown == null) {
                 Box(Modifier.fillMaxSize().background(StarColors.surfaceMuted))
             } else {

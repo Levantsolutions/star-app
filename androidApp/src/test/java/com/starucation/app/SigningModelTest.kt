@@ -279,6 +279,49 @@ class SigningModelTest {
     }
 
     @Test
+    fun `a check that finds the envelope voided says changed, never signed`() {
+        val fake = Fake().apply {
+            signAnswers += ApiResult.Failed(ApiError.Offline)
+            sessions += ApiResult.Ok(session())
+            sessions += ApiResult.Ok(session(state = SigningState.VOIDED, turn = false))
+        }
+        val m = ready(fake)
+        m.sign()
+        assertEquals(SignNote.CHANGED, m.state.value.note)
+        assertEquals(1, fake.sent.size)
+    }
+
+    @Test
+    fun `a 403 on Sign reads as missing and clears the values`() {
+        val fake = Fake().apply { signAnswers += ApiResult.Failed(ApiError.Forbidden(null)) }
+        val m = ready(fake)
+        m.sign()
+        val s = m.state.value
+        assertTrue(s.gone)
+        assertTrue(s.values.isEmpty())
+        assertFalse(s.consent)
+        assertEquals(StepUpFlow.State.Refused(StepUpFlow.Problem.Gone), s.act)
+    }
+
+    @Test
+    fun `a 404 or 403 on the document reads as gone, with no error`() {
+        listOf<ApiError>(ApiError.NotFound, ApiError.Forbidden(null)).forEach { e ->
+            val fake = Fake().apply { document = ApiResult.Failed(e) }
+            assertEquals("$e", SigningDoc.Failed(DocProblem.Gone), model(fake).apply { open(ID) }.state.value.doc)
+        }
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `a document shorter than the envelope is never offered for signing`() {
+        val m = model(Fake().apply { lastSession = ApiResult.Ok(session(pages = 3)) })
+        m.open(ID)
+        m.rendered(2)
+        assertEquals(SigningDoc.Failed(DocProblem.Unreadable), m.state.value.doc)
+        assertFalse(m.canSign())
+    }
+
+    @Test
     fun `a source that throws reads as an error, not a crash`() = runBlocking {
         val throwing = object : SigningData {
             override suspend fun signingList(): ApiResult<SigningList> = error("boom")

@@ -9,17 +9,20 @@ import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.toArgb
+import com.starucation.app.ui.theme.StarLightColors
 import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.util.UUID
-import androidx.compose.ui.graphics.toArgb
-import com.starucation.app.ui.theme.StarLightColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -108,22 +111,24 @@ private class RendererPages(private val renderer: PdfRenderer) : SignPages {
 
     override fun aspect(index: Int): Float = aspects.getOrElse(index) { 1f }
 
-    override suspend fun render(index: Int, widthPx: Int): Bitmap? = withContext(one) {
-        lock.withLock {
-            if (closed || index !in 0 until count || widthPx <= 0) return@withLock null
-            val width = widthPx.coerceAtMost(MAX_WIDTH_PX)
-            val height = (width * aspect(index)).toInt().coerceIn(1, MAX_HEIGHT_PX)
-            var bitmap: Bitmap? = null
-            try {
-                bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                Canvas(bitmap).drawColor(PAPER)
-                renderer.openPage(index).use { it.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
-                bitmap
-            } catch (ignored: Exception) {
-                bitmap?.recycle()
-                null
-            }
-        }
+    override suspend fun render(index: Int, widthPx: Int): Bitmap? {
+        val caller = currentCoroutineContext().job
+        return withContext(one) { lock.withLock { draw(index, widthPx, caller) } }
+    }
+
+    /** Draws one page; a page whose caller has gone is recycled at once rather than left for the collector. */
+    private fun draw(index: Int, widthPx: Int, caller: Job): Bitmap? {
+        if (closed || index !in 0 until count || widthPx <= 0 || !caller.isActive) return null
+        val width = widthPx.coerceAtMost(MAX_WIDTH_PX)
+        val height = (width * aspect(index)).toInt().coerceIn(1, MAX_HEIGHT_PX)
+        val bitmap = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        val drawn = runCatching {
+            Canvas(bitmap).drawColor(PAPER)
+            renderer.openPage(index).use { it.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+        }.isSuccess
+        if (drawn && caller.isActive) return bitmap
+        bitmap.recycle()
+        return null
     }
 
     override fun close() {

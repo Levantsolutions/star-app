@@ -6,11 +6,13 @@ import com.starucation.core.api.StepUpAnswer
 import com.starucation.core.approvals.StepUpFlow
 import com.starucation.core.data.SignField
 import com.starucation.core.data.SignValue
+import com.starucation.core.data.SignerStatus
 import com.starucation.core.data.SigningApiCodes
 import com.starucation.core.data.SigningData
 import com.starucation.core.data.SigningList
 import com.starucation.core.data.SigningRules
 import com.starucation.core.data.SigningSession
+import com.starucation.core.data.SigningState
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -146,7 +148,11 @@ class SigningModel(
 
     /** The viewer drew a document of [count] pages. */
     fun rendered(count: Int) {
-        if (store.value.doc is SigningDoc.Ready) store.value = store.value.copy(pages = count.coerceAtLeast(0))
+        val s = store.value
+        if (s.doc !is SigningDoc.Ready) return
+        // A document with fewer pages than the envelope says could never be shown in full: the web is the way then.
+        val expected = (s.session as? Load.Ready)?.value?.envelope?.pageCount ?: 0
+        if (count < expected) renderFailed() else store.value = s.copy(pages = count.coerceAtLeast(0))
     }
 
     /** The viewer could not draw the bytes: never shown, and nothing can be signed. */
@@ -165,7 +171,10 @@ class SigningModel(
         val s = store.value
         val field = fillable(s, fieldId) ?: return
         val kept = value?.let { cleaned(field, it) }
-        store.value = s.copy(values = if (kept == null) s.values - fieldId else s.values + (fieldId to kept), note = if (s.note == SignNote.UNCONFIRMED) s.note else null)
+        store.value = s.copy(
+            values = if (kept == null) s.values - fieldId else s.values + (fieldId to kept),
+            note = if (s.note == SignNote.UNCONFIRMED) s.note else null,
+        )
     }
 
     fun startDrawing(fieldId: String) {
@@ -247,7 +256,10 @@ class SigningModel(
             )
             uncertain -> store.value.copy(act = StepUpFlow.State.Idle, sending = false, note = SignNote.UNCONFIRMED)
             changed -> store.value.copy(act = StepUpFlow.State.Idle, sending = false, note = SignNote.CHANGED)
-            problem == StepUpFlow.Problem.Gone -> store.value.copy(act = result, sending = false, gone = true, values = emptyMap(), consent = false)
+            // Another school's envelope, or one taken away, reads as missing (403 as 404).
+            problem == StepUpFlow.Problem.Gone || problem == StepUpFlow.Problem.NotYours -> store.value.copy(
+                act = StepUpFlow.State.Refused(StepUpFlow.Problem.Gone), sending = false, gone = true, values = emptyMap(), consent = false,
+            )
             else -> store.value.copy(act = result, sending = false)
         }
         // The answer is the envelope as it now stands; it is read again so the page and the list show where it is.
@@ -272,7 +284,7 @@ class SigningModel(
                     session = Load.Ready(session, now()), gone = false,
                     values = if (stillMine) s.values else emptyMap(), consent = s.consent && stillMine,
                     note = when {
-                        afterSign || s.note == SignNote.UNCONFIRMED -> if (stillMine) SignNote.NOT_SIGNED else SignNote.SIGNED
+                        afterSign || s.note == SignNote.UNCONFIRMED -> afterCheck(session, stillMine)
                         else -> s.note
                     },
                     doc = if (!session.documentAvailable) SigningDoc.None else s.doc,
@@ -302,27 +314,10 @@ class SigningModel(
         store.value = store.value.copy(
             doc = when (r) {
                 is ApiResult.Ok -> SigningDoc.Ready(r.value)
-                is ApiResult.Failed -> SigningDoc.Failed(docProblem(r.error))
+                is ApiResult.Failed -> SigningDoc.Failed(docProblem(r.error).also { if (it is DocProblem.Error) onError(r.error) })
             },
         )
     }
-
-    private fun docProblem(error: ApiError): DocProblem = when {
-        error is ApiError.Conflict && error.code == SigningApiCodes.GONE -> DocProblem.Gone
-        error is ApiError.Invalid && error.code == SigningApiCodes.NOT_PDF -> DocProblem.Unreadable
-        // 409: the stored file no longer matches the envelope, so it is never shown.
-        error is ApiError.Conflict -> DocProblem.Unreadable
-        else -> DocProblem.Error(error).also { onError(error) }
-    }
-
-    private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
-        try {
-            call()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (ignored: Exception) {
-            ApiResult.Failed(ApiError.Unexpected)
-        }
 
     private suspend fun guardedAct(call: suspend () -> StepUpFlow.State<SigningSession>): StepUpFlow.State<SigningSession> =
         try {
@@ -364,3 +359,29 @@ class SigningModel(
         }
     }
 }
+
+/** What the page says after a read that checks an uncertain signature: only a signer marked signed counts as signed. */
+private fun afterCheck(session: SigningSession, stillMine: Boolean): SignNote = when {
+    stillMine -> SignNote.NOT_SIGNED
+    session.signer.status == SignerStatus.SIGNED || session.state == SigningState.SIGNED || session.state == SigningState.COMPLETED -> SignNote.SIGNED
+    else -> SignNote.CHANGED
+}
+
+private fun docProblem(error: ApiError): DocProblem = when {
+    // Another school's document, or one taken away, reads as gone (403 as 404).
+    error == ApiError.NotFound || error is ApiError.Forbidden -> DocProblem.Gone
+    error is ApiError.Conflict && error.code == SigningApiCodes.GONE -> DocProblem.Gone
+    error is ApiError.Invalid && error.code == SigningApiCodes.NOT_PDF -> DocProblem.Unreadable
+    // 409: the stored file no longer matches the envelope, so it is never shown.
+    error is ApiError.Conflict -> DocProblem.Unreadable
+    else -> DocProblem.Error(error)
+}
+
+private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
+    try {
+        call()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (ignored: Exception) {
+        ApiResult.Failed(ApiError.Unexpected)
+    }
