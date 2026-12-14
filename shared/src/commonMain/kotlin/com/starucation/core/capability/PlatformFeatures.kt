@@ -31,6 +31,7 @@ object PlatformFeatures {
     const val LEAVE = "leave"
     const val APPROVALS = "approvals"
     const val EVENTS_FEES = "events.fees"
+    const val CHAT = "chat"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -49,7 +50,7 @@ object PlatformFeatures {
         FORMS to setOf(Module.FORMS),
         FEES to setOf(Module.FEES),
         INBOX to setOf(Module.MESSAGES),
-        "chat" to setOf(Module.CHAT),
+        CHAT to setOf(Module.CHAT),
         PUPIL to setOf(Module.HOMEWORK, Module.GRADES, Module.TIMETABLE),
         EXPENSES to setOf(Module.EXPENSES),
         LEAVE to setOf(Module.LEAVE),
@@ -67,6 +68,7 @@ object PlatformFeatures {
     val WIRED: Set<String> = setOf(
         NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
         TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING, EXPENSES, LEAVE, APPROVALS, EVENTS_FEES,
+        CHAT,
     )
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */

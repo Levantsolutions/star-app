@@ -760,4 +760,22 @@
     <string name="fee_review_whole_school">Ganze Schule</string>
     <string name="fee_review_done_approve">Gebühr genehmigt.</string>
     <string name="fee_review_done_reject">Gebühr abgelehnt.</string>
+    <!-- Guardian chat, read and block (wiring step 8a, D-094). -->
+    <string name="chat_unavailable">Der Messenger ist für Ihr Konto nicht verfügbar.</string>
+    <string name="chat_none">Noch keine Unterhaltungen.</string>
+    <string name="chat_you_said">Sie: %1$s</string>
+    <string name="chat_about">Betrifft %1$s</string>
+    <string name="chat_cant_send">Sie können in dieser Unterhaltung keine Nachrichten senden</string>
+    <string name="chat_blocked_by_me">Sie haben diese Unterhaltung blockiert</string>
+    <string name="chat_block">Unterhaltung blockieren</string>
+    <string name="chat_unblock">Blockierung aufheben</string>
+    <string name="chat_block_ask">Diese Unterhaltung blockieren?</string>
+    <string name="chat_block_ask_body">Sie können die Blockierung jederzeit aufheben.</string>
+    <string name="chat_unblock_ask">Blockierung dieser Unterhaltung aufheben?</string>
+    <string name="chat_older">Frühere Nachrichten anzeigen</string>
+    <string name="chat_stale">Aktualisierung fehlgeschlagen</string>
+    <string name="chat_monitored">Das Schulpersonal kann Unterhaltungen hier zum Schutz der Kinder lesen.</string>
+    <string name="chat_refresh">Aktualisieren</string>
+    <string name="chat_you">Sie</string>
+    <string name="chat_read">Gelesen</string>
 </resources>

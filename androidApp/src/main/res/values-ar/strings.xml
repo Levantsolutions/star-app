@@ -799,4 +799,22 @@
     <string name="fee_review_whole_school">المدرسة كلها</string>
     <string name="fee_review_done_approve">تم اعتماد الرسوم.</string>
     <string name="fee_review_done_reject">تم رفض الرسوم.</string>
+    <!-- Guardian chat, read and block (wiring step 8a, D-094). -->
+    <string name="chat_unavailable">المراسلة غير متاحة لحسابك.</string>
+    <string name="chat_none">لا توجد محادثات بعد.</string>
+    <string name="chat_you_said">أنت: %1$s</string>
+    <string name="chat_about">بخصوص %1$s</string>
+    <string name="chat_cant_send">لا يمكنك إرسال رسائل في هذه المحادثة</string>
+    <string name="chat_blocked_by_me">لقد حظرت هذه المحادثة</string>
+    <string name="chat_block">حظر المحادثة</string>
+    <string name="chat_unblock">إلغاء الحظر</string>
+    <string name="chat_block_ask">هل تريد حظر هذه المحادثة؟</string>
+    <string name="chat_block_ask_body">يمكنك إلغاء الحظر في أي وقت.</string>
+    <string name="chat_unblock_ask">هل تريد إلغاء حظر هذه المحادثة؟</string>
+    <string name="chat_older">عرض الرسائل السابقة</string>
+    <string name="chat_stale">تعذّر التحديث</string>
+    <string name="chat_monitored">يمكن لطاقم المدرسة قراءة المحادثات هنا حفاظًا على سلامة الأطفال.</string>
+    <string name="chat_refresh">تحديث</string>
+    <string name="chat_you">أنت</string>
+    <string name="chat_read">مقروءة</string>
 </resources>

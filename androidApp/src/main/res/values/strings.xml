@@ -785,4 +785,22 @@
     <string name="fee_review_whole_school">Whole school</string>
     <string name="fee_review_done_approve">Fee approved.</string>
     <string name="fee_review_done_reject">Fee rejected.</string>
+    <!-- Guardian chat, read and block (wiring step 8a, D-094). -->
+    <string name="chat_unavailable">Messenger isn\'t available for your account.</string>
+    <string name="chat_none">No conversations yet.</string>
+    <string name="chat_you_said">You: %1$s</string>
+    <string name="chat_about">About %1$s</string>
+    <string name="chat_cant_send">You can\'t send messages in this conversation</string>
+    <string name="chat_blocked_by_me">You blocked this conversation</string>
+    <string name="chat_block">Block conversation</string>
+    <string name="chat_unblock">Unblock</string>
+    <string name="chat_block_ask">Block this conversation?</string>
+    <string name="chat_block_ask_body">You can unblock it at any time.</string>
+    <string name="chat_unblock_ask">Unblock this conversation?</string>
+    <string name="chat_older">Show earlier messages</string>
+    <string name="chat_stale">Couldn\'t refresh</string>
+    <string name="chat_monitored">School staff can read conversations here to keep children safe.</string>
+    <string name="chat_refresh">Refresh</string>
+    <string name="chat_you">You</string>
+    <string name="chat_read">Read</string>
 </resources>

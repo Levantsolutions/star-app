@@ -20,7 +20,7 @@ import com.starucation.core.model.CalendarDate
 /**
  * The demo keeps its own leave screen (journey 14.5 placeholder) and has no office notices: these real-mode routes
  * answer "not open to the app", so nothing of them shows in the demo and nothing is sent anywhere (wiring step 7b).
- * Event fee reviews (7c) are closed the same way.
+ * Event fee reviews (7c) are closed the same way; chat (8a) has its own [DemoChatClosed].
  */
 object DemoStaffClosed : LeaveData, StaffNoticesData, FeeReviewsData {
     private val closed = ApiResult.Failed(ApiError.NotOpenToApp)

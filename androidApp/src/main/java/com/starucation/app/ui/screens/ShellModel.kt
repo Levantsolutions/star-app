@@ -124,6 +124,12 @@ class ShellModel(
      */
     val feeReviews = FeeReviewsModel(source, { source.confirmApprovalStepUp(it) }, scope, now) { handle(it) }
 
+    /**
+     * A guardian's chat: the conversations, one conversation, and block or unblock (wiring step 8a, D-094). Memory only,
+     * dropped when the screens close and with this model on sign-out.
+     */
+    val chat = ChatModel(source, scope, now) { handle(it) }
+
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }
