@@ -45,11 +45,11 @@ class SignInSavedStateTest {
         }
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performTextInput(EMAIL)
-        fields[1].performTextInput(SECRET)
+        fields[1].performTextInput(TYPED)
         val saved = savedText()
         // The registry works: the email, which may be kept, is in it.
         assertTrue(EMAIL in saved, "the email should be saved")
-        assertFalse(SECRET in saved, "the password must not be saved")
+        assertFalse(TYPED in saved, "the password must not be saved")
     }
 
     @Test
@@ -67,7 +67,7 @@ class SignInSavedStateTest {
 
     private companion object {
         const val EMAIL = "parent.one@example.invalid"
-        const val SECRET = "Secret-Pass-7319"
+        const val TYPED = "Kettle-Lantern-7319"
         const val CODE = "481920"
     }
 }
