@@ -31,7 +31,10 @@ ALL_MODULES = [
 PERIODS = {1: ("08:30", "09:15"), 2: ("09:25", "10:10"), 3: ("10:30", "11:15"), 4: ("11:25", "12:10"), 5: ("13:00", "13:45")}
 THEME = {"river": "classic", "lycee": "ocean", "arabic": "classic"}
 # The platform's generator pairs some titles with names that do not fit; the app's copy uses a fitting title.
-TITLE_FIX = {"Mr Amelia Lambert": "Ms Amelia Lambert", "Mr Nora Brooks": "Ms Nora Brooks", "Ms Leo Brooks": "Mr Leo Brooks"}
+TITLE_FIX = {
+    "Mr Amelia Lambert": "Ms Amelia Lambert", "Mr Nora Brooks": "Ms Nora Brooks", "Ms Leo Brooks": "Mr Leo Brooks",
+    "Mme Hugo Dupont": "M. Hugo Dupont", "Mme Théo Moreau": "M. Théo Moreau",
+}
 
 # Made-up additions, in each school's data language.
 EXTRA = {

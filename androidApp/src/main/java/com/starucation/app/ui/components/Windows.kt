@@ -17,6 +17,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -140,10 +141,13 @@ fun StarDatePickerDialog(
                 ) {
                     Column {
                         // The calendar takes what height is left once the answers have theirs. The app's text styles
-                        // carry the ink colour, which would beat the colour Material gives a day that cannot be picked;
-                        // inside the calendar the styles leave the colour to Material, so those days are drawn muted.
+                        // carry the ink colour, which would beat the colour Material gives a day that cannot be picked.
+                        // Inside the calendar the current style (set outright: ProvideTextStyle merges, which keeps the
+                        // ink) and the type scale leave the colour to Material, so those days are drawn muted.
                         Column(Modifier.weight(1f, fill = false)) {
-                            MaterialTheme(typography = MaterialTheme.typography.withoutColour()) { content() }
+                            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(color = Color.Unspecified)) {
+                                MaterialTheme(typography = MaterialTheme.typography.withoutColour()) { content() }
+                            }
                         }
                         DialogButtons(
                             Modifier.align(Alignment.End).padding(start = StarSpace.sm, end = StarSpace.sm, bottom = StarSpace.sm),
