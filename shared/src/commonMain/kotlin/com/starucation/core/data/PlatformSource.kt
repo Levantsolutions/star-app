@@ -5,6 +5,7 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
+import com.starucation.core.api.PupilApi
 import com.starucation.core.api.FeesApi
 import com.starucation.core.api.FamilyApi
 import com.starucation.core.api.FormsApi
@@ -49,6 +50,7 @@ class PlatformSource(
     private val timetables = TimetableApi(api)
     private val calendars = CalendarApi(api)
     private val weeks = WeekApi(api)
+    private val pupils = PupilApi(api)
 
     private val answer: CapabilityAnswer get() = answers.value
 
@@ -71,8 +73,11 @@ class PlatformSource(
         if (answer.has(PlatformFeatures.ANNOUNCEMENTS)) family.announcements(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** The children's published timetable (step 1.2, feature `timetable`). */
-    override suspend fun timetable(): ApiResult<Timetable> =
-        if (answer.has(PlatformFeatures.TIMETABLE)) timetables.timetable(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
+    override suspend fun timetable(): ApiResult<Timetable> = when {
+        answer.has(PlatformFeatures.TIMETABLE) -> timetables.timetable(token())
+        answer.has(PlatformFeatures.PUPIL) -> pupils.timetable(token())
+        else -> ApiResult.Failed(ApiError.NotOpenToApp)
+    }
 
     /** A month of the family calendar (step 1.2, feature `calendar`). */
     override suspend fun calendar(month: MonthId?): ApiResult<CalendarMonth> =
@@ -93,6 +98,13 @@ class PlatformSource(
                 title = "", detail = null, count = page.unread, target = Module.NOTIFICATIONS,
             )
         ) else emptyList()
+        if (answer.has(PlatformFeatures.PUPIL)) {
+            val due = when (val r = pupils.dueSoon(token())) {
+                is ApiResult.Failed -> return r
+                is ApiResult.Ok -> r.value
+            }
+            return ApiResult.Ok(TodaySnapshot(today(), unread + dueItems(due, answer.schoolTimeZone, schoolDay), emptyList()))
+        }
         if (!answer.has(PlatformFeatures.FAMILY)) return ApiResult.Ok(TodaySnapshot(today(), unread, emptyList()))
         val week = when (val r = weeks.week(token())) {
             is ApiResult.Failed -> return r
@@ -114,8 +126,21 @@ class PlatformSource(
 
     override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
-    /** Homework hand-in is not open to the app token yet (APIS-NEEDED #1 and #10). */
-    override suspend fun homework(): ApiResult<List<HomeworkTask>> = ApiResult.Failed(ApiError.NotOpenToApp)
+    /** A pupil's own tasks (step pupil, feature `pupil`), read only: handing work in stays on the web. */
+    override suspend fun homework(): ApiResult<List<HomeworkTask>> {
+        if (!answer.has(PlatformFeatures.PUPIL)) return ApiResult.Failed(ApiError.NotOpenToApp)
+        val zone = answer.schoolTimeZone
+        return pupils.work(token()).map { tasks -> tasks.map { it.toHomework(zone, schoolDay) } }
+    }
+
+    /** A pupil's graded work (step pupil, feature `pupil`). */
+    override suspend fun progress(): ApiResult<PupilProgress> =
+        if (answer.has(PlatformFeatures.PUPIL)) {
+            val zone = answer.schoolTimeZone
+            pupils.progress(token()).map { p -> p.copy(graded = p.graded.map { g -> g.copy(gradedOn = g.gradedAt?.let { schoolDay(it, zone) }) }) }
+        } else {
+            ApiResult.Failed(ApiError.NotOpenToApp)
+        }
 
     override suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
@@ -152,6 +177,20 @@ private fun weekItems(child: WeekChild?, zone: String?, schoolDay: (String, Stri
     }
     return homework + payments
 }
+
+/** A pupil's work due within a week, soonest first; a task with no due date comes last. */
+private fun dueItems(due: List<PupilDue>, zone: String?, schoolDay: (String, String?) -> CalendarDate?): List<TodayItem> =
+    due.map {
+        TodayItem(TodayItem.Kind.HOMEWORK_DUE, it.id, it.title, it.className, due = it.dueAt?.let { at -> schoolDay(at, zone) }, target = Module.HOMEWORK)
+    }
+        .sortedWith(compareBy(nullsLast()) { it.due })
+
+private fun PupilTask.toHomework(zone: String?, schoolDay: (String, String?) -> CalendarDate?) = HomeworkTask(
+    id = id, title = title, subject = subjectName ?: className.orEmpty(), childName = null,
+    due = dueAt?.let { schoolDay(it, zone) },
+    submitted = attempt == AttemptState.HANDED_IN || attempt == AttemptState.MARKED,
+    canSubmit = false, marked = attempt == AttemptState.MARKED,
+)
 
 /** The UTC day of an ISO instant, used until the app gives the school's zone; null when it is not one. */
 internal fun utcDay(iso: String): CalendarDate? =

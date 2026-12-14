@@ -270,7 +270,9 @@ class MainActivity : FragmentActivity() {
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
             ShellModel(
-                s.source, scope, ::killSwitches, onSignInAgain = { vm.sessionEnded(null) }, onUpdateRequired = vm::updateRequired,
+                s.source, scope, ::killSwitches,
+                onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
+                onUpdateRequired = vm::updateRequired,
                 lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
             )
         }
@@ -321,7 +323,7 @@ class MainActivity : FragmentActivity() {
         val scope = rememberCoroutineScope()
         val model = remember(s.personaId, s.source) {
             ShellModel(
-                s.source, scope, ::killSwitches, onSignInAgain = {}, onUpdateRequired = {},
+                s.source, scope, ::killSwitches, onSignInAgain = { _ -> }, onUpdateRequired = {},
                 lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
             )
         }

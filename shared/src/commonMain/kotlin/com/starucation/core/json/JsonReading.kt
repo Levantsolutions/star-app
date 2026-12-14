@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
@@ -81,6 +82,13 @@ fun JsonObject.intOrNull(name: String): Int? {
     val p = prim(name) ?: return null
     if (p.isString) throw JsonShapeException("'$name' is not a number")
     return p.intOrNull ?: throw JsonShapeException("'$name' is not an integer")
+}
+
+/** A number that may have a fraction (an average or a grade), or null when absent or null. */
+fun JsonObject.numberOrNull(name: String): Double? {
+    val p = prim(name) ?: return null
+    if (p.isString) throw JsonShapeException("'$name' is not a number")
+    return p.doubleOrNull?.takeIf { it.isFinite() } ?: throw JsonShapeException("'$name' is not a number")
 }
 
 fun JsonObject.long(name: String): Long {

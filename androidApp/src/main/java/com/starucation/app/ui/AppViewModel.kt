@@ -170,14 +170,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Screen.Signed(session, source, fewCodes)
     }
 
-    /** Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4). */
-    fun sessionEnded(place: ReturnPoint?) {
+    /**
+     * Any 401: clear the token, keep drafts and the place, ask to sign in again (section 5.2.4).
+     *
+     * With a [refusal] (a pupil's 403 `student_web_only` while the platform's pupil switch is off) the session ends
+     * for good: nothing is retried, the token and offline copy are wiped without a network call, and the refusal's
+     * own screen shows.
+     */
+    fun sessionEnded(place: ReturnPoint?, refusal: Refusal? = null) {
         account.reset()
         ConcernDraft.clear()
-        returnPoint = place
-        graph.clearSession()
-        flow = newFlow()
-        _screen.value = Screen.SignIn(again = true)
+        if (refusal != null) {
+            returnPoint = null
+            graph.dropRefusedSession()
+            flow = newFlow()
+            _screen.value = Screen.Refused(refusal)
+        } else {
+            returnPoint = place
+            graph.clearSession()
+            flow = newFlow()
+            _screen.value = Screen.SignIn(again = true)
+        }
     }
 
     fun updateRequired() { account.close(); ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }

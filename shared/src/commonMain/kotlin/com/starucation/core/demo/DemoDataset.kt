@@ -44,6 +44,8 @@ data class DemoDataset(
     val expenseCategories: List<DemoCategory> = emptyList(),
     /** Each school's announcements, newest first, from the platform's demo dataset. */
     val announcements: List<DemoAnnouncement> = emptyList(),
+    /** Each student persona's graded work, newest first (wiring step 5). */
+    val grades: List<DemoGrade> = emptyList(),
 ) {
     fun school(id: String) = schools.first { it.id == id }
     fun personasOf(schoolId: String) = personas.filter { it.schoolId == schoolId }
@@ -74,6 +76,7 @@ data class DemoDataset(
                 approvals = j.arrOrEmpty("approvals").objects().map(DemoApproval::from),
                 expenseCategories = j.arrOrEmpty("expenseCategories").objects().map(DemoCategory::from),
                 announcements = j.arrOrEmpty("announcements").objects().map(DemoAnnouncement::from),
+                grades = j.arrOrEmpty("grades").objects().map(DemoGrade::from),
             )
             data.validate()
             return data
@@ -97,8 +100,9 @@ data class DemoDataset(
         }
         val owners = listOf(lessons.map { it.forId }, homework.map { it.forId }, notifications.map { it.forId },
             messages.map { it.forId }, invoices.map { it.forId }, signRequests.map { it.forId }, forms.map { it.forId },
-            expenseClaims.map { it.forId }, leave.map { it.forId }, approvals.map { it.forId }).flatten()
+            expenseClaims.map { it.forId }, leave.map { it.forId }, approvals.map { it.forId }, grades.map { it.forId }).flatten()
         if (owners.any { it !in known }) throw JsonShapeException("item for unknown person")
+        if (grades.any { it.total <= 0 || it.grade < 0 }) throw JsonShapeException("demo grade needs a total above zero")
         if (announcements.any { it.schoolId !in schoolIds }) throw JsonShapeException("announcement in unknown school")
     }
 }
@@ -165,6 +169,18 @@ data class DemoPupil(val id: String, val classId: String, val name: String) {
 data class DemoHomework(val id: String, val forId: String, val subject: String, val title: String, val dueInDays: Int) {
     companion object {
         fun from(o: JsonObject) = DemoHomework(o.str("id"), o.str("for"), o.str("subject"), o.str("title"), o.int("dueInDays"))
+    }
+}
+
+/** A pupil's graded work. [feedback] is the teacher's note, absent when there is none. */
+data class DemoGrade(
+    val id: String, val forId: String, val task: String, val className: String, val grade: Int, val total: Int,
+    val feedback: String?, val daysAgo: Int,
+) {
+    companion object {
+        fun from(o: JsonObject) = DemoGrade(
+            o.str("id"), o.str("for"), o.str("task"), o.str("class"), o.int("grade"), o.int("total"), o.strOrNull("feedback"), o.int("daysAgo"),
+        )
     }
 }
 

@@ -629,6 +629,14 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun studentHomeworkOpenDarkXl() =
         demo(Role.STUDENT, hw, "homework_open_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = firstOpenTask())
 
+    // ---- a pupil's marked work (wiring step 5) ----
+
+    private val grades = Tab.Feature(Module.GRADES)
+    @Test fun studentGrades() = demo(Role.STUDENT, grades, "grades")
+    @Test fun studentGradesDark() = demo(Role.STUDENT, grades, "grades_dark", dark = true)
+    @Test fun studentGradesXl() = demo(Role.STUDENT, grades, "grades_xl", size = DisplaySize.EXTRA_LARGE)
+    @Test fun studentGradesText200() = demo(Role.STUDENT, grades, "grades_text200", fontScale = 2f)
+
     // ---- expense claim with a receipt photo (journey 14.5) ----
 
     // One school (River, CAD, Vancouver) in both languages: only the app's words and number formatting change, never
@@ -907,6 +915,7 @@ private val LATIN_SET = setOf(
     "demo_guardian_notice_absence_dark",
     "demo_guardian_notifications",
     "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
+    "demo_student_grades", "demo_student_grades_dark",
     "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
     "demo_teacher_attendance_xl_dark", "demo_teacher_expenses_new", "demo_teacher_expenses_new_dark",
     "demo_principal_today", "demo_principal_today_dark", "demo_principal_today_xl_dark",

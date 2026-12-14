@@ -15,7 +15,7 @@ import com.starucation.core.model.NotificationPage
  */
 interface SchoolDataSource :
     SignaturesData, FeesData, ApprovalsData, AttendanceData, HomeworkData, ExpensesData, ConcernsData, FamilyData, EventsData,
-    FormsData, NoticesData, InboxData {
+    FormsData, NoticesData, InboxData, GradesData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>
@@ -159,9 +159,12 @@ data class HomeworkTask(
     val title: String,
     val subject: String,
     val childName: String?,
-    val due: CalendarDate,
+    /** Null when the school set no due date (a pupil's task in real mode). */
+    val due: CalendarDate?,
     val submitted: Boolean,
     val canSubmit: Boolean,
+    /** Marked by the teacher (a pupil's task in real mode); the marks are on Grades. */
+    val marked: Boolean = false,
 )
 
 data class AttendanceRegister(

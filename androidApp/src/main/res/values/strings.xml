@@ -80,8 +80,8 @@
     <!-- Refusals of contract v1 -->
     <string name="refusal_platform_title">This app is for schools</string>
     <string name="refusal_platform_body">This account is not a school account. Please use the website.</string>
-    <string name="refusal_student_title">Students use the web for now</string>
-    <string name="refusal_student_body">Please sign in on the website. The app is coming for students.</string>
+    <string name="refusal_student_title">Students sign in on the web</string>
+    <string name="refusal_student_body">Please sign in on your school\'s website.</string>
     <string name="refusal_closed_title">This school\'s account is not active</string>
     <string name="refusal_closed_body">Sign in on the website, or contact your school.</string>
     <string name="refusal_two_step_title">Turn on two-step sign-in first</string>
@@ -167,8 +167,14 @@
     <string name="homework_hand_in_photo">Hand in with a photo</string>
     <string name="homework_hand_in">Hand in</string>
     <string name="homework_submitted">Handed in</string>
+    <string name="homework_marked">Marked</string>
+    <string name="grades_average">Overall average</string>
+    <string name="grades_none">Nothing has been marked yet.</string>
+    <string name="grades_not_marked">Not marked</string>
+    <string name="grades_score">%1$s / %2$s</string>
+    <string name="grades_marked_on">Marked %1$s</string>
     <string name="homework_handed_in">Handed in</string>
-    <string name="homework_none">No homework due this week</string>
+    <string name="homework_none">No homework to show</string>
     <string name="photo_take">Take a photo</string>
     <string name="photo_choose">Choose a photo</string>
     <string name="photo_retake">Use another photo</string>
