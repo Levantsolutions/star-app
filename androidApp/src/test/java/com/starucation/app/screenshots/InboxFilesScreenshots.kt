@@ -46,6 +46,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * A guardian's inbox reply with two attachments (wiring step 10a), scrolled to the end of the form so the rows,
@@ -80,7 +83,7 @@ abstract class InboxFilesScreenshots(private val lang: String) {
             AsTheAppDoes(fontScale) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = arabic, dark = dark) {
                     val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also {
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = SHOT_CLOCK).also {
                             it.inbox.open(MailFolder.INBOX)
                             it.inbox.startReply(inboxMail(arabic).first())
                             it.inbox.editReply(shotReply)
@@ -136,6 +139,9 @@ abstract class InboxFilesScreenshots(private val lang: String) {
 
 /** How many items the shot looks through for the replied-to message. */
 private const val FIND_LIMIT = 10
+
+/** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day, as in [ScreenScreenshots]. */
+private val SHOT_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

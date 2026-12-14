@@ -990,7 +990,7 @@ private const val FORM_END_OFFSET = 100_000
 internal val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
 
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
-internal val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
+private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
 internal fun inboxMail(arabic: Boolean): List<MailItem> {
