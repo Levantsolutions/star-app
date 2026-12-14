@@ -28,11 +28,12 @@ internal class DemoTeacherWork(
         val classOf = data.pupils.associate { it.id to it.classId }
         val work = data.homework.mapNotNull { h -> classOf[h.forId]?.takeIf { it in taught }?.let { it to h } }
             .distinctBy { (classId, h) -> classId to h.title }
-            .sortedByDescending { (_, h) -> h.dueInDays }
+            .sortedBy { (_, h) -> h.dueInDays }
         val list = work.mapIndexed { i, (classId, h) ->
             val size = data.pupils.count { it.classId == classId }
-            val submissions = (size - FEWER_EACH * i - 1).coerceIn(0, size)
-            val graded = if (i % 2 == 0) 0 else submissions / 2
+            // Soonest due first, with the most handed in; the later ones have some marked already.
+            val submissions = (size - FEWER_EACH * i).coerceIn(0, size)
+            val graded = if (i == 0) 0 else submissions / 2
             TeacherAssignment(
                 id = "${h.id}#$classId", title = h.title, classId = classId,
                 className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty(),
@@ -56,7 +57,7 @@ internal class DemoTeacherWork(
 
     private companion object {
         const val DUE_TIME = "15:00"
-        const val FEWER_EACH = 3
+        const val FEWER_EACH = 1
         const val PER_ASSIGNMENT = 3
     }
 }

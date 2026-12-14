@@ -7,6 +7,7 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.data.QueueSubmission
 import com.starucation.core.data.TeacherAssignment
 import com.starucation.core.data.TeacherWorkData
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -24,9 +25,13 @@ class TeacherWorkModelTest {
         var queueAnswer: () -> ApiResult<List<QueueSubmission>> = { ApiResult.Ok(emptyList()) }
         var assignmentCalls = 0
         var queueCalls = 0
+        /** When set, a read of the assignments waits on the gate it returns, so a test can answer reads out of order. */
+        var gate: ((Int) -> CompletableDeferred<Unit>?)? = null
         override suspend fun assignments(): ApiResult<List<TeacherAssignment>> {
-            assignmentCalls++
-            return assignmentsAnswer()
+            val call = ++assignmentCalls
+            val answer = assignmentsAnswer()
+            gate?.invoke(call)?.await()
+            return answer
         }
         override suspend fun gradingQueue(): ApiResult<List<QueueSubmission>> {
             queueCalls++
@@ -98,6 +103,22 @@ class TeacherWorkModelTest {
         val m = model(fake)
         m.refreshQueue()
         assertEquals(Load.Failed(ApiError.Unexpected), m.queue.value)
+    }
+
+    @Test fun anOlderAnswerArrivingLateIsDropped() {
+        val first = CompletableDeferred<Unit>()
+        val newer = assignment.copy(id = "a2")
+        val fake = Fake().apply {
+            gate = { call -> if (call == 1) first else null }
+            assignmentsAnswer = { ApiResult.Ok(listOf(assignment)) }
+        }
+        val m = model(fake)
+        m.refreshAssignments()
+        fake.assignmentsAnswer = { ApiResult.Ok(listOf(newer)) }
+        m.refreshAssignments()
+        assertEquals(listOf(newer), (m.assignments.value as Load.Ready).value)
+        first.complete(Unit)
+        assertEquals(listOf(newer), (m.assignments.value as Load.Ready).value)
     }
 
     @Test fun printedRowsCarryIdsAndCountsOnly() {

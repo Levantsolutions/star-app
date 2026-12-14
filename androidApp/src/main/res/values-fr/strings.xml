@@ -632,5 +632,6 @@
     <string name="queue_none">Rien à corriger pour le moment.</string>
     <string name="queue_handed_in">Rendu le %1$s</string>
     <string name="queue_late">En retard</string>
+    <string name="teacher_work_closed">Cette liste n’est pas disponible pour le moment.</string>
     <string name="queue_group">Groupe : %1$s</string>
 </resources>

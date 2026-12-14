@@ -30,6 +30,8 @@ import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
+import com.starucation.core.api.ProblemKind
+import com.starucation.core.api.problemKind
 import com.starucation.core.data.QueueSubmission
 import com.starucation.core.data.TeacherAssignment
 import com.starucation.core.format.MonthNames
@@ -51,7 +53,7 @@ fun AssignmentsScreen(padding: PaddingValues, model: ShellModel) {
     WorkList(padding, R.string.module_homework, model.webOrigin) {
         when (val a = state) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(workProblem(a.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { WorkProblem(a.error) { work.refreshAssignments() } }
             is Load.Ready -> {
                 if (a.value.isEmpty()) item { EmptyState(stringResource(R.string.assignments_none)) }
                 items(a.value, key = { it.id }) { AssignmentCard(it, zone, months) }
@@ -76,7 +78,7 @@ fun GradingQueueScreen(padding: PaddingValues, model: ShellModel) {
     WorkList(padding, R.string.module_grades, model.webOrigin) {
         when (val q = state) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(workProblem(q.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { WorkProblem(q.error) { work.refreshQueue() } }
             is Load.Ready -> {
                 if (q.value.isEmpty()) item { EmptyState(stringResource(R.string.queue_none)) }
                 items(q.value, key = { it.id }) { QueueCard(it, zone, months) }
@@ -122,7 +124,14 @@ private fun QueueCard(s: QueueSubmission, zone: String?, months: MonthNames) = F
     if (s.late) StatusBadge(stringResource(R.string.queue_late), NoticeTone.WARNING)
 }
 
-/** A suspended school's teachers are refused here: their marking stays on the web. */
+/**
+ * Why the list is missing, with Try again only where asking again can help (offline, busy, a server error). A refusal
+ * (403, 404, a feature not listed) is never offered again, so it cannot become a loop.
+ */
 @Composable
-private fun workProblem(error: ApiError): String =
-    if (error is ApiError.Forbidden) stringResource(R.string.teacher_work_on_web) else problemText(error)
+private fun WorkProblem(error: ApiError, onRetry: () -> Unit) {
+    Notice(if (error is ApiError.Forbidden) stringResource(R.string.teacher_work_closed) else problemText(error), NoticeTone.ERROR)
+    if (error.problemKind() in RETRYABLE) SecondaryButton(stringResource(R.string.attendance_try_again), onRetry)
+}
+
+private val RETRYABLE = setOf(ProblemKind.OFFLINE, ProblemKind.BUSY, ProblemKind.SERVER, ProblemKind.SERVICE_UNREACHABLE)

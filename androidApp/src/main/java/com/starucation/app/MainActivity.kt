@@ -274,8 +274,7 @@ class MainActivity : FragmentActivity() {
                 onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
                 onUpdateRequired = vm::updateRequired,
                 lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
-                webOrigin = vm.webOrigin,
-            )
+            ).also { it.webOrigin = vm.webOrigin }
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()

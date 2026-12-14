@@ -204,10 +204,8 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(
-                    source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK,
-                    webOrigin = webOrigin,
-                ).also(prepare)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                    .also { it.webOrigin = webOrigin }.also(prepare)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -874,6 +872,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherRosterLargeText() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_text200", fontScale = 2f, prepare = ::openFirstRoster)
 
     // ---- a teacher's assignments and grading queue, read only (wiring step 6b) ----
+    // These pass the web address the signed-in app has, so the shots show "Open the web to mark" as a teacher sees it.
     private val work = Tab.Feature(Module.HOMEWORK)
     private val queue = Tab.Feature(Module.GRADES)
     @Test fun teacherAssignments() = demo(Role.TEACHER, work, "assignments", webOrigin = origin)

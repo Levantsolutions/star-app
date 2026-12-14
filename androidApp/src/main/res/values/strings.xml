@@ -650,5 +650,6 @@
     <string name="queue_none">Nothing waiting to be marked.</string>
     <string name="queue_handed_in">Handed in %1$s</string>
     <string name="queue_late">Late</string>
+    <string name="teacher_work_closed">This list is not open right now.</string>
     <string name="queue_group">Group: %1$s</string>
 </resources>

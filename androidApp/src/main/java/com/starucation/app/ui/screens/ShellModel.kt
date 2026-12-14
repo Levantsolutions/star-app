@@ -81,13 +81,17 @@ class ShellModel(
     private val lastChild: ChildMemory = ChildMemory.None,
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
-    /** The platform's web address, where marking happens (wiring step 6b); null in the demo, which opens no web page. */
-    val webOrigin: String? = null,
     /** A new random key for each payment attempt (contract step 1.5); fixed in tests. */
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
     val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
+
+    /**
+     * The platform's web address, where marking happens (wiring step 6b); null in the demo, which opens no web page. Set
+     * once after construction, to keep the constructor's parameters under detekt's limit.
+     */
+    var webOrigin: String? = null
 
     /**
      * Where a safeguarding concern goes (journey 14.7). The screen sends it directly and keeps no copy: the model

@@ -28,13 +28,18 @@ class TeacherWorkModel(
     private val _queue = MutableStateFlow<Load<List<QueueSubmission>>>(Load.Loading)
     val queue: StateFlow<Load<List<QueueSubmission>>> = _queue
 
-    fun refreshAssignments() = read(_assignments) { source.assignments() }
+    // One counter per list: an answer to an older read is dropped, so quick tab switches never show stale rows.
+    private val reads = IntArray(2)
 
-    fun refreshQueue() = read(_queue) { source.gradingQueue() }
+    fun refreshAssignments() = read(_assignments, ASSIGNMENTS) { source.assignments() }
 
-    private fun <T> read(into: MutableStateFlow<Load<T>>, call: suspend () -> ApiResult<T>) {
+    fun refreshQueue() = read(_queue, QUEUE) { source.gradingQueue() }
+
+    private fun <T> read(into: MutableStateFlow<Load<T>>, slot: Int, call: suspend () -> ApiResult<T>) {
+        val mine = ++reads[slot]
         scope.launch {
             val r = guarded(call)
+            if (mine != reads[slot]) return@launch
             val previous = into.value
             into.value = when (r) {
                 is ApiResult.Ok -> Load.Ready(r.value, now())
@@ -55,4 +60,9 @@ class TeacherWorkModel(
         } catch (ignored: Exception) {
             ApiResult.Failed(ApiError.Unexpected)
         }
+
+    private companion object {
+        const val ASSIGNMENTS = 0
+        const val QUEUE = 1
+    }
 }
