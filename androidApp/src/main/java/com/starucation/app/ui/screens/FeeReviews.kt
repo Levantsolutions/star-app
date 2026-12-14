@@ -121,11 +121,10 @@ private fun FeeReviewRow(event: FeeReviewEvent, zone: String?, onOpen: () -> Uni
         eventTimes(event.startsAt, event.endsAt, zone, withDay = true)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
+        // A new event has no fee in force yet: the row shows only what is proposed.
+        val now = event.fee.inForce?.let { stringResource(R.string.fee_review_now, amountText(it)) }
         Text(
-            listOf(
-                stringResource(R.string.fee_review_now, amountText(event.fee.inForce)),
-                stringResource(R.string.fee_review_proposed, amountText(event.fee.proposed)),
-            ).joinToString(" · "),
+            listOfNotNull(now, stringResource(R.string.fee_review_proposed, amountText(event.fee.proposed))).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
         )
         if (event.fee.held) StatusBadge(stringResource(R.string.fee_review_held), NoticeTone.WARNING)

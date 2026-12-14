@@ -145,13 +145,13 @@ abstract class FeeReviewScreenshots(private val lang: String) {
 /** Made-up events waiting for a fee review: a class trip with a raised fee, and a new club still held. Reviews ask for step-up. */
 private class ShotFees : FeeReviewsData {
     private val trip = FeeReviewEvent(
-        id = TRIP, title = "Science museum trip", place = "City science museum", startsAt = "2027-01-15T09:00:00Z",
-        endsAt = "2027-01-15T14:00:00Z", audience = "CLASS", className = "Grade 5A", groupName = null, capacity = 30,
+        id = TRIP, title = "Science museum trip", place = "City science museum", startsAt = "2027-01-15T14:00:00Z",
+        endsAt = "2027-01-15T19:00:00Z", audience = "CLASS", className = "Grade 5A", groupName = null, capacity = 30,
         fee = FeeReviewFee(amountMinor = 1500, currency = "CAD", dueOn = "2027-01-08", proposedMinor = 2500, held = false),
     )
     private val club = FeeReviewEvent(
-        id = "fee-2", title = "Winter chess club", place = "Library", startsAt = "2027-01-20T15:30:00Z",
-        endsAt = "2027-01-20T16:30:00Z", audience = "SCHOOL", className = null, groupName = null, capacity = null,
+        id = "fee-2", title = "Winter chess club", place = "Library", startsAt = "2027-01-20T20:30:00Z",
+        endsAt = "2027-01-20T21:30:00Z", audience = "SCHOOL", className = null, groupName = null, capacity = null,
         fee = FeeReviewFee(amountMinor = null, currency = "CAD", dueOn = null, proposedMinor = 1000, held = true),
     )
 
