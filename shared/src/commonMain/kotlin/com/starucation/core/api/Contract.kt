@@ -118,6 +118,10 @@ object ContractV1 {
     val STAFF_NOTICES = Route(HttpMethod.GET, "/api/v1/mobile/school/family-notices")
     val STAFF_NOTICE_ACTION = Route(HttpMethod.PATCH, "/api/v1/mobile/school/family-notices")
 
+    // Step 1.3 (event fee reviews), wiring step 7c. The review is never repeated on its own.
+    val FEE_REVIEWS = Route(HttpMethod.GET, "/api/v1/mobile/events/fee-reviews")
+    val FEE_REVIEW = Route(HttpMethod.POST, "/api/v1/mobile/events/{id}/fee/review")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -134,6 +138,7 @@ object ContractV1 {
         TEACHER_ASSIGNMENTS, TEACHER_GRADING_QUEUE,
         EXPENSES, EXPENSE_CREATE, EXPENSE, EXPENSE_RECEIPTS, EXPENSE_RECEIPT_UPLOAD, EXPENSE_SUBMIT, EXPENSE_DECIDE,
         LEAVE, LEAVE_CREATE, LEAVE_ACTION, LEAVE_CALENDAR, STAFF_NOTICES, STAFF_NOTICE_ACTION,
+        FEE_REVIEWS, FEE_REVIEW,
     )
 
     /** Notification page size bounds from the contract. */

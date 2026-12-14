@@ -18,7 +18,8 @@ import com.starucation.core.model.NotificationPage
  */
 interface SchoolDataSource :
     SignaturesData, FeesData, ApprovalsData, TeachingData, HomeworkData, ExpensesData, ConcernsData, FamilyData, EventsData,
-    FormsData, NoticesData, InboxData, GradesData, TeacherWorkData, LeaveData, StaffNoticesData {
+    FormsData, NoticesData, InboxData, GradesData, TeacherWorkData, LeaveData, StaffNoticesData,
+    FeeReviewsData {
     val mode: Mode
 
     suspend fun me(): ApiResult<Me>

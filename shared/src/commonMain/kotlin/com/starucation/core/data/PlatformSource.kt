@@ -8,6 +8,7 @@ import com.starucation.core.api.EventsApi
 import com.starucation.core.api.ExpensesApi
 import com.starucation.core.api.LeaveApi
 import com.starucation.core.api.StaffNoticesApi
+import com.starucation.core.api.FeeReviewsApi
 import com.starucation.core.api.PupilApi
 import com.starucation.core.api.FeesApi
 import com.starucation.core.api.FamilyApi
@@ -52,7 +53,8 @@ class PlatformSource(
     TeacherWorkData by PlatformTeacherWork(TeacherWorkApi(api), token, answers),
     ExpensesData by PlatformExpenses(ExpensesApi(api), AccountSecurityApi(api), token, answers, schoolDay),
     LeaveData by PlatformLeave(LeaveApi(api), AccountSecurityApi(api), token, answers, schoolDay),
-    StaffNoticesData by PlatformStaffNotices(StaffNoticesApi(api), token, answers, schoolDay) {
+    StaffNoticesData by PlatformStaffNotices(StaffNoticesApi(api), token, answers, schoolDay),
+    FeeReviewsData by PlatformFeeReviews(FeeReviewsApi(api), token, answers) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)

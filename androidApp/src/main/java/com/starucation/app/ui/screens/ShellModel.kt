@@ -118,6 +118,12 @@ class ShellModel(
     /** The office's family notices on the approvals screen, acted on with step-up (wiring step 7b). */
     val staffNotices = StaffNoticesModel(source, { source.confirmApprovalStepUp(it) }, scope, now) { handle(it) }
 
+    /**
+     * Event fee reviews on the approvals screen, approved or rejected with step-up `event.fee_approve` (wiring step 7c).
+     * The step-up route takes only the code; the platform knows the action.
+     */
+    val feeReviews = FeeReviewsModel(source, { source.confirmApprovalStepUp(it) }, scope, now) { handle(it) }
+
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }

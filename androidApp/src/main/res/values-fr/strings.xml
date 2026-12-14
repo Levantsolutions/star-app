@@ -748,4 +748,25 @@
         <item quantity="many">Trop de tentatives. Patientez %d secondes, puis réessayez.</item>
         <item quantity="other">Trop de tentatives. Patientez %d secondes, puis réessayez.</item>
     </plurals>
+    <!-- Event fee reviews (step 7c, D-093) -->
+    <string name="fee_reviews_title">Frais d\'événements à examiner</string>
+    <string name="fee_reviews_none">Aucun frais d\'événement en attente.</string>
+    <string name="fee_reviews_truncated">D\'autres événements attendent. Examinez-les sur le web.</string>
+    <string name="fee_review_now">Actuel %1$s</string>
+    <string name="fee_review_proposed">Proposé %1$s</string>
+    <string name="fee_review_held">Pas encore visible des familles</string>
+    <string name="fee_review_heading">Frais de l\'événement</string>
+    <string name="fee_review_when">Quand</string>
+    <string name="fee_review_place">Lieu</string>
+    <string name="fee_review_for">Pour</string>
+    <string name="fee_review_now_label">Frais en vigueur</string>
+    <string name="fee_review_proposed_label">Frais proposés</string>
+    <string name="fee_review_held_note">Les familles ne voient pas cet événement tant qu\'un montant n\'est pas approuvé.</string>
+    <string name="fee_review_note_label">Note (requise pour refuser)</string>
+    <string name="fee_review_note_needed">Indiquez une courte raison pour refuser.</string>
+    <string name="fee_review_reject_ask">Refuser ces frais ?</string>
+    <string name="fee_review_not_set">Non défini</string>
+    <string name="fee_review_whole_school">Toute l\'école</string>
+    <string name="fee_review_done_approve">Frais approuvés.</string>
+    <string name="fee_review_done_reject">Frais refusés.</string>
 </resources>

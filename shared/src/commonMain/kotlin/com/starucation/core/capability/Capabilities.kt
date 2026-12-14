@@ -141,6 +141,9 @@ class CapabilityEngine(
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
+    /** True when the answer lists the platform feature [key] for reading, and its area is not paused by a kill switch. */
+    fun hasFeature(key: String, module: Module): Boolean = isVisible(module) && answer.has(key)
+
     /** True when the answer lists the platform feature [key] (one with no area of its own, such as `account.password`) for writing. */
     fun canWriteFeature(key: String): Boolean = answer.canWrite(key)
 

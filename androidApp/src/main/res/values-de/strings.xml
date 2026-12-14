@@ -739,4 +739,25 @@
         <item quantity="one">Zu viele Versuche. Bitte warten Sie %d Sekunde und versuchen Sie es dann erneut.</item>
         <item quantity="other">Zu viele Versuche. Bitte warten Sie %d Sekunden und versuchen Sie es dann erneut.</item>
     </plurals>
+    <!-- Event fee reviews (step 7c, D-093) -->
+    <string name="fee_reviews_title">Veranstaltungsgebühren zur Prüfung</string>
+    <string name="fee_reviews_none">Keine Veranstaltungsgebühren warten.</string>
+    <string name="fee_reviews_truncated">Weitere Veranstaltungen warten. Prüfen Sie sie im Web.</string>
+    <string name="fee_review_now">Aktuell %1$s</string>
+    <string name="fee_review_proposed">Vorgeschlagen %1$s</string>
+    <string name="fee_review_held">Für Familien noch nicht sichtbar</string>
+    <string name="fee_review_heading">Veranstaltungsgebühr</string>
+    <string name="fee_review_when">Wann</string>
+    <string name="fee_review_place">Ort</string>
+    <string name="fee_review_for">Für</string>
+    <string name="fee_review_now_label">Geltende Gebühr</string>
+    <string name="fee_review_proposed_label">Vorgeschlagene Gebühr</string>
+    <string name="fee_review_held_note">Familien sehen diese Veranstaltung erst, wenn eine Gebühr genehmigt ist.</string>
+    <string name="fee_review_note_label">Notiz (zum Ablehnen nötig)</string>
+    <string name="fee_review_note_needed">Geben Sie einen kurzen Grund für die Ablehnung an.</string>
+    <string name="fee_review_reject_ask">Diese Gebühr ablehnen?</string>
+    <string name="fee_review_not_set">Nicht festgelegt</string>
+    <string name="fee_review_whole_school">Ganze Schule</string>
+    <string name="fee_review_done_approve">Gebühr genehmigt.</string>
+    <string name="fee_review_done_reject">Gebühr abgelehnt.</string>
 </resources>

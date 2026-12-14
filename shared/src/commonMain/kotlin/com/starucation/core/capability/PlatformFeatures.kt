@@ -30,6 +30,7 @@ object PlatformFeatures {
     const val EXPENSES = "expenses"
     const val LEAVE = "leave"
     const val APPROVALS = "approvals"
+    const val EVENTS_FEES = "events.fees"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -53,6 +54,8 @@ object PlatformFeatures {
         EXPENSES to setOf(Module.EXPENSES),
         LEAVE to setOf(Module.LEAVE),
         APPROVALS to setOf(Module.APPROVALS),
+        // Fee reviews show on the approvals screen, so a principal with only `events.fees` still sees it.
+        EVENTS_FEES to setOf(Module.APPROVALS),
         "signing" to setOf(Module.SIGNATURES),
         TEACHER_CLASSES to setOf(Module.CLASSES),
         TEACHER_ATTENDANCE to setOf(Module.ATTENDANCE),
@@ -63,7 +66,7 @@ object PlatformFeatures {
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
     val WIRED: Set<String> = setOf(
         NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
-        TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING, EXPENSES, LEAVE, APPROVALS,
+        TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING, EXPENSES, LEAVE, APPROVALS, EVENTS_FEES,
     )
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */

@@ -8,8 +8,9 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 
 /**
- * Who sees and does what in leave and the office's family notices (wiring step 7b, D-092). The capability answer is a
- * hint: every route still authorizes on its own, and a 403 on a list hides that list without a word.
+ * Who sees and does what in leave, the office's family notices (wiring step 7b, D-092) and event fee reviews (7c,
+ * D-093). The capability answer is a hint: every route still authorizes on its own, and a 403 on a list hides that
+ * list without a word.
  */
 object StaffGates {
     /** The roles that may ask for their direct reports' leave. Never BOARD, which the platform refuses `team`. */
@@ -17,6 +18,9 @@ object StaffGates {
 
     /** The roles the contract lets read the office's family notices (with `school.operations` or `school.people`). */
     val NOTICE_ROLES: Set<Role> = setOf(Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.STAFF, Role.BOARD)
+
+    /** The roles the contract lets review event fees (`events.fees`); anyone else gets 403. */
+    val FEE_ROLES: Set<Role> = setOf(Role.PRINCIPAL, Role.VICE_PRINCIPAL)
 
     fun mayAskTeam(role: Role?): Boolean = role in TEAM_ROLES
 
@@ -28,6 +32,9 @@ object StaffGates {
 
     /** The family notices section opens only for the office roles while the answer lists `approvals`. */
     fun mayReadNotices(role: Role?, approvalsListed: Boolean): Boolean = approvalsListed && role in NOTICE_ROLES
+
+    /** The fee reviews section opens only for a principal or vice principal while the answer lists `events.fees`. */
+    fun mayReadFees(role: Role?, feesListed: Boolean): Boolean = feesListed && role in FEE_ROLES
 
     /**
      * What the office may do to [notice]: nothing unless it is open and `approvals` is writable. When the family
