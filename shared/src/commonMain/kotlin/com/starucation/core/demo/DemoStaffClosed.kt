@@ -3,6 +3,9 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.FeeDecision
+import com.starucation.core.data.FeeReviews
+import com.starucation.core.data.FeeReviewsData
 import com.starucation.core.data.LeaveAction
 import com.starucation.core.data.LeaveCalendar
 import com.starucation.core.data.LeaveData
@@ -17,8 +20,9 @@ import com.starucation.core.model.CalendarDate
 /**
  * The demo keeps its own leave screen (journey 14.5 placeholder) and has no office notices: these real-mode routes
  * answer "not open to the app", so nothing of them shows in the demo and nothing is sent anywhere (wiring step 7b).
+ * Event fee reviews (7c) are closed the same way.
  */
-object DemoStaffClosed : LeaveData, StaffNoticesData {
+object DemoStaffClosed : LeaveData, StaffNoticesData, FeeReviewsData {
     private val closed = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun leave(): ApiResult<List<LeaveRequest>> = closed
@@ -29,4 +33,6 @@ object DemoStaffClosed : LeaveData, StaffNoticesData {
     override suspend fun confirmApprovalStepUp(code: String): StepUpAnswer = StepUpAnswer.Failed(ApiError.NotOpenToApp)
     override suspend fun staffNotices(from: CalendarDate, to: CalendarDate): ApiResult<StaffNotices> = closed
     override suspend fun actOnStaffNotice(kind: NoticeKind, id: String, action: StaffNoticeAction): ApiResult<Unit> = closed
+    override suspend fun feeReviews(): ApiResult<FeeReviews> = closed
+    override suspend fun reviewFee(id: String, decision: FeeDecision, note: String?): ApiResult<FeeDecision> = closed
 }

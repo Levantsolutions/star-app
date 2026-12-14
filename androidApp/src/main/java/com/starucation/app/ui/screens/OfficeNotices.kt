@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,14 +90,19 @@ private fun OfficeNoticeList(padding: PaddingValues, notices: StaffNoticesModel,
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall) }
-        item { Text(stringResource(R.string.office_notices_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
-        when (val l = state.list) {
-            Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
-            is Load.Ready -> {
-                if (l.value.notices.isEmpty()) item { EmptyState(stringResource(R.string.office_notices_none)) }
-                items(l.value.notices, key = { it.id }) { n -> OfficeNoticeRow(n, months) { notices.open(n.id) } }
-            }
+        officeNoticeItems(notices, state, months)
+    }
+}
+
+/** The family notices section of the approvals list: its heading, then the rows (also used beside the fee reviews, 7c). */
+internal fun LazyListScope.officeNoticeItems(notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames) {
+    item { Text(stringResource(R.string.office_notices_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
+    when (val l = state.list) {
+        Load.Loading -> item { Skeleton(3) }
+        is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+        is Load.Ready -> {
+            if (l.value.notices.isEmpty()) item { EmptyState(stringResource(R.string.office_notices_none)) }
+            items(l.value.notices, key = { it.id }) { n -> OfficeNoticeRow(n, months) { notices.open(n.id) } }
         }
     }
 }
@@ -122,7 +128,7 @@ private fun OfficeNoticeRow(notice: StaffNotice, months: MonthNames, onOpen: () 
 
 @Composable
 @Suppress("LongParameterList") // The page's state and the day the list is read for.
-private fun OfficeNoticePage(
+internal fun OfficeNoticePage(
     padding: PaddingValues,
     notices: StaffNoticesModel,
     state: StaffNoticesState,
@@ -150,7 +156,10 @@ private fun OfficeNoticePage(
         }
         item { OfficeNoticeSummary(notice, months) }
         val actions = StaffGates.noticeActions(notice, access.canWrite)
-        if (actions.isNotEmpty()) item { OfficeNoticeActions(actions, notice.authorGrants, state.sending) { notices.act(it, today) } }
+        // Once acted on, the page shows the answer only: no second action from it while the list catches up.
+        if (actions.isNotEmpty() && state.act !is StepUpFlow.State.Done) {
+            item { OfficeNoticeActions(actions, notice.authorGrants, state.sending) { notices.act(it, today) } }
+        }
     }
 }
 

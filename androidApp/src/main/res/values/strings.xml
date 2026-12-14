@@ -764,4 +764,25 @@
         <item quantity="one">Too many tries. Wait %d second, then try again.</item>
         <item quantity="other">Too many tries. Wait %d seconds, then try again.</item>
     </plurals>
+    <!-- Event fee reviews (step 7c, D-093) -->
+    <string name="fee_reviews_title">Event fees to review</string>
+    <string name="fee_reviews_none">No event fees are waiting.</string>
+    <string name="fee_reviews_truncated">More events are waiting. Review them on the web.</string>
+    <string name="fee_review_now">Now %1$s</string>
+    <string name="fee_review_proposed">Proposed %1$s</string>
+    <string name="fee_review_held">Not shown to families yet</string>
+    <string name="fee_review_heading">Event fee</string>
+    <string name="fee_review_when">When</string>
+    <string name="fee_review_place">Place</string>
+    <string name="fee_review_for">For</string>
+    <string name="fee_review_now_label">Fee in force</string>
+    <string name="fee_review_proposed_label">Proposed fee</string>
+    <string name="fee_review_held_note">Families do not see this event until a fee is approved.</string>
+    <string name="fee_review_note_label">Note (needed to reject)</string>
+    <string name="fee_review_note_needed">Write a short reason to reject.</string>
+    <string name="fee_review_reject_ask">Reject this fee?</string>
+    <string name="fee_review_not_set">Not set</string>
+    <string name="fee_review_whole_school">Whole school</string>
+    <string name="fee_review_done_approve">Fee approved.</string>
+    <string name="fee_review_done_reject">Fee rejected.</string>
 </resources>

@@ -778,4 +778,25 @@
         <item quantity="many">محاولات كثيرة. يُرجى الانتظار %d ثانيةً ثم المحاولة مرة أخرى.</item>
         <item quantity="other">محاولات كثيرة. يُرجى الانتظار %d ثانية ثم المحاولة مرة أخرى.</item>
     </plurals>
+    <!-- Event fee reviews (step 7c, D-093) -->
+    <string name="fee_reviews_title">رسوم فعاليات بانتظار المراجعة</string>
+    <string name="fee_reviews_none">لا رسوم فعاليات بانتظار المراجعة.</string>
+    <string name="fee_reviews_truncated">توجد فعاليات أخرى بانتظار المراجعة. راجعها على الويب.</string>
+    <string name="fee_review_now">الحالية %1$s</string>
+    <string name="fee_review_proposed">المقترحة %1$s</string>
+    <string name="fee_review_held">غير ظاهرة للعائلات بعد</string>
+    <string name="fee_review_heading">رسوم الفعالية</string>
+    <string name="fee_review_when">الموعد</string>
+    <string name="fee_review_place">المكان</string>
+    <string name="fee_review_for">لمن</string>
+    <string name="fee_review_now_label">الرسوم المعمول بها</string>
+    <string name="fee_review_proposed_label">الرسوم المقترحة</string>
+    <string name="fee_review_held_note">لا ترى العائلات هذه الفعالية حتى تُعتمد رسومها.</string>
+    <string name="fee_review_note_label">ملاحظة (مطلوبة للرفض)</string>
+    <string name="fee_review_note_needed">اكتب سببًا قصيرًا للرفض.</string>
+    <string name="fee_review_reject_ask">رفض هذه الرسوم؟</string>
+    <string name="fee_review_not_set">غير محددة</string>
+    <string name="fee_review_whole_school">المدرسة كلها</string>
+    <string name="fee_review_done_approve">تم اعتماد الرسوم.</string>
+    <string name="fee_review_done_reject">تم رفض الرسوم.</string>
 </resources>

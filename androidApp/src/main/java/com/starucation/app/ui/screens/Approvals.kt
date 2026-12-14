@@ -61,15 +61,26 @@ import com.starucation.core.format.formatMoney
 @Composable
 fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
     if (!model.isDemo) {
-        // Real mode (step 7b): the office's family notices, where the role and the capability answer allow them.
+        // Real mode: the office's family notices (step 7b) and the event fees waiting for review (step 7c), each
+        // where the role and its own capability key allow it. Either key opens the approvals area.
         val shell by model.state.collectAsState()
         val engine = shell.engine
-        val access = OfficeAccess(shell.me?.role, engine.isVisible(Module.APPROVALS), engine.canWriteFeature(PlatformFeatures.APPROVALS))
-        val hidden by model.staffNotices.state.collectAsState()
-        if (access.reads && !hidden.hidden) {
-            OfficeNoticesContent(padding, model.staffNotices, access, model.today)
+        val view = RealApprovalsView(
+            notices = OfficeAccess(
+                shell.me?.role, engine.hasFeature(PlatformFeatures.APPROVALS, Module.APPROVALS), engine.canWriteFeature(PlatformFeatures.APPROVALS),
+            ),
+            fees = FeeAccess(
+                shell.me?.role, engine.hasFeature(PlatformFeatures.EVENTS_FEES, Module.APPROVALS), engine.canWriteFeature(PlatformFeatures.EVENTS_FEES),
+            ),
+            today = model.today,
+            zone = shell.schoolTimeZone,
+        )
+        val notices by model.staffNotices.state.collectAsState()
+        val fees by model.feeReviews.state.collectAsState()
+        if ((view.notices.reads && !notices.hidden) || (view.fees.reads && !fees.hidden)) {
+            RealApprovalsContent(padding, model.staffNotices, model.feeReviews, view)
         } else {
-            // No notices for this person (role, permission or a 403): a quiet empty screen, never an error. The
+            // Nothing for this person (role, permission or a 403 on each section): a quiet empty screen, never an error. The
             // platform inbox is not open to the app, so it is never asked for here.
             Column(Modifier.padding(padding).fillMaxSize().padding(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
                 Text(
