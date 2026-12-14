@@ -82,8 +82,8 @@ Firebase project may serve both builds; register two Android apps, `com.starucat
 (project number) into the secrets above. Restrict the API key (Google Cloud console) to those two Android packages
 and to the Firebase Cloud Messaging and Firebase Installations APIs. Do not download or commit `google-services.json`
 (the privacy gate fails on it); no Google services Gradle plugin is used. Nothing else in Firebase is turned on. The API key is not a secret (it ships inside the app), but it stays out of this
-public repository and must be restricted as above. The workflow lines that pass these secrets to the builds are held
-in PR #68 until the owner approves workflow edits.
+public repository and must be restricted as above. `ci.yml` passes the release secrets only to the release job (tags only) and `dev-apk.yml` passes the Dev ones only to
+its build step (D-104); PR builds and the record run get none, so their push stays off.
 The platform sends `{ kind: "config", v: "1" }` as a data message (no notification block) to the topic
 `config-<environment>`, for example `config-dev` or `config-production`.
 
