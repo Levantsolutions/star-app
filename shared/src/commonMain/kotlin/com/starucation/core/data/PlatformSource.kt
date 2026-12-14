@@ -12,6 +12,7 @@ import com.starucation.core.api.FormsApi
 import com.starucation.core.api.InboxApi
 import com.starucation.core.api.NoticesApi
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.TeacherApi
 import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.WeekApi
 import com.starucation.core.api.map
@@ -43,7 +44,7 @@ class PlatformSource(
 ) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers),
     FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers),
     NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers),
-    FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay) {
+    FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay), TeachingData by PlatformTeaching(TeacherApi(api), token, answers) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
@@ -151,11 +152,6 @@ class PlatformSource(
 
     /** The platform has no route for a concern from the app yet: real mode says "not available" and sends nothing. */
     override suspend fun raiseConcern(text: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
-
-    /** Attendance is not open to the app token yet (APIS-NEEDED #1). */
-    override suspend fun currentRegister(): ApiResult<AttendanceRegister?> = ApiResult.Failed(ApiError.NotOpenToApp)
-
-    override suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** Expense, leave and signature decisions are not open to the app token yet (APIS-NEEDED #1). */
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)

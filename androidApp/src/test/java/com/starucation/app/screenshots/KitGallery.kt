@@ -152,7 +152,7 @@ fun KitStaffHome(arabic: Boolean) {
 fun KitControls() {
     Page {
         PrimaryButton(stringResource(R.string.fees_pay), onClick = {})
-        SecondaryButton(stringResource(R.string.attendance_all_present), onClick = {})
+        SecondaryButton(stringResource(R.string.attendance_rest_present), onClick = {})
         QuietButton(stringResource(R.string.demo_reset), onClick = {})
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StarChip(themeName(StarThemeName.CLASSIC), selected = true, onClick = {})
@@ -172,15 +172,16 @@ fun KitControls() {
                 Segment(stringResource(R.string.attendance_present), tone = SegmentTone.GOOD),
                 Segment(stringResource(R.string.attendance_absent), tone = SegmentTone.BAD),
                 Segment(stringResource(R.string.attendance_late), tone = SegmentTone.CAUTION),
+                Segment(stringResource(R.string.attendance_excused), tone = SegmentTone.ACCENT),
             ),
-            selected = 2, onSelect = {},
+            selected = 3, onSelect = {},
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusBadge(stringResource(R.string.sign_signed), NoticeTone.SUCCESS)
             StatusBadge(stringResource(R.string.approvals_approved), NoticeTone.INFO)
         }
         Notice(stringResource(R.string.attendance_saved), NoticeTone.SUCCESS)
-        Notice(stringResource(R.string.attendance_mark_one_first), NoticeTone.WARNING)
+        Notice(stringResource(R.string.attendance_nothing_changed), NoticeTone.WARNING)
     }
 }
 
@@ -190,7 +191,7 @@ fun KitPictures() {
     Page {
         BrandLockup(onBlue = false)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { WelcomePicture() }
-        EmptyState(stringResource(R.string.attendance_none))
+        EmptyState(stringResource(R.string.classes_none))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             AllDonePicture()
             DoneTick()

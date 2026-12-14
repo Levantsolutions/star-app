@@ -182,19 +182,37 @@
     <string name="photo_unreadable">That photo could not be used. Try another one.</string>
     <!-- Attendance (platform: teacher.attendance.*, teacher.classes.takeAttendance) -->
     <string name="attendance_take">Take attendance</string>
-    <string name="attendance_all_present">All present</string>
     <string name="attendance_save">Save register</string>
     <string name="attendance_present">Present</string>
     <string name="attendance_absent">Absent</string>
     <string name="attendance_late">Late</string>
     <string name="attendance_partial_title">Save a partly marked register?</string>
     <string name="attendance_partial_confirm">Save marked students</string>
-    <string name="attendance_mark_one_first">Mark at least one student before saving</string>
     <string name="attendance_saved">Register saved</string>
-    <string name="attendance_none">No lesson to take attendance for today.</string>
     <string name="attendance_pupil_mark">%1$s: %2$s</string>
     <string name="two_parts" translatable="false">%1$s · %2$s</string>
-    <string name="attendance_counts">Present %1$d · Absent %2$d · Late %3$d</string>
+    <string name="attendance_counts">Present %1$d · Absent %2$d · Late %3$d · Excused %4$d</string>
+    <string name="attendance_excused">Excused</string>
+    <string name="attendance_rest_present">Mark the rest present</string>
+    <string name="attendance_family_notice">Family notice today</string>
+    <string name="attendance_rate">Attendance %1$s%%</string>
+    <string name="attendance_previous_day">Previous day</string>
+    <string name="attendance_next_day">Next day</string>
+    <string name="attendance_check_marks">The register was not saved. Check the marks and save again.</string>
+    <string name="attendance_on_web">Take this register on the web for now.</string>
+    <string name="attendance_not_your_class">This class is not one you teach.</string>
+    <string name="attendance_not_saved">The register was not saved. Your marks are still here.</string>
+    <string name="attendance_try_again">Try again</string>
+    <string name="attendance_nothing_changed">Change at least one mark before saving</string>
+    <string name="attendance_no_pupils">No students in this class.</string>
+    <string name="attendance_discard_title">Leave without saving your marks?</string>
+    <string name="attendance_discard_confirm">Leave without saving</string>
+    <string name="classes_none">No classes to show.</string>
+    <string name="classes_take_register">Take the register</string>
+    <plurals name="classes_students">
+        <item quantity="one">%d student</item>
+        <item quantity="other">%d students</item>
+    </plurals>
     <!-- Approvals (platform glossary: Approved, Rejected, Expense claim, Signature) -->
     <string name="approvals_kind_expense">Expense claim</string>
     <string name="approvals_kind_leave">Leave request</string>

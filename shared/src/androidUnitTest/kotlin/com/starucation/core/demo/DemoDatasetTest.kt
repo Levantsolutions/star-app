@@ -21,6 +21,7 @@ import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipSignature
 import com.starucation.core.forms.SlipFlow
 import com.starucation.core.data.Mark
+import com.starucation.core.data.RegisterChange
 import com.starucation.core.data.MonthId
 import com.starucation.core.model.Money
 import com.starucation.core.data.NewExpenseClaim
@@ -192,36 +193,48 @@ class DemoDatasetTest {
     }
 
     @Test
-    fun teacherTakesAttendanceForTheCurrentLesson() = runSuspend {
+    fun teacherTakesTheRegisterOfTheCurrentClass() = runSuspend {
         val store = Memory()
-        // 2026-12-07 is a Monday; at 09:40 the lesson of 09:25 to 10:10 is in progress.
+        // 2026-12-07 is a Monday; at 09:40 the lesson of 09:25 to 10:10 is in progress, so its class comes first.
         val s = source("river-tch-3", store, time = "09:40")
-        val register = (s.currentRegister() as ApiResult.Ok).value!!
-        assertEquals("09:25", register.start)
-        assertFalse(register.saved)
-        assertTrue(register.pupils.isNotEmpty() && register.pupils.all { it.mark == null })
-        // All present, then the exceptions: one tap each.
-        val marks = register.pupils.associate { it.id to Mark.PRESENT } + (register.pupils.first().id to Mark.ABSENT)
-        assertTrue(s.saveRegister(register.lessonKey, marks) is ApiResult.Ok)
-        val saved = (source("river-tch-3", store, time = "09:40").currentRegister() as ApiResult.Ok).value!!
-        assertTrue(saved.saved)
-        assertEquals(Mark.ABSENT, saved.pupils.first().mark)
-        assertTrue(saved.pupils.drop(1).all { it.mark == Mark.PRESENT })
-        // Saving again replaces the marks.
-        assertTrue(s.saveRegister(register.lessonKey, marks + (register.pupils.first().id to Mark.LATE)) is ApiResult.Ok)
-        assertEquals(Mark.LATE, (s.currentRegister() as ApiResult.Ok).value!!.pupils.first().mark)
+        val classes = (s.teachingClasses() as ApiResult.Ok).value
+        assertTrue(classes.isNotEmpty() && classes.all { it.students > 0 })
+        val cls = classes.first()
+        val register = (s.register(cls.id, null) as ApiResult.Ok).value
+        assertEquals(CalendarDate(2026, 12, 7), register.date)
+        assertTrue(register.rows.isNotEmpty() && register.rows.all { it.mark == null })
+        assertEquals(1, register.rows.count { it.familyNotice })
+        // Only the rows changed are sent; the others stay as they were.
+        val first = register.rows.first()
+        val saved = (s.saveRegister(cls.id, register.date, listOf(RegisterChange(first.enrollmentId, Mark.EXCUSED, null))) as ApiResult.Ok).value
+        assertEquals(listOf(first.enrollmentId), saved.map { it.enrollmentId })
+        val again = (source("river-tch-3", store, time = "09:40").register(cls.id, null) as ApiResult.Ok).value
+        assertEquals(Mark.EXCUSED, again.rows.first().mark)
+        assertTrue(again.rows.drop(1).all { it.mark == null })
+        // Saving again replaces that row's mark.
+        assertTrue(s.saveRegister(cls.id, register.date, listOf(RegisterChange(first.enrollmentId, Mark.LATE, null))) is ApiResult.Ok)
+        assertEquals(Mark.LATE, (s.register(cls.id, null) as ApiResult.Ok).value.rows.first().mark)
+        // An earlier day is its own register; a later one is refused.
+        assertTrue((s.register(cls.id, CalendarDate(2026, 12, 4)) as ApiResult.Ok).value.rows.all { it.mark == null })
+        assertTrue(s.register(cls.id, CalendarDate(2026, 12, 8)) is ApiResult.Failed)
+        assertEquals(cls.students, (s.roster(cls.id) as ApiResult.Ok).value.size)
     }
 
     @Test
-    fun attendanceRefusesStrangersAndOtherLessons() = runSuspend {
+    fun registerRefusesStrangersAndOtherClasses() = runSuspend {
         val s = source("river-tch-3", time = "08:00")
-        // Before school, the first lesson of the day is the current register.
-        val register = (s.currentRegister() as ApiResult.Ok).value!!
-        assertEquals("08:30", register.start)
-        assertTrue(s.saveRegister(register.lessonKey, mapOf("lycee-pup-1" to Mark.PRESENT)) is ApiResult.Failed)
-        assertTrue(s.saveRegister(register.lessonKey, emptyMap()) is ApiResult.Failed)
-        assertTrue(s.saveRegister("river-tch-3-2026-12-07-13:00", mapOf(register.pupils.first().id to Mark.PRESENT)) is ApiResult.Failed)
-        assertTrue(source("river-guardian").currentRegister() is ApiResult.Failed)
+        val cls = (s.teachingClasses() as ApiResult.Ok).value.first()
+        val day = CalendarDate(2026, 12, 7)
+        val row = (s.register(cls.id, null) as ApiResult.Ok).value.rows.first()
+        assertTrue(s.saveRegister(cls.id, day, listOf(RegisterChange("lycee-pup-1", Mark.PRESENT, null))) is ApiResult.Failed)
+        assertTrue(s.saveRegister(cls.id, day, emptyList()) is ApiResult.Failed)
+        val twice = listOf(RegisterChange(row.enrollmentId, Mark.PRESENT, null), RegisterChange(row.enrollmentId, Mark.ABSENT, null))
+        assertTrue(s.saveRegister(cls.id, day, twice) is ApiResult.Failed)
+        assertTrue(s.saveRegister(cls.id, CalendarDate(2026, 12, 8), listOf(RegisterChange(row.enrollmentId, Mark.PRESENT, null))) is ApiResult.Failed)
+        assertEquals(ApiResult.Failed(com.starucation.core.api.ApiError.NotFound), s.register("lycee-cls-2", null))
+        assertEquals(ApiResult.Failed(com.starucation.core.api.ApiError.NotFound), s.roster("lycee-cls-2"))
+        assertTrue(source("river-guardian").teachingClasses() is ApiResult.Failed)
+        assertTrue(source("river-guardian").register(cls.id, null) is ApiResult.Failed)
     }
 
     // A minimal well-formed JPEG: SOI, a scan with one byte of data, EOI.

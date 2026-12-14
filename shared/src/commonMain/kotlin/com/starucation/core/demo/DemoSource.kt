@@ -6,9 +6,6 @@ import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
-import com.starucation.core.data.AttendanceRegister
-import com.starucation.core.data.Mark
-import com.starucation.core.data.RegisterPupil
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStatus
 import com.starucation.core.data.CheckoutStep
@@ -30,6 +27,7 @@ import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.TeachingData
 import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodayItem
 import com.starucation.core.data.TodaySnapshot
@@ -134,7 +132,7 @@ class DemoSource(
     FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime),
     EventsData by DemoEvents(data, personaId, today, atSchoolTime), FormsData by DemoForms(data, personaId, today, nowIso, atSchoolTime),
     NoticesData by DemoNotices(data, personaId, today, nowIso), InboxData by DemoInbox(data, progress, personaId, nowIso),
-    GradesData by DemoGrades(data, personaId, today, nowIso) {
+    GradesData by DemoGrades(data, personaId, today, nowIso), TeachingData by DemoTeaching(data, progress, personaId, today, nowTime) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
@@ -333,44 +331,6 @@ class DemoSource(
         val task = data.homework.firstOrNull { it.id == id && it.forId in homeworkOwners() } ?: return ApiResult.Failed(ApiError.NotFound)
         if (!PhotoLimits.acceptable(photo)) return ApiResult.Failed(ApiError.Invalid("photo"))
         progress.markDone(listOf(task.id))
-        return ApiResult.Ok(Unit)
-    }
-
-    override suspend fun currentRegister(): ApiResult<AttendanceRegister?> {
-        if (persona.role != Role.TEACHER) return ApiResult.Failed(ApiError.NotFound)
-        val date = today()
-        val lessons = data.lessons.filter { it.forId == persona.id && it.weekday == date.isoDayOfWeek() && it.classId != null }
-            .sortedBy { it.start }
-        val now = nowTime()
-        val lesson = lessons.firstOrNull { now >= it.start && now < it.end }
-            ?: lessons.firstOrNull { now < it.start }
-            ?: lessons.lastOrNull()
-            ?: return ApiResult.Ok(null)
-        val classId = lesson.classId ?: return ApiResult.Ok(null)
-        val key = "${persona.id}-${date.iso()}-${lesson.start}"
-        val saved = progress.isDone(key)
-        val pupils = data.pupils.filter { it.classId == classId }.map {
-            val mark = when {
-                !saved -> null
-                progress.isDone("$key#absent:${it.id}") -> Mark.ABSENT
-                progress.isDone("$key#late:${it.id}") -> Mark.LATE
-                progress.isDone("$key#present:${it.id}") -> Mark.PRESENT
-                else -> null
-            }
-            RegisterPupil(it.id, it.name, mark)
-        }
-        val className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty()
-        return ApiResult.Ok(AttendanceRegister(key, date, lesson.start, lesson.end, lesson.subject, className, pupils, saved))
-    }
-
-    /** Recorded on the device only. Saving again replaces the marks. */
-    override suspend fun saveRegister(lessonKey: String, marks: Map<String, Mark>): ApiResult<Unit> {
-        val register = (currentRegister() as? ApiResult.Ok)?.value
-        if (register == null || register.lessonKey != lessonKey) return ApiResult.Failed(ApiError.NotFound)
-        val ids = register.pupils.map { it.id }.toSet()
-        if (marks.isEmpty() || !ids.containsAll(marks.keys)) return ApiResult.Failed(ApiError.Invalid("marks"))
-        progress.forget { it.startsWith("$lessonKey#") }
-        progress.markDone(listOf(lessonKey) + marks.map { (id, mark) -> "$lessonKey#${mark.name.lowercase()}:$id" })
         return ApiResult.Ok(Unit)
     }
 

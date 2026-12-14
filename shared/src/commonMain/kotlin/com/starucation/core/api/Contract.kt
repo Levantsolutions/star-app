@@ -90,6 +90,13 @@ object ContractV1 {
     val FEES_CHECKOUT = Route(HttpMethod.POST, "/api/v1/mobile/fees/checkout")
     val FEES_CHECKOUT_STATUS = Route(HttpMethod.GET, "/api/v1/mobile/fees/checkout/{id}", retries = false)
 
+    // Step 1.4 (wiring step 6a): a teacher's classes, rosters and daily registers. Saving a register replaces the day's
+    // marks of the rows sent, so the PUT is idempotent.
+    val TEACHER_CLASSES = Route(HttpMethod.GET, "/api/v1/mobile/teacher/classes")
+    val TEACHER_ROSTER = Route(HttpMethod.GET, "/api/v1/mobile/teacher/roster")
+    val TEACHER_ATTENDANCE = Route(HttpMethod.GET, "/api/v1/mobile/teacher/attendance")
+    val TEACHER_ATTENDANCE_SAVE = Route(HttpMethod.PUT, "/api/v1/mobile/teacher/attendance")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -102,6 +109,7 @@ object ContractV1 {
         INBOX, INBOX_SEND,
         FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
         PUPIL_OVERVIEW, PUPIL_WORK, PUPIL_PROGRESS, PUPIL_TIMETABLE,
+        TEACHER_CLASSES, TEACHER_ROSTER, TEACHER_ATTENDANCE, TEACHER_ATTENDANCE_SAVE,
     )
 
     /** Notification page size bounds from the contract. */

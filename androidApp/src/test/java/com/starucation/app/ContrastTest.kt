@@ -129,6 +129,7 @@ class ContrastTest {
         aa("Present, chosen", c.onSolid, StarAccents.green.solid)
         aa("Absent, chosen", c.onSolid, StarAccents.red.solid)
         aa("Late, chosen", c.onSolid, StarAccents.orange.solid)
+        // Excused fills with the deep brand colour of the theme, which tilePalette checks for every theme.
         assertNone()
     }
 

@@ -155,6 +155,7 @@ abstract class NoClippedLabelsTest(private val lang: String) {
     @Test fun studentHomework() = check(Role.STUDENT, Tab.Feature(Module.HOMEWORK))
     @Test fun teacherToday() = check(Role.TEACHER, today)
     @Test fun teacherAttendanceXl() = check(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), xl)
+    @Test fun teacherClassesXl() = check(Role.TEACHER, Tab.Feature(Module.CLASSES), xl)
     @Test fun teacherExpenses() = check(Role.TEACHER, Tab.Feature(Module.EXPENSES))
     @Test fun principalToday() = check(Role.PRINCIPAL, today)
     @Test fun principalTodayXl() = check(Role.PRINCIPAL, today, xl)

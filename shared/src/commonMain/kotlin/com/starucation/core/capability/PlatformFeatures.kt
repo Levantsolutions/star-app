@@ -23,6 +23,8 @@ object PlatformFeatures {
     const val FEES = "fees"
     const val FEES_CHECKOUT = "fees.checkout"
     const val PUPIL = "pupil"
+    const val TEACHER_CLASSES = "teacher.classes"
+    const val TEACHER_ATTENDANCE = "teacher.attendance"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -47,14 +49,17 @@ object PlatformFeatures {
         "leave" to setOf(Module.LEAVE),
         "approvals" to setOf(Module.APPROVALS),
         "signing" to setOf(Module.SIGNATURES),
-        "teacher.classes" to setOf(Module.CLASSES),
-        "teacher.attendance" to setOf(Module.ATTENDANCE),
+        TEACHER_CLASSES to setOf(Module.CLASSES),
+        TEACHER_ATTENDANCE to setOf(Module.ATTENDANCE),
         "teacher.assignments" to setOf(Module.HOMEWORK),
         "teacher.grading" to setOf(Module.GRADES),
     )
 
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
-    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL)
+    val WIRED: Set<String> = setOf(
+        NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
+        TEACHER_CLASSES, TEACHER_ATTENDANCE,
+    )
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
     fun modules(features: Map<String, Access>, wired: Set<String> = WIRED): Map<Module, Access> {

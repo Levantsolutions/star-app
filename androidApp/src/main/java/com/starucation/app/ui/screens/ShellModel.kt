@@ -9,8 +9,6 @@ import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Child
 import com.starucation.core.data.ApprovalRequest
-import com.starucation.core.data.AttendanceRegister
-import com.starucation.core.data.Mark
 import com.starucation.core.data.Decision
 import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.ExpenseClaims
@@ -53,9 +51,6 @@ data class ShellState(
     val justSigned: String? = null,
     val fees: Load<List<Invoice>> = Load.Loading,
     val approvals: Load<List<ApprovalRequest>> = Load.Loading,
-    val register: Load<AttendanceRegister?> = Load.Loading,
-    /** Set once the register on screen has been saved in this visit. */
-    val registerJustSaved: Boolean = false,
     val homework: Load<List<HomeworkTask>> = Load.Loading,
     /** The homework just handed in, for the confirmation line. */
     val justHandedIn: String? = null,
@@ -115,6 +110,7 @@ class ShellModel(
 
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
+    val teaching = TeachingModel(source, scope, now) { handle(it) }
 
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
@@ -259,21 +255,6 @@ class ShellModel(
                 handle(r.error)
                 _state.value = _state.value.copy(expenses = Load.Failed(r.error))
                 done(false)
-            }
-        }
-    }
-
-    suspend fun refreshRegister() {
-        val r = source.currentRegister()
-        _state.value = _state.value.copy(register = r.toLoad(_state.value.register), registerJustSaved = false)
-    }
-
-    fun saveRegister(lessonKey: String, marks: Map<String, Mark>) = scope.launch {
-        when (val r = source.saveRegister(lessonKey, marks)) {
-            is ApiResult.Ok -> { refreshRegister(); _state.value = _state.value.copy(registerJustSaved = true) }
-            is ApiResult.Failed -> {
-                handle(r.error)
-                _state.value = _state.value.copy(register = Load.Failed(r.error))
             }
         }
     }
