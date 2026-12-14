@@ -774,6 +774,7 @@
     <string name="chat_unblock_ask">Blockierung dieser Unterhaltung aufheben?</string>
     <string name="chat_older">Frühere Nachrichten anzeigen</string>
     <string name="chat_stale">Aktualisierung fehlgeschlagen</string>
+    <string name="chat_monitored">Die Schule kann Unterhaltungen hier zum Schutz der Kinder lesen.</string>
     <string name="chat_refresh">Aktualisieren</string>
     <string name="chat_you">Sie</string>
     <string name="chat_read">Gelesen</string>

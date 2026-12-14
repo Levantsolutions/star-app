@@ -813,6 +813,7 @@
     <string name="chat_unblock_ask">هل تريد إلغاء حظر هذه المحادثة؟</string>
     <string name="chat_older">عرض الرسائل السابقة</string>
     <string name="chat_stale">تعذّر التحديث</string>
+    <string name="chat_monitored">يمكن لطاقم المدرسة قراءة المحادثات هنا حفاظًا على سلامة الأطفال.</string>
     <string name="chat_refresh">تحديث</string>
     <string name="chat_you">أنت</string>
     <string name="chat_read">مقروءة</string>

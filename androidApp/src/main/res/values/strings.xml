@@ -799,6 +799,7 @@
     <string name="chat_unblock_ask">Unblock this conversation?</string>
     <string name="chat_older">Show earlier messages</string>
     <string name="chat_stale">Couldn\'t refresh</string>
+    <string name="chat_monitored">School staff can read conversations here to keep children safe.</string>
     <string name="chat_refresh">Refresh</string>
     <string name="chat_you">You</string>
     <string name="chat_read">Read</string>

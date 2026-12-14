@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
  * (docs/SECURITY.md, D-094); [ChatModel.leave] drops it when the screens close. [hidden] is set once the platform
  * refused the list (403, or 404 with the school's add-on off); [gone] once it answered 404 for the open conversation.
  * [listStale] and [threadStale] say polling stopped after three failed reads in a row, until a manual refresh.
+ * [askedBlock] is the action the open question asks (true to block), fixed when it was asked. [notice] is the last
+ * monitoring line the list gave, kept for the conversation.
  */
 data class ChatScreenState(
     val list: Load<ChatList> = Load.Loading,
@@ -33,6 +35,8 @@ data class ChatScreenState(
     val gone: Boolean = false,
     val loadingOlder: Boolean = false,
     val asking: Boolean = false,
+    val askedBlock: Boolean = true,
+    val notice: String? = null,
     val sending: Boolean = false,
     val problem: ApiError? = null,
     val pollRun: Int = 0,
@@ -55,7 +59,7 @@ class ChatModel(
     private val onError: (ApiError) -> Unit,
 ) {
     /** How one read went, for the polling loop. */
-    private enum class Tick { OK, FAILED, RATE_LIMITED, END }
+    private enum class Tick { OK, FAILED, RATE_LIMITED, SUPERSEDED, END }
 
     private var listReads = 0
     private var threadReads = 0
@@ -74,7 +78,8 @@ class ChatModel(
         while (true) {
             val tick = read()
             if (tick == Tick.END) return
-            fails = if (tick == Tick.OK) 0 else fails + 1
+            // A read a newer one overtook (a manual or post-block read) neither counts nor stops the polling.
+            if (tick == Tick.OK) fails = 0 else if (tick != Tick.SUPERSEDED) fails++
             if (ChatPolling.shouldStop(fails)) {
                 _state.value = stale(_state.value)
                 return
@@ -103,12 +108,13 @@ class ChatModel(
         if (_state.value.hidden) return Tick.END
         val read = ++listReads
         val r = guarded { source.chats() }
-        // A read that a newer one overtook, or one the closed screen no longer wants, is dropped.
-        if (read != listReads) return Tick.END
+        // A read that a newer one overtook is dropped; one the closed screen no longer wants ends the polling.
+        if (_state.value.hidden) return Tick.END
+        if (read != listReads) return Tick.SUPERSEDED
         val s = _state.value
         return when (r) {
             is ApiResult.Ok -> {
-                _state.value = s.copy(list = Load.Ready(r.value, now()))
+                _state.value = s.copy(list = Load.Ready(r.value, now()), notice = r.value.notice.takeIf { it.isNotBlank() } ?: s.notice)
                 Tick.OK
             }
             is ApiResult.Failed -> {
@@ -131,7 +137,8 @@ class ChatModel(
         val cursor = if (fresh) null else shown?.cursor
         val read = ++threadReads
         val r = guarded { source.chat(id, cursor, null) }
-        if (read != threadReads || _state.value.openId != id) return Tick.END
+        if (_state.value.openId != id || _state.value.gone) return Tick.END
+        if (read != threadReads) return Tick.SUPERSEDED
         val s = _state.value
         return when (r) {
             is ApiResult.Ok -> {
@@ -209,7 +216,7 @@ class ChatModel(
     fun askBlock() {
         val s = _state.value
         if (s.sending || s.openId == null || s.thread !is Load.Ready) return
-        _state.value = s.copy(asking = true, problem = null)
+        _state.value = s.copy(asking = true, askedBlock = !(s.thread as Load.Ready).value.blockedByMe, problem = null)
     }
 
     fun dismissAsk() {
@@ -223,10 +230,13 @@ class ChatModel(
         if (s.sending || s.thread !is Load.Ready) return
         _state.value = s.copy(sending = true, asking = false, problem = null)
         val asked = page
+        // A read already on its way may answer after the block and would put the old state back: drop it.
+        threadReads++
         scope.launch { settleBlock(id, asked, guarded { source.blockChat(id, block) }) }
     }
 
     private suspend fun settleBlock(id: String, asked: Int, r: ApiResult<BlockResult>) {
+        threadReads++
         val s = _state.value
         val here = s.openId == id && page == asked
         val held = (s.thread as? Load.Ready)?.value

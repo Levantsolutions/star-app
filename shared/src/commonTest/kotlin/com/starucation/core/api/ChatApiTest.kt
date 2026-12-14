@@ -217,8 +217,8 @@ class ChatApiTest {
         assertEquals(15_000L, ChatPolling.THREAD_MS)
         assertEquals(60_000L, ChatPolling.LIST_MS)
         assertEquals(15_000L, ChatPolling.nextDelay(ChatPolling.THREAD_MS, rateLimited = false))
-        assertEquals(60_000L, ChatPolling.nextDelay(ChatPolling.THREAD_MS, rateLimited = true))
-        assertEquals(60_000L, ChatPolling.nextDelay(ChatPolling.LIST_MS, rateLimited = true))
+        assertEquals(75_000L, ChatPolling.nextDelay(ChatPolling.THREAD_MS, rateLimited = true))
+        assertEquals(120_000L, ChatPolling.nextDelay(ChatPolling.LIST_MS, rateLimited = true))
         assertFalse(ChatPolling.shouldStop(2))
         assertTrue(ChatPolling.shouldStop(3))
     }

@@ -108,7 +108,7 @@ object ChatGates {
 
 /**
  * When chat asks again (D-094): an open conversation every 15 s and the list every 60 s, only while its screen is in
- * front. Three failed reads in a row stop the polling until a manual refresh; a 429 waits 60 s and counts as a failure.
+ * front. Three failed reads in a row stop the polling until a manual refresh; a 429 adds a 60 s pause and counts as a failure.
  */
 object ChatPolling {
     const val THREAD_MS = 15_000L
@@ -116,8 +116,8 @@ object ChatPolling {
     const val MAX_FAILS = 3
     const val RATE_PAUSE_MS = 60_000L
 
-    /** The wait before the next read: the usual interval, or the 60 s pause after a 429. */
-    fun nextDelay(intervalMs: Long, rateLimited: Boolean): Long = if (rateLimited) maxOf(intervalMs, RATE_PAUSE_MS) else intervalMs
+    /** The wait before the next read: the usual interval, plus a 60 s pause after a 429. */
+    fun nextDelay(intervalMs: Long, rateLimited: Boolean): Long = if (rateLimited) intervalMs + RATE_PAUSE_MS else intervalMs
 
     /** True once [fails] reads in a row have failed: polling stops and the screen offers a manual refresh. */
     fun shouldStop(fails: Int): Boolean = fails >= MAX_FAILS

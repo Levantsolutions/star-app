@@ -142,7 +142,7 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
             is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
             is Load.Ready -> {
                 // The monitoring line, always shown and never hidden.
-                item { Notice(l.value.notice, NoticeTone.INFO) }
+                item { Notice(monitoring(l.value.notice), NoticeTone.INFO) }
                 if (l.value.threads.isEmpty()) item { EmptyState(stringResource(R.string.chat_none)) }
                 items(l.value.threads, key = { "chat-${it.id}" }) { t -> ChatRow(t, view.zone) { chat.open(t.id) } }
             }
@@ -188,7 +188,7 @@ private fun PersonLine(with: ChatPerson, child: ChatChild?) {
 @Composable
 private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatScreenState, view: ChatView) {
     BackHandler { chat.close() }
-    val notice = ((state.list as? Load.Ready)?.value)?.notice
+    val notice = monitoring(state.notice)
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -196,7 +196,7 @@ private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatS
     ) {
         item { QuietButton(stringResource(R.string.cd_back), { chat.close() }) }
         // The monitoring line, as the list gave it, on the conversation too.
-        notice?.let { item { Notice(it, NoticeTone.INFO) } }
+        item { Notice(notice, NoticeTone.INFO) }
         if (state.threadStale) item { StaleLine(chat::refreshNow) }
         state.problem?.let { item { Notice(problemText(it), NoticeTone.ERROR) } }
         if (state.gone) {
@@ -209,7 +209,7 @@ private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatS
             is Load.Ready -> threadItems(chat, state, t.value, view)
         }
     }
-    if (state.asking) BlockQuestion(chat, (state.thread as? Load.Ready)?.value?.blockedByMe == true)
+    if (state.asking) BlockQuestion(chat, blocked = !state.askedBlock)
 }
 
 private fun LazyListScope.threadItems(
@@ -279,6 +279,10 @@ private fun BlockQuestion(chat: ChatModel, blocked: Boolean) {
         dismissButton = { QuietButton(stringResource(R.string.cancel), chat::dismissAsk) },
     )
 }
+
+/** The platform's monitoring line, or a fixed one when it sent none: never hidden. */
+@Composable
+private fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_monitored)
 
 /** Polling stopped after three failed reads in a row: a quiet line and a manual refresh. */
 @Composable

@@ -783,6 +783,7 @@
     <string name="chat_unblock_ask">Débloquer cette conversation ?</string>
     <string name="chat_older">Afficher les messages précédents</string>
     <string name="chat_stale">Actualisation impossible</string>
+    <string name="chat_monitored">L\'école peut lire les conversations ici pour protéger les enfants.</string>
     <string name="chat_refresh">Actualiser</string>
     <string name="chat_you">Vous</string>
     <string name="chat_read">Lu</string>
