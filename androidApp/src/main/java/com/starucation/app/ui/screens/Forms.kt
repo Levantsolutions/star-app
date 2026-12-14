@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
@@ -47,6 +46,7 @@ import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.components.chipGroup
 import com.starucation.app.ui.components.findActivity
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
@@ -257,7 +257,7 @@ private fun ChildDecision(c: SlipChild, withdrawOnly: Boolean, chosen: SlipDecis
         }
     )
     if (canChoose) {
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(Modifier.chipGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             val choices = if (withdrawOnly) listOf(SlipDecision.DECLINED) else SlipDecision.entries
             for (d in choices) {
                 StarChip(decisionText(d, withdrawOnly), selected = chosen == d, onClick = { model.choose(c.id, d) })

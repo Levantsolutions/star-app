@@ -29,6 +29,7 @@ import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.components.chipGroup
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
@@ -210,7 +211,7 @@ private fun ChildReply(c: EventChild, sending: String?, view: EventPageView) = F
     Text(isolate(c.name), style = MaterialTheme.typography.titleMedium)
     FamilyMuted(responseText(c.response))
     if (view.canReply) {
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(Modifier.chipGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             for (r in EventResponse.entries) {
                 StarChip(
                     responseText(r), selected = c.response == r, enabled = sending == null,

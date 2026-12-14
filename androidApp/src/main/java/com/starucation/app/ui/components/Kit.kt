@@ -322,7 +322,7 @@ fun StarChip(
     val shape = RoundedCornerShape(StarRadius.pill)
     val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier.heightIn(min = MinTouchTarget).pressFeedback(interaction)
+        modifier.heightIn(min = MinTouchTarget).then(if (enabled) Modifier.pressFeedback(interaction) else Modifier)
             .background(if (selected) accent.brandSoft else StarColors.surface, shape)
             .border(if (selected) BorderStroke(2.dp, accent.brand) else BorderStroke(1.dp, StarColors.textFaint), shape)
             .clip(shape)
@@ -333,9 +333,13 @@ fun StarChip(
     ) {
         leading?.invoke()
         if (selected && leading == null) Icon(StarIcons.check, contentDescription = null, tint = accent.brand, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = if (selected) accent.brand else StarColors.ink)
+        // While it cannot be chosen the label is muted, so it does not look tappable.
+        Text(text, style = MaterialTheme.typography.labelMedium, color = if (!enabled) StarColors.textMuted else if (selected) accent.brand else StarColors.ink)
     }
 }
+
+/** A chip row inside a card that merges its text: its own node, so the group is not folded into the card. */
+fun Modifier.chipGroup(): Modifier = selectableGroup().semantics(mergeDescendants = true) {}
 
 /** A person's initial on their own colour. Decorative: the name is always written next to it. */
 @Composable

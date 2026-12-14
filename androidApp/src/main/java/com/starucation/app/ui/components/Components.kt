@@ -211,7 +211,7 @@ fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(StarRadius.xl)
     Row(
         modifier.fillMaxWidth().background(look.bg, shape).border(1.dp, look.edge.copy(alpha = 0.35f), shape)
-            .padding(horizontal = StarSpace.lg, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = StarSpace.lg, vertical = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         Icon(look.icon, contentDescription = null, tint = look.fg, modifier = Modifier.padding(top = 2.dp).size(20.dp))
@@ -242,7 +242,8 @@ fun ActionRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = StarColors.emerald)
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            // Full width, so a message in the other direction starts at its own side.
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth())
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
         if (onClick != null) Icon(StarIcons.forward, contentDescription = null, tint = StarColors.textFaint, modifier = Modifier.size(20.dp))

@@ -192,7 +192,7 @@ private fun RegisterHeader(
             style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted,
         )
         // Earlier days only: "Next day" is offered while the register shown is before the school's today.
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             QuietButton(stringResource(R.string.attendance_previous_day), { onStep(false) })
             val today = state.today
             if (today != null && register.date < today) QuietButton(stringResource(R.string.attendance_next_day), { onStep(true) })

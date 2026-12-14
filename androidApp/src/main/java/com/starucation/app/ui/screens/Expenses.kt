@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -239,7 +240,11 @@ private fun ClaimList(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ListTabs(showingQueue: Boolean, show: (Boolean) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+    ) {
         StarChip(stringResource(R.string.expenses_yours), selected = !showingQueue, onClick = { show(false) })
         StarChip(stringResource(R.string.expenses_tab_queue), selected = showingQueue, onClick = { show(true) })
     }
@@ -293,7 +298,11 @@ private fun NewClaimCard(
         )
         if (data.categories.isNotEmpty()) {
             Text(stringResource(R.string.expenses_category), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+            FlowRow(
+                Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+                verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+            ) {
                 data.categories.forEach { c: ExpenseCategory ->
                     StarChip(c.name, selected = form.categoryId == c.id, onClick = { form.categoryId = c.id })
                 }
@@ -343,7 +352,11 @@ private fun DayChoice(form: ExpenseFormState, today: CalendarDate, months: Month
     val yesterday = today.plusDays(-1)
     val day = form.day ?: today
     var picking by remember { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+    ) {
         StarChip(stringResource(R.string.expenses_today), selected = day == today, onClick = { form.day = today })
         StarChip(stringResource(R.string.expenses_yesterday), selected = day == yesterday, onClick = { form.day = yesterday })
         val other = day != today && day != yesterday
