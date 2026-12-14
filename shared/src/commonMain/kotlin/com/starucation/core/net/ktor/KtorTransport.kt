@@ -12,10 +12,13 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.headers
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod as KtorMethod
 import io.ktor.http.content.ByteArrayContent
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.io.IOException
 import kotlinx.coroutines.CancellationException
 
@@ -65,6 +68,11 @@ class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientCon
                 }
             }
             val headerMap = response.headers.entries().associate { (k, v) -> k to v.joinToString(",") }
+            if (request.binary && response.status.value in 200..299) {
+                // Read in memory only, never to a file, and never more than the limit (+1 to tell an over-long answer).
+                val bytes = response.bodyAsChannel().readRemaining(HttpRequest.MAX_BINARY_BYTES + 1).readByteArray()
+                return HttpResponse(response.status.value, headerMap, bytes = bytes.takeIf { it.size <= HttpRequest.MAX_BINARY_BYTES })
+            }
             return HttpResponse(response.status.value, headerMap, response.bodyAsText())
         } catch (e: CancellationException) {
             throw e

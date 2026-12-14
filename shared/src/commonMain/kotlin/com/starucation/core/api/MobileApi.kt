@@ -236,7 +236,7 @@ class MobileApi(
      */
     internal suspend fun send(
         route: Route, token: String?, body: String? = null, query: String? = null, pathId: String? = null, idempotencyKey: String? = null,
-        upload: MultipartBody? = null,
+        upload: MultipartBody? = null, binary: Boolean = false,
     ): Sent {
         check(route in ContractV1.routes) { "route is not in the app contract" }
         check(upload == null || (body == null && !route.method.idempotent)) { "an upload is a single POST" }
@@ -245,8 +245,9 @@ class MobileApi(
         check((pathId != null) == (ID_SLOT in route.path) && (pathId == null || isPathId(pathId))) { "path id does not fit the route" }
         val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
         val headers = headers(token, json = body != null, upload = upload, idempotencyKey = idempotencyKey)
+            .let { if (binary) it + ("Accept" to "application/pdf, application/json") else it }
         val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
-        val request = HttpRequest(route.method, url, headers, body, upload?.bytes)
+        val request = HttpRequest(route.method, url, headers, body, upload?.bytes, binary = binary)
 
         var attempt = 0
         while (true) {

@@ -32,27 +32,44 @@ data class HttpRequest(
      * `Content-Type` and `Content-Length`; the transport passes both with the bytes. Never printed.
      */
     val bytes: ByteArray? = null,
+    /**
+     * A binary answer is wanted (the signing document, contract step 1.3 part 2b): a 2xx body is read as bytes, in
+     * memory only, up to [MAX_BINARY_BYTES], into [HttpResponse.bytes]; an error answer is still read as text.
+     */
+    val binary: Boolean = false,
 ) {
     init { require(body == null || bytes == null) { "one body only" } }
 
     override fun toString(): String = "HttpRequest($method ${redactUrl(url)})"
 
     override fun equals(other: Any?): Boolean = other is HttpRequest && method == other.method && url == other.url &&
-        headers == other.headers && body == other.body && bytes.contentEquals(other.bytes)
+        headers == other.headers && body == other.body && bytes.contentEquals(other.bytes) && binary == other.binary
 
     override fun hashCode(): Int = ((method.hashCode() * 31 + url.hashCode()) * 31 + headers.hashCode()) * 31 + (body?.hashCode() ?: 0)
+
+    companion object {
+        /** The largest binary answer read (a signing document). A longer one is cut off and refused. */
+        const val MAX_BINARY_BYTES = 30L * 1024 * 1024
+    }
 }
 
 data class HttpResponse(
     val status: Int,
     val headers: Map<String, String> = emptyMap(),
     val body: String = "",
+    /** A 2xx binary answer ([HttpRequest.binary]); null otherwise, or when it was over the limit. Never printed. */
+    val bytes: ByteArray? = null,
 ) {
     fun header(name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
     /** Never prints the body: it can hold personal data or a token. */
     override fun toString(): String = "HttpResponse($status)"
+
+    override fun equals(other: Any?): Boolean = other is HttpResponse && status == other.status && headers == other.headers &&
+        body == other.body && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = (status * 31 + headers.hashCode()) * 31 + body.hashCode()
 }
 
 /** Thrown by transports for network-level failures (no connection, timeout). */
