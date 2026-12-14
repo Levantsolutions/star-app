@@ -16,6 +16,8 @@ import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.EventsData
 import com.starucation.core.data.FormsData
 import com.starucation.core.data.InboxData
+import com.starucation.core.data.LeaveData
+import com.starucation.core.data.StaffNoticesData
 import com.starucation.core.data.NoticesData
 import com.starucation.core.data.ExpensesData
 import com.starucation.core.data.FamilyData
@@ -134,7 +136,7 @@ class DemoSource(
     EventsData by DemoEvents(data, personaId, today, atSchoolTime), FormsData by DemoForms(data, personaId, today, nowIso, atSchoolTime),
     NoticesData by DemoNotices(data, personaId, today, nowIso), InboxData by DemoInbox(data, progress, personaId, nowIso),
     GradesData by DemoGrades(data, personaId, today, nowIso), TeachingData by DemoTeaching(data, progress, personaId, today, nowTime),
-    TeacherWorkData by DemoTeacherWork(data, personaId, today, nowIso, atSchoolTime) {
+    TeacherWorkData by DemoTeacherWork(data, personaId, today, nowIso, atSchoolTime), LeaveData by DemoStaffClosed, StaffNoticesData by DemoStaffClosed {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }

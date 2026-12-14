@@ -110,6 +110,14 @@ object ContractV1 {
     val EXPENSE_SUBMIT = Route(HttpMethod.POST, "/api/v1/mobile/expenses/{id}/submit")
     val EXPENSE_DECIDE = Route(HttpMethod.POST, "/api/v1/mobile/expenses/{id}/decide")
 
+    // Step 1.3 part 1 (leave) and part 2 (family notices to the office), wiring step 7b. No write here is repeated on its own.
+    val LEAVE = Route(HttpMethod.GET, "/api/v1/mobile/leave")
+    val LEAVE_CREATE = Route(HttpMethod.POST, "/api/v1/mobile/leave")
+    val LEAVE_ACTION = Route(HttpMethod.PATCH, "/api/v1/mobile/leave")
+    val LEAVE_CALENDAR = Route(HttpMethod.GET, "/api/v1/mobile/leave/calendar")
+    val STAFF_NOTICES = Route(HttpMethod.GET, "/api/v1/mobile/school/family-notices")
+    val STAFF_NOTICE_ACTION = Route(HttpMethod.PATCH, "/api/v1/mobile/school/family-notices")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -125,6 +133,7 @@ object ContractV1 {
         TEACHER_CLASSES, TEACHER_ROSTER, TEACHER_ATTENDANCE, TEACHER_ATTENDANCE_SAVE,
         TEACHER_ASSIGNMENTS, TEACHER_GRADING_QUEUE,
         EXPENSES, EXPENSE_CREATE, EXPENSE, EXPENSE_RECEIPTS, EXPENSE_RECEIPT_UPLOAD, EXPENSE_SUBMIT, EXPENSE_DECIDE,
+        LEAVE, LEAVE_CREATE, LEAVE_ACTION, LEAVE_CALENDAR, STAFF_NOTICES, STAFF_NOTICE_ACTION,
     )
 
     /** Notification page size bounds from the contract. */

@@ -112,6 +112,12 @@ class ShellModel(
     /** Expense claims, the approver's queue and deciding with step-up (wiring step 7a). */
     val expenses = ExpensesModel(source, scope, now) { handle(it) }
 
+    /** Leave: own requests, a manager's team, the month, and acting with step-up (wiring step 7b). */
+    val leave = LeaveModel(source, scope, now, { today }) { handle(it) }
+
+    /** The office's family notices on the approvals screen, acted on with step-up (wiring step 7b). */
+    val staffNotices = StaffNoticesModel(source, { source.confirmApprovalStepUp(it) }, scope, now) { handle(it) }
+
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }
