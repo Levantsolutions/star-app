@@ -314,25 +314,32 @@ private val BADGE_SIZE = 22.dp
 
 /** A selectable chip: selected states are chips, with a tick so colour is not the only signal. */
 @Composable
-fun StarChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
+fun StarChip(
+    text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+) {
     val accent = LocalStarPalette.current.accent
     val shape = RoundedCornerShape(StarRadius.pill)
     val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier.heightIn(min = MinTouchTarget).pressFeedback(interaction)
+        modifier.heightIn(min = MinTouchTarget).then(if (enabled) Modifier.pressFeedback(interaction) else Modifier)
             .background(if (selected) accent.brandSoft else StarColors.surface, shape)
-            .border(if (selected) BorderStroke(2.dp, accent.brand) else BorderStroke(1.dp, StarColors.divider), shape)
+            .border(if (selected) BorderStroke(2.dp, accent.brand) else BorderStroke(1.dp, StarColors.textFaint), shape)
             .clip(shape)
-            .selectable(selected, interaction, ripple(), role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, interaction, ripple(), enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(start = if (leading != null) 6.dp else StarSpace.lg, end = StarSpace.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         leading?.invoke()
         if (selected && leading == null) Icon(StarIcons.check, contentDescription = null, tint = accent.brand, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = if (selected) accent.brand else StarColors.ink, maxLines = 1)
+        // While it cannot be chosen the label is muted, so it does not look tappable.
+        Text(text, style = MaterialTheme.typography.labelMedium, color = if (!enabled) StarColors.textMuted else if (selected) accent.brand else StarColors.ink)
     }
 }
+
+/** A chip row inside a card that merges its text: its own node, so the group is not folded into the card. */
+fun Modifier.chipGroup(): Modifier = selectableGroup().semantics(mergeDescendants = true) {}
 
 /** A person's initial on their own colour. Decorative: the name is always written next to it. */
 @Composable
@@ -351,7 +358,7 @@ fun PersonChip(name: String, accent: TileAccent, selected: Boolean, onClick: () 
     Row(
         modifier.heightIn(min = 52.dp).pressFeedback(interaction)
             .background(if (selected) accent.soft else StarColors.surface, shape)
-            .border(if (selected) BorderStroke(2.dp, accent.strong) else BorderStroke(1.dp, StarColors.line), shape)
+            .border(if (selected) BorderStroke(2.dp, accent.strong) else BorderStroke(1.dp, StarColors.textFaint), shape)
             .clip(shape)
             .selectable(selected, interaction, ripple(color = accent.strong), role = Role.RadioButton, onClick = onClick)
             .padding(start = 6.dp, end = StarSpace.lg),
@@ -359,7 +366,7 @@ fun PersonChip(name: String, accent: TileAccent, selected: Boolean, onClick: () 
         horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         InitialAvatar(name, accent, 40.dp)
-        Text(name, style = MaterialTheme.typography.labelMedium, color = if (selected) accent.strong else StarColors.ink, maxLines = 1)
+        Text(name, style = MaterialTheme.typography.labelMedium, color = if (selected) accent.strong else StarColors.ink)
         if (selected) Icon(StarIcons.check, contentDescription = null, tint = accent.strong, modifier = Modifier.size(18.dp))
     }
 }
@@ -419,7 +426,7 @@ private fun SegmentBox(seg: Segment, on: Boolean, onClick: () -> Unit, modifier:
     Box(
         modifier.heightIn(min = TileMinTouch).pressFeedback(interaction)
             .background(if (on) fill else StarColors.surface, shape)
-            .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.divider), shape)
+            .border(if (on) BorderStroke(2.dp, chosenEdge) else BorderStroke(1.dp, StarColors.textFaint), shape)
             .clip(shape)
             .selectable(on, interaction, ripple(), role = Role.RadioButton, onClick = onClick)
             .then(if (seg.description != null) Modifier.semantics { contentDescription = seg.description } else Modifier)
@@ -478,7 +485,7 @@ fun NeedsYouCard(
             val interaction = remember { MutableInteractionSource() }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = TileMinTouch).pressFeedback(interaction).clip(RoundedCornerShape(StarRadius.lg))
-                    .clickable(interaction, ripple(color = StarColors.actionInk), onClick = item.onClick)
+                    .clickable(interaction, ripple(color = StarColors.actionInk), role = Role.Button, onClick = item.onClick)
                     .padding(horizontal = StarSpace.xs, vertical = StarSpace.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(StarSpace.md),

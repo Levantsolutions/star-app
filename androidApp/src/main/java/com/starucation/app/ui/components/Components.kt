@@ -1,10 +1,5 @@
 package com.starucation.app.ui.components
 
-import com.starucation.app.ui.monthNames
-import com.starucation.core.model.CalendarDate
-import com.starucation.core.format.formatCalendarDate
-import java.time.ZoneId
-import java.time.Instant
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,15 +13,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +53,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +65,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starucation.app.R
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.LocalFamilyFace
 import com.starucation.app.ui.theme.LocalStarPalette
 import com.starucation.app.ui.theme.MinTouchTarget
@@ -78,6 +75,10 @@ import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
+import com.starucation.core.format.formatCalendarDate
+import com.starucation.core.model.CalendarDate
+import java.time.Instant
+import java.time.ZoneId
 
 /*
  * The shared look, after the platform's web kit (components/ui): white cards with a hairline edge and a soft shadow,
@@ -210,7 +211,7 @@ fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(StarRadius.xl)
     Row(
         modifier.fillMaxWidth().background(look.bg, shape).border(1.dp, look.edge.copy(alpha = 0.35f), shape)
-            .padding(horizontal = StarSpace.lg, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = StarSpace.lg, vertical = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         Icon(look.icon, contentDescription = null, tint = look.fg, modifier = Modifier.padding(top = 2.dp).size(20.dp))
@@ -221,14 +222,15 @@ fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
 /** A tappable card row on Today and in lists. 48dp minimum, the whole card is the target. */
 @Composable
 fun ActionRow(
-    title: String, detail: String?, label: String?, onClick: () -> Unit, modifier: Modifier = Modifier,
+    title: String, detail: String?, label: String?, onClick: (() -> Unit)?, modifier: Modifier = Modifier,
     icon: ImageVector? = null, accent: TileAccent? = null,
 ) {
     val friendly = LocalFamilyFace.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier.fillMaxWidth().heightIn(min = if (friendly) 76.dp else 60.dp).pressFeedback(interaction).starCard().clip(CardShape)
-            .clickable(interaction, ripple(), onClick = onClick).padding(cardPadding()),
+            .then(if (onClick != null) Modifier.clickable(interaction, ripple(), role = Role.Button, onClick = onClick) else Modifier)
+            .padding(cardPadding()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
@@ -240,11 +242,21 @@ fun ActionRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = StarColors.emerald)
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            // Full width, so a message in the other direction starts at its own side.
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth())
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
-        Icon(StarIcons.forward, contentDescription = null, tint = StarColors.textFaint, modifier = Modifier.size(20.dp))
+        if (onClick != null) Icon(StarIcons.forward, contentDescription = null, tint = StarColors.textFaint, modifier = Modifier.size(20.dp))
     }
+}
+
+/** A whole card that opens something: TalkBack calls it a button. */
+fun Modifier.cardClick(onClick: () -> Unit): Modifier = clickable(role = Role.Button, onClick = onClick)
+
+/** A screen's title, announced by TalkBack as a heading so readers can jump between screens' parts. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.headlineSmall, modifier = modifier.semantics { heading() })
 }
 
 @Composable

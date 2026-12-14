@@ -2,70 +2,45 @@
 
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.components.OfflineNote
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import com.starucation.app.ui.components.LocalScreenAnimation
-import com.starucation.app.ui.components.LocalSharedTransition
-import com.starucation.app.ui.components.sharedTile
-import com.starucation.app.ui.components.tileKey
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.unit.Constraints
-import com.starucation.app.ui.theme.LocalReduceMotion
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material3.ripple
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.starucation.app.ui.components.StarIcons
-import com.starucation.app.ui.components.StarMark
-import com.starucation.app.ui.components.WordSafeText
-import com.starucation.app.ui.theme.MinTouchTarget
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -74,43 +49,67 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.starucation.app.R
-import com.starucation.core.capability.PlatformFeatures
 import com.starucation.app.ui.components.ActionRow
-import com.starucation.app.ui.components.CountBadge
 import com.starucation.app.ui.components.CenteredMessage
+import com.starucation.app.ui.components.CountBadge
+import com.starucation.app.ui.components.LocalScreenAnimation
+import com.starucation.app.ui.components.LocalSharedTransition
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
+import com.starucation.app.ui.components.OfflineNote
 import com.starucation.app.ui.components.QuietButton
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.Skeleton
-import com.starucation.app.ui.theme.LocalStarPalette
+import com.starucation.app.ui.components.StarIcons
+import com.starucation.app.ui.components.StarMark
+import com.starucation.app.ui.components.WordSafeText
+import com.starucation.app.ui.components.sharedTile
+import com.starucation.app.ui.components.tileKey
 import com.starucation.app.ui.theme.DarkMode
 import com.starucation.app.ui.theme.DisplaySize
+import com.starucation.app.ui.theme.LocalReduceMotion
+import com.starucation.app.ui.theme.LocalStarPalette
+import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.capability.Module
-import com.starucation.core.format.firstStrongDirection
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.format.stripBidiControls
-import com.starucation.core.format.TextDir
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
+import kotlin.math.roundToInt
 
 /** Where the shell is. Settings and Notifications open from the top bar; modules from the bars or More. */
 sealed interface Tab {
@@ -425,8 +424,8 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.module_notifications), style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+                ScreenTitle(stringResource(R.string.module_notifications), Modifier.weight(1f))
                 if (state.unread > 0) QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() })
             }
         }
@@ -439,16 +438,12 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
                 items(n.value, key = { it.id }) { item ->
                     // User-written text: plain text, bidi controls stripped, direction from its first strong character.
                     // Contract v1 sends one plain-text `body`, user text: no HTML, bidi controls stripped, automatic direction.
+                    // Only the text takes the message's direction; the row keeps the app's, so its chevron and spacing match the screen.
                     val title = stripBidiControls(item.body)
-                    val dir = firstStrongDirection(title, TextDir.LTR)
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.ui.platform.LocalLayoutDirection provides
-                            if (dir == TextDir.RTL) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
-                    ) {
-                        ActionRow(title, null,
-                            if (!item.read) stringResource(R.string.notifications_unread) else null,
-                            onClick = { if (!item.read) model.markRead(listOf(item.id)) })
-                    }
+                    ActionRow(title, null,
+                        if (!item.read) stringResource(R.string.notifications_unread) else null,
+                        // A read notification has nothing left to do: no action, no chevron.
+                        onClick = if (item.read) null else ({ model.markRead(listOf(item.id)) }))
                 }
                 if (state.nextCursor != null) item { QuietButton(stringResource(R.string.load_more), model::loadMoreNotifications) }
             }
@@ -470,7 +465,7 @@ fun MoreScreen(
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.nav_more), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.nav_more)) }
         // More > Language first, above the search and never filtered by it, so it can be found whatever language shows.
         if (language != null) {
             item { ActionRow(stringResource(R.string.settings_language), languageSummary(language), null, onClick = onLanguage) }
@@ -494,7 +489,7 @@ fun ModulePendingScreen(padding: PaddingValues, module: Module) {
         Modifier.padding(padding).fillMaxSize().background(StarColors.canvas).padding(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        Text(moduleName(module), style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle(moduleName(module))
         Notice(stringResource(R.string.module_screen_pending), NoticeTone.INFO)
     }
 }

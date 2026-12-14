@@ -5,12 +5,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,9 +29,9 @@ import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
-import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.Period
@@ -121,10 +120,9 @@ internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick, weekStar
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChildChips(t: Timetable, selected: String?, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         t.children.forEach { c ->
-            FilterChip(selected = c.id == selected, onClick = { onPick(c.id) }, label = { Text(isolate(c.name)) },
-                modifier = Modifier.heightIn(min = MinTouchTarget))
+            StarChip(isolate(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
         }
     }
 }
@@ -133,11 +131,10 @@ private fun ChildChips(t: Timetable, selected: String?, onPick: (String) -> Unit
 @Composable
 private fun DayChips(days: List<Int>, selected: Int, onPick: (Int) -> Unit) {
     val names = stringArrayResource(R.array.weekdays_long)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         days.forEach { d ->
             val name = TimetableDays.iso(d)?.let { names[it - 1] } ?: d.toString()
-            FilterChip(selected = d == selected, onClick = { onPick(d) }, label = { Text(name) },
-                modifier = Modifier.heightIn(min = MinTouchTarget))
+            StarChip(name, selected = d == selected, onClick = { onPick(d) })
         }
     }
 }

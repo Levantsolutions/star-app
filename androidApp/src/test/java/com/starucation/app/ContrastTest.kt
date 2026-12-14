@@ -133,6 +133,16 @@ class ContrastTest {
         assertNone()
     }
 
+    /** Accessibility pass (9e, D-100): an unchosen chip or segment shows its edge on every surface it sits on. */
+    @Test
+    fun unchosenChipEdges() = bothThemes {
+        val c = StarColors
+        for ((name, bg) in listOf("surface" to c.surface, "canvas" to c.canvas, "surfaceMuted" to c.surfaceMuted)) {
+            shape("unchosen chip edge (textFaint) on $name", c.textFaint, bg)
+        }
+        assertNone()
+    }
+
     private fun assertNone() = assertTrue(problems.joinToString("\n"), problems.isEmpty())
 }
 

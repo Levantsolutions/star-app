@@ -177,7 +177,7 @@ private fun stepBadge(status: String): Pair<String, NoticeTone>? = when (status.
 @Composable
 private fun EditCard(held: List<ReceiptFile>, onHeld: (List<ReceiptFile>) -> Unit, expenses: ExpensesModel, access: ExpenseAccess, sending: Boolean) {
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-        Text(stringResource(R.string.expenses_receipts), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.expenses_receipts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Text(stringResource(R.string.expenses_replace_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         Text(stringResource(R.string.expenses_receipt_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         ReceiptsField(held, onHeld, expenses.limits, access.camera, enabled = !sending)

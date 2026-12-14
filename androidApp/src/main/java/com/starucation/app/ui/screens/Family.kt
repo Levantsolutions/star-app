@@ -75,7 +75,9 @@ internal fun familyProblem(error: ApiError): String = when (error) {
 internal fun FamilyCard(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(StarColors.surface, RoundedCornerShape(StarRadius.lg))
-            .border(1.dp, StarColors.line, RoundedCornerShape(StarRadius.lg)).padding(StarSpace.lg),
+            .border(1.dp, StarColors.line, RoundedCornerShape(StarRadius.lg)).padding(StarSpace.lg)
+            // One TalkBack stop per card, not per line; buttons inside keep their own.
+            .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) { content() }
 }

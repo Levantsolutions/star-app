@@ -1,30 +1,30 @@
 package com.starucation.app.ui.screens
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
-import com.starucation.app.ui.theme.MinTouchTarget
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,14 +33,15 @@ import com.starucation.app.R
 import com.starucation.app.ui.components.SectionTitle
 import com.starucation.app.ui.components.Segment
 import com.starucation.app.ui.components.SegmentedChoice
+import com.starucation.app.ui.components.StarBottomSheet
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.components.StarTile
 import com.starucation.app.ui.components.TileAccents
 import com.starucation.app.ui.components.starCard
-import com.starucation.app.ui.components.StarBottomSheet
 import com.starucation.app.ui.theme.DarkMode
 import com.starucation.app.ui.theme.DisplaySize
+import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
@@ -142,7 +143,9 @@ fun AppearanceContent(choice: AppearanceChoice, modifier: Modifier = Modifier, s
             )
         }
         SectionTitle(stringResource(R.string.appearance_theme))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(
+            Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
+        ) {
             StarThemeName.entries.forEach { t -> StarChip(themeName(t), selected = t == choice.theme, onClick = { choice.onTheme(t) }) }
         }
     }

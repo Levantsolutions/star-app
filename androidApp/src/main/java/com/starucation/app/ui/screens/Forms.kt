@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,8 +44,10 @@ import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.SectionTitle
-import com.starucation.app.ui.components.findActivity
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarChip
+import com.starucation.app.ui.components.chipGroup
+import com.starucation.app.ui.components.findActivity
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.MinTouchTarget
@@ -256,13 +257,10 @@ private fun ChildDecision(c: SlipChild, withdrawOnly: Boolean, chosen: SlipDecis
         }
     )
     if (canChoose) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        FlowRow(Modifier.chipGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             val choices = if (withdrawOnly) listOf(SlipDecision.DECLINED) else SlipDecision.entries
             for (d in choices) {
-                FilterChip(
-                    selected = chosen == d, onClick = { model.choose(c.id, d) },
-                    label = { Text(decisionText(d, withdrawOnly)) }, modifier = Modifier.heightIn(min = MinTouchTarget),
-                )
+                StarChip(decisionText(d, withdrawOnly), selected = chosen == d, onClick = { model.choose(c.id, d) })
             }
         }
     }

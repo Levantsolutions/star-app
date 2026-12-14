@@ -1,7 +1,5 @@
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.isolate
-import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,13 +34,16 @@ import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
 import com.starucation.app.ui.components.QuietButton
-import com.starucation.app.ui.components.StarAlertDialog
-import com.starucation.app.ui.components.StarBottomSheet
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.SecondaryButton
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StarAlertDialog
+import com.starucation.app.ui.components.StarBottomSheet
 import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.cardPadding
+import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.isolate
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.capability.Module
@@ -107,7 +108,7 @@ private fun ApprovalsInbox(padding: PaddingValues, model: ShellModel) {
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.module_approvals)) }
         when (val a = state.approvals) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(a.error), NoticeTone.ERROR) }

@@ -1,10 +1,5 @@
 package com.starucation.app.ui.screens
 
-import com.starucation.app.ui.isolate
-import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.components.Confirmation
-import com.starucation.app.ui.components.StatusBadge
-import com.starucation.app.ui.components.rememberConfirmHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,10 +22,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
 import com.starucation.app.ui.components.CenteredMessage
+import com.starucation.app.ui.components.Confirmation
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
+import com.starucation.app.ui.components.ScreenTitle
 import com.starucation.app.ui.components.Skeleton
+import com.starucation.app.ui.components.StatusBadge
+import com.starucation.app.ui.components.rememberConfirmHaptic
+import com.starucation.app.ui.isolate
+import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
@@ -52,7 +53,7 @@ fun SignaturesScreen(padding: PaddingValues, model: ShellModel, focusId: String?
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
-        item { Text(stringResource(R.string.module_signatures), style = MaterialTheme.typography.headlineSmall) }
+        item { ScreenTitle(stringResource(R.string.module_signatures)) }
         item { Text(stringResource(R.string.signatures_sub), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
         if (state.justSigned != null) item { Confirmation(stringResource(R.string.sign_done)) }
         when (val s = state.signRequests) {
