@@ -110,15 +110,20 @@ class EdgeRefusalTest {
         assertEquals(SignInAnswer.Failed(ApiError.ServiceUnreachable), api(FakeTransport(wrong)).signIn("a", "b"))
         assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(HttpResponse(200, json, "{}"))).me("tok"))
         assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(HttpResponse(426, json, """{"error":"x"}"""))).me("tok"))
-        // A wrong value is not the marker either.
+        // A wrong value is not the marker either, nor an empty one or one repeated with a different value.
+        for (value in listOf("", "1,2")) {
+            val bad = HttpResponse(401, json + (MobileApi.PLATFORM_MARKER to value), """{"error":"x","code":"signed_out"}""")
+            assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(bad)).me("tok"), value)
+        }
         val wrongValue = HttpResponse(401, json + (MobileApi.PLATFORM_MARKER to "2"), """{"error":"x","code":"signed_out"}""")
         assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(wrongValue)).me("tok"))
     }
 
     @Test
     fun theMarkerIsFoundWhateverTheHeaderSpelling() = runSuspend {
-        for (name in listOf("x-starucation-platform", "X-STARUCATION-PLATFORM")) {
-            val answer = HttpResponse(401, mapOf(name to " 1 ", "Content-Type" to "application/json"), """{"error":"Wrong email or password"}""")
+        // A proxy that repeats the header joins the values with commas.
+        for ((name, value) in listOf("x-starucation-platform" to " 1 ", "X-STARUCATION-PLATFORM" to "1", "X-Starucation-Platform" to "1, 1")) {
+            val answer = HttpResponse(401, mapOf(name to value, "Content-Type" to "application/json"), """{"error":"Wrong email or password"}""")
             assertEquals(SignInAnswer.WrongCredentials, api(FakeTransport(answer)).signIn("a", "b"), name)
         }
     }
