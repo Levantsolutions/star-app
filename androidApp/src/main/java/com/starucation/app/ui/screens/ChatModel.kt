@@ -48,7 +48,7 @@ data class ChatScreenState(
 /**
  * Guardian chat, read and block (wiring step 8a, D-094). The screen polls through [pollList] and [pollThread] only while
  * it is in front (lifecycle STARTED): an open conversation every 15 s, the list every 60 s, with the contract's GETs and
- * nothing else. Three failed reads in a row stop the polling until [refreshNow]; a 429 waits 60 s and counts as a
+ * nothing else. Three failed reads in a row stop the polling until [refreshNow]; a 429 adds 60 s to the interval and counts as a
  * failure. A block or unblock is the person's own tap, sent once; after an uncertain failure or a 409 the conversation
  * is read again instead.
  */
@@ -108,7 +108,7 @@ class ChatModel(
         if (_state.value.hidden) return Tick.END
         val read = ++listReads
         val r = guarded { source.chats() }
-        // A read that a newer one overtook is dropped; one the closed screen no longer wants ends the polling.
+        // A read that a newer one overtook is dropped and polling goes on; the screen closing cancels the polling itself.
         if (_state.value.hidden) return Tick.END
         if (read != listReads) return Tick.SUPERSEDED
         val s = _state.value

@@ -142,7 +142,7 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
             is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
             is Load.Ready -> {
                 // The monitoring line, always shown and never hidden.
-                item { Notice(monitoring(l.value.notice), NoticeTone.INFO) }
+                item { Notice(monitoring(state.notice), NoticeTone.INFO) }
                 if (l.value.threads.isEmpty()) item { EmptyState(stringResource(R.string.chat_none)) }
                 items(l.value.threads, key = { "chat-${it.id}" }) { t -> ChatRow(t, view.zone) { chat.open(t.id) } }
             }
