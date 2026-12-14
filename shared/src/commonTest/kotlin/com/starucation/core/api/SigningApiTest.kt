@@ -271,7 +271,7 @@ class SigningApiTest {
         holder.value = CapabilityAnswer.contractV1Only().copy(featureKeys = mapOf(PlatformFeatures.SIGNING to Access(read = true, write = true)))
         assertIs<ApiResult.Ok<SigningSession>>(p.sign("e1", parsed(), good))
         assertEquals(3, t.sent.size)
-        assertFalse(PlatformFeatures.SIGNING in PlatformFeatures.WIRED, "the area opens only with its screens (8c-2)")
+        assertTrue(PlatformFeatures.SIGNING in PlatformFeatures.WIRED, "the area opens with its screens (8c-2)")
     }
     @Test
     fun aMovedSchoolIsNotReadAsAGoneDocument() = runSuspend {

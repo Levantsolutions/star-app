@@ -174,7 +174,10 @@ class AppGraph(private val context: Context) {
     }
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
-    fun clearSession() = sessionStore.delete("sessions")
+    fun clearSession() {
+        sessionStore.delete("sessions")
+        com.starucation.app.platform.SignView.sweep(context)
+    }
 
     /**
      * Sign-out (section 11): unregister this device while the token still works, end every session
@@ -189,6 +192,7 @@ class AppGraph(private val context: Context) {
         sessionStore.clear()
         if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
         offline.clear()
+        // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
     }
@@ -200,6 +204,7 @@ class AppGraph(private val context: Context) {
     fun dropRefusedSession() {
         sessionStore.clear()
         offline.clear()
+        // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
     }

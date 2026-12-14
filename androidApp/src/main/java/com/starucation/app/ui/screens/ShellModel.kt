@@ -130,6 +130,12 @@ class ShellModel(
      */
     val chat = ChatModel(source, scope, now) { handle(it) }
 
+    /**
+     * Documents to sign, signed with step-up `consent.sign` (wiring step 8c-2, D-097). Memory only: the document's
+     * bytes and everything typed or drawn go when the screens close and with this model on sign-out.
+     */
+    val signing = SigningModel(source, { source.confirmStepUp(it) }, scope, now) { handle(it) }
+
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }

@@ -99,10 +99,12 @@ class CapabilityTest {
 
     @Test
     fun aListedFeatureStaysHiddenUntilTheAppWiresIt() {
-        val a = CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"signing\":"))
-        val e = CapabilityEngine(a)
+        val signing = guardianAnswer.replace("\"fees\":", "\"signing\":")
+        val e = CapabilityEngine(CapabilityAnswer.parse(signing, wired = PlatformFeatures.WIRED - PlatformFeatures.SIGNING))
         assertTrue(e.isVisible(Module.NOTIFICATIONS))
-        assertFalse(e.isVisible(Module.SIGNATURES), "signing is listed but its screens are not wired yet")
+        assertFalse(e.isVisible(Module.SIGNATURES), "a listed key the app has not wired keeps its area hidden")
+        // Signing is wired from step 8c-2.
+        assertTrue(CapabilityEngine(CapabilityAnswer.parse(signing)).isVisible(Module.SIGNATURES))
         // Chat is wired from step 8a, for guardians only.
         val chat = CapabilityEngine(CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"chat\":")))
         assertTrue(chat.isVisibleFor(Role.GUARDIAN, Module.CHAT))
@@ -113,7 +115,7 @@ class CapabilityTest {
         // Expenses are wired from step 7a.
         assertTrue(PlatformFeatures.EXPENSES in PlatformFeatures.WIRED)
         assertTrue(CapabilityEngine(CapabilityAnswer.parse(guardianAnswer.replace("\"fees\":", "\"expenses\":"))).isVisible(Module.EXPENSES))
-        assertEquals(null, a.schoolCurrency)
+        assertEquals(null, CapabilityAnswer.parse(signing).schoolCurrency)
         // Fees are wired from step 4a: listed, they show; students never see them, whatever the answer says.
         val fees = CapabilityEngine(CapabilityAnswer.parse(guardianAnswer))
         assertTrue(PlatformFeatures.FEES in PlatformFeatures.WIRED)

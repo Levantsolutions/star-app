@@ -15,6 +15,8 @@ class StarApplication : Application() {
         com.starucation.app.ui.screens.ConcernDraft.watchScreenOff(this)
         // A photo the camera wrote just before the app stopped is deleted at the next start.
         com.starucation.app.platform.AndroidScratchFiles.scratch(this).sweep()
+        // A document to sign left by a stop mid-view (API 26 to 29 only) is deleted at the next start (D-097).
+        com.starucation.app.platform.SignView.sweep(this)
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
         graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)
