@@ -32,6 +32,8 @@ object PlatformFeatures {
     const val APPROVALS = "approvals"
     const val EVENTS_FEES = "events.fees"
     const val CHAT = "chat"
+    /** Wired in step 8c; added to [WIRED] only once its screens are in (8c-2). */
+    const val SIGNING = "signing"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -57,7 +59,7 @@ object PlatformFeatures {
         APPROVALS to setOf(Module.APPROVALS),
         // Fee reviews show on the approvals screen, so a principal with only `events.fees` still sees it.
         EVENTS_FEES to setOf(Module.APPROVALS),
-        "signing" to setOf(Module.SIGNATURES),
+        SIGNING to setOf(Module.SIGNATURES),
         TEACHER_CLASSES to setOf(Module.CLASSES),
         TEACHER_ATTENDANCE to setOf(Module.ATTENDANCE),
         TEACHER_ASSIGNMENTS to setOf(Module.HOMEWORK),

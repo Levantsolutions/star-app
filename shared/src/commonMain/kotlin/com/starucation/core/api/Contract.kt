@@ -131,6 +131,14 @@ object ContractV1 {
     // Wiring step 8b: a message, into a conversation or to a contact. A POST, never repeated by the client.
     val CHAT_SEND = Route(HttpMethod.POST, "/api/v1/mobile/chat")
 
+    // Step 1.3 part 2b (signing documents), wiring step 8c. Opening a session records it as viewed, which the platform
+    // does once, so the reads may be repeated; the signature is a POST and never repeated by the client.
+    val SIGNING = Route(HttpMethod.GET, "/api/v1/mobile/signing")
+    val SIGNING_SESSION = Route(HttpMethod.GET, "/api/v1/mobile/signing/{id}")
+    // Never repeated by the client: a document can be large, and a person on a slow link asks again themselves.
+    val SIGNING_DOCUMENT = Route(HttpMethod.GET, "/api/v1/mobile/signing/{id}/document", retries = false)
+    val SIGNING_SIGN = Route(HttpMethod.POST, "/api/v1/mobile/signing/{id}/sign")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -149,6 +157,7 @@ object ContractV1 {
         LEAVE, LEAVE_CREATE, LEAVE_ACTION, LEAVE_CALENDAR, STAFF_NOTICES, STAFF_NOTICE_ACTION,
         FEE_REVIEWS, FEE_REVIEW,
         CHAT, CHAT_THREAD, CHAT_BLOCK, CHAT_SEND,
+        SIGNING, SIGNING_SESSION, SIGNING_DOCUMENT, SIGNING_SIGN,
     )
 
     /** Notification page size bounds from the contract. */

@@ -15,6 +15,7 @@ import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
 import com.starucation.core.model.Role
+import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.HttpResponse
 import com.starucation.core.net.HttpTransport
@@ -246,8 +247,22 @@ class MobileApi(
         val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
         val headers = headers(token, json = body != null, upload = upload, idempotencyKey = idempotencyKey)
         val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
-        val request = HttpRequest(route.method, url, headers, body, upload?.bytes)
+        return exchange(route, HttpRequest(route.method, url, headers, body, upload?.bytes))
+    }
 
+    /**
+     * A GET whose 2xx answer is read as bytes (the signing document, contract step 1.3 part 2b), in memory only and
+     * within [HttpRequest.MAX_BINARY_BYTES]. An error answer is still the platform's JSON.
+     */
+    internal suspend fun sendBinary(route: Route, token: String, pathId: String): Sent {
+        check(route in ContractV1.routes && route.method == HttpMethod.GET) { "route is not a contract GET" }
+        check(ID_SLOT in route.path && isPathId(pathId)) { "path id does not fit the route" }
+        val headers = headers(token, json = false, upload = null, idempotencyKey = null) + ("Accept" to "application/pdf, application/json")
+        val url = host.origin + route.path.replace(ID_SLOT, pathId)
+        return exchange(route, HttpRequest(route.method, url, headers, binary = true))
+    }
+
+    private suspend fun exchange(route: Route, request: HttpRequest): Sent {
         var attempt = 0
         while (true) {
             val response = try {
