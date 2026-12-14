@@ -67,6 +67,9 @@ class TeachingModel(
     private val onError: (ApiError) -> Unit,
 ) {
     private val _state = MutableStateFlow(TeachingState())
+
+    /** The latest register read asked for; an answer to any earlier one is dropped, so a late answer never shows another day. */
+    private var registerRequest = 0
     val state: StateFlow<TeachingState> = _state
 
     /**
@@ -81,7 +84,7 @@ class TeachingModel(
                 is ApiResult.Ok -> {
                     val chosen = previous.classId?.takeIf { id -> r.value.any { it.id == id } } ?: r.value.firstOrNull()?.id
                     _state.value = previous.copy(classes = Load.Ready(r.value, now()), classId = chosen)
-                    if (withRegister && chosen != null && previous.edits.isEmpty()) loadRegister(chosen, shownDate())
+                    if (withRegister && chosen != null && previous.edits.isEmpty() && previous.register != Load.Loading) loadRegister(chosen, shownDate())
                 }
                 is ApiResult.Failed -> {
                     report(r.error)
@@ -124,7 +127,9 @@ class TeachingModel(
         val s = _state.value
         val register = (s.register as? Load.Ready)?.value ?: return
         val rest = register.rows.filter { it.mark == null && it.enrollmentId !in s.edits }.associate { it.enrollmentId to Mark.PRESENT }
-        if (rest.isNotEmpty()) _state.value = s.copy(edits = s.edits + rest, justSaved = false)
+        if (rest.isNotEmpty()) {
+            _state.value = s.copy(edits = s.edits + rest, justSaved = false, problem = if (s.problem == SaveProblem.CHECK_MARKS) null else s.problem)
+        }
     }
 
     /** Sends the changed rows. False when there is nothing to send (the screen then asks for a mark first). */
@@ -138,10 +143,20 @@ class TeachingModel(
         scope.launch {
             val r = guarded { source.saveRegister(register.classId, register.date, changes) }
             val current = _state.value
+            // The answer belongs to the register it was sent for; if another class or day is on screen now, it is not laid over it.
+            val shown = (current.register as? Load.Ready)?.value?.takeIf { it.classId == register.classId && it.date == register.date }
+            if (shown == null) {
+                // A refusal such as 401 still ends the session; nothing else is shown on the other register.
+                if (r is ApiResult.Failed) report(r.error)
+                _state.value = current.copy(saving = false)
+                return@launch
+            }
             _state.value = when (r) {
-                // The platform's saved rows are the new state; the marks sent are not laid over them.
+                // The platform's saved rows are the new state; the marks sent are not laid over them. A mark changed while
+                // the save was on its way stays, to be sent next.
                 is ApiResult.Ok -> current.copy(
-                    register = Load.Ready(register.withSaved(r.value), now()), edits = emptyMap(), saving = false, justSaved = true,
+                    register = Load.Ready(shown.withSaved(r.value), now()), saving = false, justSaved = true,
+                    edits = current.edits.filterNot { (id, mark) -> changes.any { it.enrollmentId == id && it.mark == mark } },
                 )
                 is ApiResult.Failed -> {
                     val problem = problemOf(r.error)
@@ -185,10 +200,13 @@ class TeachingModel(
 
     private suspend fun loadRegister(classId: String, date: CalendarDate?) {
         val previous = _state.value.register
-        if (previous !is Load.Ready || previous.value.classId != classId) _state.value = _state.value.copy(register = Load.Loading)
+        val request = ++registerRequest
+        // Another class or day never stays tappable while its register loads, so no mark lands on the wrong one.
+        val same = previous is Load.Ready && previous.value.classId == classId && previous.value.date == (date ?: _state.value.today)
+        if (!same) _state.value = _state.value.copy(register = Load.Loading)
         val r = guarded { source.register(classId, date) }
         val s = _state.value
-        if (s.classId != classId) return
+        if (request != registerRequest || s.classId != classId) return
         _state.value = when (r) {
             is ApiResult.Ok -> s.copy(
                 register = Load.Ready(r.value, now()),
@@ -198,7 +216,6 @@ class TeachingModel(
             is ApiResult.Failed -> {
                 if (r.error != ApiError.NotFound) report(r.error)
                 // Offline keeps what is on screen only when it is the very register asked for, never another class or day.
-                val same = previous is Load.Ready && previous.value.classId == classId && previous.value.date == (date ?: s.today)
                 s.copy(register = if (same && previous != null) keep(previous, r.error) else Load.Failed(r.error))
             }
         }

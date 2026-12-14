@@ -90,6 +90,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.starucation.app.R
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.app.ui.components.ActionRow
 import com.starucation.app.ui.components.CountBadge
 import com.starucation.app.ui.components.CenteredMessage
@@ -267,10 +268,14 @@ private fun TeachingRoute(module: Module, padding: PaddingValues, model: ShellMo
     val engine = model.state.collectAsState().value.engine
     when {
         role !in TEACHING_ROLES -> ModulePendingScreen(padding, module)
-        module == Module.ATTENDANCE -> AttendanceScreen(padding, model)
+        // A register is chosen from the classes, so Attendance needs both listed.
+        module == Module.ATTENDANCE && !engine.isVisibleFor(role, Module.CLASSES) -> ModulePendingScreen(padding, module)
+        module == Module.ATTENDANCE ->
+            AttendanceScreen(padding, model, canMark = model.isDemo || engine.canWriteFeature(PlatformFeatures.TEACHER_ATTENDANCE))
         else -> ClassesScreen(padding, model, onTakeRegister = openAttendance.takeIf { engine.isVisibleFor(role, Module.ATTENDANCE) })
     }
 }
+
 private const val SCREEN_IN_MS = 220
 private const val SCREEN_OUT_MS = 90
 

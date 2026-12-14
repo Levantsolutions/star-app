@@ -14,6 +14,7 @@ import com.starucation.core.data.SavedRow
 import com.starucation.core.data.TeachingClass
 import com.starucation.core.data.TeachingData
 import com.starucation.core.model.CalendarDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -39,17 +40,23 @@ class TeachingModelTest {
         }
         var registerAnswer: ((String, CalendarDate?) -> ApiResult<ClassRegister>)? = null
 
+        /** When set, a read or save waits on the gate it returns, so a test can answer calls late or out of order. */
+        var registerGate: ((String, CalendarDate?) -> CompletableDeferred<Unit>?)? = null
+        var saveGate: CompletableDeferred<Unit>? = null
+
         override suspend fun teachingClasses(): ApiResult<List<TeachingClass>> =
             ApiResult.Ok(listOf(TeachingClass("c1", "Grade 5A", null, null, null, 3), TeachingClass("c2", "Grade 6B", null, null, null, 0)))
         override suspend fun roster(classId: String): ApiResult<List<RosterPupil>> =
             if (classId == "c1") ApiResult.Ok(listOf(RosterPupil("e1", "Child One", "c1", 90.0))) else ApiResult.Failed(ApiError.NotFound)
         override suspend fun register(classId: String, date: CalendarDate?): ApiResult<ClassRegister> {
             registerCalls += classId to date
+            registerGate?.invoke(classId, date)?.await()
             registerAnswer?.let { return it(classId, date) }
             return ApiResult.Ok(ClassRegister(classId, "Grade 5A", date ?: today, rows))
         }
         override suspend fun saveRegister(classId: String, date: CalendarDate, changes: List<RegisterChange>): ApiResult<List<SavedRow>> {
             saves += changes
+            saveGate?.await()
             return saveAnswer(changes)
         }
     }
@@ -211,5 +218,77 @@ class TeachingModelTest {
         val m = model(Fake(today, rows))
         m.mark("e2", Mark.ABSENT)
         assertFalse("Child" in m.state.value.toString() || "noon" in m.state.value.toString())
+    }
+
+    @Test
+    fun aMarkMadeWhileSavingStaysToBeSentNext() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>().also { fake.saveGate = it }
+        val m = model(fake)
+        m.mark("e2", Mark.ABSENT)
+        m.save()
+        m.mark("e3", Mark.LATE)
+        gate.complete(Unit)
+        assertEquals(mapOf("e3" to Mark.LATE), m.state.value.edits)
+        assertEquals(Mark.ABSENT, m.register().rows[1].mark)
+        assertFalse(m.state.value.saving)
+    }
+
+    @Test
+    fun aSaveAnswerIsNotLaidOverAnotherDay() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>().also { fake.saveGate = it }
+        val m = model(fake)
+        m.mark("e2", Mark.ABSENT)
+        m.save()
+        m.stepDay(forward = false)
+        gate.complete(Unit)
+        val r = m.register()
+        assertEquals(CalendarDate(2026, 12, 6), r.date)
+        assertNull(r.rows[1].mark)
+        assertFalse(m.state.value.saving)
+        assertFalse(m.state.value.justSaved)
+    }
+
+    @Test
+    fun anotherDayLoadsBeforeAnyMarkCanLand() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>()
+        fake.registerGate = { _, date -> gate.takeIf { date != null } }
+        val m = model(fake)
+        m.stepDay(forward = false)
+        assertEquals(Load.Loading, m.state.value.register)
+        m.mark("e2", Mark.ABSENT)
+        m.markRestPresent()
+        assertTrue(m.state.value.edits.isEmpty())
+        assertFalse(m.save())
+        gate.complete(Unit)
+        assertEquals(CalendarDate(2026, 12, 6), m.register().date)
+    }
+
+    @Test
+    fun aLateRegisterAnswerIsDropped() {
+        val fake = Fake(today, rows)
+        val gate = CompletableDeferred<Unit>()
+        fake.registerGate = { _, date -> gate.takeIf { date != null } }
+        val m = model(fake)
+        m.stepDay(forward = false)
+        // Back to today before the earlier day answers: today's answer comes first and stays.
+        m.chooseClass("c1")
+        assertEquals(today, m.register().date)
+        gate.complete(Unit)
+        assertEquals(today, m.register().date)
+    }
+
+    @Test
+    fun theRestPresentClearsCheckTheMarks() {
+        val fake = Fake(today, rows)
+        fake.saveAnswer = { ApiResult.Failed(ApiError.Invalid("invalid")) }
+        val m = model(fake)
+        m.mark("e2", Mark.ABSENT)
+        m.save()
+        assertEquals(SaveProblem.CHECK_MARKS, m.state.value.problem)
+        m.markRestPresent()
+        assertNull(m.state.value.problem)
     }
 }

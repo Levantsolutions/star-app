@@ -63,10 +63,11 @@ import com.starucation.core.format.formatScore
  * A class register (journey 14.4, wiring step 6a): pick the class, then "Mark the rest present" and one tap per
  * exception, then "Save register". Today and earlier days only. Only the marks changed in this visit are sent, and
  * what the platform saved becomes the screen. Screenshots are blocked: names and marks are pupils' records. A family
- * notice shows only as a neutral tag, never its reason or who collects. Unsaved marks live in memory only.
+ * notice shows only as a neutral tag, never its reason or who collects. Unsaved marks live in memory only. Without
+ * [canMark] (the register listed for reading only) the marks show as text and the register is taken on the web.
  */
 @Composable
-fun AttendanceScreen(padding: PaddingValues, model: ShellModel) {
+fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean = true) {
     SecureWindow()
     val teaching = model.teaching
     LaunchedEffect(Unit) { teaching.refresh() }
@@ -101,18 +102,21 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel) {
                 is Load.Failed -> item { Notice(teachingProblem(r.error), if (r.error == ApiError.NotFound) NoticeTone.INFO else NoticeTone.ERROR) }
                 is Load.Ready -> {
                     item(key = "header") {
-                        RegisterHeader(r.value, state, nothingChanged, onStep = { forward -> leave { teaching.stepDay(forward) } }) {
-                            nothingChanged = false; teaching.markRestPresent()
-                        }
+                        val restPresent = { nothingChanged = false; teaching.markRestPresent() }
+                        RegisterHeader(
+                            r.value, state, nothingChanged, onStep = { forward -> leave { teaching.stepDay(forward) } },
+                            onRestPresent = restPresent.takeIf { canMark },
+                        )
                     }
                     if (r.value.rows.isEmpty()) item { EmptyState(stringResource(R.string.attendance_no_pupils)) }
                     items(r.value.rows, key = { it.enrollmentId }) { row ->
-                        PupilRow(row, state.edits[row.enrollmentId] ?: row.mark) { nothingChanged = false; teaching.mark(row.enrollmentId, it) }
+                        val onMark: (Mark) -> Unit = { nothingChanged = false; teaching.mark(row.enrollmentId, it) }
+                        PupilRow(row, state.edits[row.enrollmentId] ?: row.mark, onMark.takeIf { canMark })
                     }
                 }
             }
         }
-        if (register != null && register.rows.isNotEmpty()) {
+        if (canMark && register != null && register.rows.isNotEmpty()) {
             val confirm = rememberConfirmHaptic()
             val save = { confirm(); nothingChanged = !teaching.save() }
             SaveBar(
@@ -174,7 +178,7 @@ private fun ClassChips(classes: List<TeachingClass>, selected: String?, onPick: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegisterHeader(
-    register: ClassRegister, state: TeachingState, nothingChanged: Boolean, onStep: (Boolean) -> Unit, onRestPresent: () -> Unit,
+    register: ClassRegister, state: TeachingState, nothingChanged: Boolean, onStep: (Boolean) -> Unit, onRestPresent: (() -> Unit)?,
 ) {
     val months = monthNames()
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
@@ -203,7 +207,11 @@ private fun RegisterHeader(
             ),
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (register.rows.isNotEmpty()) SecondaryButton(stringResource(R.string.attendance_rest_present), onRestPresent)
+        if (onRestPresent == null) {
+            Notice(stringResource(R.string.attendance_on_web), NoticeTone.INFO)
+        } else if (register.rows.isNotEmpty()) {
+            SecondaryButton(stringResource(R.string.attendance_rest_present), onRestPresent)
+        }
     }
 }
 
@@ -235,7 +243,7 @@ private fun SaveBar(label: String, enabled: Boolean, onSave: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PupilRow(row: RegisterRow, mark: Mark?, onMark: (Mark) -> Unit) {
+private fun PupilRow(row: RegisterRow, mark: Mark?, onMark: ((Mark) -> Unit)?) {
     Column(
         Modifier.fillMaxWidth().starCard().padding(horizontal = StarSpace.md, vertical = StarSpace.md),
         verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
@@ -247,11 +255,16 @@ private fun PupilRow(row: RegisterRow, mark: Mark?, onMark: (Mark) -> Unit) {
                 row.attendancePct?.let { attendanceRate(it) }
             }
         }
-        val segments = Mark.entries.map { m ->
-            val label = markName(m)
-            Segment(label, tone = markTone(m), description = stringResource(R.string.attendance_pupil_mark, isolate(row.name), label))
+        if (onMark == null) {
+            // Read only: the mark on file as words, nothing to tap.
+            mark?.let { Text(markName(it), style = MaterialTheme.typography.bodyMedium) }
+        } else {
+            val segments = Mark.entries.map { m ->
+                val label = markName(m)
+                Segment(label, tone = markTone(m), description = stringResource(R.string.attendance_pupil_mark, isolate(row.name), label))
+            }
+            SegmentedChoice(segments, mark?.ordinal, onSelect = { onMark(Mark.entries[it]) })
         }
-        SegmentedChoice(segments, mark?.ordinal, onSelect = { onMark(Mark.entries[it]) })
     }
 }
 
