@@ -9,8 +9,6 @@
 # Each build is numbered 0.1.0-dev.<run number> (version code: the run number), shown in Android's app settings,
 # on the welcome screen and in Settings, and in the artifact's name, so a tester can tell builds apart.
 # Variables STARUCATION_DEV_CONFIG_ENV, STARUCATION_DEV_CONFIG_KEYS (optional): public verification keys only.
-# Secrets STARUCATION_DEV_FCM_PROJECT_ID, _APP_ID, _API_KEY, _SENDER_ID (optional, D-103): the Firebase app for
-# com.starucation.app.debug, for the silent config push. All four or the build has no push; never printed.
 # PR builds in ci.yml do not get the Dev host; they build against dev-host-not-set.invalid.
 # CI cost rules (ci.yml header) apply: concurrency, Gradle cache, short retention, no schedule.
 # Test signing (decision D-067): every build is signed with the same test-only key, so it installs over the last.
@@ -99,10 +97,6 @@ jobs:
         env:
           STARUCATION_DEV_CONFIG_ENV: ${{ vars.STARUCATION_DEV_CONFIG_ENV }}
           STARUCATION_DEV_CONFIG_KEYS: ${{ vars.STARUCATION_DEV_CONFIG_KEYS }}
-          STARUCATION_DEV_FCM_PROJECT_ID: ${{ secrets.STARUCATION_DEV_FCM_PROJECT_ID }}
-          STARUCATION_DEV_FCM_APP_ID: ${{ secrets.STARUCATION_DEV_FCM_APP_ID }}
-          STARUCATION_DEV_FCM_API_KEY: ${{ secrets.STARUCATION_DEV_FCM_API_KEY }}
-          STARUCATION_DEV_FCM_SENDER_ID: ${{ secrets.STARUCATION_DEV_FCM_SENDER_ID }}
           STARUCATION_VERSION_NAME: 0.1.0-dev.${{ github.run_number }}
           STARUCATION_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew --no-daemon :androidApp:assembleDebug
