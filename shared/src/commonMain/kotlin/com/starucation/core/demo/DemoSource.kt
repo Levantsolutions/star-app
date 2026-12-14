@@ -139,7 +139,7 @@ class DemoSource(
     NoticesData by DemoNotices(data, personaId, today, nowIso), InboxData by DemoInbox(data, progress, personaId, nowIso),
     GradesData by DemoGrades(data, personaId, today, nowIso), TeachingData by DemoTeaching(data, progress, personaId, today, nowTime),
     TeacherWorkData by DemoTeacherWork(data, personaId, today, nowIso, atSchoolTime), LeaveData by DemoStaffClosed, StaffNoticesData by DemoStaffClosed,
-    FeeReviewsData by DemoStaffClosed, ChatData by DemoStaffClosed {
+    FeeReviewsData by DemoStaffClosed, ChatData by DemoChatClosed {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
