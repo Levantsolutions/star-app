@@ -8,7 +8,10 @@ import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatMessage
 import com.starucation.core.data.ChatPerson
 import com.starucation.core.data.ChatPreview
+import com.starucation.core.data.ChatSent
 import com.starucation.core.data.ChatState
+import com.starucation.core.data.ChatTarget
+import com.starucation.core.data.ChatText
 import com.starucation.core.data.ChatThread
 import com.starucation.core.json.arr
 import com.starucation.core.json.arrOrEmpty
@@ -24,10 +27,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Step chat (guardians' conversations with staff, feature `chat`), wiring step 8a: read and block. Exactly the listed
- * fields are read. Every route is a guardian's only (403 for anyone else) and 404 with the school's add-on off or for a
- * conversation that is not the guardian's. The block POST carries `{ action }` only, with no Idempotency-Key, and is
- * never repeated on its own.
+ * Step chat (guardians' conversations with staff, feature `chat`), wiring step 8a: read and block; 8b: send. Exactly
+ * the listed fields are read. Every route is a guardian's only (403 for anyone else) and 404 with the school's add-on
+ * off or for a conversation that is not the guardian's. The block and send POSTs carry their listed fields only, with
+ * no Idempotency-Key, and are never repeated on their own.
  */
 class ChatApi(private val api: MobileApi) {
 
@@ -50,6 +53,36 @@ class ChatApi(private val api: MobileApi) {
         if (!MobileApi.isPathId(id)) return ApiResult.Failed(ApiError.NotFound)
         return api.call(ContractV1.CHAT_BLOCK, token, body = blockBody(block), pathId = id) { parseBlock(it) }
     }
+
+    /**
+     * `POST chat` `{ body, threadId }` or `{ body, withId, childId }` (childId null for the office about no child): 200
+     * `{ message, threadId, cursor }`; 404 for anyone the guardian may not reach, 409 when the guardian blocked the
+     * conversation, 429 past the daily limits. A body outside 1 to 4000 characters after trimming is refused here
+     * (400), and an id the app would not put in a path reads as missing; neither is sent.
+     */
+    suspend fun send(token: String, body: String, to: ChatTarget): ApiResult<ChatSent> {
+        val text = ChatText.prepare(body) ?: return ApiResult.Failed(ApiError.Invalid(null))
+        val ids = when (to) {
+            is ChatTarget.Reply -> listOf(to.threadId)
+            is ChatTarget.New -> listOfNotNull(to.withId, to.childId)
+        }
+        if (!ids.all(MobileApi::isPathId)) return ApiResult.Failed(ApiError.NotFound)
+        return api.call(ContractV1.CHAT_SEND, token, body = sendBody(text, to)) {
+            ChatSent(parseMessage(it.obj("message")), it.str("threadId"), it.str("cursor"))
+        }
+    }
+
+    /** The send body: exactly `body` and `threadId`, or `body`, `withId` and `childId` (an explicit null for the office). */
+    private fun sendBody(text: String, to: ChatTarget): String = buildJsonObject {
+        put("body", text)
+        when (to) {
+            is ChatTarget.Reply -> put("threadId", to.threadId)
+            is ChatTarget.New -> {
+                put("withId", to.withId)
+                put("childId", to.childId)
+            }
+        }
+    }.toString()
 
     companion object {
         fun query(cursor: String?, before: String?): String? = when {

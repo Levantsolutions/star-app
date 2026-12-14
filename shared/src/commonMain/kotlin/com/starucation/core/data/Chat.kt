@@ -4,8 +4,8 @@ import com.starucation.core.api.ApiResult
 import com.starucation.core.model.Role
 
 /**
- * A guardian's conversations with staff (contract step chat, feature `chat`, wiring step 8a: read and block, no
- * sending yet). Guardians only: the platform answers 403 to anyone else and the app never asks for anyone else.
+ * A guardian's conversations with staff (contract step chat, feature `chat`, wiring step 8a: read and block;
+ * 8b: send). Guardians only: the platform answers 403 to anyone else and the app never asks for anyone else.
  * Conversations are monitored, and the list's `notice` line is always shown. Nothing of a conversation is cached, logged,
  * put in a notification or kept after its screen closes; the messages are plain text.
  */
@@ -18,6 +18,15 @@ interface ChatData {
 
     /** Blocks ([block] true) or unblocks the member of staff of one conversation. Sent once, never repeated by itself. */
     suspend fun blockChat(id: String, block: Boolean): ApiResult<BlockResult>
+
+    /** The list with the staff the guardian may write to (`contacts=1`), for a new conversation (wiring step 8b). */
+    suspend fun chatContacts(): ApiResult<ChatList>
+
+    /**
+     * Sends one message [to] a conversation or a contact (wiring step 8b). [body] is trimmed and 1 to 4000 characters
+     * ([ChatText]); anything else is refused here and never sent. Sent once, with no Idempotency-Key, never repeated.
+     */
+    suspend fun sendChat(body: String, to: ChatTarget): ApiResult<ChatSent>
 }
 
 /** A conversation's state. Anything the app does not know reads as closed, so the app never offers more than it may. */
@@ -65,7 +74,7 @@ data class ChatThread(
     override fun toString(): String = "ChatThread(id=$id, state=$state, unread=$unread)"
 }
 
-/** A member of staff the guardian may start a conversation with (read only when asked; 8a never asks). */
+/** A member of staff the guardian may start a conversation with, about one child or (the office) about none. */
 data class ChatContact(val id: String, val name: String, val role: String, val child: ChatChild?) {
     override fun toString(): String = "ChatContact(id=$id)"
 }
@@ -96,6 +105,54 @@ data class ChatConversation(
 
     override fun toString(): String =
         "ChatConversation(id=$id, state=$state, blockedByMe=$blockedByMe, ${messages.size} messages, more=$more, archived=$archived)"
+}
+
+/** Where a message goes: into one of the guardian's conversations, or to a contact (a null [New.childId] is the office about no child). */
+sealed interface ChatTarget {
+    data class Reply(val threadId: String) : ChatTarget
+
+    data class New(val withId: String, val childId: String?) : ChatTarget
+}
+
+/** The answer to a sent message: the message as the platform keeps it, its conversation and the cursor after it. */
+data class ChatSent(val message: ChatMessage, val threadId: String, val cursor: String) {
+    override fun toString(): String = "ChatSent(threadId=$threadId, message=${message.id})"
+}
+
+/**
+ * A message's text (D-095): trimmed, then 1 to [MAX] characters. A character is a code point, so an emoji made of a
+ * surrogate pair counts once and is never cut in half.
+ */
+object ChatText {
+    const val MAX = 4000
+
+    /** The characters in [text], a surrogate pair counting once. */
+    fun length(text: String): Int {
+        var n = 0
+        var i = 0
+        while (i < text.length) {
+            i += step(text, i)
+            n++
+        }
+        return n
+    }
+
+    /** [text] cut to at most [max] characters, never between the two halves of a surrogate pair. */
+    fun cut(text: String, max: Int = MAX): String {
+        var n = 0
+        var i = 0
+        while (i < text.length && n < max) {
+            i += step(text, i)
+            n++
+        }
+        return text.substring(0, i)
+    }
+
+    /** The text to send: [text] trimmed, or null when that is empty or longer than [MAX]. */
+    fun prepare(text: String): String? = text.trim().takeIf { length(it) in 1..MAX }
+
+    private fun step(text: String, i: Int): Int =
+        if (text[i].isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) 2 else 1
 }
 
 /** The answer to a block or an unblock. */

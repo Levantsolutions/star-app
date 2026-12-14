@@ -6,8 +6,8 @@ import com.starucation.core.api.ChatApi
 import com.starucation.core.capability.PlatformFeatures
 
 /**
- * Chat in real mode (step chat, feature `chat`, wiring step 8a). Reading needs the answer to list `chat`; a block
- * needs it for writing. Without it nothing is sent. The platform lists `chat` for guardians only, and the screens open
+ * Chat in real mode (step chat, feature `chat`, wiring steps 8a and 8b). Reading needs the answer to list `chat`; a block
+ * and a message need it for writing. Without it nothing is sent. The platform lists `chat` for guardians only, and the screens open
  * only for a guardian ([ChatGates]).
  */
 class PlatformChat(
@@ -26,4 +26,9 @@ class PlatformChat(
 
     override suspend fun blockChat(id: String, block: Boolean): ApiResult<BlockResult> =
         if (writes) api.block(token(), id, block) else closed
+
+    override suspend fun chatContacts(): ApiResult<ChatList> = if (reads) api.list(token(), contacts = true) else closed
+
+    override suspend fun sendChat(body: String, to: ChatTarget): ApiResult<ChatSent> =
+        if (writes) api.send(token(), body, to) else closed
 }

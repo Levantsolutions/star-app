@@ -72,7 +72,7 @@ import com.starucation.core.format.formatCalendarDate
  */
 data class ChatView(val reads: Boolean, val canWrite: Boolean, val zone: String?, val polling: Boolean = true)
 
-/** The chat area in real mode, for a guardian (wiring step 8a). Built from the shell's capability answer. */
+/** The chat area in real mode, for a guardian (wiring steps 8a and 8b). Built from the shell's capability answer. */
 @Composable
 fun ChatScreen(padding: PaddingValues, model: ShellModel) {
     val shell by model.state.collectAsState()
@@ -86,8 +86,9 @@ fun ChatScreen(padding: PaddingValues, model: ShellModel) {
 }
 
 /**
- * The conversations and one conversation (D-094). The monitoring line is always shown, on both. Messages are plain
- * text: no links, no formatting. The window blocks screenshots, and everything read goes when the screens close.
+ * The conversations, one conversation, the contact picker and the page that writes to a contact (D-094, D-095). The
+ * monitoring line is always shown, on each. Messages are plain text: no links, no formatting. The window blocks
+ * screenshots, and everything read or written goes when the screens close.
  */
 @Composable
 fun ChatContent(padding: PaddingValues, chat: ChatModel, view: ChatView) {
@@ -95,9 +96,12 @@ fun ChatContent(padding: PaddingValues, chat: ChatModel, view: ChatView) {
     val state by chat.state.collectAsState()
     DisposableEffect(chat) { onDispose { chat.leave() } }
     ChatPollingEffect(chat, state.openId, state.pollRun, view.reads && view.polling && !state.hidden)
+    val writeTo = state.composeTo
     when {
         !view.reads || state.hidden -> ChatUnavailable(padding)
         state.openId != null -> ChatThreadPage(padding, chat, state, view)
+        writeTo != null && view.canWrite -> ChatComposePage(padding, chat, state, writeTo)
+        state.picking && view.canWrite -> ChatPickerPage(padding, chat, state)
         else -> ChatListPage(padding, chat, state, view)
     }
 }
@@ -137,6 +141,8 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
             Text(stringResource(R.string.module_chat), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
         if (state.listStale) item { StaleLine(chat::refreshNow) }
+        // A new conversation starts only from the contacts the platform lists; there is no typed recipient.
+        if (view.canWrite && state.list is Load.Ready) item { PrimaryButton(stringResource(R.string.chat_new), chat.composer::pick) }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
@@ -176,7 +182,7 @@ private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
 
 /** The member of staff, their role, and the child the conversation is about (none for the office about no child). */
 @Composable
-private fun PersonLine(with: ChatPerson, child: ChatChild?) {
+internal fun PersonLine(with: ChatPerson, child: ChatChild?) {
     Text(isolate(with.name), style = MaterialTheme.typography.titleMedium)
     val about = child?.let { stringResource(R.string.chat_about, isolate(it.name)) }
     Text(
@@ -189,25 +195,30 @@ private fun PersonLine(with: ChatPerson, child: ChatChild?) {
 private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatScreenState, view: ChatView) {
     BackHandler { chat.close() }
     val notice = monitoring(state.notice)
-    LazyColumn(
-        Modifier.padding(padding).fillMaxSize(),
-        contentPadding = PaddingValues(StarSpace.lg),
-        verticalArrangement = Arrangement.spacedBy(StarSpace.md),
-    ) {
-        item { QuietButton(stringResource(R.string.cd_back), { chat.close() }) }
-        // The monitoring line, as the list gave it, on the conversation too.
-        item { Notice(notice, NoticeTone.INFO) }
-        if (state.threadStale) item { StaleLine(chat::refreshNow) }
-        state.problem?.let { item { Notice(problemText(it), NoticeTone.ERROR) } }
-        if (state.gone) {
-            item { Notice(stringResource(R.string.staff_gone), NoticeTone.WARNING) }
-            return@LazyColumn
+    Column(Modifier.padding(padding).fillMaxSize()) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(StarSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(StarSpace.md),
+        ) {
+            item { QuietButton(stringResource(R.string.cd_back), { chat.close() }) }
+            // The monitoring line, as the list gave it, on the conversation too.
+            item { Notice(notice, NoticeTone.INFO) }
+            if (state.threadStale) item { StaleLine(chat::refreshNow) }
+            state.problem?.let { item { Notice(problemText(it), NoticeTone.ERROR) } }
+            if (state.gone) {
+                item { Notice(stringResource(R.string.staff_gone), NoticeTone.WARNING) }
+                return@LazyColumn
+            }
+            when (val t = state.thread) {
+                Load.Loading -> item { Skeleton(3) }
+                is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
+                is Load.Ready -> threadItems(chat, state, t.value, view)
+            }
         }
-        when (val t = state.thread) {
-            Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
-            is Load.Ready -> threadItems(chat, state, t.value, view)
-        }
+        // The composer sits under the messages (wiring step 8b), with the monitoring line again right above it.
+        val c = (state.thread as? Load.Ready)?.value
+        if (c != null && !state.gone) ReplyArea(chat.composer, state, c, view.canWrite, notice)
     }
     if (state.asking) BlockQuestion(chat, blocked = !state.askedBlock)
 }
@@ -282,7 +293,7 @@ private fun BlockQuestion(chat: ChatModel, blocked: Boolean) {
 
 /** The platform's monitoring line in its own direction, or a fixed one when it sent none: never hidden. */
 @Composable
-private fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() }?.let { isolate(it) } ?: stringResource(R.string.chat_monitored)
+internal fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() }?.let { isolate(it) } ?: stringResource(R.string.chat_monitored)
 
 /** Polling stopped after three failed reads in a row: a quiet line and a manual refresh. */
 @Composable

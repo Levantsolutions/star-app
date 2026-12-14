@@ -817,4 +817,12 @@
     <string name="chat_refresh">تحديث</string>
     <string name="chat_you">أنت</string>
     <string name="chat_read">مقروءة</string>
+    <string name="chat_new">رسالة جديدة</string>
+    <string name="chat_pick">إلى من تريد أن تكتب؟</string>
+    <string name="chat_no_contacts">لا يوجد من يمكنك مراسلته الآن.</string>
+    <string name="chat_message">الرسالة</string>
+    <string name="chat_send">إرسال</string>
+    <string name="chat_count">%1$s/%2$s</string>
+    <string name="chat_not_sent">لم تُرسَل الرسالة. ما زالت هنا. تحقق من الاتصال وحاول مرة أخرى.</string>
+    <string name="chat_limit">بلغت الحد المسموح من الرسائل. حاول مرة أخرى لاحقًا.</string>
 </resources>

@@ -803,4 +803,12 @@
     <string name="chat_refresh">Refresh</string>
     <string name="chat_you">You</string>
     <string name="chat_read">Read</string>
+    <string name="chat_new">New message</string>
+    <string name="chat_pick">Who do you want to write to?</string>
+    <string name="chat_no_contacts">There\'s no one you can write to right now.</string>
+    <string name="chat_message">Message</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_count">%1$s/%2$s</string>
+    <string name="chat_not_sent">Not sent. Your message is still here. Check your connection and try again.</string>
+    <string name="chat_limit">You\'ve reached the message limit. Try again later.</string>
 </resources>
