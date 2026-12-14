@@ -19,15 +19,16 @@ def main() -> None:
     spec = importlib.util.spec_from_file_location("build_demo_dataset", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    built = module.render()
-    committed = module.OUT.read_text(encoding="utf-8")
+    # Bytes, not text: reading as text would turn CRLF line ends into LF and hide them.
+    built_bytes, committed_bytes = module.render().encode("utf-8"), module.OUT.read_bytes()
+    built, committed = built_bytes.decode("utf-8"), committed_bytes.decode("utf-8", errors="replace")
     problems = []
-    if built != committed:
-        lines_built, lines_committed = built.splitlines(), committed.splitlines()
+    if built_bytes != committed_bytes:
+        lines_built, lines_committed = built.split("\n"), committed.split("\n")  # keeps any \r in the line
         first = next((n for n, (a, b) in enumerate(zip(lines_built, lines_committed)) if a != b),
                      min(len(lines_built), len(lines_committed)))
         problems.append(f"{rel(module.OUT)} differs from what {rel(SCRIPT)} builds, first at line {first + 1} "
-                        f"({len(lines_committed)} lines committed, {len(lines_built)} built). "
+                        f"({committed.count(chr(10))} lines committed, {built.count(chr(10))} built). "
                         f"Change the script and run: python3 -I {rel(SCRIPT)}")
     finish("Demo gate", problems)
 

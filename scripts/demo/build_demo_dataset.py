@@ -235,5 +235,5 @@ def render():
 
 
 if __name__ == "__main__":
-    OUT.write_text(render(), encoding="utf-8")
+    OUT.write_bytes(render().encode("utf-8"))  # LF line ends on every system
     print(f"wrote {OUT.relative_to(ROOT)}")
