@@ -718,7 +718,7 @@
     <string name="leave_no_working_days">لا تتضمن هذه الأيام أي يوم عمل. يُرجى اختيار أيام أخرى.</string>
     <string name="leave_overlap">يتداخل هذا مع طلب آخر، أو أن رصيدك لا يكفي.</string>
     <string name="leave_uncertain">تعذّر التأكد من وصول الطلب إلى المدرسة. يُرجى مراجعة قائمتك قبل إرساله مرة أخرى.</string>
-    <string name="leave_days_part">%1$s أيام عمل</string>
+    <string name="leave_days_part">%1$s يوم عمل</string>
     <string name="leave_type_annual">سنوية</string>
     <string name="leave_type_sick">مرضية</string>
     <string name="leave_type_unpaid">بدون راتب</string>

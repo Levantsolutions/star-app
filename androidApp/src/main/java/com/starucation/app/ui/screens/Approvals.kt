@@ -68,8 +68,15 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
         val hidden by model.staffNotices.state.collectAsState()
         if (access.reads && !hidden.hidden) {
             OfficeNoticesContent(padding, model.staffNotices, access, model.today)
-            return
+        } else {
+            // No notices for this person (role, permission or a 403): a quiet empty screen, never an error. The
+            // platform inbox is not open to the app, so it is never asked for here.
+            Column(Modifier.padding(padding).fillMaxSize().padding(StarSpace.lg), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
+                Text(stringResource(R.string.module_approvals), style = MaterialTheme.typography.headlineSmall)
+                EmptyState(stringResource(R.string.approvals_empty))
+            }
         }
+        return
     }
     ApprovalsInbox(padding, model)
 }

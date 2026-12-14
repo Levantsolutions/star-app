@@ -695,7 +695,7 @@
     <string name="leave_overlap">Cette demande chevauche une autre, ou votre solde est insuffisant.</string>
     <string name="leave_uncertain">Nous n\'avons pas pu confirmer sa réception par l\'école. Vérifiez votre liste avant de la renvoyer.</string>
     <string name="leave_days_part">%1$s jours ouvrés</string>
-    <string name="leave_type_annual">Annuel</string>
+    <string name="leave_type_annual">Congé annuel</string>
     <string name="leave_type_sick">Maladie</string>
     <string name="leave_type_unpaid">Sans solde</string>
     <string name="leave_type_study">Formation</string>

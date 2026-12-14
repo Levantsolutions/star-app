@@ -171,7 +171,8 @@ private fun OfficeNoticeSummary(notice: StaffNotice, months: MonthNames) {
             OfficeField(stringResource(R.string.office_notice_collector), listOfNotNull(isolate(name), relation).joinToString(" · "))
         }
         notice.note?.let { OfficeField(stringResource(R.string.office_notice_note), it) }
-        val reporter = listOfNotNull(isolate(notice.reportedBy), notice.reportedByRelation).joinToString(" · ")
+        val reporterRelation = notice.reportedByRelation?.let { r -> CollectorRelation.of(r)?.let { relationText(it) } ?: r }
+        val reporter = listOfNotNull(isolate(notice.reportedBy), reporterRelation).joinToString(" · ")
         OfficeField(stringResource(R.string.office_notice_reported_by), reporter)
         notice.acknowledgedBy?.let { who ->
             val on = notice.acknowledged?.let { formatCalendarDate(it, months) }

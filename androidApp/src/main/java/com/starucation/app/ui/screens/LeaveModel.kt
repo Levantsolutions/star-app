@@ -146,7 +146,8 @@ class LeaveModel(
     fun close() {
         page++
         flow.close()
-        _state.value = _state.value.copy(openId = null, act = StepUpFlow.State.Idle, acted = null, sending = false)
+        // A write still on its way keeps `sending` until its answer lands, so no second write starts meanwhile.
+        _state.value = _state.value.copy(openId = null, act = StepUpFlow.State.Idle, acted = null)
     }
 
     /** Sends a new request once. [done] says whether the form may close. */
@@ -202,9 +203,15 @@ class LeaveModel(
     private suspend fun settle(id: String, asked: Int, result: StepUpFlow.State<LeaveRequest>) {
         val error = ((result as? StepUpFlow.State.Refused)?.problem as? StepUpFlow.Problem.Error)?.error
         error?.let(onError)
-        if (_state.value.openId != id || page != asked) { _state.value = _state.value.copy(sending = false); return }
-        _state.value = _state.value.copy(act = result, sending = false)
+        // The page moved on: drop the answer, but end this write so the next may start (only one is ever in flight).
         val problem = (result as? StepUpFlow.State.Refused)?.problem
+        if (_state.value.openId != id || page != asked) {
+            _state.value = _state.value.copy(sending = false)
+            // Still read the lists again after a write that landed (or may have), so they never show an old status.
+            if (result is StepUpFlow.State.Done || problem == StepUpFlow.Problem.Changed || (error != null && StepUpFlow.uncertain(error))) rereadLists()
+            return
+        }
+        _state.value = _state.value.copy(act = result, sending = false)
         when {
             result is StepUpFlow.State.Done -> { replace(result.value); rereadLists() }
             // Something changed first, or it is gone: read again, so the page shows what the school holds.

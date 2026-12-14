@@ -684,7 +684,7 @@
     <string name="leave_need_dates">Der letzte Tag darf nicht vor dem ersten liegen.</string>
     <string name="leave_reason_too_long">Der Grund ist zu lang.</string>
     <string name="leave_sent">Ihr Antrag wurde gesendet.</string>
-    <string name="leave_no_working_days">In diesen Tagen liegt kein Arbeitstag. Wählen Sie andere Tage.</string>
+    <string name="leave_no_working_days">Dieser Zeitraum enthält keinen Arbeitstag. Wählen Sie andere Tage.</string>
     <string name="leave_overlap">Das überschneidet sich mit einem anderen Antrag, oder Ihr Guthaben reicht nicht.</string>
     <string name="leave_uncertain">Wir konnten nicht bestätigen, dass die Schule ihn erhalten hat. Prüfen Sie Ihre Liste, bevor Sie ihn erneut senden.</string>
     <string name="leave_days_part">%1$s Arbeitstage</string>
@@ -694,7 +694,7 @@
     <string name="leave_type_study">Fortbildung</string>
     <string name="leave_type_religious">Religiös</string>
     <string name="leave_type_other">Sonstiges</string>
-    <string name="leave_status_pending">Wartet</string>
+    <string name="leave_status_pending">Ausstehend</string>
     <string name="leave_status_approved">Genehmigt</string>
     <string name="leave_status_rejected">Abgelehnt</string>
     <string name="leave_status_cancelled">Storniert</string>
@@ -706,7 +706,7 @@
     <string name="leave_done_approve">Antrag genehmigt.</string>
     <string name="leave_done_reject">Antrag abgelehnt.</string>
     <string name="leave_done_cancel">Antrag storniert.</string>
-    <string name="staff_not_yours">Darüber entscheiden nicht Sie.</string>
+    <string name="staff_not_yours">Diese Entscheidung liegt nicht bei Ihnen.</string>
     <string name="staff_gone">Das ist nicht mehr verfügbar.</string>
     <string name="staff_changed">Inzwischen hat sich etwas geändert. Die Liste wurde neu geladen.</string>
     <string name="staff_invalid">Die Schule konnte das so nicht annehmen.</string>

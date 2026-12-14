@@ -81,7 +81,8 @@ class StaffNoticesModel(
     fun close() {
         page++
         flow.close()
-        _state.value = _state.value.copy(openId = null, act = StepUpFlow.State.Idle, acted = null, sending = false)
+        // A write still on its way keeps `sending` until its answer lands, so no second write starts meanwhile.
+        _state.value = _state.value.copy(openId = null, act = StepUpFlow.State.Idle, acted = null)
     }
 
     /** The person's own tap on acknowledge or cancel. Sent once; never retried by itself. */
@@ -116,11 +117,17 @@ class StaffNoticesModel(
     private suspend fun settle(id: String, asked: Int, today: CalendarDate, result: StepUpFlow.State<Unit>) {
         val error = ((result as? StepUpFlow.State.Refused)?.problem as? StepUpFlow.Problem.Error)?.error
         error?.let(onError)
-        if (_state.value.openId != id || page != asked) { _state.value = _state.value.copy(sending = false); return }
-        _state.value = _state.value.copy(act = result, sending = false)
+        // The page moved on: drop the answer, but end this write so the next may start (only one is ever in flight).
         val problem = (result as? StepUpFlow.State.Refused)?.problem
         val reread = result is StepUpFlow.State.Done || problem == StepUpFlow.Problem.Changed ||
             problem == StepUpFlow.Problem.Gone || (error != null && StepUpFlow.uncertain(error))
+        if (_state.value.openId != id || page != asked) {
+            _state.value = _state.value.copy(sending = false)
+            // The list is still read again, so it never shows an old status.
+            if (reread) refresh(today)
+            return
+        }
+        _state.value = _state.value.copy(act = result, sending = false)
         // The answer carries no notice, so the list is read again to show where it stands.
         if (reread) refresh(today)
     }

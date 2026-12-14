@@ -71,25 +71,26 @@ class StepUpFlow<R : Any, T>(
         return when (val a = confirm(code.trim())) {
             is StepUpAnswer.Confirmed -> if (asked == generation && pending === waiting) answer(waiting, afterStepUp = true, asked) else State.Idle
             StepUpAnswer.WrongCode -> State.StepUp(problem = Problem.WrongCode)
-            StepUpAnswer.NoAuthenticator -> done(State.Refused(Problem.NoAuthenticator))
+            StepUpAnswer.NoAuthenticator -> done(State.Refused(Problem.NoAuthenticator), asked)
             is StepUpAnswer.Failed ->
-                if (a.error == ApiError.SignInAgain || a.error == ApiError.UpdateRequired) done(State.Refused(Problem.Error(a.error)))
+                if (a.error == ApiError.SignInAgain || a.error == ApiError.UpdateRequired) done(State.Refused(Problem.Error(a.error)), asked)
                 else State.StepUp(problem = Problem.Error(a.error))
         }
     }
 
     private suspend fun answer(held: Pending<R>, afterStepUp: Boolean, asked: Int): State<T> =
         when (val r = send(held.request)) {
-            is ApiResult.Ok -> done(State.Done(r.value))
+            is ApiResult.Ok -> done(State.Done(r.value), asked)
             is ApiResult.Failed -> when (val e = r.error) {
                 ApiError.StepUpRequired ->
-                    if (afterStepUp) done(State.Refused(Problem.StepUpNotAccepted))
+                    if (afterStepUp) done(State.Refused(Problem.StepUpNotAccepted), asked)
                     else if (asked == generation) { pending = held; State.StepUp() } else State.Idle
-                else -> done(State.Refused(problemOf(e)))
+                else -> done(State.Refused(problemOf(e)), asked)
             }
         }
 
-    private fun done(state: State<T>): State<T> { pending = null; return state }
+    /** Drops the held request, unless the page moved on and a newer one is held: a late answer never touches that. */
+    private fun done(state: State<T>, asked: Int): State<T> { if (asked == generation) pending = null; return state }
 
     companion object {
         fun problemOf(error: ApiError): Problem = when (error) {

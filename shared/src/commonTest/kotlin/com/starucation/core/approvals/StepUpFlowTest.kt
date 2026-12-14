@@ -56,6 +56,29 @@ class StepUpFlowTest {
     }
 
     @Test
+    fun aLateAnswerFromALeftPageNeverDropsTheNewPagesHeldRequest() = runSuspend {
+        lateinit var flow: StepUpFlow<String, String>
+        val calls = mutableListOf<String>()
+        flow = StepUpFlow(
+            send = { r ->
+                calls += "send $r"
+                if (r == "approve a") {
+                    // While A is on its way the person leaves, opens B and taps: B asks for a code.
+                    flow.open()
+                    assertEquals(StepUpFlow.State.StepUp(), flow.start("approve b"))
+                    ApiResult.Ok("a done")
+                } else {
+                    ApiResult.Failed(ApiError.StepUpRequired)
+                }
+            },
+            confirm = { StepUpAnswer.Confirmed(false, "2026-12-14T10:05:00Z") },
+        )
+        assertEquals(StepUpFlow.State.Done("a done"), flow.start("approve a"))
+        assertTrue(flow.holdsRequest, "B's request is still held for its code")
+        assertEquals(listOf("send approve a", "send approve b"), calls)
+    }
+
+    @Test
     fun aWrongCodeKeepsThePromptAndSendsNothing() = runSuspend {
         val f = Fake(stepUp)
         f.code = StepUpAnswer.WrongCode
