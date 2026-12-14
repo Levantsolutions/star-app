@@ -11,6 +11,9 @@ import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
+import com.starucation.core.expenses.ReceiptType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -33,9 +36,11 @@ class InboxModelTest {
         val asked = mutableListOf<Pair<MailFolder, Int>>()
         var fail: ApiError? = null
         val replies = mutableListOf<Pair<String, String>>()
+        val files = mutableListOf<List<ReceiptFile>>()
         var replyAnswer: ApiResult<MailSent> = ApiResult.Ok(MailSent("m9", 1, flagged = false, heldFromGuardian = false, notice = null))
-        override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> {
+        override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> {
             replies += item.id to body
+            this.files += files
             return replyAnswer
         }
 
@@ -104,7 +109,7 @@ class InboxModelTest {
     fun aThrowIsAProblemNotACrash() = runBlocking {
         val m = model(object : InboxData {
             override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> = error("boom")
-            override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> = error("boom")
+            override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> = error("boom")
         }, mutableListOf())
         m.refresh()
         assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.list)
@@ -206,7 +211,7 @@ class InboxModelTest {
     @Test
     fun aThrowingReplyIsAProblemNotACrash() = runBlocking {
         val fake = object : InboxData by Fake() {
-            override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> = error("boom")
+            override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> = error("boom")
         }
         val m = model(fake, mutableListOf()).also { it.refresh() }
         m.startReply(first(m))
@@ -307,5 +312,56 @@ class InboxModelTest {
         m.sendReply()
         val text = drafting + m.state.value.toString()
         listOf("Private reply words", "Safeguarding notice text", "Trip letter", "Teacher One").forEach { assertFalse(it, it in text) }
+    }
+
+    private val pdf = ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF)
+
+    @Test
+    fun attachmentsGoWithTheReplyAndEndWithIt() = runBlocking {
+        val fake = Fake()
+        val m = ready(fake)
+        m.attach(listOf(pdf))
+        assertNull("no draft, nothing held", m.state.value.reply)
+        m.startReply(first(m))
+        m.editReply("Here is the form.")
+        m.attach(listOf(pdf, pdf))
+        assertEquals(2, m.state.value.reply?.files?.size)
+        assertTrue("the count only", m.state.value.reply.toString().contains("files=2"))
+        m.sendReply()
+        assertEquals(listOf(listOf(pdf, pdf)), fake.files)
+        assertNull(m.state.value.reply)
+        assertEquals(ReceiptLimits.INBOX, m.attachmentLimits)
+    }
+
+    @Test
+    fun aRefusedReplyKeepsItsAttachmentsAndDiscardDropsThem() = runBlocking {
+        val fake = Fake()
+        fake.replyAnswer = ApiResult.Failed(ApiError.Invalid(null))
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Here is the form.")
+        m.attach(listOf(pdf))
+        m.sendReply()
+        assertEquals(1, m.state.value.reply?.files?.size)
+        assertEquals(ApiError.Invalid(null), m.state.value.sendProblem)
+        m.attach(emptyList())
+        assertNull("a change clears the refusal", m.state.value.sendProblem)
+        m.discardReply()
+        assertNull(m.state.value.reply)
+    }
+
+    @Test
+    fun sendWaitsWhileAFileIsBeingRead() = runBlocking {
+        val fake = Fake()
+        val m = ready(fake)
+        m.startReply(first(m))
+        m.editReply("Here is the form.")
+        m.readingFile(true)
+        m.sendReply()
+        assertTrue("nothing sent while the file is read", fake.replies.isEmpty())
+        m.attach(listOf(pdf))
+        m.readingFile(false)
+        m.sendReply()
+        assertEquals(listOf(listOf(pdf)), fake.files)
     }
 }

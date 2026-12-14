@@ -651,6 +651,13 @@
     <string name="inbox_reply_sent">Antwort gesendet.</string>
     <string name="inbox_reply_flagged">Die Schutzprüfung der Schule hat diese Nachricht markiert.</string>
     <string name="inbox_reply_refused">Die Schule hat diese Antwort nicht angenommen. Prüfen Sie sie und versuchen Sie es erneut.</string>
+    <string name="inbox_attachment_row">Anhang %1$d · %2$s</string>
+    <string name="cd_remove_attachment">Anhang %1$d entfernen</string>
+    <string name="inbox_attach_file">Datei anhängen</string>
+    <string name="inbox_files_count">Diese Antwort hat bereits die größtmögliche Zahl an Anhängen.</string>
+    <string name="inbox_files_total">Zusammen sind diese Dateien zu groß zum Senden. Entfernen Sie eine und versuchen Sie es erneut.</string>
+    <string name="inbox_reply_files_refused">Die Antwort wurde nicht gesendet. Ein Anhang hat vielleicht den falschen Typ oder ist zu groß. Prüfen Sie die Dateien und versuchen Sie es erneut.</string>
+    <string name="inbox_reading_file">Datei wird gelesen…</string>
     <string name="inbox_reply_gone">Die Antwort wurde nicht gesendet. Die Nachricht oder die Nachrichten in der App sind vielleicht nicht mehr verfügbar.</string>
     <string name="inbox_reply_sent_unread">Antwort gesendet. Die Rückmeldung der Schule konnte nicht gelesen werden.</string>
     <string name="inbox_reply_unsure">Die Verbindung oder der Server ist ausgefallen, daher wurde diese Antwort vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>

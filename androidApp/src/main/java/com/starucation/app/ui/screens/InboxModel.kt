@@ -8,6 +8,8 @@ import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,14 +50,21 @@ data class InboxState(
  * A reply being written. Held in the shell's memory only: never in saved screen state, a log, a notification or a
  * file, and gone on send, on Discard and on sign-out. [toString] prints neither the text nor the message.
  */
-data class ReplyDraft(val to: MailItem, val text: String = "", val tried: Boolean = false) {
+data class ReplyDraft(
+    val to: MailItem,
+    val text: String = "",
+    val tried: Boolean = false,
+    val files: List<ReceiptFile> = emptyList(),
+    /** A picked file is still being read: Send waits for it. */
+    val reading: Boolean = false,
+) {
     /** Send was tapped with nothing to send. */
     val empty: Boolean get() = tried && text.isBlank()
 
     /** Longer than the contract allows. The text is kept whole, never cut, and Send waits until it is shorter. */
     val tooLong: Boolean get() = text.trim().length > MailRules.MAX_BODY
 
-    override fun toString() = "ReplyDraft(to=${to.id}, length=${text.length})"
+    override fun toString() = "ReplyDraft(to=${to.id}, length=${text.length}, files=${files.size})"
 }
 
 /**
@@ -142,6 +151,23 @@ class InboxModel(
         if (!s.sending) _state.value = s.copy(reply = d.copy(text = text), sendProblem = null)
     }
 
+    /** The files attached to the reply (step 10a), in memory only; never while it is sending. */
+    fun attach(files: List<ReceiptFile>) {
+        val s = _state.value
+        val d = s.reply ?: return
+        if (!s.sending) _state.value = s.copy(reply = d.copy(files = files), sendProblem = null)
+    }
+
+    /** A picked file started ([on]) or finished being read. */
+    fun readingFile(on: Boolean) {
+        val s = _state.value
+        val d = s.reply ?: return
+        _state.value = s.copy(reply = d.copy(reading = on))
+    }
+
+    /** What a reply may carry. */
+    val attachmentLimits: ReceiptLimits get() = source.attachmentLimits()
+
     fun discardReply() {
         if (!_state.value.sending) _state.value = _state.value.copy(reply = null, sendProblem = null)
     }
@@ -153,14 +179,14 @@ class InboxModel(
     fun sendReply() {
         val s = _state.value
         val d = s.reply ?: return
-        if (s.sending) return
+        if (s.sending || d.reading) return
         if (MailRules.body(d.text) == null) {
             _state.value = s.copy(reply = d.copy(tried = true))
             return
         }
         _state.value = s.copy(reply = d.copy(tried = true), sending = true, sendProblem = null)
         scope.launch {
-            when (val r = guarded { source.reply(d.to, d.text) }) {
+            when (val r = guarded { source.reply(d.to, d.text, d.files) }) {
                 is ApiResult.Ok -> {
                     _state.value = _state.value.copy(reply = null, sending = false, sent = r.value)
                     // The reply count changed: show what the school has now.

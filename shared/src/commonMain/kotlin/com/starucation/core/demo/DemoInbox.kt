@@ -9,6 +9,8 @@ import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 
 /**
  * The demo's inbox: the dataset's made-up messages for this persona in the inbox folder, newest first; the other
@@ -29,8 +31,10 @@ internal class DemoInbox(
         return ApiResult.Ok(MailPage(items, all.size, messages().count { it.unread }, page, size))
     }
 
-    override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> {
+    override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> {
         if (item.isSystem || MailRules.body(body) == null) return ApiResult.Failed(ApiError.Invalid(null))
+        // The demo sends nothing anywhere; it keeps the platform's limits so the screens behave the same.
+        if (!ReceiptLimits.INBOX.sendableAll(files)) return ApiResult.Failed(ApiError.Invalid(null))
         replies += 1
         return ApiResult.Ok(MailSent("demo-reply-$replies", 1, flagged = false, heldFromGuardian = false, notice = null))
     }

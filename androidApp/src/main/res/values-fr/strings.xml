@@ -658,6 +658,13 @@
     <string name="inbox_reply_sent">Réponse envoyée.</string>
     <string name="inbox_reply_flagged">L\'examen de protection de l\'école a signalé ce message.</string>
     <string name="inbox_reply_refused">L\'école n\'a pas accepté cette réponse. Vérifiez-la et réessayez.</string>
+    <string name="inbox_attachment_row">Pièce jointe %1$d · %2$s</string>
+    <string name="cd_remove_attachment">Retirer la pièce jointe %1$d</string>
+    <string name="inbox_attach_file">Joindre un fichier</string>
+    <string name="inbox_files_count">Cette réponse a atteint le nombre maximal de pièces jointes.</string>
+    <string name="inbox_files_total">Ensemble, ces fichiers sont trop volumineux. Retirez-en un et réessayez.</string>
+    <string name="inbox_reply_files_refused">La réponse n\'a pas été envoyée. Une pièce jointe est peut-être d\'un type non accepté ou trop volumineuse. Vérifiez les fichiers et réessayez.</string>
+    <string name="inbox_reading_file">Lecture du fichier…</string>
     <string name="inbox_reply_gone">La réponse n\'a pas été envoyée. Le message, ou la messagerie de l\'app, n\'est peut-être plus disponible.</string>
     <string name="inbox_reply_sent_unread">Réponse envoyée. La réponse de l\'école n\'a pas pu être lue.</string>
     <string name="inbox_reply_unsure">La connexion ou le serveur a échoué : cette réponse a peut-être été envoyée. Vérifiez les messages envoyés avant de réessayer.</string>

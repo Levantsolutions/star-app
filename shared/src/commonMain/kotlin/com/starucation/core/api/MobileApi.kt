@@ -323,11 +323,11 @@ class MobileApi(
         answer(send(route, token, body = body, idempotencyKey = idempotencyKey), null, parse)
 
     /** Sends one multipart [upload] to [route] (never repeated: it is a POST) and parses a 2xx answer with [parse]. */
-    internal suspend fun <T> upload(route: Route, token: String, upload: MultipartBody, parse: (JsonObject) -> T): ApiResult<T> {
+    internal suspend fun <T> upload(route: Route, token: String, upload: MultipartBody, unreadable: T? = null, parse: (JsonObject) -> T): ApiResult<T> {
         val sent = send(route, token, upload = upload)
         // Step 1.6: 413 is a file over the limit or the school's storage full, a refusal of this file.
         if (sent is Sent.Response && sent.response.status == HTTP_TOO_LARGE) return ApiResult.Failed(ApiError.Invalid(codeOrNull(sent.response) ?: TOO_LARGE))
-        return answer(sent, null, parse)
+        return answer(sent, unreadable, parse)
     }
 
     private fun <T> answer(sent: Sent, unreadable: T?, parse: (JsonObject) -> T): ApiResult<T> =

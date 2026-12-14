@@ -981,18 +981,19 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
 
+
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
 private const val FORM_END_OFFSET = 100_000
 
 /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
-private val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
+internal val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
 
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
 private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
-private fun inboxMail(arabic: Boolean): List<MailItem> {
+internal fun inboxMail(arabic: Boolean): List<MailItem> {
     fun m(id: String, from: String, subject: String, preview: String, hoursAgo: Long, read: Boolean, starred: Boolean = false, replies: Int = 0) = MailItem(
         id = id, mailId = "m-$id", subject = subject, preview = preview, sender = MailPerson("u-$id", from, "TEACHER"),
         recipients = listOf(MailPerson("g1", if (arabic) "ولي الأمر الأول" else "Guardian One", "GUARDIAN")), recipientCount = 1,
@@ -1022,7 +1023,7 @@ private fun shotNotice(arabic: Boolean): String = if (arabic) {
 }
 
 /** The demo source with [inboxMail] in the inbox and one sent message, and a reply that the school flags with [shotNotice]. */
-private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
+internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSource =
     object : SchoolDataSource by inner {
         override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
             val items = when (folder) {
@@ -1033,7 +1034,7 @@ private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSou
             return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
         }
 
-        override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
+        override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> =
             ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice(arabic)))
     }
 

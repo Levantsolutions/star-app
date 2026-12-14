@@ -682,6 +682,13 @@
     <string name="inbox_reply_sent">أُرسل الرد.</string>
     <string name="inbox_reply_flagged">علّمت مراجعة الحماية في المدرسة هذه الرسالة.</string>
     <string name="inbox_reply_refused">لم تقبل المدرسة هذا الرد. راجعه وحاول مرة أخرى.</string>
+    <string name="inbox_attachment_row">المرفق %1$d · %2$s</string>
+    <string name="cd_remove_attachment">إزالة المرفق %1$d</string>
+    <string name="inbox_attach_file">إرفاق ملف</string>
+    <string name="inbox_files_count">بلغ هذا الرد الحد الأقصى من المرفقات.</string>
+    <string name="inbox_files_total">هذه الملفات معًا أكبر من أن تُرسل. أزل أحدها وحاول مرة أخرى.</string>
+    <string name="inbox_reply_files_refused">لم يُرسل الرد. قد يكون أحد المرفقات من نوع غير مقبول أو كبيرًا جدًا. راجع الملفات وحاول مرة أخرى.</string>
+    <string name="inbox_reading_file">جارٍ قراءة الملف…</string>
     <string name="inbox_reply_gone">لم يُرسل الرد. ربما لم تعد الرسالة، أو الرسائل في التطبيق، متاحة.</string>
     <string name="inbox_reply_sent_unread">أُرسل الرد. تعذّرت قراءة جواب المدرسة.</string>
     <string name="inbox_reply_unsure">تعطّل الاتصال أو الخادم، لذلك ربما أُرسل هذا الرد. راجع المرسلة قبل أن تحاول مرة أخرى.</string>

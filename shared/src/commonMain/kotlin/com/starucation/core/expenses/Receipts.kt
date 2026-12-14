@@ -10,6 +10,9 @@ enum class ReceiptType(val mime: String, val ext: String) {
     /** The file name sent with the part: never the person's own file name. */
     val partName: String get() = "receipt.$ext"
 
+    /** The file name an inbox attachment is sent under. */
+    val attachmentName: String get() = "attachment.$ext"
+
     companion object {
         fun fromMime(mime: String): ReceiptType? = entries.firstOrNull { it.mime.equals(mime.trim(), ignoreCase = true) }
 
@@ -42,10 +45,11 @@ class ReceiptFile(val bytes: ByteArray, val type: ReceiptType) {
 }
 
 /**
- * The receipt limits: the contract's own (PDF, JPEG, PNG or WebP; 4 MB a file; 10 on a claim), narrowed by what the
- * capability answer lists, never widened.
+ * The upload limits: the contract's own (PDF, JPEG, PNG or WebP; 4 MB a file; 10 receipts on a claim, or 3 attachments
+ * of 4 MB together on an inbox message), narrowed by what the capability answer lists, never widened. [maxTotalBytes]
+ * is the limit on the files together, when there is one.
  */
-data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<ReceiptType>) {
+data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<ReceiptType>, val maxTotalBytes: Long? = null) {
     enum class Problem { TYPE, SIZE, COUNT }
 
     /** The picker's MIME filter. */
@@ -67,11 +71,32 @@ data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<R
     /** Whether one more receipt may join [held] receipts. */
     fun roomFor(held: Int): Boolean = held < maxFiles
 
+    /** Whether [held] files, together, are within [maxTotalBytes]. */
+    fun fitsTogether(held: List<ReceiptFile>): Boolean = maxTotalBytes == null || held.sumOf { it.bytes.size.toLong() } <= maxTotalBytes
+
+    /** The check before a message with [files] is sent: not too many, each [sendable], and within the total. */
+    fun sendableAll(files: List<ReceiptFile>): Boolean = files.size <= maxFiles && files.all(::sendable) && fitsTogether(files)
+
     companion object {
         const val CONTRACT_MAX_BYTES = 4L * 1024 * 1024
         const val CONTRACT_MAX_FILES = 10
 
+        /** An inbox message takes up to 3 files, 4 MB together (step 1.6); GIF is not among the types at all. */
+        const val INBOX_MAX_FILES = 3
+        const val INBOX_MAX_TOTAL_BYTES = 4L * 1024 * 1024
+
         val CONTRACT = ReceiptLimits(CONTRACT_MAX_BYTES, CONTRACT_MAX_FILES, ReceiptType.entries.toSet())
+
+        val INBOX = ReceiptLimits(CONTRACT_MAX_BYTES, INBOX_MAX_FILES, ReceiptType.entries.toSet(), INBOX_MAX_TOTAL_BYTES)
+
+        /** The inbox's limits: the contract's, narrowed by the answer's `uploads` (its `maxFiles` is per request). */
+        fun inbox(answer: CapabilityAnswer): ReceiptLimits {
+            val base = from(answer)
+            return base.copy(
+                maxFiles = answer.uploadMaxFiles?.takeIf { it > 0 }?.coerceAtMost(INBOX_MAX_FILES) ?: INBOX_MAX_FILES,
+                maxTotalBytes = INBOX_MAX_TOTAL_BYTES,
+            )
+        }
 
         fun from(answer: CapabilityAnswer): ReceiptLimits {
             val listed = answer.uploadTypes.mapNotNull(ReceiptType::fromMime).toSet()

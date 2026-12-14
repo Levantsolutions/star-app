@@ -6,6 +6,8 @@ import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arr
 import com.starucation.core.json.bool
@@ -15,6 +17,9 @@ import com.starucation.core.json.obj
 import com.starucation.core.json.objects
 import com.starucation.core.json.str
 import com.starucation.core.json.strOrNull
+import com.starucation.core.net.FilePart
+import com.starucation.core.net.Multipart
+import com.starucation.core.net.MultipartBody
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -33,16 +38,26 @@ class InboxApi(private val api: MobileApi) {
     }
 
     /**
-     * `POST /api/v1/mobile/inbox` with exactly `{ body, parentId }`: JSON, no recipients, subject, attachments or
-     * reply-all. A body that is empty or over the contract's limit, or an empty parent, is never sent: it reads as
+     * `POST /api/v1/mobile/inbox` with exactly `{ body, parentId }`: no recipients, subject or reply-all. Without [files]
+     * it goes as JSON; with them (step 1.6) as `multipart/form-data`, that object as JSON text in a `payload` field and one
+     * `file` part for each file, named `attachment.<ext>`, never the person's file name. A body that is empty or over the
+     * contract's limit, an empty parent, or files over the contract's count or total are never sent: they read as
      * invalid. Never retried (a POST is not idempotent). Any 2xx is a sent message, even when its answer cannot be read.
      */
-    suspend fun reply(token: String, parentId: String, body: String): ApiResult<MailSent> {
+    suspend fun reply(token: String, parentId: String, body: String, files: List<ReceiptFile> = emptyList()): ApiResult<MailSent> {
         val json = replyBody(parentId, body) ?: return ApiResult.Failed(ApiError.Invalid(null))
-        return api.call(ContractV1.INBOX_SEND, token, body = json, unreadable = MailSent.UNREADABLE, parse = ::parseSent)
+        if (files.isEmpty()) return api.call(ContractV1.INBOX_SEND, token, body = json, unreadable = MailSent.UNREADABLE, parse = ::parseSent)
+        val upload = replyUpload(json, files) ?: return ApiResult.Failed(ApiError.Invalid(null))
+        return api.upload(ContractV1.INBOX_SEND, token, upload, unreadable = MailSent.UNREADABLE, parse = ::parseSent)
     }
 
     companion object {
+        /** The multipart body for [json] and [files], or null when the files break the contract's count or total. */
+        fun replyUpload(json: String, files: List<ReceiptFile>): MultipartBody? {
+            if (files.size > ReceiptLimits.INBOX_MAX_FILES || !ReceiptLimits.INBOX.fitsTogether(files)) return null
+            return Multipart.form("payload", json, "file", files.map { FilePart(it.type.attachmentName, it.type.mime, it.bytes) })
+        }
+
         /** The request body, or null when it must not be sent. */
         fun replyBody(parentId: String, body: String): String? {
             val text = MailRules.body(body) ?: return null

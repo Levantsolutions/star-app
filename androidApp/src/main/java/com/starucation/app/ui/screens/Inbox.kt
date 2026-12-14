@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,13 +67,13 @@ private const val REPLY_COUNT_FROM = 500
  * previews, names and replies are shown as plain text and never logged or notified.
  */
 @Composable
-fun InboxScreen(padding: PaddingValues, model: ShellModel) {
+fun InboxScreen(padding: PaddingValues, model: ShellModel, list: LazyListState = rememberLazyListState()) {
     val state by model.inbox.state.collectAsState()
     LaunchedEffect(Unit) { model.inbox.refresh() }
     val shell = model.state.collectAsState().value
     val zone = shell.schoolTimeZone
     val canReply = model.isDemo || shell.engine.canWriteFeature(PlatformFeatures.INBOX)
-    val scroll = rememberLazyListState()
+    val scroll = list
     // After a reply, the confirmation or the school's safeguarding notice sits just under the heading and folders: go
     // back to the top so it is in view with the heading that names the screen.
     LaunchedEffect(state.sent) { if (state.sent != null) scroll.animateScrollToItem(0) }
@@ -178,8 +179,9 @@ private fun MailCard(m: MailItem, sent: Boolean, zone: String?, onReply: (() -> 
 }
 
 /**
- * A reply to one message: the text, then Send and Discard. Plain text only, JSON, no attachments. The text is held in
- * memory and goes nowhere but the request.
+ * A reply to one message: the text, up to the contract's attachments (step 10a: PDF or photo, from the document
+ * picker only, one row each by place, never a file name), then Send and Discard. Without attachments the reply goes as
+ * JSON; with them as multipart. The text and the files are held in memory and go nowhere but the request.
  */
 @Composable
 private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
@@ -200,9 +202,16 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         )
         if (d.empty) Notice(stringResource(R.string.inbox_reply_empty), NoticeTone.ERROR)
         if (d.tooLong) Notice(stringResource(R.string.inbox_reply_too_long), NoticeTone.ERROR)
-        state.sendProblem?.let { Notice(replyProblemText(it), NoticeTone.ERROR) }
+        ReceiptsField(
+            d.files, model::attach, model.attachmentLimits, camera = false, enabled = !state.sending, use = FileUse.ATTACHMENTS,
+            onReading = model::readingFile,
+        )
+        state.sendProblem?.let { Notice(replyProblemText(it, hadFiles = d.files.isNotEmpty()), NoticeTone.ERROR) }
         if (state.sending) {
             FamilyMuted(stringResource(R.string.notices_sending))
+        } else if (d.reading) {
+            // A picked file is still being read: Send waits, so the reply never goes without it.
+            FamilyMuted(stringResource(R.string.inbox_reading_file))
         } else {
             PrimaryButton(stringResource(R.string.inbox_reply_send), model::sendReply)
             QuietButton(stringResource(R.string.notices_discard), model::discardReply)
@@ -228,8 +237,10 @@ private fun SentNote(sent: MailSent) {
 
 /** A fixed message for each refusal, chosen by its kind; the school's own error text is never shown. */
 @Composable
-private fun replyProblemText(e: ApiError): String = when (e) {
-    is ApiError.Invalid, is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
+private fun replyProblemText(e: ApiError, hadFiles: Boolean): String = when (e) {
+    // With attachments, a refusal (400, 413, 422) is most likely about a file: say so. A 429 keeps the shared wording.
+    is ApiError.Invalid -> stringResource(if (hadFiles) R.string.inbox_reply_files_refused else R.string.inbox_reply_refused)
+    is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
     ApiError.NotFound -> stringResource(R.string.inbox_reply_gone)
     // The request may have reached the school before the connection dropped or the server failed (a POST is never
     // retried): never invite a blind second send. A gateway error in front of the platform is as unsure.

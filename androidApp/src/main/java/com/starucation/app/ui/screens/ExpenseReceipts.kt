@@ -44,7 +44,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Why a picked file was not taken. The person is told about "that file", never by its name. */
-internal enum class ReceiptRefusal { TYPE, SIZE, UNREADABLE, COUNT }
+internal enum class ReceiptRefusal { TYPE, SIZE, UNREADABLE, COUNT, TOTAL }
+
+/** What the files are for: a claim's receipts, or a message's attachments (step 10a). Only the words differ. */
+internal enum class FileUse { RECEIPTS, ATTACHMENTS }
 
 internal sealed interface PickedReceipt {
     class Taken(val file: ReceiptFile) : PickedReceipt
@@ -102,26 +105,38 @@ internal fun ReceiptType.label(): String = when (this) {
 }
 
 /**
- * The receipts of a claim being made or changed: one row each ("Receipt 1 · PDF", never a file name) with Remove, then
- * "Choose a file" through the system's document picker, which needs no permission. The camera is offered only in the
- * demo ([camera]). [held] lives in the caller's plain state, so nothing of it is saved or outlives the screen.
+ * The receipts of a claim being made or changed, or a message's attachments ([use]): one row each ("Receipt 1 · PDF",
+ * never a file name) with Remove, then "Choose a file" through the system's document picker, which needs no
+ * permission. The camera is offered only in the demo ([camera]). [held] lives in the caller's plain state, so nothing of
+ * it is saved or outlives the screen.
  */
 @Composable
-internal fun ReceiptsField(held: List<ReceiptFile>, onChange: (List<ReceiptFile>) -> Unit, limits: ReceiptLimits, camera: Boolean, enabled: Boolean) {
+internal fun ReceiptsField(
+    held: List<ReceiptFile>, onChange: (List<ReceiptFile>) -> Unit, limits: ReceiptLimits, camera: Boolean, enabled: Boolean,
+    use: FileUse = FileUse.RECEIPTS,
+    onReading: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refusal by remember { mutableStateOf<ReceiptRefusal?>(null) }
     var reading by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(held)
     val change by rememberUpdatedState(onChange)
+    val readingNow by rememberUpdatedState(onReading)
 
     fun take(uri: Uri, afterRead: () -> Unit) {
         reading = true
+        readingNow(true)
         scope.launch {
-            val picked = try { withContext(Dispatchers.IO) { readReceipt(context, uri, limits) } } finally { afterRead(); reading = false }
+            // The caller hears when the read ends, even when it is cancelled (the field left the screen), so a send
+            // never waits on a read that will not finish.
+            val picked = try { withContext(Dispatchers.IO) { readReceipt(context, uri, limits) } } finally {
+                afterRead(); reading = false; readingNow(false)
+            }
             when {
                 picked is PickedReceipt.Refused -> refusal = picked.why
                 !limits.roomFor(current.size) -> refusal = ReceiptRefusal.COUNT
+                picked is PickedReceipt.Taken && !limits.fitsTogether(current + picked.file) -> refusal = ReceiptRefusal.TOTAL
                 picked is PickedReceipt.Taken -> { refusal = null; change(current + picked.file) }
             }
         }
@@ -142,19 +157,17 @@ internal fun ReceiptsField(held: List<ReceiptFile>, onChange: (List<ReceiptFile>
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         held.forEachIndexed { i, file ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.expenses_receipt_row, i + 1, file.type.label()),
-                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
-                )
-                val name = stringResource(R.string.cd_remove_receipt, i + 1)
+                val row = if (use == FileUse.ATTACHMENTS) R.string.inbox_attachment_row else R.string.expenses_receipt_row
+                Text(stringResource(row, i + 1, file.type.label()), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                val name = stringResource(if (use == FileUse.ATTACHMENTS) R.string.cd_remove_attachment else R.string.cd_remove_receipt, i + 1)
                 QuietButton(stringResource(R.string.expenses_remove_receipt), {
-                    if (enabled) change(current.filterIndexed { j, _ -> j != i })
+                    if (enabled) { refusal = null; change(current.filterIndexed { j, _ -> j != i }) }
                 }, modifier = Modifier.semantics { contentDescription = name })
             }
         }
-        refusal?.let { Notice(refusalText(it), NoticeTone.ERROR) }
+        refusal?.let { Notice(refusalText(it, use), NoticeTone.ERROR) }
         if (limits.roomFor(held.size)) {
-            SecondaryButton(stringResource(R.string.expenses_choose_file), {
+            SecondaryButton(stringResource(if (use == FileUse.ATTACHMENTS) R.string.inbox_attach_file else R.string.expenses_choose_file), {
                 if (enabled && !reading) {
                     try { choose.launch(limits.mimeTypes.toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
                 }
@@ -171,20 +184,23 @@ internal fun ReceiptsField(held: List<ReceiptFile>, onChange: (List<ReceiptFile>
                 })
             }
         } else {
-            Text(stringResource(R.string.expenses_file_count), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+            Text(stringResource(countText(use)), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
     }
 }
 
 @Composable
-private fun refusalText(why: ReceiptRefusal): String = stringResource(
+private fun refusalText(why: ReceiptRefusal, use: FileUse): String = stringResource(
     when (why) {
         ReceiptRefusal.TYPE -> R.string.expenses_file_type
         ReceiptRefusal.SIZE -> R.string.expenses_file_size
         ReceiptRefusal.UNREADABLE -> R.string.expenses_file_unreadable
-        ReceiptRefusal.COUNT -> R.string.expenses_file_count
+        ReceiptRefusal.COUNT -> countText(use)
+        ReceiptRefusal.TOTAL -> R.string.inbox_files_total
     }
 )
+
+private fun countText(use: FileUse): Int = if (use == FileUse.ATTACHMENTS) R.string.inbox_files_count else R.string.expenses_file_count
 
 private const val HEAD_BYTES = 16
 private const val BUFFER_BYTES = 16 * 1024
