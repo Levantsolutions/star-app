@@ -785,5 +785,6 @@
     <string name="chat_send">Senden</string>
     <string name="chat_count">%1$s/%2$s</string>
     <string name="chat_not_sent">Nicht gesendet. Ihre Nachricht ist noch da. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
+    <string name="chat_unconfirmed">Wir konnten nicht bestätigen, ob Ihre Nachricht gesendet wurde. Prüfen Sie die Unterhaltung, bevor Sie erneut senden. Ihre Nachricht ist noch da.</string>
     <string name="chat_limit">Sie haben das Nachrichtenlimit erreicht. Versuchen Sie es später erneut.</string>
 </resources>

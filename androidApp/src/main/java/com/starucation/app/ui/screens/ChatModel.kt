@@ -55,8 +55,12 @@ data class ChatScreenState(
             "draft=${draft.length} chars, note=$note, picking=$picking, composeTo=${composeTo?.id})"
 }
 
-/** What the composer says after a send that did not go through: not sent (the draft stays), the limit, or the neutral line. */
-enum class SendNote { NOT_SENT, LIMIT, CANT_SEND }
+/**
+ * What the composer says after a send that did not go through: not sent (a read showed it is not there; the draft stays),
+ * unconfirmed (the answer was uncertain and the read to check failed too, so the app does not know; the draft stays),
+ * the limit, or the neutral line.
+ */
+enum class SendNote { NOT_SENT, UNCONFIRMED, LIMIT, CANT_SEND }
 
 /**
  * Guardian chat, read and block (wiring step 8a, D-094); writing is in [composer] (8b, D-095). The screen polls through [pollList] and [pollThread] only while
@@ -167,13 +171,13 @@ class ChatModel(
     }
 
     /**
-     * "Not sent" was shown because the check after an uncertain answer could not tell. A later read that brings a new
+     * "Not sent" or "couldn't confirm" was shown after an uncertain answer. A later read that brings a new
      * message of the guardian's own with exactly the kept text means it did land: the line and the draft go, so the same
      * text is not sent twice.
      */
     private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
         // Only messages new to a page already shown: an older identical message on a first read never counts.
-        if (s.note != SendNote.NOT_SENT || s.sending || held == null) return s
+        if ((s.note != SendNote.NOT_SENT && s.note != SendNote.UNCONFIRMED) || s.sending || held == null) return s
         val body = ChatText.prepare(s.draft) ?: return s
         val seen = held.messages.map { it.id }.toSet()
         val landed = page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }

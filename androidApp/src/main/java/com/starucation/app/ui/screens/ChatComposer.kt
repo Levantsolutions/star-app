@@ -215,7 +215,13 @@ class ChatComposer internal constructor(
         val arrived = page?.messages?.any { it.mine && it.body.trim() == a.body && it.id !in a.seen } == true
         val held = (s.thread as? Load.Ready)?.value
         val thread = if (page != null && held != null) Load.Ready(ChatModel.newer(held, page), now()) else s.thread
-        store.value = s.copy(sending = false, thread = thread, draft = if (arrived) "" else s.draft, note = if (arrived) null else SendNote.NOT_SENT)
+        // Not there after a read that worked: not sent. The read failed too: the app does not know, and says so.
+        val note = when {
+            arrived -> null
+            page == null -> SendNote.UNCONFIRMED
+            else -> SendNote.NOT_SENT
+        }
+        store.value = s.copy(sending = false, thread = thread, draft = if (arrived) "" else s.draft, note = note)
     }
 
     /**
@@ -245,13 +251,15 @@ class ChatComposer internal constructor(
             return
         }
         if (moved == null || landed == false) {
-            store.value = cur.copy(sending = false, note = SendNote.NOT_SENT)
+            // Only a list read that worked, from a list held before the send, can say the message is not there.
+            val known = list != null && before != null
+            store.value = cur.copy(sending = false, note = if (known) SendNote.NOT_SENT else SendNote.UNCONFIRMED)
             return
         }
         chat.open(moved.id)
-        // Landed: the conversation opens. Moved but could not be read: it opens with "Not sent" and the draft kept,
+        // Landed: the conversation opens. Moved but could not be read: it opens with "couldn't confirm" and the draft kept,
         // so the guardian sees it and the next read can still confirm the message (and clear both) before any resend.
-        store.value = if (landed == true) store.value.copy(sending = false) else store.value.copy(sending = false, note = SendNote.NOT_SENT, draft = cur.draft)
+        store.value = if (landed == true) store.value.copy(sending = false) else store.value.copy(sending = false, note = SendNote.UNCONFIRMED, draft = cur.draft)
     }
 
     /** Whether conversation [id] holds a message of the guardian's own with the sent text, newer than [after]; null when it could not be read. */

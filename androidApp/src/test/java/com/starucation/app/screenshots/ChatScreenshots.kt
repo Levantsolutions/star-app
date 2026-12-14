@@ -93,11 +93,11 @@ abstract class ChatScreenshots(private val lang: String) {
     }
 
     private fun chatScreen(
-        name: String, dark: Boolean, fontScale: Float, open: String? = null, sendError: ApiError? = null, then: (ChatModel) -> Unit = {},
+        name: String, dark: Boolean, fontScale: Float, open: String? = null, sendError: ApiError? = null, unreadable: Boolean = false, then: (ChatModel) -> Unit = {},
     ) =
         shot(name, dark, fontScale) {
             val chat = remember {
-                ChatModel(ShotChats(sendError), CoroutineScope(Dispatchers.Unconfined), { 0L }) { }.also {
+                ChatModel(ShotChats(sendError, unreadable), CoroutineScope(Dispatchers.Unconfined), { 0L }) { }.also {
                     runBlocking {
                         it.refreshList()
                         if (open != null) {
@@ -168,6 +168,16 @@ abstract class ChatScreenshots(private val lang: String) {
     @Test fun notSentDark() = notSentShot(dark = true)
     @Test fun notSentText200() = notSentShot(fontScale = 2f)
 
+    /** The answer never came and the check could not read the conversation either: "couldn't confirm", and the draft stays. */
+    private fun unconfirmedShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_unconfirmed", dark, fontScale, TEACHER, sendError = ApiError.Offline, unreadable = true) {
+            it.composer.edit(DRAFT)
+            it.composer.send()
+        }
+    @Test fun unconfirmed() = unconfirmedShot()
+    @Test fun unconfirmedDark() = unconfirmedShot(dark = true)
+    @Test fun unconfirmedText200() = unconfirmedShot(fontScale = 2f)
+
     /** A 404 on send: the neutral line in place of the composer, the same words for every reason. */
     private fun cantSendShot(dark: Boolean = false, fontScale: Float = 1f) =
         chatScreen("real_chat_cant_send", dark, fontScale, TEACHER, sendError = ApiError.NotFound) {
@@ -183,7 +193,9 @@ abstract class ChatScreenshots(private val lang: String) {
  * Made-up conversations: a teacher about Child One, the office about no child (blocked by the guardian), and a closed
  * one. A send answers [sendError] when given, else lands.
  */
-private class ShotChats(private val sendError: ApiError?) : ChatData {
+private class ShotChats(private val sendError: ApiError?, private val unreadable: Boolean = false) : ChatData {
+    // After a send, with [unreadable], every read of a conversation fails (the check after an uncertain answer).
+    private var tried = false
     private val teacher = ChatPerson("staff-1", "Teacher One", "Class teacher")
     private val office = ChatPerson("staff-2", "Office", "School office")
     private val childOne = ChatChild("child-1", "Child One")
@@ -221,6 +233,7 @@ private class ShotChats(private val sendError: ApiError?) : ChatData {
         ApiResult.Ok(ChatList(threads, unread = 2, contacts = emptyList(), notice = NOTICE))
 
     override suspend fun chat(id: String, cursor: String?, before: String?): ApiResult<ChatConversation> {
+        if (unreadable && tried) return ApiResult.Failed(ApiError.Offline)
         val t = threads.firstOrNull { it.id == id } ?: return ApiResult.Failed(ApiError.NotFound)
         return ApiResult.Ok(
             ChatConversation(
@@ -238,6 +251,7 @@ private class ShotChats(private val sendError: ApiError?) : ChatData {
         ApiResult.Ok(ChatList(threads, unread = 2, contacts = contacts, notice = NOTICE))
 
     override suspend fun sendChat(body: String, to: ChatTarget): ApiResult<ChatSent> {
+        tried = true
         sendError?.let { return ApiResult.Failed(it) }
         val message = ChatMessage("m-9", body, mine = true, createdAt = "2026-12-14T15:30:00Z", readAt = null)
         return ApiResult.Ok(ChatSent(message, TEACHER, "c-2"))

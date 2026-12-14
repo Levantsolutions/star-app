@@ -46,6 +46,7 @@ class ChatComposerTest {
         var sendError: ApiError? = null
         var readFails = 0
         var newThreadId = "t2"
+        var listFails = 0
         var staffReplyOnNew = false
 
         fun at(): String = "2026-12-14T09:%02d:00Z".format(clock++)
@@ -55,7 +56,14 @@ class ChatComposerTest {
             return ChatMessage("$id-m${list.size + 1}", body, mine, at(), null).also { list += it }
         }
 
-        override suspend fun chats(): ApiResult<ChatList> = ApiResult.Ok(
+        override suspend fun chats(): ApiResult<ChatList> = if (listFails > 0) {
+            listFails--
+            ApiResult.Failed(ApiError.Offline)
+        } else {
+            list()
+        }
+
+        private fun list(): ApiResult<ChatList> = ApiResult.Ok(
             ChatList(
                 threads.map { (id, ms) -> ChatThread(id, ChatState.OPEN, TEACHER, CHILD, ms.last().createdAt, ms.last().let { ChatPreview(it.body.take(3), it.mine) }, 0) },
                 0, emptyList(), "School staff can read conversations here.",
@@ -154,7 +162,8 @@ class ChatComposerTest {
         fake.readFails = 1
         m.composer.edit("Thank you")
         m.composer.send()
-        assertEquals(SendNote.NOT_SENT, m.state.value.note)
+        // The check failed too: the app does not know, and does not say "Not sent".
+        assertEquals(SendNote.UNCONFIRMED, m.state.value.note)
         assertEquals("Thank you", m.state.value.draft)
         // The next poll brings the guardian's own message: the line and the draft go, so it is not sent twice.
         m.refreshThread()
@@ -191,9 +200,38 @@ class ChatComposerTest {
         fake.readFails = 1
         m.composer.send()
         assertEquals("t2", m.state.value.openId)
-        assertEquals(SendNote.NOT_SENT, m.state.value.note)
+        assertEquals(SendNote.UNCONFIRMED, m.state.value.note)
         assertEquals("Is the trip on Friday?", m.state.value.draft)
         assertEquals(1, fake.posts)
+    }
+
+    @Test
+    fun anUncertainNewMessageWithAnUnreadableListIsUnconfirmed() = runBlocking {
+        val fake = Fake().apply { sendError = ApiError.Offline }
+        val m = model(fake)
+        m.refreshList()
+        m.composer.pick()
+        m.composer.choose(CONTACT)
+        m.composer.edit("Is the trip on Friday?")
+        fake.listFails = 1
+        m.composer.send()
+        assertEquals(SendNote.UNCONFIRMED, m.state.value.note)
+        assertEquals("Is the trip on Friday?", m.state.value.draft)
+        assertEquals(1, fake.posts)
+    }
+
+    @Test
+    fun anUncertainNewMessageThatIsNotThereIsNotSent() = runBlocking {
+        val fake = Fake().apply { sendError = ApiError.Offline }
+        val m = model(fake)
+        m.refreshList()
+        m.composer.pick()
+        m.composer.choose(CONTACT)
+        m.composer.edit("Is the trip on Friday?")
+        m.composer.send()
+        // The list read worked and nothing moved: it is known not to have landed.
+        assertEquals(SendNote.NOT_SENT, m.state.value.note)
+        assertEquals("Is the trip on Friday?", m.state.value.draft)
     }
 
     @Test
