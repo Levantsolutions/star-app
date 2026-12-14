@@ -4,6 +4,8 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.InboxApi
 import com.starucation.core.capability.PlatformFeatures
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 
 /**
  * The inbox in real mode (step 1.2, feature `inbox`). Reading needs the answer to list `inbox`; a reply needs it for
@@ -17,9 +19,13 @@ class PlatformInbox(
     override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> =
         if (answers.value.has(PlatformFeatures.INBOX)) api.page(token(), folder, page) else ApiResult.Failed(ApiError.NotOpenToApp)
 
-    override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> = when {
+    override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> = when {
         !answers.value.canWrite(PlatformFeatures.INBOX) -> ApiResult.Failed(ApiError.NotOpenToApp)
         item.isSystem -> ApiResult.Failed(ApiError.Invalid(null))
-        else -> api.reply(token(), item.replyParent, body)
+        // Attachments within the school's limits only, each checked again: its type, size and a JPEG with no metadata.
+        files.isNotEmpty() && !attachmentLimits().sendableAll(files) -> ApiResult.Failed(ApiError.Invalid(null))
+        else -> api.reply(token(), item.replyParent, body, files)
     }
+
+    override fun attachmentLimits(): ReceiptLimits = ReceiptLimits.inbox(answers.value)
 }

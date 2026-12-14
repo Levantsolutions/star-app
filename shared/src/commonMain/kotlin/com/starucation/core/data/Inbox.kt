@@ -1,6 +1,8 @@
 package com.starucation.core.data
 
 import com.starucation.core.api.ApiResult
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptLimits
 
 /**
  * The school inbox (contract v1 step 1.2, feature `inbox`; wiring steps 3d-4a and 3d-4b): one page of a folder at a
@@ -12,8 +14,14 @@ interface InboxData {
     /** Page [page] (from 1) of [folder], newest first, [MailFolder.PAGE_SIZE] at a time. */
     suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage>
 
-    /** Replies to [item] with [body] (wiring step 3d-4b). Sent once, never retried. */
-    suspend fun reply(item: MailItem, body: String): ApiResult<MailSent>
+    /**
+     * Replies to [item] with [body] (wiring step 3d-4b) and any attached [files] (step 10a, contract step 1.6). Sent once,
+     * never retried. The files are held in memory only and never named by the person's file name.
+     */
+    suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile> = emptyList()): ApiResult<MailSent>
+
+    /** What a reply may carry: the contract's 3 files, 4 MB together, narrowed by the school's answer. */
+    fun attachmentLimits(): ReceiptLimits = ReceiptLimits.INBOX
 }
 
 /** The contract's limits on a message body (openapi `MailSend`). */

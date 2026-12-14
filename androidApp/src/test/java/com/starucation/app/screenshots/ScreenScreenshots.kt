@@ -518,6 +518,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         dark: Boolean = false,
         reply: String? = null,
         send: Boolean = false,
+        files: Int = 0,
     ) = demo(
         Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
         wrap = { inner -> inboxSource(inner, arabic) },
@@ -526,6 +527,8 @@ abstract class ScreenScreenshots(private val lang: String) {
             reply?.let { text ->
                 shell.inbox.startReply(inboxMail(arabic).first())
                 shell.inbox.editReply(text)
+                // Made-up PDFs, as the picker hands them on: the rows show only their place and kind.
+                if (files > 0) shell.inbox.attach(List(files) { ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF) })
                 if (send) shell.inbox.sendReply()
             }
         },
@@ -541,6 +544,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianInboxReply() = inboxShot("inbox_reply", reply = shotReply)
     @Test fun guardianInboxReplyDark() = inboxShot("inbox_reply_dark", dark = true, reply = shotReply)
     @Test fun guardianInboxReplyLargeText() = inboxShot("inbox_reply_text200", fontScale = 2f, reply = shotReply)
+    // ---- a reply with two attachments (wiring step 10a), light, dark and at 200% text ----
+    @Test fun guardianInboxReplyFiles() = inboxShot("inbox_reply_files", reply = shotReply, files = 2)
+    @Test fun guardianInboxReplyFilesDark() = inboxShot("inbox_reply_files_dark", dark = true, reply = shotReply, files = 2)
+    @Test fun guardianInboxReplyFilesLargeText() = inboxShot("inbox_reply_files_text200", fontScale = 2f, reply = shotReply, files = 2)
     @Test fun guardianInboxReplyFlagged() = inboxShot("inbox_reply_flagged", reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedDark() = inboxShot("inbox_reply_flagged_dark", dark = true, reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedLargeText() = inboxShot("inbox_reply_flagged_text200", fontScale = 2f, reply = shotReply, send = true)
@@ -1033,7 +1040,7 @@ private fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSou
             return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
         }
 
-        override suspend fun reply(item: MailItem, body: String): ApiResult<MailSent> =
+        override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> =
             ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice(arabic)))
     }
 

@@ -178,8 +178,9 @@ private fun MailCard(m: MailItem, sent: Boolean, zone: String?, onReply: (() -> 
 }
 
 /**
- * A reply to one message: the text, then Send and Discard. Plain text only, JSON, no attachments. The text is held in
- * memory and goes nowhere but the request.
+ * A reply to one message: the text, up to the contract's attachments (step 10a: PDF or photo, from the document
+ * picker only, one row each by place, never a file name), then Send and Discard. Without attachments the reply goes as
+ * JSON; with them as multipart. The text and the files are held in memory and go nowhere but the request.
  */
 @Composable
 private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
@@ -200,7 +201,8 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         )
         if (d.empty) Notice(stringResource(R.string.inbox_reply_empty), NoticeTone.ERROR)
         if (d.tooLong) Notice(stringResource(R.string.inbox_reply_too_long), NoticeTone.ERROR)
-        state.sendProblem?.let { Notice(replyProblemText(it), NoticeTone.ERROR) }
+        ReceiptsField(d.files, model::attach, model.attachmentLimits, camera = false, enabled = !state.sending, use = FileUse.ATTACHMENTS)
+        state.sendProblem?.let { Notice(replyProblemText(it, hadFiles = d.files.isNotEmpty()), NoticeTone.ERROR) }
         if (state.sending) {
             FamilyMuted(stringResource(R.string.notices_sending))
         } else {
@@ -228,8 +230,10 @@ private fun SentNote(sent: MailSent) {
 
 /** A fixed message for each refusal, chosen by its kind; the school's own error text is never shown. */
 @Composable
-private fun replyProblemText(e: ApiError): String = when (e) {
-    is ApiError.Invalid, is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
+private fun replyProblemText(e: ApiError, hadFiles: Boolean): String = when (e) {
+    // With attachments, a refusal (400, 413, 422) is most likely about a file: say so. A 429 keeps the shared wording.
+    is ApiError.Invalid -> stringResource(if (hadFiles) R.string.inbox_reply_files_refused else R.string.inbox_reply_refused)
+    is ApiError.Conflict -> stringResource(R.string.inbox_reply_refused)
     ApiError.NotFound -> stringResource(R.string.inbox_reply_gone)
     // The request may have reached the school before the connection dropped or the server failed (a POST is never
     // retried): never invite a blind second send. A gateway error in front of the platform is as unsure.
