@@ -48,21 +48,25 @@ class SigningApi(private val api: MobileApi) {
     /** `GET signing/{id}`: one session. An id the app would not put in a path reads as missing and is never sent. */
     suspend fun session(token: String, id: String): ApiResult<SigningSession> {
         if (!MobileApi.isPathId(id)) return ApiResult.Failed(ApiError.NotFound)
-        return api.call(ContractV1.SIGNING_SESSION, token, pathId = id) { parseSession(it.obj("session")) }
+        return api.call(ContractV1.SIGNING_SESSION, token, pathId = id) { o ->
+            parseSession(o.obj("session")).also { require(it.envelope.id == id) { "another envelope" } }
+        }
     }
 
     /**
-     * `GET signing/{id}/document`: the PDF, as bytes. 410 reads as a conflict with [SigningApiCodes.GONE]; an answer
-     * that is not a PDF, or over the size limit, is refused with [SigningApiCodes.NOT_PDF] and never shown.
+     * `GET signing/{id}/document`: the PDF, as bytes, never repeated by the client. 410 reads as a conflict with
+     * [SigningApiCodes.GONE] (declined, voided or expired), except the contract's `host_moved`, which keeps its usual
+     * reading; an answer that is not a PDF, or over the size limit, is refused with [SigningApiCodes.NOT_PDF] and never
+     * shown (the screens read it as "couldn't load").
      */
     suspend fun document(token: String, id: String): ApiResult<ByteArray> {
         if (!MobileApi.isPathId(id)) return ApiResult.Failed(ApiError.NotFound)
-        return when (val sent = api.send(ContractV1.SIGNING_DOCUMENT, token, pathId = id, binary = true)) {
+        return when (val sent = api.sendBinary(ContractV1.SIGNING_DOCUMENT, token, id)) {
             is MobileApi.Sent.Error -> ApiResult.Failed(sent.error)
             is MobileApi.Sent.Response -> {
                 val r = sent.response
                 when {
-                    r.status == HTTP_GONE -> ApiResult.Failed(ApiError.Conflict(SigningApiCodes.GONE))
+                    r.status == HTTP_GONE && api.codeOrNull(r) != HOST_MOVED -> ApiResult.Failed(ApiError.Conflict(SigningApiCodes.GONE))
                     r.status !in 200..299 -> ApiResult.Failed(api.errorFor(r))
                     else -> pdf(r.header("Content-Type"), r.bytes)
                 }
@@ -73,7 +77,9 @@ class SigningApi(private val api: MobileApi) {
     /**
      * `POST signing/{id}/sign` `{ fields, consent: true }`: 200 `{ session }`. Refused here, and never sent, unless
      * [SigningRules.missing] is empty and every value is valid for one of the session's own unanswered fields. A
-     * success whose answer cannot be read stands as signed, so the same signature is never offered again.
+     * success whose answer cannot be read stands as signed, so the same signature is never offered again. After an
+     * answer that may or may not have landed (offline, a timeout, a server error), the caller reads the session again
+     * with [session] before Sign is offered again, and never resends.
      */
     suspend fun sign(token: String, id: String, session: SigningSession, values: Map<String, SignValue>): ApiResult<SigningSession> {
         if (!MobileApi.isPathId(id) || session.envelope.id != id) return ApiResult.Failed(ApiError.NotFound)
@@ -90,6 +96,7 @@ class SigningApi(private val api: MobileApi) {
 
     companion object {
         private const val HTTP_GONE = 410
+        private const val HOST_MOVED = "host_moved"
         private val PDF_MAGIC = "%PDF-".encodeToByteArray()
         private const val HUNDREDTHS = 100.0
 
@@ -97,7 +104,7 @@ class SigningApi(private val api: MobileApi) {
             val type = contentType?.substringBefore(';')?.trim()?.lowercase()
             val isPdf = type == "application/pdf" && bytes != null && bytes.size >= PDF_MAGIC.size &&
                 PDF_MAGIC.indices.all { bytes[it] == PDF_MAGIC[it] }
-            return if (isPdf) ApiResult.Ok(bytes!!) else ApiResult.Failed(ApiError.Invalid(SigningApiCodes.NOT_PDF))
+            return if (isPdf && bytes != null) ApiResult.Ok(bytes) else ApiResult.Failed(ApiError.Invalid(SigningApiCodes.NOT_PDF))
         }
 
         /**

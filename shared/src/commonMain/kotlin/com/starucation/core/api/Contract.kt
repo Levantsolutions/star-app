@@ -135,7 +135,8 @@ object ContractV1 {
     // does once, so the reads may be repeated; the signature is a POST and never repeated by the client.
     val SIGNING = Route(HttpMethod.GET, "/api/v1/mobile/signing")
     val SIGNING_SESSION = Route(HttpMethod.GET, "/api/v1/mobile/signing/{id}")
-    val SIGNING_DOCUMENT = Route(HttpMethod.GET, "/api/v1/mobile/signing/{id}/document")
+    // Never repeated by the client: a document can be large, and a person on a slow link asks again themselves.
+    val SIGNING_DOCUMENT = Route(HttpMethod.GET, "/api/v1/mobile/signing/{id}/document", retries = false)
     val SIGNING_SIGN = Route(HttpMethod.POST, "/api/v1/mobile/signing/{id}/sign")
 
     val routes: Set<Route> = setOf(

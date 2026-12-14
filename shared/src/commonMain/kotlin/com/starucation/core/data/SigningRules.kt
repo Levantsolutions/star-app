@@ -43,11 +43,21 @@ object SigningRules {
         if (!open(session)) return false
         val pages = maxOf(renderedPages, session.envelope.pageCount)
         if (renderedPages < 1 || !allShown(pages, shown)) return false
+        // A field on a page the document does not have could never be shown, so it can never be signed here.
+        if (session.fields.any { !it.answered && it.page > renderedPages }) return false
         if (missing(session, values).isNotEmpty()) return false
         val byId = session.fields.associateBy { it.id }
         return values.all { (id, v) -> byId[id]?.let { !it.answered && valid(it, v) } == true }
     }
 
-    private fun drawn(value: SignValue.Drawn): Boolean =
-        value.width > 0 && value.height > 0 && value.strokes.any { it.size >= 2 }
+    /** The most points one drawn value may hold; the pad stops taking points there. */
+    const val MAX_POINTS = 5000
+
+    /** A finite pad size, finite points with a time of at least 0, at most [MAX_POINTS], and a stroke of two points. */
+    private fun drawn(value: SignValue.Drawn): Boolean {
+        if (!(value.width.isFinite() && value.height.isFinite() && value.width > 0 && value.height > 0)) return false
+        val points = value.strokes.flatten()
+        return points.size <= MAX_POINTS && points.all { it.x.isFinite() && it.y.isFinite() && it.ms >= 0 } &&
+            value.strokes.any { it.size >= 2 }
+    }
 }

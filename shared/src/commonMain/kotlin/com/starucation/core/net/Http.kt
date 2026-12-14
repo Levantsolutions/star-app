@@ -48,7 +48,7 @@ data class HttpRequest(
     override fun hashCode(): Int = ((method.hashCode() * 31 + url.hashCode()) * 31 + headers.hashCode()) * 31 + (body?.hashCode() ?: 0)
 
     companion object {
-        /** The largest binary answer read (a signing document). A longer one is cut off and refused. */
+        /** The largest binary answer read (a signing document). A longer one is not read on, and comes back without bytes. */
         const val MAX_BINARY_BYTES = 30L * 1024 * 1024
     }
 }

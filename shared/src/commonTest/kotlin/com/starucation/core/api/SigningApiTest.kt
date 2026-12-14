@@ -273,4 +273,44 @@ class SigningApiTest {
         assertEquals(3, t.sent.size)
         assertFalse(PlatformFeatures.SIGNING in PlatformFeatures.WIRED, "the area opens only with its screens (8c-2)")
     }
+    @Test
+    fun aMovedSchoolIsNotReadAsAGoneDocument() = runSuspend {
+        val moved = signing(FakeTransport(status(410, """{"error":"x","code":"host_moved"}"""))).document("tok", "e1")
+        assertFalse(moved == ApiResult.Failed(ApiError.Conflict(SigningApiCodes.GONE)))
+    }
+
+    @Test
+    fun theDocumentIsNeverRepeatedByTheClient() = runSuspend {
+        val t = FakeTransport(status(503), status(503))
+        assertIs<ApiError.Server>((signing(t).document("tok", "e1") as ApiResult.Failed).error)
+        assertEquals(1, t.sent.size)
+    }
+
+    @Test
+    fun aSessionForAnotherEnvelopeIsUnreadable() = runSuspend {
+        assertEquals(ApiResult.Failed(ApiError.Unexpected), signing(FakeTransport(ok(session()))).session("tok", "e9"))
+    }
+
+    @Test
+    fun aDrawnValueMustBeFiniteAndBounded() = runSuspend {
+        val s = parsed()
+        fun ok(d: SignValue.Drawn) = SigningRules.canSign(s, 2, setOf(1, 2), mapOf("f1" to d, "f4" to SignValue.Checked))
+        val p = StrokePoint(1.0, 1.0, 0)
+        assertFalse(ok(SignValue.Drawn(300.0, 100.0, listOf(listOf(p, StrokePoint(Double.NaN, 1.0, 5))))))
+        assertFalse(ok(SignValue.Drawn(Double.POSITIVE_INFINITY, 100.0, listOf(listOf(p, p)))))
+        assertFalse(ok(SignValue.Drawn(300.0, 100.0, listOf(listOf(p, StrokePoint(2.0, 2.0, -1))))))
+        assertFalse(ok(SignValue.Drawn(300.0, 100.0, listOf(List(SigningRules.MAX_POINTS + 1) { p }))))
+        assertTrue(ok(SignValue.Drawn(300.0, 100.0, listOf(List(SigningRules.MAX_POINTS) { p }))))
+        val t = FakeTransport()
+        val nan = mapOf("f1" to SignValue.Drawn(Double.NaN, 1.0, listOf(listOf(p, p))), "f4" to SignValue.Checked)
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), signing(t).sign("tok", "e1", s, nan), "refused, never a crash")
+        assertTrue(t.sent.isEmpty())
+    }
+
+    @Test
+    fun aFieldOnAPageTheDocumentDoesNotHaveKeepsSignOff() {
+        val s = parsed(session(fields = "$sig,${box.replace("\"page\":1", "\"page\":3")}"))
+        assertFalse(SigningRules.canSign(s, 2, setOf(1, 2), good))
+        assertTrue(SigningRules.canSign(s, 3, setOf(1, 2, 3), good))
+    }
 }
