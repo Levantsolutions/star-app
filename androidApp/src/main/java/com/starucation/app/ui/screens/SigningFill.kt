@@ -49,7 +49,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
-import com.starucation.app.ui.components.MinTouchTarget
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
 import com.starucation.app.ui.components.PrimaryButton
@@ -59,6 +58,7 @@ import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.app.ui.theme.StarSpace
