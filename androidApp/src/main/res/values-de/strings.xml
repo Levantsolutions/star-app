@@ -616,4 +616,14 @@
     <string name="inbox_reply_sent_unread">Antwort gesendet. Die Rückmeldung der Schule konnte nicht gelesen werden.</string>
     <string name="inbox_reply_unsure">Die Verbindung oder der Server ist ausgefallen, daher wurde diese Antwort vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>
     <string name="inbox_reply_too_long">Diese Antwort ist zu lang. Kürzen Sie sie, um sie zu senden.</string>
+    <!-- Teacher assignments and grading queue (wiring step 6b) -->
+    <string name="teacher_work_on_web">Die Korrektur erfolgt im Web.</string>
+    <string name="teacher_work_open_web">Zum Korrigieren das Web öffnen</string>
+    <string name="assignments_none">Keine Aufgaben vorhanden.</string>
+    <string name="assignments_no_due">Kein Abgabetermin</string>
+    <string name="assignments_counts">Abgegeben %1$d · Korrigiert %2$d · Offen %3$d</string>
+    <string name="queue_none">Nichts wartet auf Korrektur.</string>
+    <string name="queue_handed_in">Abgegeben am %1$s</string>
+    <string name="queue_late">Verspätet</string>
+    <string name="queue_group">Gruppe: %1$s</string>
 </resources>

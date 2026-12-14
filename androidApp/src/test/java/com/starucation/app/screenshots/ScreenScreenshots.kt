@@ -191,7 +191,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
-        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {},
+        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null,
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -204,7 +204,10 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK).also(prepare)
+                ShellModel(
+                    source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK,
+                    webOrigin = webOrigin,
+                ).also(prepare)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -869,6 +872,16 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherRoster() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster", prepare = ::openFirstRoster)
     @Test fun teacherRosterDark() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_dark", dark = true, prepare = ::openFirstRoster)
     @Test fun teacherRosterLargeText() = demo(Role.TEACHER, Tab.Feature(Module.CLASSES), "roster_text200", fontScale = 2f, prepare = ::openFirstRoster)
+
+    // ---- a teacher's assignments and grading queue, read only (wiring step 6b) ----
+    private val work = Tab.Feature(Module.HOMEWORK)
+    private val queue = Tab.Feature(Module.GRADES)
+    @Test fun teacherAssignments() = demo(Role.TEACHER, work, "assignments", webOrigin = origin)
+    @Test fun teacherAssignmentsDark() = demo(Role.TEACHER, work, "assignments_dark", dark = true, webOrigin = origin)
+    @Test fun teacherAssignmentsLargeText() = demo(Role.TEACHER, work, "assignments_text200", fontScale = 2f, webOrigin = origin)
+    @Test fun teacherGradingQueue() = demo(Role.TEACHER, queue, "grading_queue", webOrigin = origin)
+    @Test fun teacherGradingQueueDark() = demo(Role.TEACHER, queue, "grading_queue_dark", dark = true, webOrigin = origin)
+    @Test fun teacherGradingQueueLargeText() = demo(Role.TEACHER, queue, "grading_queue_text200", fontScale = 2f, webOrigin = origin)
 }
 
 /** Opens the first class's roster, as a tap on its card does. */

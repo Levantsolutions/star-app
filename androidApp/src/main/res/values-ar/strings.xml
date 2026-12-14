@@ -647,4 +647,14 @@
     <string name="inbox_reply_sent_unread">أُرسل الرد. تعذّرت قراءة جواب المدرسة.</string>
     <string name="inbox_reply_unsure">تعطّل الاتصال أو الخادم، لذلك ربما أُرسل هذا الرد. راجع المرسلة قبل أن تحاول مرة أخرى.</string>
     <string name="inbox_reply_too_long">هذا الرد طويل جدًا. اختصره لإرساله.</string>
+    <!-- Teacher assignments and grading queue (wiring step 6b) -->
+    <string name="teacher_work_on_web">يتم التصحيح على الويب.</string>
+    <string name="teacher_work_open_web">افتح الويب للتصحيح</string>
+    <string name="assignments_none">لا توجد واجبات لعرضها.</string>
+    <string name="assignments_no_due">بلا موعد تسليم</string>
+    <string name="assignments_counts">سُلّم %1$d · صُحّح %2$d · بانتظار التصحيح %3$d</string>
+    <string name="queue_none">لا شيء بانتظار التصحيح.</string>
+    <string name="queue_handed_in">سُلّم في %1$s</string>
+    <string name="queue_late">متأخر</string>
+    <string name="queue_group">المجموعة: %1$s</string>
 </resources>

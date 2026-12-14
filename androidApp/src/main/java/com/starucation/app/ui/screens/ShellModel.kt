@@ -81,6 +81,8 @@ class ShellModel(
     private val lastChild: ChildMemory = ChildMemory.None,
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
+    /** The platform's web address, where marking happens (wiring step 6b); null in the demo, which opens no web page. */
+    val webOrigin: String? = null,
     /** A new random key for each payment attempt (contract step 1.5); fixed in tests. */
 ) {
     private val _state = MutableStateFlow(ShellState())
@@ -111,6 +113,9 @@ class ShellModel(
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
     val teaching = TeachingModel(source, scope, now) { handle(it) }
+
+    /** A teacher's assessments and grading queue, read only (wiring step 6b). */
+    val teacherWork = TeacherWorkModel(source, scope, now) { handle(it) }
 
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
