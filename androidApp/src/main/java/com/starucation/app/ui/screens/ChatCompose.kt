@@ -6,23 +6,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
 import com.starucation.app.R
 import com.starucation.app.ui.components.EmptyState
 import com.starucation.app.ui.components.Notice
@@ -73,8 +79,11 @@ private fun CantSend() {
 @Composable
 internal fun Composer(composer: ChatComposer, state: ChatScreenState, notice: String) {
     val fits = ChatText.prepare(state.draft) != null
+    // At large text sizes the composer scrolls within at most 60% of the screen, so the messages above stay in view.
+    val most = LocalConfiguration.current.screenHeightDp.dp * COMPOSER_SHARE
     Column(
-        Modifier.fillMaxWidth().background(StarColors.canvas).padding(horizontal = StarSpace.lg, vertical = StarSpace.sm),
+        Modifier.fillMaxWidth().heightIn(max = most).background(StarColors.canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = StarSpace.lg, vertical = StarSpace.sm),
         verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         when (state.note) {
@@ -88,15 +97,16 @@ internal fun Composer(composer: ChatComposer, state: ChatScreenState, notice: St
             value = state.draft, onValueChange = composer::edit, readOnly = state.sending,
             label = { Text(stringResource(R.string.chat_message)) }, minLines = 2, maxLines = COMPOSER_LINES,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            // The text's own direction, so English typed in Arabic (or the reverse) keeps its punctuation in place.
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            Text(
-                leftToRight(stringResource(R.string.chat_count, ChatText.length(state.draft).toString(), ChatText.MAX.toString())),
-                style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted, modifier = Modifier.weight(1f),
-            )
-            PrimaryButton(stringResource(R.string.chat_send), { if (!state.sending && fits) composer.send() }, enabled = !state.sending && fits)
-        }
+        // The count on its own line at the end, above Send (the button takes the full width).
+        Text(
+            leftToRight(stringResource(R.string.chat_count, ChatText.length(state.draft).toString(), ChatText.MAX.toString())),
+            style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
+        )
+        PrimaryButton(stringResource(R.string.chat_send), { if (!state.sending && fits) composer.send() }, enabled = !state.sending && fits)
     }
 }
 
@@ -162,3 +172,4 @@ internal fun ChatComposePage(padding: PaddingValues, chat: ChatModel, state: Cha
 }
 
 private const val COMPOSER_LINES = 6
+private const val COMPOSER_SHARE = 0.6f
