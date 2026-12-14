@@ -18,6 +18,7 @@ import com.starucation.core.model.Role
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.HttpResponse
 import com.starucation.core.net.HttpTransport
+import com.starucation.core.net.MultipartBody
 import com.starucation.core.net.NetworkUnavailable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -235,22 +236,17 @@ class MobileApi(
      */
     internal suspend fun send(
         route: Route, token: String?, body: String? = null, query: String? = null, pathId: String? = null, idempotencyKey: String? = null,
+        upload: MultipartBody? = null,
     ): Sent {
         check(route in ContractV1.routes) { "route is not in the app contract" }
+        check(upload == null || (body == null && !route.method.idempotent)) { "an upload is a single POST" }
         check(idempotencyKey == null || isIdempotencyKey(idempotencyKey)) { "idempotency key does not fit the contract" }
         // A route with `{id}` takes exactly one id of the contract's id pattern; callers check it first (isPathId).
         check((pathId != null) == (ID_SLOT in route.path) && (pathId == null || isPathId(pathId))) { "path id does not fit the route" }
         val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
-        val headers = buildMap {
-            put("Accept", "application/json")
-            if (body != null) put("Content-Type", "application/json")
-            if (token != null) put("Authorization", "Bearer $token")
-            put("Cache-Control", "no-store")
-            put("X-App-Version", appVersion)
-            if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
-        }
+        val headers = headers(token, json = body != null, upload = upload, idempotencyKey = idempotencyKey)
         val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
-        val request = HttpRequest(route.method, url, headers, body)
+        val request = HttpRequest(route.method, url, headers, body, upload?.bytes)
 
         var attempt = 0
         while (true) {
@@ -282,6 +278,17 @@ class MobileApi(
         }
     }
 
+    private fun headers(token: String?, json: Boolean, upload: MultipartBody?, idempotencyKey: String?): Map<String, String> = buildMap {
+        put("Accept", "application/json")
+        if (json) put("Content-Type", "application/json")
+        // Step 1.6: an upload answers 400 without its length.
+        if (upload != null) { put("Content-Type", upload.contentType); put("Content-Length", upload.bytes.size.toString()) }
+        if (token != null) put("Authorization", "Bearer $token")
+        put("Cache-Control", "no-store")
+        put("X-App-Version", appVersion)
+        if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
+    }
+
     /**
      * Sends [route] and parses a 2xx answer with [parse]. An answer that cannot be parsed is [ApiError.Unexpected],
      * unless [unreadable] is given: then the success stands and [unreadable] is the value (for a send, so a message the
@@ -295,6 +302,14 @@ class MobileApi(
     /** Sends [body] to [route] with [idempotencyKey] in its header, and parses a 2xx answer with [parse]. */
     internal suspend fun <T> callWithKey(route: Route, token: String, body: String, idempotencyKey: String, parse: (JsonObject) -> T): ApiResult<T> =
         answer(send(route, token, body = body, idempotencyKey = idempotencyKey), null, parse)
+
+    /** Sends one multipart [upload] to [route] (never repeated: it is a POST) and parses a 2xx answer with [parse]. */
+    internal suspend fun <T> upload(route: Route, token: String, upload: MultipartBody, parse: (JsonObject) -> T): ApiResult<T> {
+        val sent = send(route, token, upload = upload)
+        // Step 1.6: 413 is a file over the limit or the school's storage full, a refusal of this file.
+        if (sent is Sent.Response && sent.response.status == HTTP_TOO_LARGE) return ApiResult.Failed(ApiError.Invalid(codeOrNull(sent.response) ?: TOO_LARGE))
+        return answer(sent, null, parse)
+    }
 
     private fun <T> answer(sent: Sent, unreadable: T?, parse: (JsonObject) -> T): ApiResult<T> =
         when (sent) {
@@ -362,7 +377,10 @@ class MobileApi(
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
         private val EDGE_REFUSAL_STATUSES = setOf(401, 403, 407)
         const val STEP_UP_REQUIRED = "step_up_required"
+        /** The code given to a 413 that carries none (step 1.6). */
+        const val TOO_LARGE = "too_large"
         private const val HTTP_BAD_REQUEST = 400
+        private const val HTTP_TOO_LARGE = 413
         private val ACCEPT_STEP_1_7 = JsonArray(listOf(JsonPrimitive("setup"), JsonPrimitive("password")))
 
         /** `{ token, expiresAt, user }`, the answer that opens a session (second step, set-up, password change). */

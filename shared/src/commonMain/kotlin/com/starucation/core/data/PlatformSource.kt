@@ -5,6 +5,7 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.CalendarApi
 import com.starucation.core.api.EventsApi
+import com.starucation.core.api.ExpensesApi
 import com.starucation.core.api.PupilApi
 import com.starucation.core.api.FeesApi
 import com.starucation.core.api.FamilyApi
@@ -46,7 +47,8 @@ class PlatformSource(
     FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers),
     NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers),
     FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay), TeachingData by PlatformTeaching(TeacherApi(api), token, answers),
-    TeacherWorkData by PlatformTeacherWork(TeacherWorkApi(api), token, answers) {
+    TeacherWorkData by PlatformTeacherWork(TeacherWorkApi(api), token, answers),
+    ExpensesData by PlatformExpenses(ExpensesApi(api), AccountSecurityApi(api), token, answers, schoolDay) {
     override val mode = SchoolDataSource.Mode.PLATFORM
 
     private val family = FamilyApi(api)
@@ -147,15 +149,13 @@ class PlatformSource(
 
     override suspend fun submitHomework(id: String, photo: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
-    /** Expense claims are not open to the app token yet (APIS-NEEDED #10): the website's routes need a browser session. */
-    override suspend fun expenses(): ApiResult<ExpenseClaims> = ApiResult.Failed(ApiError.NotOpenToApp)
-
-    override suspend fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
-
     /** The platform has no route for a concern from the app yet: real mode says "not available" and sends nothing. */
     override suspend fun raiseConcern(text: String): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)
 
-    /** Expense, leave and signature decisions are not open to the app token yet (APIS-NEEDED #1). */
+    /**
+     * Leave and signature decisions are not open to the app token yet (wiring step 7b and 8). Expense claims are decided
+     * on the expenses screen (wiring step 7a), not here.
+     */
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun decide(id: String, decision: Decision): ApiResult<Unit> = ApiResult.Failed(ApiError.NotOpenToApp)

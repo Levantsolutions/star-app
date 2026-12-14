@@ -11,10 +11,8 @@ import com.starucation.core.data.Child
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.Decision
 import com.starucation.core.data.ConcernsData
-import com.starucation.core.data.ExpenseClaims
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.data.HomeworkTask
-import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.data.SignRequest
@@ -54,13 +52,10 @@ data class ShellState(
     val homework: Load<List<HomeworkTask>> = Load.Loading,
     /** The homework just handed in, for the confirmation line. */
     val justHandedIn: String? = null,
-    val expenses: Load<ExpenseClaims> = Load.Loading,
     /** The school's IANA time zone from the platform, for the school's "today". */
     val schoolTimeZone: String? = null,
     /** The school's locale from the platform (BCP 47), for the order of the school's week. */
     val schoolLocale: String? = null,
-    /** Set once a claim has been submitted in this visit, for the confirmation line. */
-    val justClaimed: Boolean = false,
 )
 
 /**
@@ -113,6 +108,9 @@ class ShellModel(
 
     /** The school inbox, read only (wiring step 3d-4a). */
     val inbox = InboxModel(source, scope, now) { handle(it) }
+
+    /** Expense claims, the approver's queue and deciding with step-up (wiring step 7a). */
+    val expenses = ExpensesModel(source, scope, now) { handle(it) }
 
     /** A pupil's marked work and overall average, read only (wiring step 5). */
     val grades = GradesModel(source, scope, now) { handle(it) }
@@ -242,27 +240,6 @@ class ShellModel(
             is ApiResult.Failed -> {
                 handle(r.error)
                 _state.value = _state.value.copy(homework = Load.Failed(r.error))
-                done(false)
-            }
-        }
-    }
-
-    suspend fun refreshExpenses() {
-        val r = source.expenses()
-        _state.value = _state.value.copy(expenses = r.toLoad(_state.value.expenses))
-    }
-
-    /** Submits a claim with a receipt that is already clean; [done] runs either way so the receipt can be dropped. */
-    fun submitExpense(claim: NewExpenseClaim, receipt: ByteArray, done: (Boolean) -> Unit) = scope.launch {
-        when (val r = source.submitExpense(claim, receipt)) {
-            is ApiResult.Ok -> {
-                _state.value = _state.value.copy(justClaimed = true)
-                refreshExpenses()
-                done(true)
-            }
-            is ApiResult.Failed -> {
-                handle(r.error)
-                _state.value = _state.value.copy(expenses = Load.Failed(r.error))
                 done(false)
             }
         }

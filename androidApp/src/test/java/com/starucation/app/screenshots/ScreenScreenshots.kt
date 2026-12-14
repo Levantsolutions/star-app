@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.toArgb
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.ExpensesScreen
 import com.starucation.app.ui.screens.ExpenseFormState
+import com.starucation.core.expenses.ReceiptFile
+import com.starucation.core.expenses.ReceiptType
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import java.io.ByteArrayOutputStream
@@ -635,7 +637,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherReceiptDarkXl() = receiptShot("expenses_receipt_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
 
     /**
-     * The filled-in claim with a receipt just taken, scrolled to the receipt. The receipt is a made-up picture drawn
+     * The filled-in claim with two receipts held, scrolled to the receipts. The receipt is a made-up picture drawn
      * here: a shop, two lines, a total and "Paid in cash", with no card number of any kind.
      */
     private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false) {
@@ -644,14 +646,18 @@ abstract class ScreenScreenshots(private val lang: String) {
         val currency = data.school(expSchool).currency
         // The same claim in both languages, typed as the person would (the title is their own words, in English here).
         val form = ExpenseFormState(title = "Glue sticks for the art club", amount = "12.99", categoryId = "$expSchool-MAT", day = CalendarDate(2026, 12, 7))
-        val receipt = madeUpReceipt(currency)
+        // Two receipts held: the made-up photo and a made-up PDF, as the picker hands them on.
+        val receipts = listOf(
+            ReceiptFile(madeUpReceipt(currency), ReceiptType.JPEG),
+            ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF),
+        )
         shot("demo_teacher_$name", familyFace = false, size = size, dark = dark) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             // The screen's own background, as the shell gives it, so dark text sits on the dark canvas.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
-                ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipt = receipt, list = rememberLazyListState(1, RECEIPT_SCROLL))
+                ExpensesScreen(PaddingValues(0.dp), model, null, form = form, receipts = receipts, list = rememberLazyListState(1, RECEIPT_SCROLL))
             }
         }
     }

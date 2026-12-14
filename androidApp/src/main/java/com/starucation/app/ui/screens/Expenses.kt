@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,7 +50,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
-import com.starucation.app.ui.components.Confirmation
 import com.starucation.app.ui.components.EmptyState
 import com.starucation.app.ui.components.Notice
 import com.starucation.app.ui.components.NoticeTone
@@ -68,11 +69,14 @@ import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.capability.Module
+import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.data.ExpenseCategory
 import com.starucation.core.data.ExpenseClaim
 import com.starucation.core.data.ExpenseClaims
 import com.starucation.core.data.ExpenseStatus
 import com.starucation.core.data.NewExpenseClaim
+import com.starucation.core.expenses.DecideFlow
+import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.format.MonthNames
 import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.format.formatMoney
@@ -81,31 +85,40 @@ import com.starucation.core.format.parseAmount
 import com.starucation.core.format.plusDays
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
+import com.starucation.core.model.Role
 import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** What the person has typed into a new claim. Plain state, never saved: nothing of a claim outlives the screen. */
 @Stable
-class ExpenseFormState(title: String = "", amount: String = "", categoryId: String? = null, day: CalendarDate? = null) {
+class ExpenseFormState(
+    title: String = "", amount: String = "", categoryId: String? = null, day: CalendarDate? = null, note: String = "",
+) {
     var title by mutableStateOf(title)
     var amount by mutableStateOf(amount)
     var categoryId by mutableStateOf(categoryId)
     var day by mutableStateOf(day)
+    var note by mutableStateOf(note)
 
     /** Set after the first "Submit for approval", so problems show only once the person has tried. */
     var tried by mutableStateOf(false)
 
-    fun claim(currency: String, today: CalendarDate): NewExpenseClaim =
-        NewExpenseClaim(title.trim(), Money(parseAmount(amount, currency) ?: 0L, currency), categoryId, day ?: today)
+    fun claim(currency: String, today: CalendarDate): NewExpenseClaim = NewExpenseClaim(
+        title.trim(), Money(parseAmount(amount, currency) ?: 0L, currency), categoryId, day ?: today, note.trim().ifEmpty { null },
+    )
+
+    override fun toString(): String = "ExpenseFormState(tried=$tried)"
 }
 
+/** What this person may do on the expenses screen: their role (for the queue), whether they may write, and the camera. */
+data class ExpenseAccess(val role: Role?, val canWrite: Boolean, val camera: Boolean)
+
 /**
- * Journey 14.5: the person's own expense claims, and a new claim with a receipt photo. The window blocks
- * screenshots while this screen is open, because a receipt may be on it. The receipt follows the homework photo's
- * rules: metadata stripped, never the gallery, the camera's file deleted at once, held only in memory.
- * Taps from home: the Expenses tile, "New claim", the title and amount, a category, "Take a photo" and the camera's
- * shutter, then "Submit for approval". The list's one amber action is "New claim"; in the form it is the photo step.
- * [form], [receipt] and [list] are for screenshot tests: a filled-in claim, a made-up receipt, and a scroll position.
+ * Journey 14.5 and wiring step 7a: the person's own expense claims, a new claim with its receipts, one claim's page, and
+ * for approvers the claims waiting for them. The window blocks screenshots on every part of it, because amounts, names
+ * and receipts are on it. Receipts come from the system's document picker only (and, in the demo, the camera); they are
+ * held in memory and dropped once sent or when the screen is left.
+ * [form], [receipts] and [list] are for screenshot tests: a filled-in claim, made-up receipts, and a scroll position.
  */
 @Composable
 fun ExpensesScreen(
@@ -113,15 +126,60 @@ fun ExpensesScreen(
     model: ShellModel,
     focusId: String?,
     form: ExpenseFormState? = null,
-    receipt: ByteArray? = null,
+    receipts: List<ReceiptFile> = emptyList(),
+    list: LazyListState = rememberLazyListState(),
+) {
+    val shell by model.state.collectAsState()
+    // The demo writes nothing to a school; in real mode writing follows the capability answer.
+    val access = ExpenseAccess(shell.me?.role, model.isDemo || shell.engine.canWriteFeature(PlatformFeatures.EXPENSES), camera = model.isDemo)
+    ExpensesContent(padding, model.expenses, access, model.today, focusId, form, receipts, list)
+}
+
+/** The screen itself, apart from the shell, so a test can give it its own [ExpensesModel]. */
+@Composable
+fun ExpensesContent(
+    padding: PaddingValues,
+    expenses: ExpensesModel,
+    access: ExpenseAccess,
+    today: CalendarDate,
+    focusId: String?,
+    form: ExpenseFormState? = null,
+    receipts: List<ReceiptFile> = emptyList(),
     list: LazyListState = rememberLazyListState(),
 ) {
     SecureWindow()
-    val state by model.state.collectAsState()
-    LaunchedEffect(Unit) { model.refreshExpenses() }
+    val state by expenses.state.collectAsState()
+    LaunchedEffect(Unit) { expenses.refreshMine() }
+    LaunchedEffect(focusId) { if (focusId != null && focusId != NEW_CLAIM) expenses.open(focusId) }
     val months = monthNames()
-    var draft by remember { mutableStateOf(form ?: if (focusId == NEW_CLAIM) ExpenseFormState() else null) }
+    val mine = (state.mine as? Load.Ready)?.value
+    when {
+        state.decide is DecideFlow.State.StepUp -> ClaimStepUp(padding, expenses, state.decide as DecideFlow.State.StepUp)
+        state.openId != null -> ClaimPage(padding, expenses, state, access, mine, months)
+        else -> ClaimList(padding, expenses, state, access, today, months, focusId, form, receipts, list)
+    }
+}
+
+@Composable
+@Suppress("LongParameterList") // The list's own state and the screenshot tests' starting points.
+private fun ClaimList(
+    padding: PaddingValues,
+    expenses: ExpensesModel,
+    state: ExpensesState,
+    access: ExpenseAccess,
+    today: CalendarDate,
+    months: MonthNames,
+    focusId: String?,
+    form: ExpenseFormState?,
+    receipts: List<ReceiptFile>,
+    list: LazyListState,
+) {
+    var draft by remember { mutableStateOf(form ?: if (focusId == NEW_CLAIM && access.canWrite) ExpenseFormState() else null) }
+    var held by remember { mutableStateOf(receipts) }
     val confirm = rememberConfirmHaptic()
+    val mine = (state.mine as? Load.Ready)?.value
+    val queueOpen = DecideFlow.mayOpenQueue(access.role, mine)
+    val showingQueue = queueOpen && state.showingQueue
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         state = list,
@@ -129,36 +187,43 @@ fun ExpensesScreen(
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.module_expenses), style = MaterialTheme.typography.headlineSmall) }
-        // Shown after a claim is submitted; the open form of the next claim takes its place.
-        if (state.justClaimed && draft == null) item { Confirmation(stringResource(R.string.expenses_submitted)) }
-        when (val e = state.expenses) {
+        if (queueOpen) item { ListTabs(showingQueue, expenses::showQueue) }
+        // The last write's outcome; the open form of the next claim takes its place.
+        if (draft == null && !showingQueue) state.outcome?.let { out -> item { OutcomeLine(out) } }
+        if (showingQueue) {
+            queueItems(state.queue, months, expenses::open)
+            return@LazyColumn
+        }
+        when (val e = state.mine) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(e.error), NoticeTone.ERROR) }
             is Load.Ready -> {
                 val open = draft
                 if (open == null) {
-                    item { PrimaryButton(stringResource(R.string.expenses_new), { draft = ExpenseFormState() }) }
+                    if (access.canWrite) item { PrimaryButton(stringResource(R.string.expenses_new), { draft = ExpenseFormState() }) }
                 } else {
                     item {
-                        NewClaimCard(open, e.value, model.today, months) {
-                            PhotoPicker(
-                                sendLabel = stringResource(R.string.expenses_submit),
-                                onSend = { bytes, done ->
-                                    open.tried = true
-                                    val claim = open.claim(e.value.currency, model.today)
-                                    if (claim.problem(model.today, e.value.categories) != null) done(false) else model.submitExpense(claim, bytes) { ok ->
-                                        done(ok); if (ok) { confirm(); draft = null }
+                        NewClaimCard(open, e.value, today, months) {
+                            ReceiptsField(held, { held = it }, expenses.limits, access.camera, enabled = !state.sending)
+                            var needsReceipt by remember { mutableStateOf(false) }
+                            if (needsReceipt && held.isEmpty()) Notice(stringResource(R.string.expenses_need_receipt), NoticeTone.ERROR)
+                            PrimaryButton(stringResource(R.string.expenses_submit), {
+                                open.tried = true
+                                needsReceipt = held.isEmpty()
+                                val claim = open.claim(e.value.currency, today)
+                                if (claim.problem(today, e.value.categories) == null && held.isNotEmpty()) {
+                                    expenses.send(claim, held) { closes ->
+                                        if (closes) { confirm(); held = emptyList(); draft = null }
                                     }
-                                },
-                                onCancel = { draft = null },
-                                initialPhoto = receipt,
-                            )
+                                }
+                            }, enabled = !state.sending)
+                            QuietButton(stringResource(R.string.cancel), { held = emptyList(); draft = null })
                         }
                     }
                 }
                 item { Text(stringResource(R.string.expenses_yours), style = MaterialTheme.typography.titleMedium) }
                 if (e.value.claims.isEmpty()) item { EmptyState(stringResource(R.string.expenses_none)) }
-                items(e.value.claims, key = { it.id }) { ClaimCard(it, months) }
+                items(e.value.claims, key = { it.id }) { ClaimCard(it, months) { expenses.open(it.id) } }
                 item {
                     Text(stringResource(R.string.expenses_settle_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
                 }
@@ -167,10 +232,31 @@ fun ExpensesScreen(
     }
 }
 
+/** "Your claims" and "To decide", for approvers only. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ListTabs(showingQueue: Boolean, show: (Boolean) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
+        StarChip(stringResource(R.string.expenses_yours), selected = !showingQueue, onClick = { show(false) })
+        StarChip(stringResource(R.string.expenses_tab_queue), selected = showingQueue, onClick = { show(true) })
+    }
+}
+
+private fun LazyListScope.queueItems(queue: Load<ExpenseClaims>, months: MonthNames, open: (String) -> Unit) {
+    when (queue) {
+        Load.Loading -> item { Skeleton(3) }
+        is Load.Failed -> item { Notice(problemText(queue.error), NoticeTone.ERROR) }
+        is Load.Ready -> {
+            if (queue.value.claims.isEmpty()) item { EmptyState(stringResource(R.string.expenses_queue_none)) }
+            items(queue.value.claims, key = { it.id }) { ClaimCard(it, months) { open(it.id) } }
+        }
+    }
+}
+
 /** The focus id that opens the new-claim form straight away (a "New claim" shortcut, and screenshot tests). */
 const val NEW_CLAIM = "new"
 
-/** The new claim: title, amount in the school's currency, category from the platform's list, the day, then the receipt. */
+/** The new claim: title, amount in the school's currency, category from the platform's list, the day, a note, then receipts. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewClaimCard(
@@ -212,8 +298,15 @@ private fun NewClaimCard(
         }
         Text(stringResource(R.string.expenses_incurred_on), style = MaterialTheme.typography.titleSmall)
         DayChoice(form, today, months)
+        LabelledField(
+            label = stringResource(R.string.expenses_note_label), value = form.note,
+            onValueChange = { form.note = it.take(NewExpenseClaim.MAX_DESCRIPTION) },
+            hint = "", isError = problem == NewExpenseClaim.Problem.DESCRIPTION,
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            singleLine = false,
+        )
         problem?.let { Notice(problemLine(it, data.currency), NoticeTone.ERROR) }
-        Text(stringResource(R.string.expenses_receipt), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.expenses_receipts), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.expenses_receipt_note), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         receiptStep()
     }
@@ -226,12 +319,13 @@ private fun NewClaimCard(
 @Composable
 internal fun LabelledField(
     label: String, value: String, onValueChange: (String) -> Unit, hint: String, isError: Boolean, keyboard: KeyboardOptions,
+    singleLine: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
         OutlinedTextField(
-            value = value, onValueChange = onValueChange, singleLine = true,
+            value = value, onValueChange = onValueChange, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
             placeholder = { Text(hint, color = StarColors.textMuted) },
             isError = isError, keyboardOptions = keyboard,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
@@ -290,15 +384,16 @@ private fun problemLine(problem: NewExpenseClaim.Problem, currency: String): Str
     NewExpenseClaim.Problem.AMOUNT -> stringResource(R.string.expenses_need_amount, minorUnits(currency).toString())
     NewExpenseClaim.Problem.CATEGORY -> stringResource(R.string.expenses_need_category)
     NewExpenseClaim.Problem.DATE -> stringResource(R.string.expenses_need_date)
+    NewExpenseClaim.Problem.DESCRIPTION -> stringResource(R.string.expenses_need_note)
 }
 
 /** One claim: what, category and day, the amount, and where it stands. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
+internal fun ClaimCard(claim: ExpenseClaim, months: MonthNames, onOpen: () -> Unit) {
     val accent = TileAccents.of(Module.EXPENSES)
     Column(
-        Modifier.fillMaxWidth().starCard().padding(cardPadding()),
+        Modifier.fillMaxWidth().starCard().clickable(onClick = onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
@@ -307,6 +402,9 @@ private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
             }
             Column(Modifier.weight(1f)) {
                 Text(claim.title, style = MaterialTheme.typography.titleMedium)
+                claim.claimant?.takeIf { !claim.mine }?.let {
+                    Text(stringResource(R.string.expenses_by, isolate(it)), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                }
                 val details = listOfNotNull(
                     claim.category ?: stringResource(R.string.expenses_uncategorised),
                     claim.incurred?.let { formatCalendarDate(it, months) },
@@ -328,7 +426,7 @@ private fun ClaimCard(claim: ExpenseClaim, months: MonthNames) {
 }
 
 @Composable
-private fun statusText(status: ExpenseStatus): String = stringResource(
+internal fun statusText(status: ExpenseStatus): String = stringResource(
     when (status) {
         ExpenseStatus.DRAFT -> R.string.expense_status_draft
         ExpenseStatus.SUBMITTED -> R.string.expense_status_submitted
@@ -340,7 +438,7 @@ private fun statusText(status: ExpenseStatus): String = stringResource(
     }
 )
 
-private fun statusTone(status: ExpenseStatus): NoticeTone = when (status) {
+internal fun statusTone(status: ExpenseStatus): NoticeTone = when (status) {
     ExpenseStatus.APPROVED, ExpenseStatus.SETTLED_EXTERNALLY -> NoticeTone.SUCCESS
     ExpenseStatus.ADJUSTMENT_REQUESTED -> NoticeTone.WARNING
     ExpenseStatus.REJECTED -> NoticeTone.ERROR
