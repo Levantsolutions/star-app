@@ -15,7 +15,8 @@ import com.starucation.core.data.Receipt
  *
  * Each payment attempt has its own random `Idempotency-Key`. The key is kept for the next tap only when the platform says
  * the same attempt is still being prepared (409 `checkout_in_progress`), or when the request may have reached it but no
- * answer came back (offline), so a retry cannot start a second checkout. Every other answer ends the attempt and the next
+ * answer came back (offline, unreachable, or a server error other than the contract's 502/503; after a server error the key is
+ * sent once more at most), so a retry cannot start a second checkout. Every other answer ends the attempt and the next
  * tap sends a new key. A 403 `step_up_required` asks for a code; the request is then sent once more, and a second refusal
  * is shown, never looped.
  *
@@ -65,7 +66,7 @@ class CheckoutFlow(
         data class Refused(val invoiceId: String, val problem: Problem, val refresh: Boolean = false) : State
     }
 
-    private class Attempt(val key: String, var ref: String? = null, var url: String? = null) {
+    private class Attempt(val key: String, var ref: String? = null, var url: String? = null, var serverErrors: Int = 0) {
         override fun toString(): String = "Attempt(<redacted>)"
     }
 
@@ -184,7 +185,9 @@ class CheckoutFlow(
             if (error.code == IN_PROGRESS) State.Refused(invoiceId, Problem.StillPreparing)
             else end(invoiceId, State.Refused(invoiceId, if (error.code in ATTEMPT_ENDED) Problem.Error(error) else Problem.NotPayable, refresh = true))
         // The contract's 502 and 503 (`checkout_failed`) started nothing: the next tap is a new attempt.
-        is ApiError.Server -> if (error.status in FAILED_STATUSES) end(invoiceId, State.Refused(invoiceId, Problem.Error(error)))
+        // Any other server error may have been stored against the key, so the same key is sent at most once more: a second
+        // server error ends the attempt, or the invoice could replay that error until sign-out.
+        is ApiError.Server -> if (error.status in FAILED_STATUSES || serverErrorAgain(invoiceId)) end(invoiceId, State.Refused(invoiceId, Problem.Error(error)))
             else State.Refused(invoiceId, Problem.Error(error))
         // No answer, or one from in front of the platform: the request may have reached it, so a retry must be the same
         // attempt (the same key answers with the first answer and starts nothing new).
@@ -193,6 +196,12 @@ class CheckoutFlow(
         is ApiError.TooManyRequests -> end(invoiceId, State.Refused(invoiceId, Problem.TryShortly))
         ApiError.Unexpected -> end(invoiceId, State.Refused(invoiceId, Problem.CannotOpen))
         else -> end(invoiceId, State.Refused(invoiceId, Problem.Error(error)))
+    }
+
+    private fun serverErrorAgain(invoiceId: String): Boolean {
+        val attempt = attempts[invoiceId] ?: return true
+        attempt.serverErrors += 1
+        return attempt.serverErrors > 1
     }
 
     /** Every answer that ends the attempt drops its key. */

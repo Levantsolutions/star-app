@@ -62,7 +62,6 @@ class CheckoutFlowTest {
             checkouts += failed(ApiError.Offline)
             checkouts += failed(ApiError.ServiceUnreachable)
             checkouts += failed(ApiError.Server(500))
-            checkouts += failed(ApiError.Server(504))
             checkouts += hosted()
         }
         val f = flow(fees)
@@ -70,9 +69,23 @@ class CheckoutFlowTest {
         assertEquals(State.Refused("p1", Problem.Error(ApiError.Offline)), f.pay("p1"))
         assertEquals(State.Refused("p1", Problem.Error(ApiError.ServiceUnreachable)), f.pay("p1"))
         assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(500))), f.pay("p1"))
-        assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(504))), f.pay("p1"))
         assertEquals(State.Open("p1", URL), f.pay("p1"))
         assertEquals(1, fees.keys.toSet().size, "the same attempt: the same key")
+    }
+
+    @Test
+    fun aSecondServerErrorEndsTheAttemptSoTheInvoiceIsNotStuck() = runSuspend {
+        val fees = Fees().apply {
+            checkouts += failed(ApiError.Server(500))
+            checkouts += failed(ApiError.Server(504))
+            checkouts += hosted()
+        }
+        val f = flow(fees)
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(500))), f.pay("p1"))
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(504))), f.pay("p1"))
+        assertEquals(State.Open("p1", URL), f.pay("p1"))
+        assertEquals(fees.keys[0], fees.keys[1], "one resend with the same key")
+        assertTrue(fees.keys[2] != fees.keys[1], "then a new attempt")
     }
 
     @Test
