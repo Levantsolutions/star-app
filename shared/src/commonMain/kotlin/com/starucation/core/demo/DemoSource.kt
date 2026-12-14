@@ -10,6 +10,7 @@ import com.starucation.core.data.AttendanceRegister
 import com.starucation.core.data.Mark
 import com.starucation.core.data.RegisterPupil
 import com.starucation.core.data.ApprovalRequest
+import com.starucation.core.data.CheckoutStatus
 import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.HomeworkTask
@@ -109,6 +110,9 @@ class DemoProgress(private val store: DemoProgressStore) {
         mutableListOf()
     }
 }
+
+/** A demo receipt: marked "DEMO-" so it is never taken for a real one. */
+private fun demoReceipt(id: String, amount: Money) = Receipt("DEMO-" + id.uppercase(), amount)
 
 /**
  * The demo data source. No network calls and no platform sign-in: the demo
@@ -250,25 +254,27 @@ class DemoSource(
     /** Guardians see their children's invoices; students never see fees (platform rule). */
     private fun payable() = if (persona.role == Role.GUARDIAN) data.invoices.filter { it.forId in persona.children } else emptyList()
 
-    private fun receiptFor(id: String, amount: Money) = Receipt("DEMO-" + id.uppercase(), amount)
-
     override suspend fun fees(): ApiResult<List<Invoice>> {
         if (persona.role == Role.STUDENT) return ApiResult.Failed(ApiError.NotFound)
         val date = today()
         val names = data.children.associate { it.id to it.name }
         val list = payable().map {
             val paid = it.paid || progress.isDone(it.id)
-            Invoice(it.id, it.title, names[it.forId], it.amount, date.plusDays(it.dueInDays), if (paid) receiptFor(it.id, it.amount) else null)
+            Invoice(it.id, it.title, names[it.forId], it.amount, date.plusDays(it.dueInDays), if (paid) demoReceipt(it.id, it.amount) else null)
         }
         return ApiResult.Ok(list.sortedWith(Invoice.ORDER))
     }
 
-    override suspend fun checkout(invoiceId: String): ApiResult<CheckoutStep> {
+    /** Demo payments finish at once ([CheckoutStep.Simulated]); the key is not needed, and nothing is sent. */
+    override suspend fun checkout(invoiceId: String, idempotencyKey: String): ApiResult<CheckoutStep> {
         val invoice = payable().firstOrNull { it.id == invoiceId } ?: return ApiResult.Failed(ApiError.NotFound)
         if (invoice.paid || progress.isDone(invoice.id)) return ApiResult.Failed(ApiError.Conflict("already_paid"))
         progress.markDone(listOf(invoice.id))
-        return ApiResult.Ok(CheckoutStep.Simulated(receiptFor(invoice.id, invoice.amount)))
+        return ApiResult.Ok(CheckoutStep.Simulated(demoReceipt(invoice.id, invoice.amount)))
     }
+
+    /** No hosted checkout in demo mode, so there is no result to read. */
+    override suspend fun checkoutStatus(ref: String, invoiceId: String): ApiResult<CheckoutStatus> = ApiResult.Failed(ApiError.NotOpenToApp)
 
     override suspend fun approvals(): ApiResult<List<ApprovalRequest>> {
         val mine = myApprovals.map {

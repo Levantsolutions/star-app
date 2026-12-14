@@ -218,7 +218,15 @@
     <string name="fees_status_overdue">متأخرة السداد</string>
     <string name="fees_status_cancelled">ملغاة</string>
     <string name="fees_status_refunded">مستردّة</string>
-    <string name="fees_pay_not_available">الدفع في التطبيق غير متاح بعد. يمكن للمدرسة أن تخبرك بطريقة الدفع.</string>
+    <string name="fees_pay_not_available">بعض الرسوم لا يمكن دفعها في التطبيق. يمكن للمدرسة أن تخبرك بطريقة الدفع.</string>
+    <string name="fees_check_payment">التحقق من الدفع</string>
+    <string name="fees_pay_pending">أكمل الدفع في الصفحة التي فُتحت. عند عودتك، اضغط «التحقق من الدفع» إذا لم تتحدّث الرسوم.</string>
+    <string name="fees_pay_received">تم استلام الدفعة. شكرًا لك.</string>
+    <string name="fees_pay_expired">أُغلقت صفحة الدفع قبل إتمامه. اضغط «دفع» للبدء من جديد.</string>
+    <string name="fees_pay_still_preparing">ما زالت صفحة الدفع قيد التجهيز. حاول مرة أخرى بعد لحظة.</string>
+    <string name="fees_pay_try_shortly">محاولات كثيرة. حاول مرة أخرى بعد قليل.</string>
+    <string name="fees_pay_not_payable">لا يمكن دفع هذه الرسوم الآن. تم تحديث القائمة.</string>
+    <string name="fees_pay_cannot_open">تعذّر فتح صفحة الدفع بأمان، لذلك لم تُفتح.</string>
     <string name="module_send_for_signature">إرسال للتوقيع</string>
     <string name="module_fees">الرسوم</string>
     <string name="module_expenses">مصروفاتي</string>

@@ -229,8 +229,15 @@ class MobileApi(
         data class Error(val error: ApiError) : Sent
     }
 
-    internal suspend fun send(route: Route, token: String?, body: String? = null, query: String? = null, pathId: String? = null): Sent {
+    /**
+     * [idempotencyKey] goes only in the `Idempotency-Key` header (contract step 1.5), never in the URL or a log. A key
+     * outside the contract's pattern is never sent.
+     */
+    internal suspend fun send(
+        route: Route, token: String?, body: String? = null, query: String? = null, pathId: String? = null, idempotencyKey: String? = null,
+    ): Sent {
         check(route in ContractV1.routes) { "route is not in the app contract" }
+        check(idempotencyKey == null || isIdempotencyKey(idempotencyKey)) { "idempotency key does not fit the contract" }
         // A route with `{id}` takes exactly one id of the contract's id pattern; callers check it first (isPathId).
         check((pathId != null) == (ID_SLOT in route.path) && (pathId == null || isPathId(pathId))) { "path id does not fit the route" }
         val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
@@ -240,6 +247,7 @@ class MobileApi(
             if (token != null) put("Authorization", "Bearer $token")
             put("Cache-Control", "no-store")
             put("X-App-Version", appVersion)
+            if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
         }
         val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
         val request = HttpRequest(route.method, url, headers, body)
@@ -249,12 +257,12 @@ class MobileApi(
             val response = try {
                 transport.execute(request)
             } catch (ignored: NetworkUnavailable) {
-                if (route.method.idempotent && attempt < maxRetries) {
+                if (route.method.idempotent && route.retries && attempt < maxRetries) {
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
                 return Sent.Error(ApiError.Offline)
             }
-            val retryable = route.method.idempotent && attempt < maxRetries
+            val retryable = route.method.idempotent && route.retries && attempt < maxRetries
             when {
                 response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {
@@ -282,11 +290,17 @@ class MobileApi(
     internal suspend fun <T> call(
         route: Route, token: String, query: String? = null, body: String? = null, pathId: String? = null, unreadable: T? = null,
         parse: (JsonObject) -> T,
-    ): ApiResult<T> =
-        when (val r = send(route, token, body = body, query = query, pathId = pathId)) {
-            is Sent.Error -> ApiResult.Failed(r.error)
+    ): ApiResult<T> = answer(send(route, token, body = body, query = query, pathId = pathId), unreadable, parse)
+
+    /** Sends [body] to [route] with [idempotencyKey] in its header, and parses a 2xx answer with [parse]. */
+    internal suspend fun <T> callWithKey(route: Route, token: String, body: String, idempotencyKey: String, parse: (JsonObject) -> T): ApiResult<T> =
+        answer(send(route, token, body = body, idempotencyKey = idempotencyKey), null, parse)
+
+    private fun <T> answer(sent: Sent, unreadable: T?, parse: (JsonObject) -> T): ApiResult<T> =
+        when (sent) {
+            is Sent.Error -> ApiResult.Failed(sent.error)
             is Sent.Response -> {
-                val response = r.response
+                val response = sent.response
                 if (response.status in 200..299) parsed(response.body, unreadable, parse) else ApiResult.Failed(errorFor(response))
             }
         }
@@ -383,6 +397,11 @@ class MobileApi(
 
         /** True for an id the contract allows in a path (`^[A-Za-z0-9_-]{1,64}$`); anything else is never sent. */
         fun isPathId(id: String): Boolean = PATH_ID.matches(id)
+
+        private val IDEMPOTENCY_KEY = Regex("^[A-Za-z0-9_-]{16,64}$")
+
+        /** True for a key the contract accepts in `Idempotency-Key` (`^[A-Za-z0-9_-]{16,64}$`). */
+        fun isIdempotencyKey(key: String): Boolean = IDEMPOTENCY_KEY.matches(key)
 
         private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 

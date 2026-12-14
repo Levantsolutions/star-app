@@ -206,7 +206,15 @@
     <string name="fees_status_overdue">En retard</string>
     <string name="fees_status_cancelled">Annulée</string>
     <string name="fees_status_refunded">Remboursée</string>
-    <string name="fees_pay_not_available">Le paiement dans l’application n’est pas encore disponible. L’école peut vous indiquer comment payer.</string>
+    <string name="fees_pay_not_available">Certains frais ne peuvent pas être payés dans l’application. L’école peut vous indiquer comment payer.</string>
+    <string name="fees_check_payment">Vérifier le paiement</string>
+    <string name="fees_pay_pending">Terminez le paiement sur la page ouverte. À votre retour, touchez « Vérifier le paiement » si les frais ne sont pas à jour.</string>
+    <string name="fees_pay_received">Paiement reçu. Merci.</string>
+    <string name="fees_pay_expired">La page de paiement s’est fermée avant le paiement. Touchez Payer pour recommencer.</string>
+    <string name="fees_pay_still_preparing">La page de paiement est encore en préparation. Réessayez dans un instant.</string>
+    <string name="fees_pay_try_shortly">Trop de tentatives. Réessayez dans un moment.</string>
+    <string name="fees_pay_not_payable">Ces frais ne peuvent pas être payés maintenant. La liste a été actualisée.</string>
+    <string name="fees_pay_cannot_open">La page de paiement n’a pas pu être ouverte en toute sécurité, elle n’a donc pas été ouverte.</string>
     <string name="module_send_for_signature">Envoyer pour signature</string>
     <string name="module_fees">Frais</string>
     <string name="module_expenses">Mes notes de frais</string>

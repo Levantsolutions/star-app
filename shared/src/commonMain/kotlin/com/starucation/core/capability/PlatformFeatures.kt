@@ -21,6 +21,7 @@ object PlatformFeatures {
     const val NOTICES = "notices"
     const val INBOX = "inbox"
     const val FEES = "fees"
+    const val FEES_CHECKOUT = "fees.checkout"
 
     /** The step that brings two-step set-up and the temporary-password change into the app. */
     const val STEP_ACCOUNT = "1.7"
@@ -52,7 +53,7 @@ object PlatformFeatures {
     )
 
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
-    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES)
+    val WIRED: Set<String> = setOf(NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT)
 
     /** The app areas the answer opens, limited to [wired] keys. Several keys on one area combine their access. */
     fun modules(features: Map<String, Access>, wired: Set<String> = WIRED): Map<Module, Access> {

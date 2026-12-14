@@ -12,7 +12,8 @@ import com.starucation.core.net.HttpMethod
  * lists them; screens for planned routes switch on through the capability
  * answer, not by editing this list in a hurry.
  */
-data class Route(val method: HttpMethod, val path: String)
+/** [retries] false: the client never repeats this call by itself, even a GET (a payment's result: 429 says "try again shortly"). */
+data class Route(val method: HttpMethod, val path: String, val retries: Boolean = true)
 
 object ContractV1 {
     const val VERSION = "1"
@@ -78,6 +79,10 @@ object ContractV1 {
     // Step 1.2 (wiring step 4a): the fees of the guardian's linked children, read only.
     val FEES = Route(HttpMethod.GET, "/api/v1/mobile/fees")
 
+    // Step 1.5 (wiring step 4b): paying one invoice through the school's hosted card checkout, and reading its result.
+    val FEES_CHECKOUT = Route(HttpMethod.POST, "/api/v1/mobile/fees/checkout")
+    val FEES_CHECKOUT_STATUS = Route(HttpMethod.GET, "/api/v1/mobile/fees/checkout/{id}", retries = false)
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -88,7 +93,7 @@ object ContractV1 {
         FORMS, FORM, FORM_SLIP,
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
         INBOX, INBOX_SEND,
-        FEES,
+        FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
     )
 
     /** Notification page size bounds from the contract. */

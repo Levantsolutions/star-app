@@ -10,7 +10,6 @@ import com.starucation.core.data.Child
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.AttendanceRegister
 import com.starucation.core.data.Mark
-import com.starucation.core.data.CheckoutStep
 import com.starucation.core.data.Decision
 import com.starucation.core.data.ConcernsData
 import com.starucation.core.data.ExpenseClaims
@@ -18,7 +17,6 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.data.Invoice
-import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodaySnapshot
@@ -53,8 +51,6 @@ data class ShellState(
     /** The document just signed, for the confirmation line. */
     val justSigned: String? = null,
     val fees: Load<List<Invoice>> = Load.Loading,
-    /** The receipt of the payment just made, shown when the person returns from the checkout. */
-    val lastReceipt: Receipt? = null,
     val approvals: Load<List<ApprovalRequest>> = Load.Loading,
     val register: Load<AttendanceRegister?> = Load.Loading,
     /** Set once the register on screen has been saved in this visit. */
@@ -88,6 +84,7 @@ class ShellModel(
     private val lastChild: ChildMemory = ChildMemory.None,
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
+    /** A new random key for each payment attempt (contract step 1.5); fixed in tests. */
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
@@ -113,6 +110,9 @@ class ShellModel(
 
     /** The school inbox, read only (wiring step 3d-4a). */
     val inbox = InboxModel(source, scope, now) { handle(it) }
+
+    /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
+    val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
 
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
@@ -208,24 +208,6 @@ class ShellModel(
     suspend fun refreshFees() {
         val r = source.fees()
         _state.value = _state.value.copy(fees = r.toLoad(_state.value.fees))
-    }
-
-    /** Pays one invoice after the person's own tap. [openHosted] opens the school's checkout in the browser tab. */
-    fun pay(invoiceId: String, openHosted: (String) -> Unit) = scope.launch {
-        when (val r = source.checkout(invoiceId)) {
-            is ApiResult.Ok -> when (val step = r.value) {
-                is CheckoutStep.Hosted -> openHosted(step.url)
-                is CheckoutStep.Simulated -> {
-                    _state.value = _state.value.copy(lastReceipt = step.receipt)
-                    refreshFees()
-                    refreshToday()
-                }
-            }
-            is ApiResult.Failed -> {
-                handle(r.error)
-                _state.value = _state.value.copy(fees = Load.Failed(r.error))
-            }
-        }
     }
 
     suspend fun refreshApprovals() {
