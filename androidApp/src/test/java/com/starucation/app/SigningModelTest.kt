@@ -304,10 +304,10 @@ class SigningModelTest {
     }
 
     @Test
-    fun `a 404 or 403 on the document reads as gone, with no error`() {
+    fun `a 404 or 403 on the document reads as missing, with no error`() {
         listOf<ApiError>(ApiError.NotFound, ApiError.Forbidden(null)).forEach { e ->
             val fake = Fake().apply { document = ApiResult.Failed(e) }
-            assertEquals("$e", SigningDoc.Failed(DocProblem.Gone), model(fake).apply { open(ID) }.state.value.doc)
+            assertEquals("$e", SigningDoc.Failed(DocProblem.Missing), model(fake).apply { open(ID) }.state.value.doc)
         }
         assertTrue(errors.isEmpty())
     }
@@ -319,6 +319,15 @@ class SigningModelTest {
         m.rendered(2)
         assertEquals(SigningDoc.Failed(DocProblem.Unreadable), m.state.value.doc)
         assertFalse(m.canSign())
+    }
+
+    @Test
+    fun `a read-only envelope still shows a shorter document`() {
+        val m = model(Fake().apply { lastSession = ApiResult.Ok(session(state = SigningState.WAITING, turn = false, pages = 3)) })
+        m.open(ID)
+        m.rendered(2)
+        assertTrue(m.state.value.doc is SigningDoc.Ready)
+        assertEquals(2, m.state.value.pages)
     }
 
     @Test

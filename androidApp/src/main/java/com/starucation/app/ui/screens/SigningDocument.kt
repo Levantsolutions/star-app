@@ -156,6 +156,7 @@ internal fun LazyListScope.documentPages(
 @Composable
 private fun docProblemText(problem: DocProblem): String = when (problem) {
     DocProblem.Gone -> stringResource(R.string.signing_doc_gone)
+    DocProblem.Missing -> stringResource(R.string.signing_gone)
     DocProblem.Unreadable -> stringResource(R.string.signing_doc_unreadable)
     is DocProblem.Error -> problemText(problem.error)
 }

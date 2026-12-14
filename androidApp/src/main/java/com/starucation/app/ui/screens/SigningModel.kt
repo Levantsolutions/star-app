@@ -36,6 +36,9 @@ sealed interface SigningDoc {
 /** Why a document is not shown: declined, voided or expired (410); not a PDF or not drawable; or another failure. */
 sealed interface DocProblem {
     data object Gone : DocProblem
+
+    /** 404 or 403: not there for this person (another school's reads the same). */
+    data object Missing : DocProblem
     data object Unreadable : DocProblem
     data class Error(val error: ApiError) : DocProblem
 }
@@ -151,7 +154,8 @@ class SigningModel(
         val s = store.value
         if (s.doc !is SigningDoc.Ready) return
         // A document with fewer pages than the envelope says could never be shown in full: the web is the way then.
-        val expected = (s.session as? Load.Ready)?.value?.envelope?.pageCount ?: 0
+        // Only while the person can sign; a read-only envelope still shows the pages it has.
+        val expected = (s.session as? Load.Ready)?.value?.takeIf { SigningRules.open(it) }?.envelope?.pageCount ?: 0
         if (count < expected) renderFailed() else store.value = s.copy(pages = count.coerceAtLeast(0))
     }
 
@@ -369,7 +373,7 @@ private fun afterCheck(session: SigningSession, stillMine: Boolean): SignNote = 
 
 private fun docProblem(error: ApiError): DocProblem = when {
     // Another school's document, or one taken away, reads as gone (403 as 404).
-    error == ApiError.NotFound || error is ApiError.Forbidden -> DocProblem.Gone
+    error == ApiError.NotFound || error is ApiError.Forbidden -> DocProblem.Missing
     error is ApiError.Conflict && error.code == SigningApiCodes.GONE -> DocProblem.Gone
     error is ApiError.Invalid && error.code == SigningApiCodes.NOT_PDF -> DocProblem.Unreadable
     // 409: the stored file no longer matches the envelope, so it is never shown.
