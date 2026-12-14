@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
  * monitoring line the list gave, kept for the conversation. [draft] is the message being written (wiring step 8b): in
  * memory only, never in saved state, and gone on a send that landed, on closing its page, on [ChatModel.leave] and with
  * this model on sign-out. [picking] shows the contact picker and [composeTo] the page that writes to one contact.
+ * [firstRead] is set only when a new conversation opens after an uncertain send that could not be checked.
  */
 data class ChatScreenState(
     val list: Load<ChatList> = Load.Loading,
@@ -49,11 +50,19 @@ data class ChatScreenState(
     val picking: Boolean = false,
     val contacts: Load<List<ChatContact>> = Load.Loading,
     val composeTo: ChatContact? = null,
+    val firstRead: FirstRead? = null,
 ) {
     override fun toString(): String =
         "ChatScreenState(hidden=$hidden, openId=$openId, gone=$gone, sending=$sending, listStale=$listStale, threadStale=$threadStale, " +
             "draft=${draft.length} chars, note=$note, picking=$picking, composeTo=${composeTo?.id})"
 }
+
+/**
+ * A new conversation opened with "couldn't confirm" before any of it was shown: its first read may confirm the message
+ * if it holds one of the guardian's own with the kept text, newer than [after] (that conversation's last message time
+ * before the send; null when it had none).
+ */
+data class FirstRead(val after: String?)
 
 /**
  * What the composer says after a send that did not go through: not sent (a read showed it is not there; the draft stays),
@@ -177,11 +186,20 @@ class ChatModel(
      */
     private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
         // Only messages new to a page already shown: an older identical message on a first read never counts.
-        if ((s.note != SendNote.NOT_SENT && s.note != SendNote.UNCONFIRMED) || s.sending || held == null) return s
-        val body = ChatText.prepare(s.draft) ?: return s
-        val seen = held.messages.map { it.id }.toSet()
-        val landed = page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }
-        return if (landed) s.copy(note = null, draft = "") else s
+        val first = s.firstRead
+        val t = if (first != null) s.copy(firstRead = null) else s
+        if ((s.note != SendNote.NOT_SENT && s.note != SendNote.UNCONFIRMED) || s.sending) return t
+        val body = ChatText.prepare(s.draft) ?: return t
+        val landed = if (held != null) {
+            val seen = held.messages.map { it.id }.toSet()
+            page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }
+        } else {
+            // A first read counts only for a conversation opened after an unchecked send, and only for a message newer
+            // than that conversation's last one before the send.
+            val since = first?.after?.let { instant(it) }
+            first != null && page.messages.any { it.mine && it.body.trim() == body && (since == null || instant(it.createdAt) > since) }
+        }
+        return if (landed) t.copy(note = null, draft = "") else t
     }
 
     private fun threadFailed(s: ChatScreenState, error: ApiError): Tick {
@@ -229,7 +247,7 @@ class ChatModel(
         val s = store.value
         store.value = s.copy(
             openId = id, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null,
-            draft = "", note = null, picking = false, composeTo = null, contacts = Load.Loading,
+            draft = "", note = null, firstRead = null, picking = false, composeTo = null, contacts = Load.Loading,
         )
     }
 
@@ -242,7 +260,7 @@ class ChatModel(
         // The draft goes with the conversation.
         store.value = s.copy(
             openId = null, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null,
-            draft = "", note = null,
+            draft = "", note = null, firstRead = null,
         )
     }
 

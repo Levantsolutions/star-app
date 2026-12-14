@@ -203,6 +203,11 @@ class ChatComposerTest {
         assertEquals(SendNote.UNCONFIRMED, m.state.value.note)
         assertEquals("Is the trip on Friday?", m.state.value.draft)
         assertEquals(1, fake.posts)
+        // The conversation's first read shows the message: it did land, so the line and the draft go.
+        m.refreshThread()
+        assertNull(m.state.value.note)
+        assertEquals("", m.state.value.draft)
+        assertEquals(1, fake.posts)
     }
 
     @Test
