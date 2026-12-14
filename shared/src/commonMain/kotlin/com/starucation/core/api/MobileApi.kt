@@ -289,12 +289,18 @@ class MobileApi(
      */
     internal suspend fun <T> call(
         route: Route, token: String, query: String? = null, body: String? = null, pathId: String? = null, unreadable: T? = null,
-        idempotencyKey: String? = null, parse: (JsonObject) -> T,
-    ): ApiResult<T> =
-        when (val r = send(route, token, body = body, query = query, pathId = pathId, idempotencyKey = idempotencyKey)) {
-            is Sent.Error -> ApiResult.Failed(r.error)
+        parse: (JsonObject) -> T,
+    ): ApiResult<T> = answer(send(route, token, body = body, query = query, pathId = pathId), unreadable, parse)
+
+    /** Sends [body] to [route] with [idempotencyKey] in its header, and parses a 2xx answer with [parse]. */
+    internal suspend fun <T> callWithKey(route: Route, token: String, body: String, idempotencyKey: String, parse: (JsonObject) -> T): ApiResult<T> =
+        answer(send(route, token, body = body, idempotencyKey = idempotencyKey), null, parse)
+
+    private fun <T> answer(sent: Sent, unreadable: T?, parse: (JsonObject) -> T): ApiResult<T> =
+        when (sent) {
+            is Sent.Error -> ApiResult.Failed(sent.error)
             is Sent.Response -> {
-                val response = r.response
+                val response = sent.response
                 if (response.status in 200..299) parsed(response.body, unreadable, parse) else ApiResult.Failed(errorFor(response))
             }
         }

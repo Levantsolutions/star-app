@@ -37,7 +37,7 @@ class FeesApi(private val api: MobileApi) {
             put("paymentId", paymentId)
             put("provider", PROVIDER_CARD)
         }.toString()
-        return api.call(ContractV1.FEES_CHECKOUT, token, body = body, idempotencyKey = idempotencyKey, parse = ::parseCheckout)
+        return api.callWithKey(ContractV1.FEES_CHECKOUT, token, body, idempotencyKey, ::parseCheckout)
     }
 
     /**

@@ -85,7 +85,6 @@ class ShellModel(
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     /** A new random key for each payment attempt (contract step 1.5); fixed in tests. */
-    newPaymentKey: () -> String = PayModel::newPaymentKey,
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
@@ -113,7 +112,7 @@ class ShellModel(
     val inbox = InboxModel(source, scope, now) { handle(it) }
 
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
-    val pay = PayModel(source, scope, newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
+    val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
 
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
