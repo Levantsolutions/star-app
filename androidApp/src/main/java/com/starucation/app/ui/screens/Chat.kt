@@ -280,8 +280,8 @@ private fun BlockQuestion(chat: ChatModel, blocked: Boolean) {
     )
 }
 
-/** The platform's monitoring line, or a fixed one when it sent none: never hidden. */
 /** The platform's monitoring line in its own direction, or a fixed one when it sent none: never hidden. */
+@Composable
 private fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() }?.let { isolate(it) } ?: stringResource(R.string.chat_monitored)
 
 /** Polling stopped after three failed reads in a row: a quiet line and a manual refresh. */
