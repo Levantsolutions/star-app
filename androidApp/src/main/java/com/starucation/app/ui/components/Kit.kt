@@ -376,7 +376,7 @@ fun SegmentedChoice(segments: List<Segment>, selected: Int?, onSelect: (Int) -> 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Side by side while every label fits its segment on two lines (stepping down in size as [WordSafeText] does);
         // otherwise (four segments at Extra large with 200% text, long French words) one segment per row, so no label
-        // is cut or broken. Attendance's three marks stay side by side.
+        // is cut or broken.
         val measurer = rememberTextMeasurer()
         val style = MaterialTheme.typography.labelMedium.scaled(MIN_TEXT_SCALE)
         val gaps = StarSpace.sm * (segments.size - 1)

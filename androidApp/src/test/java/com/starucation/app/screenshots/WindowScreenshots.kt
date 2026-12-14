@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -162,6 +163,20 @@ abstract class WindowScreenshots(private val lang: String) {
         compose.waitForIdle()
     }
 
+    /**
+     * Like [tap], but through the control's click action rather than a touch at its centre, for a control that may sit
+     * partly outside the list's view (a register row under a tall Arabic header at 200% text).
+     */
+    private fun press(label: String) {
+        if (compose.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty()) {
+            compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label))
+        }
+        val node = compose.onAllNodesWithText(label).onFirst()
+        runCatching { node.performScrollTo() }
+        node.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
     /** Fails the shot early, with a clear reason, if the window did not open. */
     private fun opened(label: String) = check(compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()) { "$lang: \"$label\" did not open" }
 
@@ -180,8 +195,8 @@ abstract class WindowScreenshots(private val lang: String) {
 
     private fun attendance(size: DisplaySize, dark: Boolean) = window("attendance_partial", size, dark) {
         app(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), size, dark)
-        tap(text(R.string.attendance_present))
-        tap(text(R.string.attendance_save))
+        press(text(R.string.attendance_present))
+        press(text(R.string.attendance_save))
         opened(text(R.string.attendance_partial_title))
     }
 
