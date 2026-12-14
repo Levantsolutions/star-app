@@ -244,16 +244,7 @@ class MobileApi(
         // A route with `{id}` takes exactly one id of the contract's id pattern; callers check it first (isPathId).
         check((pathId != null) == (ID_SLOT in route.path) && (pathId == null || isPathId(pathId))) { "path id does not fit the route" }
         val path = if (pathId == null) route.path else route.path.replace(ID_SLOT, pathId)
-        val headers = buildMap {
-            put("Accept", "application/json")
-            if (body != null) put("Content-Type", "application/json")
-            // Step 1.6: an upload answers 400 without its length.
-            if (upload != null) { put("Content-Type", upload.contentType); put("Content-Length", upload.bytes.size.toString()) }
-            if (token != null) put("Authorization", "Bearer $token")
-            put("Cache-Control", "no-store")
-            put("X-App-Version", appVersion)
-            if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
-        }
+        val headers = headers(token, json = body != null, upload = upload, idempotencyKey = idempotencyKey)
         val url = host.origin + path + (if (query.isNullOrEmpty()) "" else "?$query")
         val request = HttpRequest(route.method, url, headers, body, upload?.bytes)
 
@@ -285,6 +276,17 @@ class MobileApi(
                 else -> return Sent.Response(response)
             }
         }
+    }
+
+    private fun headers(token: String?, json: Boolean, upload: MultipartBody?, idempotencyKey: String?): Map<String, String> = buildMap {
+        put("Accept", "application/json")
+        if (json) put("Content-Type", "application/json")
+        // Step 1.6: an upload answers 400 without its length.
+        if (upload != null) { put("Content-Type", upload.contentType); put("Content-Length", upload.bytes.size.toString()) }
+        if (token != null) put("Authorization", "Bearer $token")
+        put("Cache-Control", "no-store")
+        put("X-App-Version", appVersion)
+        if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
     }
 
     /**
