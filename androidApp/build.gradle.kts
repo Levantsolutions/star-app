@@ -22,6 +22,26 @@ fun setting(name: String, default: String = ""): String =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() } ?: default
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// The four Firebase values a build needs for the config push (docs/RUNBOOK.md, "Build configuration").
+// A null prefix, or any value missing, leaves all four empty, which turns the push off.
+val fcmKeys = listOf("PROJECT_ID", "APP_ID", "API_KEY", "SENDER_ID")
+// Each value is checked for its Firebase form, so a mistyped or pasted-with-a-newline secret fails the build
+// instead of shipping an app whose push setup fails.
+val fcmForms = mapOf(
+    "PROJECT_ID" to Regex("[a-z][a-z0-9-]{4,28}[a-z0-9]"),
+    "APP_ID" to Regex("1:[0-9]+:android:[0-9a-f]+"),
+    "API_KEY" to Regex("AIza[0-9A-Za-z_-]{35}"),
+    "SENDER_ID" to Regex("[0-9]+"),
+)
+fun com.android.build.api.dsl.VariantDimension.fcmFields(prefix: String?) {
+    val values = fcmKeys.map { key -> prefix?.let { setting(it + key) }.orEmpty().trim() }
+    fcmKeys.zip(values).forEach { (key, value) ->
+        check(value.isEmpty() || fcmForms.getValue(key).matches(value)) { "$prefix$key is not a Firebase $key value" }
+    }
+    val complete = values.all { it.isNotEmpty() }
+    fcmKeys.zip(values).forEach { (key, value) -> buildConfigField("String", "FCM_$key", quoted(if (complete) value else "")) }
+}
+
 android {
     namespace = "com.starucation.app"
     compileSdk = 35
@@ -43,6 +63,9 @@ android {
         // "Explore a demo school" can be switched off per build (section 0.1.3).
         buildConfigField("boolean", "DEMO_ENABLED", setting("STARUCATION_DEMO_ENABLED", "true"))
         buildConfigField("String", "CONTRACT_VERSION", quoted("1"))
+        // Silent config push (D-103): the Firebase app values for com.starucation.app, from CI secrets at build time
+        // and never committed. All four or none: a build without them has no push and works as before.
+        fcmFields("STARUCATION_FCM_")
     }
 
     // Upload key from the build service's secret store or the owner's machine; never committed.
@@ -79,6 +102,8 @@ android {
             buildConfigField("String", "DEV_HOST", quoted(setting("STARUCATION_DEV_HOST")))
             buildConfigField("String", "CONFIG_ENV", quoted(setting("STARUCATION_DEV_CONFIG_ENV", "dev")))
             buildConfigField("String", "CONFIG_PUBLIC_KEYS", quoted(setting("STARUCATION_DEV_CONFIG_KEYS")))
+            // The Firebase app registered for com.starucation.app.debug (its app ID differs from release).
+            fcmFields("STARUCATION_DEV_FCM_")
         }
         release {
             isMinifyEnabled = true
@@ -95,6 +120,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             isDebuggable = false
+            fcmFields(null)
         }
         // The startup-profile plugin adds build types copied from release; on the CI emulator they install with
         // the debug key, since release builds carry no signing key in this repository.
@@ -175,6 +201,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.tink.android)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.biometric)
 
