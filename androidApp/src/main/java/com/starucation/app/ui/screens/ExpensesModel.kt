@@ -112,7 +112,7 @@ class ExpensesModel(
     }
 
     /** Submits the open claim (the person's own draft or sent-back claim). */
-    fun submitOpen() = writeOpen { claims.submit(it) }
+    fun submitOpen() = writeOpen({ claims.submit(it) })
 
     /** Replaces the open claim's receipts with [files]. [done] says whether they were saved, so the screen drops them. */
     fun replaceOpen(files: List<ReceiptFile>, done: (Boolean) -> Unit) = writeOpen({ claims.replaceReceipts(it, files) }, done)
