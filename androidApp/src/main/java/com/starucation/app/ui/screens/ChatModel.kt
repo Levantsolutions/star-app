@@ -172,9 +172,10 @@ class ChatModel(
      * text is not sent twice.
      */
     private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
-        if (s.note != SendNote.NOT_SENT || s.sending) return s
+        // Only messages new to a page already shown: an older identical message on a first read never counts.
+        if (s.note != SendNote.NOT_SENT || s.sending || held == null) return s
         val body = ChatText.prepare(s.draft) ?: return s
-        val seen = held?.messages?.map { it.id }?.toSet().orEmpty()
+        val seen = held.messages.map { it.id }.toSet()
         val landed = page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }
         return if (landed) s.copy(note = null, draft = "") else s
     }

@@ -180,9 +180,11 @@ class ChatComposer internal constructor(
         }
         if (to is ChatTarget.New) chat.open(id)
         store.value = store.value.copy(sending = false, draft = s.draft)
+        val opened = chat.page
         chat.readThread(id, fresh = true)
         val cur = store.value
-        if (cur.openId != id) return
+        // Closed, or closed and opened again, while the read was on its way: nothing is written onto the newer page.
+        if (cur.openId != id || chat.page != opened) return
         val read = (cur.thread as? Load.Ready)?.value
         // Unblock is offered only when the read shows the block; otherwise "Not sent", so the next tap is not the same 409 again.
         store.value = if (read?.blockedByMe == true) cur.copy(asking = true, askedBlock = false) else cur.copy(note = SendNote.NOT_SENT)
@@ -236,25 +238,27 @@ class ChatComposer internal constructor(
         if (list != null) store.value = s.copy(list = Load.Ready(list, now()))
         val before = a.lastAt
         val moved = list?.threads?.firstOrNull { t -> matches(t.with.id, t.child?.id, to) && before != null && before[t.id] != t.lastMessageAt }
-        val landed = moved != null && landedIn(moved.id, before?.get(moved.id), a)
+        val landed = moved?.let { landedIn(it.id, before?.get(it.id), a) }
         val cur = store.value
         if (!here(a, cur)) {
             store.value = cur.copy(sending = false)
             return
         }
-        if (moved == null || !landed) {
+        if (moved == null || landed == false) {
             store.value = cur.copy(sending = false, note = SendNote.NOT_SENT)
             return
         }
         chat.open(moved.id)
-        store.value = store.value.copy(sending = false)
+        // Landed: the conversation opens. Moved but could not be read: it opens with "Not sent" and the draft kept,
+        // so the guardian sees it and the next read can still confirm the message (and clear both) before any resend.
+        store.value = if (landed == true) store.value.copy(sending = false) else store.value.copy(sending = false, note = SendNote.NOT_SENT, draft = cur.draft)
     }
 
-    /** Whether conversation [id] holds a message of the guardian's own with the sent text, newer than [after]. */
-    private suspend fun landedIn(id: String, after: String?, a: Attempt): Boolean {
+    /** Whether conversation [id] holds a message of the guardian's own with the sent text, newer than [after]; null when it could not be read. */
+    private suspend fun landedIn(id: String, after: String?, a: Attempt): Boolean? {
         val r = chat.guarded { source.chat(id, null, null) }
         if (r is ApiResult.Failed) onError(r.error)
-        val messages = (r as? ApiResult.Ok)?.value?.messages ?: return false
+        val messages = (r as? ApiResult.Ok)?.value?.messages ?: return null
         val since = after?.let { instant(it) }
         return messages.any { it.mine && it.body.trim() == a.body && (since == null || (instant(it.createdAt) ?: return@any false) > since) }
     }

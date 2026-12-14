@@ -181,6 +181,22 @@ class ChatComposerTest {
     }
 
     @Test
+    fun anUnreadableNewConversationOpensWithTheDraftKeptUntilConfirmed() = runBlocking {
+        val fake = Fake().apply { landsThen = ApiError.Offline }
+        val m = model(fake)
+        m.refreshList()
+        m.composer.pick()
+        m.composer.choose(CONTACT)
+        m.composer.edit("Is the trip on Friday?")
+        fake.readFails = 1
+        m.composer.send()
+        assertEquals("t2", m.state.value.openId)
+        assertEquals(SendNote.NOT_SENT, m.state.value.note)
+        assertEquals("Is the trip on Friday?", m.state.value.draft)
+        assertEquals(1, fake.posts)
+    }
+
+    @Test
     fun aNewMessageToABlockedConversationOffersUnblock() = runBlocking {
         val fake = Fake()
         val m = model(fake)
