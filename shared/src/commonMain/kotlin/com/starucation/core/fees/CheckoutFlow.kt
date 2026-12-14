@@ -16,7 +16,8 @@ import com.starucation.core.data.Receipt
  * Each payment attempt has its own random `Idempotency-Key`. The key is kept for the next tap only when the platform says
  * the same attempt is still being prepared (409 `checkout_in_progress`), or when the request may have reached it but no
  * answer came back (offline, unreachable, or a server error other than the contract's 502/503; after a server error the key is
- * sent once more at most), so a retry cannot start a second checkout. Every other answer ends the attempt and the next
+ * sent once more at most), so a retry cannot start a second checkout. Only the person's tap resends it, for the same invoice,
+ * and the key is dropped once the checkout starts and when the fees screen closes ([leave]). Every other answer ends the attempt and the next
  * tap sends a new key. A 403 `step_up_required` asks for a code; the request is then sent once more, and a second refusal
  * is shown, never looped.
  *
@@ -66,7 +67,7 @@ class CheckoutFlow(
         data class Refused(val invoiceId: String, val problem: Problem, val refresh: Boolean = false) : State
     }
 
-    private class Attempt(val key: String, var ref: String? = null, var url: String? = null, var serverErrors: Int = 0) {
+    private class Attempt(var key: String?, var ref: String? = null, var url: String? = null, var serverErrors: Int = 0) {
         override fun toString(): String = "Attempt(<redacted>)"
     }
 
@@ -87,6 +88,16 @@ class CheckoutFlow(
 
     /** Drops the checkout held for [invoiceId] (the app refused to open its page). */
     fun forget(invoiceId: String) { attempts.remove(invoiceId) }
+
+    /**
+     * Leaving the fees screen: every key not yet answered with a checkout is dropped, and so is the step-up prompt. A
+     * checkout already started stays held (its key is gone already), so its result can still be read on coming back.
+     */
+    fun leave() {
+        attempts.entries.removeAll { it.value.ref == null }
+        waiting = null
+        generation++
+    }
 
     /** Drops every key, ref and URL (sign-out, or leaving the account). */
     fun clear() { attempts.clear(); waiting = null; generation++ }
@@ -161,11 +172,14 @@ class CheckoutFlow(
     }
 
     private suspend fun send(invoiceId: String, attempt: Attempt, afterStepUp: Boolean, asked: Int): State {
-        val r = source.checkout(invoiceId, attempt.key)
+        val key = attempt.key ?: return State.Idle
+        val r = source.checkout(invoiceId, key)
         if (asked != generation || attempts[invoiceId] !== attempt) return State.Idle
         return when (r) {
             is ApiResult.Ok -> when (val step = r.value) {
                 is CheckoutStep.Hosted -> {
+                    // The checkout started: its key is never sent again (a new attempt gets a new key).
+                    attempt.key = null
                     attempt.ref = step.ref
                     attempt.url = step.url
                     State.Open(invoiceId, step.url)

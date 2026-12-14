@@ -89,6 +89,42 @@ class CheckoutFlowTest {
     }
 
     @Test
+    fun leavingTheScreenDropsUnansweredKeysAndThePromptButKeepsAStartedCheckout() = runSuspend {
+        val fees = Fees().apply {
+            checkouts += failed(ApiError.Offline)
+            checkouts += hosted()
+            checkouts += failed(ApiError.StepUpRequired)
+            checkouts += hosted()
+        }
+        val f = flow(fees)
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.Offline)), f.pay("p1"))
+        assertEquals(State.Open("p2", URL), f.pay("p2"))
+        assertEquals(State.StepUp("p3"), f.pay("p3"))
+        f.leave()
+        assertEquals(listOf("p2"), f.openCheckouts(), "the started checkout stays to check")
+        assertEquals(State.Idle, f.confirmStepUp("123456"), "the prompt is gone")
+        assertEquals(State.Open("p1", URL), f.pay("p1"))
+        assertEquals(4, fees.keys.size)
+        assertTrue(fees.keys[3] != fees.keys[0], "the unanswered key was dropped: a new one")
+    }
+
+    @Test
+    fun theKeyIsNeverSentAgainOnceTheCheckoutStarted() = runSuspend {
+        val fees = Fees().apply {
+            checkouts += hosted()
+            results += ApiResult.Ok(CheckoutStatus.PENDING)
+            results += ApiResult.Ok(CheckoutStatus.EXPIRED)
+            checkouts += hosted()
+        }
+        val f = flow(fees)
+        assertEquals(State.Open("p1", URL), f.pay("p1"))
+        assertEquals(State.Open("p1", URL), f.pay("p1"), "pending: the same page, nothing sent")
+        assertEquals(1, fees.keys.size)
+        assertEquals(State.Open("p1", URL), f.pay("p1"), "expired: a new attempt")
+        assertEquals(2, fees.keys.toSet().size)
+    }
+
+    @Test
     fun everyOtherAnswerEndsTheAttemptSoTheNextTapHasANewKey() = runSuspend {
         val ending = listOf(
             failed(ApiError.Conflict("checkout_abandoned")) to State.Refused("p1", Problem.Error(ApiError.Conflict("checkout_abandoned")), true),

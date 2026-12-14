@@ -97,6 +97,12 @@ class PayModel(
         _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, lastReceipt = null)
     }
 
+    /** Leaving the fees screen: unanswered keys and the step-up prompt are dropped; a started checkout stays to check. */
+    fun leave() {
+        flow.leave()
+        _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, lastReceipt = null, open = flow.openCheckouts().toSet())
+    }
+
     /** Sign-out: every key, ref and URL is dropped. */
     fun clear() {
         flow.clear()

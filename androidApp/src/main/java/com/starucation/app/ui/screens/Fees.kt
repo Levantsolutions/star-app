@@ -129,7 +129,7 @@ private fun PayOnReturn(pay: PayModel) {
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) pay.checkOpen() }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); pay.dismiss() }
+        onDispose { lifecycle.removeObserver(observer); pay.leave() }
     }
 }
 

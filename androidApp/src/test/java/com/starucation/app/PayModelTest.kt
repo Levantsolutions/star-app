@@ -184,6 +184,23 @@ class PayModelTest {
     }
 
     @Test
+    fun leavingTheScreenDropsThePromptAndKeepsAStartedCheckout() = runBlocking {
+        val source = Fake()
+        source.checkouts += { hosted }
+        source.checkouts += { ApiResult.Failed(ApiError.StepUpRequired) }
+        val pay = model(source)
+        pay.pay("i1") { }
+        pay.dismiss()
+        pay.pay("i2") { }
+        assertTrue(pay.state.value.outcome is CheckoutFlow.State.StepUp)
+        pay.leave()
+        assertEquals(CheckoutFlow.State.Idle, pay.state.value.outcome)
+        assertEquals(setOf("i1"), pay.state.value.open)
+        pay.confirmStepUp("123456") { }
+        assertEquals(2, source.keys.size, "nothing is sent from a prompt already left")
+    }
+
+    @Test
     fun comingBackFromTheAuthenticatorKeepsTheStepUpPrompt() = runBlocking {
         val source = Fake()
         source.checkouts += { hosted }
