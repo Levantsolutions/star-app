@@ -185,7 +185,7 @@ class ChatModel(
      * text is not sent twice.
      */
     private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
-        // Only messages new to a page already shown: an older identical message on a first read never counts.
+        // Only messages new to a page already shown; on a first read, only after an unchecked send (see [FirstRead]).
         val first = s.firstRead
         val t = if (first != null) s.copy(firstRead = null) else s
         if ((s.note != SendNote.NOT_SENT && s.note != SendNote.UNCONFIRMED) || s.sending) return t
