@@ -48,7 +48,10 @@ fun ClassesScreen(padding: PaddingValues, model: ShellModel, onTakeRegister: (()
     var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
     val take: ((String) -> Unit)? = onTakeRegister?.let { open ->
         { id ->
-            val go = { if (id != state.classId) teaching.chooseClass(id); open() }
+            val go = {
+                if (id != state.classId) teaching.chooseClass(id)
+                open()
+            }
             // Unsaved marks of another class are not dropped without asking.
             if (state.edits.isEmpty() || id == state.classId) go() else leaving = go
         }

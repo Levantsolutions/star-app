@@ -188,7 +188,10 @@ class TeachingModel(
             _state.value = _state.value.copy(
                 roster = when (r) {
                     is ApiResult.Ok -> Load.Ready(r.value, now())
-                    is ApiResult.Failed -> { if (r.error != ApiError.NotFound) report(r.error); Load.Failed(r.error) }
+                    is ApiResult.Failed -> {
+                        if (r.error != ApiError.NotFound) report(r.error)
+                        Load.Failed(r.error)
+                    }
                 },
             )
         }

@@ -6,13 +6,6 @@ import com.starucation.core.capability.Access
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.Module
 import com.starucation.core.data.ApprovalKind
-import com.starucation.core.data.ClassRegister
-import com.starucation.core.data.Mark
-import com.starucation.core.data.RegisterChange
-import com.starucation.core.data.RegisterRow
-import com.starucation.core.data.RosterPupil
-import com.starucation.core.data.SavedRow
-import com.starucation.core.data.TeachingClass
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.core.data.CheckoutStatus
 import com.starucation.core.data.CheckoutStep
@@ -34,6 +27,7 @@ import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.TeachingData
 import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodayItem
 import com.starucation.core.data.TodaySnapshot
@@ -138,7 +132,7 @@ class DemoSource(
     FamilyData by DemoFamily(data, progress, personaId, today, nowIso, atSchoolTime),
     EventsData by DemoEvents(data, personaId, today, atSchoolTime), FormsData by DemoForms(data, personaId, today, nowIso, atSchoolTime),
     NoticesData by DemoNotices(data, personaId, today, nowIso), InboxData by DemoInbox(data, progress, personaId, nowIso),
-    GradesData by DemoGrades(data, personaId, today, nowIso) {
+    GradesData by DemoGrades(data, personaId, today, nowIso), TeachingData by DemoTeaching(data, progress, personaId, today, nowTime) {
     override val mode = SchoolDataSource.Mode.DEMO
 
     private val persona = data.personas.first { it.id == personaId }
@@ -340,65 +334,6 @@ class DemoSource(
         return ApiResult.Ok(Unit)
     }
 
-    /**
-     * The classes the demo teacher has lessons with. The class of the lesson in progress or next today comes first, so the
-     * register opens on it. Made-up pupils only.
-     */
-    override suspend fun teachingClasses(): ApiResult<List<TeachingClass>> {
-        if (persona.role != Role.TEACHER) return ApiResult.Failed(ApiError.NotFound)
-        val lessons = data.lessons.filter { it.forId == persona.id && it.classId != null }
-        val now = nowTime()
-        val current = lessons.filter { it.weekday == today().isoDayOfWeek() && now < it.end }.minByOrNull { it.start }?.classId
-        val taught = data.classes.filter { c -> lessons.any { it.classId == c.id } }.sortedBy { if (it.id == current) 0 else 1 }
-        val list = taught.map { c ->
-            val first = lessons.filter { it.classId == c.id }.minWith(compareBy({ it.weekday }, { it.start }))
-            TeachingClass(c.id, c.name, first.subject, first.room, null, data.pupils.count { it.classId == c.id })
-        }
-        return ApiResult.Ok(list)
-    }
-
-    override suspend fun roster(classId: String): ApiResult<List<RosterPupil>> {
-        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
-        val pupils = data.pupils.filter { it.classId == classId }
-        return ApiResult.Ok(pupils.mapIndexed { i, p -> RosterPupil(p.id, p.name, classId, demoAttendance(i)) })
-    }
-
-    override suspend fun register(classId: String, date: CalendarDate?): ApiResult<ClassRegister> {
-        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
-        val day = date ?: today()
-        if (day > today()) return ApiResult.Failed(ApiError.Invalid("date"))
-        val key = registerKey(classId, day)
-        val rows = data.pupils.filter { it.classId == classId }.mapIndexed { i, p ->
-            val mark = Mark.entries.firstOrNull { progress.isDone("$key#${it.name.lowercase()}:${p.id}") }
-            RegisterRow(p.id, p.name, mark, null, demoAttendance(i), familyNotice = day == today() && i == 1)
-        }
-        val className = data.classes.firstOrNull { it.id == classId }?.name.orEmpty()
-        return ApiResult.Ok(ClassRegister(classId, className, day, rows))
-    }
-
-    /** Recorded on the device only. Only the rows sent change; saving again replaces their marks. */
-    override suspend fun saveRegister(classId: String, date: CalendarDate, changes: List<RegisterChange>): ApiResult<List<SavedRow>> {
-        if (!teaches(classId)) return ApiResult.Failed(ApiError.NotFound)
-        val ids = data.pupils.filter { it.classId == classId }.map { it.id }.toSet()
-        val sent = changes.map { it.enrollmentId }
-        val valid = changes.isNotEmpty() && changes.size <= MAX_REGISTER_ROWS && sent.toSet().size == sent.size && ids.containsAll(sent)
-        if (!valid || date > today()) return ApiResult.Failed(ApiError.Invalid("rows"))
-        val key = registerKey(classId, date)
-        val mine = sent.toSet()
-        progress.forget { k -> k.startsWith("$key#") && k.substringAfterLast(':') in mine }
-        progress.markDone(changes.map { "$key#${it.mark.name.lowercase()}:${it.enrollmentId}" })
-        val pct = data.pupils.filter { it.classId == classId }.mapIndexed { i, p -> p.id to demoAttendance(i) }.toMap()
-        return ApiResult.Ok(changes.map { SavedRow(it.enrollmentId, it.mark, it.note, pct[it.enrollmentId]) })
-    }
-
-    private fun teaches(classId: String): Boolean =
-        persona.role == Role.TEACHER && data.lessons.any { it.forId == persona.id && it.classId == classId }
-
-    private fun registerKey(classId: String, date: CalendarDate) = "register:${persona.id}:$classId:${date.iso()}"
-
-    /** A made-up attendance rate, fixed per place on the register. */
-    private fun demoAttendance(index: Int): Double = (100 - (index * 7) % 23).toDouble()
-
     /** Simulated payment: no gateway, no card, nothing leaves the device. */
     fun simulatePayment(invoiceId: String): Boolean {
         val invoice = data.invoices.firstOrNull { it.id == invoiceId } ?: return false
@@ -410,7 +345,6 @@ class DemoSource(
 
     companion object {
         private const val REJECTED = "#rejected"
-        private const val MAX_REGISTER_ROWS = 300
 
         /** Section 4.1, as the demo applies it. Real mode reads permissions from the platform instead. */
         fun roleMayUse(role: Role, module: Module): Boolean = when (module) {
