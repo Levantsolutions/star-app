@@ -10,6 +10,7 @@ import com.starucation.core.data.ChatData
 import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatMessage
 import com.starucation.core.data.ChatPolling
+import com.starucation.core.data.ChatText
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +72,7 @@ class ChatModel(
     private val onError: (ApiError) -> Unit,
 ) {
     /** How one read went, for the polling loop. */
-    private enum class Tick { OK, FAILED, RATE_LIMITED, SUPERSEDED, END }
+    internal enum class Tick { OK, FAILED, RATE_LIMITED, SUPERSEDED, END }
 
     private var listReads = 0
     internal var threadReads = 0
@@ -158,11 +159,24 @@ class ChatModel(
         return when (r) {
             is ApiResult.Ok -> {
                 val held = (s.thread as? Load.Ready)?.value
-                store.value = s.copy(thread = Load.Ready(if (held == null) r.value else newer(held, r.value), now()))
+                store.value = confirmLate(s.copy(thread = Load.Ready(if (held == null) r.value else newer(held, r.value), now())), held, r.value)
                 Tick.OK
             }
             is ApiResult.Failed -> threadFailed(s, r.error)
         }
+    }
+
+    /**
+     * "Not sent" was shown because the check after an uncertain answer could not tell. A later read that brings a new
+     * message of the guardian's own with exactly the kept text means it did land: the line and the draft go, so the same
+     * text is not sent twice.
+     */
+    private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
+        if (s.note != SendNote.NOT_SENT || s.sending) return s
+        val body = ChatText.prepare(s.draft) ?: return s
+        val seen = held?.messages?.map { it.id }?.toSet().orEmpty()
+        val landed = page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }
+        return if (landed) s.copy(note = null, draft = "") else s
     }
 
     private fun threadFailed(s: ChatScreenState, error: ApiError): Tick {

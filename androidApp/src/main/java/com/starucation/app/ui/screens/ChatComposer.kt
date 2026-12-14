@@ -9,6 +9,7 @@ import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatSent
 import com.starucation.core.data.ChatTarget
 import com.starucation.core.data.ChatText
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -125,12 +126,20 @@ class ChatComposer internal constructor(
             return
         }
         when (r) {
-            is ApiResult.Ok -> landed(a, r.value)
+            is ApiResult.Ok -> {
+                landed(a, r.value)
+                // What staff wrote between the held cursor and this send comes in with it; merged by id, nothing twice.
+                if (a.to is ChatTarget.Reply) chat.refreshThread()
+            }
             is ApiResult.Failed -> failed(a, s, r.error)
         }
     }
 
-    /** Sent: the draft goes, and the message joins the conversation (or the new conversation opens). */
+    /**
+     * Sent: the draft goes, and the message joins the conversation (or the new conversation opens). The cursor stays where
+     * it was, never the one in the answer: a staff message written after the last read but before this send would
+     * otherwise fall behind it and not be shown until the conversation is opened again.
+     */
     private fun landed(a: Attempt, sent: ChatSent) {
         if (a.to is ChatTarget.New) {
             chat.open(sent.threadId)
@@ -139,7 +148,7 @@ class ChatComposer internal constructor(
         }
         val s = store.value
         val held = (s.thread as? Load.Ready)?.value
-        val thread = held?.let { Load.Ready(it.copy(messages = ChatModel.merge(it.messages, listOf(sent.message)), cursor = sent.cursor), now()) }
+        val thread = held?.let { Load.Ready(it.copy(messages = ChatModel.merge(it.messages, listOf(sent.message))), now()) }
         store.value = s.copy(sending = false, draft = "", note = null, thread = thread ?: s.thread)
     }
 
@@ -163,18 +172,31 @@ class ChatComposer internal constructor(
      */
     private suspend fun blockedByMe(a: Attempt, s: ChatScreenState) {
         val to = a.to
-        val threads = (s.list as? Load.Ready)?.value?.threads.orEmpty()
-        val id = if (to is ChatTarget.Reply) to.threadId else threads.firstOrNull { matches(it.with.id, it.child?.id, to) }?.id
+        val id = if (to is ChatTarget.Reply) to.threadId else blockedThread(a, to)
         if (id == null) {
-            store.value = s.copy(sending = false, note = SendNote.NOT_SENT)
+            val cur = store.value
+            store.value = if (here(a, cur)) cur.copy(sending = false, note = SendNote.NOT_SENT) else cur.copy(sending = false)
             return
         }
         if (to is ChatTarget.New) chat.open(id)
         store.value = store.value.copy(sending = false, draft = s.draft)
         chat.readThread(id, fresh = true)
         val cur = store.value
+        if (cur.openId != id) return
         val read = (cur.thread as? Load.Ready)?.value
-        if (cur.openId == id && read?.blockedByMe == true) store.value = cur.copy(asking = true, askedBlock = false)
+        // Unblock is offered only when the read shows the block; otherwise "Not sent", so the next tap is not the same 409 again.
+        store.value = if (read?.blockedByMe == true) cur.copy(asking = true, askedBlock = false) else cur.copy(note = SendNote.NOT_SENT)
+    }
+
+    /** The blocked conversation with this contact about this child, from a fresh read of the list (the one held may predate it). */
+    private suspend fun blockedThread(a: Attempt, to: ChatTarget): String? {
+        val r = chat.guarded { source.chats() }
+        if (r is ApiResult.Failed) onError(r.error)
+        val s = store.value
+        if (!here(a, s)) return null
+        val list = (r as? ApiResult.Ok)?.value ?: return null
+        store.value = s.copy(list = Load.Ready(list, now()))
+        return list.threads.firstOrNull { matches(it.with.id, it.child?.id, to) }?.id
     }
 
     /** An answer that may or may not have landed: read the conversation after the cursor held when the send started. */
@@ -188,16 +210,18 @@ class ChatComposer internal constructor(
         }
         val page = (r as? ApiResult.Ok)?.value
         if (r is ApiResult.Failed) onError(r.error)
-        val arrived = page?.messages?.any { it.mine && it.body == a.body && it.id !in a.seen } == true
+        val arrived = page?.messages?.any { it.mine && it.body.trim() == a.body && it.id !in a.seen } == true
         val held = (s.thread as? Load.Ready)?.value
         val thread = if (page != null && held != null) Load.Ready(ChatModel.newer(held, page), now()) else s.thread
         store.value = s.copy(sending = false, thread = thread, draft = if (arrived) "" else s.draft, note = if (arrived) null else SendNote.NOT_SENT)
     }
 
     /**
-     * The same for a new conversation: the list is read, and a conversation with this contact about this child whose
-     * last message is the guardian's own with exactly the sent text, new or changed since the send started, means it
-     * landed. Without a list read before the send nothing can be told apart, so it reads as not sent.
+     * The same for a new conversation: the list is read, and the conversation with this contact about this child whose
+     * last message time moved since the send started is read in full. A message of the guardian's own with exactly the
+     * sent text, newer than that conversation's last message before the send, means it landed. The list preview alone is
+     * not trusted: it may be shortened, or staff may already have replied. Without a list read before the send nothing
+     * can be told apart, so it reads as not sent.
      */
     private suspend fun recheckNew(a: Attempt) {
         val to = a.to as ChatTarget.New
@@ -209,20 +233,33 @@ class ChatComposer internal constructor(
         }
         if (r is ApiResult.Failed) onError(r.error)
         val list = (r as? ApiResult.Ok)?.value
+        if (list != null) store.value = s.copy(list = Load.Ready(list, now()))
         val before = a.lastAt
-        val match = list?.threads?.firstOrNull { t ->
-            matches(t.with.id, t.child?.id, to) && before != null && before[t.id] != t.lastMessageAt &&
-                t.lastMessage?.let { it.mine && it.body == a.body } == true
-        }
-        val withList = if (list != null) s.copy(list = Load.Ready(list, now())) else s
-        if (match == null) {
-            store.value = withList.copy(sending = false, note = SendNote.NOT_SENT)
+        val moved = list?.threads?.firstOrNull { t -> matches(t.with.id, t.child?.id, to) && before != null && before[t.id] != t.lastMessageAt }
+        val landed = moved != null && landedIn(moved.id, before?.get(moved.id), a)
+        val cur = store.value
+        if (!here(a, cur)) {
+            store.value = cur.copy(sending = false)
             return
         }
-        store.value = withList
-        chat.open(match.id)
+        if (moved == null || !landed) {
+            store.value = cur.copy(sending = false, note = SendNote.NOT_SENT)
+            return
+        }
+        chat.open(moved.id)
         store.value = store.value.copy(sending = false)
     }
+
+    /** Whether conversation [id] holds a message of the guardian's own with the sent text, newer than [after]. */
+    private suspend fun landedIn(id: String, after: String?, a: Attempt): Boolean {
+        val r = chat.guarded { source.chat(id, null, null) }
+        if (r is ApiResult.Failed) onError(r.error)
+        val messages = (r as? ApiResult.Ok)?.value?.messages ?: return false
+        val since = after?.let { instant(it) }
+        return messages.any { it.mine && it.body.trim() == a.body && (since == null || (instant(it.createdAt) ?: return@any false) > since) }
+    }
+
+    private fun instant(iso: String): Long? = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
 
     private fun matches(withId: String, childId: String?, to: ChatTarget): Boolean =
         to is ChatTarget.New && withId == to.withId && childId == to.childId
