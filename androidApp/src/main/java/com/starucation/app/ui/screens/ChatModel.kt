@@ -4,11 +4,13 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.approvals.StepUpFlow
 import com.starucation.core.data.BlockResult
+import com.starucation.core.data.ChatContact
 import com.starucation.core.data.ChatConversation
 import com.starucation.core.data.ChatData
 import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatMessage
 import com.starucation.core.data.ChatPolling
+import com.starucation.core.data.ChatText
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +25,9 @@ import kotlinx.coroutines.launch
  * refused the list (403, or 404 with the school's add-on off); [gone] once it answered 404 for the open conversation.
  * [listStale] and [threadStale] say polling stopped after three failed reads in a row, until a manual refresh.
  * [askedBlock] is the action the open question asks (true to block), fixed when it was asked. [notice] is the last
- * monitoring line the list gave, kept for the conversation.
+ * monitoring line the list gave, kept for the conversation. [draft] is the message being written (wiring step 8b): in
+ * memory only, never in saved state, and gone on a send that landed, on closing its page, on [ChatModel.leave] and with
+ * this model on sign-out. [picking] shows the contact picker and [composeTo] the page that writes to one contact.
  */
 data class ChatScreenState(
     val list: Load<ChatList> = Load.Loading,
@@ -40,13 +44,22 @@ data class ChatScreenState(
     val sending: Boolean = false,
     val problem: ApiError? = null,
     val pollRun: Int = 0,
+    val draft: String = "",
+    val note: SendNote? = null,
+    val picking: Boolean = false,
+    val contacts: Load<List<ChatContact>> = Load.Loading,
+    val composeTo: ChatContact? = null,
 ) {
     override fun toString(): String =
-        "ChatScreenState(hidden=$hidden, openId=$openId, gone=$gone, sending=$sending, listStale=$listStale, threadStale=$threadStale)"
+        "ChatScreenState(hidden=$hidden, openId=$openId, gone=$gone, sending=$sending, listStale=$listStale, threadStale=$threadStale, " +
+            "draft=${draft.length} chars, note=$note, picking=$picking, composeTo=${composeTo?.id})"
 }
 
+/** What the composer says after a send that did not go through: not sent (the draft stays), the limit, or the neutral line. */
+enum class SendNote { NOT_SENT, LIMIT, CANT_SEND }
+
 /**
- * Guardian chat, read and block (wiring step 8a, D-094). The screen polls through [pollList] and [pollThread] only while
+ * Guardian chat, read and block (wiring step 8a, D-094); writing is in [composer] (8b, D-095). The screen polls through [pollList] and [pollThread] only while
  * it is in front (lifecycle STARTED): an open conversation every 15 s, the list every 60 s, with the contract's GETs and
  * nothing else. Three failed reads in a row stop the polling until [refreshNow]; a 429 adds 60 s to the interval and counts as a
  * failure. A block or unblock is the person's own tap, sent once; after an uncertain failure or a 409 the conversation
@@ -59,13 +72,16 @@ class ChatModel(
     private val onError: (ApiError) -> Unit,
 ) {
     /** How one read went, for the polling loop. */
-    private enum class Tick { OK, FAILED, RATE_LIMITED, SUPERSEDED, END }
+    internal enum class Tick { OK, FAILED, RATE_LIMITED, SUPERSEDED, END }
 
     private var listReads = 0
-    private var threadReads = 0
-    private var page = 0
-    private val _state = MutableStateFlow(ChatScreenState())
-    val state: StateFlow<ChatScreenState> = _state
+    internal var threadReads = 0
+    internal var page = 0
+    internal val store = MutableStateFlow(ChatScreenState())
+    val state: StateFlow<ChatScreenState> = store
+
+    /** Writing: the draft, a reply, a new conversation with a contact (wiring step 8b, D-095). */
+    val composer = ChatComposer(this, source, scope, now, onError)
 
     /** Reads the list now, then every 60 s while the screen is in front. Returns when polling stops. */
     suspend fun pollList() = poll(ChatPolling.LIST_MS, { it.copy(listStale = true) }) { readList() }
@@ -81,7 +97,7 @@ class ChatModel(
             // A read a newer one overtook (a manual or post-block read) neither counts nor stops the polling.
             if (tick == Tick.OK) fails = 0 else if (tick != Tick.SUPERSEDED) fails++
             if (ChatPolling.shouldStop(fails)) {
-                _state.value = stale(_state.value)
+                store.value = stale(store.value)
                 return
             }
             delay(ChatPolling.nextDelay(intervalMs, tick == Tick.RATE_LIMITED))
@@ -95,90 +111,104 @@ class ChatModel(
 
     /** One read of the open conversation, outside polling. */
     suspend fun refreshThread() {
-        _state.value.openId?.let { readThread(it, fresh = false) }
+        store.value.openId?.let { readThread(it, fresh = false) }
     }
 
     /** The manual refresh after polling stopped: clears the line and starts polling again (the screen keys on [ChatScreenState.pollRun]). */
     fun refreshNow() {
-        val s = _state.value
-        _state.value = s.copy(listStale = false, threadStale = false, pollRun = s.pollRun + 1)
+        val s = store.value
+        store.value = s.copy(listStale = false, threadStale = false, pollRun = s.pollRun + 1)
     }
 
     private suspend fun readList(): Tick {
-        if (_state.value.hidden) return Tick.END
+        if (store.value.hidden) return Tick.END
         val read = ++listReads
         val r = guarded { source.chats() }
         // A read that a newer one overtook is dropped and polling goes on; the screen closing cancels the polling itself.
-        if (_state.value.hidden) return Tick.END
+        if (store.value.hidden) return Tick.END
         if (read != listReads) return Tick.SUPERSEDED
-        val s = _state.value
+        val s = store.value
         return when (r) {
             is ApiResult.Ok -> {
-                _state.value = s.copy(list = Load.Ready(r.value, now()), notice = r.value.notice.takeIf { it.isNotBlank() } ?: s.notice)
+                store.value = s.copy(list = Load.Ready(r.value, now()), notice = r.value.notice.takeIf { it.isNotBlank() } ?: s.notice)
                 Tick.OK
             }
             is ApiResult.Failed -> {
                 onError(r.error)
                 if (r.error is ApiError.Forbidden || r.error == ApiError.NotFound) {
-                    _state.value = s.copy(hidden = true, openId = null)
+                    store.value = s.copy(hidden = true, openId = null)
                     return Tick.END
                 }
-                _state.value = s.copy(list = keepOnPoll(s.list, r.error))
+                store.value = s.copy(list = keepOnPoll(s.list, r.error))
                 tickFor(r.error)
             }
         }
     }
 
     /** Reads [id]: the latest page when [fresh] or nothing is shown yet, else what arrived after the cursor. */
-    private suspend fun readThread(id: String, fresh: Boolean): Tick {
-        val before = _state.value
+    internal suspend fun readThread(id: String, fresh: Boolean): Tick {
+        val before = store.value
         if (before.openId != id || before.gone) return Tick.END
         val shown = (before.thread as? Load.Ready)?.value
         val cursor = if (fresh) null else shown?.cursor
         val read = ++threadReads
         val r = guarded { source.chat(id, cursor, null) }
-        if (_state.value.openId != id || _state.value.gone) return Tick.END
+        if (store.value.openId != id || store.value.gone) return Tick.END
         if (read != threadReads) return Tick.SUPERSEDED
-        val s = _state.value
+        val s = store.value
         return when (r) {
             is ApiResult.Ok -> {
                 val held = (s.thread as? Load.Ready)?.value
-                _state.value = s.copy(thread = Load.Ready(if (held == null) r.value else newer(held, r.value), now()))
+                store.value = confirmLate(s.copy(thread = Load.Ready(if (held == null) r.value else newer(held, r.value), now())), held, r.value)
                 Tick.OK
             }
             is ApiResult.Failed -> threadFailed(s, r.error)
         }
     }
 
+    /**
+     * "Not sent" was shown because the check after an uncertain answer could not tell. A later read that brings a new
+     * message of the guardian's own with exactly the kept text means it did land: the line and the draft go, so the same
+     * text is not sent twice.
+     */
+    private fun confirmLate(s: ChatScreenState, held: ChatConversation?, page: ChatConversation): ChatScreenState {
+        // Only messages new to a page already shown: an older identical message on a first read never counts.
+        if (s.note != SendNote.NOT_SENT || s.sending || held == null) return s
+        val body = ChatText.prepare(s.draft) ?: return s
+        val seen = held.messages.map { it.id }.toSet()
+        val landed = page.messages.any { it.mine && it.id !in seen && it.body.trim() == body }
+        return if (landed) s.copy(note = null, draft = "") else s
+    }
+
     private fun threadFailed(s: ChatScreenState, error: ApiError): Tick {
         onError(error)
         // Another school's conversation, or one taken away, behaves as missing.
         if (error == ApiError.NotFound || error is ApiError.Forbidden) {
-            _state.value = s.copy(gone = true, asking = false)
+            store.value = s.copy(gone = true, asking = false)
             return Tick.END
         }
-        _state.value = s.copy(thread = keepOnPoll(s.thread, error))
+        store.value = s.copy(thread = keepOnPoll(s.thread, error))
         return tickFor(error)
     }
 
     /** Shows the page before the earliest message. Asked once at a time. */
     fun loadOlder() {
-        val s = _state.value
+        val s = store.value
         val id = s.openId ?: return
         val shown = (s.thread as? Load.Ready)?.value ?: return
         val earliest = shown.earliest
         if (s.loadingOlder || !shown.more || earliest == null) return
-        _state.value = s.copy(loadingOlder = true)
+        store.value = s.copy(loadingOlder = true)
         val asked = page
         scope.launch {
             val r = guarded { source.chat(id, null, earliest) }
-            val cur = _state.value
+            val cur = store.value
             if (page != asked || cur.openId != id) {
-                _state.value = cur.copy(loadingOlder = false)
+                store.value = cur.copy(loadingOlder = false)
                 return@launch
             }
             val held = (cur.thread as? Load.Ready)?.value
-            _state.value = when {
+            store.value = when {
                 r is ApiResult.Ok && held != null -> cur.copy(thread = Load.Ready(older(held, r.value), now()), loadingOlder = false)
                 r is ApiResult.Failed -> {
                     onError(r.error)
@@ -192,43 +222,50 @@ class ChatModel(
     fun open(id: String) {
         page++
         threadReads++
-        val s = _state.value
-        _state.value = s.copy(openId = id, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null)
+        val s = store.value
+        store.value = s.copy(
+            openId = id, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null,
+            draft = "", note = null, picking = false, composeTo = null, contacts = Load.Loading,
+        )
     }
 
     /** Closes the conversation: its messages go, and the list polling starts again with a read. */
     fun close() {
         page++
         threadReads++
-        val s = _state.value
+        val s = store.value
         // A block still on its way keeps `sending` until its answer lands, so no second one starts meanwhile.
-        _state.value = s.copy(openId = null, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null)
+        // The draft goes with the conversation.
+        store.value = s.copy(
+            openId = null, thread = Load.Loading, threadStale = false, gone = false, loadingOlder = false, asking = false, problem = null,
+            draft = "", note = null,
+        )
     }
 
-    /** The screens closed: everything read goes from memory. A block on its way keeps `sending` until it lands. */
+    /** The screens closed: everything read and the draft go from memory. A write on its way keeps `sending` until it lands. */
     fun leave() {
         page++
         listReads++
         threadReads++
-        _state.value = ChatScreenState(sending = _state.value.sending)
+        store.value = ChatScreenState(sending = store.value.sending)
     }
 
     fun askBlock() {
-        val s = _state.value
+        val s = store.value
         if (s.sending || s.openId == null || s.thread !is Load.Ready) return
-        _state.value = s.copy(asking = true, askedBlock = !(s.thread as Load.Ready).value.blockedByMe, problem = null)
+        store.value = s.copy(asking = true, askedBlock = !(s.thread as Load.Ready).value.blockedByMe, problem = null)
     }
 
     fun dismissAsk() {
-        _state.value = _state.value.copy(asking = false)
+        store.value = store.value.copy(asking = false)
     }
 
     /** The person's own confirmed tap. Sent once and never repeated by itself; the button is off while it is on its way. */
     fun block(block: Boolean) {
-        val s = _state.value
+        val s = store.value
         val id = s.openId ?: return
         if (s.sending || s.thread !is Load.Ready) return
-        _state.value = s.copy(sending = true, asking = false, problem = null)
+        store.value = s.copy(sending = true, asking = false, problem = null)
         val asked = page
         // A read already on its way may answer after the block and would put the old state back: drop it.
         threadReads++
@@ -237,27 +274,27 @@ class ChatModel(
 
     private suspend fun settleBlock(id: String, asked: Int, r: ApiResult<BlockResult>) {
         threadReads++
-        val s = _state.value
+        val s = store.value
         val here = s.openId == id && page == asked
         val held = (s.thread as? Load.Ready)?.value
         if (r is ApiResult.Ok) {
             val updated = held?.copy(state = r.value.state, blockedByMe = r.value.blockedByMe)
-            _state.value = if (here && updated != null) s.copy(sending = false, thread = Load.Ready(updated, now())) else s.copy(sending = false)
+            store.value = if (here && updated != null) s.copy(sending = false, thread = Load.Ready(updated, now())) else s.copy(sending = false)
             return
         }
         val error = (r as ApiResult.Failed).error
         onError(error)
         if (!here) {
-            _state.value = s.copy(sending = false)
+            store.value = s.copy(sending = false)
             return
         }
         if (error == ApiError.NotFound) {
-            _state.value = s.copy(sending = false, gone = true)
+            store.value = s.copy(sending = false, gone = true)
             return
         }
         // 409 (already as asked) and an answer that may or may not have landed: read where it stands, never send again.
         val reread = error is ApiError.Conflict || StepUpFlow.uncertain(error)
-        _state.value = s.copy(sending = false, problem = if (error is ApiError.Conflict) null else error)
+        store.value = s.copy(sending = false, problem = if (error is ApiError.Conflict) null else error)
         if (reread) readThread(id, fresh = true)
     }
 
@@ -270,7 +307,7 @@ class ChatModel(
     /** A failed poll keeps what is on screen; only a first read that fails shows the failure. */
     private fun <T> keepOnPoll(previous: Load<T>, error: ApiError): Load<T> = if (previous is Load.Ready) previous else Load.Failed(error)
 
-    private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
+    internal suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
         try {
             call()
         } catch (cancelled: CancellationException) {

@@ -787,4 +787,12 @@
     <string name="chat_refresh">Actualiser</string>
     <string name="chat_you">Vous</string>
     <string name="chat_read">Lu</string>
+    <string name="chat_new">Nouveau message</string>
+    <string name="chat_pick">À qui voulez-vous écrire ?</string>
+    <string name="chat_no_contacts">Vous ne pouvez écrire à personne pour le moment.</string>
+    <string name="chat_message">Message</string>
+    <string name="chat_send">Envoyer</string>
+    <string name="chat_count">%1$s/%2$s</string>
+    <string name="chat_not_sent">Non envoyé. Votre message est toujours là. Vérifiez la connexion et réessayez.</string>
+    <string name="chat_limit">Vous avez atteint la limite de messages. Réessayez plus tard.</string>
 </resources>

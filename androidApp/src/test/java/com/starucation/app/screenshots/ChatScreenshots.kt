@@ -30,13 +30,16 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.BlockResult
 import com.starucation.core.data.ChatChild
+import com.starucation.core.data.ChatContact
 import com.starucation.core.data.ChatConversation
 import com.starucation.core.data.ChatData
 import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatMessage
 import com.starucation.core.data.ChatPerson
 import com.starucation.core.data.ChatPreview
+import com.starucation.core.data.ChatSent
 import com.starucation.core.data.ChatState
+import com.starucation.core.data.ChatTarget
 import com.starucation.core.data.ChatThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +53,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Guardian chat in real mode (wiring step 8a, D-094): the conversations, one conversation, one the guardian blocked,
- * and a closed one with the neutral line. Made-up staff and children only. English and Arabic, light and dark, and at
+ * and a closed one with the neutral line. Wiring step 8b (D-095): the composer with a draft, the contact picker, writing
+ * to a contact, "Not sent" and the neutral line after a 404. Made-up staff and children only. English and Arabic, light and dark, and at
  * 200% text. Nothing polls here: the model reads once before the screen draws.
  */
 abstract class ChatScreenshots(private val lang: String) {
@@ -88,10 +92,12 @@ abstract class ChatScreenshots(private val lang: String) {
         ) { content() }
     }
 
-    private fun chatScreen(name: String, dark: Boolean, fontScale: Float, open: String? = null) =
+    private fun chatScreen(
+        name: String, dark: Boolean, fontScale: Float, open: String? = null, sendError: ApiError? = null, then: (ChatModel) -> Unit = {},
+    ) =
         shot(name, dark, fontScale) {
             val chat = remember {
-                ChatModel(ShotChats(), CoroutineScope(Dispatchers.Unconfined), { 0L }) { }.also {
+                ChatModel(ShotChats(sendError), CoroutineScope(Dispatchers.Unconfined), { 0L }) { }.also {
                     runBlocking {
                         it.refreshList()
                         if (open != null) {
@@ -99,6 +105,7 @@ abstract class ChatScreenshots(private val lang: String) {
                             it.refreshThread()
                         }
                     }
+                    then(it)
                 }
             }
             ChatContent(PaddingValues(0.dp), chat, ChatView(reads = true, canWrite = true, zone = ZONE, polling = false))
@@ -125,14 +132,68 @@ abstract class ChatScreenshots(private val lang: String) {
     @Test fun closed() = closedShot()
     @Test fun closedDark() = closedShot(dark = true)
     @Test fun closedText200() = closedShot(fontScale = 2f)
+
+    /** Wiring step 8b: the composer under a conversation, with a draft, the monitoring line above it and the count. */
+    private fun draftShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_composer", dark, fontScale, TEACHER) { it.composer.edit(DRAFT) }
+    @Test fun composer() = draftShot()
+    @Test fun composerDark() = draftShot(dark = true)
+    @Test fun composerText200() = draftShot(fontScale = 2f)
+
+    /** "New message": the contacts the platform lists, each with their role and the child, or the office. */
+    private fun pickerShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_contacts", dark, fontScale) { it.composer.pick() }
+    @Test fun contacts() = pickerShot()
+    @Test fun contactsDark() = pickerShot(dark = true)
+    @Test fun contactsText200() = pickerShot(fontScale = 2f)
+
+    /** Writing to one contact: the same composer, monitoring line and count. */
+    private fun composeShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_compose", dark, fontScale) {
+            it.composer.pick()
+            it.composer.choose(TEACHER_CONTACT)
+            it.composer.edit(DRAFT)
+        }
+    @Test fun compose() = composeShot()
+    @Test fun composeDark() = composeShot(dark = true)
+    @Test fun composeText200() = composeShot(fontScale = 2f)
+
+    /** The answer never came and the message is not in the conversation: "Not sent", and the draft stays. */
+    private fun notSentShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_not_sent", dark, fontScale, TEACHER, sendError = ApiError.Offline) {
+            it.composer.edit(DRAFT)
+            it.composer.send()
+        }
+    @Test fun notSent() = notSentShot()
+    @Test fun notSentDark() = notSentShot(dark = true)
+    @Test fun notSentText200() = notSentShot(fontScale = 2f)
+
+    /** A 404 on send: the neutral line in place of the composer, the same words for every reason. */
+    private fun cantSendShot(dark: Boolean = false, fontScale: Float = 1f) =
+        chatScreen("real_chat_cant_send", dark, fontScale, TEACHER, sendError = ApiError.NotFound) {
+            it.composer.edit(DRAFT)
+            it.composer.send()
+        }
+    @Test fun cantSend() = cantSendShot()
+    @Test fun cantSendDark() = cantSendShot(dark = true)
+    @Test fun cantSendText200() = cantSendShot(fontScale = 2f)
 }
 
-/** Made-up conversations: a teacher about Child One, the office about no child (blocked by the guardian), and a closed one. */
-private class ShotChats : ChatData {
+/**
+ * Made-up conversations: a teacher about Child One, the office about no child (blocked by the guardian), and a closed
+ * one. A send answers [sendError] when given, else lands.
+ */
+private class ShotChats(private val sendError: ApiError?) : ChatData {
     private val teacher = ChatPerson("staff-1", "Teacher One", "Class teacher")
     private val office = ChatPerson("staff-2", "Office", "School office")
     private val childOne = ChatChild("child-1", "Child One")
     private val childTwo = ChatChild("child-2", "Child Two")
+    private val contacts = listOf(
+        TEACHER_CONTACT,
+        ChatContact("staff-3", "Teacher Two", "Class teacher", childTwo),
+        ChatContact("staff-2", "Office", "School office", childOne),
+        ChatContact("staff-2", "Office", "School office", null),
+    )
 
     private val threads = listOf(
         ChatThread(
@@ -172,8 +233,19 @@ private class ShotChats : ChatData {
 
     override suspend fun blockChat(id: String, block: Boolean): ApiResult<BlockResult> =
         ApiResult.Ok(BlockResult(ChatState.OPEN, blockedByMe = block))
+
+    override suspend fun chatContacts(): ApiResult<ChatList> =
+        ApiResult.Ok(ChatList(threads, unread = 2, contacts = contacts, notice = NOTICE))
+
+    override suspend fun sendChat(body: String, to: ChatTarget): ApiResult<ChatSent> {
+        sendError?.let { return ApiResult.Failed(it) }
+        val message = ChatMessage("m-9", body, mine = true, createdAt = "2026-12-14T15:30:00Z", readAt = null)
+        return ApiResult.Ok(ChatSent(message, TEACHER, "c-2"))
+    }
 }
 
+private val TEACHER_CONTACT = ChatContact("staff-1", "Teacher One", "Class teacher", ChatChild("child-1", "Child One"))
+private const val DRAFT = "Thank you. Child One will bring the form back tomorrow."
 private const val TEACHER = "chat-1"
 private const val OFFICE = "chat-2"
 private const val CLOSED = "chat-3"

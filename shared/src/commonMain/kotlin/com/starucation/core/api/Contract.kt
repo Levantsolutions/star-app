@@ -128,6 +128,9 @@ object ContractV1 {
     val CHAT_THREAD = Route(HttpMethod.GET, "/api/v1/mobile/chat/{id}", retries = false)
     val CHAT_BLOCK = Route(HttpMethod.POST, "/api/v1/mobile/chat/{id}/block")
 
+    // Wiring step 8b: a message, into a conversation or to a contact. A POST, never repeated by the client.
+    val CHAT_SEND = Route(HttpMethod.POST, "/api/v1/mobile/chat")
+
     val routes: Set<Route> = setOf(
         SIGN_IN, SECOND_STEP, SIGN_OUT,
         ME, NOTIFICATIONS, NOTIFICATIONS_READ, DEVICE_PUT, DEVICE_DELETE,
@@ -145,7 +148,7 @@ object ContractV1 {
         EXPENSES, EXPENSE_CREATE, EXPENSE, EXPENSE_RECEIPTS, EXPENSE_RECEIPT_UPLOAD, EXPENSE_SUBMIT, EXPENSE_DECIDE,
         LEAVE, LEAVE_CREATE, LEAVE_ACTION, LEAVE_CALENDAR, STAFF_NOTICES, STAFF_NOTICE_ACTION,
         FEE_REVIEWS, FEE_REVIEW,
-        CHAT, CHAT_THREAD, CHAT_BLOCK,
+        CHAT, CHAT_THREAD, CHAT_BLOCK, CHAT_SEND,
     )
 
     /** Notification page size bounds from the contract. */
