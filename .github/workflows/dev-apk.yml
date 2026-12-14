@@ -69,10 +69,10 @@ jobs:
             echo "::error::No TEST_SIGNING_SEED. Set it under Settings, Secrets and variables, Actions, Secrets, as a long random value (32 characters or more)."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Derive the test-signing key (test builds only)
@@ -88,11 +88,11 @@ jobs:
           echo "::add-mask::$password"
           echo "STARUCATION_TEST_STORE_FILE=$RUNNER_TEMP/test-signing/test-signing.p12" >> "$GITHUB_ENV"
           echo "STARUCATION_TEST_STORE_PASSWORD=$password" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@f29f5a9d7b09a7c6b29859002d29d24e1674c884 # v5.0.1
         with:
           cache-read-only: true
       - name: Dev build
@@ -126,7 +126,7 @@ jobs:
           echo "One APK, signed, version $name: $(basename "$apk")"
           # The signing certificate's public fingerprint: the same on every test build.
           "$tools/apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256 digest)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: starucation-0.1.0-dev.${{ github.run_number }}
           path: androidApp/build/outputs/apk/debug/*.apk
