@@ -20,7 +20,7 @@
     <string name="sign_in_hide_password">Verbergen</string>
     <string name="sign_in_button">Anmelden</string>
     <string name="sign_in_wrong">Diese Anmeldedaten wurden nicht erkannt. Prüfen Sie Ihre E-Mail-Adresse und Ihr Passwort.</string>
-    <string name="sign_in_check_details">Prüfen Sie die E-Mail-Adresse oder Anmelde-ID und versuchen Sie es dann erneut.</string>
+    <string name="sign_in_check_details">Prüfen Sie die E-Mail-Adresse oder die Anmelde-ID und versuchen Sie es dann erneut.</string>
     <string name="sign_in_again_title">Melden Sie sich erneut an, um fortzufahren</string>
     <string name="sign_in_again_body">Zu Ihrer Sicherheit wurden Sie abgemeldet. Ihr Entwurf bleibt erhalten und Sie kehren an dieselbe Stelle zurück.</string>
     <string name="privacy_notice">Datenschutz</string>

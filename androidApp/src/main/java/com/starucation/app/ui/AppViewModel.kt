@@ -97,7 +97,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signIn(id: String, password: String) {
         val f = flow ?: newFlow().also { flow = it }
-        _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, problem = null) ?: return
+        _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, checkDetails = false, problem = null) ?: return
         viewModelScope.launch { render(f.submitCredentials(id, password)) }
     }
 
