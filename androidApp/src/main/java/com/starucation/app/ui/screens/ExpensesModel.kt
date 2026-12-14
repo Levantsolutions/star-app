@@ -161,7 +161,9 @@ class ExpensesModel(
 
     /** Leaves the step-up prompt without deciding: the held decision is dropped. */
     fun cancelStepUp() {
-        if (_state.value.decide !is DecideFlow.State.StepUp) return
+        // While a typed code is on its way the prompt stays: its answer decides whether the decision went through.
+        val prompt = _state.value.decide as? DecideFlow.State.StepUp ?: return
+        if (prompt.busy) return
         decisions.close()
         page++
         _state.value = _state.value.copy(decide = DecideFlow.State.Idle, sending = false)
