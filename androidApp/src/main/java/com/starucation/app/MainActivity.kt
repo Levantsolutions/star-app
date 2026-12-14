@@ -71,6 +71,8 @@ import com.starucation.core.model.Role
 import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
 import com.starucation.app.ui.AppLanguage
+import com.starucation.app.ui.InLanguage
+import com.starucation.app.ui.demoLanguage
 import com.starucation.app.ui.screens.LanguageChoice
 
 /**
@@ -186,6 +188,16 @@ class MainActivity : FragmentActivity() {
 
     private fun languageChoice() = LanguageChoice(chosenLanguage(), ::setLanguage)
 
+    /**
+     * The demo school's language, which the demo shows while nobody chose a language under More > Language; null when
+     * the app already shows it, or a choice was made (the choice wins).
+     */
+    private fun demoLanguage(personaId: String): AppLanguage? {
+        val data = vm.demoDataset()
+        val school = data.personas.firstOrNull { it.id == personaId }?.let { data.school(it.schoolId) }
+        return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
+    }
+
     /** Default on for administrators and staff, off for guardians and students (section 11). */
     private fun appLockOn(role: Role? = (vm.screen.value as? Screen.Signed)?.session?.me?.role): Boolean =
         prefs.getBoolean("appLock", role != null && role != Role.GUARDIAN && role != Role.STUDENT)
@@ -229,8 +241,10 @@ class MainActivity : FragmentActivity() {
         }
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
-        val arabic = currentLanguage() == AppLanguage.AR
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
+        val demoPersona = (screen as? Screen.Demo)?.personaId
+        val demoLanguage = remember(demoPersona) { demoPersona?.let(::demoLanguage) }
+        val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
+        InLanguage(demoLanguage) { StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, onSize,
@@ -262,7 +276,7 @@ class MainActivity : FragmentActivity() {
                 is Screen.Demo -> DemoShell(s, look)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
             }
-        }
+        } }
     }
 
     @Composable
