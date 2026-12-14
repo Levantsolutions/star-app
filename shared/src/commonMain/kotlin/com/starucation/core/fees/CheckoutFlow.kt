@@ -141,14 +141,15 @@ class CheckoutFlow(
     suspend fun confirmStepUp(code: String): State {
         val invoiceId = waiting ?: return State.Idle
         val asked = generation
-        return when (val a = stepUp(code.trim())) {
-            // Sent again only if the person is still on that prompt, with a new key: the refused request started nothing.
-            is StepUpAnswer.Confirmed -> if (asked == generation && waiting == invoiceId) {
+        val a = stepUp(code.trim())
+        // Any answer counts only if the person is still on that prompt; a prompt left meanwhile shows nothing.
+        if (asked != generation || waiting != invoiceId) return State.Idle
+        return when (a) {
+            // Sent again with a new key: the refused request started nothing.
+            is StepUpAnswer.Confirmed -> {
                 waiting = null
                 val attempt = Attempt(newKey()).also { attempts[invoiceId] = it }
                 send(invoiceId, attempt, afterStepUp = true, asked = asked)
-            } else {
-                State.Idle
             }
             StepUpAnswer.WrongCode -> State.StepUp(invoiceId, problem = Problem.WrongCode)
             StepUpAnswer.NoAuthenticator -> end(invoiceId, State.Refused(invoiceId, Problem.NoAuthenticator))
@@ -182,8 +183,12 @@ class CheckoutFlow(
         is ApiError.Conflict ->
             if (error.code == IN_PROGRESS) State.Refused(invoiceId, Problem.StillPreparing)
             else end(invoiceId, State.Refused(invoiceId, if (error.code in ATTEMPT_ENDED) Problem.Error(error) else Problem.NotPayable, refresh = true))
-        // No answer: the request may have reached the platform, so a retry must be the same attempt.
-        ApiError.Offline -> State.Refused(invoiceId, Problem.Error(error))
+        // The contract's 502 and 503 (`checkout_failed`) started nothing: the next tap is a new attempt.
+        is ApiError.Server -> if (error.status in FAILED_STATUSES) end(invoiceId, State.Refused(invoiceId, Problem.Error(error)))
+            else State.Refused(invoiceId, Problem.Error(error))
+        // No answer, or one from in front of the platform: the request may have reached it, so a retry must be the same
+        // attempt (the same key answers with the first answer and starts nothing new).
+        ApiError.Offline, ApiError.ServiceUnreachable -> State.Refused(invoiceId, Problem.Error(error))
         ApiError.NotFound, is ApiError.Invalid -> end(invoiceId, State.Refused(invoiceId, Problem.NotPayable, refresh = true))
         is ApiError.TooManyRequests -> end(invoiceId, State.Refused(invoiceId, Problem.TryShortly))
         ApiError.Unexpected -> end(invoiceId, State.Refused(invoiceId, Problem.CannotOpen))
@@ -198,5 +203,8 @@ class CheckoutFlow(
 
         /** 409 codes about the attempt itself rather than the invoice: start again with a new key. */
         private val ATTEMPT_ENDED = setOf("checkout_abandoned", "idempotency_key_reused")
+
+        /** The contract's `checkout_failed` statuses: the provider refused, so nothing was started. */
+        private val FAILED_STATUSES = setOf(502, 503)
     }
 }

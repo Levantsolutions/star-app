@@ -257,12 +257,12 @@ class MobileApi(
             val response = try {
                 transport.execute(request)
             } catch (ignored: NetworkUnavailable) {
-                if (route.method.idempotent && attempt < maxRetries) {
+                if (route.method.idempotent && route.retries && attempt < maxRetries) {
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
                 return Sent.Error(ApiError.Offline)
             }
-            val retryable = route.method.idempotent && attempt < maxRetries
+            val retryable = route.method.idempotent && route.retries && attempt < maxRetries
             when {
                 response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {

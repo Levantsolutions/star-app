@@ -56,9 +56,10 @@ class PayModel(
         run(s.invoiceId, opener, busyOk = true) { flow.confirmStepUp(code) }
     }
 
-    /** Leaves the step-up prompt: that attempt ends and nothing is sent. */
+    /** Leaves the step-up prompt: that attempt ends and nothing is sent. Not while its code is being checked. */
     fun cancelStepUp() {
-        if (_state.value.outcome !is CheckoutFlow.State.StepUp) return
+        val s = _state.value.outcome as? CheckoutFlow.State.StepUp ?: return
+        if (s.busy) return
         flow.cancelStepUp()
         _state.value = _state.value.copy(outcome = CheckoutFlow.State.Idle, inFlight = false)
     }
@@ -69,13 +70,25 @@ class PayModel(
     /** Coming back to the app: reads the result of every open checkout, one after another. */
     fun checkOpen() {
         val ids = flow.openCheckouts()
-        if (ids.isEmpty() || _state.value.inFlight) return
+        // Coming back from the authenticator app with the step-up prompt open leaves the prompt as it is.
+        if (ids.isEmpty() || _state.value.inFlight || _state.value.outcome is CheckoutFlow.State.StepUp) return
         _state.value = _state.value.copy(inFlight = true)
         scope.launch {
-            var last: CheckoutFlow.State = CheckoutFlow.State.Idle
-            for (id in ids) last = settle(guarded(id) { flow.readResult(id) }, opener = {}) ?: last
+            // Every result is acted on (a refresh after a payment); the one shown is the most important.
+            val results = ids.map { id -> guarded(id) { flow.readResult(id) } }
+            val shown = results.minByOrNull(::rank)
+            results.filter { it !== shown && it !is CheckoutFlow.State.Pending }.forEach { settle(it, opener = {}) }
+            shown?.let { settle(it, opener = {}) }
             _state.value = _state.value.copy(inFlight = false, open = flow.openCheckouts().toSet())
         }
+    }
+
+    private fun rank(s: CheckoutFlow.State): Int = when (s) {
+        is CheckoutFlow.State.Paid -> 0
+        is CheckoutFlow.State.Expired -> 1
+        is CheckoutFlow.State.Refused -> 2
+        is CheckoutFlow.State.Pending -> 3
+        else -> 4
     }
 
     /** Clears the shown outcome (the person read it). */
@@ -98,7 +111,10 @@ class PayModel(
         _state.value = s.copy(inFlight = true, outcome = busy)
         scope.launch {
             settle(guarded(invoiceId) { call() }, opener)
-            _state.value = _state.value.copy(inFlight = false, open = flow.openCheckouts().toSet())
+            // A step-up answer that no longer counts shows nothing: the prompt must not stay busy.
+            val shown = _state.value.outcome
+            val outcome = if (shown is CheckoutFlow.State.StepUp && shown.busy) CheckoutFlow.State.Idle else shown
+            _state.value = _state.value.copy(inFlight = false, outcome = outcome, open = flow.openCheckouts().toSet())
         }
     }
 
@@ -108,8 +124,11 @@ class PayModel(
             is CheckoutFlow.State.Open -> {
                 // Opened only if the URL is still Stripe's own checkout page by Android's own reading of it.
                 if (isSafeCheckout(result.url)) {
-                    opener(result.url)
-                    _state.value = _state.value.copy(outcome = CheckoutFlow.State.Pending(result.invoiceId))
+                    // No browser on the phone (a kiosk or work profile): nothing opened, but the checkout is kept so
+                    // "Check payment" still reads its result.
+                    val opened = try { opener(result.url); true } catch (ignored: Exception) { false }
+                    val problem = CheckoutFlow.State.Refused(result.invoiceId, CheckoutFlow.Problem.CannotOpen)
+                    _state.value = _state.value.copy(outcome = if (opened) CheckoutFlow.State.Pending(result.invoiceId) else problem)
                 } else {
                     flow.forget(result.invoiceId)
                     _state.value = _state.value.copy(outcome = CheckoutFlow.State.Refused(result.invoiceId, CheckoutFlow.Problem.CannotOpen))

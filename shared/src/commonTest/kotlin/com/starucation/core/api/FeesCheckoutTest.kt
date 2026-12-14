@@ -68,6 +68,19 @@ class FeesCheckoutTest {
     }
 
     @Test
+    fun thePaymentResultIsNeverRepeatedOnItsOwnEither() = runSuspend {
+        val limited = FakeTransport(status(429, headers = mapOf("Retry-After" to "2")))
+        assertEquals(ApiResult.Failed(ApiError.TooManyRequests(2)), fees(limited).checkoutStatus("tok", REF, "p1"))
+        assertEquals(1, limited.sent.size, "429 says try again shortly, with no wait and retry")
+        val busy = FakeTransport(status(503))
+        assertEquals(ApiResult.Failed(ApiError.Server(503)), fees(busy).checkoutStatus("tok", REF, "p1"))
+        assertEquals(1, busy.sent.size)
+        val offline = FakeTransport(NetworkUnavailable())
+        assertEquals(ApiResult.Failed(ApiError.Offline), fees(offline).checkoutStatus("tok", REF, "p1"))
+        assertEquals(1, offline.sent.size)
+    }
+
+    @Test
     fun onlyStripesOwnCheckoutPageIsAccepted() = runSuspend {
         val refused = listOf(
             "http://checkout.stripe.com/c/pay/cs_1",

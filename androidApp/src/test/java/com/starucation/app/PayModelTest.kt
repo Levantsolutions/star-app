@@ -183,6 +183,66 @@ class PayModelTest {
         assertEquals(CheckoutFlow.State.Idle, pay.state.value.outcome)
     }
 
+    @Test
+    fun comingBackFromTheAuthenticatorKeepsTheStepUpPrompt() = runBlocking {
+        val source = Fake()
+        source.checkouts += { hosted }
+        source.checkouts += { ApiResult.Failed(ApiError.StepUpRequired) }
+        val pay = model(source)
+        pay.pay("i1") { }
+        pay.dismiss()
+        pay.pay("i2") { }
+        val prompt = pay.state.value.outcome
+        assertTrue(prompt is CheckoutFlow.State.StepUp)
+        pay.checkOpen()
+        assertEquals(prompt, pay.state.value.outcome, "no status is read and the prompt stays")
+    }
+
+    @Test
+    fun backIsIgnoredWhileTheCodeIsChecked() = runBlocking {
+        val source = Fake()
+        val answer = CompletableDeferred<ApiResult<CheckoutStep>>()
+        source.checkouts += { ApiResult.Failed(ApiError.StepUpRequired) }
+        source.checkouts += { answer.await() }
+        val opened = mutableListOf<String>()
+        val pay = model(source)
+        pay.pay("i1") { opened += it }
+        pay.confirmStepUp("123456") { opened += it }
+        pay.cancelStepUp()
+        pay.pay("i2") { opened += it }
+        assertEquals(2, source.keys.size, "nothing new is sent while the request after the step-up is on its way")
+        answer.complete(hosted)
+        assertEquals(listOf(URL), opened)
+        assertFalse(pay.state.value.inFlight)
+    }
+
+    @Test
+    fun noBrowserShowsAProblemAndKeepsTheCheckoutToCheck() = runBlocking {
+        val source = Fake()
+        source.checkouts += { hosted }
+        val pay = model(source)
+        pay.pay("i1") { throw IllegalStateException("no activity") }
+        assertEquals(CheckoutFlow.State.Refused("i1", CheckoutFlow.Problem.CannotOpen), pay.state.value.outcome)
+        assertEquals(setOf("i1"), pay.state.value.open, "Check payment still reads its result")
+        assertFalse(pay.state.value.inFlight)
+    }
+
+    @Test
+    fun comingBackShowsAPaymentBeforeOneStillPending() = runBlocking {
+        val source = Fake()
+        source.checkouts += { hosted }
+        source.checkouts += { hosted }
+        source.statuses += ApiResult.Ok(CheckoutStatus.PAID)
+        source.statuses += ApiResult.Ok(CheckoutStatus.PENDING)
+        val pay = model(source)
+        pay.pay("i1") { }
+        pay.pay("i2") { }
+        pay.checkOpen()
+        assertEquals(CheckoutFlow.State.Paid("i1"), pay.state.value.outcome)
+        assertEquals(1, refreshed)
+        assertEquals(setOf("i2"), pay.state.value.open)
+    }
+
     private companion object {
         const val URL = "https://checkout.stripe.com/c/pay/cs_test_a1B2c3"
     }

@@ -60,11 +60,17 @@ class CheckoutFlowTest {
         val fees = Fees().apply {
             checkouts += failed(ApiError.Conflict("checkout_in_progress"))
             checkouts += failed(ApiError.Offline)
+            checkouts += failed(ApiError.ServiceUnreachable)
+            checkouts += failed(ApiError.Server(500))
+            checkouts += failed(ApiError.Server(504))
             checkouts += hosted()
         }
         val f = flow(fees)
         assertEquals(State.Refused("p1", Problem.StillPreparing), f.pay("p1"))
         assertEquals(State.Refused("p1", Problem.Error(ApiError.Offline)), f.pay("p1"))
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.ServiceUnreachable)), f.pay("p1"))
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(500))), f.pay("p1"))
+        assertEquals(State.Refused("p1", Problem.Error(ApiError.Server(504))), f.pay("p1"))
         assertEquals(State.Open("p1", URL), f.pay("p1"))
         assertEquals(1, fees.keys.toSet().size, "the same attempt: the same key")
     }
@@ -82,7 +88,6 @@ class CheckoutFlowTest {
             failed(ApiError.Invalid(null)) to State.Refused("p1", Problem.NotPayable, refresh = true),
             failed(ApiError.NotFound) to State.Refused("p1", Problem.NotPayable, refresh = true),
             failed(ApiError.Unexpected) to State.Refused("p1", Problem.CannotOpen),
-            failed(ApiError.ServiceUnreachable) to State.Refused("p1", Problem.Error(ApiError.ServiceUnreachable)),
         )
         val fees = Fees()
         val f = flow(fees)
@@ -266,5 +271,16 @@ class CheckoutFlowTest {
         const val REF = "AbCdEfGhIjKlMnOpQr_-12"
         const val OTHER_REF = "zzzzzzzzzzzzzzzzzzzzzz"
         const val URL = "https://checkout.stripe.com/c/pay/cs_test_a1B2c3"
+    }
+
+    @Test
+    fun aStepUpAnswerForAPromptAlreadyLeftShowsNothing() = runSuspend {
+        val fees = Fees().apply { checkouts += failed(ApiError.StepUpRequired) }
+        lateinit var f: CheckoutFlow
+        f = CheckoutFlow(fees, stepUp = { f.cancelStepUp(); StepUpAnswer.WrongCode }, newKey = { "attempt-key-${++counter}-padding" })
+        assertEquals(State.StepUp("p1"), f.pay("p1"))
+        assertEquals(State.Idle, f.confirmStepUp("123456"), "the prompt was left while the code was checked")
+        assertEquals(State.Idle, f.confirmStepUp("123456"), "nothing is waiting any more")
+        assertEquals(1, fees.keys.size)
     }
 }

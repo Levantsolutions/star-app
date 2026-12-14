@@ -79,6 +79,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     }
     val months = monthNames()
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    val notice = payNotice(outcome)
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
@@ -88,7 +89,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         pay.lastReceipt?.let { r ->
             item { Confirmation(stringResource(R.string.fees_receipt_line, leftToRight(formatMoney(r.amount)), isolate(r.reference.orEmpty()))) }
         }
-        payNotice(outcome)?.let { (text, tone) -> item { Notice(text, tone) } }
+        notice?.let { (text, tone) -> item { Notice(text, tone) } }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { Notice(problemText(f.error), NoticeTone.ERROR) }
