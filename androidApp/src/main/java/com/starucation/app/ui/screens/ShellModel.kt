@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineSource
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -58,6 +59,14 @@ data class ShellState(
     val schoolLocale: String? = null,
 )
 
+/** What one account keeps on this phone for the shell. */
+class ShellMemory(
+    /** The child chosen last time on this phone, so home opens on them (D-058). */
+    val lastChild: ChildMemory = ChildMemory.None,
+    /** The open card checkouts kept across the app being closed (D-113). */
+    val checkouts: CheckoutMemory = CheckoutMemory.None,
+)
+
 /**
  * State for the signed-in (or demo) shell. Built once per data source; every screen
  * reads fresh data on open and on pull-to-refresh, and refreshes on push (section 8).
@@ -72,11 +81,10 @@ class ShellModel(
     private val now: () -> Long = System::currentTimeMillis,
     /** Hour of the day on the phone, for the home greeting. */
     val hourOfDay: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) },
-    /** The child chosen last time on this phone, so home opens on them (D-058). */
-    private val lastChild: ChildMemory = ChildMemory.None,
+    /** What this account keeps on the phone: the last child and the open card checkouts; nothing in the demo. */
+    private val memory: ShellMemory = ShellMemory(),
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
-    /** A new random key for each payment attempt (contract step 1.5); fixed in tests. */
 ) {
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
@@ -144,7 +152,7 @@ class ShellModel(
     val teacherWork = TeacherWorkModel(source, scope, now) { handle(it) }
 
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
-    val pay = PayModel(source, scope, PayModel::newPaymentKey, { handle(it) }) { refreshFees(); refreshToday() }
+    val pay = PayModel(source, scope, PayModel::newPaymentKey, memory.checkouts, now, { handle(it) }) { refreshFees(); refreshToday() }
 
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
@@ -167,7 +175,7 @@ class ShellModel(
             _state.value = _state.value.copy(
                 me = me, engine = CapabilityEngine(caps, killSwitches()), children = children, schoolTimeZone = caps.schoolTimeZone,
                 schoolLocale = caps.schoolLocale,
-                selectedChild = children.firstOrNull { lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
+                selectedChild = children.firstOrNull { memory.lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
             )
             refreshToday()
             refreshNotifications()
@@ -175,7 +183,7 @@ class ShellModel(
     }
 
     fun selectChild(id: String) {
-        lastChild.remember(id)
+        memory.lastChild.remember(id)
         _state.value = _state.value.copy(selectedChild = id, today = Load.Loading)
         scope.launch { refreshToday() }
     }
