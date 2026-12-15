@@ -260,6 +260,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun signIn() = shot("sign_in") { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun signInAgain() = shot("sign_in_again") { SignInContent(Screen.SignIn(again = true), origin, {}, { _, _ -> }) }
     @Test fun signInWrong() = shot("sign_in_wrong") { SignInContent(Screen.SignIn(wrong = true), origin, {}, { _, _ -> }) }
+    @Test fun signInCheckDetails() = shot("sign_in_check_details") { SignInContent(Screen.SignIn(checkDetails = true), origin, {}, { _, _ -> }) }
     @Test fun twoStep() = shot("two_step") { TwoStepContent(Screen.TwoStep(attemptsLeft = 5, wrong = false), {}, {}) }
     @Test fun twoStepWrong() = shot("two_step_wrong") { TwoStepContent(Screen.TwoStep(attemptsLeft = 3, wrong = true), {}, {}) }
     @Test fun challengeEnded() = shot("challenge_ended") { ChallengeEndedContent({}, {}) }

@@ -277,7 +277,7 @@ class SigningApiTest {
     @Test
     fun aMovedSchoolIsNotReadAsAGoneDocument() = runSuspend {
         val moved = signing(FakeTransport(status(410, """{"error":"x","code":"host_moved"}"""))).document("tok", "e1")
-        assertFalse(moved == ApiResult.Failed(ApiError.Conflict(SigningApiCodes.GONE)))
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), moved)
     }
 
     @Test

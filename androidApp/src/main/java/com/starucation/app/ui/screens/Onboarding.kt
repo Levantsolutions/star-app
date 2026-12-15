@@ -108,6 +108,7 @@ fun SignInContent(s: Screen.SignIn, webOrigin: String, onBack: () -> Unit, onSig
             modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
         )
         if (s.wrong) Notice(stringResource(R.string.sign_in_wrong), NoticeTone.ERROR)
+        if (s.checkDetails) Notice(stringResource(R.string.sign_in_check_details), NoticeTone.ERROR)
         s.problem?.let { Notice(problemText(it), NoticeTone.ERROR) }
         PrimaryButton(stringResource(R.string.sign_in_button), { onSignIn(id, password) },
             enabled = !s.busy && id.isNotBlank() && password.isNotEmpty())
