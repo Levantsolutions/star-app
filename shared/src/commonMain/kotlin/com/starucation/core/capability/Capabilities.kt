@@ -166,6 +166,9 @@ class CapabilityEngine(
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
+    /** The same answer under the kill switches of a newer config (pull to refresh, D-114). */
+    fun withKillSwitches(switches: Set<Module>): CapabilityEngine = CapabilityEngine(answer, switches)
+
     /** True when the answer lists the platform feature [key] for reading, and its area is not paused by a kill switch. */
     fun hasFeature(key: String, module: Module): Boolean = isVisible(module) && answer.has(key)
 

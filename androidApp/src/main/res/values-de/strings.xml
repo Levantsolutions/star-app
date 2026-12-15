@@ -309,6 +309,7 @@
     <string name="settings_versions">App %1$s · Vertrag %2$s</string>
     <string name="settings_config_version">Einstellungen und Texte: Version %1$s</string>
     <string name="settings_config_builtin">integriert</string>
+    <string name="settings_config_stale">Einstellungen und Texte sind veraltet. Die App verwendet sie weiter und sucht weiter nach einer neueren Version.</string>
     <string name="settings_sign_out">Abmelden</string>
     <string name="sign_out_confirm_title">Abmelden?</string>
     <string name="sign_out_confirm_body">Sie werden auf allen Ihren Geräten abgemeldet, und die Daten Ihrer Schule werden von diesem Telefon gelöscht.</string>
