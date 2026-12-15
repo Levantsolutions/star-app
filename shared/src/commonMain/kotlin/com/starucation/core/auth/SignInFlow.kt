@@ -34,7 +34,11 @@ class SignInFlow(
     sealed interface State {
         data object EnterCredentials : State
         data class EnterCode(val attemptsLeft: Int, val wrongCode: Boolean) : State
-        data class SignedIn(val session: NewSession, val fewRecoveryCodesLeft: Boolean) : State
+        /**
+         * Signed in. [recoveryHint] is set when a recovery code answered the challenge (the platform then sends
+         * `recoveryCodesLeft`), also when a temporary-password change came between (D-115, D-117).
+         */
+        data class SignedIn(val session: NewSession, val recoveryHint: RecoveryHint.Reason? = null) : State
         data class Refused(val refusal: Refusal) : State
         data object WrongCredentials : State
 
@@ -72,6 +76,9 @@ class SignInFlow(
     private var changeTicket: String? = null
     private var ticketStartedAt: Long = 0
     private var pendingSession: NewSession? = null
+
+    /** The recovery-code hint earned at the challenge, held only until the temporary password is replaced. */
+    private var hintAfterChange: RecoveryHint.Reason? = null
 
     private var challenge: String? = null
     private var challengeStartedAt: Long = 0
@@ -112,12 +119,13 @@ class SignInFlow(
         state = when (val answer = api.secondStep(current, code, accept = true)) {
             is SecondStepAnswer.SignedIn -> {
                 reset()
-                val left = answer.session.recoveryCodesLeft
-                State.SignedIn(answer.session, fewRecoveryCodesLeft = left != null && left <= FEW_RECOVERY_CODES)
+                State.SignedIn(answer.session, hintFor(answer.session.recoveryCodesLeft))
             }
             is SecondStepAnswer.PasswordChangeRequired -> {
                 reset()
                 startTicket(answer.changeTicket)
+                // Kept for the password change that follows: the code used here is spent either way.
+                hintAfterChange = hintFor(answer.recoveryCodesLeft)
                 State.ChangeTemporaryPassword(rejected = null)
             }
             SecondStepAnswer.WrongCode ->
@@ -180,7 +188,7 @@ class SignInFlow(
     fun codesKept(): State {
         val shown = state as? State.KeepRecoveryCodes ?: return state
         state = when (shown.then) {
-            AfterCodes.SIGNED_IN -> pendingSession?.let { State.SignedIn(it, fewRecoveryCodesLeft = false) } ?: State.ChallengeEnded
+            AfterCodes.SIGNED_IN -> pendingSession?.let { State.SignedIn(it) } ?: State.ChallengeEnded
             AfterCodes.CHANGE_PASSWORD -> if (changeTicket != null) State.ChangeTemporaryPassword(rejected = null) else State.ChallengeEnded
             AfterCodes.SIGN_IN_AGAIN -> State.ChallengeEnded
         }
@@ -193,7 +201,11 @@ class SignInFlow(
         val ticket = changeTicket
         if (ticket == null || nowMillis() - ticketStartedAt >= TICKET_LIFETIME_MILLIS) return ended()
         state = when (val answer = security.changeTemporaryPassword(ticket, newPassword)) {
-            is PasswordAnswer.Changed -> { reset(); State.SignedIn(answer.session, fewRecoveryCodesLeft = false) }
+            is PasswordAnswer.Changed -> {
+                val hint = hintAfterChange
+                reset()
+                State.SignedIn(answer.session, hint)
+            }
             is PasswordAnswer.Rejected -> State.ChangeTemporaryPassword(answer.rule)
             is PasswordAnswer.Refused -> { reset(); State.Refused(answer.refusal) }
             is PasswordAnswer.Failed -> State.Problem(answer.error)
@@ -225,6 +237,13 @@ class SignInFlow(
     private fun isChallengeOver(): Boolean =
         attemptsUsed >= CHALLENGE_ATTEMPTS || nowMillis() - challengeStartedAt >= CHALLENGE_LIFETIME_MILLIS
 
+    /** `recoveryCodesLeft` comes only when a recovery code answered the challenge; few left is the stronger hint. */
+    private fun hintFor(left: Int?): RecoveryHint.Reason? = when {
+        left == null -> null
+        left <= FEW_RECOVERY_CODES -> RecoveryHint.Reason.FEW_LEFT
+        else -> RecoveryHint.Reason.USED_ONE
+    }
+
     private fun reset() {
         challenge = null
         challengeStartedAt = 0
@@ -236,6 +255,7 @@ class SignInFlow(
         changeTicket = null
         ticketStartedAt = 0
         pendingSession = null
+        hintAfterChange = null
     }
 
     companion object {
