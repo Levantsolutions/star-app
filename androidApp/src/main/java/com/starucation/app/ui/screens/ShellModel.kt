@@ -179,8 +179,6 @@ class ShellModel(
             )
             refreshToday()
             refreshNotifications()
-            // A checkout left open before the app was closed: its result is read now (nothing is sent when there is none).
-            pay.checkOpen()
         }
     }
 

@@ -78,13 +78,18 @@ class CheckoutFlow(
         override fun toString(): String = "Attempt(<redacted>)"
     }
 
+    /** The text last read from or written to [memory], so an unchanged state is not written again. */
+    private var saved: String? = load()
+
     /** Invoice id to its one attempt; the checkouts kept from before the app was closed come back without a URL. */
-    private val attempts: MutableMap<String, Attempt> = HeldCheckout.decode(load(), nowMillis()).associateTo(mutableMapOf()) {
+    private val attempts: MutableMap<String, Attempt> = HeldCheckout.decode(saved, nowMillis()).associateTo(mutableMapOf()) {
         it.invoiceId to Attempt(key = null, ref = it.ref).apply { startedAt = it.startedAtMillis }
     }
 
-    /** The text last written to [memory], so an unchanged state is not written again. */
-    private var saved: String? = encodeHeld()
+    init {
+        // What was kept but is no longer held (over 24 hours old, or not as written) is removed from the store at once.
+        sync()
+    }
 
     /** The invoice waiting for a step-up code. */
     private var waiting: String? = null

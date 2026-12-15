@@ -180,18 +180,21 @@ class AppGraph(private val context: Context) {
      * at a time: signing in as someone else, or to another school, wipes what the previous account left. Kept on a 401
      * (the same person signs in again), wiped at sign-out.
      */
-    fun checkoutMemory(s: SchoolSession): CheckoutMemory {
+    fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
         if (checkouts.read("owner") != owner) {
             checkouts.clear()
             checkouts.write("owner", owner)
         }
-        return object : CheckoutMemory {
-            override fun load() = checkouts.read("held")
-            override fun save(text: String) = checkouts.write("held", text)
-            override fun clear() = checkouts.delete("held")
+        // Every write checks the owner again: after sign-out (owner gone) or another account's sign-in, a late answer
+        // for this account writes nothing.
+        object : CheckoutMemory {
+            private fun mine() = checkouts.read("owner") == owner
+            override fun load() = if (mine()) checkouts.read("held") else null
+            override fun save(text: String) { if (mine()) checkouts.write("held", text) }
+            override fun clear() { if (mine()) checkouts.delete("held") }
         }
-    }
+    }.getOrDefault(CheckoutMemory.None)
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     fun clearSession() {

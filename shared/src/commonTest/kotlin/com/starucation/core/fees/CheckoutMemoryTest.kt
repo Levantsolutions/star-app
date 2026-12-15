@@ -112,7 +112,16 @@ class CheckoutMemoryTest {
         assertEquals(State.Idle, f.readResult("p1"))
         assertTrue(fees.reads.isEmpty(), "an old ref is never sent")
         assertNull(box.text)
-        assertTrue(flow(Fees(), Box(HeldCheckout.encode(listOf(HeldCheckout(REF, "p1", START))))).openCheckouts().isEmpty())
+        val old = Box(HeldCheckout.encode(listOf(HeldCheckout(REF, "p1", START))))
+        assertTrue(flow(Fees(), old).openCheckouts().isEmpty())
+        assertNull(old.text, "an old entry is removed from the store as soon as it is read")
+    }
+
+    @Test
+    fun whatIsNotAsWrittenIsRemovedFromTheStore() {
+        val odd = Box("{\"v\":2}")
+        assertTrue(flow(Fees(), odd).openCheckouts().isEmpty())
+        assertNull(odd.text)
     }
 
     @Test
