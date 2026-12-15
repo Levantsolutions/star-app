@@ -282,10 +282,10 @@ class MobileApi(
                 // portal, a proxy). Its body is never read and a 401 there is never a sign-out. A plain 404 keeps meaning
                 // "not available here".
                 !fromPlatform(response) && response.status != HTTP_NOT_FOUND -> return Sent.Error(ApiError.ServiceUnreachable)
-                response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
                 // 410 `host_moved`: the request reached an address the platform has left. The contract's answer is "update the
                 // app", so it reads as the update screen, never as "something went wrong" (owner device test, dev.10).
-                response.status == HTTP_GONE && codeOrNull(response) == HOST_MOVED -> return Sent.Error(ApiError.UpdateRequired)
+                response.status == 426 || (response.status == HTTP_GONE && codeOrNull(response) == HOST_MOVED) ->
+                    return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {
                     val wait = retryAfterSeconds(response)
                     if (retryable && wait <= MAX_INLINE_RETRY_AFTER_SECONDS) {
