@@ -109,6 +109,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    - The `X-App-Version` form and the version numbering: wait for the owner (D-116).
 2. **Owner items (not Claude's):**
    - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
+     on Dev, the app now offers two-step set-up to a demo account with none; setting it up also turns it on for the web for everyone using that shared account (D-118);
    - the app-config signing keys (public keys to pin) and a Dev address the app can reach;
    - turning on native sign-in and the pupil test switch per environment on the Control Plane;
    - publishing `/.well-known/assetlinks.json` and `apple-app-site-association` on starucation.com, so fee payments return to the app;
