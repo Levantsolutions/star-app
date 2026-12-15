@@ -690,7 +690,7 @@
     <string name="inbox_attachment_row">Attachment %1$d · %2$s</string>
     <string name="cd_remove_attachment">Remove attachment %1$d</string>
     <string name="inbox_attach_file">Attach a file</string>
-    <string name="inbox_files_count">This reply has as many attachments as it can take.</string>
+    <string name="inbox_files_count">This message has as many attachments as it can take.</string>
     <string name="inbox_files_total">Together these files are too large to send. Remove one and try again.</string>
     <string name="inbox_reply_files_refused">The reply wasn\'t sent. An attachment may be the wrong type or too large. Check the files and try again.</string>
     <string name="inbox_reading_file">Reading the file…</string>
@@ -698,6 +698,41 @@
     <string name="inbox_reply_sent_unread">Reply sent. The school\'s answer could not be read.</string>
     <string name="inbox_reply_unsure">The connection or the server failed, so this reply may have been sent. Check Sent before you try again.</string>
     <string name="inbox_reply_too_long">This reply is too long. Make it shorter to send it.</string>
+    <!-- A new message (D-119, NATIVE-INBOX-RECIPIENTS-1). -->
+    <string name="inbox_new">New message</string>
+    <string name="inbox_new_continue">Continue your new message</string>
+    <string name="inbox_new_heading">New message</string>
+    <string name="inbox_new_on_web">To start a new message, use the school\'s website.</string>
+    <string name="inbox_new_read_only">This account can read messages but cannot start new ones.</string>
+    <string name="inbox_new_to">To</string>
+    <string name="inbox_new_none_chosen">No one chosen yet. Choose people or groups below.</string>
+    <string name="inbox_new_no_one">Choose at least one person or group.</string>
+    <string name="inbox_new_remove">Remove %1$s</string>
+    <string name="inbox_new_too_many">This message has too many people or groups. Take some off to send it.</string>
+    <string name="inbox_new_nobody">There is no one this account can write to.</string>
+    <string name="inbox_new_search">Search names</string>
+    <string name="inbox_new_no_match">No one matches this search.</string>
+    <string name="inbox_new_groups">Groups</string>
+    <string name="inbox_new_people">People</string>
+    <string name="inbox_new_more">Showing %1$s of %2$s. Search to find others.</string>
+    <string name="inbox_new_subject">Subject</string>
+    <string name="inbox_new_subject_empty">Write a subject first.</string>
+    <string name="inbox_new_subject_too_long">This subject is too long. Make it shorter to send the message.</string>
+    <string name="inbox_new_body">Your message</string>
+    <string name="inbox_new_empty">Write your message first.</string>
+    <string name="inbox_new_too_long">This message is too long. Make it shorter to send it.</string>
+    <string name="inbox_new_send">Send message</string>
+    <string name="inbox_new_sent">Message sent.</string>
+    <string name="inbox_new_sent_unread">Message sent. The school\'s answer could not be read.</string>
+    <string name="inbox_new_refused">The school did not accept this message. Check it and try again.</string>
+    <string name="inbox_new_files_refused">The message wasn\'t sent. An attachment may be the wrong type or too large. Check the files and try again.</string>
+    <string name="inbox_new_unsure">The connection or the server failed, so this message may have been sent. Check Sent before you try again.</string>
+    <string name="inbox_new_screened">Messages to students are checked for safeguarding concerns.</string>
+    <string name="inbox_new_monitored">Messages you send are monitored. Safeguarding keywords are flagged automatically to your school\'s safeguarding lead.</string>
+    <plurals name="inbox_new_group_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
     <!-- Teacher assignments and grading queue (wiring step 6b) -->
     <string name="teacher_work_on_web">Marking happens on the web.</string>
     <string name="teacher_work_open_web">Open the web to mark</string>

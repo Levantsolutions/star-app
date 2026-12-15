@@ -40,10 +40,12 @@ data class InboxState(
     val sending: Boolean = false,
     /** Why the last send did not go through; the draft stays so nothing has to be written again. */
     val sendProblem: ApiError? = null,
-    /** The school's answer to the last reply, with its safeguarding notice when it flagged it. */
+    /** The school's answer to the last reply or new message, with its safeguarding notice when it flagged it. */
     val sent: MailSent? = null,
+    /** [sent] answers a new message (D-119), not a reply. */
+    val sentNew: Boolean = false,
 ) {
-    override fun toString() = "InboxState(folder=$folder, loadingMore=$loadingMore, reply=$reply, sending=$sending, sent=$sent)"
+    override fun toString() = "InboxState(folder=$folder, loadingMore=$loadingMore, reply=$reply, sending=$sending, sent=$sent, sentNew=$sentNew)"
 }
 
 /**
@@ -81,11 +83,28 @@ class InboxModel(
     private val _state = MutableStateFlow(InboxState())
     val state: StateFlow<InboxState> = _state
 
+    /** A new message (D-119): one is written at a time, and never while a reply is open. */
+    val compose = ComposeModel(
+        source, scope, now,
+        mayStart = { _state.value.reply == null && !_state.value.sending },
+        onSent = { sent ->
+            _state.value = _state.value.copy(sent = sent, sentNew = true)
+            // A new message is in Sent now: show what the school has.
+            scope.launch { refresh() }
+        },
+        onError = onError,
+        // The note about the last message sent goes once a new one is started, as it does for a reply.
+        onStart = { _state.value = _state.value.copy(sent = null, sentNew = false) },
+    )
+
     /** Switches folder. The other folder's messages never show while this one loads. */
     fun open(folder: MailFolder) {
         val current = _state.value
         if (current.folder != folder) {
-            _state.value = InboxState(folder = folder, reply = current.reply, sending = current.sending, sendProblem = current.sendProblem, sent = current.sent)
+            _state.value = InboxState(
+                folder = folder, reply = current.reply, sending = current.sending, sendProblem = current.sendProblem, sent = current.sent,
+                sentNew = current.sentNew,
+            )
         }
         scope.launch { refresh() }
     }
@@ -141,8 +160,8 @@ class InboxModel(
      */
     fun startReply(item: MailItem) {
         val s = _state.value
-        if (s.reply != null || s.sending || !item.canReply(s.folder)) return
-        _state.value = s.copy(reply = ReplyDraft(item), sendProblem = null, sent = null)
+        if (s.reply != null || s.sending || compose.state.value.open || !item.canReply(s.folder)) return
+        _state.value = s.copy(reply = ReplyDraft(item), sendProblem = null, sent = null, sentNew = false)
     }
 
     fun editReply(text: String) {
@@ -188,7 +207,7 @@ class InboxModel(
         scope.launch {
             when (val r = guarded { source.reply(d.to, d.text, d.files) }) {
                 is ApiResult.Ok -> {
-                    _state.value = _state.value.copy(reply = null, sending = false, sent = r.value)
+                    _state.value = _state.value.copy(reply = null, sending = false, sent = r.value, sentNew = false)
                     // The reply count changed: show what the school has now.
                     refresh()
                 }

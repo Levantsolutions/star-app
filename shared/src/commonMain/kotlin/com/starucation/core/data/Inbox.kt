@@ -22,14 +22,84 @@ interface InboxData {
 
     /** What a reply may carry: the contract's 3 files, 4 MB together, narrowed by the school's answer. */
     fun attachmentLimits(): ReceiptLimits = ReceiptLimits.INBOX
+
+    /**
+     * Whom a new message may go to (NATIVE-INBOX-RECIPIENTS-1, D-119): the people and groups the school's own compose
+     * picker offers this account. Read fresh each time a new message is started and kept only while it is written.
+     */
+    suspend fun recipients(): ApiResult<MailDirectory>
+
+    /** Sends a new message once, never retried, with any attached [files] (held in memory only, never named). */
+    suspend fun send(mail: NewMail, files: List<ReceiptFile> = emptyList()): ApiResult<MailSent>
 }
 
-/** The contract's limits on a message body (openapi `MailSend`). */
+/** The contract's limits on a message (openapi `MailSend`). */
 object MailRules {
     const val MAX_BODY = 20_000
+    const val MAX_SUBJECT = 160
+    const val MAX_RECIPIENTS = 500
+    const val MAX_GROUPS = 20
+    const val MAX_GROUP_ID = 80
 
     /** The body as it is sent: trimmed; null when empty or over the limit, so it is never sent. */
     fun body(text: String): String? = text.trim().takeIf { it.isNotEmpty() && it.length <= MAX_BODY }
+
+    /** A new message's subject as it is sent: trimmed; null when empty or over the limit (required unless replying). */
+    fun subject(text: String): String? = text.trim().takeIf { it.isNotEmpty() && it.length <= MAX_SUBJECT }
+
+    /** Whether [mail] names someone and stays within the contract's counts; ids are sent once each. */
+    fun addressed(mail: NewMail): Boolean {
+        val ids = mail.to.map { it.id }.distinct()
+        val groups = mail.groups.map { it.id }.distinct()
+        return (ids.isNotEmpty() || groups.isNotEmpty()) && ids.size <= MAX_RECIPIENTS && groups.size <= MAX_GROUPS &&
+            ids.none { it.isBlank() } && groups.none { it.isBlank() || it.length > MAX_GROUP_ID }
+    }
+}
+
+/**
+ * A person a new message may go to. [name] and [roleLabel] are text from the school, shown with automatic direction;
+ * [toString] prints neither. The id is what the message names.
+ */
+data class MailContact(val id: String, val name: String, val role: String, val roleLabel: String) {
+    val isPupil: Boolean get() = role == PUPIL_ROLE
+
+    override fun toString() = "MailContact(role=$role)"
+
+    companion object {
+        const val PUPIL_ROLE = "STUDENT"
+    }
+}
+
+/** A group a new message may go to, such as a class's guardians; [count] is how many people it reaches. */
+data class MailGroup(val id: String, val label: String, val count: Int) {
+    /** The school's own rule for a group that reaches pupils: everyone, every pupil, or a class. */
+    val reachesPupils: Boolean get() = id == "all" || id == "role:STUDENT" || id.startsWith("class:")
+
+    override fun toString() = "MailGroup(count=$count)"
+}
+
+/**
+ * Whom this account may write to, exactly as the school's own compose picker lists it. [readOnly]: a former pupil or
+ * guardian, who may read but not start a message. [staffScreened]: messages to pupils are checked by the school, said
+ * whenever a pupil is addressed. [monitored]: this account's own messages are checked, said on every new message.
+ * Held in memory while a message is written and never saved, logged or notified.
+ */
+data class MailDirectory(
+    val users: List<MailContact>,
+    val groups: List<MailGroup>,
+    val readOnly: Boolean,
+    val monitored: Boolean,
+    val staffScreened: Boolean,
+) {
+    override fun toString() = "MailDirectory(users=${users.size}, groups=${groups.size}, readOnly=$readOnly)"
+}
+
+/** A new message: its people, groups, subject and text. [toString] prints no name, subject or text. */
+data class NewMail(val to: List<MailContact>, val groups: List<MailGroup>, val subject: String, val body: String) {
+    /** Whether it reaches a pupil, directly or through a group. */
+    val reachesPupils: Boolean get() = to.any { it.isPupil } || groups.any { it.reachesPupils }
+
+    override fun toString() = "NewMail(to=${to.size}, groups=${groups.size})"
 }
 
 /**

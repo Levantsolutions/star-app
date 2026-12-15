@@ -18,7 +18,7 @@ Routes are under `/api/v1/mobile/` unless written in full.
 | 7 | Session renewal | P1 | **Open.** Planned as step 1.9; waits for an owner decision |
 | 8 | Step-up for sensitive actions | P1 | **Built.** `step-up` (authenticator or recovery code, 5-minute window; a 403 `step_up_required` is repeated once) |
 | 9 | Fee checkout that returns to the app | P1 | **Built.** `fees/checkout` (step-up, `Idempotency-Key`) and `fees/checkout/{ref}`. The verified-link files on starucation.com are the owner's to publish; until then the return opens the website |
-| 10 | Uploads from the app | P1 | **Partial.** `expenses/receipts` and `PATCH expenses/{id}`, and attachments on the `inbox` send. Missing: homework photos and concern attachments |
+| 10 | Uploads from the app | P1 | **Partial.** `expenses/receipts` and `PATCH expenses/{id}`, and attachments on the `inbox` send (a reply, and a new message to people and groups from `inbox/recipients`, D-119). Missing: homework photos and concern attachments |
 | 11 | Notification links that open app screens | P1 | **Built.** `route` on each notification (step 1.1) |
 | 12 | Guardians in chat | P2 | **Built.** `chat`, `chat/{id}`, `chat/{id}/block` (guardians only; staff keep the web) |
 | 13 | Devices list | P2 | **Open** |
