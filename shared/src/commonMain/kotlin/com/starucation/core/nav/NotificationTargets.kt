@@ -46,12 +46,16 @@ object NotificationTargets {
     fun target(item: NotificationItem, role: Role, engine: CapabilityEngine, webAvailable: Boolean): NotificationTarget {
         val route = item.route
         val dest = route?.let { screens[it.screen] }
-        if (route != null && dest != null && (!dest.guardianOnly || role == Role.GUARDIAN) && engine.isVisibleFor(role, dest.module)) {
+        if (route != null && dest != null && opensFor(dest, role, engine)) {
             return NotificationTarget.Screen(dest.module, route.id?.takeIf { dest.takesId })
         }
         val link = item.link
         return if (webAvailable && link != null && isWebPath(link)) NotificationTarget.Web(link) else NotificationTarget.None
     }
+
+    /** The screen is this role's to open: a guardian-only screen for a guardian, and a module this role can see. */
+    private fun opensFor(dest: Dest, role: Role, engine: CapabilityEngine): Boolean =
+        (!dest.guardianOnly || role == Role.GUARDIAN) && engine.isVisibleFor(role, dest.module)
 
     private val WEB_PATH = Regex("^/(?![/\\\\])[^\\s\\\\]{0,511}$")
 
