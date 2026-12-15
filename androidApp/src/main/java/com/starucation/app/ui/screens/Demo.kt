@@ -55,23 +55,27 @@ import com.starucation.core.model.Role
  * No email, password, profile or account screen (owner decision).
  */
 @Composable
-fun DemoPickerScreen(vm: AppViewModel) = DemoPickerContent(vm.demoDataset(), null, vm::endDemo, vm::startDemo, vm::resetDemoProgress)
+fun DemoPickerScreen(vm: AppViewModel, schoolId: String?) =
+    DemoPickerContent(vm.demoDataset(), schoolId, vm::endDemo, vm::startDemo, vm::resetDemoProgress, onSchool = vm::pickDemoSchool)
 
-/** The picker without the view model; [initialSchool] opens it at the role step (screenshot tests). */
+/**
+ * The picker without the view model: the school list, or the role step of [schoolId]. The role step shows in that
+ * school's language (the caller wraps it, as for the demo itself).
+ */
 @Composable
 fun DemoPickerContent(
-    data: DemoDataset, initialSchool: String?, onEnd: () -> Unit, onStart: (String) -> Unit, onReset: (() -> Unit)? = null,
+    data: DemoDataset, schoolId: String?, onEnd: () -> Unit, onStart: (String) -> Unit, onReset: (() -> Unit)? = null,
+    onSchool: (String?) -> Unit = {},
 ) {
-    var schoolId by rememberSaveable { mutableStateOf(initialSchool) }
-    var wasReset by rememberSaveable { mutableStateOf(false) }
+    var wasReset by rememberSaveable(schoolId) { mutableStateOf(false) }
     val chosen = schoolId
     FormScreen(
         title = stringResource(if (chosen == null) R.string.demo_choose_school else R.string.demo_choose_role),
-        onBack = { if (chosen == null) onEnd() else schoolId = null },
+        onBack = { if (chosen == null) onEnd() else onSchool(null) },
     ) {
         Notice(stringResource(R.string.demo_intro), NoticeTone.INFO)
         if (chosen == null) {
-            data.schools.forEach { s -> ActionRow(s.name, null, stringResource(R.string.demo_badge), onClick = { schoolId = s.id }) }
+            data.schools.forEach { s -> ActionRow(s.name, null, stringResource(R.string.demo_badge), onClick = { onSchool(s.id) }) }
         } else {
             SectionTitle(data.school(chosen).name)
             Role.entries.forEach { role ->

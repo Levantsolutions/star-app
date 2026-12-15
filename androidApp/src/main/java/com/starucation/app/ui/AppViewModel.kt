@@ -1,5 +1,6 @@
 package com.starucation.app.ui
 
+import com.starucation.core.demo.DemoDataset
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.offline.OfflineSource
@@ -57,7 +58,8 @@ sealed interface Screen {
     data class NewPassword(val rejected: PasswordRule?, val busy: Boolean = false, val problem: ApiError? = null) : Screen
     data class Refused(val refusal: Refusal) : Screen
     data class Signed(val session: SchoolSession, val source: SchoolDataSource, val fewRecoveryCodes: Boolean) : Screen
-    data object DemoPicker : Screen
+    /** The demo picker: the school list, or the role step for [schoolId], which shows in that school's language. */
+    data class DemoPicker(val schoolId: String? = null) : Screen
     data class Demo(val personaId: String, val source: DemoSource) : Screen
     /** The platform (426) or the verified app config says this version is too old. */
     data object UpdateRequired : Screen
@@ -241,7 +243,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val demoEnabled: Boolean get() = BuildConfig.DEMO_ENABLED
 
-    fun openDemo() { if (demoEnabled) _screen.value = Screen.DemoPicker }
+    fun openDemo() { if (demoEnabled) _screen.value = Screen.DemoPicker() }
+
+    /** The picker's school step: a school opens its role step; null goes back to the school list. */
+    fun pickDemoSchool(schoolId: String?) { _screen.value = Screen.DemoPicker(schoolId) }
 
     fun startDemo(personaId: String) {
         val data = graph.demoDataset()
@@ -255,7 +260,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.Demo(personaId, source)
     }
 
-    fun switchDemoRole() { ConcernDraft.clear(); _screen.value = Screen.DemoPicker }
+    /** "Switch role" opens the role step of the school in use, in that school's language. */
+    fun switchDemoRole() {
+        ConcernDraft.clear()
+        _screen.value = Screen.DemoPicker(_screen.value.demoSchool(graph.demoDataset()))
+    }
     fun endDemo() { ConcernDraft.clear(); _screen.value = Screen.Welcome }
     /** "Reset demo" on the role picker: every demo role starts again from the beginning. */
     fun resetDemoProgress() = graph.demoProgress.reset()
@@ -282,4 +291,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 internal fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String {
     val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
     return LocalDate.of(day.year, day.month, day.day).atTime(LocalTime.parse(clock)).atZone(id).toInstant().toString()
+}
+
+/** The demo school this screen belongs to: the picker's chosen school, or the school of the demo role in use. */
+fun Screen.demoSchool(data: DemoDataset): String? = when (this) {
+    is Screen.DemoPicker -> schoolId
+    is Screen.Demo -> data.personas.firstOrNull { it.id == personaId }?.schoolId
+    else -> null
 }
