@@ -40,7 +40,7 @@
 
     <!-- Step 1.7: two-step set-up, recovery codes, temporary password -->
     <string name="setup_two_step_title">Activer la connexion en deux étapes</string>
-    <string name="setup_two_step_body">Votre école demande la connexion en deux étapes. Ajoutez une clé dans une application d’authentification sur ce téléphone ou un autre appareil, puis saisissez le code affiché.</string>
+    <string name="setup_two_step_body">L’application exige la connexion en deux étapes. Ajoutez une clé dans une application d’authentification sur ce téléphone ou un autre appareil, puis saisissez le code affiché.</string>
     <string name="setup_two_step_show_key">Afficher la clé de configuration</string>
     <string name="setup_two_step_key_label">Clé de configuration</string>
     <string name="setup_two_step_key_hint">Saisissez cette clé comme nouvelle entrée dans votre application d’authentification. Gardez-la secrète.</string>

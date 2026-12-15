@@ -40,7 +40,7 @@
 
     <!-- Step 1.7: two-step set-up, recovery codes, temporary password -->
     <string name="setup_two_step_title">Zwei-Schritt-Anmeldung aktivieren</string>
-    <string name="setup_two_step_body">Ihre Schule verlangt die Zwei-Schritt-Anmeldung. Fügen Sie einen Schlüssel in einer Authenticator-App auf diesem oder einem anderen Gerät hinzu und geben Sie dann den angezeigten Code ein.</string>
+    <string name="setup_two_step_body">Die App verlangt die Zwei-Schritt-Anmeldung. Fügen Sie einen Schlüssel in einer Authenticator-App auf diesem oder einem anderen Gerät hinzu und geben Sie dann den angezeigten Code ein.</string>
     <string name="setup_two_step_show_key">Einrichtungsschlüssel anzeigen</string>
     <string name="setup_two_step_key_label">Einrichtungsschlüssel</string>
     <string name="setup_two_step_key_hint">Geben Sie diesen Schlüssel als neuen Eintrag in Ihre Authenticator-App ein. Halten Sie ihn geheim.</string>

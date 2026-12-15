@@ -30,7 +30,7 @@
 - **Approvals:** expense claims appear only with the expense-approval permission. The list, the decision and the waiting count follow one rule (demo, tested).
 
 ## Platform contract
-- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md`, `openapi.yaml` (`info.version: "1"`) and `PLANNED-STEPS.md`, read at platform main **fb1fbc6c** (2026-12-14, the last change to docs/mobile; lists attachments on `POST inbox` as multipart, step 1.6). Earlier reads: 21e0ab03, d01bba0, c6d4e99. Its line 8 (the base URL from a school's address) contradicts D-033: the base URL stays a build or config value.
+- The app targets **mobile API contract version 1**: the platform repository's `docs/mobile/API-CONTRACT.md`, `openapi.yaml` (`info.version: "1"`) and `PLANNED-STEPS.md`, read at platform main **4cc57969** (2026-12-15, the last change to docs/mobile: line 8 now fixes the base URL in the app at build time, matching D-033; two-step set-up is offered to every role but pupils; a sign-in `email` over 254 characters is a 400; see D-118). Earlier reads: fb1fbc6c, 21e0ab03, d01bba0, c6d4e99.
 - The contract now serves steps 1.1, 1.1a, 1.2, pupil, 1.3 (parts 1, 2 and 2b), chat, 1.4, 1.5, 1.6 and 1.7. Planned only: 1.1b (config push), 1.7b (an email; the liaison reports it is now in the platform's train 17, not yet in contract v1), 1.9 (session renewal, owner decision).
 - `ContractV1` (shared/.../api/Contract.kt) holds the routes the app calls. Today, real mode calls only:
   - native sign-in, second step and sign-out;
@@ -103,11 +103,13 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    5. suggest new recovery codes after a step-up by recovery code, and when sign-in reports few left (D-115, PR #82; screenshots `recovery_hint_prompt` and `settings_recovery_hint`);
    6. minor (D-116): a 404 without the platform marker is "cannot reach the server"; the capability answer's `minAppVersion` shows the update screen; optional filters are not sent, on purpose; a new inbox message waits for a platform route that lists recipients.
    7. after the six: a recovery code used at the sign-in challenge, and before a temporary-password change, now gives the D-115 hint (D-117);
+   8. the set-up screen says the app needs two-step sign-in, not the school, since the platform now offers set-up to every role but pupils (D-118);
    - A permission slip with required questions (send `answers`; today it is signed on the web): waits for the owner (D-081).
    - A new inbox message: waits for the platform's recipients route (NATIVE-INBOX-RECIPIENTS-1); build only once its contract entry is on the platform's main.
    - The `X-App-Version` form and the version numbering: wait for the owner (D-116).
 2. **Owner items (not Claude's):**
    - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
+     on Dev, the app now offers two-step set-up to a demo account with none; setting it up also turns it on for the web for everyone using that shared account (D-118);
    - the app-config signing keys (public keys to pin) and a Dev address the app can reach;
    - turning on native sign-in and the pupil test switch per environment on the Control Plane;
    - publishing `/.well-known/assetlinks.json` and `apple-app-site-association` on starucation.com, so fee payments return to the app;
