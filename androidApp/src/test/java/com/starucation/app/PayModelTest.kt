@@ -15,6 +15,8 @@ import com.starucation.core.demo.DemoProgress
 import com.starucation.core.demo.DemoProgressStore
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.fees.CheckoutFlow
+import com.starucation.core.fees.CheckoutMemory
+import com.starucation.core.fees.HeldCheckout
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Me
 import com.starucation.core.model.Money
@@ -27,6 +29,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -62,7 +65,7 @@ class PayModelTest {
     private var refreshed = 0
     private val errors = mutableListOf<ApiError>()
     private fun model(source: SchoolDataSource) =
-        PayModel(source, CoroutineScope(Dispatchers.Unconfined), PayModel::newPaymentKey, { errors += it }) { refreshed++ }
+        PayModel(source, CoroutineScope(Dispatchers.Unconfined), PayModel::newPaymentKey, CheckoutMemory.None, { 0L }, { errors += it }) { refreshed++ }
 
     private val hosted = ApiResult.Ok(CheckoutStep.Hosted("AbCdEfGhIjKlMnOpQr_-12", URL))
 
@@ -114,6 +117,30 @@ class PayModelTest {
         assertEquals(CheckoutFlow.State.Pending("i1"), pay.state.value.outcome)
         assertEquals(setOf("i1"), pay.state.value.open)
         assertFalse(pay.state.value.inFlight)
+    }
+
+    @Test
+    fun aCheckoutKeptBeforeTheAppWasClosedIsCheckedWithoutReopeningItsPage() = runBlocking {
+        val now = 1_765_000_000_000L
+        val kept = object : CheckoutMemory {
+            var text: String? = HeldCheckout.encode(listOf(HeldCheckout("AbCdEfGhIjKlMnOpQr_-12", "i1", now)))
+            override fun load() = text
+            override fun save(text: String) { this.text = text }
+            override fun clear() { text = null }
+        }
+        val source = Fake()
+        source.statuses += ApiResult.Ok(CheckoutStatus.PENDING)
+        source.statuses += ApiResult.Ok(CheckoutStatus.PAID)
+        val pay = PayModel(source, CoroutineScope(Dispatchers.Unconfined), PayModel::newPaymentKey, kept, { now }, { errors += it }) { refreshed++ }
+        assertEquals(setOf("i1"), pay.state.value.open, "\"Check payment\" shows at once")
+        val opened = mutableListOf<String>()
+        pay.pay("i1") { opened += it }
+        assertEquals(CheckoutFlow.State.Pending("i1"), pay.state.value.outcome)
+        assertTrue(opened.isEmpty(), "the page is not reopened after a restart")
+        pay.checkOpen()
+        assertEquals(CheckoutFlow.State.Paid("i1"), pay.state.value.outcome)
+        assertNull(kept.text, "settled: nothing is kept")
+        assertEquals(1, refreshed)
     }
 
     @Test
