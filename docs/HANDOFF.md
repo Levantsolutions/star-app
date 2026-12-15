@@ -102,7 +102,10 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    4. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh (D-114);
    5. suggest new recovery codes after a step-up by recovery code, and when sign-in reports few left (D-115, PR #82; screenshots `recovery_hint_prompt` and `settings_recovery_hint`);
    6. minor (D-116): a 404 without the platform marker is "cannot reach the server"; the capability answer's `minAppVersion` shows the update screen; optional filters are not sent, on purpose; a new inbox message waits for a platform route that lists recipients.
+   7. after the six: a recovery code used at the sign-in challenge, and before a temporary-password change, now gives the D-115 hint (D-117);
    - A permission slip with required questions (send `answers`; today it is signed on the web): waits for the owner (D-081).
+   - A new inbox message: waits for the platform's recipients route (NATIVE-INBOX-RECIPIENTS-1); build only once its contract entry is on the platform's main.
+   - The `X-App-Version` form and the version numbering: wait for the owner (D-116).
 2. **Owner items (not Claude's):**
    - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
    - the app-config signing keys (public keys to pin) and a Dev address the app can reach;

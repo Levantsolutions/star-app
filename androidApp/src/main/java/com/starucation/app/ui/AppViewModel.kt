@@ -62,7 +62,6 @@ sealed interface Screen {
     data class Signed(
         val session: SchoolSession,
         val source: SchoolDataSource,
-        val fewRecoveryCodes: Boolean,
         /** This account's open card checkouts, kept across the app being closed (D-113). */
         val checkouts: CheckoutMemory = CheckoutMemory.None,
     ) : Screen
@@ -98,7 +97,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             graph.updateRequiredByConfig() -> _screen.value = Screen.UpdateRequired
             else -> graph.savedSession()?.let { saved ->
-                if (!saved.isExpired(System.currentTimeMillis())) _screen.value = enterSessionScreen(saved, fewCodes = false)
+                if (!saved.isExpired(System.currentTimeMillis())) _screen.value = enterSessionScreen(saved)
                 else _screen.value = Screen.SignIn(again = true)
             }
         }
@@ -171,7 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val session = toSession(state.session)
                 graph.saveSession(session)
                 recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
-                enterSessionScreen(session, state.fewRecoveryCodesLeft)
+                enterSessionScreen(session, state.recoveryHint)
             }
         }
     }
@@ -183,8 +182,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         me = s.me,
     )
 
-    private fun enterSessionScreen(session: SchoolSession, fewCodes: Boolean): Screen.Signed {
-        if (fewCodes) recoveryHint.fewLeft()
+    private fun enterSessionScreen(session: SchoolSession, hint: RecoveryHint.Reason? = null): Screen.Signed {
+        when (hint) {
+            RecoveryHint.Reason.USED_ONE -> recoveryHint.recoveryCodeUsed()
+            RecoveryHint.Reason.FEW_LEFT -> recoveryHint.fewLeft()
+            null -> Unit
+        }
         // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
         val source = OfflineSource(
             PlatformSource(
@@ -195,7 +198,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
-        return Screen.Signed(session, source, fewCodes, graph.checkoutMemory(session))
+        return Screen.Signed(session, source, graph.checkoutMemory(session))
     }
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
@@ -263,7 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is AccountFlow.State.PasswordChanged -> {
                     val session = toSession(state.session)
                     graph.saveSession(session)
-                    _screen.value = enterSessionScreen(session, fewCodes = false)
+                    _screen.value = enterSessionScreen(session)
                 }
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
                     recoveryHint.clear()

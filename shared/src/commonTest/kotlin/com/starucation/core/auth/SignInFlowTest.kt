@@ -12,6 +12,7 @@ import com.starucation.core.status
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SignInFlowTest {
@@ -27,7 +28,7 @@ class SignInFlowTest {
         val f = flow(FakeTransport(mfa, signedIn))
         assertEquals(SignInFlow.State.EnterCode(5, wrongCode = false), f.submitCredentials(" a@b.org ", "pw"))
         val done = assertIs<SignInFlow.State.SignedIn>(f.submitCode("123456"))
-        assertTrue(done.fewRecoveryCodesLeft)
+        assertEquals(RecoveryHint.Reason.FEW_LEFT, done.recoveryHint, "a recovery code was used and only 1 is left")
     }
 
     @Test
@@ -173,5 +174,54 @@ class SignInFlowTest {
             assertEquals(SignInFlow.CHALLENGE_ATTEMPTS - 1 - i, s.attemptsLeft)
         }
         assertEquals(SignInFlow.State.ChallengeEnded, f.confirmSetup("333333"))
+    }
+
+    private fun session(left: String) =
+        ok("""{"token":"T","expiresAt":"z","user":{"id":"u","name":"N","role":"GUARDIAN","schoolName":"S"}$left}""")
+
+    @Test
+    fun aRecoveryCodeAtTheChallengeEarnsTheHint() = runSuspend {
+        // The platform sends recoveryCodesLeft only when a recovery code answered the challenge.
+        val used = flow(FakeTransport(mfa, session(""","recoveryCodesLeft":7""")))
+        used.submitCredentials("a", "b")
+        assertEquals(RecoveryHint.Reason.USED_ONE, assertIs<SignInFlow.State.SignedIn>(used.submitCode("abcd-efgh")).recoveryHint)
+
+        val four = flow(FakeTransport(mfa, session(""","recoveryCodesLeft":4""")))
+        four.submitCredentials("a", "b")
+        assertEquals(RecoveryHint.Reason.USED_ONE, assertIs<SignInFlow.State.SignedIn>(four.submitCode("abcd-efgh")).recoveryHint)
+
+        val few = flow(FakeTransport(mfa, session(""","recoveryCodesLeft":3""")))
+        few.submitCredentials("a", "b")
+        assertEquals(RecoveryHint.Reason.FEW_LEFT, assertIs<SignInFlow.State.SignedIn>(few.submitCode("abcd-efgh")).recoveryHint)
+
+        val app = flow(FakeTransport(mfa, session("")))
+        app.submitCredentials("a", "b")
+        assertNull(assertIs<SignInFlow.State.SignedIn>(app.submitCode("123456")).recoveryHint, "no count in the answer (an authenticator code): no hint")
+    }
+
+    @Test
+    fun theHintOutlivesATemporaryPasswordChange() = runSuspend {
+        val ticket = ok("""{"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z","recoveryCodesLeft":2}""")
+        val f = flow17(FakeTransport(mfa, ticket, status(400), NetworkUnavailable(), session("")))
+        f.submitCredentials("a", "b")
+        assertEquals(SignInFlow.State.ChangeTemporaryPassword(null), f.submitCode("abcd-efgh"))
+        // A rejected password and an offline attempt keep the ticket, and the hint with it.
+        assertIs<SignInFlow.State.ChangeTemporaryPassword>(f.submitNewPassword("short"))
+        assertIs<SignInFlow.State.Problem>(f.submitNewPassword("long-enough-1"))
+        assertEquals(RecoveryHint.Reason.FEW_LEFT, assertIs<SignInFlow.State.SignedIn>(f.submitNewPassword("long-enough-1")).recoveryHint)
+    }
+
+    @Test
+    fun theHintDoesNotOutliveTheTicket() = runSuspend {
+        val used = ok("""{"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z","recoveryCodesLeft":6}""")
+        val setUpThenPassword = ok("""{"recoveryCodes":["r1"],"passwordChangeRequired":true,"changeTicket":"tk2","expiresAt":"z"}""")
+        val f = flow17(FakeTransport(mfa, used, setup, key, setUpThenPassword, session("")))
+        f.submitCredentials("a", "b"); f.submitCode("abcd-efgh")
+        now += SignInFlow.TICKET_LIFETIME_MILLIS
+        assertEquals(SignInFlow.State.ChallengeEnded, f.submitNewPassword("long-enough-1"))
+        // Again, through two-step set-up and a temporary password: no recovery code was used, so no hint.
+        f.startAgain(); f.submitCredentials("a", "b"); f.fetchSetupKey(); f.confirmSetup("123456")
+        assertEquals(SignInFlow.State.ChangeTemporaryPassword(null), f.codesKept())
+        assertNull(assertIs<SignInFlow.State.SignedIn>(f.submitNewPassword("long-enough-1")).recoveryHint)
     }
 }
