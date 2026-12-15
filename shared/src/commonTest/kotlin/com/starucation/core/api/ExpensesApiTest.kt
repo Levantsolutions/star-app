@@ -14,6 +14,7 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.ok
+import com.starucation.core.photo.ImageFixtures
 import com.starucation.core.runSuspend
 import com.starucation.core.status
 import kotlin.test.Test
@@ -43,7 +44,7 @@ class ExpensesApiTest {
     private fun list(items: String = claim(), canApprove: Boolean = false) =
         """{"items":[$items],"categories":[{"id":"k1","name":"Supplies","code":"SUP"}],"canApprove":$canApprove,"counts":{"mine":1,"queue":0}}"""
 
-    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+    private val png = ImageFixtures.png()
     private val newClaim = NewExpenseClaim("  Printer paper ", Money(4599, "CAD"), "k1", CalendarDate(2026, 12, 1), description = " ")
 
     @Test

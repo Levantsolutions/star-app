@@ -636,12 +636,14 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherReceiptXl() = receiptShot("expenses_receipt_xl", size = DisplaySize.EXTRA_LARGE)
     @Test fun teacherReceiptDark() = receiptShot("expenses_receipt_dark", dark = true)
     @Test fun teacherReceiptDarkXl() = receiptShot("expenses_receipt_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
+    // The PDF notice (D-112) at the phone's largest text.
+    @Test fun teacherReceiptLargeText() = receiptShot("expenses_receipt_text200", fontScale = 2f)
 
     /**
      * The filled-in claim with two receipts held, scrolled to the receipts. The receipt is a made-up picture drawn
      * here: a shop, two lines, a total and "Paid in cash", with no card number of any kind.
      */
-    private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false) {
+    private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false, fontScale: Float = 1f) {
         val persona = data.personasOf(expSchool).first { it.role == Role.TEACHER }
         val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
         val currency = data.school(expSchool).currency
@@ -652,7 +654,7 @@ abstract class ScreenScreenshots(private val lang: String) {
             ReceiptFile(madeUpReceipt(currency), ReceiptType.JPEG),
             ReceiptFile("%PDF-1.4 made up".encodeToByteArray(), ReceiptType.PDF),
         )
-        shot("demo_teacher_$name", familyFace = false, size = size, dark = dark) {
+        shot("demo_teacher_$name", familyFace = false, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }

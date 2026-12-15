@@ -57,8 +57,9 @@ internal sealed interface PickedReceipt {
 /**
  * Reads one picked file into memory, in the order the liaison approved for step 7a:
  * 1. the type from the file's own first bytes (never its name or the type the picker reports), against the types taken;
- * 2. a JPEG goes through [PhotoPrep], so its location and other metadata never leave the phone (PNG and WebP go as
- *    picked, and the platform re-encodes them; a PDF is kept as sent);
+ * 2. every image goes through [PhotoPrep] (D-112): decoded and re-encoded, so its location and other metadata never
+ *    leave the phone. A JPEG, PNG or WebP stays its own type; a HEIC or HEIF photo becomes a JPEG. A PDF is kept as
+ *    sent, and the field says so before it goes up;
  * 3. the size of the bytes that will actually be sent.
  * Nothing is written to disk: the bytes stay in memory until sent or dropped.
  */
@@ -66,13 +67,18 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
     val resolver = context.contentResolver
     return try {
         val head = resolver.openInputStream(uri)?.use { readUpTo(it, HEAD_BYTES) } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
-        val type = limits.typeOf(head) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
-        val bytes = if (type == ReceiptType.JPEG) {
-            PhotoPrep.prepare(context, uri)
-        } else {
-            // One byte past the limit is enough to know the file is too large, without reading all of it.
-            val cap = (limits.maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
+        val intake = limits.intake(head) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
+        val type = when (intake) {
+            ReceiptLimits.Intake.Document -> ReceiptType.PDF
+            is ReceiptLimits.Intake.Image -> intake.sendAs
+        }
+        val bytes = when (intake) {
+            is ReceiptLimits.Intake.Image -> PhotoPrep.prepare(context, uri, intake.sendAs)
+            ReceiptLimits.Intake.Document -> {
+                // One byte past the limit is enough to know the file is too large, without reading all of it.
+                val cap = (limits.maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
+            }
         } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
         if (!limits.fits(bytes)) return PickedReceipt.Refused(ReceiptRefusal.SIZE)
         val file = ReceiptFile(bytes, type)
@@ -165,6 +171,8 @@ internal fun ReceiptsField(
                 }, modifier = Modifier.semantics { contentDescription = name })
             }
         }
+        // A PDF goes up as it is (D-112): a scan may carry details, so the person hears it before sending.
+        if (held.any { it.type == ReceiptType.PDF }) Notice(stringResource(R.string.files_pdf_as_is), NoticeTone.INFO)
         refusal?.let { Notice(refusalText(it, use), NoticeTone.ERROR) }
         if (limits.roomFor(held.size)) {
             SecondaryButton(stringResource(if (use == FileUse.ATTACHMENTS) R.string.inbox_attach_file else R.string.expenses_choose_file), {

@@ -1,20 +1,27 @@
 package com.starucation.app.platform
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
+import com.starucation.core.expenses.ReceiptType
+import com.starucation.core.photo.ImageMetadata
 import com.starucation.core.photo.JpegMetadata
 import com.starucation.core.photo.PhotoLimits
 import com.starucation.core.photo.PhotoScratch
 import com.starucation.core.photo.ScratchFiles
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -42,51 +49,127 @@ class AndroidScratchFiles(private val context: Context) : ScratchFiles {
 }
 
 /**
- * Turns a photo into what may be uploaded: decoded, turned upright, scaled to at most 2,048 px,
- * re-encoded as JPEG (which leaves the original's metadata behind), then stripped of any metadata
- * segment and checked. The result exists only in memory.
+ * Turns a picture into what may be uploaded (D-112): decoded, turned upright, scaled to at most 2,048 px on its long
+ * side, and re-encoded, which leaves everything of the original file behind (its EXIF, GPS location, XMP and text).
+ * A JPEG is then stripped of any metadata segment; every result is checked before it is returned. A HEIC or HEIF photo
+ * is re-encoded as a JPEG; a PNG or WebP as itself. The result exists only in memory.
  */
 object PhotoPrep {
     private val QUALITIES = intArrayOf(85, 70, 55)
 
-    /** Returns the clean JPEG, or null if the photo cannot be read or made small enough. */
-    fun prepare(context: Context, uri: Uri): ByteArray? {
-        val bitmap = try { decode(context, uri) } catch (ignored: Exception) { null } ?: return null
+    /** PNG is lossless; the quality is ignored. */
+    private const val PNG_QUALITY = 100
+
+    /**
+     * Returns the clean picture as [sendAs], or null if it cannot be read, or (a JPEG) cannot be made small enough. A
+     * PNG or WebP may come back larger than the upload limit; the caller's size check refuses it.
+     */
+    fun prepare(context: Context, uri: Uri, sendAs: ReceiptType = ReceiptType.JPEG): ByteArray? =
+        prepare(FromUri(context.contentResolver, uri), sendAs)
+
+    /** The same, from a file (the tests' way in). */
+    internal fun prepare(file: File, sendAs: ReceiptType): ByteArray? = prepare(FromFile(file), sendAs)
+
+    /** Where the picture is read from: opened as often as the decoding needs. */
+    private interface Input {
+        fun open(): InputStream?
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        fun source(): ImageDecoder.Source
+    }
+
+    private class FromUri(private val resolver: ContentResolver, private val uri: Uri) : Input {
+        override fun open(): InputStream? = resolver.openInputStream(uri)
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        override fun source(): ImageDecoder.Source = ImageDecoder.createSource(resolver, uri)
+    }
+
+    private class FromFile(private val file: File) : Input {
+        override fun open(): InputStream = file.inputStream()
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        override fun source(): ImageDecoder.Source = ImageDecoder.createSource(file)
+    }
+
+    private fun prepare(input: Input, sendAs: ReceiptType): ByteArray? {
+        if (sendAs == ReceiptType.PDF) return null
+        val bitmap = try { decode(input) } catch (ignored: Exception) { null } ?: return null
         try {
-            for (q in QUALITIES) {
-                val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.JPEG, q, out)
-                val clean = JpegMetadata.strip(out.toByteArray())
-                if (PhotoLimits.acceptable(clean)) return clean
+            return when (sendAs) {
+                ReceiptType.JPEG -> jpeg(bitmap)
+                ReceiptType.PNG -> encode(bitmap, Bitmap.CompressFormat.PNG, PNG_QUALITY)?.takeIf(ImageMetadata::isCleanPng)
+                ReceiptType.WEBP -> webp(bitmap)
+                ReceiptType.PDF -> null
             }
-            return null
         } finally {
             bitmap.recycle()
         }
     }
 
-    private fun decode(context: Context, uri: Uri): Bitmap? =
+    private fun jpeg(bitmap: Bitmap): ByteArray? {
+        // JPEG has no transparency: a transparent picture is laid on white, not left to turn black.
+        val opaque = if (bitmap.hasAlpha()) onWhite(bitmap) else bitmap
+        try {
+            for (q in QUALITIES) {
+                val clean = JpegMetadata.strip(encode(opaque, Bitmap.CompressFormat.JPEG, q) ?: return null)
+                if (PhotoLimits.acceptable(clean)) return clean
+            }
+            return null
+        } finally {
+            if (opaque !== bitmap) opaque.recycle()
+        }
+    }
+
+    private fun webp(bitmap: Bitmap): ByteArray? {
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+        }
+        var last: ByteArray? = null
+        for (q in QUALITIES) {
+            last = encode(bitmap, format, q)?.takeIf(ImageMetadata::isCleanWebp) ?: return null
+            if (last.size <= PhotoLimits.MAX_BYTES) return last
+        }
+        return last
+    }
+
+    private fun encode(bitmap: Bitmap, format: Bitmap.CompressFormat, quality: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        return if (bitmap.compress(format, quality, out)) out.toByteArray() else null
+    }
+
+    private fun onWhite(bitmap: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(bitmap, 0f, 0f, null)
+        }
+        return out
+    }
+
+    private fun decode(input: Input): Bitmap? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // ImageDecoder applies the EXIF orientation itself and reads JPEG, PNG, WebP and HEIC.
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            ImageDecoder.decodeBitmap(input.source()) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val scale = PhotoLimits.MAX_EDGE.toDouble() / max(info.size.width, info.size.height)
                 if (scale < 1) {
                     decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
                 }
             }
-        } else decodeLegacy(context, uri)
+        } else decodeLegacy(input)
 
     /** Android 8.0 and 8.1: sample down while decoding, then turn upright from the EXIF orientation. */
-    private fun decodeLegacy(context: Context, uri: Uri): Bitmap? {
-        val resolver = context.contentResolver
+    private fun decodeLegacy(input: Input): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        input.open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PhotoLimits.MAX_EDGE) sample *= 2
-        val raw = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        val raw = input.open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             ?: return null
-        val degrees = resolver.openInputStream(uri)?.use {
+        val degrees = input.open()?.use {
             when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f

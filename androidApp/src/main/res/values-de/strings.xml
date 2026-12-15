@@ -377,9 +377,10 @@
     <string name="expenses_choose_file">Datei auswählen</string>
     <string name="expenses_remove_receipt">Entfernen</string>
     <string name="cd_remove_receipt">Beleg %1$d entfernen</string>
-    <string name="expenses_file_type">Diese Datei kann nicht verwendet werden. Wählen Sie eine PDF-, JPEG-, PNG- oder WebP-Datei.</string>
+    <string name="expenses_file_type">Diese Datei kann nicht verwendet werden. Wählen Sie eine PDF-, JPEG-, PNG-, WebP- oder HEIC-Datei.</string>
     <string name="expenses_file_size">Diese Datei ist zu groß. Wählen Sie eine kleinere.</string>
     <string name="expenses_file_unreadable">Diese Datei konnte nicht gelesen werden. Versuchen Sie eine andere.</string>
+    <string name="files_pdf_as_is">Ein PDF wird genau so gesendet, wie es ist. Ein gescanntes kann Angaben enthalten, etwa wer es wann oder wo gescannt hat. Prüfen Sie es vor dem Senden.</string>
     <string name="expenses_file_count">Diese Abrechnung hat bereits die größtmögliche Zahl an Belegen.</string>
     <string name="expenses_file_refused">Datei %1$d wurde nicht angenommen. Prüfen Sie Typ und Größe.</string>
     <string name="expenses_file_too_large">Datei %1$d ist zu groß, oder der Speicher der Schule ist voll.</string>
