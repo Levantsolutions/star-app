@@ -2,6 +2,8 @@ package com.starucation.app.ui.components
 
 import com.starucation.app.ui.theme.LocalHapticsOn
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.remember
@@ -61,13 +63,15 @@ fun Modifier.sharedTile(key: String): Modifier {
     val shared = LocalSharedTransition.current
     val screen = LocalScreenAnimation.current
     if (shared == null || screen == null || LocalReduceMotion.current) return this
-    // Joined only while the screens change: from the frame the change is asked for (target differs) until it settles.
-    // A tile that stayed joined after the change kept the shared bounds of its last trip, so scrolling Today made that
-    // one tile move up and down on its own (owner device test of dev.10).
-    val change = screen.transition
-    if (change.currentState == change.targetState && !change.isRunning) return this
-    return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen) }
+    // A short tween, not the default spring: the spring's long tail kept the tile in the overlay after the screen had
+    // gone, so scrolling Today right after coming back made that one tile trail its row (owner device test of dev.10).
+    return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen, boundsTransform = TILE_BOUNDS) }
 }
+
+/** The tile-to-screen bounds take as long as the screens' fade-through (90 ms out, then 220 ms in), then stop. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+private val TILE_BOUNDS = BoundsTransform { _, _ -> tween(TILE_BOUNDS_MS, easing = FastOutSlowInEasing) }
+const val TILE_BOUNDS_MS = 310
 
 /**
  * A light confirming tap of the phone's vibration, for a key confirmation (sign, approve, save the register, hand
