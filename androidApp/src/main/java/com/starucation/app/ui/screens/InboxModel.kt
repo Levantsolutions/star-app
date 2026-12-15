@@ -93,6 +93,8 @@ class InboxModel(
             scope.launch { refresh() }
         },
         onError = onError,
+        // The note about the last message sent goes once a new one is started, as it does for a reply.
+        onStart = { _state.value = _state.value.copy(sent = null, sentNew = false) },
     )
 
     /** Switches folder. The other folder's messages never show while this one loads. */

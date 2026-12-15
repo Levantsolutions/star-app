@@ -51,6 +51,9 @@ data class NewDraft(
     val tooLong: Boolean get() = text.trim().length > MailRules.MAX_BODY
     val tooMany: Boolean get() = to.size > MailRules.MAX_RECIPIENTS || groups.size > MailRules.MAX_GROUPS
 
+    /** Someone is chosen and the counts fit, yet the address cannot be sent (an id the contract would refuse). */
+    val unusable: Boolean get() = tried && !noOne && !tooMany && !MailRules.addressed(mail)
+
     /** Anything written or chosen, so closing the page keeps it rather than losing it. */
     val started: Boolean get() = to.isNotEmpty() || groups.isNotEmpty() || subject.isNotBlank() || text.isNotBlank() || files.isNotEmpty()
 
@@ -85,6 +88,7 @@ class ComposeModel(
     private val mayStart: () -> Boolean,
     private val onSent: (MailSent) -> Unit,
     private val onError: (ApiError) -> Unit,
+    private val onStart: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ComposeState())
     val state: StateFlow<ComposeState> = _state
@@ -94,6 +98,7 @@ class ComposeModel(
         val s = _state.value
         if (s.offer != ComposeOffer.OFFERED || s.sending || s.open || !mayStart()) return
         _state.value = s.copy(open = true, directory = Load.Loading, query = "", draft = s.draft ?: NewDraft(), sendProblem = null)
+        onStart()
         scope.launch { load() }
     }
 

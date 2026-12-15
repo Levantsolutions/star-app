@@ -707,6 +707,7 @@
     <string name="inbox_new_to">To</string>
     <string name="inbox_new_none_chosen">No one chosen yet. Choose people or groups below.</string>
     <string name="inbox_new_no_one">Choose at least one person or group.</string>
+    <string name="inbox_new_remove">Remove %1$s</string>
     <string name="inbox_new_too_many">This message has too many people or groups. Take some off to send it.</string>
     <string name="inbox_new_nobody">There is no one this account can write to.</string>
     <string name="inbox_new_search">Search names</string>

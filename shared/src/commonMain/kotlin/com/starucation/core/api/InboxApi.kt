@@ -32,7 +32,8 @@ import kotlinx.serialization.json.putJsonArray
 
 /**
  * The inbox routes of contract v1 step 1.2 (feature `inbox`; wiring steps 3d-4a and 3d-4b): one page of a folder, and
- * a reply; and, since NATIVE-INBOX-RECIPIENTS-1 (D-119), whom a new message may go to and the new message itself. The query holds only the folder and the page; search text never travels in a URL, and the app sends none.
+ * a reply; and, since NATIVE-INBOX-RECIPIENTS-1 (D-119), whom a new message may go to and the new message itself.
+ * The query holds only the folder and the page; search text never travels in a URL, and the app sends none.
  * Only the fields of contract 21e0ab03 are read; others are ignored.
  */
 class InboxApi(private val api: MobileApi) {

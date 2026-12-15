@@ -713,6 +713,7 @@
     <string name="inbox_new_to">إلى</string>
     <string name="inbox_new_none_chosen">لم تختر أحدًا بعد. اختر أشخاصًا أو مجموعات من القائمة أدناه.</string>
     <string name="inbox_new_no_one">اختر شخصًا واحدًا أو مجموعة واحدة على الأقل.</string>
+    <string name="inbox_new_remove">إزالة %1$s</string>
     <string name="inbox_new_too_many">في هذه الرسالة عدد كبير جدًا من الأشخاص أو المجموعات. أزل بعضهم لإرسالها.</string>
     <string name="inbox_new_nobody">لا يوجد أحد يمكن لهذا الحساب مراسلته.</string>
     <string name="inbox_new_search">البحث عن اسم</string>

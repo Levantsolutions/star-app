@@ -682,6 +682,7 @@
     <string name="inbox_new_to">An</string>
     <string name="inbox_new_none_chosen">Noch niemand gewählt. Wählen Sie unten Personen oder Gruppen.</string>
     <string name="inbox_new_no_one">Wählen Sie mindestens eine Person oder Gruppe.</string>
+    <string name="inbox_new_remove">%1$s entfernen</string>
     <string name="inbox_new_too_many">Diese Nachricht hat zu viele Personen oder Gruppen. Entfernen Sie einige, um sie zu senden.</string>
     <string name="inbox_new_nobody">Dieses Konto kann niemandem schreiben.</string>
     <string name="inbox_new_search">Namen suchen</string>

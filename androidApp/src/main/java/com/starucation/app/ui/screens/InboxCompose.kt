@@ -22,11 +22,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -67,6 +73,8 @@ internal fun LazyListScope.newMessageEntry(state: ComposeState, mayCompose: Bool
 @Composable
 internal fun NewMessagePage(padding: PaddingValues, state: ComposeState, compose: ComposeModel) {
     BackHandler { compose.close() }
+    // Leaving the tab leaves the page too, so the list of people is never held once it is off screen (D-119).
+    DisposableEffect(Unit) { onDispose { compose.close() } }
     val d = state.draft ?: return
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -107,10 +115,11 @@ private fun LazyListScope.chooser(dir: MailDirectory, state: ComposeState, d: Ne
             Text(stringResource(R.string.inbox_new_to), style = MaterialTheme.typography.titleSmall)
             if (d.to.isEmpty() && d.groups.isEmpty()) FamilyMuted(stringResource(R.string.inbox_new_none_chosen))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-                d.groups.forEach { g -> StarChip(isolate(g.label), selected = true, onClick = { compose.toggle(g) }, enabled = !state.sending) }
-                d.to.forEach { c -> StarChip(isolate(c.name), selected = true, onClick = { compose.toggle(c) }, enabled = !state.sending) }
+                d.groups.forEach { g -> ChosenChip(g.label, !state.sending) { compose.toggle(g) } }
+                d.to.forEach { c -> ChosenChip(c.name, !state.sending) { compose.toggle(c) } }
             }
             if (d.noOne) Notice(stringResource(R.string.inbox_new_no_one), NoticeTone.ERROR)
+            if (d.unusable) Notice(stringResource(R.string.inbox_new_refused), NoticeTone.ERROR)
             if (d.tooMany) Notice(stringResource(R.string.inbox_new_too_many), NoticeTone.ERROR)
         }
     }
@@ -131,7 +140,10 @@ private fun LazyListScope.chooser(dir: MailDirectory, state: ComposeState, d: Ne
     if (groups.isEmpty() && people.isEmpty()) item(key = "new:nomatch") { FamilyMuted(stringResource(R.string.inbox_new_no_match)) }
     if (groups.isNotEmpty()) item(key = "new:groups") { Text(stringResource(R.string.inbox_new_groups), style = MaterialTheme.typography.titleSmall) }
     items(groups, key = { "g:${it.id}" }) { g ->
-        Pick(g.label, pluralStringResource(R.plurals.inbox_new_group_count, g.count, g.count), d.groups.any { it.id == g.id }, !state.sending) { compose.toggle(g) }
+        Pick(
+            g.label, pluralStringResource(R.plurals.inbox_new_group_count, g.count, g.count),
+            d.groups.any { it.id == g.id }, !state.sending,
+        ) { compose.toggle(g) }
     }
     if (people.isNotEmpty()) item(key = "new:people") { Text(stringResource(R.string.inbox_new_people), style = MaterialTheme.typography.titleSmall) }
     items(people.take(ComposeGates.SHOWN), key = { "u:${it.id}" }) { c ->
@@ -203,4 +215,19 @@ private fun newProblemText(e: ApiError, hadFiles: Boolean): String = when (e) {
     is ApiError.Conflict, ApiError.NotFound -> stringResource(R.string.inbox_new_refused)
     ApiError.Offline, ApiError.ServiceUnreachable, is ApiError.Server -> stringResource(R.string.inbox_new_unsure)
     else -> problemText(e)
+}
+
+/** One chosen person or group: tapping takes it off, and TalkBack says so. */
+@Composable
+private fun ChosenChip(name: String, enabled: Boolean, onRemove: () -> Unit) {
+    val label = stringResource(R.string.inbox_new_remove, name)
+    StarChip(
+        isolate(name), selected = true, onClick = onRemove, enabled = enabled,
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = label
+            role = Role.Button
+            onClick(label) { onRemove(); true }
+            if (!enabled) disabled()
+        },
+    )
 }

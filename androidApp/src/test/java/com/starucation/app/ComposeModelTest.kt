@@ -209,4 +209,34 @@ class ComposeModelTest {
         val text = m.compose.state.value.toString()
         listOf("Teacher One", "Guardians of Class One", "Trip letter", "Please read").forEach { assertFalse(it, it in text) }
     }
+
+    @Test
+    fun startingANewMessageClearsTheLastSentNote() = runBlocking {
+        val m = inbox(Fake(ApiResult.Ok(list)))
+        m.compose.start()
+        m.compose.toggle(teacher)
+        m.compose.editSubject("Trip")
+        m.compose.editText("Hello")
+        m.compose.send()
+        assertTrue(m.state.value.sentNew)
+        assertNotNull(m.state.value.sent)
+        m.compose.start()
+        assertNull(m.state.value.sent)
+        assertFalse(m.state.value.sentNew)
+    }
+
+    @Test
+    fun anAddressTheContractWouldRefuseIsSaidAndNotSent() = runBlocking {
+        val fake = Fake(ApiResult.Ok(list))
+        val m = inbox(fake)
+        m.compose.start()
+        m.compose.toggle(MailGroup("x".repeat(81), "Too long", 3))
+        m.compose.editSubject("Trip")
+        m.compose.editText("Hello")
+        m.compose.send()
+        val d = m.compose.state.value.draft!!
+        assertTrue(d.unusable)
+        assertFalse(d.noOne)
+        assertTrue(fake.sent.isEmpty())
+    }
 }
