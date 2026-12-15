@@ -19,6 +19,7 @@
     <string name="sign_in_hide_password">إخفاء</string>
     <string name="sign_in_button">تسجيل الدخول</string>
     <string name="sign_in_wrong">لم يتم التعرّف على بيانات الدخول. يُرجى التحقق من البريد الإلكتروني وكلمة المرور.</string>
+    <string name="sign_in_check_details">يُرجى التحقق من البريد الإلكتروني أو معرّف الدخول، ثم المحاولة مرة أخرى.</string>
     <string name="sign_in_again_title">يلزم تسجيل الدخول مرة أخرى للمتابعة</string>
     <string name="sign_in_again_body">تم تسجيل الخروج حفاظًا على الأمان. المسودة محفوظة، وستتم العودة إلى الصفحة نفسها.</string>
     <string name="privacy_notice">الخصوصية</string>
