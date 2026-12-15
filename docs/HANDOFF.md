@@ -45,8 +45,8 @@
 - Native sign-in exists only on local, CI and Dev. On Dev, sign-in shows "Can't reach the school service" (503) until the owner's app-config key exists; do not work around it.
 - docs/APIS-NEEDED.md gives each request as Built (with routes), Partial or Open.
 
-## Real-mode wiring plan (one PR per step, squash-merged by the liaison)
-Each PR adds its routes to `ContractV1`, lists every new route call in the PR body, keeps demo mode working, adds unit tests for parsing, errors and permission gating, and shows a feature only when the capability answer lists it.
+## Real-mode wiring (done through step 10a; one PR per step, squash-merged by the liaison)
+Each PR added its routes to `ContractV1`, lists every new route call in the PR body, keeps demo mode working, adds unit tests for parsing, errors and permission gating, and shows a feature only when the capability answer lists it.
 
 1. **Docs** (this PR): handoff, APIs-needed reconciled, this plan.
 2. **Account security:** `GET capabilities` drives which tiles show (never client guesses); `POST step-up` and the retry-once rule for 403 `step_up_required`; two-step enrol and confirm, native password (temporary password), account password change and new recovery codes. Independent review before ready.
@@ -95,9 +95,16 @@ Each PR adds its routes to `ContractV1`, lists every new route call in the PR bo
   - edge to edge on Android 15.
 
 ## Next steps
-1. **Claude:** the wiring plan above, in order.
+1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in this order:
+   1. notification routes: parse `route { screen, id? }`, open that screen, and offer the web for `link` when the route is null or unknown;
+   2. payment return: keep the open checkout's ref across process death. Catching `/app/pay/done|cancelled?r=` needs a manifest change (approval) and the owner's assetlinks;
+   3. upload preparation: convert HEIC, scale PNG and WebP and strip their metadata, and warn that a scanned PDF can carry a location;
+   4. a permission slip with required questions: send `answers` (today it is signed on the web, D-081);
+   5. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh;
+   6. suggest new recovery codes after a step-up by recovery code;
+   7. minor: a 404 without the platform marker, `minAppVersion`, optional filters, and starting a new inbox message.
 2. **Owner items (not Claude's):**
-   - check dev.8 on an Android 15 phone (top and bottom bars, EN and AR, light and dark, welcome, sign-in, guardian and principal homes);
+   - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
    - the app-config signing keys (public keys to pin) and a Dev address the app can reach;
    - turning on native sign-in and the pupil test switch per environment on the Control Plane;
    - publishing `/.well-known/assetlinks.json` and `apple-app-site-association` on starucation.com, so fee payments return to the app;
