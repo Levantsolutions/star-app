@@ -163,6 +163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is SignInFlow.State.SignedIn -> {
                 val session = toSession(state.session)
                 graph.saveSession(session)
+                recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
                 enterSessionScreen(session, state.fewRecoveryCodesLeft)
             }
         }
@@ -183,11 +184,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 graph.api(), token = { session.token }, today = { today() },
                 capabilityFetcher = { graph.api().capabilities(session.token) },
                 schoolDay = { iso, zone -> schoolDate(iso, zone) },
-                security = AccountSecurityApi(graph.api(), recoveryHint::recoveryCodeUsed),
+                security = AccountSecurityApi(graph.api(), recoveryCodeUsedBy(session.token)),
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
         return Screen.Signed(session, source, fewCodes)
+    }
+
+    private fun signedToken(): String? = (_screen.value as? Screen.Signed)?.session?.token
+
+    /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
+    private fun recoveryCodeUsedBy(token: String?): () -> Unit = {
+        if (token != null && signedToken() == token) recoveryHint.recoveryCodeUsed()
     }
 
     /**
@@ -214,7 +222,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateRequired() { account.close(); ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
+    fun updateRequired() {
+        account.close()
+        recoveryHint.clear()
+        ConcernDraft.clear()
+        _screen.value = Screen.UpdateRequired
+    }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 
@@ -233,8 +246,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings > Account; see [AccountModel]. */
     val account = AccountModel(
         viewModelScope,
-        newFlow = { AccountFlow(AccountSecurityApi(graph.api(), recoveryHint::recoveryCodeUsed)) { (_screen.value as? Screen.Signed)?.session?.token.orEmpty() } },
-        signedToken = { (_screen.value as? Screen.Signed)?.session?.token },
+        newFlow = {
+            AccountFlow(AccountSecurityApi(graph.api(), recoveryCodeUsedBy(signedToken()))) { signedToken().orEmpty() }
+        },
+        signedToken = { signedToken() },
         onOutcome = { state ->
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.
@@ -244,6 +259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     _screen.value = enterSessionScreen(session, fewCodes = false)
                 }
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
+                    recoveryHint.clear()
                     ConcernDraft.clear()
                     graph.clearSession()
                     flow = newFlow()

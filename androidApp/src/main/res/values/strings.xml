@@ -69,7 +69,7 @@
     <string name="recovery_hint_few_body">Only a few of your recovery codes are left.</string>
     <string name="recovery_hint_in_app">You can get new codes in Settings, under Account.</string>
     <string name="recovery_hint_on_web">You can get new codes on the school website.</string>
-    <string name="recovery_hint_ok">OK</string>
+    <string name="recovery_hint_ok">Close</string>
     <string name="account_password_body">Changing your password signs you out on every other phone and on the web.</string>
     <string name="account_current_password">Current password</string>
     <string name="account_password_wrong">The current password is not right.</string>

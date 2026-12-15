@@ -318,7 +318,8 @@ class MainActivity : FragmentActivity() {
         val recoveryHint by vm.recoveryHintState.collectAsState()
         val canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY)
         // Not over the account screens: a step-up there that spends a recovery code is about to issue new ones.
-        recoveryHint?.takeIf { it.prompt && accountState == null }?.let { hint ->
+        // Held until the capability answer is in (me is set with it), so the prompt names the right place at once.
+        recoveryHint?.takeIf { it.prompt && accountState == null && shell.me != null }?.let { hint ->
             RecoveryHintDialog(hint.reason, inApp = canRenewCodes, onSeen = vm.recoveryHint::promptSeen)
         }
         Shell(

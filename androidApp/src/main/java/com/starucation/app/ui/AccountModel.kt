@@ -18,7 +18,7 @@ class AccountModel internal constructor(
     private val newFlow: () -> AccountFlow,
     private val signedToken: () -> String?,
     private val onOutcome: (AccountFlow.State) -> Unit,
-    /** New recovery codes were issued (the old ones no longer work), even if the screen was closed meanwhile. */
+    /** New recovery codes were issued and are on screen (the old ones no longer work). */
     private val onNewCodes: () -> Unit = {},
 ) {
     private var flow: AccountFlow? = null
@@ -67,14 +67,22 @@ class AccountModel internal constructor(
         val signedAs = signedToken()
         scope.launch {
             val next = call(f)
-            if (next is AccountFlow.State.Codes) onNewCodes()
             val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
+            val sameSession = signedAs != null && signedToken() == signedAs
             when {
                 flow === f -> answer(next)
                 // Closed meanwhile (back, another tab): a new session or a sign-out still applies while the same session is
-                // signed in, so a changed password never leaves the app on the revoked token. Anything else is dropped.
-                ends && signedAs != null && signedToken() == signedAs -> answer(next)
+                // signed in, so a changed password never leaves the app on the revoked token.
+                ends && sameSession -> answer(next)
+                // New codes are shown only once and the old ones no longer work, so they come back rather than being lost.
+                next is AccountFlow.State.Codes && sameSession -> {
+                    flow?.close()
+                    flow = f
+                    _state.value = next
+                }
+                else -> return@launch // anything else is dropped
             }
+            if (next is AccountFlow.State.Codes) onNewCodes()
         }
     }
 

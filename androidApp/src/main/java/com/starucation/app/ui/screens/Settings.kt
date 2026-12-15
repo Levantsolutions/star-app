@@ -123,14 +123,20 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             }
         }
 
-        if (a.canChangePassword || a.canRenewCodes || a.passwordChanged) {
+        if (a.canChangePassword || a.canRenewCodes || a.passwordChanged || a.recoveryHint != null) {
             item { SectionTitle(stringResource(R.string.settings_account)) }
             if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
             if (a.canChangePassword) {
                 item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
             }
+            // D-115: the notice stays here until new codes are shown; where the app cannot issue them it names the website.
+            a.recoveryHint?.let { reason ->
+                item {
+                    val body = stringResource(recoveryHintBody(reason))
+                    Notice(if (a.canRenewCodes) body else body + " " + stringResource(R.string.recovery_hint_on_web), NoticeTone.WARNING)
+                }
+            }
             if (a.canRenewCodes) {
-                a.recoveryHint?.let { reason -> item { Notice(stringResource(recoveryHintBody(reason)), NoticeTone.WARNING) } }
                 item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
             }
         }
