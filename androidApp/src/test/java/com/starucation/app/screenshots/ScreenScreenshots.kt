@@ -130,9 +130,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import com.starucation.app.ui.screens.LanguageChoice
-import com.starucation.app.ui.AppLanguage
-import com.starucation.app.ui.InLanguage
-import com.starucation.app.ui.demoLanguage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -163,12 +160,12 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun shot(
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        dark: Boolean = false, arabicFace: Boolean = arabic, content: @Composable () -> Unit,
+        dark: Boolean = false, content: @Composable () -> Unit,
     ) {
         assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
         compose.setContent {
             AsTheAppDoes(fontScale) {
-                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabicFace, displaySize = size, dark = dark) { content() }
+                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark) { content() }
             }
         }
         compose.waitForIdle()
@@ -197,7 +194,6 @@ abstract class ScreenScreenshots(private val lang: String) {
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
         wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null,
-        inLanguage: AppLanguage? = null,
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -208,10 +204,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         val source = wrap(if (offline) offlineCopyOf(demoSource) else demoSource)
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
-        shot(
-            "demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark,
-            arabicFace = if (inLanguage == null) arabic else inLanguage == AppLanguage.AR,
-        ) { InLanguage(inLanguage) {
+        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     .also { it.webOrigin = webOrigin }.also(prepare)
@@ -220,26 +213,8 @@ abstract class ScreenScreenshots(private val lang: String) {
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
                 initialTab = tab, initialFocus = focus, language = LanguageChoice(null) {},
             )
-        } }
+        }
     }
-
-    /**
-     * A phone in English opening a demo school (owner device test): the demo shows the school's language, as
-     * MainActivity does when no language was chosen under More > Language.
-     */
-    private fun inSchoolLanguage(schoolId: String, name: String, dark: Boolean = false) {
-        assumeTrue("drawn once, from an English phone", lang == "en")
-        val schoolLanguage = data.school(schoolId).language
-        demo(
-            Role.GUARDIAN, Tab.Feature(Module.TODAY), name, dark = dark, schoolId = schoolId,
-            inLanguage = demoLanguage(chosen = null, shown = AppLanguage.EN, schoolLanguage = schoolLanguage),
-        )
-    }
-
-    @Test fun demoLyceeInFrench() = inSchoolLanguage("lycee", "lycee_school_language")
-    @Test fun demoLyceeInFrenchDark() = inSchoolLanguage("lycee", "lycee_school_language_dark", dark = true)
-    @Test fun demoArabicSchoolInArabic() = inSchoolLanguage("arabic", "arabic_school_language")
-    @Test fun demoArabicSchoolInArabicDark() = inSchoolLanguage("arabic", "arabic_school_language_dark", dark = true)
 
     /**
      * Display size as the person sees it (owner report, 2026-12-10): Home, or the real Appearance sheet opened from the

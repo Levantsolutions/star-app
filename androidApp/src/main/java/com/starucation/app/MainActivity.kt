@@ -261,7 +261,8 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(demoPersona == null) { if (demoPersona == null) demoFollowsPhone = false }
         val demoLanguage = remember(demoPersona, demoFollowsPhone) { demoPersona?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
         val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
-        InLanguage(demoLanguage) { StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
+        val familyFace = role?.usesFamilyFace ?: true
+        InLanguage(demoLanguage) { StarTheme(theme, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, onSize,

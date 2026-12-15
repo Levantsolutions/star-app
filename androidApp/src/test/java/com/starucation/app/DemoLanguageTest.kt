@@ -3,6 +3,7 @@ package com.starucation.app
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -60,7 +61,7 @@ class DemoLanguageTest {
             InLanguage(AppLanguage.AR) {
                 label = stringResource(R.string.nav_more)
                 direction = LocalLayoutDirection.current
-                digits = String.format(LocalContext.current.resources.configuration.locales[0], "%d", 2026)
+                digits = String.format(LocalConfiguration.current.locales[0], "%d", 2026)
                 activity = LocalContext.current.findActivity()
                 Text(label)
             }
