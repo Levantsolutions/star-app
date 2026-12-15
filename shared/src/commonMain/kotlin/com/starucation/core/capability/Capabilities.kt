@@ -82,10 +82,16 @@ data class CapabilityAnswer(
     /** `minAppVersion.android`: an older app shows the update screen (D-116). Null when absent or not x.y.z. */
     val minAppVersionAndroid: AppVersion? = null,
 ) {
-    /** True when [appVersion] (this build's version name) is below [minAppVersionAndroid]. */
+    /**
+     * True when [appVersion] (this build's version name) is a release below [minAppVersionAndroid]. A test build (a
+     * "-" label such as "-dev.N", or a version before 1.0.0) is never held to it: the platform's minimum counts from
+     * the first release, 1.0.0, so it would lock out every build made before then (D-116).
+     */
     fun requiresUpdate(appVersion: String): Boolean {
         val min = minAppVersionAndroid ?: return false
-        return runCatching { AppVersion.parse(appVersion) < min }.getOrDefault(false)
+        if ('-' in appVersion) return false
+        val build = runCatching { AppVersion.parse(appVersion) }.getOrNull() ?: return false
+        return build.major >= 1 && build < min
     }
 
     /** True when the answer lists the platform feature [key] for reading. */
