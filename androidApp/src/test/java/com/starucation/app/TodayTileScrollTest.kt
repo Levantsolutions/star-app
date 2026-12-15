@@ -130,6 +130,21 @@ class TodayTileScrollTest {
     }
 
     @Test
+    fun goingBackMidOpenLeavesTheTileInPlace() {
+        start()
+        val rest = tiles()[0].fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        tiles()[0].performClick()
+        repeat(MID_OPEN_FRAMES) { compose.mainClock.advanceTimeByFrame() }
+        backToToday()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        // Back pressed while the screen is still growing: the screen shrinks back and the tile ends in its place.
+        assertTrue(tiles().fetchSemanticsNodes().size >= 2, "the tiles are on screen after an interrupted open")
+        assertEquals(rest, tiles()[0].fetchSemanticsNode().boundsInRoot, "the tile is back in its place")
+    }
+
+    @Test
     fun theLastOpenedTileScrollsWithItsRow() {
         start()
         tiles()[0].performClick()
@@ -160,6 +175,7 @@ class TodayTileScrollTest {
 
     private companion object {
         const val GROW_FRAMES = 9
+        const val MID_OPEN_FRAMES = 5
         const val GROWN_PX = 20f
         const val NUDGE_PX = 300f
         const val FRAME_MS = 16
