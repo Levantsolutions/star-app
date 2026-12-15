@@ -109,8 +109,8 @@ class DemoLanguageTest {
         var demo = ""
         var phone = ""
         compose.setContent {
-            demo = languageSummary(LanguageChoice(null, {}, shown = AppLanguage.FR))
-            phone = languageSummary(LanguageChoice(null, {}))
+            demo = languageSummary(LanguageChoice(null, shown = AppLanguage.FR) {})
+            phone = languageSummary(LanguageChoice(null) {})
         }
         compose.waitForIdle()
         assertEquals(true, demo.contains("Français"), demo)

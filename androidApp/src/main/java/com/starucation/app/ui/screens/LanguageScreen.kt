@@ -35,7 +35,7 @@ import com.starucation.app.ui.theme.StarSpace
  * default; a choice is kept on this phone (Android's per-app language from Android 13, the app's own setting before).
  * [shown] is the row marked as in use: the choice, or inside a demo the school's language the demo shows (D-107).
  */
-data class LanguageChoice(val chosen: AppLanguage?, val onChoose: (AppLanguage?) -> Unit, val shown: AppLanguage? = chosen)
+data class LanguageChoice(val chosen: AppLanguage?, val shown: AppLanguage? = chosen, val onChoose: (AppLanguage?) -> Unit)
 
 /** What the More screen's Language row says: the chosen language in its own name, or "Same as phone". */
 @Composable

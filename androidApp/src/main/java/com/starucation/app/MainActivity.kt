@@ -186,7 +186,7 @@ class MainActivity : FragmentActivity() {
         } else recreate()
     }
 
-    private fun languageChoice() = LanguageChoice(chosenLanguage(), ::setLanguage)
+    private fun languageChoice() = LanguageChoice(chosenLanguage(), onChoose = ::setLanguage)
 
     /**
      * Set when "Same as phone" is picked inside a demo that shows its school's language: the demo then follows the
