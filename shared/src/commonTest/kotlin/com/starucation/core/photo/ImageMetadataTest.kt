@@ -70,6 +70,9 @@ class ImageMetadataTest {
         val all = ReceiptLimits.CONTRACT
         assertEquals(ReceiptLimits.Intake.Image(ReceiptType.JPEG), all.intake(heic))
         assertTrue("image/heic" in all.mimeTypes && "image/heif" in all.mimeTypes)
+        assertNull(all.intake(heic, heif = false), "a device that cannot decode HEIC does not take one")
+        assertFalse("image/heic" in all.mimeTypes(heif = false) || "image/heif" in all.mimeTypes(heif = false))
+        assertTrue("image/jpeg" in all.mimeTypes(heif = false))
         // Without JPEG among the types taken, a HEIC photo cannot go up at all.
         val noJpeg = all.copy(types = setOf(ReceiptType.PNG, ReceiptType.PDF))
         assertNull(noJpeg.intake(heic))

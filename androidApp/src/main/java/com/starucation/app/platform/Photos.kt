@@ -62,7 +62,7 @@ object PhotoPrep {
 
     /**
      * Returns the clean picture as [sendAs], or null if it cannot be read, or (a JPEG) cannot be made small enough. A
-     * PNG or WebP may come back larger than the upload limit; the caller's size check refuses it.
+     * PNG or WebP may come back larger than the upload limit; the caller then tries a JPEG (for a PNG) or refuses it.
      */
     fun prepare(context: Context, uri: Uri, sendAs: ReceiptType = ReceiptType.JPEG): ByteArray? =
         prepare(FromUri(context.contentResolver, uri), sendAs)

@@ -80,18 +80,24 @@ data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<R
     }
 
     /** The picker's MIME filter: the types taken, and HEIC and HEIF when a JPEG is taken (they go up as one). */
-    val mimeTypes: List<String> get() = types.map { it.mime } + if (ReceiptType.JPEG in types) HEIF_MIMES else emptyList()
+    val mimeTypes: List<String> get() = mimeTypes(heif = true)
+
+    /** The picker's MIME filter on a device that can ([heif]) or cannot decode HEIC and HEIF (Android 8.x cannot). */
+    fun mimeTypes(heif: Boolean): List<String> = types.map { it.mime } + if (heif && ReceiptType.JPEG in types) HEIF_MIMES else emptyList()
 
     /** The first check, on the bytes as picked: what they really are, or null when that type is not taken. */
     fun typeOf(bytes: ByteArray): ReceiptType? = ReceiptType.sniff(bytes)?.takeIf { it in types }
 
-    /** What happens to a file whose first bytes are [head], or null when it is not taken here. */
-    fun intake(head: ByteArray): Intake? {
+    /**
+     * What happens to a file whose first bytes are [head], or null when it is not taken here. A HEIC or HEIF photo is
+     * taken only on a device that can decode it ([heif]).
+     */
+    fun intake(head: ByteArray, heif: Boolean = true): Intake? {
         val type = typeOf(head)
         return when {
             type == ReceiptType.PDF -> Intake.Document
             type != null -> Intake.Image(type)
-            ReceiptType.isHeif(head) && ReceiptType.JPEG in types -> Intake.Image(ReceiptType.JPEG)
+            heif && ReceiptType.isHeif(head) && ReceiptType.JPEG in types -> Intake.Image(ReceiptType.JPEG)
             else -> null
         }
     }

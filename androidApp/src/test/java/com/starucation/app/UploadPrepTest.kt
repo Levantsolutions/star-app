@@ -3,6 +3,7 @@ package com.starucation.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.ExifInterface
 import com.starucation.app.platform.PhotoPrep
 import com.starucation.core.expenses.ReceiptType
@@ -47,17 +48,20 @@ class UploadPrepTest {
         val file = folder.newFile("in.jpg")
         file.writeBytes(encode(picture(), Bitmap.CompressFormat.JPEG))
         ExifInterface(file.path).apply {
-            setLatLong(12.3456, 65.4321)
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE, "12/1,20/1,4416/100")
+            setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, "N")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE, "65/1,25/1,5556/100")
+            setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, "E")
             setAttribute(ExifInterface.TAG_MAKE, marker)
             setAttribute(ExifInterface.TAG_DATETIME, "2026:12:01 08:15:00")
             saveAttributes()
         }
-        assertNotNull(ExifInterface(file.path).latLong, "the made-up photo carries a location")
+        assertTrue(ExifInterface(file.path).getLatLong(FloatArray(2)), "the made-up photo carries a location")
         assertContains(String(file.readBytes(), Charsets.ISO_8859_1), marker)
 
         val out = assertNotNull(PhotoPrep.prepare(file, ReceiptType.JPEG))
         assertTrue(JpegMetadata.isClean(out))
-        assertNull(ExifInterface(ByteArrayInputStream(out)).latLong)
+        assertFalse(ExifInterface(ByteArrayInputStream(out)).getLatLong(FloatArray(2)), "no location survived")
         assertClean(out)
     }
 
@@ -116,8 +120,8 @@ class UploadPrepTest {
 
     /** A made-up 3,000 by 1,500 picture: two flat areas, nothing personal. */
     private fun picture(): Bitmap = Bitmap.createBitmap(3000, 1500, Bitmap.Config.ARGB_8888).apply {
-        eraseColor(0xFF336699.toInt())
-        for (x in 0 until 1500) for (y in 0 until 50) setPixel(x, y, 0xFFCC8844.toInt())
+        eraseColor(Color.BLUE)
+        for (x in 0 until 1500) for (y in 0 until 50) setPixel(x, y, Color.YELLOW)
         setHasAlpha(false)
     }
 

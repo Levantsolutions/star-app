@@ -3,6 +3,7 @@ package com.starucation.app.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -67,12 +68,12 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
     val resolver = context.contentResolver
     return try {
         val head = resolver.openInputStream(uri)?.use { readUpTo(it, HEAD_BYTES) } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
-        val intake = limits.intake(head) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
-        val type = when (intake) {
+        val intake = limits.intake(head, HEIF_DECODES) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
+        var type = when (intake) {
             ReceiptLimits.Intake.Document -> ReceiptType.PDF
             is ReceiptLimits.Intake.Image -> intake.sendAs
         }
-        val bytes = when (intake) {
+        var bytes = when (intake) {
             is ReceiptLimits.Intake.Image -> PhotoPrep.prepare(context, uri, intake.sendAs)
             ReceiptLimits.Intake.Document -> {
                 // One byte past the limit is enough to know the file is too large, without reading all of it.
@@ -80,6 +81,10 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
                 resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
             }
         } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+        // A PNG photo kept lossless can be too large even at 2,048 px; it then goes up as a JPEG, re-encoded the same way.
+        if (type == ReceiptType.PNG && !limits.fits(bytes) && ReceiptType.JPEG in limits.types) {
+            PhotoPrep.prepare(context, uri, ReceiptType.JPEG)?.let { bytes = it; type = ReceiptType.JPEG }
+        }
         if (!limits.fits(bytes)) return PickedReceipt.Refused(ReceiptRefusal.SIZE)
         val file = ReceiptFile(bytes, type)
         if (limits.sendable(file)) PickedReceipt.Taken(file) else PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
@@ -90,6 +95,9 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
         PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
     }
 }
+
+/** HEIC and HEIF decode from Android 9 on; Android 8.x neither offers nor takes them. */
+private val HEIF_DECODES = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
 private fun readUpTo(input: InputStream, limit: Int): ByteArray {
     val out = ByteArrayOutputStream()
@@ -177,7 +185,7 @@ internal fun ReceiptsField(
         if (limits.roomFor(held.size)) {
             SecondaryButton(stringResource(if (use == FileUse.ATTACHMENTS) R.string.inbox_attach_file else R.string.expenses_choose_file), {
                 if (enabled && !reading) {
-                    try { choose.launch(limits.mimeTypes.toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
+                    try { choose.launch(limits.mimeTypes(HEIF_DECODES).toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
                 }
             })
             if (camera) {
