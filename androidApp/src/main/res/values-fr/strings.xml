@@ -314,6 +314,7 @@
     <string name="settings_versions">Application %1$s · Contrat %2$s</string>
     <string name="settings_config_version">Réglages et textes : version %1$s</string>
     <string name="settings_config_builtin">intégrée</string>
+    <string name="settings_config_stale">Les réglages et textes sont périmés. L\'application continue de les utiliser et de rechercher une version plus récente.</string>
     <string name="settings_sign_out">Se déconnecter</string>
     <string name="sign_out_confirm_title">Se déconnecter ?</string>
     <string name="sign_out_confirm_body">Vous serez déconnecté sur tous vos appareils et les données de votre école seront supprimées de ce téléphone.</string>

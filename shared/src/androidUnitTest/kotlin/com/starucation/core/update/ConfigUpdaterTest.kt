@@ -109,14 +109,52 @@ class ConfigUpdaterTest {
     }
 
     @Test
-    fun expiredOrUnpinnedStoredBundleIsNotUsed() {
+    fun unpinnedStoredBundleIsNotUsedButAnExpiredOneStaysInUseMarkedStale() {
         val store = Memory()
         val u = updater(Fetcher(FetchResult.Failed, null), store)
         val expired = StoredConfig(ConfigVersion(1, 1), bundle(expires = "2026-12-03T00:00:00Z"), null)
-        assertNull(u.usable(expired))
+        assertIs<StoredConfig>(u.usable(expired))
+        assertTrue(u.isExpired(expired))
         val unpinned = StoredConfig(ConfigVersion(1, 1), bundle(kid = "old"), null)
         assertNull(u.usable(unpinned))
         assertIs<StoredConfig>(u.usable(StoredConfig(ConfigVersion(1, 1), bundle(), null)))
+        assertFalse(u.isExpired(StoredConfig(ConfigVersion(1, 1), bundle(), null)))
+        assertFalse(u.isExpired(null))
+        assertFalse(u.heldIsStale(), "nothing held")
+    }
+
+    @Test
+    fun anExpiredHeldBundleStaysInUseAndTheUpdateKeepsRetrying() = runSuspend {
+        val store = Memory()
+        var clock = now
+        val f = Fetcher(FetchResult.Body(signed(bundle(seq = 5, expires = "2026-12-05T00:00:00Z", kill = "\"fees\":false")), "\"e5\""), null)
+        val u = ConfigUpdater(f, checker, store, ::sha, nowMillis = { clock })
+        assertEquals(UpdateOutcome.UPDATED, u.run(metered = false).outcome)
+        val firstSuccess = store.state.lastSuccessMillis
+        // A day later the bundle has expired and the platform has not re-signed it.
+        clock = isoInstantMillis("2026-12-06T00:00:00Z")
+        assertTrue(u.heldIsStale())
+        assertEquals(ConfigVersion(1, 5), u.usable(store.current())!!.version, "the expired bundle stays in use")
+        // The same expired bundle again is not a success, and no ETag is sent for it.
+        f.etags.clear()
+        assertEquals(Rejection.EXPIRED, u.run(metered = false).rejection)
+        assertEquals(listOf<String?>(null), f.etags)
+        assertEquals(firstSuccess, store.state.lastSuccessMillis)
+        // A 304 cannot make it current either.
+        f.config = FetchResult.NotModified
+        assertEquals(UpdateOutcome.FAILED, u.run(metered = false).outcome)
+        // A newer bundle that is itself expired is refused; the held one stays.
+        f.config = FetchResult.Body(signed(bundle(seq = 6, expires = "2026-12-05T12:00:00Z")), null)
+        assertEquals(Rejection.EXPIRED, u.run(metered = false).rejection)
+        assertEquals(ConfigVersion(1, 5), store.cur!!.version)
+        // An older signed bundle is still refused: the expired bundle keeps the floor.
+        f.config = FetchResult.Body(signed(bundle(seq = 4, expires = "2026-12-30T00:00:00Z")), null)
+        assertEquals(Rejection.OLDER, u.run(metered = false).rejection)
+        // The re-signed bundle (same data, new seq) ends the stale state.
+        f.config = FetchResult.Body(signed(bundle(seq = 7, expires = "2027-01-05T00:00:00Z")), "\"e7\"")
+        assertEquals(UpdateOutcome.UPDATED, u.run(metered = false).outcome)
+        assertFalse(u.heldIsStale())
+        assertEquals(clock, store.state.lastSuccessMillis)
     }
 
     @Test
@@ -156,7 +194,8 @@ class ConfigUpdaterTest {
 
     private class Fetcher(var config: FetchResult, var demo: String?) : ConfigFetcher {
         val demoPaths = mutableListOf<String>()
-        override suspend fun fetchConfig(etag: String?) = config
+        val etags = mutableListOf<String?>()
+        override suspend fun fetchConfig(etag: String?): FetchResult { etags += etag; return config }
         override suspend fun fetchDemo(path: String): String? { demoPaths += path; return demo }
     }
 

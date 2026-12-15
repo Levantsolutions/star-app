@@ -71,6 +71,8 @@ data class SettingsActions(
     val onAccount: (AccountFlow.Task) -> Unit = {},
     /** The password was just changed here: other sessions were signed out. */
     val passwordChanged: Boolean = false,
+    /** The config in use is past its expiry: still used, marked stale, and the update keeps retrying (D-114). */
+    val configStale: Boolean = false,
 )
 
 @Composable
@@ -144,6 +146,9 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             val version = bundles.current()?.version?.toString() ?: stringResource(R.string.settings_config_builtin)
             val bundleLine = stringResource(R.string.settings_config_version, version)
             Text(bundleLine, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+        }
+        if (a.configStale && summary?.outcome != UpdateOutcome.UPDATED) {
+            item { Notice(stringResource(R.string.settings_config_stale), NoticeTone.WARNING) }
         }
         item {
             val last = lastSuccess

@@ -162,11 +162,13 @@ class ConfigUpdater(
     suspend fun run(metered: Boolean, allowLargeOnMetered: Boolean = false): UpdateSummary {
         val state = store.state
         val held = usable(store.current())
-        val fetched = fetcher.fetchConfig(state.etag.takeIf { held != null })
+        // A held bundle past its expiry is never up to date: no ETag is sent, so the whole answer comes back and is
+        // checked, and the same expired bundle again is not a success (the platform has not re-signed it yet).
+        val current = held?.takeIf { !isExpired(it) }
+        val fetched = fetcher.fetchConfig(state.etag.takeIf { current != null })
         val body = when (fetched) {
             FetchResult.Failed -> return UpdateSummary(UpdateOutcome.FAILED)
-            // An expired bundle never counts as up to date (usable() dropped it, so no ETag was sent).
-            FetchResult.NotModified -> return held?.let { completeDemo(it, metered, allowLargeOnMetered, state.etag) }
+            FetchResult.NotModified -> return current?.let { completeDemo(it, metered, allowLargeOnMetered, state.etag) }
                 ?: UpdateSummary(UpdateOutcome.FAILED)
             is FetchResult.Body -> fetched
         }
@@ -174,8 +176,11 @@ class ConfigUpdater(
         val checked = checker.check(body.text, floor, state.blocked, nowMillis())
         val accepted = when (checked) {
             is Checked.Rejected -> return UpdateSummary(UpdateOutcome.REJECTED, checked.reason)
-            Checked.Unchanged -> return if (held != null) completeDemo(held, metered, allowLargeOnMetered, body.etag)
-                else UpdateSummary(UpdateOutcome.REJECTED, Rejection.OLDER)
+            Checked.Unchanged -> return when {
+                current != null -> completeDemo(current, metered, allowLargeOnMetered, body.etag)
+                held != null -> UpdateSummary(UpdateOutcome.REJECTED, Rejection.EXPIRED)
+                else -> UpdateSummary(UpdateOutcome.REJECTED, Rejection.OLDER)
+            }
             is Checked.Accepted -> checked
         }
 
@@ -202,18 +207,29 @@ class ConfigUpdater(
 
     /**
      * The stored bundle, if it may still be used: its key is pinned for its epoch, its environment
-     * matches, it has not expired, and its version was not rolled back. Otherwise the app uses the
-     * copies built into it. Call this wherever the stored config is read.
+     * matches, and its version was not rolled back. Otherwise the app uses the copies built into it.
+     * A bundle past its expiry stays in use, marked stale ([isExpired]), and the update keeps retrying
+     * (MOBILE-API-2, D-114): only a newly fetched bundle must be unexpired. Call this wherever the
+     * stored config is read.
      */
     fun usable(stored: StoredConfig?): StoredConfig? {
         stored ?: return null
         val config = runCatching { AppConfig.parse(stored.payloadText) }.getOrNull() ?: return null
         val key = checker.keys.key(config.kid) ?: return null
         if (key.epoch != config.epoch || config.env != checker.keys.env) return null
-        if (config.expiresAtMillis <= nowMillis()) return null
         if (stored.version in store.state.blocked) return null
         return stored
     }
+
+    /** True when [stored] is past its `expiresAt`: still used, but stale until a newer bundle arrives. */
+    fun isExpired(stored: StoredConfig?): Boolean {
+        stored ?: return false
+        val expiresAt = runCatching { AppConfig.parse(stored.payloadText).expiresAtMillis }.getOrNull() ?: return false
+        return expiresAt <= nowMillis()
+    }
+
+    /** The held bundle is in use and stale: shown in Settings, and the update retries at every start. */
+    fun heldIsStale(): Boolean = isExpired(usable(store.current()))
 
     private sealed interface DemoFetch {
         data class Ok(val text: String) : DemoFetch

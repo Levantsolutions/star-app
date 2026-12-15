@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.LocalConfigSync
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInScreen
@@ -68,7 +70,6 @@ import com.starucation.app.update.UpdateScheduling
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.Role
-import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
 import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.InLanguage
@@ -118,7 +119,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
+        if (graph.configDue()) UpdateScheduling.runSoon(this)
         if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
         if (locked.value) askToUnlock()
     }
@@ -265,6 +266,7 @@ class MainActivity : FragmentActivity() {
         val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
         val familyFace = role?.usesFamilyFace ?: true
         InLanguage(demoLanguage) { StarTheme(theme, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
+        CompositionLocalProvider(LocalConfigSync provides graph::syncConfig) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, onSize,
@@ -296,7 +298,7 @@ class MainActivity : FragmentActivity() {
                 is Screen.Demo -> DemoShell(s, look, demoLanguage)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
             }
-        } }
+        } } }
     }
 
     @Composable
@@ -345,6 +347,7 @@ class MainActivity : FragmentActivity() {
                         canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY),
                         onAccount = vm.account::open,
                         passwordChanged = passwordChanged,
+                        configStale = remember { graph.updater?.heldIsStale() == true },
                     ),
                     graph.updater, graph.configStore, graph::isMetered,
                 )

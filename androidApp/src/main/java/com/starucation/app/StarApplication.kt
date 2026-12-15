@@ -2,7 +2,6 @@ package com.starucation.app
 
 import android.app.Application
 import com.starucation.app.update.UpdateScheduling
-import com.starucation.core.update.UpdateSchedule
 
 class StarApplication : Application() {
     lateinit var graph: AppGraph
@@ -20,7 +19,7 @@ class StarApplication : Application() {
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
         graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)
-        if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) {
+        if (graph.configDue()) {
             UpdateScheduling.runSoon(this)
         }
         // The silent config push (D-103); does nothing in a build without the push values.

@@ -99,7 +99,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    1. notification routes: parse `route { screen, id? }`, open that screen, and offer the web for `link` when the route is null or unknown (D-111);
    2. upload preparation: re-encode every image before upload (HEIC to JPEG; PNG and WebP as themselves), at most 2,048 px, no metadata; a PDF goes as it is, after a notice (D-112);
    3. payment return, the in-scope part: keep the open checkout's ref (the ref only) across process death in the app's protected storage, cleared when the return settles or after 24 hours. Catching `/app/pay/done|cancelled?r=` (manifest intent filter and assetlinks) stays with the owner;
-   4. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh;
+   4. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh (D-114);
    5. suggest new recovery codes after a step-up by recovery code;
    6. minor: a 404 without the platform marker, `minAppVersion`, optional filters, and starting a new inbox message.
    - A permission slip with required questions (send `answers`; today it is signed on the web): waits for the owner (D-081).

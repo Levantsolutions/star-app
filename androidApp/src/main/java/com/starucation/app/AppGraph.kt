@@ -7,6 +7,7 @@ import com.starucation.app.platform.EncryptedDemoProgressStore
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
 import com.starucation.app.update.FileConfigStore
+import com.starucation.app.update.UpdateScheduling
 import com.starucation.app.update.isMeteredNetwork
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -35,12 +36,14 @@ import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.FetchResult
 import com.starucation.core.update.PinnedKeys
 import com.starucation.core.update.TinkSignatureVerifier
+import com.starucation.core.update.UpdateSchedule
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -102,12 +105,26 @@ class AppGraph(private val context: Context) {
 
     /**
      * The current config, or null to use the copies built into the app: no update ran yet, or the stored
-     * bundle is expired, signed by a key this build no longer pins, or rolled back (ConfigUpdater.usable).
+     * bundle is signed by a key this build no longer pins, or rolled back (ConfigUpdater.usable). A bundle
+     * past its expiry stays in use, marked stale (D-114).
      */
     fun appConfig(): AppConfig? =
         try { updater?.usable(configStore.current())?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
 
     fun killSwitches(): Set<Module> = appConfig()?.killSwitches.orEmpty()
+
+    /**
+     * True when an update should run now: none succeeded in the last day, or the bundle in use is past its expiry.
+     * An expired bundle stays in use, marked stale in Settings, and the update retries at every start (D-114).
+     */
+    fun configDue(): Boolean =
+        UpdateSchedule.isStale(configStore.state.lastSuccessMillis, System.currentTimeMillis()) || updater?.heldIsStale() == true
+
+    /** Pull to refresh: one update run, under the lock every run takes. Returns quietly in a build without keys. */
+    suspend fun syncConfig() {
+        val u = updater ?: return
+        UpdateScheduling.lock.withLock { u.run(metered = isMetered()) }
+    }
 
     /** True when the verified config asks for a newer app than this one (shows the update screen). */
     fun updateRequiredByConfig(): Boolean {

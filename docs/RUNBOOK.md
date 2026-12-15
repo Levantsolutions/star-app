@@ -104,7 +104,7 @@ The platform sends `{ kind: "config", v: "1" }` as a data message (no notificati
 ## Nightly update
 
 - Runs once a night after local midnight (plus up to 60 minutes), at launch or foreground when the last success is over 24 hours old, 0 to 10 minutes after a "config changed" push (builds with the push values only, D-103), and from Settings, "Check for updates now".
-- A config that is unsigned, signed with an unknown key or a key of another epoch, older, expired, rolled back or of an unknown schema is discarded; the last good config stays.
+- A config that is unsigned, signed with an unknown key or a key of another epoch, older, expired, rolled back or of an unknown schema is discarded; the last good config stays. A held config past its expiry stays in use, shown as out of date in Settings, and the update retries at every start until a newer one arrives (D-114).
 - If the app fails to start twice after an update, it goes back to the previous config by itself and never reapplies that version.
 - Settings, About shows the last update time and the config version in use.
 
