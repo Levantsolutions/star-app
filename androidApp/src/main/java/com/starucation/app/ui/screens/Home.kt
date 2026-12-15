@@ -193,8 +193,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                     is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
                     is Load.Ready -> item { Needs(t.value, onOpen) }
                 }
-                // One grid: every tile the same size, the same gap across and down, in every role and language.
-                item {
+                // One grid: every tile the same size, the same gap across and down, in every role and language. Keyed, so
+                // Today's kept place follows the tiles if a note above them comes or goes while a screen is open.
+                item(key = "tiles") {
                     Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                         tiles.chunked(columns).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {

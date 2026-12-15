@@ -3,7 +3,6 @@ package com.starucation.app.ui.components
 import com.starucation.app.ui.theme.LocalHapticsOn
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.remember
@@ -70,7 +69,7 @@ fun Modifier.sharedTile(key: String): Modifier {
 
 /** The tile-to-screen bounds take as long as the screens' fade-through (90 ms out, then 220 ms in), then stop. */
 @OptIn(ExperimentalSharedTransitionApi::class)
-private val TILE_BOUNDS = BoundsTransform { _, _ -> tween(TILE_BOUNDS_MS, easing = FastOutSlowInEasing) }
+private val TILE_BOUNDS = BoundsTransform { _, _ -> tween(TILE_BOUNDS_MS) }
 const val TILE_BOUNDS_MS = 310
 
 /**

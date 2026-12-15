@@ -3,6 +3,7 @@ package com.starucation.app
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import com.starucation.app.ui.components.TILE_BOUNDS_MS
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.HOME_TILE_TAG
 import com.starucation.app.ui.screens.LanguageChoice
@@ -95,6 +98,11 @@ class TodayTileScrollTest {
     @Test
     fun todayKeepsItsPlaceWhileATileIsOpen() {
         start()
+        // Scroll a known amount further, so a Today rebuilt at the top would show the tiles elsewhere (or not at all).
+        val first = top(0)
+        list().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, NUDGE_PX) }
+        compose.waitForIdle()
+        assertTrue(top(0) < first, "Today scrolled before the tile was opened")
         val before = tiles()[0].fetchSemanticsNode().boundsInRoot
         tiles()[0].performClick()
         compose.waitForIdle()
@@ -126,12 +134,14 @@ class TodayTileScrollTest {
         start()
         tiles()[0].performClick()
         compose.waitForIdle()
+        // Come back and scroll as soon as the screens have changed, as a person does: a tile still flying back, or
+        // composed mid-return, would leave its row.
+        compose.mainClock.autoAdvance = false
         backToToday()
-        compose.waitForIdle()
+        repeat(TILE_BOUNDS_MS / FRAME_MS + 2) { compose.mainClock.advanceTimeByFrame() }
 
         // Scroll Today down and up, frame by frame: the opened tile never leaves its row. A frame where the row is
         // scrolled out of the list has nothing to compare.
-        compose.mainClock.autoAdvance = false
         var compared = 0
         listOf(true, false).forEach { up ->
             list().performTouchInput { if (up) swipeUp() else swipeDown() }
@@ -151,5 +161,7 @@ class TodayTileScrollTest {
     private companion object {
         const val GROW_FRAMES = 9
         const val GROWN_PX = 20f
+        const val NUDGE_PX = 300f
+        const val FRAME_MS = 16
     }
 }
