@@ -15,6 +15,7 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
+import com.starucation.core.model.NotificationRoute
 import com.starucation.core.runSuspend
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,6 +100,18 @@ class OfflineSourceTest {
         assertNull(page.next)
         assertIs<ApiResult.Failed>(source.notifications("cursor", 20, false))
         assertIs<ApiResult.Failed>(source.notifications(null, 20, true))
+    }
+
+    @Test
+    fun theSavedCopyKeepsEachRouteThroughTheSameChecks() = runSuspend {
+        val live = Live(); val source = OfflineSource(live, Memory()) { 1L }
+        val routed = note(1).copy(route = NotificationRoute("event", "e1"))
+        val bare = note(2).copy(link = "/portal")
+        live.notes = ApiResult.Ok(NotificationPage(listOf(routed, bare), unread = 2, next = null))
+        source.notifications(null, 20, false)
+        live.notes = ApiResult.Failed(ApiError.Offline)
+        val page = (source.notifications(null, 20, false) as ApiResult.Ok).value
+        assertEquals(listOf(routed, bare), page.items)
     }
 
     @Test

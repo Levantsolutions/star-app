@@ -260,6 +260,7 @@
     <string name="notifications_mark_all">Tout marquer comme lu</string>
     <string name="notifications_empty">Aucune notification pour le moment.</string>
     <string name="notifications_unread">Non lu</string>
+    <string name="notifications_on_web">S\'ouvre sur le site de l\'école</string>
     <string name="load_more">Afficher plus</string>
 
     <string name="cd_messages">Messages</string>
