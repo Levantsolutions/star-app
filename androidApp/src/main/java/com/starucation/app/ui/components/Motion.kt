@@ -61,6 +61,11 @@ fun Modifier.sharedTile(key: String): Modifier {
     val shared = LocalSharedTransition.current
     val screen = LocalScreenAnimation.current
     if (shared == null || screen == null || LocalReduceMotion.current) return this
+    // Joined only while the screens change: from the frame the change is asked for (target differs) until it settles.
+    // A tile that stayed joined after the change kept the shared bounds of its last trip, so scrolling Today made that
+    // one tile move up and down on its own (owner device test of dev.10).
+    val change = screen.transition
+    if (change.currentState == change.targetState && !change.isRunning) return this
     return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen) }
 }
 
