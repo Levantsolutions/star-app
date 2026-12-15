@@ -186,21 +186,28 @@ class SignInFlowTest {
         used.submitCredentials("a", "b")
         assertEquals(RecoveryHint.Reason.USED_ONE, assertIs<SignInFlow.State.SignedIn>(used.submitCode("abcd-efgh")).recoveryHint)
 
+        val four = flow(FakeTransport(mfa, session(""","recoveryCodesLeft":4""")))
+        four.submitCredentials("a", "b")
+        assertEquals(RecoveryHint.Reason.USED_ONE, assertIs<SignInFlow.State.SignedIn>(four.submitCode("abcd-efgh")).recoveryHint)
+
         val few = flow(FakeTransport(mfa, session(""","recoveryCodesLeft":3""")))
         few.submitCredentials("a", "b")
         assertEquals(RecoveryHint.Reason.FEW_LEFT, assertIs<SignInFlow.State.SignedIn>(few.submitCode("abcd-efgh")).recoveryHint)
 
         val app = flow(FakeTransport(mfa, session("")))
         app.submitCredentials("a", "b")
-        assertNull(assertIs<SignInFlow.State.SignedIn>(app.submitCode("123456")).recoveryHint, "an authenticator code earns no hint")
+        assertNull(assertIs<SignInFlow.State.SignedIn>(app.submitCode("123456")).recoveryHint, "no count in the answer (an authenticator code): no hint")
     }
 
     @Test
     fun theHintOutlivesATemporaryPasswordChange() = runSuspend {
         val ticket = ok("""{"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z","recoveryCodesLeft":2}""")
-        val f = flow17(FakeTransport(mfa, ticket, session("")))
+        val f = flow17(FakeTransport(mfa, ticket, status(400), NetworkUnavailable(), session("")))
         f.submitCredentials("a", "b")
         assertEquals(SignInFlow.State.ChangeTemporaryPassword(null), f.submitCode("abcd-efgh"))
+        // A rejected password and an offline attempt keep the ticket, and the hint with it.
+        assertIs<SignInFlow.State.ChangeTemporaryPassword>(f.submitNewPassword("short"))
+        assertIs<SignInFlow.State.Problem>(f.submitNewPassword("long-enough-1"))
         assertEquals(RecoveryHint.Reason.FEW_LEFT, assertIs<SignInFlow.State.SignedIn>(f.submitNewPassword("long-enough-1")).recoveryHint)
     }
 
