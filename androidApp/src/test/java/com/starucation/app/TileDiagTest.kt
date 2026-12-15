@@ -85,6 +85,7 @@ class TileDiagTest {
         }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+        try {
         val today = RuntimeEnvironment.getApplication().getString(R.string.module_today)
         for (dy in listOf(-250f, 250f)) {
             compose.mainClock.autoAdvance = false
@@ -101,9 +102,14 @@ class TileDiagTest {
             compose.mainClock.autoAdvance = true
             compose.waitForIdle()
             out.append("idle tile=").append(b(opened)).append(" nb=").append(b(neighbour)).append('\n')
-            compose.onAllNodes(SemanticsMatcher("t") { tag(it) == opened }, useUnmergedTree = true).onFirst().performClick()
-            compose.waitForIdle()
+            if (dy < 0f) {
+                list.performScrollToNode(SemanticsMatcher("t") { tag(it) == opened })
+                compose.waitForIdle()
+                compose.onAllNodes(SemanticsMatcher("t") { tag(it) == opened }, useUnmergedTree = true).onFirst().performClick()
+                compose.waitForIdle()
+            }
         }
+        } catch (e: Throwable) { out.append("ERR ").append(e.message).append('\n') }
         fail("DIAG\n$out")
     }
 }
