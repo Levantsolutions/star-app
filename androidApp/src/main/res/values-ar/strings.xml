@@ -339,6 +339,7 @@
     <string name="settings_versions">التطبيق %1$s · العقد %2$s</string>
     <string name="settings_config_version">الإعدادات والنصوص: الإصدار %1$s</string>
     <string name="settings_config_builtin">المدمج</string>
+    <string name="settings_config_stale">الإعدادات والنصوص قديمة. يواصل التطبيق استخدامها ويتحقق من وجود إصدار أحدث.</string>
     <string name="settings_sign_out">تسجيل الخروج</string>
     <string name="sign_out_confirm_title">تسجيل الخروج؟</string>
     <string name="sign_out_confirm_body">يتم تسجيل الخروج من كل الأجهزة، وحذف بيانات المدرسة من هذا الهاتف.</string>

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.padding
@@ -32,9 +33,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -52,6 +56,7 @@ import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.LocalConfigSync
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellMemory
 import com.starucation.app.ui.screens.ShellModel
@@ -66,11 +71,9 @@ import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
-import com.starucation.app.update.UpdateScheduling
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.Role
-import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
 import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.InLanguage
@@ -120,7 +123,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (UpdateSchedule.isStale(graph.configStore.state.lastSuccessMillis, System.currentTimeMillis())) UpdateScheduling.runSoon(this)
+        graph.updateIfDue(this)
         if (vm.screen.value is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
         if (locked.value) askToUnlock()
     }
@@ -294,7 +297,8 @@ class MainActivity : FragmentActivity() {
                 is Screen.NewPassword -> NewPasswordScreen(vm, s)
                 is Screen.Refused -> RefusalScreen(vm, s)
                 is Screen.DemoPicker -> DemoPickerScreen(vm, s.schoolId)
-                is Screen.Signed -> SignedShell(s, look)
+                // Only a signed-in session syncs the config on pull to refresh; the demo makes no network call.
+                is Screen.Signed -> CompositionLocalProvider(LocalConfigSync provides graph::syncConfig) { SignedShell(s, look) }
                 is Screen.Demo -> DemoShell(s, look, demoLanguage)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
             }
@@ -314,6 +318,8 @@ class MainActivity : FragmentActivity() {
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()
+        // Read off the main thread: the check opens the stored bundle (D-114).
+        val configStale by produceState(false) { value = withContext(Dispatchers.IO) { graph.configStale() } }
         val accountState by vm.account.state.collectAsState()
         val passwordChanged by vm.account.passwordChanged.collectAsState()
         val recoveryHint by vm.recoveryHintState.collectAsState()
@@ -355,6 +361,8 @@ class MainActivity : FragmentActivity() {
                         onAccount = vm.account::open,
                         passwordChanged = passwordChanged,
                         recoveryHint = recoveryHint?.reason,
+                        configStale = configStale,
+                        onConfigUpdated = model::applyKillSwitches,
                     ),
                     graph.updater, graph.configStore, graph::isMetered,
                 )

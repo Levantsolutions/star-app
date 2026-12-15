@@ -306,6 +306,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     // Step 1.7: the account section appears only where the capability answer gives write access.
     @Test fun settingsAccount() = settingsShot("settings_account", account = true)
     @Test fun settingsAccountDark() = settingsShot("settings_account_dark", account = true, dark = true)
+    // D-114: an expired config stays in use, marked stale, while the update keeps retrying.
+    /** Taller screen: the stale notice sits at the foot of Settings, below the fold in Arabic. */
+    @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStale() = settingsShot("settings_config_stale", account = false, stale = true)
+    @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStaleDark() = settingsShot("settings_config_stale_dark", account = false, dark = true, stale = true)
 
     // D-115: after a step-up by recovery code, a notice above "Get new recovery codes" and a one-time prompt.
     @Test fun settingsRecoveryHint() = settingsShot("settings_recovery_hint", account = true, hint = RecoveryHint.Reason.USED_ONE)
@@ -317,8 +321,9 @@ abstract class ScreenScreenshots(private val lang: String) {
         RecoveryHintDialog(RecoveryHint.Reason.FEW_LEFT, inApp = false) {}
     }
 
-    private fun settingsShot(name: String, account: Boolean, dark: Boolean = false, hint: RecoveryHint.Reason? = null) =
-        shot(name, familyFace = false, dark = dark) {
+    private fun settingsShot(
+        name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false, hint: RecoveryHint.Reason? = null,
+    ) = shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
         val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
@@ -328,7 +333,7 @@ abstract class ScreenScreenshots(private val lang: String) {
                 SettingsActions(
                     StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {},
                     canChangePassword = account, canRenewCodes = account, passwordChanged = account && hint == null,
-                    recoveryHint = hint,
+                    recoveryHint = hint, configStale = stale,
                 ),
                 updater = null, bundles = NoConfig, metered = { false },
             )
@@ -1018,6 +1023,7 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
+private const val TALL_SCREEN = "+h1100dp"
 
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */

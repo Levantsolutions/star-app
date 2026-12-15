@@ -336,6 +336,7 @@
     <string name="settings_versions">App %1$s · Contract %2$s</string>
     <string name="settings_config_version">Settings and wording: version %1$s</string>
     <string name="settings_config_builtin">built in</string>
+    <string name="settings_config_stale">Settings and wording are out of date. The app keeps using them and keeps checking for a newer version.</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="sign_out_confirm_title">Sign out?</string>
     <string name="sign_out_confirm_body">This signs you out on all your devices and removes your school\'s data from this phone.</string>

@@ -190,6 +190,11 @@ class ShellModel(
 
     fun refreshAll() { scope.launch { refreshToday(); refreshNotifications() } }
 
+    /** Applies the kill switches of the config in use now, after a pull to refresh synced it (D-114). */
+    fun applyKillSwitches() {
+        _state.value = _state.value.copy(engine = _state.value.engine.withKillSwitches(killSwitches()))
+    }
+
     suspend fun refreshToday() {
         val r = source.today(_state.value.selectedChild)
         _state.value = _state.value.copy(today = r.toLoad(_state.value.today), todaySavedAt = (source as? OfflineSource)?.savedAt)
