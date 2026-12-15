@@ -1,9 +1,19 @@
 package com.starucation.app.ui
 
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.starucation.app.R
+import com.starucation.app.withLatinDigits
 import com.starucation.core.format.MonthNames
 import java.util.Locale
 
@@ -43,3 +53,34 @@ private val POP_DIRECTIONAL_ISOLATE = Char(0x2069)
 /** Month names and the day-month-year order of the app's language, for formatCalendarDate. */
 @Composable
 fun monthNames(): MonthNames = MonthNames(stringArrayResource(R.array.months_short).toList(), stringResource(R.string.date_day_month_year))
+
+/**
+ * The language the demo shows its screens in, when it differs from the app's [shown] one: the demo school's, unless a
+ * language was [chosen] under More > Language (the choice wins). Null keeps the app's language.
+ */
+fun demoLanguage(chosen: AppLanguage?, shown: AppLanguage, schoolLanguage: String?): AppLanguage? =
+    if (chosen != null) null else AppLanguage.fromTag(schoolLanguage)?.takeIf { it != shown }
+
+/**
+ * Shows [content] in [language] without changing the app's language: the demo opens in its school's language when
+ * nobody chose one under More > Language (owner device test). Null shows the app's own language. The wrapper keeps
+ * the activity under it, so screens that need the activity still find it; Arabic keeps Western digits and turns the
+ * layout right to left.
+ */
+@Composable
+fun InLanguage(language: AppLanguage?, content: @Composable () -> Unit) {
+    if (language == null) return content()
+    val base = LocalContext.current
+    val parent = LocalConfiguration.current
+    val config = remember(language, parent) {
+        Configuration(parent).apply { setLocale(withLatinDigits(Locale.forLanguageTag(language.tag))) }
+    }
+    val context = remember(base, config) { ContextThemeWrapper(base, base.theme).apply { applyOverrideConfiguration(config) } }
+    val direction = if (config.layoutDirection == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(
+        LocalContext provides context,
+        LocalConfiguration provides config,
+        LocalLayoutDirection provides direction,
+        content = content,
+    )
+}

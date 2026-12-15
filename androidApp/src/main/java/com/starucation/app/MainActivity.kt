@@ -71,6 +71,8 @@ import com.starucation.core.model.Role
 import com.starucation.core.update.UpdateSchedule
 import java.util.Locale
 import com.starucation.app.ui.AppLanguage
+import com.starucation.app.ui.InLanguage
+import com.starucation.app.ui.demoLanguage
 import com.starucation.app.ui.screens.LanguageChoice
 
 /**
@@ -184,7 +186,33 @@ class MainActivity : FragmentActivity() {
         } else recreate()
     }
 
-    private fun languageChoice() = LanguageChoice(chosenLanguage(), ::setLanguage)
+    private fun languageChoice() = LanguageChoice(chosenLanguage(), onChoose = ::setLanguage)
+
+    /**
+     * Set when "Same as phone" is picked inside a demo that shows its school's language: the demo then follows the
+     * phone for as long as it runs. Never saved; ending the demo clears it (D-107).
+     */
+    private var demoFollowsPhone by mutableStateOf(false)
+
+    /** More > Language inside a demo: the row in use is the demo's language, and "Same as phone" returns to the phone's. */
+    private fun demoLanguageChoice(demoLanguage: AppLanguage?): LanguageChoice {
+        val chosen = chosenLanguage()
+        return LanguageChoice(
+            chosen,
+            onChoose = { c -> if (c == null && chosen == null) demoFollowsPhone = true else setLanguage(c) },
+            shown = chosen ?: demoLanguage,
+        )
+    }
+
+    /**
+     * The demo school's language, which the demo shows while nobody chose a language under More > Language; null when
+     * the app already shows it, or a choice was made (the choice wins).
+     */
+    private fun demoLanguage(personaId: String): AppLanguage? {
+        val data = vm.demoDataset()
+        val school = data.personas.firstOrNull { it.id == personaId }?.let { data.school(it.schoolId) }
+        return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
+    }
 
     /** Default on for administrators and staff, off for guardians and students (section 11). */
     private fun appLockOn(role: Role? = (vm.screen.value as? Screen.Signed)?.session?.me?.role): Boolean =
@@ -229,8 +257,12 @@ class MainActivity : FragmentActivity() {
         }
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
-        val arabic = currentLanguage() == AppLanguage.AR
-        StarTheme(theme, familyFace = role?.usesFamilyFace ?: true, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
+        val demoPersona = (screen as? Screen.Demo)?.personaId
+        LaunchedEffect(demoPersona == null) { if (demoPersona == null) demoFollowsPhone = false }
+        val demoLanguage = remember(demoPersona, demoFollowsPhone) { demoPersona?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
+        val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
+        val familyFace = role?.usesFamilyFace ?: true
+        InLanguage(demoLanguage) { StarTheme(theme, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
             val onTheme: (StarThemeName) -> Unit = { t -> theme = t; prefs.edit().putString("theme", t.name).apply() }
             val look = AppearanceChoice(
                 theme, onTheme, size, onSize,
@@ -259,10 +291,10 @@ class MainActivity : FragmentActivity() {
                 is Screen.Refused -> RefusalScreen(vm, s)
                 Screen.DemoPicker -> DemoPickerScreen(vm)
                 is Screen.Signed -> SignedShell(s, look)
-                is Screen.Demo -> DemoShell(s, look)
+                is Screen.Demo -> DemoShell(s, look, demoLanguage)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
             }
-        }
+        } }
     }
 
     @Composable
@@ -319,7 +351,7 @@ class MainActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun DemoShell(s: Screen.Demo, look: AppearanceChoice) {
+    private fun DemoShell(s: Screen.Demo, look: AppearanceChoice, demoLanguage: AppLanguage?) {
         val scope = rememberCoroutineScope()
         val model = remember(s.personaId, s.source) {
             ShellModel(
@@ -333,7 +365,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
-            haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
+            haptics = look.haptics, onHaptics = look.onHaptics, language = demoLanguageChoice(demoLanguage),
             demoBar = { DemoBar(label, vm::switchDemoRole, vm::endDemo) },
             settings = null, // no profile or account screen in the demo (owner decision)
         )
