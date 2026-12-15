@@ -2,6 +2,7 @@ package com.starucation.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.starucation.app.ui.components.DISC_ON_SOLID
 import com.starucation.app.ui.theme.StarAccents
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarThemes
@@ -111,6 +112,7 @@ class ContrastTest {
         val c = StarColors
         StarAccents.all.forEachIndexed { i, a ->
             shape("accent $i: white badge on its bright tile", c.onSolid, a.solid)
+            shape("accent $i: white icon on its tile's icon disc", c.onSolid, a.solid.blendTowardsWhite(DISC_ON_SOLID))
             aa("accent $i: number in the tile's colour on the white badge", a.solid, c.onSolid)
         }
         shape("blue badge on a staff tile and the header", c.action, c.surface)
@@ -142,6 +144,10 @@ class ContrastTest {
         }
         assertNone()
     }
+
+    /** The icon disc on a bright tile: white at [alpha] over the tile's colour (Kit.kt, DISC_ON_SOLID). */
+    private fun Color.blendTowardsWhite(alpha: Float) =
+        Color(red + (1f - red) * alpha, green + (1f - green) * alpha, blue + (1f - blue) * alpha)
 
     private fun assertNone() = assertTrue(problems.joinToString("\n"), problems.isEmpty())
 }

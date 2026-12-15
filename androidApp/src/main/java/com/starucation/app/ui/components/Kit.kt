@@ -135,7 +135,7 @@ object TileAccents {
 }
 
 /** How much white the icon disc of a bright tile shows over the tile's colour. */
-private const val DISC_ON_SOLID = 0.22f
+internal const val DISC_ON_SOLID = 0.22f
 
 /** Tiles are at least 56dp in both directions, bigger than the 48dp minimum. */
 val TileMinTouch = 56.dp

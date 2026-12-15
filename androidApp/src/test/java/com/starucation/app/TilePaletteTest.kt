@@ -3,7 +3,9 @@ package com.starucation.app
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.starucation.app.ui.components.TileAccents
+import com.starucation.app.ui.theme.StarColors
 import com.starucation.core.capability.Module
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -13,21 +15,35 @@ import kotlin.math.min
 /**
  * The home tiles (owner device test of dev.10, finding 5, D-110): light, and clearly different from each other.
  * 1. Every tile solid is as light as white text allows: under 5:1 against white. ContrastTest keeps it at 4.5:1 or more.
- * 2. Any two tile families are at least 20 degrees apart in hue, so neighbours never look alike. The grey (slate)
- *    has almost no hue and differs from the others by being grey.
+ * 2. Any two tile families are at least 20 degrees apart in hue, so neighbours never look alike, and every tile is as
+ *    far from the main action blue, so a tile never looks like the screen's button. The grey (slate) has almost no hue
+ *    and differs from the others by being grey.
+ * Both checks run in light and in dark.
  */
 class TilePaletteTest {
-    private val solids: List<Color> = Module.entries.map { TileAccents.of(it).solid }.distinct()
+    private fun solids(): List<Color> = Module.entries.map { TileAccents.of(it).solid }.distinct()
+
+    private fun bothThemes(check: () -> Unit) {
+        for (dark in listOf(false, true)) {
+            StarColors.dark = dark
+            check()
+        }
+    }
+
+    @After
+    fun reset() {
+        StarColors.dark = false
+    }
 
     @Test
-    fun tilesAreLight() {
-        val heavy = solids.filter { ratioToWhite(it) >= LIGHT_LIMIT }.map { "${hex(it)} is %.2f:1".format(ratioToWhite(it)) }
+    fun tilesAreLight() = bothThemes {
+        val heavy = solids().filter { ratioToWhite(it) >= LIGHT_LIMIT }.map { "${hex(it)} is %.2f:1".format(ratioToWhite(it)) }
         assertTrue("tile solids darker than they need to be:\n" + heavy.joinToString("\n"), heavy.isEmpty())
     }
 
     @Test
-    fun tileHuesAreApart() {
-        val coloured = solids.filter { saturation(it) >= GREY_SATURATION }
+    fun tileHuesAreApart() = bothThemes {
+        val coloured = solids().filter { saturation(it) >= GREY_SATURATION } + StarColors.action
         val close = mutableListOf<String>()
         for ((i, a) in coloured.withIndex()) {
             for (b in coloured.drop(i + 1)) {

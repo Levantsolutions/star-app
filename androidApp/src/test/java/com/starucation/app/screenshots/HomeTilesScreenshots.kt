@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.starucation.app.isHomeTile
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
@@ -28,6 +29,7 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +40,7 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.math.abs
 
 /**
  * The whole tile grid of the family and student homes, light and dark (owner device test of dev.10, finding 5,
@@ -79,6 +82,10 @@ abstract class HomeTilesScreenshots(private val lang: String) {
             }
         }
         compose.waitForIdle()
+        // Every tile is whole on screen, so the image shows the full grid; a taller home needs a taller window.
+        val tiles = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("$role: tiles on the home", tiles.isNotEmpty())
+        tiles.forEach { assertTrue("$role: every tile is whole on screen", abs(it.boundsInRoot.height - it.size.height) < 1.5f) }
         val name = "home_tiles_${role.name.lowercase()}${if (dark) "_dark" else ""}_$lang"
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
