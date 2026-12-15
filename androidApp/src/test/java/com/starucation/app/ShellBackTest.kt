@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -149,6 +150,19 @@ class ShellBackTest {
 
     private fun tilesShown() = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes().size
 
+    /**
+     * True on Today: its bottom-bar item is the selected one. Tiles are not a sign of it, because Today's list starts
+     * at the top again and composes its tiles only once scrolled to.
+     */
+    private fun onToday() = compose.onAllNodes(
+        hasText(text(R.string.module_today)) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
+    ).fetchSemanticsNodes().isNotEmpty()
+
+    private fun scrollTodayTo(matcher: SemanticsMatcher) {
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(matcher)
+        compose.waitForIdle()
+    }
+
     private fun showShell(initialTab: Tab = ShellNav.TODAY, focus: String? = null) {
         val persona = data.personasOf("river").first { it.role == Role.GUARDIAN }
         val source = DemoSource(
@@ -170,19 +184,23 @@ class ShellBackTest {
     @Test
     fun backFromATileReturnsToTodayAndOnlyTodayLeavesTheApp() {
         showShell()
+        assertTrue(onToday())
         assertFalse(appHandlesBack(), "on Today the system Back leaves the app")
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(isHomeTile)
-        val tiles = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(tiles.size >= 2, "the guardian demo has tiles")
+        scrollTodayTo(isHomeTile)
+        val tags = compose.onAllNodes(isHomeTile, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.TestTag] }
+        assertTrue(tags.size >= 2, "the guardian demo has tiles")
         // Every tile: open it, then the system Back brings Today back instead of closing the app.
-        tiles.indices.forEach { i ->
-            compose.onAllNodes(isHomeTile, useUnmergedTree = true)[i].performScrollTo().performClick()
+        tags.forEach { tag ->
+            scrollTodayTo(hasTestTag(tag))
+            compose.onNode(hasTestTag(tag), useUnmergedTree = true).performScrollTo().performClick()
             compose.waitForIdle()
-            assertEquals(0, tilesShown(), "tile $i opened its screen")
-            assertTrue(appHandlesBack(), "tile $i: the app handles Back")
+            assertEquals(0, tilesShown(), "$tag opened its screen")
+            assertFalse(onToday(), "$tag: left Today")
+            assertTrue(appHandlesBack(), "$tag: the app handles Back")
             pressBack()
-            assertTrue(tilesShown() > 0, "tile $i: Back returned to Today")
-            assertFalse(appHandlesBack(), "tile $i: back on Today, the system Back leaves the app")
+            assertTrue(onToday(), "$tag: Back returned to Today")
+            assertFalse(appHandlesBack(), "$tag: back on Today, the system Back leaves the app")
         }
     }
 
@@ -196,11 +214,11 @@ class ShellBackTest {
         assertTrue(appHandlesBack())
         pressBack()
         // One step back: More, not Today, and Back is still the app's.
-        assertEquals(0, tilesShown(), "back on More, not Today")
+        assertFalse(onToday(), "back on More, not Today")
         assertTrue(compose.onAllNodes(hasText(text(R.string.settings_language)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
         assertTrue(appHandlesBack())
         pressBack()
-        assertTrue(tilesShown() > 0, "back on Today")
+        assertTrue(onToday(), "back on Today")
         assertFalse(appHandlesBack())
     }
 
@@ -212,10 +230,10 @@ class ShellBackTest {
         assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isNotEmpty(), "the form's page is open")
         pressBack()
         assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isEmpty(), "Back closed the form first")
-        assertEquals(0, tilesShown(), "still on Forms, not Today")
+        assertFalse(onToday(), "still on Forms, not Today")
         assertTrue(appHandlesBack())
         pressBack()
-        assertTrue(tilesShown() > 0, "then back on Today")
+        assertTrue(onToday(), "then back on Today")
         assertFalse(appHandlesBack())
     }
 
@@ -229,7 +247,7 @@ class ShellBackTest {
         compose.onAllNodes(hasContentDescription(text(R.string.cd_notifications), substring = true)).onFirst().performClick()
         compose.waitForIdle()
         pressBack()
-        assertEquals(0, tilesShown(), "Back from Notifications returned to Forms")
+        assertFalse(onToday(), "Back from Notifications did not reach Today")
         assertTrue(compose.onAllNodes(pageBack).fetchSemanticsNodes().isEmpty(), "the closed form stayed closed")
         assertTrue(appHandlesBack())
     }
