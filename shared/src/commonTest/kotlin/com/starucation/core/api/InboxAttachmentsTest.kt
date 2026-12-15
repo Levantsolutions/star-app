@@ -13,6 +13,7 @@ import com.starucation.core.model.CalendarDate
 import com.starucation.core.net.FilePart
 import com.starucation.core.net.Multipart
 import com.starucation.core.ok
+import com.starucation.core.photo.ImageFixtures
 import com.starucation.core.runSuspend
 import com.starucation.core.status
 import kotlin.random.Random
@@ -29,7 +30,7 @@ class InboxAttachmentsTest {
     private fun api(t: FakeTransport) = MobileApi(t, ApiHost.production, "0.1.0", delay = {})
     private fun inbox(t: FakeTransport) = InboxApi(api(t))
 
-    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+    private val png = ImageFixtures.png()
     private val pdf = "%PDF-1.4 made up".encodeToByteArray()
     private val sentOk = """{"id":"m9","recipients":1}"""
 

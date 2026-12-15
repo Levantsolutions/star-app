@@ -1,6 +1,7 @@
 package com.starucation.core.expenses
 
 import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.photo.ImageMetadata
 import com.starucation.core.photo.JpegMetadata
 
 /** The four receipt types the platform takes (step 1.6), each with the neutral part name it is sent under. */
@@ -25,6 +26,16 @@ enum class ReceiptType(val mime: String, val ext: String) {
             else -> null
         }
 
+        /**
+         * True for a HEIC or HEIF photo (an ISO-BMFF `ftyp` box with a HEIF brand), as an iPhone or many Android
+         * cameras save. It is never sent as it is: it is only ever read in order to be re-encoded as a JPEG.
+         */
+        fun isHeif(bytes: ByteArray): Boolean {
+            if (bytes.size < BRAND_AT + BRAND_LEN || !FTYP.indices.all { bytes[FTYP_AT + it] == FTYP[it] }) return false
+            val brand = bytes.copyOfRange(BRAND_AT, BRAND_AT + BRAND_LEN).decodeToString()
+            return brand in HEIF_BRANDS
+        }
+
         private fun starts(bytes: ByteArray, magic: ByteArray) = bytes.size >= magic.size && magic.indices.all { bytes[it] == magic[it] }
 
         private val PDF_MAGIC = "%PDF-".encodeToByteArray()
@@ -33,6 +44,11 @@ enum class ReceiptType(val mime: String, val ext: String) {
         private val RIFF = "RIFF".encodeToByteArray()
         private val WEBP_MAGIC = "WEBP".encodeToByteArray()
         private const val WEBP_AT = 8
+        private val FTYP = "ftyp".encodeToByteArray()
+        private const val FTYP_AT = 4
+        private const val BRAND_AT = 8
+        private const val BRAND_LEN = 4
+        private val HEIF_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
     }
 }
 
@@ -52,21 +68,54 @@ class ReceiptFile(val bytes: ByteArray, val type: ReceiptType) {
 data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<ReceiptType>, val maxTotalBytes: Long? = null) {
     enum class Problem { TYPE, SIZE, COUNT }
 
-    /** The picker's MIME filter. */
-    val mimeTypes: List<String> get() = types.map { it.mime }
+    /**
+     * How a picked file goes up (D-112). A PDF goes byte for byte, after the person has been told it may carry details.
+     * Every image is decoded and re-encoded, so nothing of the picked file itself goes up: a PNG or WebP stays a PNG or
+     * WebP, and a HEIC or HEIF photo becomes a JPEG.
+     */
+    sealed interface Intake {
+        data object Document : Intake
+
+        data class Image(val sendAs: ReceiptType) : Intake
+    }
+
+    /** The picker's MIME filter: the types taken, and HEIC and HEIF when a JPEG is taken (they go up as one). */
+    val mimeTypes: List<String> get() = mimeTypes(heif = true)
+
+    /** The picker's MIME filter on a device that can ([heif]) or cannot decode HEIC and HEIF (Android 8.x cannot). */
+    fun mimeTypes(heif: Boolean): List<String> = types.map { it.mime } + if (heif && ReceiptType.JPEG in types) HEIF_MIMES else emptyList()
 
     /** The first check, on the bytes as picked: what they really are, or null when that type is not taken. */
     fun typeOf(bytes: ByteArray): ReceiptType? = ReceiptType.sniff(bytes)?.takeIf { it in types }
+
+    /**
+     * What happens to a file whose first bytes are [head], or null when it is not taken here. A HEIC or HEIF photo is
+     * taken only on a device that can decode it ([heif]).
+     */
+    fun intake(head: ByteArray, heif: Boolean = true): Intake? {
+        val type = typeOf(head)
+        return when {
+            type == ReceiptType.PDF -> Intake.Document
+            type != null -> Intake.Image(type)
+            heif && ReceiptType.isHeif(head) && ReceiptType.JPEG in types -> Intake.Image(ReceiptType.JPEG)
+            else -> null
+        }
+    }
 
     /** The last check, on the bytes actually sent (after a photo is prepared). */
     fun fits(bytes: ByteArray): Boolean = bytes.isNotEmpty() && bytes.size <= maxBytes
 
     /**
      * The check before anything is sent: the bytes are what [ReceiptFile.type] says and a type taken here, they fit, and a
-     * JPEG carries no metadata (it went through the photo preparation, so no location leaves the phone).
+     * picture carries no metadata (it went through the photo preparation, so no location leaves the phone). A PDF is
+     * sent as it is.
      */
-    fun sendable(file: ReceiptFile): Boolean =
-        typeOf(file.bytes) == file.type && fits(file.bytes) && (file.type != ReceiptType.JPEG || JpegMetadata.isClean(file.bytes))
+    fun sendable(file: ReceiptFile): Boolean = typeOf(file.bytes) == file.type && fits(file.bytes) && when (file.type) {
+        ReceiptType.JPEG -> JpegMetadata.isClean(file.bytes)
+        ReceiptType.PNG -> ImageMetadata.isCleanPng(file.bytes)
+        ReceiptType.WEBP -> ImageMetadata.isCleanWebp(file.bytes)
+        ReceiptType.PDF -> true
+    }
 
     /** Whether one more receipt may join [held] receipts. */
     fun roomFor(held: Int): Boolean = held < maxFiles
@@ -78,6 +127,8 @@ data class ReceiptLimits(val maxBytes: Long, val maxFiles: Int, val types: Set<R
     fun sendableAll(files: List<ReceiptFile>): Boolean = files.size <= maxFiles && files.all(::sendable) && fitsTogether(files)
 
     companion object {
+        private val HEIF_MIMES = listOf("image/heic", "image/heif")
+
         const val CONTRACT_MAX_BYTES = 4L * 1024 * 1024
         const val CONTRACT_MAX_FILES = 10
 

@@ -253,6 +253,19 @@ class ShellBackTest {
     }
 
     @Test
+    fun aNotificationOpensTheScreenItsRouteNamesAndBackReturnsToTheList() {
+        // Every demo notification is an announcement, routed to Announcements (contract step 1.1). A read one still opens.
+        showShell(Tab.Feature(Module.NOTIFICATIONS))
+        val announcementsTitle = hasText(text(R.string.module_announcements)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        compose.onAllNodes(hasText("Library hours") and hasClickAction()).onFirst().performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(announcementsTitle).fetchSemanticsNodes().isNotEmpty(), "the route opened Announcements")
+        pressBack()
+        assertTrue(compose.onAllNodes(hasText(text(R.string.module_notifications))).fetchSemanticsNodes().isNotEmpty(), "Back shows the list")
+        assertTrue(compose.onAllNodes(announcementsTitle).fetchSemanticsNodes().isEmpty(), "and Announcements is closed")
+    }
+
+    @Test
     fun aFormScreenFollowsTheSystemBackOnlyWhenItHasABackButton() {
         var backs by mutableIntStateOf(0)
         var withBack by mutableStateOf(true)

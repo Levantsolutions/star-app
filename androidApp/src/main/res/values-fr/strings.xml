@@ -260,6 +260,7 @@
     <string name="notifications_mark_all">Tout marquer comme lu</string>
     <string name="notifications_empty">Aucune notification pour le moment.</string>
     <string name="notifications_unread">Non lu</string>
+    <string name="notifications_on_web">S\'ouvre sur le site de l\'école</string>
     <string name="load_more">Afficher plus</string>
 
     <string name="cd_messages">Messages</string>
@@ -382,9 +383,10 @@
     <string name="expenses_choose_file">Choisir un fichier</string>
     <string name="expenses_remove_receipt">Retirer</string>
     <string name="cd_remove_receipt">Retirer le justificatif %1$d</string>
-    <string name="expenses_file_type">Ce fichier ne peut pas être utilisé. Choisissez un fichier PDF, JPEG, PNG ou WebP.</string>
+    <string name="expenses_file_type">Ce fichier ne peut pas être utilisé. Choisissez un fichier PDF, JPEG, PNG, WebP ou HEIC.</string>
     <string name="expenses_file_size">Ce fichier est trop volumineux. Choisissez-en un plus petit.</string>
     <string name="expenses_file_unreadable">Impossible de lire ce fichier. Essayez-en un autre.</string>
+    <string name="files_pdf_as_is">Un PDF est envoyé tel quel. Un document numérisé peut contenir des détails, comme qui l\'a numérisé, quand ou où. Vérifiez-le avant l\'envoi.</string>
     <string name="expenses_file_count">Cette note de frais a atteint le nombre maximal de justificatifs.</string>
     <string name="expenses_file_refused">Le fichier %1$d n’a pas été accepté. Vérifiez son type et sa taille.</string>
     <string name="expenses_file_too_large">Le fichier %1$d est trop volumineux, ou l’espace de stockage de l’école est plein.</string>
