@@ -10,7 +10,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.InLanguage
+import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.findActivity
+import com.starucation.app.ui.screens.LanguageChoice
+import com.starucation.app.ui.screens.languageSummary
 import com.starucation.app.ui.demoLanguage
 import com.starucation.core.demo.DemoDataset
 import org.junit.Rule
@@ -80,5 +83,37 @@ class DemoLanguageTest {
         compose.waitForIdle()
         assertEquals("Plus", french)
         assertEquals("More", english)
+    }
+
+    @Test
+    fun aDialogKeepsTheDemosLanguage() {
+        // A dialog opens a window of its own, which would take the activity's language again (review of D-107).
+        var inside = ""
+        var direction = LayoutDirection.Ltr
+        compose.setContent {
+            InLanguage(AppLanguage.AR) {
+                StarAlertDialog(onDismissRequest = {}, title = "t", confirmButton = {
+                    inside = stringResource(R.string.cancel)
+                    direction = LocalLayoutDirection.current
+                    Text(inside)
+                })
+            }
+        }
+        compose.waitForIdle()
+        assertEquals("إلغاء", inside)
+        assertEquals(LayoutDirection.Rtl, direction)
+    }
+
+    @Test
+    fun theLanguageRowShowsWhatTheDemoShows() {
+        var demo = ""
+        var phone = ""
+        compose.setContent {
+            demo = languageSummary(LanguageChoice(null, {}, shown = AppLanguage.FR))
+            phone = languageSummary(LanguageChoice(null, {}))
+        }
+        compose.waitForIdle()
+        assertEquals(true, demo.contains("Français"), demo)
+        assertEquals("Same as phone", phone)
     }
 }
