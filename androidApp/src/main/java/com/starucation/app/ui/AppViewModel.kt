@@ -198,11 +198,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Screen.Signed(session, source, fewCodes, graph.checkoutMemory(session))
     }
 
-    private fun signedToken(): String? = (_screen.value as? Screen.Signed)?.session?.token
+    private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
 
     /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
     private fun recoveryCodeUsedBy(token: String?): () -> Unit = {
-        if (token != null && signedToken() == token) recoveryHint.recoveryCodeUsed()
+        if (token != null && signedToken == token) recoveryHint.recoveryCodeUsed()
     }
 
     /**
@@ -254,9 +254,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val account = AccountModel(
         viewModelScope,
         newFlow = {
-            AccountFlow(AccountSecurityApi(graph.api(), recoveryCodeUsedBy(signedToken()))) { signedToken().orEmpty() }
+            AccountFlow(AccountSecurityApi(graph.api(), recoveryCodeUsedBy(signedToken))) { signedToken.orEmpty() }
         },
-        signedToken = { signedToken() },
+        signedToken = { this.signedToken },
         onOutcome = { state ->
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.

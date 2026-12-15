@@ -836,30 +836,6 @@ abstract class ScreenScreenshots(private val lang: String) {
         if (arabic) "أ. ليلى حسن" else "Ms Laila Hassan", Money(35750, "QAR"), null,
     )
 
-    @Composable
-    private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
-        // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
-        AppearanceContent(
-            AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
-            scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
-        )
-    }
-
-    /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
-    @Composable
-    private fun SheetFrame(content: @Composable () -> Unit) {
-        Box(Modifier.fillMaxSize().background(StarLightColors.ink.copy(alpha = 0.32f))) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
-                Spacer(Modifier.height(16.dp))
-                content()
-            }
-        }
-    }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
 
     // ---- a teacher's classes and rosters (wiring step 6a) ----
@@ -1123,3 +1099,28 @@ private fun checkoutSource(inner: SchoolDataSource, arabic: Boolean, stepUp: Boo
 
 /** The guardian has just tapped "Pay" on the overdue class trip. Nothing opens in a screenshot. */
 private fun payFirst(model: ShellModel) = model.pay.pay("1") { }
+
+@Composable
+private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
+    // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
+    AppearanceContent(
+        AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
+        scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
+    )
+}
+
+/** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
+@Composable
+private fun SheetFrame(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(StarLightColors.ink.copy(alpha = 0.32f))) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
+            Spacer(Modifier.height(16.dp))
+            content()
+        }
+    }
+}
