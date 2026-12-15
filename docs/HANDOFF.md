@@ -101,7 +101,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    3. payment return, the in-scope part: keep the open checkout's ref across process death in the app's protected storage, with its invoice id (the status route checks the answer against it) and start time, cleared when the return settles, at sign-out or after 24 hours (D-113). Catching `/app/pay/done|cancelled?r=` (manifest intent filter and assetlinks) stays with the owner;
    4. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh (D-114);
    5. suggest new recovery codes after a step-up by recovery code, and when sign-in reports few left (D-115, PR #82; screenshots `recovery_hint_prompt` and `settings_recovery_hint`);
-   6. minor: a 404 without the platform marker, `minAppVersion`, optional filters, and starting a new inbox message.
+   6. minor (D-116): a 404 without the platform marker is "cannot reach the server"; the capability answer's `minAppVersion` shows the update screen; optional filters are not sent, on purpose; a new inbox message waits for a platform route that lists recipients.
    - A permission slip with required questions (send `answers`; today it is signed on the web): waits for the owner (D-081).
 2. **Owner items (not Claude's):**
    - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
