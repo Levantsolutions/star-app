@@ -86,6 +86,7 @@ import com.starucation.app.ui.screens.DemoPickerContent
 import com.starucation.app.ui.screens.RefusalContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.RecoveryHintDialog
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
 import com.starucation.app.ui.screens.NoticesModel
@@ -103,6 +104,7 @@ import com.starucation.app.ui.screens.NewPasswordContent
 import com.starucation.core.api.PasswordRule
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.UpdateRequiredScreen
@@ -160,7 +162,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun shot(
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        dark: Boolean = false, content: @Composable () -> Unit,
+        dark: Boolean = false, window: Boolean = false, content: @Composable () -> Unit,
     ) {
         assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
         compose.setContent {
@@ -169,7 +171,9 @@ abstract class ScreenScreenshots(private val lang: String) {
             }
         }
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
+        // A dialog is its own window: [window] captures the whole screen, as the display-size sheet does.
+        if (window) captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
+        else compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
     }
 
     /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext); [fontScale] is the phone's text size. */
@@ -307,7 +311,19 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStale() = settingsShot("settings_config_stale", account = false, stale = true)
     @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStaleDark() = settingsShot("settings_config_stale_dark", account = false, dark = true, stale = true)
 
-    private fun settingsShot(name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false) = shot(name, familyFace = false, dark = dark) {
+    // D-115: after a step-up by recovery code, a notice above "Get new recovery codes" and a one-time prompt.
+    @Test fun settingsRecoveryHint() = settingsShot("settings_recovery_hint", account = true, hint = RecoveryHint.Reason.USED_ONE)
+    @Test fun settingsRecoveryHintDark() =
+        settingsShot("settings_recovery_hint_dark", account = true, dark = true, hint = RecoveryHint.Reason.USED_ONE)
+    @Test fun recoveryHintPrompt() =
+        shot("recovery_hint_prompt", familyFace = false, window = true) { RecoveryHintDialog(RecoveryHint.Reason.USED_ONE, inApp = true) {} }
+    @Test fun recoveryHintPromptDark() = shot("recovery_hint_prompt_dark", familyFace = false, dark = true, window = true) {
+        RecoveryHintDialog(RecoveryHint.Reason.FEW_LEFT, inApp = false) {}
+    }
+
+    private fun settingsShot(
+        name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false, hint: RecoveryHint.Reason? = null,
+    ) = shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
         val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
@@ -316,7 +332,8 @@ abstract class ScreenScreenshots(private val lang: String) {
                 padding,
                 SettingsActions(
                     StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {},
-                    canChangePassword = account, canRenewCodes = account, passwordChanged = account, configStale = stale,
+                    canChangePassword = account, canRenewCodes = account, passwordChanged = account && hint == null,
+                    recoveryHint = hint, configStale = stale,
                 ),
                 updater = null, bundles = NoConfig, metered = { false },
             )
@@ -819,30 +836,6 @@ abstract class ScreenScreenshots(private val lang: String) {
         if (arabic) "أ. ليلى حسن" else "Ms Laila Hassan", Money(35750, "QAR"), null,
     )
 
-    @Composable
-    private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
-        // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
-        AppearanceContent(
-            AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
-            scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
-        )
-    }
-
-    /** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
-    @Composable
-    private fun SheetFrame(content: @Composable () -> Unit) {
-        Box(Modifier.fillMaxSize().background(StarLightColors.ink.copy(alpha = 0.32f))) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
-                Spacer(Modifier.height(16.dp))
-                content()
-            }
-        }
-    }
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
 
     // ---- a teacher's classes and rosters (wiring step 6a) ----
@@ -1106,3 +1099,28 @@ private fun checkoutSource(inner: SchoolDataSource, arabic: Boolean, stepUp: Boo
 
 /** The guardian has just tapped "Pay" on the overdue class trip. Nothing opens in a screenshot. */
 private fun payFirst(model: ShellModel) = model.pay.pay("1") { }
+
+@Composable
+private fun AppearanceFrame(size: DisplaySize, haptics: Boolean = true, atEnd: Boolean = false) = SheetFrame {
+    // atEnd: the sheet scrolled to its bottom, where the vibration switch is at Extra large.
+    AppearanceContent(
+        AppearanceChoice(StarThemeName.CLASSIC, {}, size, {}, haptics = haptics),
+        scroll = rememberScrollState(if (atEnd) Int.MAX_VALUE else 0),
+    )
+}
+
+/** A sheet as it opens over the screen: rounded top, handle, its content (the real ModalBottomSheet is a popup). */
+@Composable
+private fun SheetFrame(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(StarLightColors.ink.copy(alpha = 0.32f))) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(StarColors.canvas, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(width = 32.dp, height = 4.dp).background(StarColors.divider, RoundedCornerShape(2.dp)))
+            Spacer(Modifier.height(16.dp))
+            content()
+        }
+    }
+}

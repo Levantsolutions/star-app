@@ -96,7 +96,11 @@ sealed interface RecoveryCodesAnswer {
  * Step-up, two-step set-up, passwords and recovery codes. Codes, keys, tickets and passwords pass through
  * once and are never stored or logged here.
  */
-class AccountSecurityApi(private val api: MobileApi) {
+class AccountSecurityApi(
+    private val api: MobileApi,
+    /** Told when a step-up is confirmed by a recovery code, so the app can suggest new codes (D-115). Never told the code. */
+    private val onRecoveryCodeUsed: () -> Unit = {},
+) {
 
     suspend fun stepUp(token: String, code: String): StepUpAnswer {
         val body = buildJsonObject { put("code", code.trim()) }.toString()
@@ -107,6 +111,7 @@ class AccountSecurityApi(private val api: MobileApi) {
         return parsing({ StepUpAnswer.Failed(it) }) {
             when (response.status) {
                 200 -> parseObject(response.body).let { StepUpAnswer.Confirmed(it.strOrNull("method") == "recovery", it.str("until")) }
+                    .also { if (it.byRecoveryCode) onRecoveryCodeUsed() }
                 400 -> StepUpAnswer.WrongCode
                 403 -> if (api.codeOrNull(response) == Refusal.TWO_STEP_SETUP_REQUIRED.code) StepUpAnswer.NoAuthenticator
                        else StepUpAnswer.Failed(api.errorFor(response))

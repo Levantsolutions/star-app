@@ -16,6 +16,7 @@ import com.starucation.core.api.PasswordRule
 import com.starucation.core.api.Refusal
 import com.starucation.core.api.AccountSecurityApi
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.capability.capabilities
 import com.starucation.core.data.PlatformSource
@@ -78,6 +79,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val screen: StateFlow<Screen> = _screen
 
     private var flow: SignInFlow? = null
+
+    /**
+     * Suggests new recovery codes after one was used or when few are left (D-115); in memory, ends with the session.
+     * Declared before `init`, which may enter a saved session.
+     */
+    private val _recoveryHintState = MutableStateFlow<RecoveryHint.Hint?>(null)
+    val recoveryHint = RecoveryHint { _recoveryHintState.value = it }
+
+    /** What the shell shows for [recoveryHint]: the one-time prompt and the Settings notice. */
+    val recoveryHintState: StateFlow<RecoveryHint.Hint?> get() = _recoveryHintState
     private var returnPoint: ReturnPoint? = null
 
     /** The web address for steps the app sends to the browser (two-step set-up, password change, privacy). */
@@ -159,6 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is SignInFlow.State.SignedIn -> {
                 val session = toSession(state.session)
                 graph.saveSession(session)
+                recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
                 enterSessionScreen(session, state.fewRecoveryCodesLeft)
             }
         }
@@ -172,16 +184,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private fun enterSessionScreen(session: SchoolSession, fewCodes: Boolean): Screen.Signed {
+        if (fewCodes) recoveryHint.fewLeft()
         // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
         val source = OfflineSource(
             PlatformSource(
                 graph.api(), token = { session.token }, today = { today() },
                 capabilityFetcher = { graph.api().capabilities(session.token) },
                 schoolDay = { iso, zone -> schoolDate(iso, zone) },
+                security = AccountSecurityApi(graph.api(), recoveryCodeUsedBy(session.token)),
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
         return Screen.Signed(session, source, fewCodes, graph.checkoutMemory(session))
+    }
+
+    private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
+
+    /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
+    private fun recoveryCodeUsedBy(token: String?): () -> Unit = {
+        if (token != null && signedToken == token) recoveryHint.recoveryCodeUsed()
     }
 
     /**
@@ -193,6 +214,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun sessionEnded(place: ReturnPoint?, refusal: Refusal? = null) {
         account.reset()
+        recoveryHint.clear()
         ConcernDraft.clear()
         if (refusal != null) {
             returnPoint = null
@@ -207,12 +229,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateRequired() { account.close(); ConcernDraft.clear(); _screen.value = Screen.UpdateRequired }
+    fun updateRequired() {
+        account.close()
+        recoveryHint.clear()
+        ConcernDraft.clear()
+        _screen.value = Screen.UpdateRequired
+    }
 
     fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 
     fun signOut(session: SchoolSession) {
         account.reset()
+        recoveryHint.clear()
         ConcernDraft.clear()
         viewModelScope.launch {
             graph.signOut(session)
@@ -225,8 +253,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings > Account; see [AccountModel]. */
     val account = AccountModel(
         viewModelScope,
-        newFlow = { AccountFlow(AccountSecurityApi(graph.api())) { (_screen.value as? Screen.Signed)?.session?.token.orEmpty() } },
-        signedToken = { (_screen.value as? Screen.Signed)?.session?.token },
+        newFlow = {
+            AccountFlow(AccountSecurityApi(graph.api(), recoveryCodeUsedBy(signedToken))) { signedToken.orEmpty() }
+        },
+        signedToken = { this.signedToken },
         onOutcome = { state ->
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.
@@ -236,6 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     _screen.value = enterSessionScreen(session, fewCodes = false)
                 }
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
+                    recoveryHint.clear()
                     ConcernDraft.clear()
                     graph.clearSession()
                     flow = newFlow()
@@ -244,6 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 else -> updateRequired()
             }
         },
+        onNewCodes = recoveryHint::clear,
     )
 
     // ---- demo ------------------------------------------------------------------
@@ -275,21 +307,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetDemoProgress() = graph.demoProgress.reset()
 
     fun demoDataset() = graph.demoDataset()
+}
 
-    /**
-     * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
-     * will (school.timeZone). Until then real mode uses the device zone.
-     */
-    /** "HH:mm" in the school's zone (the device zone if unknown). */
-    private fun nowTime(zone: String?): String {
-        val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-        return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
-    }
+/**
+ * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
+ * will (school.timeZone). Until then real mode uses the device zone.
+ */
+/** "HH:mm" in the school's zone (the device zone if unknown). */
+private fun nowTime(zone: String?): String {
+    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+}
 
-    private fun today(zone: String? = null): CalendarDate {
-        val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-        return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
-    }
+private fun today(zone: String? = null): CalendarDate {
+    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
 }
 
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */

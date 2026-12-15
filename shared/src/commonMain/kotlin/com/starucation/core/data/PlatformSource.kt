@@ -48,13 +48,15 @@ class PlatformSource(
      * feature, so another role never calls them and a school without the feature never sees a refusal for it.
      */
     private val answers: CapabilityHolder = CapabilityHolder(),
+    /** Step-up for forms, expenses and leave; the app passes one that reports a used recovery code (D-115). */
+    security: AccountSecurityApi = AccountSecurityApi(api),
 ) : SchoolDataSource, EventsData by PlatformEvents(EventsApi(api), token, answers),
-    FormsData by PlatformForms(FormsApi(api), AccountSecurityApi(api), token, answers),
+    FormsData by PlatformForms(FormsApi(api), security, token, answers),
     NoticesData by PlatformNotices(NoticesApi(api), token, answers), InboxData by PlatformInbox(InboxApi(api), token, answers),
     FeesData by PlatformFees(FeesApi(api), token, answers, schoolDay), TeachingData by PlatformTeaching(TeacherApi(api), token, answers),
     TeacherWorkData by PlatformTeacherWork(TeacherWorkApi(api), token, answers),
-    ExpensesData by PlatformExpenses(ExpensesApi(api), AccountSecurityApi(api), token, answers, schoolDay),
-    LeaveData by PlatformLeave(LeaveApi(api), AccountSecurityApi(api), token, answers, schoolDay),
+    ExpensesData by PlatformExpenses(ExpensesApi(api), security, token, answers, schoolDay),
+    LeaveData by PlatformLeave(LeaveApi(api), security, token, answers, schoolDay),
     StaffNoticesData by PlatformStaffNotices(StaffNoticesApi(api), token, answers, schoolDay),
     FeeReviewsData by PlatformFeeReviews(FeeReviewsApi(api), token, answers),
     ChatData by PlatformChat(ChatApi(api), token, answers),

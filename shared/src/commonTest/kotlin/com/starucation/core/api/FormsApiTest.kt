@@ -203,6 +203,15 @@ class FormsApiTest {
         PlatformSource(api(t), { "tok" }, { CalendarDate(2026, 12, 7) }, capabilityFetcher = { ApiResult.Ok(answer) })
 
     @Test
+    fun theSourcesStepUpReportsARecoveryCode() = runSuspend {
+        var used = 0
+        val t = FakeTransport(ok("""{"ok":true,"method":"recovery","until":"2026-12-07T10:00:00Z"}"""))
+        val source = PlatformSource(api(t), { "tok" }, { CalendarDate(2026, 12, 7) }, security = AccountSecurityApi(api(t)) { used++ })
+        source.confirmStepUp("abcd-efgh")
+        assertEquals(1, used)
+    }
+
+    @Test
     fun noFormCallWithoutTheFeature() = runSuspend {
         val t = FakeTransport()
         val s = source(t, answer(true, "family", "events"))

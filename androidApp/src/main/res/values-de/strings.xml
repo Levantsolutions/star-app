@@ -61,6 +61,13 @@
     <string name="settings_account">Konto</string>
     <string name="account_change_password">Passwort ändern</string>
     <string name="account_new_codes">Neue Wiederherstellungscodes erhalten</string>
+    <string name="recovery_hint_used_title">Wiederherstellungscode verwendet</string>
+    <string name="recovery_hint_few_title">Nur noch wenige Wiederherstellungscodes</string>
+    <string name="recovery_hint_used_body">Jeder Wiederherstellungscode gilt nur einmal, der verwendete Code funktioniert nicht mehr.</string>
+    <string name="recovery_hint_few_body">Sie haben nur noch wenige Wiederherstellungscodes.</string>
+    <string name="recovery_hint_in_app">Neue Codes erhalten Sie in den Einstellungen unter Konto.</string>
+    <string name="recovery_hint_on_web">Neue Codes erhalten Sie auf der Website der Schule.</string>
+    <string name="recovery_hint_ok">Schließen</string>
     <string name="account_password_body">Wenn Sie Ihr Passwort ändern, werden Sie auf allen anderen Telefonen und im Web abgemeldet.</string>
     <string name="account_current_password">Aktuelles Passwort</string>
     <string name="account_password_wrong">Das aktuelle Passwort ist nicht richtig.</string>

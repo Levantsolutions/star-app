@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.UpdateOutcome
@@ -74,6 +76,8 @@ data class SettingsActions(
     val onAccount: (AccountFlow.Task) -> Unit = {},
     /** The password was just changed here: other sessions were signed out. */
     val passwordChanged: Boolean = false,
+    /** A recovery code was used or few are left: a notice above "Get new recovery codes" until new ones are issued (D-115). */
+    val recoveryHint: RecoveryHint.Reason? = null,
     /** The config in use is past its expiry: still used, marked stale, and the update keeps retrying (D-114). */
     val configStale: Boolean = false,
     /** A newer config was applied by "Check now": its kill switches take effect at once, as on pull to refresh. */
@@ -127,16 +131,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             }
         }
 
-        if (a.canChangePassword || a.canRenewCodes || a.passwordChanged) {
-            item { SectionTitle(stringResource(R.string.settings_account)) }
-            if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
-            if (a.canChangePassword) {
-                item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
-            }
-            if (a.canRenewCodes) {
-                item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
-            }
-        }
+        accountSection(a)
 
         item { SectionTitle(stringResource(R.string.settings_privacy)) }
         item { QuietButton(stringResource(R.string.privacy_notice), { openInBrowser(context, a.schoolOrigin + "/privacy") }) }
@@ -211,3 +206,47 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
     }
 }
 
+private fun recoveryHintBody(reason: RecoveryHint.Reason) = when (reason) {
+    RecoveryHint.Reason.USED_ONE -> R.string.recovery_hint_used_body
+    RecoveryHint.Reason.FEW_LEFT -> R.string.recovery_hint_few_body
+}
+
+/**
+ * Shown once after a step-up by recovery code, or a sign-in with few codes left (D-115). Says where new codes come
+ * from: Settings > Account when the capability answer allows it here ([inApp]), else the school website.
+ */
+@Composable
+fun RecoveryHintDialog(reason: RecoveryHint.Reason, inApp: Boolean, onSeen: () -> Unit) {
+    val title = when (reason) {
+        RecoveryHint.Reason.USED_ONE -> R.string.recovery_hint_used_title
+        RecoveryHint.Reason.FEW_LEFT -> R.string.recovery_hint_few_title
+    }
+    val where = stringResource(if (inApp) R.string.recovery_hint_in_app else R.string.recovery_hint_on_web)
+    StarAlertDialog(
+        onDismissRequest = onSeen,
+        title = stringResource(title),
+        text = stringResource(recoveryHintBody(reason)) + " " + where,
+        confirmButton = { QuietButton(stringResource(R.string.recovery_hint_ok), onSeen) },
+    )
+}
+
+/** Password, recovery codes and the D-115 recovery-code notice. Shown only when one of them applies. */
+private fun LazyListScope.accountSection(a: SettingsActions) {
+    if (a.canChangePassword || a.canRenewCodes || a.passwordChanged || a.recoveryHint != null) {
+        item { SectionTitle(stringResource(R.string.settings_account)) }
+        if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
+        if (a.canChangePassword) {
+            item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
+        }
+        // D-115: the notice stays here until new codes are shown; where the app cannot issue them it names the website.
+        a.recoveryHint?.let { reason ->
+            item {
+                val body = stringResource(recoveryHintBody(reason))
+                Notice(if (a.canRenewCodes) body else body + " " + stringResource(R.string.recovery_hint_on_web), NoticeTone.WARNING)
+            }
+        }
+        if (a.canRenewCodes) {
+            item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
+        }
+    }
+}
