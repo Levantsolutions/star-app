@@ -580,19 +580,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     // ---- a new message (wiring step 10b): the page with one teacher and a class's families chosen, and the checks after an empty send ----
     private fun newShot(name: String, fontScale: Float = 1f, dark: Boolean = false, tried: Boolean = false) = demo(
         Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
-        wrap = { inner -> inboxSource(inner, arabic) },
-        prepare = { shell ->
-            shell.inbox.open(MailFolder.INBOX)
-            shell.inbox.compose.start()
-            if (tried) {
-                shell.inbox.compose.send()
-            } else {
-                val d = (shell.inbox.compose.state.value.directory as Load.Ready).value
-                shell.inbox.compose.toggle(d.users.first())
-                shell.inbox.compose.editSubject(if (arabic) "موعد مع المعلمة" else "A meeting with the teacher")
-                shell.inbox.compose.editText(if (arabic) "هل يمكننا اللقاء يوم الأربعاء بعد المدرسة؟" else "Could we meet on Wednesday after school?")
-            }
-        },
+        wrap = { inner -> inboxSource(inner, arabic) }, prepare = { shell -> startNew(shell, arabic, tried) },
     )
 
     @Test fun guardianInboxNew() = newShot("inbox_new")
@@ -1084,6 +1072,21 @@ internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSo
 
         override suspend fun recipients(): ApiResult<MailDirectory> = ApiResult.Ok(shotDirectory(arabic))
     }
+
+/** Opens a new message: with one teacher, a subject and a line written, or [tried] with nothing so the checks show. */
+private fun startNew(shell: ShellModel, arabic: Boolean, tried: Boolean) {
+    val compose = shell.inbox.compose
+    shell.inbox.open(MailFolder.INBOX)
+    compose.start()
+    if (tried) {
+        compose.send()
+        return
+    }
+    val d = (compose.state.value.directory as Load.Ready).value
+    compose.toggle(d.users.first())
+    compose.editSubject(if (arabic) "موعد مع المعلمة" else "A meeting with the teacher")
+    compose.editText(if (arabic) "هل يمكننا اللقاء يوم الأربعاء بعد المدرسة؟" else "Could we meet on Wednesday after school?")
+}
 
 /** Made-up people and groups a family may write to, in the school's language. */
 private fun shotDirectory(arabic: Boolean): MailDirectory = if (arabic) {
