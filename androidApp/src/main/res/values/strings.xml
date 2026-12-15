@@ -42,7 +42,7 @@
 
     <!-- Step 1.7: two-step set-up, recovery codes, temporary password -->
     <string name="setup_two_step_title">Turn on two-step sign-in</string>
-    <string name="setup_two_step_body">Your school asks for two-step sign-in. Add a key to an authenticator app on this phone or another device, then enter the code it shows.</string>
+    <string name="setup_two_step_body">The app needs two-step sign-in. Add a key to an authenticator app on this phone or another device, then enter the code it shows.</string>
     <string name="setup_two_step_show_key">Show the set-up key</string>
     <string name="setup_two_step_key_label">Set-up key</string>
     <string name="setup_two_step_key_hint">Type this key into your authenticator app as a new entry. Keep it private.</string>

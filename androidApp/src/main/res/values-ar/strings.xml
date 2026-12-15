@@ -43,7 +43,7 @@
 
     <!-- Step 1.7: two-step set-up, recovery codes, temporary password -->
     <string name="setup_two_step_title">تفعيل تسجيل الدخول بخطوتين</string>
-    <string name="setup_two_step_body">تطلب المدرسة تسجيل الدخول بخطوتين. يُضاف مفتاح إلى تطبيق مصادقة على هذا الهاتف أو جهاز آخر، ثم يُدخَل الرمز الذي يظهر فيه.</string>
+    <string name="setup_two_step_body">يلزم تسجيل الدخول بخطوتين لاستخدام التطبيق. يُضاف مفتاح إلى تطبيق مصادقة على هذا الهاتف أو جهاز آخر، ثم يُدخَل الرمز الذي يظهر فيه.</string>
     <string name="setup_two_step_show_key">عرض مفتاح الإعداد</string>
     <string name="setup_two_step_key_label">مفتاح الإعداد</string>
     <string name="setup_two_step_key_hint">يُكتب هذا المفتاح في تطبيق المصادقة كإدخال جديد. يجب الحفاظ على سريته.</string>
