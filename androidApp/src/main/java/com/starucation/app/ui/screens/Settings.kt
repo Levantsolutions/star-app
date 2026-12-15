@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -130,23 +131,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             }
         }
 
-        if (a.canChangePassword || a.canRenewCodes || a.passwordChanged || a.recoveryHint != null) {
-            item { SectionTitle(stringResource(R.string.settings_account)) }
-            if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
-            if (a.canChangePassword) {
-                item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
-            }
-            // D-115: the notice stays here until new codes are shown; where the app cannot issue them it names the website.
-            a.recoveryHint?.let { reason ->
-                item {
-                    val body = stringResource(recoveryHintBody(reason))
-                    Notice(if (a.canRenewCodes) body else body + " " + stringResource(R.string.recovery_hint_on_web), NoticeTone.WARNING)
-                }
-            }
-            if (a.canRenewCodes) {
-                item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
-            }
-        }
+        accountSection(a)
 
         item { SectionTitle(stringResource(R.string.settings_privacy)) }
         item { QuietButton(stringResource(R.string.privacy_notice), { openInBrowser(context, a.schoolOrigin + "/privacy") }) }
@@ -243,4 +228,25 @@ fun RecoveryHintDialog(reason: RecoveryHint.Reason, inApp: Boolean, onSeen: () -
         text = stringResource(recoveryHintBody(reason)) + " " + where,
         confirmButton = { QuietButton(stringResource(R.string.recovery_hint_ok), onSeen) },
     )
+}
+
+/** Password, recovery codes and the D-115 recovery-code notice. Shown only when one of them applies. */
+private fun LazyListScope.accountSection(a: SettingsActions) {
+    if (a.canChangePassword || a.canRenewCodes || a.passwordChanged || a.recoveryHint != null) {
+        item { SectionTitle(stringResource(R.string.settings_account)) }
+        if (a.passwordChanged) item { Notice(stringResource(R.string.account_password_changed), NoticeTone.SUCCESS) }
+        if (a.canChangePassword) {
+            item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
+        }
+        // D-115: the notice stays here until new codes are shown; where the app cannot issue them it names the website.
+        a.recoveryHint?.let { reason ->
+            item {
+                val body = stringResource(recoveryHintBody(reason))
+                Notice(if (a.canRenewCodes) body else body + " " + stringResource(R.string.recovery_hint_on_web), NoticeTone.WARNING)
+            }
+        }
+        if (a.canRenewCodes) {
+            item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
+        }
+    }
 }

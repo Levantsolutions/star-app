@@ -307,21 +307,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetDemoProgress() = graph.demoProgress.reset()
 
     fun demoDataset() = graph.demoDataset()
+}
 
-    /**
-     * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
-     * will (school.timeZone). Until then real mode uses the device zone.
-     */
-    /** "HH:mm" in the school's zone (the device zone if unknown). */
-    private fun nowTime(zone: String?): String {
-        val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-        return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
-    }
+/**
+ * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
+ * will (school.timeZone). Until then real mode uses the device zone.
+ */
+/** "HH:mm" in the school's zone (the device zone if unknown). */
+private fun nowTime(zone: String?): String {
+    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+}
 
-    private fun today(zone: String? = null): CalendarDate {
-        val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-        return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
-    }
+private fun today(zone: String? = null): CalendarDate {
+    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+    return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
 }
 
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */
