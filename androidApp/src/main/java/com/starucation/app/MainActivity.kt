@@ -44,6 +44,7 @@ import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
 import com.starucation.app.ui.screens.AppearanceChoice
 import com.starucation.app.ui.screens.ChildMemory
+import com.starucation.app.ui.screens.RecoveryHintDialog
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
 import com.starucation.app.ui.screens.RefusalScreen
@@ -314,6 +315,12 @@ class MainActivity : FragmentActivity() {
         val shell by model.state.collectAsState()
         val accountState by vm.account.state.collectAsState()
         val passwordChanged by vm.account.passwordChanged.collectAsState()
+        val recoveryHint by vm.recoveryHintState.collectAsState()
+        val canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY)
+        // Not over the account screens: a step-up there that spends a recovery code is about to issue new ones.
+        recoveryHint?.takeIf { it.prompt && accountState == null }?.let { hint ->
+            RecoveryHintDialog(hint.reason, inApp = canRenewCodes, onSeen = vm.recoveryHint::promptSeen)
+        }
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
@@ -342,9 +349,10 @@ class MainActivity : FragmentActivity() {
                             vm.signOut(s.session)
                         },
                         canChangePassword = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_PASSWORD),
-                        canRenewCodes = shell.engine.canWriteFeature(PlatformFeatures.ACCOUNT_RECOVERY),
+                        canRenewCodes = canRenewCodes,
                         onAccount = vm.account::open,
                         passwordChanged = passwordChanged,
+                        recoveryHint = recoveryHint?.reason,
                     ),
                     graph.updater, graph.configStore, graph::isMetered,
                 )

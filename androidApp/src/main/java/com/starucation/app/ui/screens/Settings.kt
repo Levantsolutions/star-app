@@ -48,6 +48,7 @@ import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.core.update.ConfigStore
 import com.starucation.core.update.ConfigUpdater
 import com.starucation.core.update.UpdateOutcome
@@ -71,6 +72,8 @@ data class SettingsActions(
     val onAccount: (AccountFlow.Task) -> Unit = {},
     /** The password was just changed here: other sessions were signed out. */
     val passwordChanged: Boolean = false,
+    /** A recovery code was used or few are left: a notice above "Get new recovery codes" until new ones are issued (D-115). */
+    val recoveryHint: RecoveryHint.Reason? = null,
 )
 
 @Composable
@@ -127,6 +130,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
                 item { SecondaryButton(stringResource(R.string.account_change_password), { a.onAccount(AccountFlow.Task.PASSWORD) }) }
             }
             if (a.canRenewCodes) {
+                a.recoveryHint?.let { reason -> item { Notice(stringResource(recoveryHintBody(reason)), NoticeTone.WARNING) } }
                 item { SecondaryButton(stringResource(R.string.account_new_codes), { a.onAccount(AccountFlow.Task.RECOVERY_CODES) }) }
             }
         }
@@ -190,3 +194,26 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
     }
 }
 
+private fun recoveryHintBody(reason: RecoveryHint.Reason) = when (reason) {
+    RecoveryHint.Reason.USED_ONE -> R.string.recovery_hint_used_body
+    RecoveryHint.Reason.FEW_LEFT -> R.string.recovery_hint_few_body
+}
+
+/**
+ * Shown once after a step-up by recovery code, or a sign-in with few codes left (D-115). Says where new codes come
+ * from: Settings > Account when the capability answer allows it here ([inApp]), else the school website.
+ */
+@Composable
+fun RecoveryHintDialog(reason: RecoveryHint.Reason, inApp: Boolean, onSeen: () -> Unit) {
+    val title = when (reason) {
+        RecoveryHint.Reason.USED_ONE -> R.string.recovery_hint_used_title
+        RecoveryHint.Reason.FEW_LEFT -> R.string.recovery_hint_few_title
+    }
+    val where = stringResource(if (inApp) R.string.recovery_hint_in_app else R.string.recovery_hint_on_web)
+    StarAlertDialog(
+        onDismissRequest = onSeen,
+        title = stringResource(title),
+        text = stringResource(recoveryHintBody(reason)) + " " + where,
+        confirmButton = { QuietButton(stringResource(R.string.recovery_hint_ok), onSeen) },
+    )
+}

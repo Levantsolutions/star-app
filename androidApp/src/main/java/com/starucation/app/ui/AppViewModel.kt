@@ -15,6 +15,7 @@ import com.starucation.core.api.PasswordRule
 import com.starucation.core.api.Refusal
 import com.starucation.core.api.AccountSecurityApi
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.capability.capabilities
 import com.starucation.core.data.PlatformSource
@@ -71,6 +72,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val screen: StateFlow<Screen> = _screen
 
     private var flow: SignInFlow? = null
+
+    /**
+     * Suggests new recovery codes after one was used or when few are left (D-115); in memory, ends with the session.
+     * Declared before `init`, which may enter a saved session.
+     */
+    private val _recoveryHintState = MutableStateFlow<RecoveryHint.Hint?>(null)
+    val recoveryHint = RecoveryHint { _recoveryHintState.value = it }
+
+    /** What the shell shows for [recoveryHint]: the one-time prompt and the Settings notice. */
+    val recoveryHintState: StateFlow<RecoveryHint.Hint?> get() = _recoveryHintState
     private var returnPoint: ReturnPoint? = null
 
     /** The web address for steps the app sends to the browser (two-step set-up, password change, privacy). */
@@ -165,12 +176,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private fun enterSessionScreen(session: SchoolSession, fewCodes: Boolean): Screen.Signed {
+        if (fewCodes) recoveryHint.fewLeft()
         // Reading works offline from an encrypted copy (prompt section 18); actions always go to the platform.
         val source = OfflineSource(
             PlatformSource(
                 graph.api(), token = { session.token }, today = { today() },
                 capabilityFetcher = { graph.api().capabilities(session.token) },
                 schoolDay = { iso, zone -> schoolDate(iso, zone) },
+                security = AccountSecurityApi(graph.api(), recoveryHint::recoveryCodeUsed),
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
@@ -186,6 +199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun sessionEnded(place: ReturnPoint?, refusal: Refusal? = null) {
         account.reset()
+        recoveryHint.clear()
         ConcernDraft.clear()
         if (refusal != null) {
             returnPoint = null
@@ -206,6 +220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut(session: SchoolSession) {
         account.reset()
+        recoveryHint.clear()
         ConcernDraft.clear()
         viewModelScope.launch {
             graph.signOut(session)
@@ -218,7 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings > Account; see [AccountModel]. */
     val account = AccountModel(
         viewModelScope,
-        newFlow = { AccountFlow(AccountSecurityApi(graph.api())) { (_screen.value as? Screen.Signed)?.session?.token.orEmpty() } },
+        newFlow = { AccountFlow(AccountSecurityApi(graph.api(), recoveryHint::recoveryCodeUsed)) { (_screen.value as? Screen.Signed)?.session?.token.orEmpty() } },
         signedToken = { (_screen.value as? Screen.Signed)?.session?.token },
         onOutcome = { state ->
             when (state) {
@@ -237,6 +252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 else -> updateRequired()
             }
         },
+        onNewCodes = recoveryHint::clear,
     )
 
     // ---- demo ------------------------------------------------------------------

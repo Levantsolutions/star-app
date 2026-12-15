@@ -64,6 +64,13 @@
     <string name="settings_account">الحساب</string>
     <string name="account_change_password">تغيير كلمة المرور</string>
     <string name="account_new_codes">الحصول على رموز استرداد جديدة</string>
+    <string name="recovery_hint_used_title">تم استخدام رمز استرداد</string>
+    <string name="recovery_hint_few_title">بقي عدد قليل من رموز الاسترداد</string>
+    <string name="recovery_hint_used_body">يعمل كل رمز استرداد مرة واحدة، لذا لم يعد الرمز الذي استخدمته صالحًا.</string>
+    <string name="recovery_hint_few_body">لم يتبقَّ إلا عدد قليل من رموز الاسترداد.</string>
+    <string name="recovery_hint_in_app">يمكن الحصول على رموز جديدة من الإعدادات، ضمن الحساب.</string>
+    <string name="recovery_hint_on_web">يمكن الحصول على رموز جديدة من موقع المدرسة.</string>
+    <string name="recovery_hint_ok">حسنًا</string>
     <string name="account_password_body">يؤدي تغيير كلمة المرور إلى تسجيل خروجك من كل الهواتف الأخرى ومن الموقع.</string>
     <string name="account_current_password">كلمة المرور الحالية</string>
     <string name="account_password_wrong">كلمة المرور الحالية غير صحيحة.</string>

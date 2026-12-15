@@ -31,6 +31,18 @@ class AccountSecurityTest {
     }
 
     @Test
+    fun onlyAStepUpByRecoveryCodeIsReported() = runSuspend {
+        var used = 0
+        val byRecovery = FakeTransport(ok("""{"ok":true,"method":"recovery","until":"2026-12-03T20:05:00Z"}"""))
+        AccountSecurityApi(api(byRecovery)) { used++ }.stepUp("tok", "abcd-efgh")
+        assertEquals(1, used)
+        AccountSecurityApi(api(FakeTransport(ok("""{"ok":true,"method":"totp","until":"2026-12-03T20:05:00Z"}""")))) { used++ }.stepUp("tok", "123456")
+        AccountSecurityApi(api(FakeTransport(status(400, """{"error":"x","code":"code_invalid"}""")))) { used++ }.stepUp("tok", "1")
+        AccountSecurityApi(api(FakeTransport(ok("""{"ok":true,"method":"recovery"}""")))) { used++ }.stepUp("tok", "1")
+        assertEquals(1, used, "an authenticator code, a wrong code or an unreadable answer reports nothing")
+    }
+
+    @Test
     fun stepUpRefusals() = runSuspend {
         assertEquals(StepUpAnswer.WrongCode, security(FakeTransport(status(400, """{"error":"x","code":"code_invalid"}"""))).stepUp("t", "1"))
         assertEquals(StepUpAnswer.NoAuthenticator, security(FakeTransport(status(403, """{"error":"x","code":"two_step_setup_required"}"""))).stepUp("t", "1"))

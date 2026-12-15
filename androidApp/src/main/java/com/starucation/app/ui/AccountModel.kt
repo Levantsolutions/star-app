@@ -18,6 +18,8 @@ class AccountModel internal constructor(
     private val newFlow: () -> AccountFlow,
     private val signedToken: () -> String?,
     private val onOutcome: (AccountFlow.State) -> Unit,
+    /** New recovery codes were issued (the old ones no longer work), even if the screen was closed meanwhile. */
+    private val onNewCodes: () -> Unit = {},
 ) {
     private var flow: AccountFlow? = null
     private val _state = MutableStateFlow<AccountFlow.State?>(null)
@@ -65,6 +67,7 @@ class AccountModel internal constructor(
         val signedAs = signedToken()
         scope.launch {
             val next = call(f)
+            if (next is AccountFlow.State.Codes) onNewCodes()
             val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
             when {
                 flow === f -> answer(next)

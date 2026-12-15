@@ -86,6 +86,7 @@ import com.starucation.app.ui.screens.DemoPickerContent
 import com.starucation.app.ui.screens.RefusalContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
+import com.starucation.app.ui.screens.RecoveryHintDialog
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
 import com.starucation.app.ui.screens.NoticesModel
@@ -103,6 +104,7 @@ import com.starucation.app.ui.screens.NewPasswordContent
 import com.starucation.core.api.PasswordRule
 import com.starucation.core.auth.SignInFlow
 import com.starucation.core.auth.AccountFlow
+import com.starucation.core.auth.RecoveryHint
 import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.UpdateRequiredScreen
@@ -160,7 +162,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun shot(
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        dark: Boolean = false, content: @Composable () -> Unit,
+        dark: Boolean = false, window: Boolean = false, content: @Composable () -> Unit,
     ) {
         assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
         compose.setContent {
@@ -169,7 +171,9 @@ abstract class ScreenScreenshots(private val lang: String) {
             }
         }
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
+        // A dialog is its own window: [window] captures the whole screen, as the display-size sheet does.
+        if (window) captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
+        else compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
     }
 
     /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext); [fontScale] is the phone's text size. */
@@ -303,7 +307,18 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun settingsAccount() = settingsShot("settings_account", account = true)
     @Test fun settingsAccountDark() = settingsShot("settings_account_dark", account = true, dark = true)
 
-    private fun settingsShot(name: String, account: Boolean, dark: Boolean = false) = shot(name, familyFace = false, dark = dark) {
+    // D-115: after a step-up by recovery code, a notice above "Get new recovery codes" and a one-time prompt.
+    @Test fun settingsRecoveryHint() = settingsShot("settings_recovery_hint", account = true, hint = RecoveryHint.Reason.USED_ONE)
+    @Test fun settingsRecoveryHintDark() =
+        settingsShot("settings_recovery_hint_dark", account = true, dark = true, hint = RecoveryHint.Reason.USED_ONE)
+    @Test fun recoveryHintPrompt() =
+        shot("recovery_hint_prompt", familyFace = false, window = true) { RecoveryHintDialog(RecoveryHint.Reason.USED_ONE, inApp = true) {} }
+    @Test fun recoveryHintPromptDark() = shot("recovery_hint_prompt_dark", familyFace = false, dark = true, window = true) {
+        RecoveryHintDialog(RecoveryHint.Reason.FEW_LEFT, inApp = false) {}
+    }
+
+    private fun settingsShot(name: String, account: Boolean, dark: Boolean = false, hint: RecoveryHint.Reason? = null) =
+        shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
         val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
@@ -312,7 +327,8 @@ abstract class ScreenScreenshots(private val lang: String) {
                 padding,
                 SettingsActions(
                     StarThemeName.CLASSIC, {}, appLock = true, onAppLock = {}, schoolOrigin = origin, onSignOut = {},
-                    canChangePassword = account, canRenewCodes = account, passwordChanged = account,
+                    canChangePassword = account, canRenewCodes = account, passwordChanged = account && hint == null,
+                    recoveryHint = hint,
                 ),
                 updater = null, bundles = NoConfig, metered = { false },
             )

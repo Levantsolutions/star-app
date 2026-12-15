@@ -61,6 +61,13 @@
     <string name="settings_account">Compte</string>
     <string name="account_change_password">Changer le mot de passe</string>
     <string name="account_new_codes">Obtenir de nouveaux codes de récupération</string>
+    <string name="recovery_hint_used_title">Code de récupération utilisé</string>
+    <string name="recovery_hint_few_title">Il reste peu de codes de récupération</string>
+    <string name="recovery_hint_used_body">Chaque code de récupération ne sert qu\'une fois : celui que vous avez utilisé ne fonctionne plus.</string>
+    <string name="recovery_hint_few_body">Il ne vous reste que quelques codes de récupération.</string>
+    <string name="recovery_hint_in_app">Vous pouvez obtenir de nouveaux codes dans Paramètres, sous Compte.</string>
+    <string name="recovery_hint_on_web">Vous pouvez obtenir de nouveaux codes sur le site de l\'école.</string>
+    <string name="recovery_hint_ok">OK</string>
     <string name="account_password_body">Changer votre mot de passe vous déconnecte de tous les autres téléphones et du site web.</string>
     <string name="account_current_password">Mot de passe actuel</string>
     <string name="account_password_wrong">Le mot de passe actuel n\'est pas correct.</string>
