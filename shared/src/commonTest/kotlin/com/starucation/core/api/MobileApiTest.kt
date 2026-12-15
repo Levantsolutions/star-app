@@ -74,6 +74,18 @@ class MobileApiTest {
     }
 
     @Test
+    fun hostMovedAsksForAnUpdate() = runSuspend {
+        // The contract's 410 `host_moved` ("This server has moved. Update the app.") reads as the update screen,
+        // on sign-in and on any other call; another 410, or one without the platform's marker, does not.
+        val moved = """{"error":"x","code":"host_moved"}"""
+        assertEquals(SignInAnswer.Failed(ApiError.UpdateRequired), api(FakeTransport(status(410, moved))).signIn("a@b.org", "pw"))
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), api(FakeTransport(status(410, moved))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.Unexpected), api(FakeTransport(status(410, """{"error":"x","code":"gone"}"""))).me("tok"))
+        val foreign = com.starucation.core.net.HttpResponse(410, mapOf("Content-Type" to "application/json"), moved)
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(foreign)).me("tok"))
+    }
+
+    @Test
     fun secondStepReturnsSessionAndRecoveryCount() = runSuspend {
         val t = FakeTransport(ok("""{"token":"T","expiresAt":"2026-12-03T20:00:00Z","user":{"id":"u","name":"N","role":"TEACHER","schoolName":"S"},"recoveryCodesLeft":2}"""))
         val answer = assertIs<SecondStepAnswer.SignedIn>(api(t).secondStep("c", " 123456 "))

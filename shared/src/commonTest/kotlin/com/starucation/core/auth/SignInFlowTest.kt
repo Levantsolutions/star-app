@@ -1,6 +1,7 @@
 package com.starucation.core.auth
 
 import com.starucation.core.FakeTransport
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.host.ApiHost
@@ -136,8 +137,26 @@ class SignInFlowTest {
     @Test
     fun aSecondRefusalIsNotRepeatedAgain() = runSuspend {
         val t = FakeTransport(status(400, """{"error":"x"}"""), status(400, """{"error":"x"}"""))
-        assertIs<SignInFlow.State.Problem>(flow(t).submitCredentials("a", "b"))
+        assertEquals(SignInFlow.State.CheckDetails, flow(t).submitCredentials("a", "b"))
         assertEquals(2, t.sent.size)
+    }
+
+    /** A sign-in request the platform refuses as such asks the person to check what they typed, never a generic error. */
+    @Test
+    fun aRefusedRequestAsksToCheckTheDetails() = runSuspend {
+        assertEquals(SignInFlow.State.CheckDetails, flow(FakeTransport(status(422, """{"error":"x"}"""))).submitCredentials("a", "b"))
+        assertEquals(
+            SignInFlow.State.CheckDetails,
+            flow(FakeTransport(status(400, """{"error":"x"}"""), status(422, """{"error":"x"}"""))).submitCredentials("id-1", "b"),
+        )
+    }
+
+    /** Other failures keep their own messages: not available (404), the service (5xx), a conflict stays generic. */
+    @Test
+    fun otherFailuresAreNotAskedToCheckTheDetails() = runSuspend {
+        assertEquals(SignInFlow.State.Problem(ApiError.NotFound), flow(FakeTransport(status(404, """{"error":"Not found"}"""))).submitCredentials("a", "b"))
+        assertEquals(SignInFlow.State.Problem(ApiError.Server(503)), flow(FakeTransport(status(503, """{"error":"x"}"""))).submitCredentials("a", "b"))
+        assertIs<SignInFlow.State.Problem>(flow(FakeTransport(status(409, """{"error":"x"}"""))).submitCredentials("a", "b"))
     }
 
     @Test

@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.ripple
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -143,7 +144,17 @@ fun Shell(
     language: LanguageChoice? = null,
 ) {
     val state by model.state.collectAsState()
-    var tab by rememberSaveable(stateSaver = TabSaver) { mutableStateOf(initialTab) }
+    // Where Back goes: a tile or a More row returns to the screen it was opened from, a bottom-bar tab returns to
+    // Today, and only Today lets the system Back leave the app. A screen's own Back (a form, an event) comes first.
+    var nav by rememberSaveable(stateSaver = ShellNavSaver) { mutableStateOf(ShellNav.startingAt(initialTab)) }
+    val tab = nav.current
+    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
+    var focus by rememberSaveable { mutableStateOf(initialFocus) }
+    // Back clears it: a screen Back returns to was already seen, so the item it opened once does not open again.
+    BackHandler(enabled = nav.canGoBack) {
+        nav = nav.back()
+        focus = null
+    }
     // The Appearance sheet sits outside the top bar, so it follows the phone's full text size.
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
     if (appearanceOpen) {
@@ -152,8 +163,6 @@ fun Shell(
             onDismiss = { appearanceOpen = false },
         )
     }
-    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
-    var focus by rememberSaveable { mutableStateOf(initialFocus) }
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
@@ -186,9 +195,9 @@ fun Shell(
                                 // The messages button only when Messages is not already in the bottom bar.
                                 showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
                                     RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
-                                onMessages = { tab = Tab.Feature(Module.MESSAGES) },
-                                onNotifications = { tab = Tab.Feature(Module.NOTIFICATIONS) },
-                                onProfile = if (settings != null) ({ tab = Tab.Settings }) else null,
+                                onMessages = { nav = nav.open(Tab.Feature(Module.MESSAGES)) },
+                                onNotifications = { nav = nav.open(Tab.Feature(Module.NOTIFICATIONS)) },
+                                onProfile = if (settings != null) ({ nav = nav.open(Tab.Settings) }) else null,
                             )
                             demoBar?.invoke()
                         }
@@ -216,7 +225,7 @@ fun Shell(
                     }
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { tab = if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More },
+                        onClick = { nav = nav.open(if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More, fromBottomBar = true) },
                         icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
                         label = { WordSafeText(label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
@@ -252,7 +261,7 @@ fun Shell(
                 ) {
                     val shared = t is Tab.Feature && t.module != Module.TODAY
                     Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module)) else Modifier)) {
-                        ShellScreen(t, padding, model, role, settings, language, focus, onTab = { tab = it }, onFocus = { focus = it })
+                        ShellScreen(t, padding, model, role, settings, language, focus, onTab = { nav = nav.open(it) }, onFocus = { focus = it })
                     }
                 }
             }
@@ -566,23 +575,21 @@ private fun CollapsingTop(behavior: TopAppBarScrollBehavior, content: @Composabl
     }
 }
 
-private val TabSaver = androidx.compose.runtime.saveable.Saver<Tab, String>(
-    // The concern screen is never restored: after the app is recreated it opens on Today, so whoever picks up the
-    // phone later cannot see that someone was raising a concern (D-065).
-    save = {
-        when (it) {
-            Tab.More -> "more"
-            Tab.Settings -> "settings"
-            Tab.Language -> "language"
-            is Tab.Feature -> if (it.module == Module.SAFEGUARDING_RAISE) Module.TODAY.key else it.module.key
-        }
-    },
-    restore = {
-        when (it) {
-            "more" -> Tab.More
-            "settings" -> Tab.Settings
-            "language" -> Tab.Language
-            else -> Tab.Feature(Module.fromKey(it) ?: Module.TODAY)
-        }
-    },
+private fun saveTab(tab: Tab): String = when (tab) {
+    Tab.More -> "more"
+    Tab.Settings -> "settings"
+    Tab.Language -> "language"
+    is Tab.Feature -> tab.module.key
+}
+
+private fun restoreTab(key: String): Tab = when (key) {
+    "more" -> Tab.More
+    "settings" -> Tab.Settings
+    "language" -> Tab.Language
+    else -> Tab.Feature(Module.fromKey(key) ?: Module.TODAY)
+}
+
+private val ShellNavSaver = androidx.compose.runtime.saveable.Saver<ShellNav, String>(
+    save = { nav -> nav.restorable().stack.joinToString(",", transform = ::saveTab) },
+    restore = { saved -> ShellNav.of(saved.split(",").map(::restoreTab)) },
 )

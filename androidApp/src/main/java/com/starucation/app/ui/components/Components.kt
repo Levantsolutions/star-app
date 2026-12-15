@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -180,6 +181,9 @@ fun FormScreen(title: String, onBack: (() -> Unit)?, content: @Composable Column
             .padding(start = 20.dp, end = 20.dp, top = StarSpace.lg, bottom = StarSpace.xl),
         verticalArrangement = Arrangement.spacedBy(StarSpace.lg),
     ) {
+        // The system Back (and the predictive back gesture) does what the on-screen Back does; with no Back button,
+        // the system Back is left to the activity.
+        BackHandler(enabled = onBack != null) { onBack?.invoke() }
         if (onBack != null) BackButton(onBack)
         Text(
             title, style = MaterialTheme.typography.headlineSmall,

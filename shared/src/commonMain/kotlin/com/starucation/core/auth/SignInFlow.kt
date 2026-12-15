@@ -37,6 +37,12 @@ class SignInFlow(
         data class SignedIn(val session: NewSession, val fewRecoveryCodesLeft: Boolean) : State
         data class Refused(val refusal: Refusal) : State
         data object WrongCredentials : State
+
+        /**
+         * The platform refused the sign-in request itself (400 or 422, after the one repeat without the opt-in): the
+         * email or sign-in ID was not in a shape it takes. The person is asked to check it; no server detail is shown.
+         */
+        data object CheckDetails : State
         data object ChallengeEnded : State
         data class Problem(val error: ApiError) : State
 
@@ -89,7 +95,7 @@ class SignInFlow(
             }
             is SignInAnswer.Refused -> State.Refused(answer.refusal)
             SignInAnswer.WrongCredentials -> State.WrongCredentials
-            is SignInAnswer.Failed -> State.Problem(answer.error)
+            is SignInAnswer.Failed -> if (answer.error is ApiError.Invalid) State.CheckDetails else State.Problem(answer.error)
         }
         return state
     }
