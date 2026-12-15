@@ -20,6 +20,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -434,6 +436,7 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge
  * Notifications. A tap marks the row read and follows its route (contract step 1.1): the app screen it names, when this
  * person has that screen; else its web path on the school's own address in the browser tab; else nothing more.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit = { _, _ -> }) {
     val state by model.state.collectAsState()
@@ -447,9 +450,15 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, o
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalAlignment = Alignment.CenterVertically) {
-                ScreenTitle(stringResource(R.string.module_notifications), Modifier.weight(1f))
-                if (state.unread > 0) QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() })
+            // Mark all read moves under the title when both do not fit (200% text), so the title never breaks mid-word.
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
+            ) {
+                ScreenTitle(stringResource(R.string.module_notifications), Modifier.align(Alignment.CenterVertically))
+                if (state.unread > 0) {
+                    QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() }, Modifier.align(Alignment.CenterVertically))
+                }
             }
         }
         state.notificationsSavedAt?.let { at -> item { OfflineNote(at) } }

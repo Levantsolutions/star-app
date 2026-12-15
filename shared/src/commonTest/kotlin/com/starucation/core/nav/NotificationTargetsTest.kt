@@ -97,15 +97,21 @@ class NotificationTargetsTest {
     @Test
     fun withoutTheWebNothingOpens() {
         assertEquals(NotificationTarget.None, NotificationTargets.target(note(null), Role.GUARDIAN, all, webAvailable = false))
+        // A screen the person cannot open, with no web to fall back on.
+        assertEquals(NotificationTarget.None, NotificationTargets.target(note(NotificationRoute("form", "f1")), Role.TEACHER, all, webAvailable = false))
     }
 
     @Test
     fun onlyAPathOnTheSchoolsOwnAddressOpens() {
         assertTrue(NotificationTargets.isWebPath("/"))
         assertTrue(NotificationTargets.isWebPath("/portal/forms?tab=open#x"))
+        // These stay in the path: the origin is fixed, so the host cannot change.
+        assertTrue(NotificationTargets.isWebPath("/@evil.example"))
+        assertTrue(NotificationTargets.isWebPath("/%2F%2Fevil.example"))
+        assertTrue(NotificationTargets.isWebPath("/" + "a".repeat(511)), "512 characters is the limit")
         for (bad in listOf(
             "", "portal", "//evil.example/x", "/\\evil.example", "/a\\b", "https://evil.example/x", "javascript:alert(1)",
-            "/a b", "/a\tb", "/a\nb", "/a\u0000b", "/" + "a".repeat(512),
+            "/a b", "/a\tb", "/a\nb", "/a\u0000b", "/a\u2028b", "/a\u00a0b", "/a\u0085b", "/" + "a".repeat(512),
         )) assertFalse(NotificationTargets.isWebPath(bad), bad)
         assertEquals(NotificationTarget.None, NotificationTargets.target(note(null, link = "https://evil.example/"), Role.GUARDIAN, all, true))
         assertEquals(NotificationTarget.None, NotificationTargets.target(note(null, link = "//evil.example/"), Role.GUARDIAN, all, true))

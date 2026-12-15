@@ -60,5 +60,5 @@ object NotificationTargets {
      * browser would read as another host), no backslash anywhere and no whitespace or control character. The app joins
      * it to its own fixed origin; a link that is a full address, or any other shape, is never opened.
      */
-    fun isWebPath(link: String): Boolean = WEB_PATH.matches(link) && link.none { it.isISOControl() }
+    fun isWebPath(link: String): Boolean = WEB_PATH.matches(link) && link.none { it.isISOControl() || it.isWhitespace() }
 }
