@@ -135,63 +135,63 @@
       "darkSoft": "#1E3A8A"
     },
     "green": {
-      "solid": "#15803D",
+      "solid": "#0F8546",
       "strong": "#166534",
       "soft": "#DCFCE7",
       "darkStrong": "#BBF7D0",
       "darkSoft": "#14532D"
     },
     "teal": {
-      "solid": "#0F766E",
+      "solid": "#0A8179",
       "strong": "#115E59",
       "soft": "#CCFBF1",
       "darkStrong": "#99F6E4",
       "darkSoft": "#134E4A"
     },
     "purple": {
-      "solid": "#7C3AED",
+      "solid": "#8D4FEB",
       "strong": "#6D28D9",
       "soft": "#EDE9FE",
       "darkStrong": "#DDD6FE",
       "darkSoft": "#4C1D95"
     },
     "pink": {
-      "solid": "#BE185D",
+      "solid": "#DD1974",
       "strong": "#9D174D",
       "soft": "#FCE7F3",
       "darkStrong": "#FBCFE8",
       "darkSoft": "#831843"
     },
     "sky": {
-      "solid": "#0369A1",
+      "solid": "#077AB4",
       "strong": "#075985",
       "soft": "#E0F2FE",
       "darkStrong": "#BAE6FD",
       "darkSoft": "#0C4A6E"
     },
     "orange": {
-      "solid": "#C2410C",
+      "solid": "#C05208",
       "strong": "#9A3412",
       "soft": "#FFEDD5",
       "darkStrong": "#FED7AA",
       "darkSoft": "#7C2D12"
     },
     "red": {
-      "solid": "#DC2626",
+      "solid": "#E31D1D",
       "strong": "#B91C1C",
       "soft": "#FEE2E2",
       "darkStrong": "#FECACA",
       "darkSoft": "#7F1D1D"
     },
     "olive": {
-      "solid": "#4D7C0F",
+      "solid": "#51800A",
       "strong": "#3F6212",
       "soft": "#ECFCCB",
       "darkStrong": "#D9F99D",
       "darkSoft": "#365314"
     },
     "slate": {
-      "solid": "#475569",
+      "solid": "#617592",
       "strong": "#334155",
       "soft": "#E2E8F0",
       "darkStrong": "#CBD5E1",
