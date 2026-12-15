@@ -303,8 +303,9 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun settingsAccount() = settingsShot("settings_account", account = true)
     @Test fun settingsAccountDark() = settingsShot("settings_account_dark", account = true, dark = true)
     // D-114: an expired config stays in use, marked stale, while the update keeps retrying.
-    @Test fun settingsConfigStale() = settingsShot("settings_config_stale", account = false, stale = true)
-    @Test fun settingsConfigStaleDark() = settingsShot("settings_config_stale_dark", account = false, dark = true, stale = true)
+    /** Taller screen: the stale notice sits at the foot of Settings, below the fold in Arabic. */
+    @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStale() = settingsShot("settings_config_stale", account = false, stale = true)
+    @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStaleDark() = settingsShot("settings_config_stale_dark", account = false, dark = true, stale = true)
 
     private fun settingsShot(name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false) = shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
@@ -1005,6 +1006,7 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 
 /** A common phone density (420 dpi, not whole pixels per dp), on top of each class's language and screen size. */
 private const val PHONE_DENSITY = "+420dpi"
+private const val TALL_SCREEN = "+h1100dp"
 
 
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
