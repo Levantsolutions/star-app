@@ -117,3 +117,14 @@
 #ECFCCB
 #FECACA
 #FEE2E2
+# Lighter tile solids (liaison for the owner, device test of dev.10, finding 5, D-110): an app extension of
+# Brand Book v2.1, each as light as white text allows at AA (about 4.7:1). The owner can reverse it.
+#0876CA
+#0A8179
+#0F8546
+#51800A
+#617592
+#8D4FEB
+#C05208
+#DD1974
+#E31D1D
