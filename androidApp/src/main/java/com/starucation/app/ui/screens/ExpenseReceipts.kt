@@ -185,7 +185,11 @@ internal fun ReceiptsField(
         if (limits.roomFor(held.size)) {
             SecondaryButton(stringResource(if (use == FileUse.ATTACHMENTS) R.string.inbox_attach_file else R.string.expenses_choose_file), {
                 if (enabled && !reading) {
-                    try { choose.launch(limits.mimeTypes(HEIF_DECODES).toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
+                    try {
+                        choose.launch(limits.mimeTypes(HEIF_DECODES).toTypedArray())
+                    } catch (ignored: ActivityNotFoundException) {
+                        refusal = ReceiptRefusal.UNREADABLE
+                    }
                 }
             })
             if (camera) {
