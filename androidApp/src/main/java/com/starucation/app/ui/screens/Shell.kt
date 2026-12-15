@@ -20,6 +20,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -110,6 +113,8 @@ import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.format.stripBidiControls
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
+import com.starucation.core.nav.NotificationTarget
+import com.starucation.core.nav.NotificationTargets
 import com.starucation.core.nav.RoleNavigation
 import kotlin.math.roundToInt
 
@@ -326,7 +331,7 @@ private fun ShellScreen(
             else MoreScreen(padding, role, model) { onTab(Tab.Feature(it)) }
         is Tab.Feature -> when (t.module) {
             Module.TODAY -> HomeScreen(padding, model, role, onOpen = { module, id -> onFocus(id); onTab(Tab.Feature(module)) })
-            Module.NOTIFICATIONS -> NotificationsScreen(padding, model)
+            Module.NOTIFICATIONS -> NotificationsScreen(padding, model, role) { module, id -> onFocus(id); onTab(Tab.Feature(module)) }
             // Signing is real mode's (step 8c-2); the demo keeps its own documents to sign.
             Module.SIGNATURES -> if (model.isDemo) SignaturesScreen(padding, model, focus) else SigningScreen(padding, model, focus)
             Module.FEES -> FeesScreen(padding, model, focus)
@@ -427,9 +432,17 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, badge
     }
 }
 
+/**
+ * Notifications. A tap marks the row read and follows its route (contract step 1.1): the app screen it names, when this
+ * person has that screen; else its web path on the school's own address in the browser tab; else nothing more.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
+fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit = { _, _ -> }) {
     val state by model.state.collectAsState()
+    val context = LocalContext.current
+    // Null in the demo, which opens no web page.
+    val origin = model.webOrigin
     LaunchedEffect(Unit) { model.refreshNotifications() }
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -437,9 +450,15 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalAlignment = Alignment.CenterVertically) {
-                ScreenTitle(stringResource(R.string.module_notifications), Modifier.weight(1f))
-                if (state.unread > 0) QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() })
+            // Mark all read moves under the title when both do not fit (200% text), so the title never breaks mid-word.
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
+            ) {
+                ScreenTitle(stringResource(R.string.module_notifications), Modifier.align(Alignment.CenterVertically))
+                if (state.unread > 0) {
+                    QuietButton(stringResource(R.string.notifications_mark_all), { model.markAllRead() }, Modifier.align(Alignment.CenterVertically))
+                }
             }
         }
         state.notificationsSavedAt?.let { at -> item { OfflineNote(at) } }
@@ -453,10 +472,19 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel) {
                     // Contract v1 sends one plain-text `body`, user text: no HTML, bidi controls stripped, automatic direction.
                     // Only the text takes the message's direction; the row keeps the app's, so its chevron and spacing match the screen.
                     val title = stripBidiControls(item.body)
-                    ActionRow(title, null,
+                    val target = NotificationTargets.target(item, role, state.engine, webAvailable = origin != null)
+                    val follow: (() -> Unit)? = when (target) {
+                        is NotificationTarget.Screen -> ({ onOpen(target.module, target.focus) })
+                        is NotificationTarget.Web -> origin?.let { o -> { openInBrowser(context, o + target.path) } }
+                        NotificationTarget.None -> null
+                    }
+                    ActionRow(title, if (target is NotificationTarget.Web) stringResource(R.string.notifications_on_web) else null,
                         if (!item.read) stringResource(R.string.notifications_unread) else null,
-                        // A read notification has nothing left to do: no action, no chevron.
-                        onClick = if (item.read) null else ({ model.markRead(listOf(item.id)) }))
+                        // A read notification with nowhere to go has nothing left to do: no action, no chevron.
+                        onClick = if (item.read && follow == null) null else ({
+                            if (!item.read) model.markRead(listOf(item.id))
+                            follow?.invoke()
+                        }))
                 }
                 if (state.nextCursor != null) item { QuietButton(stringResource(R.string.load_more), model::loadMoreNotifications) }
             }

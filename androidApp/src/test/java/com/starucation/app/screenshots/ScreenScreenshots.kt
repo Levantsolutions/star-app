@@ -349,6 +349,14 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     @Test fun guardianToday() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today")
     @Test fun guardianNotifications() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications")
+
+    // Notification routes (contract step 1.1): a row with no screen the app has offers the school's website instead.
+    private val notes = Tab.Feature(Module.NOTIFICATIONS)
+    @Test fun guardianNotificationsWeb() = demo(Role.GUARDIAN, notes, "notifications_web", wrap = ::someOnTheWeb, webOrigin = origin)
+    @Test fun guardianNotificationsWebDark() =
+        demo(Role.GUARDIAN, notes, "notifications_web_dark", dark = true, wrap = ::someOnTheWeb, webOrigin = origin)
+    @Test fun guardianNotificationsWebLargeText() =
+        demo(Role.GUARDIAN, notes, "notifications_web_text200", fontScale = 2f, wrap = ::someOnTheWeb, webOrigin = origin)
     @Test fun guardianMore() = demo(Role.GUARDIAN, Tab.More, "more")
     @Test fun guardianMoreDark() = demo(Role.GUARDIAN, Tab.More, "more_dark", dark = true)
 
@@ -851,6 +859,17 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherGradingQueue() = demo(Role.TEACHER, queue, "grading_queue", webOrigin = origin)
     @Test fun teacherGradingQueueDark() = demo(Role.TEACHER, queue, "grading_queue_dark", dark = true, webOrigin = origin)
     @Test fun teacherGradingQueueLargeText() = demo(Role.TEACHER, queue, "grading_queue_text200", fontScale = 2f, webOrigin = origin)
+}
+
+/** The demo's notifications with every other one carrying no route and a web path, as a real one outside the app's screens does. */
+private fun someOnTheWeb(demo: SchoolDataSource): SchoolDataSource = object : SchoolDataSource by demo {
+    override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean) =
+        when (val page = demo.notifications(before, limit, unreadOnly)) {
+            is ApiResult.Ok -> ApiResult.Ok(
+                page.value.copy(items = page.value.items.mapIndexed { i, n -> if (i % 2 == 1) n.copy(route = null, link = "/portal/notices") else n }),
+            )
+            else -> page
+        }
 }
 
 /**
