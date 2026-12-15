@@ -665,7 +665,7 @@
     <string name="inbox_attachment_row">Anhang %1$d · %2$s</string>
     <string name="cd_remove_attachment">Anhang %1$d entfernen</string>
     <string name="inbox_attach_file">Datei anhängen</string>
-    <string name="inbox_files_count">Diese Antwort hat bereits die größtmögliche Zahl an Anhängen.</string>
+    <string name="inbox_files_count">Diese Nachricht hat bereits die größtmögliche Zahl an Anhängen.</string>
     <string name="inbox_files_total">Zusammen sind diese Dateien zu groß zum Senden. Entfernen Sie eine und versuchen Sie es erneut.</string>
     <string name="inbox_reply_files_refused">Die Antwort wurde nicht gesendet. Ein Anhang hat vielleicht den falschen Typ oder ist zu groß. Prüfen Sie die Dateien und versuchen Sie es erneut.</string>
     <string name="inbox_reading_file">Datei wird gelesen…</string>
@@ -673,6 +673,40 @@
     <string name="inbox_reply_sent_unread">Antwort gesendet. Die Rückmeldung der Schule konnte nicht gelesen werden.</string>
     <string name="inbox_reply_unsure">Die Verbindung oder der Server ist ausgefallen, daher wurde diese Antwort vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>
     <string name="inbox_reply_too_long">Diese Antwort ist zu lang. Kürzen Sie sie, um sie zu senden.</string>
+    <!-- A new message (D-119, NATIVE-INBOX-RECIPIENTS-1). -->
+    <string name="inbox_new">Neue Nachricht</string>
+    <string name="inbox_new_continue">Neue Nachricht fortsetzen</string>
+    <string name="inbox_new_heading">Neue Nachricht</string>
+    <string name="inbox_new_on_web">Neue Nachrichten schreiben Sie auf der Website der Schule.</string>
+    <string name="inbox_new_read_only">Dieses Konto kann Nachrichten lesen, aber keine neuen beginnen.</string>
+    <string name="inbox_new_to">An</string>
+    <string name="inbox_new_none_chosen">Noch niemand gewählt. Wählen Sie unten Personen oder Gruppen.</string>
+    <string name="inbox_new_no_one">Wählen Sie mindestens eine Person oder Gruppe.</string>
+    <string name="inbox_new_too_many">Diese Nachricht hat zu viele Personen oder Gruppen. Entfernen Sie einige, um sie zu senden.</string>
+    <string name="inbox_new_nobody">Dieses Konto kann niemandem schreiben.</string>
+    <string name="inbox_new_search">Namen suchen</string>
+    <string name="inbox_new_no_match">Niemand passt zu dieser Suche.</string>
+    <string name="inbox_new_groups">Gruppen</string>
+    <string name="inbox_new_people">Personen</string>
+    <string name="inbox_new_more">%1$s von %2$s angezeigt. Suchen Sie, um weitere zu finden.</string>
+    <string name="inbox_new_subject">Betreff</string>
+    <string name="inbox_new_subject_empty">Schreiben Sie zuerst einen Betreff.</string>
+    <string name="inbox_new_subject_too_long">Dieser Betreff ist zu lang. Kürzen Sie ihn, um die Nachricht zu senden.</string>
+    <string name="inbox_new_body">Ihre Nachricht</string>
+    <string name="inbox_new_empty">Schreiben Sie zuerst Ihre Nachricht.</string>
+    <string name="inbox_new_too_long">Diese Nachricht ist zu lang. Kürzen Sie sie, um sie zu senden.</string>
+    <string name="inbox_new_send">Nachricht senden</string>
+    <string name="inbox_new_sent">Nachricht gesendet.</string>
+    <string name="inbox_new_sent_unread">Nachricht gesendet. Die Antwort der Schule konnte nicht gelesen werden.</string>
+    <string name="inbox_new_refused">Die Schule hat diese Nachricht nicht angenommen. Prüfen Sie sie und versuchen Sie es erneut.</string>
+    <string name="inbox_new_files_refused">Die Nachricht wurde nicht gesendet. Ein Anhang hat vielleicht einen falschen Typ oder ist zu groß. Prüfen Sie die Dateien und versuchen Sie es erneut.</string>
+    <string name="inbox_new_unsure">Die Verbindung oder der Server ist ausgefallen, daher wurde diese Nachricht vielleicht gesendet. Prüfen Sie „Gesendet“, bevor Sie es erneut versuchen.</string>
+    <string name="inbox_new_screened">Nachrichten an Schülerinnen und Schüler werden auf Schutzbedenken geprüft.</string>
+    <string name="inbox_new_monitored">Ihre gesendeten Nachrichten werden überwacht. Schutzrelevante Stichwörter werden automatisch an die für den Schutz zuständige Person Ihrer Schule gemeldet.</string>
+    <plurals name="inbox_new_group_count">
+        <item quantity="one">%d Person</item>
+        <item quantity="other">%d Personen</item>
+    </plurals>
     <!-- Teacher assignments and grading queue (wiring step 6b) -->
     <string name="teacher_work_on_web">Die Korrektur erfolgt im Web.</string>
     <string name="teacher_work_open_web">Zum Korrigieren das Web öffnen</string>

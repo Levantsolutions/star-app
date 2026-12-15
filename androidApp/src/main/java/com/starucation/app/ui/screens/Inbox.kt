@@ -63,16 +63,23 @@ private const val REPLY_COUNT_FROM = 500
  * The school inbox (step 1.2, feature `inbox`; wiring steps 3d-4a and 3d-4b): a folder at a time, each message as
  * its sender, subject, preview and day, and a reply to a received message where the answer allows writing. The
  * contract serves no message page and no mark-read, so the screen says the whole message opens on the school's
- * website. When the school's safeguarding review flags a reply, its notice shows exactly as returned. Subjects,
+ * website. A new message (D-119) is written on its own page (InboxCompose.kt) for the roles the contract allows. When
+ * the school's safeguarding review flags a reply or a new message, its notice shows exactly as returned. Subjects,
  * previews, names and replies are shown as plain text and never logged or notified.
  */
 @Composable
 fun InboxScreen(padding: PaddingValues, model: ShellModel, list: LazyListState = rememberLazyListState()) {
     val state by model.inbox.state.collectAsState()
+    val compose by model.inbox.compose.state.collectAsState()
     LaunchedEffect(Unit) { model.inbox.refresh() }
     val shell = model.state.collectAsState().value
     val zone = shell.schoolTimeZone
     val canReply = model.isDemo || shell.engine.canWriteFeature(PlatformFeatures.INBOX)
+    if (compose.open) {
+        NewMessagePage(padding, compose, model.inbox.compose)
+        return
+    }
+    val mayCompose = ComposeGates.mayCompose(shell.me?.role, canReply) && state.reply == null && !state.sending
     val scroll = list
     // After a reply, the confirmation or the school's safeguarding notice sits just under the heading and folders: go
     // back to the top so it is in view with the heading that names the screen.
@@ -85,8 +92,9 @@ fun InboxScreen(padding: PaddingValues, model: ShellModel, list: LazyListState =
     ) {
         item { Text(stringResource(R.string.module_messages), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
         item { FolderChips(state.folder) { model.inbox.open(it) } }
+        newMessageEntry(compose, mayCompose, model.inbox.compose)
         // The note stays whatever the list does (loading, failed, another folder), so a school's notice never vanishes.
-        state.sent?.let { sent -> item(key = "reply:sent") { SentNote(sent) } }
+        state.sent?.let { sent -> item(key = "reply:sent") { SentNote(sent, state.sentNew) } }
         // A draft whose message is not in the list (a later page, or gone) is shown on its own, so it can still be
         // sent or discarded.
         val listed = (state.list as? Load.Ready)?.value?.items.orEmpty()
@@ -225,13 +233,13 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
  * not be read says it was sent, and still shows any notice that could be read.
  */
 @Composable
-private fun SentNote(sent: MailSent) {
+private fun SentNote(sent: MailSent, isNew: Boolean) {
     val notice = sent.notice?.takeIf { it.isNotBlank() && (sent.flagged || !sent.readable) }
     when {
         notice != null -> Notice(isolate(notice), NoticeTone.INFO)
         sent.flagged -> Notice(stringResource(R.string.inbox_reply_flagged), NoticeTone.INFO)
-        !sent.readable -> Notice(stringResource(R.string.inbox_reply_sent_unread), NoticeTone.INFO)
-        else -> Confirmation(stringResource(R.string.inbox_reply_sent))
+        !sent.readable -> Notice(stringResource(if (isNew) R.string.inbox_new_sent_unread else R.string.inbox_reply_sent_unread), NoticeTone.INFO)
+        else -> Confirmation(stringResource(if (isNew) R.string.inbox_new_sent else R.string.inbox_reply_sent))
     }
 }
 

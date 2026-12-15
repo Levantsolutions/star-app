@@ -5,12 +5,14 @@ import com.starucation.app.ui.screens.Load
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.InboxData
+import com.starucation.core.data.MailDirectory
 import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.data.NewMail
 import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.expenses.ReceiptLimits
 import com.starucation.core.expenses.ReceiptType
@@ -51,6 +53,10 @@ class InboxModelTest {
             val ids = if (page == 1) (1..25) else (26..30)
             return ApiResult.Ok(MailPage(ids.map { mail("r$it") }, 30, 3, page, 25))
         }
+
+        override suspend fun recipients(): ApiResult<MailDirectory> = ApiResult.Failed(ApiError.NotFound)
+
+        override suspend fun send(mail: NewMail, files: List<ReceiptFile>): ApiResult<MailSent> = ApiResult.Failed(ApiError.NotFound)
     }
 
     private fun model(source: InboxData, errors: MutableList<ApiError>) =
@@ -110,6 +116,8 @@ class InboxModelTest {
         val m = model(object : InboxData {
             override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> = error("boom")
             override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> = error("boom")
+            override suspend fun recipients(): ApiResult<MailDirectory> = error("boom")
+            override suspend fun send(mail: NewMail, files: List<ReceiptFile>): ApiResult<MailSent> = error("boom")
         }, mutableListOf())
         m.refresh()
         assertEquals(Load.Failed(ApiError.Unexpected), m.state.value.list)

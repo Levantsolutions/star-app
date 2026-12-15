@@ -9,7 +9,8 @@ import com.starucation.core.expenses.ReceiptLimits
 
 /**
  * The inbox in real mode (step 1.2, feature `inbox`). Reading needs the answer to list `inbox`; a reply needs it for
- * writing, and only to a message the app offers a reply to. Otherwise nothing is sent.
+ * writing, and only to a message the app offers a reply to; a new message and its list of recipients need it for
+ * writing too. Otherwise nothing is sent.
  */
 class PlatformInbox(
     private val api: InboxApi,
@@ -28,4 +29,14 @@ class PlatformInbox(
     }
 
     override fun attachmentLimits(): ReceiptLimits = ReceiptLimits.inbox(answers.value)
+
+    // The list serves only a new message, so it is read only where the answer allows writing.
+    override suspend fun recipients(): ApiResult<MailDirectory> =
+        if (answers.value.canWrite(PlatformFeatures.INBOX)) api.recipients(token()) else ApiResult.Failed(ApiError.NotOpenToApp)
+
+    override suspend fun send(mail: NewMail, files: List<ReceiptFile>): ApiResult<MailSent> = when {
+        !answers.value.canWrite(PlatformFeatures.INBOX) -> ApiResult.Failed(ApiError.NotOpenToApp)
+        files.isNotEmpty() && !attachmentLimits().sendableAll(files) -> ApiResult.Failed(ApiError.Invalid(null))
+        else -> api.send(token(), mail, files)
+    }
 }

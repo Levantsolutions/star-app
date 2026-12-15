@@ -672,7 +672,7 @@
     <string name="inbox_attachment_row">Pièce jointe %1$d · %2$s</string>
     <string name="cd_remove_attachment">Retirer la pièce jointe %1$d</string>
     <string name="inbox_attach_file">Joindre un fichier</string>
-    <string name="inbox_files_count">Cette réponse a atteint le nombre maximal de pièces jointes.</string>
+    <string name="inbox_files_count">Ce message a atteint le nombre maximal de pièces jointes.</string>
     <string name="inbox_files_total">Ensemble, ces fichiers sont trop volumineux. Retirez-en un et réessayez.</string>
     <string name="inbox_reply_files_refused">La réponse n\'a pas été envoyée. Une pièce jointe est peut-être d\'un type non accepté ou trop volumineuse. Vérifiez les fichiers et réessayez.</string>
     <string name="inbox_reading_file">Lecture du fichier…</string>
@@ -680,6 +680,41 @@
     <string name="inbox_reply_sent_unread">Réponse envoyée. La réponse de l\'école n\'a pas pu être lue.</string>
     <string name="inbox_reply_unsure">La connexion ou le serveur a échoué : cette réponse a peut-être été envoyée. Vérifiez les messages envoyés avant de réessayer.</string>
     <string name="inbox_reply_too_long">Cette réponse est trop longue. Raccourcissez-la pour l\'envoyer.</string>
+    <!-- A new message (D-119, NATIVE-INBOX-RECIPIENTS-1). -->
+    <string name="inbox_new">Nouveau message</string>
+    <string name="inbox_new_continue">Reprendre le nouveau message</string>
+    <string name="inbox_new_heading">Nouveau message</string>
+    <string name="inbox_new_on_web">Pour écrire un nouveau message, utilisez le site web de l\'école.</string>
+    <string name="inbox_new_read_only">Ce compte peut lire les messages, mais ne peut pas en écrire de nouveaux.</string>
+    <string name="inbox_new_to">À</string>
+    <string name="inbox_new_none_chosen">Personne n\'est encore choisi. Choisissez des personnes ou des groupes ci-dessous.</string>
+    <string name="inbox_new_no_one">Choisissez au moins une personne ou un groupe.</string>
+    <string name="inbox_new_too_many">Ce message compte trop de personnes ou de groupes. Retirez-en pour l\'envoyer.</string>
+    <string name="inbox_new_nobody">Ce compte ne peut écrire à personne.</string>
+    <string name="inbox_new_search">Rechercher un nom</string>
+    <string name="inbox_new_no_match">Personne ne correspond à cette recherche.</string>
+    <string name="inbox_new_groups">Groupes</string>
+    <string name="inbox_new_people">Personnes</string>
+    <string name="inbox_new_more">%1$s sur %2$s affichés. Lancez une recherche pour trouver les autres.</string>
+    <string name="inbox_new_subject">Objet</string>
+    <string name="inbox_new_subject_empty">Écrivez d\'abord un objet.</string>
+    <string name="inbox_new_subject_too_long">Cet objet est trop long. Raccourcissez-le pour envoyer le message.</string>
+    <string name="inbox_new_body">Votre message</string>
+    <string name="inbox_new_empty">Écrivez d\'abord votre message.</string>
+    <string name="inbox_new_too_long">Ce message est trop long. Raccourcissez-le pour l\'envoyer.</string>
+    <string name="inbox_new_send">Envoyer le message</string>
+    <string name="inbox_new_sent">Message envoyé.</string>
+    <string name="inbox_new_sent_unread">Message envoyé. La réponse de l\'école n\'a pas pu être lue.</string>
+    <string name="inbox_new_refused">L\'école n\'a pas accepté ce message. Vérifiez-le et réessayez.</string>
+    <string name="inbox_new_files_refused">Le message n\'a pas été envoyé. Une pièce jointe est peut-être d\'un type non accepté ou trop volumineuse. Vérifiez les fichiers et réessayez.</string>
+    <string name="inbox_new_unsure">La connexion ou le serveur a échoué : ce message a peut-être été envoyé. Vérifiez les messages envoyés avant de réessayer.</string>
+    <string name="inbox_new_screened">Les messages adressés aux élèves sont vérifiés pour repérer tout problème de protection.</string>
+    <string name="inbox_new_monitored">Les messages que vous envoyez sont surveillés. Les mots-clés de protection sont signalés automatiquement au responsable de la protection de votre école.</string>
+    <plurals name="inbox_new_group_count">
+        <item quantity="one">%d personne</item>
+        <item quantity="many">%d personnes</item>
+        <item quantity="other">%d personnes</item>
+    </plurals>
     <!-- Teacher assignments and grading queue (wiring step 6b) -->
     <string name="teacher_work_on_web">La correction se fait sur le web.</string>
     <string name="teacher_work_open_web">Ouvrir le web pour corriger</string>

@@ -11,6 +11,9 @@ import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailSent
+import com.starucation.core.data.MailContact
+import com.starucation.core.data.MailDirectory
+import com.starucation.core.data.MailGroup
 import com.starucation.core.data.FeeStatus
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.CheckoutStatus
@@ -574,6 +577,28 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianInboxReplyFlagged() = inboxShot("inbox_reply_flagged", reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedDark() = inboxShot("inbox_reply_flagged_dark", dark = true, reply = shotReply, send = true)
     @Test fun guardianInboxReplyFlaggedLargeText() = inboxShot("inbox_reply_flagged_text200", fontScale = 2f, reply = shotReply, send = true)
+    // ---- a new message (wiring step 10b): the page with one teacher and a class's families chosen, and the checks after an empty send ----
+    private fun newShot(name: String, fontScale: Float = 1f, dark: Boolean = false, tried: Boolean = false) = demo(
+        Role.GUARDIAN, Tab.Feature(Module.MESSAGES), name, fontScale = fontScale, dark = dark,
+        wrap = { inner -> inboxSource(inner, arabic) },
+        prepare = { shell ->
+            shell.inbox.open(MailFolder.INBOX)
+            shell.inbox.compose.start()
+            if (tried) {
+                shell.inbox.compose.send()
+            } else {
+                val d = (shell.inbox.compose.state.value.directory as Load.Ready).value
+                shell.inbox.compose.toggle(d.users.first())
+                shell.inbox.compose.editSubject(if (arabic) "موعد مع المعلمة" else "A meeting with the teacher")
+                shell.inbox.compose.editText(if (arabic) "هل يمكننا اللقاء يوم الأربعاء بعد المدرسة؟" else "Could we meet on Wednesday after school?")
+            }
+        },
+    )
+
+    @Test fun guardianInboxNew() = newShot("inbox_new")
+    @Test fun guardianInboxNewDark() = newShot("inbox_new_dark", dark = true)
+    @Test fun guardianInboxNewLargeText() = newShot("inbox_new_text200", fontScale = 2f)
+    @Test fun guardianInboxNewTried() = newShot("inbox_new_tried", tried = true)
 
     @Test fun guardianEvents() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events")
     @Test fun guardianEventsDark() = demo(Role.GUARDIAN, Tab.Feature(Module.EVENTS), "events_dark", dark = true)
@@ -1056,7 +1081,32 @@ internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSo
 
         override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> =
             ApiResult.Ok(MailSent("m-sent", 1, flagged = true, heldFromGuardian = true, notice = shotNotice(arabic)))
+
+        override suspend fun recipients(): ApiResult<MailDirectory> = ApiResult.Ok(shotDirectory(arabic))
     }
+
+/** Made-up people and groups a family may write to, in the school's language. */
+private fun shotDirectory(arabic: Boolean): MailDirectory = if (arabic) {
+    MailDirectory(
+        users = listOf(
+            MailContact("u-a", "المعلمة الأولى", "TEACHER", "معلمة الصف"),
+            MailContact("u-c", "المعلم الثاني", "TEACHER", "معلم"),
+            MailContact("u-o", "مكتب المدرسة", "STAFF", "الإدارة"),
+        ),
+        groups = listOf(MailGroup("role:TEACHER", "معلمو المدرسة", 12)),
+        readOnly = false, monitored = false, staffScreened = false,
+    )
+} else {
+    MailDirectory(
+        users = listOf(
+            MailContact("u-a", "Teacher One", "TEACHER", "Class teacher"),
+            MailContact("u-c", "Teacher Two", "TEACHER", "Teacher"),
+            MailContact("u-o", "School Office", "STAFF", "Office"),
+        ),
+        groups = listOf(MailGroup("role:TEACHER", "The school's teachers", 12)),
+        readOnly = false, monitored = false, staffScreened = false,
+    )
+}
 
 /**
  * Made-up invoices as the platform lists them (wiring step 4a), in the school's language and currency: one overdue, one

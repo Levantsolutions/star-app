@@ -2,20 +2,25 @@ package com.starucation.core.demo
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.InboxApi
 import com.starucation.core.data.InboxData
+import com.starucation.core.data.MailContact
+import com.starucation.core.data.MailDirectory
 import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
 import com.starucation.core.data.MailPerson
 import com.starucation.core.data.MailRules
 import com.starucation.core.data.MailSent
+import com.starucation.core.data.NewMail
 import com.starucation.core.expenses.ReceiptFile
 import com.starucation.core.expenses.ReceiptLimits
+import com.starucation.core.model.Role
 
 /**
  * The demo's inbox: the dataset's made-up messages for this persona in the inbox folder, newest first; the other
- * folders are empty. A message reads as unread until the demo marks it done, as on home. A reply is accepted and kept
- * nowhere. No network call.
+ * folders are empty. A message reads as unread until the demo marks it done, as on home. A reply or a new message is
+ * accepted and kept nowhere; a new message may go to the made-up staff who wrote to this persona. No network call.
  */
 internal class DemoInbox(
     private val data: DemoDataset,
@@ -39,7 +44,27 @@ internal class DemoInbox(
         return ApiResult.Ok(MailSent("demo-reply-$replies", 1, flagged = false, heldFromGuardian = false, notice = null))
     }
 
+    // As on the platform, a pupil may not start a message; anyone else may write to the made-up staff who wrote to them.
+    override suspend fun recipients(): ApiResult<MailDirectory> {
+        if (isPupil()) return ApiResult.Failed(ApiError.NotFound)
+        val users = data.messages.filter { it.forId == personaId }.map { it.from }.distinct().mapIndexed { i, name ->
+            MailContact("demo-staff-${i + 1}", name, "STAFF", "")
+        }
+        return ApiResult.Ok(MailDirectory(users, emptyList(), readOnly = false, monitored = false, staffScreened = false))
+    }
+
+    override suspend fun send(mail: NewMail, files: List<ReceiptFile>): ApiResult<MailSent> {
+        if (isPupil() || InboxApi.newBody(mail) == null || !ReceiptLimits.INBOX.sendableAll(files)) {
+            return ApiResult.Failed(ApiError.Invalid(null))
+        }
+        replies += 1
+        val reached = mail.to.distinctBy { it.id }.size + mail.groups.sumOf { it.count }
+        return ApiResult.Ok(MailSent("demo-new-$replies", reached, flagged = false, heldFromGuardian = false, notice = null))
+    }
+
     private var replies = 0
+
+    private fun isPupil() = data.personas.firstOrNull { it.id == personaId }?.role == Role.STUDENT
 
     private fun messages(): List<MailItem> = data.messages.filter { it.forId == personaId }.sortedBy { it.hoursAgo }.map { m ->
         MailItem(

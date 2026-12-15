@@ -83,6 +83,9 @@ object ContractV1 {
     // Wiring step 3d-4b: a reply to a message in the inbox.
     val INBOX_SEND = Route(HttpMethod.POST, "/api/v1/mobile/inbox")
 
+    // NATIVE-INBOX-RECIPIENTS-1 (feature `inbox`, after step 1.9): whom a new message may go to (D-119).
+    val INBOX_RECIPIENTS = Route(HttpMethod.GET, "/api/v1/mobile/inbox/recipients")
+
     // Step 1.2 (wiring step 4a): the fees of the guardian's linked children, read only.
     val FEES = Route(HttpMethod.GET, "/api/v1/mobile/fees")
 
@@ -148,7 +151,7 @@ object ContractV1 {
         EVENTS, EVENT, EVENT_REPLY,
         FORMS, FORM, FORM_SLIP,
         FAMILY_NOTICES, FAMILY_NOTICE_CANCEL, FAMILY_NOTICE_CREATE,
-        INBOX, INBOX_SEND,
+        INBOX, INBOX_SEND, INBOX_RECIPIENTS,
         FEES, FEES_CHECKOUT, FEES_CHECKOUT_STATUS,
         PUPIL_OVERVIEW, PUPIL_WORK, PUPIL_PROGRESS, PUPIL_TIMETABLE,
         TEACHER_CLASSES, TEACHER_ROSTER, TEACHER_ATTENDANCE, TEACHER_ATTENDANCE_SAVE,
