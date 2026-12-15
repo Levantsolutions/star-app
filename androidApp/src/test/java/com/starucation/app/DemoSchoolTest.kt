@@ -5,6 +5,10 @@ import com.starucation.app.ui.Screen
 import com.starucation.app.ui.demoLanguage
 import com.starucation.app.ui.demoSchool
 import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoSource
+import com.starucation.core.model.CalendarDate
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
@@ -21,6 +25,20 @@ class DemoSchoolTest {
         assertNull(Screen.DemoPicker().demoSchool(data), "the school list keeps the app's language")
         assertEquals("arabic", Screen.DemoPicker("arabic").demoSchool(data))
         assertNull(Screen.Welcome.demoSchool(data))
+    }
+
+    @Test
+    fun theDemoBelongsToItsRolesSchoolSoSwitchRoleOpensThatSchool() {
+        fun demo(personaId: String) =
+            Screen.Demo(personaId, DemoSource(data, DemoProgress(Memory), personaId, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }))
+        assertEquals("arabic", demo("arabic-guardian").demoSchool(data))
+        assertEquals("lycee", demo("lycee-tch-3").demoSchool(data))
+    }
+
+    private object Memory : DemoProgressStore {
+        override fun load(): String? = null
+        override fun save(json: String) = Unit
+        override fun clear() = Unit
     }
 
     @Test

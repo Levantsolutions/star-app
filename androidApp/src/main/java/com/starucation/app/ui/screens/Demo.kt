@@ -56,7 +56,7 @@ import com.starucation.core.model.Role
  */
 @Composable
 fun DemoPickerScreen(vm: AppViewModel, schoolId: String?) =
-    DemoPickerContent(vm.demoDataset(), schoolId, vm::endDemo, vm::startDemo, vm::resetDemoProgress, onSchool = vm::pickDemoSchool)
+    DemoPickerContent(vm.demoDataset(), schoolId, vm::endDemo, vm::startDemo, vm::resetDemoProgress, onSchool = vm::openDemo)
 
 /**
  * The picker without the view model: the school list, or the role step of [schoolId]. The role step shows in that

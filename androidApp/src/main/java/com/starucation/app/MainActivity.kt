@@ -259,8 +259,8 @@ class MainActivity : FragmentActivity() {
         SystemBars(dark)
         // The role picker and the demo show the school's language (D-107); the school list keeps the app's.
         val demoSchool = remember(screen) { screen.demoSchool(vm.demoDataset()) }
-        val inDemo = screen is Screen.Demo || screen is Screen.DemoPicker
-        LaunchedEffect(inDemo) { if (!inDemo) demoFollowsPhone = false }
+        // "Same as phone" lasts while the same school is in use: another school, or leaving the demo, starts afresh.
+        LaunchedEffect(demoSchool) { demoFollowsPhone = false }
         val demoLanguage = remember(demoSchool, demoFollowsPhone) { demoSchool?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
         val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
         val familyFace = role?.usesFamilyFace ?: true

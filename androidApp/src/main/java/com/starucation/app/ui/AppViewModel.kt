@@ -243,10 +243,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val demoEnabled: Boolean get() = BuildConfig.DEMO_ENABLED
 
-    fun openDemo() { if (demoEnabled) _screen.value = Screen.DemoPicker() }
-
-    /** The picker's school step: a school opens its role step; null goes back to the school list. */
-    fun pickDemoSchool(schoolId: String?) { _screen.value = Screen.DemoPicker(schoolId) }
+    /** The demo picker: the school list, or the role step of [schoolId] (a school chosen on the list). */
+    fun openDemo(schoolId: String? = null) { if (demoEnabled) _screen.value = Screen.DemoPicker(schoolId) }
 
     fun startDemo(personaId: String) {
         val data = graph.demoDataset()
