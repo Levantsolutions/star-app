@@ -143,13 +143,20 @@ class UploadPrepTest {
     private fun webpChunk(type: String, data: ByteArray): ByteArray =
         type.toByteArray() + le(data.size) + data + if (data.size % 2 == 1) byteArrayOf(0) else ByteArray(0)
 
-    /** Rewrites a simple WebP (one VP8 chunk) in the extended form, flagged as carrying EXIF and XMP, with [extra] after the image. */
-    private fun extendedWebp(simple: ByteArray, width: Int, height: Int, extra: ByteArray): ByteArray {
-        assertEquals("VP8 ", String(simple.copyOfRange(12, 16), Charsets.ISO_8859_1), "a simple lossy WebP")
-        val image = simple.copyOfRange(12, simple.size)
+    /**
+     * Adds [extra] after the image and flags the file as carrying EXIF and XMP: a simple WebP (one VP8 chunk) is rewritten
+     * in the extended form; an extended one (VP8X first, as some encoders write) keeps its header with the flags added.
+     */
+    private fun extendedWebp(webp: ByteArray, width: Int, height: Int, extra: ByteArray): ByteArray {
         val flags = 0x08 or 0x04
-        val vp8x = byteArrayOf(flags.toByte(), 0, 0, 0) + le24(width - 1) + le24(height - 1)
-        val body = "WEBP".toByteArray() + webpChunk("VP8X", vp8x) + image + extra
+        val first = String(webp.copyOfRange(12, 16), Charsets.ISO_8859_1)
+        val chunks = when (first) {
+            "VP8X" -> webp.copyOfRange(12, webp.size).also { it[8] = (it[8].toInt() or flags).toByte() }
+            "VP8 " -> webpChunk("VP8X", byteArrayOf(flags.toByte(), 0, 0, 0) + le24(width - 1) + le24(height - 1)) +
+                webp.copyOfRange(12, webp.size)
+            else -> error("an unexpected WebP: $first")
+        }
+        val body = "WEBP".toByteArray() + chunks + extra
         return "RIFF".toByteArray() + le(body.size) + body
     }
 
