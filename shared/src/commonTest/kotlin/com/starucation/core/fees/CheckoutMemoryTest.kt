@@ -21,8 +21,16 @@ class CheckoutMemoryTest {
     private class Box(var text: String? = null, val failing: Boolean = false) : CheckoutMemory {
         var writes = 0
         override fun load(): String? = if (failing) error("store unavailable") else text
-        override fun save(text: String) { if (failing) error("store unavailable"); writes++; this.text = text }
-        override fun clear() { if (failing) error("store unavailable"); writes++; text = null }
+        override fun save(text: String) {
+            check(!failing) { "store unavailable" }
+            writes++
+            this.text = text
+        }
+        override fun clear() {
+            check(!failing) { "store unavailable" }
+            writes++
+            text = null
+        }
     }
 
     private class Fees : FeesData {
