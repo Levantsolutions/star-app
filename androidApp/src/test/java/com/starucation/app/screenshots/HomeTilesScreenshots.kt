@@ -42,6 +42,7 @@ import java.time.ZoneOffset
 /**
  * The whole tile grid of the family and student homes, light and dark (owner device test of dev.10, finding 5,
  * D-110), on a tall window so every tile is on screen at once: the colours side by side as a person sees them.
+ * Proof copy on main's colours: records the "before" grid for PR 74. Not for merge.
  */
 abstract class HomeTilesScreenshots(private val lang: String) {
     @get:Rule
