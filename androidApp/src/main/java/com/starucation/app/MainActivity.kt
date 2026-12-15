@@ -52,6 +52,7 @@ import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
+import com.starucation.app.ui.screens.ShellMemory
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.SignInScreen
 import com.starucation.app.ui.screens.TwoStepScreen
@@ -305,7 +306,7 @@ class MainActivity : FragmentActivity() {
                 s.source, scope, ::killSwitches,
                 onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
                 onUpdateRequired = vm::updateRequired,
-                lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
+                memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts),
             ).also { it.webOrigin = vm.webOrigin }
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
@@ -356,7 +357,7 @@ class MainActivity : FragmentActivity() {
         val model = remember(s.personaId, s.source) {
             ShellModel(
                 s.source, scope, ::killSwitches, onSignInAgain = { _ -> }, onUpdateRequired = {},
-                lastChild = PrefsChildMemory(displaySizeKey(s) + ".child"),
+                memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child")),
             )
         }
         val data = remember { vm.demoDataset() }

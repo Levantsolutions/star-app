@@ -22,13 +22,18 @@ import com.starucation.core.data.Receipt
  * is shown, never looped.
  *
  * At most one checkout per invoice is held. While one is open, "Pay" on that invoice reads its result first and opens the
- * same page again if it is still pending, rather than starting another. Keys, refs and URLs live in memory only, never in
- * saved state, logs or notifications, and [clear] drops them all (sign-out).
+ * same page again if it is still pending, rather than starting another. Keys and URLs live in memory only, never in
+ * saved state, logs or notifications. A started checkout's ref and invoice id are also kept in [memory] (D-113), so its
+ * result can still be read after the app was closed by the system; a checkout read back after that has no URL, so a pending
+ * one is not reopened. A kept checkout is dropped once its result is settled (paid, closed, or missing) and after
+ * 24 hours, and [clear] drops everything (sign-out).
  */
 class CheckoutFlow(
     private val source: FeesData,
     private val stepUp: suspend (code: String) -> StepUpAnswer,
     private val newKey: () -> String,
+    private val memory: CheckoutMemory = CheckoutMemory.None,
+    private val nowMillis: () -> Long = { 0L },
 ) {
 
     sealed interface Problem {
@@ -68,11 +73,18 @@ class CheckoutFlow(
     }
 
     private class Attempt(var key: String?, var ref: String? = null, var url: String? = null, var serverErrors: Int = 0) {
+        /** When the hosted checkout started (set with [ref]). */
+        var startedAt: Long = 0L
         override fun toString(): String = "Attempt(<redacted>)"
     }
 
-    /** Invoice id to its one attempt. */
-    private val attempts = mutableMapOf<String, Attempt>()
+    /** Invoice id to its one attempt; the checkouts kept from before the app was closed come back without a URL. */
+    private val attempts: MutableMap<String, Attempt> = HeldCheckout.decode(load(), nowMillis()).associateTo(mutableMapOf()) {
+        it.invoiceId to Attempt(key = null, ref = it.ref).apply { startedAt = it.startedAtMillis }
+    }
+
+    /** The text last written to [memory], so an unchanged state is not written again. */
+    private var saved: String? = encodeHeld()
 
     /** The invoice waiting for a step-up code. */
     private var waiting: String? = null
@@ -81,13 +93,13 @@ class CheckoutFlow(
     private var generation = 0
 
     /** True while a hosted checkout is held for [invoiceId] (its result can be read). */
-    fun hasCheckout(invoiceId: String): Boolean = attempts[invoiceId]?.ref != null
+    fun hasCheckout(invoiceId: String): Boolean { dropOld(); return attempts[invoiceId]?.ref != null }
 
     /** The invoices with a hosted checkout held, for reading their results when the person comes back to the app. */
-    fun openCheckouts(): List<String> = attempts.filterValues { it.ref != null }.keys.toList()
+    fun openCheckouts(): List<String> { dropOld(); return attempts.filterValues { it.ref != null }.keys.toList() }
 
     /** Drops the checkout held for [invoiceId] (the app refused to open its page). */
-    fun forget(invoiceId: String) { attempts.remove(invoiceId) }
+    fun forget(invoiceId: String) { attempts.remove(invoiceId); sync() }
 
     /**
      * Leaving the fees screen: every key not yet answered with a checkout is dropped, and so is the step-up prompt. A
@@ -97,20 +109,29 @@ class CheckoutFlow(
         attempts.entries.removeAll { it.value.ref == null }
         waiting = null
         generation++
+        sync()
     }
 
-    /** Drops every key, ref and URL (sign-out, or leaving the account). */
-    fun clear() { attempts.clear(); waiting = null; generation++ }
+    /** Drops every key, ref and URL, and the kept checkouts (sign-out, or leaving the account). */
+    fun clear() {
+        attempts.clear(); waiting = null; generation++
+        saved = null
+        runCatching { memory.clear() }
+    }
 
     /** Leaves the step-up prompt without a code: that attempt ends. */
     fun cancelStepUp() {
         waiting?.let { attempts.remove(it) }
         waiting = null
         generation++
+        sync()
     }
 
     /** The person's tap on "Pay" for [invoiceId]. */
-    suspend fun pay(invoiceId: String): State {
+    suspend fun pay(invoiceId: String): State = try { payNow(invoiceId) } finally { sync() }
+
+    private suspend fun payNow(invoiceId: String): State {
+        dropOld()
         val held = attempts[invoiceId]
         if (held?.ref != null) return payAgain(invoiceId)
         val attempt = held ?: Attempt(newKey()).also { attempts[invoiceId] = it }
@@ -118,7 +139,7 @@ class CheckoutFlow(
     }
 
     /** A checkout is already held: read its result first, and open the same page again only while it is pending. */
-    private suspend fun payAgain(invoiceId: String): State = when (val s = readResult(invoiceId)) {
+    private suspend fun payAgain(invoiceId: String): State = when (val s = read(invoiceId)) {
         is State.Pending -> attempts[invoiceId]?.url?.let { State.Open(invoiceId, it) } ?: s
         is State.Expired -> {
             // Closed without a payment: a new attempt with a new key.
@@ -129,7 +150,10 @@ class CheckoutFlow(
     }
 
     /** Reads the result of the held checkout for [invoiceId] ("Check payment", or coming back to the app). */
-    suspend fun readResult(invoiceId: String): State {
+    suspend fun readResult(invoiceId: String): State = try { read(invoiceId) } finally { sync() }
+
+    private suspend fun read(invoiceId: String): State {
+        dropOld()
         val attempt = attempts[invoiceId]
         val ref = attempt?.ref ?: return State.Idle
         val asked = generation
@@ -150,7 +174,9 @@ class CheckoutFlow(
     }
 
     /** The code typed into the step-up prompt: an authenticator code or a recovery code. */
-    suspend fun confirmStepUp(code: String): State {
+    suspend fun confirmStepUp(code: String): State = try { confirm(code) } finally { sync() }
+
+    private suspend fun confirm(code: String): State {
         val invoiceId = waiting ?: return State.Idle
         val asked = generation
         val a = stepUp(code.trim())
@@ -182,6 +208,7 @@ class CheckoutFlow(
                     attempt.key = null
                     attempt.ref = step.ref
                     attempt.url = step.url
+                    attempt.startedAt = nowMillis()
                     State.Open(invoiceId, step.url)
                 }
                 is CheckoutStep.Simulated -> end(invoiceId, State.Simulated(invoiceId, step.receipt))
@@ -220,6 +247,27 @@ class CheckoutFlow(
 
     /** Every answer that ends the attempt drops its key. */
     private fun end(invoiceId: String, state: State): State { attempts.remove(invoiceId); return state }
+
+    /** A checkout started 24 hours ago or more is no longer held: its result shows in the fee list. */
+    private fun dropOld() {
+        val now = nowMillis()
+        if (attempts.entries.removeAll { (id, a) -> a.ref?.let { HeldCheckout(it, id, a.startedAt).expired(now) } == true }) sync()
+    }
+
+    private fun encodeHeld(): String? {
+        val held = attempts.mapNotNull { (id, a) -> a.ref?.let { HeldCheckout(it, id, a.startedAt) } }.sortedBy { it.startedAtMillis }
+        return if (held.isEmpty()) null else HeldCheckout.encode(held)
+    }
+
+    /** Writes the held checkouts to [memory] when they changed; a store that fails is left as it is. */
+    private fun sync() {
+        val text = encodeHeld()
+        if (text == saved) return
+        saved = text
+        runCatching { if (text == null) memory.clear() else memory.save(text) }
+    }
+
+    private fun load(): String? = runCatching { memory.load() }.getOrNull()
 
     companion object {
         const val IN_PROGRESS = "checkout_in_progress"

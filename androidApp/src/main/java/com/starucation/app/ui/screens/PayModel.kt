@@ -5,6 +5,7 @@ import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.fees.CheckoutFlow
+import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
 import java.security.SecureRandom
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the fees screen shows about paying. Held in memory only, never saved: no key, ref or URL is in it (they stay in
- * [CheckoutFlow]), only which invoice the latest outcome is about.
+ * [CheckoutFlow], which keeps only a started checkout's ref, D-113), only which invoice the latest outcome is about.
  */
 data class PayState(
     /** The latest outcome, shown once; never [CheckoutFlow.State.Open], which is acted on at once. */
@@ -37,12 +38,15 @@ class PayModel(
     private val source: SchoolDataSource,
     private val scope: CoroutineScope,
     newKey: () -> String,
+    /** Where a started checkout's ref is kept across the app being closed (D-113). */
+    memory: CheckoutMemory,
+    now: () -> Long,
     private val onError: (ApiError) -> Unit,
     /** Reads the fee list (and Today) again after a payment or a refusal that may have changed an invoice. */
     private val refresh: suspend () -> Unit,
 ) {
-    private val flow = CheckoutFlow(source, stepUp = { source.confirmStepUp(it) }, newKey = newKey)
-    private val _state = MutableStateFlow(PayState())
+    private val flow = CheckoutFlow(source, stepUp = { source.confirmStepUp(it) }, newKey = newKey, memory = memory, nowMillis = now)
+    private val _state = MutableStateFlow(PayState(open = flow.openCheckouts().toSet()))
     val state: StateFlow<PayState> = _state
 
     /** The person's own tap on "Pay". Ignored while anything is on its way. */

@@ -2,6 +2,7 @@ package com.starucation.app.ui
 
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
+import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineSource
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -56,7 +57,13 @@ sealed interface Screen {
     /** Step 1.7: replace a temporary password. */
     data class NewPassword(val rejected: PasswordRule?, val busy: Boolean = false, val problem: ApiError? = null) : Screen
     data class Refused(val refusal: Refusal) : Screen
-    data class Signed(val session: SchoolSession, val source: SchoolDataSource, val fewRecoveryCodes: Boolean) : Screen
+    data class Signed(
+        val session: SchoolSession,
+        val source: SchoolDataSource,
+        val fewRecoveryCodes: Boolean,
+        /** This account's open card checkouts, kept across the app being closed (D-113). */
+        val checkouts: CheckoutMemory = CheckoutMemory.None,
+    ) : Screen
     data object DemoPicker : Screen
     data class Demo(val personaId: String, val source: DemoSource) : Screen
     /** The platform (426) or the verified app config says this version is too old. */
@@ -172,7 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ),
             graph.offlineStore(session), System::currentTimeMillis,
         )
-        return Screen.Signed(session, source, fewCodes)
+        return Screen.Signed(session, source, fewCodes, graph.checkoutMemory(session))
     }
 
     /**

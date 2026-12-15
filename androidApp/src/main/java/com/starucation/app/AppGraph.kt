@@ -1,5 +1,6 @@
 package com.starucation.app
 
+import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.stableHash
 import android.content.Context
@@ -61,6 +62,7 @@ class AppGraph(private val context: Context) {
     private val demoStore = SecureStore(context, "demo")
     private val pendingStore = SecureStore(context, "pending")
     private val offline = SecureStore(context, "offline")
+    private val checkouts = SecureStore(context, "checkout")
     val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     // ---- app config (nightly update) -----------------------------------------
@@ -173,6 +175,24 @@ class AppGraph(private val context: Context) {
         }
     }
 
+    /**
+     * The open card checkouts of this account (D-113): each one's ref, invoice id and start time, nothing else. One account
+     * at a time: signing in as someone else, or to another school, wipes what the previous account left. Kept on a 401
+     * (the same person signs in again), wiped at sign-out.
+     */
+    fun checkoutMemory(s: SchoolSession): CheckoutMemory {
+        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        if (checkouts.read("owner") != owner) {
+            checkouts.clear()
+            checkouts.write("owner", owner)
+        }
+        return object : CheckoutMemory {
+            override fun load() = checkouts.read("held")
+            override fun save(text: String) = checkouts.write("held", text)
+            override fun clear() = checkouts.delete("held")
+        }
+    }
+
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     fun clearSession() {
         sessionStore.delete("sessions")
@@ -192,6 +212,7 @@ class AppGraph(private val context: Context) {
         sessionStore.clear()
         if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
         offline.clear()
+        checkouts.clear()
         // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
@@ -204,6 +225,7 @@ class AppGraph(private val context: Context) {
     fun dropRefusedSession() {
         sessionStore.clear()
         offline.clear()
+        checkouts.clear()
         // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
