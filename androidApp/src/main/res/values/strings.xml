@@ -403,9 +403,10 @@
     <string name="expenses_choose_file">Choose a file</string>
     <string name="expenses_remove_receipt">Remove</string>
     <string name="cd_remove_receipt">Remove receipt %1$d</string>
-    <string name="expenses_file_type">That file can\'t be used. Choose a PDF, JPEG, PNG or WebP file.</string>
+    <string name="expenses_file_type">That file can\'t be used. Choose a PDF, JPEG, PNG, WebP or HEIC file.</string>
     <string name="expenses_file_size">That file is too large. Choose a smaller one.</string>
     <string name="expenses_file_unreadable">That file couldn\'t be read. Try another one.</string>
+    <string name="files_pdf_as_is">A PDF is sent exactly as it is. A scanned one may carry details such as who scanned it, when or where. Check it before sending.</string>
     <string name="expenses_file_count">This claim has as many receipts as it can take.</string>
     <string name="expenses_file_refused">File %1$d wasn\'t accepted. Check its type and size.</string>
     <string name="expenses_file_too_large">File %1$d is too large, or the school\'s storage is full.</string>

@@ -13,6 +13,7 @@ import com.starucation.core.data.NewExpenseClaim
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Money
 import com.starucation.core.model.Role
+import com.starucation.core.photo.ImageFixtures
 import com.starucation.core.runSuspend
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +26,7 @@ class ExpenseFlowsTest {
     private val draft = ExpenseClaim("c1", "Paper", Money(4599, "CAD"), "Supplies", CalendarDate(2026, 12, 1), ExpenseStatus.DRAFT)
     private val sent = draft.copy(status = ExpenseStatus.SUBMITTED)
     private val theirs = draft.copy(id = "c2", mine = false, status = ExpenseStatus.IN_REVIEW, currentStep = "Principal")
-    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1)
+    private val png = ImageFixtures.png()
     private val newClaim = NewExpenseClaim("Paper", Money(4599, "CAD"), "k1", CalendarDate(2026, 12, 1))
 
     private class Fake(

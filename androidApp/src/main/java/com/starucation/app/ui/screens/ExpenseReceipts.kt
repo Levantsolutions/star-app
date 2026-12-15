@@ -3,6 +3,7 @@ package com.starucation.app.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +58,9 @@ internal sealed interface PickedReceipt {
 /**
  * Reads one picked file into memory, in the order the liaison approved for step 7a:
  * 1. the type from the file's own first bytes (never its name or the type the picker reports), against the types taken;
- * 2. a JPEG goes through [PhotoPrep], so its location and other metadata never leave the phone (PNG and WebP go as
- *    picked, and the platform re-encodes them; a PDF is kept as sent);
+ * 2. every image goes through [PhotoPrep] (D-112): decoded and re-encoded, so its location and other metadata never
+ *    leave the phone. A JPEG, PNG or WebP stays its own type; a HEIC or HEIF photo becomes a JPEG. A PDF is kept as
+ *    sent, and the field says so before it goes up;
  * 3. the size of the bytes that will actually be sent.
  * Nothing is written to disk: the bytes stay in memory until sent or dropped.
  */
@@ -66,14 +68,23 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
     val resolver = context.contentResolver
     return try {
         val head = resolver.openInputStream(uri)?.use { readUpTo(it, HEAD_BYTES) } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
-        val type = limits.typeOf(head) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
-        val bytes = if (type == ReceiptType.JPEG) {
-            PhotoPrep.prepare(context, uri)
-        } else {
-            // One byte past the limit is enough to know the file is too large, without reading all of it.
-            val cap = (limits.maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
+        val intake = limits.intake(head, HEIF_DECODES) ?: return PickedReceipt.Refused(ReceiptRefusal.TYPE)
+        var type = when (intake) {
+            ReceiptLimits.Intake.Document -> ReceiptType.PDF
+            is ReceiptLimits.Intake.Image -> intake.sendAs
+        }
+        var bytes = when (intake) {
+            is ReceiptLimits.Intake.Image -> PhotoPrep.prepare(context, uri, intake.sendAs)
+            ReceiptLimits.Intake.Document -> {
+                // One byte past the limit is enough to know the file is too large, without reading all of it.
+                val cap = (limits.maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                resolver.openInputStream(uri)?.use { readUpTo(it, cap) }
+            }
         } ?: return PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
+        // A PNG photo kept lossless can be too large even at 2,048 px; it then goes up as a JPEG, re-encoded the same way.
+        if (type == ReceiptType.PNG && !limits.fits(bytes) && ReceiptType.JPEG in limits.types) {
+            PhotoPrep.prepare(context, uri, ReceiptType.JPEG)?.let { bytes = it; type = ReceiptType.JPEG }
+        }
         if (!limits.fits(bytes)) return PickedReceipt.Refused(ReceiptRefusal.SIZE)
         val file = ReceiptFile(bytes, type)
         if (limits.sendable(file)) PickedReceipt.Taken(file) else PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
@@ -84,6 +95,9 @@ internal fun readReceipt(context: Context, uri: Uri, limits: ReceiptLimits): Pic
         PickedReceipt.Refused(ReceiptRefusal.UNREADABLE)
     }
 }
+
+/** HEIC and HEIF decode from Android 9 on; Android 8.x neither offers nor takes them. */
+private val HEIF_DECODES = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
 private fun readUpTo(input: InputStream, limit: Int): ByteArray {
     val out = ByteArrayOutputStream()
@@ -165,11 +179,17 @@ internal fun ReceiptsField(
                 }, modifier = Modifier.semantics { contentDescription = name })
             }
         }
+        // A PDF goes up as it is (D-112): a scan may carry details, so the person hears it before sending.
+        if (held.any { it.type == ReceiptType.PDF }) Notice(stringResource(R.string.files_pdf_as_is), NoticeTone.INFO)
         refusal?.let { Notice(refusalText(it, use), NoticeTone.ERROR) }
         if (limits.roomFor(held.size)) {
             SecondaryButton(stringResource(if (use == FileUse.ATTACHMENTS) R.string.inbox_attach_file else R.string.expenses_choose_file), {
                 if (enabled && !reading) {
-                    try { choose.launch(limits.mimeTypes.toTypedArray()) } catch (ignored: ActivityNotFoundException) { refusal = ReceiptRefusal.UNREADABLE }
+                    try {
+                        choose.launch(limits.mimeTypes(HEIF_DECODES).toTypedArray())
+                    } catch (ignored: ActivityNotFoundException) {
+                        refusal = ReceiptRefusal.UNREADABLE
+                    }
                 }
             })
             if (camera) {

@@ -401,9 +401,10 @@
     <string name="expenses_choose_file">اختيار ملف</string>
     <string name="expenses_remove_receipt">إزالة</string>
     <string name="cd_remove_receipt">إزالة الإيصال %1$d</string>
-    <string name="expenses_file_type">تعذّر استخدام هذا الملف. يلزم ملف PDF أو JPEG أو PNG أو WebP.</string>
+    <string name="expenses_file_type">تعذّر استخدام هذا الملف. يلزم ملف PDF أو JPEG أو PNG أو WebP أو HEIC.</string>
     <string name="expenses_file_size">هذا الملف كبير جدًا. يلزم ملف أصغر.</string>
     <string name="expenses_file_unreadable">تعذّرت قراءة هذا الملف. يُرجى تجربة ملف آخر.</string>
+    <string name="files_pdf_as_is">يُرسَل ملف PDF كما هو تمامًا. وقد يحمل الملف الممسوح ضوئيًا تفاصيل مثل من مسحه ومتى وأين. يُرجى مراجعته قبل الإرسال.</string>
     <string name="expenses_file_count">بلغت المطالبة الحد الأقصى من الإيصالات.</string>
     <string name="expenses_file_refused">لم يُقبَل الملف %1$d. يُرجى التحقق من نوعه وحجمه.</string>
     <string name="expenses_file_too_large">الملف %1$d كبير جدًا، أو أن مساحة التخزين لدى المدرسة ممتلئة.</string>
