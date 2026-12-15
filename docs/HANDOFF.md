@@ -98,7 +98,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:
    1. notification routes: parse `route { screen, id? }`, open that screen, and offer the web for `link` when the route is null or unknown (D-111);
    2. upload preparation: re-encode every image before upload (HEIC to JPEG; PNG and WebP as themselves), at most 2,048 px, no metadata; a PDF goes as it is, after a notice (D-112);
-   3. payment return, the in-scope part: keep the open checkout's ref (the ref only) across process death in the app's protected storage, cleared when the return settles or after 24 hours. Catching `/app/pay/done|cancelled?r=` (manifest intent filter and assetlinks) stays with the owner;
+   3. payment return, the in-scope part: keep the open checkout's ref across process death in the app's protected storage, with its invoice id (the status route checks the answer against it) and start time, cleared when the return settles, at sign-out or after 24 hours (D-113). Catching `/app/pay/done|cancelled?r=` (manifest intent filter and assetlinks) stays with the owner;
    4. app-config: keep an expired bundle in use marked stale, and sync on pull to refresh;
    5. suggest new recovery codes after a step-up by recovery code;
    6. minor (D-116): a 404 without the platform marker is "cannot reach the server"; the capability answer's `minAppVersion` shows the update screen; optional filters are not sent, on purpose; a new inbox message waits for a platform route that lists recipients.
