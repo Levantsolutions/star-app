@@ -88,10 +88,20 @@ class EdgeRefusalTest {
     }
 
     @Test
+    fun a404WithoutTheMarkerIsNotThePlatforms() = runSuspend {
+        // A host's own 404 page (a login wall's, a proxy's): the request never reached the platform (D-116).
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(edge(404))).me("tok"))
+        assertEquals(SignInAnswer.Failed(ApiError.ServiceUnreachable), api(FakeTransport(edge(404))).signIn("a", "b"))
+        val json = edge(404, """{"error":"Not found","code":"not_found"}""", "application/json")
+        assertEquals(ApiResult.Failed(ApiError.ServiceUnreachable), api(FakeTransport(json)).me("tok"))
+    }
+
+    @Test
     fun otherStatusesKeepTheirMeaning() = runSuspend {
-        // The platform's own 404 may be a plain page: it still means "not available here", not an edge refusal.
-        assertEquals(ApiResult.Failed(ApiError.NotFound), api(FakeTransport(edge(404))).me("tok"))
-        assertEquals(SignInAnswer.Failed(ApiError.NotFound), api(FakeTransport(edge(404))).signIn("a", "b"))
+        // D-116: the platform's own 404 carries the marker and means "not available here", JSON or not.
+        assertEquals(ApiResult.Failed(ApiError.NotFound), api(FakeTransport(status(404, """{"error":"Not found","code":"not_found"}"""))).me("tok"))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), api(FakeTransport(HttpResponse(404, PLATFORM, "Not found"))).me("tok"))
+        assertEquals(SignInAnswer.Failed(ApiError.NotFound), api(FakeTransport(status(404))).signIn("a", "b"))
         assertEquals(SignInAnswer.Refused(Refusal.SCHOOL_CLOSED), api(FakeTransport(status(403, """{"error":"x","code":"school_closed"}"""))).signIn("a", "b"))
         assertEquals(ApiResult.Failed(ApiError.StepUpRequired), api(FakeTransport(status(403, """{"error":"x","code":"step_up_required"}"""))).me("tok"))
         assertEquals(ApiResult.Failed(ApiError.Forbidden("not_yours")), api(FakeTransport(status(403, """{"error":"x","code":"not_yours"}"""))).me("tok"))

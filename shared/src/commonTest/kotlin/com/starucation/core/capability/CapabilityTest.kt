@@ -1,12 +1,20 @@
 package com.starucation.core.capability
 
+import com.starucation.core.FakeTransport
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.MobileApi
+import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
+import com.starucation.core.ok
+import com.starucation.core.runSuspend
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class CapabilityTest {
@@ -99,6 +107,43 @@ class CapabilityTest {
         assertEquals(4194304L, a.uploadMaxBytes)
         assertTrue(CapabilityEngine(a).isVisible(Module.TODAY))
     }
+
+    @Test
+    fun aReleaseOlderThanTheMinimumIsSentToTheUpdateScreen() = runSuspend {
+        suspend fun check(min: String, version: String) =
+            MobileApi(FakeTransport(minAnswer(min)), ApiHost.production, version, delay = {}).capabilities("tok")
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), check("1.2.0", "1.1.9"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("1.2.0", "1.2.0"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("1.2.0", "2.0.0"))
+        // The iOS minimum (9.9.9 here) is ignored, also when it is the higher one.
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("0.0.1", "1.0.0"))
+    }
+
+    @Test
+    fun aTestBuildIsNeverLockedOutByTheMinimum() = runSuspend {
+        suspend fun check(min: String, version: String) =
+            MobileApi(FakeTransport(minAnswer(min)), ApiHost.production, version, delay = {}).capabilities("tok")
+        // The platform's real answer today ("1.0.0", the first release) against today's builds.
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("1.0.0", "0.1.0"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("1.0.0", "0.1.0-dev.12"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("1.3.0", "1.2.0-dev.3"))
+        // A minimum or a build version that is not x.y.z never locks the app out.
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("soon", "1.0.0"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(check("2.0.0", "local"))
+    }
+
+    @Test
+    fun anAnswerWithoutAMinimumIsKept() = runSuspend {
+        val t = FakeTransport(ok("""{"contract":{"version":1,"steps":["1.1"]},"role":"GUARDIAN","features":{},"school":{"name":"S"}}"""))
+        val answer = MobileApi(t, ApiHost.production, "1.0.0", delay = {}).capabilities("tok")
+        assertEquals(null, assertIs<ApiResult.Ok<CapabilityAnswer>>(answer).value.minAppVersionAndroid)
+        assertEquals(null, CapabilityAnswer.parse("""{"contract":{"version":1},"features":{}}""").minAppVersionAndroid)
+    }
+
+    private fun minAnswer(min: String) = ok(
+        """{"contract":{"version":1,"steps":["1.1"]},"minAppVersion":{"android":"$min","ios":"9.9.9"},""" +
+            """"role":"GUARDIAN","features":{},"school":{"name":"S"}}""",
+    )
 
     private val guardianAnswer = """{"contract":{"version":1,"steps":["1.1","1.2","1.7"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},
         "role":"GUARDIAN","features":{"notifications":{"read":true,"write":true},"fees":{"read":true,"write":false},

@@ -1,5 +1,6 @@
 package com.starucation.core.capability
 
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.ContractV1
 import com.starucation.core.api.MobileApi
@@ -16,6 +17,7 @@ import com.starucation.core.json.obj
 import com.starucation.core.json.strOrNull
 import com.starucation.core.json.strings
 import com.starucation.core.model.Role
+import com.starucation.core.update.AppVersion
 
 /** Every area of section 4.1. One feature module each. */
 enum class Module(val key: String) {
@@ -77,7 +79,21 @@ data class CapabilityAnswer(
     val stepUpWindowSeconds: Int? = null,
     val uploadMaxFiles: Int? = null,
     val uploadTypes: List<String> = emptyList(),
+    /** `minAppVersion.android`: an older app shows the update screen (D-116). Null when absent or not x.y.z. */
+    val minAppVersionAndroid: AppVersion? = null,
 ) {
+    /**
+     * True when [appVersion] (this build's version name) is a release below [minAppVersionAndroid]. A test build (a
+     * "-" label such as "-dev.N", or a version before 1.0.0) is never held to it: the platform's minimum counts from
+     * the first release, 1.0.0, so it would lock out every build made before then (D-116).
+     */
+    fun requiresUpdate(appVersion: String): Boolean {
+        val min = minAppVersionAndroid ?: return false
+        if ('-' in appVersion) return false
+        val build = runCatching { AppVersion.parse(appVersion) }.getOrNull() ?: return false
+        return build.major >= 1 && build < min
+    }
+
     /** True when the answer lists the platform feature [key] for reading. */
     fun has(key: String): Boolean = featureKeys[key]?.read == true
 
@@ -117,14 +133,23 @@ data class CapabilityAnswer(
                 stepUpWindowSeconds = json.objOrNull("stepUp")?.intOrNull("windowSeconds"),
                 uploadMaxFiles = uploads?.intOrNull("maxFiles"),
                 uploadTypes = uploads?.arrOrEmpty("types")?.strings().orEmpty(),
+                minAppVersionAndroid = json.objOrNull("minAppVersion")?.strOrNull("android")
+                    ?.let { runCatching { AppVersion.parse(it) }.getOrNull() },
             )
         }
     }
 }
 
-/** `GET /api/v1/mobile/capabilities`: call after sign-in and on each app start. */
+/**
+ * `GET /api/v1/mobile/capabilities`: call after sign-in and on each app start. When this app is older than the
+ * answer's `minAppVersion` it is [ApiError.UpdateRequired], so the update screen shows (D-116). The shared core ships
+ * in the Android app only, so the Android minimum applies.
+ */
 suspend fun MobileApi.capabilities(token: String): ApiResult<CapabilityAnswer> =
-    call(ContractV1.CAPABILITIES, token) { CapabilityAnswer.fromJson(it) }
+    when (val answer = call(ContractV1.CAPABILITIES, token) { CapabilityAnswer.fromJson(it) }) {
+        is ApiResult.Ok -> if (answer.value.requiresUpdate(clientVersion)) ApiResult.Failed(ApiError.UpdateRequired) else answer
+        else -> answer
+    }
 
 /**
  * Decides what the app shows: a feature the answer grants for reading, not paused by a
