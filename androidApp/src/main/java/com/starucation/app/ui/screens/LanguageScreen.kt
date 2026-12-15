@@ -33,13 +33,14 @@ import com.starucation.app.ui.theme.StarSpace
 /**
  * The app's language (More > Language). [chosen] is null when the app follows the phone's language, which is the
  * default; a choice is kept on this phone (Android's per-app language from Android 13, the app's own setting before).
+ * [shown] is the row marked as in use: the choice, or inside a demo the school's language the demo shows (D-107).
  */
-data class LanguageChoice(val chosen: AppLanguage?, val onChoose: (AppLanguage?) -> Unit)
+data class LanguageChoice(val chosen: AppLanguage?, val shown: AppLanguage? = chosen, val onChoose: (AppLanguage?) -> Unit)
 
 /** What the More screen's Language row says: the chosen language in its own name, or "Same as phone". */
 @Composable
 fun languageSummary(choice: LanguageChoice): String =
-    choice.chosen?.let { isolate(stringResource(it.label)) } ?: stringResource(R.string.language_system)
+    choice.shown?.let { isolate(stringResource(it.label)) } ?: stringResource(R.string.language_system)
 
 @Composable
 fun LanguageScreen(padding: PaddingValues, choice: LanguageChoice, onBack: () -> Unit) {
@@ -62,7 +63,7 @@ fun LanguageScreen(padding: PaddingValues, choice: LanguageChoice, onBack: () ->
         item { Text(stringResource(R.string.language_note), style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted) }
         item {
             androidx.compose.foundation.layout.Column(Modifier.selectableGroup()) {
-                options.forEach { (language, name) -> LanguageRow(name, language == choice.chosen) { choice.onChoose(language) } }
+                options.forEach { (language, name) -> LanguageRow(name, language == choice.shown) { choice.onChoose(language) } }
             }
         }
     }

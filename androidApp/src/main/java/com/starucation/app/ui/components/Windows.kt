@@ -1,5 +1,8 @@
 package com.starucation.app.ui.components
 
+import android.content.Context
+import android.content.res.Configuration
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -52,10 +57,22 @@ import java.time.LocalDate
  * WindowsFollowDisplaySizeTest fails if a screen opens a dialog, sheet, menu or popup any other way.
  */
 
-/** Draws [content] at [density]: the app's, read before the window opened. */
+/**
+ * What a new window keeps from the screen that opened it. A window takes the phone's density, context and
+ * configuration again, so without these it would lose the app's display size, and inside a demo the school's language
+ * (D-107: its strings, month names and Material's own words would fall back to the app language).
+ */
+private class AppLocals(val density: Density, val context: Context, val configuration: Configuration)
+
 @Composable
-private fun AtAppDensity(density: Density, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalDensity provides density, content = content)
+private fun appLocals() = AppLocals(LocalDensity.current, LocalContext.current, LocalConfiguration.current)
+
+/** Draws [content] as the screen that opened the window: its density, context and configuration. */
+@Composable
+private fun AsTheApp(app: AppLocals, content: @Composable () -> Unit) = CompositionLocalProvider(
+    LocalDensity provides app.density, LocalContext provides app.context, LocalConfiguration provides app.configuration,
+    content = content,
+)
 
 /**
  * A question with one or two answers ("Sign out?" Cancel / Sign out). The answers wrap under each other when they do
@@ -67,11 +84,11 @@ fun StarAlertDialog(
     onDismissRequest: () -> Unit, title: String, confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null, text: String? = null,
 ) {
-    val density = LocalDensity.current
+    val app = appLocals()
     Dialog(onDismissRequest = onDismissRequest) {
         // The window's own limits (in the phone's density), as Material's dialog has them; inside, the app's size.
         Box(Modifier.sizeIn(minWidth = DIALOG_MIN_WIDTH, maxWidth = DIALOG_MAX_WIDTH).semantics { paneTitle = title }) {
-            AtAppDensity(density) {
+            AsTheApp(app) {
                 Surface(
                     shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor,
                     tonalElevation = AlertDialogDefaults.TonalElevation,
@@ -113,14 +130,14 @@ private fun DialogButtons(modifier: Modifier, dismissButton: (@Composable () -> 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StarBottomSheet(onDismissRequest: () -> Unit, containerColor: Color = StarColors.canvas, content: @Composable () -> Unit) {
-    val density = LocalDensity.current
+    val app = appLocals()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = containerColor,
-        dragHandle = { AtAppDensity(density) { BottomSheetDefaults.DragHandle() } },
+        dragHandle = { AsTheApp(app) { BottomSheetDefaults.DragHandle() } },
     ) {
-        AtAppDensity(density, content)
+        AsTheApp(app, content)
     }
 }
 
@@ -134,10 +151,10 @@ fun StarDatePickerDialog(
     onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, dismissButton: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val density = LocalDensity.current
+    val app = appLocals()
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = DATE_DIALOG_MARGIN), contentAlignment = Alignment.Center) {
-            AtAppDensity(density) {
+            AsTheApp(app) {
                 Surface(
                     Modifier.widthIn(max = DATE_DIALOG_MAX_WIDTH),
                     shape = DatePickerDefaults.shape, color = DatePickerDefaults.colors().containerColor,
@@ -195,9 +212,9 @@ private fun Typography.withoutColour(): Typography {
 /** A short menu under the control that opened it (the demo's Switch role / End demo). */
 @Composable
 fun StarDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val density = LocalDensity.current
+    val app = appLocals()
     DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, containerColor = StarColors.surface) {
-        AtAppDensity(density) { content() }
+        AsTheApp(app) { content() }
     }
 }
 
