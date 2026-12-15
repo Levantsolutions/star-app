@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -233,6 +234,7 @@ fun Shell(
     ) { padding ->
         // Screens fade through; a screen opened from its home tile grows out of the tile (shared bounds), and shrinks
         // back into it on the way home. Both are off when the phone asks for less motion.
+        val todayList = rememberLazyListState()
         SharedTransitionLayout {
             AnimatedContent(
                 targetState = tab,
@@ -245,7 +247,9 @@ fun Shell(
                     }
                 },
             ) { t ->
-                CompositionLocalProvider(LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this) {
+                CompositionLocalProvider(
+                    LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this, LocalTodayList provides todayList,
+                ) {
                     val shared = t is Tab.Feature && t.module != Module.TODAY
                     Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module)) else Modifier)) {
                         ShellScreen(t, padding, model, role, settings, language, focus, onTab = { tab = it }, onFocus = { focus = it })

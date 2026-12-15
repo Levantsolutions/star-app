@@ -10,8 +10,8 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -66,8 +66,7 @@ class TodayTileScrollTest {
     private fun tiles() = compose.onAllNodes(isHomeTile, useUnmergedTree = true)
     private fun top(i: Int) = tiles()[i].fetchSemanticsNode().boundsInRoot.top
 
-    @Test
-    fun theLastOpenedTileScrollsWithItsRow() {
+    private fun start() {
         val persona = data.personasOf("river").first { it.role == Role.GUARDIAN }
         val source = DemoSource(
             data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
@@ -80,19 +79,54 @@ class TodayTileScrollTest {
             }
         }
         compose.waitForIdle()
-        val list = compose.onAllNodes(hasScrollToNodeAction()).onFirst()
-        list.performScrollToNode(isHomeTile)
+        list().performScrollToNode(isHomeTile)
+        compose.waitForIdle()
         assertTrue(tiles().fetchSemanticsNodes().size >= 2, "the guardian demo has tiles")
         assertEquals(top(0), top(1), "the first two tiles share a row")
+    }
 
-        // Open the first tile, then come back to Today from the bottom bar.
-        tiles()[0].performScrollTo().performClick()
-        compose.waitForIdle()
+    private fun list() = compose.onAllNodes(hasScrollToNodeAction()).onFirst()
+
+    private fun backToToday() {
         val today = RuntimeEnvironment.getApplication().getString(R.string.module_today)
         compose.onAllNodes(hasText(today) and isBottomItem).onFirst().performClick()
+    }
+
+    @Test
+    fun todayKeepsItsPlaceWhileATileIsOpen() {
+        start()
+        val before = tiles()[0].fetchSemanticsNode().boundsInRoot
+        tiles()[0].performClick()
         compose.waitForIdle()
-        // Today starts at the top again and composes its tiles only once scrolled to.
-        list.performScrollToNode(isHomeTile)
+        backToToday()
+        compose.waitForIdle()
+        // Today comes back where it was left, so the opened tile is on screen to shrink back into. Before, Today came
+        // back at the top and the tile was composed only when scrolled to, mid-return (owner device test of dev.10).
+        assertTrue(tiles().fetchSemanticsNodes().size >= 2, "the tiles are on screen on coming back")
+        assertEquals(before, tiles()[0].fetchSemanticsNode().boundsInRoot, "the opened tile is back in its place")
+    }
+
+    @Test
+    fun aTileGrowsIntoItsScreen() {
+        start()
+        val rest = tiles()[0].fetchSemanticsNode().boundsInRoot
+        val full = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        tiles()[0].performClick()
+        repeat(GROW_FRAMES) { compose.mainClock.advanceTimeByFrame() }
+        // Part way through, the opening screen is wider than the tile and narrower than the window: it grows, it
+        // does not jump.
+        val mid = tiles()[0].fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = true
+        assertTrue(mid.width > rest.width + GROWN_PX && mid.width < full.width - GROWN_PX, "mid-way width ${mid.width}, tile ${rest.width}")
+    }
+
+    @Test
+    fun theLastOpenedTileScrollsWithItsRow() {
+        start()
+        tiles()[0].performClick()
+        compose.waitForIdle()
+        backToToday()
         compose.waitForIdle()
 
         // Scroll Today down and up, frame by frame: the opened tile never leaves its row. A frame where the row is
@@ -100,7 +134,7 @@ class TodayTileScrollTest {
         compose.mainClock.autoAdvance = false
         var compared = 0
         listOf(true, false).forEach { up ->
-            list.performTouchInput { if (up) swipeUp() else swipeDown() }
+            list().performTouchInput { if (up) swipeUp() else swipeDown() }
             repeat(40) {
                 compose.mainClock.advanceTimeByFrame()
                 val shown = tiles().fetchSemanticsNodes()
@@ -112,5 +146,10 @@ class TodayTileScrollTest {
         }
         compose.mainClock.autoAdvance = true
         assertTrue(compared > 10, "the row was on screen while Today scrolled")
+    }
+
+    private companion object {
+        const val GROW_FRAMES = 9
+        const val GROWN_PX = 20f
     }
 }
