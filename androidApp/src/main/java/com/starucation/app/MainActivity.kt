@@ -73,6 +73,7 @@ import java.util.Locale
 import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.InLanguage
 import com.starucation.app.ui.demoLanguage
+import com.starucation.app.ui.demoSchool
 import com.starucation.app.ui.screens.LanguageChoice
 
 /**
@@ -208,9 +209,8 @@ class MainActivity : FragmentActivity() {
      * The demo school's language, which the demo shows while nobody chose a language under More > Language; null when
      * the app already shows it, or a choice was made (the choice wins).
      */
-    private fun demoLanguage(personaId: String): AppLanguage? {
-        val data = vm.demoDataset()
-        val school = data.personas.firstOrNull { it.id == personaId }?.let { data.school(it.schoolId) }
+    private fun demoLanguage(schoolId: String): AppLanguage? {
+        val school = vm.demoDataset().schools.firstOrNull { it.id == schoolId }
         return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
     }
 
@@ -257,9 +257,11 @@ class MainActivity : FragmentActivity() {
         }
         var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
         SystemBars(dark)
-        val demoPersona = (screen as? Screen.Demo)?.personaId
-        LaunchedEffect(demoPersona == null) { if (demoPersona == null) demoFollowsPhone = false }
-        val demoLanguage = remember(demoPersona, demoFollowsPhone) { demoPersona?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
+        // The role picker and the demo show the school's language (D-107); the school list keeps the app's.
+        val demoSchool = remember(screen) { screen.demoSchool(vm.demoDataset()) }
+        // "Same as phone" lasts while the same school is in use: another school, or leaving the demo, starts afresh.
+        LaunchedEffect(demoSchool) { demoFollowsPhone = false }
+        val demoLanguage = remember(demoSchool, demoFollowsPhone) { demoSchool?.takeIf { !demoFollowsPhone }?.let(::demoLanguage) }
         val arabic = (demoLanguage ?: currentLanguage()) == AppLanguage.AR
         val familyFace = role?.usesFamilyFace ?: true
         InLanguage(demoLanguage) { StarTheme(theme, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark, haptics = haptics) {
@@ -289,7 +291,7 @@ class MainActivity : FragmentActivity() {
                 is Screen.RecoveryCodes -> RecoveryCodesScreen(vm, s)
                 is Screen.NewPassword -> NewPasswordScreen(vm, s)
                 is Screen.Refused -> RefusalScreen(vm, s)
-                Screen.DemoPicker -> DemoPickerScreen(vm)
+                is Screen.DemoPicker -> DemoPickerScreen(vm, s.schoolId)
                 is Screen.Signed -> SignedShell(s, look)
                 is Screen.Demo -> DemoShell(s, look, demoLanguage)
                 Screen.UpdateRequired -> UpdateRequiredScreen()

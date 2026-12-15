@@ -16,6 +16,7 @@ import com.starucation.app.ui.InLanguage
 import com.starucation.app.ui.demoLanguage
 import com.starucation.app.ui.schoolInstant
 import com.starucation.app.ui.screens.DemoBar
+import com.starucation.app.ui.screens.DemoPickerContent
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
@@ -64,6 +65,33 @@ class DemoLanguageScreenshots {
     @Test fun demoLyceeInFrenchDark() = inSchoolLanguage("lycee", "lycee_school_language_dark", dark = true)
     @Test fun demoArabicSchoolInArabic() = inSchoolLanguage("arabic", "arabic_school_language")
     @Test fun demoArabicSchoolInArabicDark() = inSchoolLanguage("arabic", "arabic_school_language_dark", dark = true)
+
+    // The role picker shows in the chosen school's language, as the demo after it (owner device test, dev.13).
+    @Test fun pickerRiverInEnglish() = picker("river", "en")
+    @Test fun pickerRiverInEnglishDark() = picker("river", "en", dark = true)
+    @Test fun pickerArabicSchoolInArabic() = picker("arabic", "ar")
+    @Test fun pickerArabicSchoolInArabicDark() = picker("arabic", "ar", dark = true)
+    @Test fun pickerLyceeInFrench() = picker("lycee", "fr")
+    @Test fun pickerLyceeInFrenchDark() = picker("lycee", "fr", dark = true)
+
+    // German is no demo school's language: it shows when German was chosen under More > Language (the choice wins).
+    @Test fun pickerInChosenGerman() = picker("river", "de", chosen = AppLanguage.DE)
+    @Test fun pickerInChosenGermanDark() = picker("river", "de", chosen = AppLanguage.DE, dark = true)
+
+    /** The role step of [schoolId] on an English phone, or in the language [chosen] under More > Language. */
+    private fun picker(schoolId: String, lang: String, chosen: AppLanguage? = null, dark: Boolean = false) {
+        val language = chosen ?: demoLanguage(chosen = null, shown = AppLanguage.EN, schoolLanguage = data.school(schoolId).language)
+        compose.setContent {
+            AsTheAppDoes {
+                StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = language == AppLanguage.AR, dark = dark) {
+                    InLanguage(language) { DemoPickerContent(data, schoolId, {}, {}, onReset = {}) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val suffix = if (dark) "_dark" else ""
+        compose.onRoot().captureRoboImage("src/test/screenshots/demo_choose_role_school_language$suffix" + "_$lang.png")
+    }
 
     private fun inSchoolLanguage(schoolId: String, name: String, dark: Boolean = false) {
         val persona = data.personasOf(schoolId).first { it.role == Role.GUARDIAN }
