@@ -55,4 +55,14 @@ class ConfigPushTest {
         assertEquals(UpdateSchedule.MAX_PUSH_DELAY_MILLIS, UpdateSchedule.pushDelay(7.0))
         assertEquals(0L, UpdateSchedule.pushDelay(-1.0))
     }
+
+    @Test
+    fun anExpiredBundleIsRetriedAtMostEveryHalfHourAndAfterTheClockMovesBack() {
+        val step = UpdateSchedule.EXPIRED_RETRY_MILLIS
+        assertTrue(UpdateSchedule.expiredRetryDue(null, 1_000L))
+        assertFalse(UpdateSchedule.expiredRetryDue(1_000L, 1_000L))
+        assertFalse(UpdateSchedule.expiredRetryDue(1_000L, 1_000L + step - 1))
+        assertTrue(UpdateSchedule.expiredRetryDue(1_000L, 1_000L + step))
+        assertTrue(UpdateSchedule.expiredRetryDue(1_000L + step, 1_000L))
+    }
 }

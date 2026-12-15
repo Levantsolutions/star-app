@@ -158,6 +158,29 @@ class ConfigUpdaterTest {
     }
 
     @Test
+    fun aRollbackOntoAnExpiredBundleKeepsItInUseMarkedStale() = runSuspend {
+        val store = Memory()
+        var clock = now
+        val f = Fetcher(FetchResult.Body(signed(bundle(seq = 3, expires = "2026-12-05T00:00:00Z")), null), null)
+        val u = ConfigUpdater(f, checker, store, ::sha, nowMillis = { clock })
+        u.run(metered = false)
+        f.config = FetchResult.Body(signed(bundle(seq = 4, expires = "2027-01-05T00:00:00Z")), null)
+        u.run(metered = false)
+        clock = isoInstantMillis("2026-12-06T00:00:00Z")
+        repeat(3) { u.onAppStart() }
+        assertEquals(ConfigVersion(1, 3), u.usable(store.current())!!.version)
+        assertTrue(u.heldIsStale())
+    }
+
+    @Test
+    fun anUnreadableBundleIsNeverCalledExpired() {
+        val u = updater(Fetcher(FetchResult.Failed, null), Memory())
+        assertFalse(u.isExpired(StoredConfig(ConfigVersion(1, 1), "not json", null)))
+        assertFalse(u.isExpired(null))
+        assertFalse(u.heldIsStale())
+    }
+
+    @Test
     fun rollbackNeverLowersTheFloor() = runSuspend {
         val store = Memory()
         val f = Fetcher(FetchResult.Body(signed(bundle(seq = 3)), null), null)

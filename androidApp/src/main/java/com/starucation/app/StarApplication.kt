@@ -19,9 +19,7 @@ class StarApplication : Application() {
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
         graph.retryPendingSignOut()
         UpdateScheduling.scheduleNightly(this)
-        if (graph.configDue()) {
-            UpdateScheduling.runSoon(this)
-        }
+        graph.updateIfDue(this)
         // The silent config push (D-103); does nothing in a build without the push values.
         com.starucation.app.update.ConfigPushSetup.start(this)
     }

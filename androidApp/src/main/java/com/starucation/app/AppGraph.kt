@@ -38,12 +38,13 @@ import com.starucation.core.update.PinnedKeys
 import com.starucation.core.update.TinkSignatureVerifier
 import com.starucation.core.update.UpdateSchedule
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -69,6 +70,8 @@ class AppGraph(private val context: Context) {
     // ---- app config (nightly update) -----------------------------------------
 
     val configStore = FileConfigStore(context)
+    // When an expired bundle was last retried at a start or foreground (D-114). A time only, nothing personal.
+    private val updatePrefs by lazy { context.getSharedPreferences("update", Context.MODE_PRIVATE) }
     private val pinned: PinnedKeys? = parsePinnedKeys(BuildConfig.CONFIG_PUBLIC_KEYS)
         .takeIf { it.isNotEmpty() }?.let { PinnedKeys(BuildConfig.CONFIG_ENV, it) }
 
@@ -115,15 +118,47 @@ class AppGraph(private val context: Context) {
 
     /**
      * True when an update should run now: none succeeded in the last day, or the bundle in use is past its expiry.
-     * An expired bundle stays in use, marked stale in Settings, and the update retries at every start (D-114).
+     * An expired bundle stays in use, marked stale in Settings; the update retries at a process start or a return
+     * to the foreground, at most once in [UpdateSchedule.EXPIRED_RETRY_MILLIS] (D-114). Reads files: not on the
+     * main thread.
      */
-    fun configDue(): Boolean =
-        UpdateSchedule.isStale(configStore.state.lastSuccessMillis, System.currentTimeMillis()) || updater?.heldIsStale() == true
+    fun configDue(): Boolean {
+        val now = System.currentTimeMillis()
+        if (UpdateSchedule.isStale(configStore.state.lastSuccessMillis, now)) return true
+        if (updater?.heldIsStale() != true) return false
+        val last = updatePrefs.getLong(EXPIRED_TRY_KEY, -1L).takeIf { it >= 0 }
+        if (!UpdateSchedule.expiredRetryDue(last, now)) return false
+        updatePrefs.edit().putLong(EXPIRED_TRY_KEY, now).apply()
+        return true
+    }
 
-    /** Pull to refresh: one update run, under the lock every run takes. Returns quietly in a build without keys. */
+    /** At a process start or a return to the foreground: checks [configDue] off the main thread. */
+    fun updateIfDue(context: Context) {
+        val app = context.applicationContext
+        scope.launch(Dispatchers.IO) { if (configDue()) UpdateScheduling.runSoon(app) }
+    }
+
+    /** True when the bundle in use is past its expiry (Settings shows it as stale). Reads files: not on the main thread. */
+    fun configStale(): Boolean = runCatching { updater?.heldIsStale() == true }.getOrDefault(false)
+
+    /**
+     * Pull to refresh: one update run off the main thread, under the lock every run takes. Skipped while another
+     * run holds the lock (it fetches the same answer), in a build without keys, and never fails the caller.
+     */
     suspend fun syncConfig() {
         val u = updater ?: return
-        UpdateScheduling.lock.withLock { u.run(metered = isMetered()) }
+        withContext(Dispatchers.IO) {
+            if (!UpdateScheduling.lock.tryLock()) return@withContext
+            try {
+                u.run(metered = isMetered())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                // A disk or parse failure fails this run only; the nightly run and the next start try again.
+            } finally {
+                UpdateScheduling.lock.unlock()
+            }
+        }
     }
 
     /** True when the verified config asks for a newer app than this one (shows the update screen). */
@@ -245,5 +280,6 @@ class AppGraph(private val context: Context) {
     companion object {
         /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
+        private const val EXPIRED_TRY_KEY = "expiredTryAt"
     }
 }

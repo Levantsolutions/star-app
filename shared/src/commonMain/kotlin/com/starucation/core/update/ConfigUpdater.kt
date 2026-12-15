@@ -228,7 +228,7 @@ class ConfigUpdater(
         return expiresAt <= nowMillis()
     }
 
-    /** The held bundle is in use and stale: shown in Settings, and the update retries at every start. */
+    /** The held bundle is in use and stale: shown in Settings; a start or foreground retries the update (D-114). */
     fun heldIsStale(): Boolean = isExpired(usable(store.current()))
 
     private sealed interface DemoFetch {
@@ -308,4 +308,14 @@ object UpdateSchedule {
 
     fun isStale(lastSuccessMillis: Long?, nowMillis: Long): Boolean =
         lastSuccessMillis == null || nowMillis - lastSuccessMillis > DAY_MILLIS
+
+    /** How often an expired bundle is retried at a start or a return to the foreground (D-114). */
+    const val EXPIRED_RETRY_MILLIS: Long = 30L * 60 * 1000
+
+    /**
+     * True when an expired bundle may be retried now: never tried, tried [EXPIRED_RETRY_MILLIS] or more ago, or the
+     * clock moved back since. Keeps a broken re-sign on the platform from causing a full download at every foreground.
+     */
+    fun expiredRetryDue(lastTryMillis: Long?, nowMillis: Long): Boolean =
+        lastTryMillis == null || nowMillis - lastTryMillis !in 0 until EXPIRED_RETRY_MILLIS
 }
