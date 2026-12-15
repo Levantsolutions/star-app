@@ -1,12 +1,20 @@
 package com.starucation.core.capability
 
+import com.starucation.core.FakeTransport
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.MobileApi
+import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
+import com.starucation.core.ok
+import com.starucation.core.runSuspend
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class CapabilityTest {
@@ -89,6 +97,20 @@ class CapabilityTest {
         assertEquals("QAR", a.schoolCurrency)
         assertEquals(4194304L, a.uploadMaxBytes)
         assertTrue(CapabilityEngine(a).isVisible(Module.TODAY))
+    }
+
+    @Test
+    fun anAppOlderThanTheMinimumIsSentToTheUpdateScreen() = runSuspend {
+        fun answer(min: String) = ok("""{"contract":{"version":1,"steps":["1.1"]},"minAppVersion":{"android":"$min","ios":"9.9.9"},
+            "role":"GUARDIAN","features":{},"school":{"name":"S"}}""")
+        fun api(t: FakeTransport, version: String) = MobileApi(t, ApiHost.production, version, delay = {})
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), api(FakeTransport(answer("0.2.0")), "0.1.9").capabilities("tok"))
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), api(FakeTransport(answer("0.2.0")), "0.1.0-dev.12").capabilities("tok"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(api(FakeTransport(answer("0.2.0")), "0.2.0").capabilities("tok"))
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(api(FakeTransport(answer("0.2.0")), "1.0.0").capabilities("tok"))
+        // A minimum that is not x.y.z never locks the app out; nor does the iOS one.
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(api(FakeTransport(answer("soon")), "0.1.0").capabilities("tok"))
+        assertEquals(null, CapabilityAnswer.parse("""{"contract":{"version":1},"features":{}}""").minAppVersionAndroid)
     }
 
     private val guardianAnswer = """{"contract":{"version":1,"steps":["1.1","1.2","1.7"]},"minAppVersion":{"android":"0.1.0","ios":"0.1.0"},

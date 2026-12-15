@@ -94,6 +94,9 @@ class MobileApi(
     private val delay: suspend (millis: Long) -> Unit,
     private val maxRetries: Int = 2,
 ) {
+    /** This build's version name, for the capability answer's minimum-version check (D-116). */
+    internal val clientVersion: String get() = appVersion
+
     // ---- sign-in -------------------------------------------------------
 
     /**
@@ -281,9 +284,9 @@ class MobileApi(
                     delay(backoffMillis(attempt)); attempt++; continue
                 }
                 // Step 1.1: an answer without the platform's marker came from in front of it (a login wall, a captive
-                // portal, a proxy). Its body is never read and a 401 there is never a sign-out. A plain 404 keeps meaning
-                // "not available here".
-                !fromPlatform(response) && response.status != HTTP_NOT_FOUND -> return Sent.Error(ApiError.ServiceUnreachable)
+                // portal, a proxy). Its body is never read and a 401 there is never a sign-out. That includes a 404: the
+                // platform's own 404 carries the marker, so one without it is not "not available here" (D-116).
+                !fromPlatform(response) -> return Sent.Error(ApiError.ServiceUnreachable)
                 // 410 `host_moved`: the request reached an address the platform has left. The contract's answer is "update the
                 // app", so it reads as the update screen, never as "something went wrong" (owner device test, dev.10).
                 response.status == 426 || (response.status == HTTP_GONE && codeOrNull(response) == HOST_MOVED) ->
@@ -403,7 +406,6 @@ class MobileApi(
         /** Step 1.1: every answer the platform gives on a contract route carries this header with [PLATFORM_MARKER_VALUE]. */
         const val PLATFORM_MARKER = "X-Starucation-Platform"
         const val PLATFORM_MARKER_VALUE = "1"
-        private const val HTTP_NOT_FOUND = 404
         private const val HTTP_GONE = 410
         private const val HOST_MOVED = "host_moved"
         const val STEP_UP_REQUIRED = "step_up_required"
