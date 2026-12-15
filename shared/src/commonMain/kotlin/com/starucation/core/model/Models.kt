@@ -41,15 +41,23 @@ data class NotificationItem(
     val id: String,
     val type: String,
     val body: String,
-    /** A web path today; the platform plans an app route beside it. */
+    /** A web path on the school's address, or null. Opened in the browser only when [route] names no screen the app has. */
     val link: String?,
     /** ISO-8601 instant, or null while unread. */
     val readAt: String?,
     /** ISO-8601 instant. */
     val createdAt: String,
+    /** The app screen this notification opens (step 1.1), or null: then [link] is the only way on. */
+    val route: NotificationRoute? = null,
 ) {
     val read: Boolean get() = readAt != null
 }
+
+/**
+ * Contract v1 `Notification.route`: `{ screen, id? }`. [id] is a hint only; the screen's own route authorizes again,
+ * so another school's or a withdrawn item reads as missing there. Kept only when it fits the contract's id pattern.
+ */
+data class NotificationRoute(val screen: String, val id: String?)
 
 data class NotificationPage(
     val items: List<NotificationItem>,

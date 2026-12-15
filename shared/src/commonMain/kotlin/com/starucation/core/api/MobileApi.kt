@@ -14,6 +14,7 @@ import com.starucation.core.json.strOrNull
 import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
+import com.starucation.core.model.NotificationRoute
 import com.starucation.core.model.Role
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
@@ -22,6 +23,7 @@ import com.starucation.core.net.HttpTransport
 import com.starucation.core.net.MultipartBody
 import com.starucation.core.net.NetworkUnavailable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -428,7 +430,7 @@ class MobileApi(
             return Me(id = user.str("id"), name = user.str("name"), role = role, schoolName = user.str("schoolName"), expiresAt = expiresAt)
         }
 
-        /** `Notification` of contract v1: `{ id, type, body, link, readAt, createdAt }`. */
+        /** `Notification` of contract v1: `{ id, type, body, link, readAt, createdAt, route }`. */
         internal fun parseNotification(item: JsonObject): NotificationItem = NotificationItem(
             id = item.str("id"),
             type = item.str("type"),
@@ -436,7 +438,24 @@ class MobileApi(
             link = item.strOrNull("link"),
             readAt = item.strOrNull("readAt"),
             createdAt = item.str("createdAt"),
+            route = parseNotificationRoute(item["route"]),
         )
+
+        private val SCREEN = Regex("^[a-z][a-z0-9_.-]{0,31}$")
+
+        /**
+         * `route` (step 1.1): `{ screen, id? }` or null. A route that does not fit (not an object, no screen, a screen
+         * outside a short lower-case name) reads as null, so the notification still shows and offers the web: it never
+         * fails the page. An `id` outside the contract's pattern is dropped and the screen opens without it.
+         */
+        internal fun parseNotificationRoute(value: JsonElement?): NotificationRoute? {
+            val r = value as? JsonObject ?: return null
+            val screen = r.plainString("screen")?.takeIf { SCREEN.matches(it) } ?: return null
+            return NotificationRoute(screen, r.plainString("id")?.takeIf(::isPathId))
+        }
+
+        private fun JsonObject.plainString(name: String): String? =
+            (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         private const val ID_SLOT = "{id}"
         private val PATH_ID = Regex("^[A-Za-z0-9_-]{1,64}$")

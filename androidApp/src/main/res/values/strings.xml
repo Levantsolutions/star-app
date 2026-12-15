@@ -269,6 +269,7 @@
     <string name="notifications_mark_all">Mark all read</string>
     <string name="notifications_empty">No notifications yet.</string>
     <string name="notifications_unread">Unread</string>
+    <string name="notifications_on_web">Opens on the school\'s website</string>
     <string name="load_more">Show more</string>
 
     <!-- Top bar -->

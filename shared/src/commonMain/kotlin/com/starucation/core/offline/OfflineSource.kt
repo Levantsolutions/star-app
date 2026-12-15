@@ -2,6 +2,7 @@ package com.starucation.core.offline
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.MobileApi
 import com.starucation.core.capability.Module
 import com.starucation.core.data.Lesson
 import com.starucation.core.data.SchoolDataSource
@@ -162,6 +163,7 @@ internal object OfflineCodec {
                     n.link?.let { put("link", it) }
                     n.readAt?.let { put("readAt", it) }
                     put("createdAt", n.createdAt)
+                    n.route?.let { r -> put("route", buildJsonObject { put("screen", r.screen); r.id?.let { put("id", it) } }) }
                 })
             }
         })
@@ -171,7 +173,11 @@ internal object OfflineCodec {
         val o: JsonObject = parseObject(text)
         return NotificationPage(
             items = o.arrOrEmpty("items").objects().map { n ->
-                NotificationItem(n.str("id"), n.str("type"), n.str("body"), n.strOrNull("link"), n.strOrNull("readAt"), n.str("createdAt"))
+                NotificationItem(
+                    n.str("id"), n.str("type"), n.str("body"), n.strOrNull("link"), n.strOrNull("readAt"), n.str("createdAt"),
+                    // Read back through the same checks as a live answer, so the saved copy can open nothing a live one could not.
+                    route = MobileApi.parseNotificationRoute(n["route"]),
+                )
             },
             unread = o.int("unread"),
             // The saved copy has no next page: older notifications need the connection.

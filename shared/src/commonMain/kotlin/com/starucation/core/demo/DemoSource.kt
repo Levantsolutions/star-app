@@ -47,6 +47,7 @@ import com.starucation.core.model.Me
 import com.starucation.core.model.Money
 import com.starucation.core.model.NotificationItem
 import com.starucation.core.model.NotificationPage
+import com.starucation.core.model.NotificationRoute
 import com.starucation.core.model.Role
 import com.starucation.core.photo.PhotoLimits
 import kotlinx.serialization.json.JsonArray
@@ -221,7 +222,11 @@ class DemoSource(
         val mine = data.notifications.filter { it.forId == persona.id }.sortedBy { it.hoursAgo }
         val items = mine.map {
             val read = it.read || progress.isDone(it.id)
-            NotificationItem(it.id, "announcement", it.title, link = null, readAt = if (read) nowIso(0) else null, createdAt = nowIso(it.hoursAgo))
+            // Every demo notification is an announcement and opens that screen, as a real one with a route does.
+            NotificationItem(
+                it.id, "announcement", it.title, link = null, readAt = if (read) nowIso(0) else null, createdAt = nowIso(it.hoursAgo),
+                route = NotificationRoute("announcement", null),
+            )
         }.filter { !unreadOnly || !it.read }
         val start = if (before == null) 0 else items.indexOfFirst { it.id == before } + 1
         val page = items.drop(start).take(limit)

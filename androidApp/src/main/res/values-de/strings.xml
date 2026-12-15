@@ -256,6 +256,7 @@
     <string name="notifications_mark_all">Alle als gelesen markieren</string>
     <string name="notifications_empty">Noch keine Benachrichtigungen.</string>
     <string name="notifications_unread">Ungelesen</string>
+    <string name="notifications_on_web">Öffnet sich auf der Website der Schule</string>
     <string name="load_more">Mehr anzeigen</string>
 
     <string name="cd_messages">Nachrichten</string>
