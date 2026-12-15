@@ -283,6 +283,9 @@ class MobileApi(
                 // "not available here".
                 !fromPlatform(response) && response.status != HTTP_NOT_FOUND -> return Sent.Error(ApiError.ServiceUnreachable)
                 response.status == 426 -> return Sent.Error(ApiError.UpdateRequired)
+                // 410 `host_moved`: the request reached an address the platform has left. The contract's answer is "update the
+                // app", so it reads as the update screen, never as "something went wrong" (owner device test, dev.10).
+                response.status == HTTP_GONE && codeOrNull(response) == HOST_MOVED -> return Sent.Error(ApiError.UpdateRequired)
                 response.status == 429 -> {
                     val wait = retryAfterSeconds(response)
                     if (retryable && wait <= MAX_INLINE_RETRY_AFTER_SECONDS) {
@@ -399,6 +402,8 @@ class MobileApi(
         const val PLATFORM_MARKER = "X-Starucation-Platform"
         const val PLATFORM_MARKER_VALUE = "1"
         private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_GONE = 410
+        private const val HOST_MOVED = "host_moved"
         const val STEP_UP_REQUIRED = "step_up_required"
         /** The code given to a 413 that carries none (step 1.6). */
         const val TOO_LARGE = "too_large"
