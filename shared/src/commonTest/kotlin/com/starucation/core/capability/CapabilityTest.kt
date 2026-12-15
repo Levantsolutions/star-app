@@ -29,6 +29,15 @@ class CapabilityTest {
     }
 
     @Test
+    fun newerKillSwitchesReplaceTheOldOnesAndNeverGrant() {
+        val switched = CapabilityEngine(all(), killSwitches = setOf(Module.FEES)).withKillSwitches(setOf(Module.LEAVE))
+        assertTrue(switched.isVisible(Module.FEES))
+        assertFalse(switched.isVisible(Module.LEAVE))
+        val none = CapabilityEngine(CapabilityAnswer(mapOf(Module.FEES to Access(false, false)), "1.1")).withKillSwitches(emptySet())
+        assertFalse(none.isVisible(Module.FEES))
+    }
+
+    @Test
     fun studentsNeverSeeFees() {
         assertFalse(CapabilityEngine(all()).isVisibleFor(Role.STUDENT, Module.FEES))
     }

@@ -54,8 +54,11 @@ import com.starucation.core.update.UpdateOutcome
 import com.starucation.core.update.UpdateSummary
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Settings for a signed-in person. The language is chosen under More > Language, also in the demo. */
 data class SettingsActions(
@@ -71,6 +74,10 @@ data class SettingsActions(
     val onAccount: (AccountFlow.Task) -> Unit = {},
     /** The password was just changed here: other sessions were signed out. */
     val passwordChanged: Boolean = false,
+    /** The config in use is past its expiry: still used, marked stale, and the update keeps retrying (D-114). */
+    val configStale: Boolean = false,
+    /** A newer config was applied by "Check now": its kill switches take effect at once, as on pull to refresh. */
+    val onConfigUpdated: () -> Unit = {},
 )
 
 @Composable
@@ -145,6 +152,9 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             val bundleLine = stringResource(R.string.settings_config_version, version)
             Text(bundleLine, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
+        if (a.configStale && summary?.outcome != UpdateOutcome.UPDATED) {
+            item { Notice(stringResource(R.string.settings_config_stale), NoticeTone.WARNING) }
+        }
         item {
             val last = lastSuccess
             Text(
@@ -158,8 +168,19 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
                 if (!checking) {
                     checking = true
                     scope.launch {
-                        summary = updater?.let { u -> com.starucation.app.update.UpdateScheduling.lock.withLock { u.run(metered = metered()) } }
-                            ?: UpdateSummary(UpdateOutcome.FAILED)
+                        // Off the main thread: the run writes the bundle and may check a large demo file.
+                        summary = updater?.let { u ->
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    com.starucation.app.update.UpdateScheduling.lock.withLock { u.run(metered = metered()) }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (ignored: Exception) {
+                                    null
+                                }
+                            }
+                        } ?: UpdateSummary(UpdateOutcome.FAILED)
+                        if (summary?.outcome == UpdateOutcome.UPDATED) a.onConfigUpdated()
                         lastSuccess = bundles.state.lastSuccessMillis
                         checking = false
                     }

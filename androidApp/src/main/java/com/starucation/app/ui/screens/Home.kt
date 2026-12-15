@@ -125,6 +125,9 @@ internal fun tileCount(module: Module, items: List<TodayItem>): Int {
  */
 val LocalTodayList = staticCompositionLocalOf<LazyListState?> { null }
 
+/** Runs one config update (pull to refresh, D-114). Null in previews and screenshots, so nothing is fetched there. */
+val LocalConfigSync = staticCompositionLocalOf<(suspend () -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
@@ -145,13 +148,18 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
         ChildPageScreen(padding, model, pageFor, onBack = { openChild = null })
         return
     }
+    val syncConfig = LocalConfigSync.current
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
             scope.launch {
+                // The config syncs alongside the school's data (D-114); its kill switches apply when it lands.
+                val config = syncConfig?.let { sync -> launch { sync() } }
                 model.refreshToday(); model.refreshNotifications()
                 if (role == Role.GUARDIAN) model.notices.refresh()
+                config?.join()
+                if (config != null) model.applyKillSwitches()
                 refreshing = false
             }
         },
