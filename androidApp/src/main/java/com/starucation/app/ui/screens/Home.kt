@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -115,6 +118,13 @@ internal fun tileCount(module: Module, items: List<TodayItem>): Int {
     }
 }
 
+/**
+ * Today's scroll position, kept by the shell while another screen is open, so coming back lands where the person
+ * left: the tile they opened is on screen for the screen to shrink back into (owner device test of dev.10, where a
+ * Today rebuilt at the top made the opened tile fly in from the screen's bounds when scrolled into view).
+ */
+val LocalTodayList = staticCompositionLocalOf<LazyListState?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
@@ -122,6 +132,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var showAll by rememberSaveable { mutableStateOf(false) }
+    val list = LocalTodayList.current ?: rememberLazyListState()
     val friendly = LocalFamilyFace.current
     val tiles = homeTiles(role, state.engine)
     val notices by model.notices.state.collectAsState()
@@ -152,6 +163,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
             val side = if (friendly) 20.dp else StarSpace.lg
             val columns = if ((maxWidth - side * 2) / LocalDensity.current.fontScale.coerceAtLeast(1f) >= TWO_COLUMN_MIN) 2 else 1
             LazyColumn(
+                state = list,
                 contentPadding = PaddingValues(horizontal = side, vertical = StarSpace.lg),
                 verticalArrangement = Arrangement.spacedBy(if (friendly) StarSpace.lg else StarSpace.md),
                 modifier = Modifier.fillMaxSize(),
@@ -181,8 +193,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                     is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
                     is Load.Ready -> item { Needs(t.value, onOpen) }
                 }
-                // One grid: every tile the same size, the same gap across and down, in every role and language.
-                item {
+                // One grid: every tile the same size, the same gap across and down, in every role and language. Keyed, so
+                // Today's kept place follows the tiles if a note above them comes or goes while a screen is open.
+                item(key = "tiles") {
                     Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                         tiles.chunked(columns).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {

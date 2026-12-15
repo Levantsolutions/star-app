@@ -2,6 +2,10 @@ package com.starucation.app.ui.components
 
 import com.starucation.app.ui.theme.LocalHapticsOn
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.remember
@@ -52,17 +56,33 @@ val LocalScreenAnimation = staticCompositionLocalOf<AnimatedVisibilityScope?> { 
 fun tileKey(module: Module): String = "tile-" + module.key
 
 /**
- * Joins a home tile and its screen: the screen grows out of the tile and shrinks back into it. Nothing happens
- * outside the shell's transitions or when the phone asks for less motion.
+ * Joins a home tile and its screen: the screen grows out of the tile. Nothing happens outside the shell's
+ * transitions or when the phone asks for less motion.
+ *
+ * [growOnly] is for the screen's side: the screen joins its tile only while it is opening. Going back is a plain
+ * fade, with no shrink into the tile, so the tile never flies back while Today scrolls; a tile in flight was drawn
+ * above the list and left its row when the person scrolled straight after coming back (owner device test of dev.10).
+ * A screen left while still growing (Back pressed mid-open) keeps its tile and shrinks back smoothly, so it does not
+ * snap to full size. The tile side has no fade of its own on the way home, so it shows with its neighbours.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.sharedTile(key: String): Modifier {
+fun Modifier.sharedTile(key: String, growOnly: Boolean = false): Modifier {
     val shared = LocalSharedTransition.current
     val screen = LocalScreenAnimation.current
     if (shared == null || screen == null || LocalReduceMotion.current) return this
-    return with(shared) { this@sharedTile.sharedBounds(rememberSharedContentState(key), screen) }
+    val leaving = screen.transition.currentState == EnterExitState.Visible && screen.transition.targetState != EnterExitState.Visible
+    if (growOnly && leaving) return this
+    val enter = if (growOnly) fadeIn() else EnterTransition.None
+    return with(shared) {
+        this@sharedTile.sharedBounds(rememberSharedContentState(key), screen, enter = enter, boundsTransform = TILE_BOUNDS)
+    }
 }
+
+/** The tile-to-screen bounds take as long as the screens' fade-through (90 ms out, then 220 ms in), then stop. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+private val TILE_BOUNDS = BoundsTransform { _, _ -> tween(TILE_BOUNDS_MS) }
+const val TILE_BOUNDS_MS = 310
 
 /**
  * A light confirming tap of the phone's vibration, for a key confirmation (sign, approve, save the register, hand
