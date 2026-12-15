@@ -91,16 +91,26 @@ class TodayTileScrollTest {
         val today = RuntimeEnvironment.getApplication().getString(R.string.module_today)
         compose.onAllNodes(hasText(today) and isBottomItem).onFirst().performClick()
         compose.waitForIdle()
+        // Today starts at the top again and composes its tiles only once scrolled to.
+        list.performScrollToNode(isHomeTile)
+        compose.waitForIdle()
 
-        // Scroll Today down and up, frame by frame: the opened tile never leaves its row.
+        // Scroll Today down and up, frame by frame: the opened tile never leaves its row. A frame where the row is
+        // scrolled out of the list has nothing to compare.
         compose.mainClock.autoAdvance = false
+        var compared = 0
         listOf(true, false).forEach { up ->
             list.performTouchInput { if (up) swipeUp() else swipeDown() }
             repeat(40) {
                 compose.mainClock.advanceTimeByFrame()
-                assertEquals(top(1), top(0), "frame $it: the opened tile moved apart from its row")
+                val shown = tiles().fetchSemanticsNodes()
+                if (shown.size >= 2) {
+                    assertEquals(shown[1].boundsInRoot.top, shown[0].boundsInRoot.top, "frame $it: the opened tile moved apart from its row")
+                    compared++
+                }
             }
         }
         compose.mainClock.autoAdvance = true
+        assertTrue(compared > 10, "the row was on screen while Today scrolled")
     }
 }
