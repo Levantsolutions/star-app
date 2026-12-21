@@ -552,9 +552,13 @@
     <string name="forms_closed">Ce formulaire est fermé.</string>
     <string name="forms_questions">Questions</string>
     <string name="forms_required">Obligatoire</string>
+    <string name="forms_optional">Facultatif</string>
+    <string name="forms_question_on_web">Répondez à cette question sur le site de l\'école.</string>
+    <string name="forms_answers_missing">Répondez à chaque question obligatoire avant de signer.</string>
+    <string name="forms_slip_refused">L\'école n\'a pas accepté l\'autorisation. Vérifiez vos réponses et votre nom, puis réessayez.</string>
     <string name="forms_consent_title">Ce que vous acceptez</string>
     <string name="forms_children">Vos enfants</string>
-    <string name="forms_slip_on_web">Cette autorisation contient une question obligatoire : signez-la sur le site de l\'école.</string>
+    <string name="forms_slip_on_web">Cette autorisation contient une question obligatoire à laquelle l\'application ne peut pas répondre : signez-la sur le site de l\'école.</string>
     <string name="forms_slip_closed">La signature est fermée pour cette autorisation.</string>
     <string name="forms_slip_read_only">Vous pouvez lire cette autorisation, mais votre compte ne peut pas la signer dans l\'application.</string>
     <string name="forms_signed">Signé. Autorisations données : %1$s. Refus : %2$s.</string>

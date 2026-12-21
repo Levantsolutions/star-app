@@ -73,7 +73,7 @@ class FormsApiTest {
         val d = (forms(t).form("tok", "f1") as ApiResult.Ok).value
         assertTrue(d.permissionSlip)
         assertFalse(d.answered)
-        assertFalse(d.needsAnswers)
+        assertFalse(d.needsWeb)
         val slip = d.slip!!
         assertEquals("I give permission.", slip.consentText)
         assertEquals("abc123", slip.formChecksum)
@@ -90,7 +90,8 @@ class FormsApiTest {
         assertTrue(d.answered)
         assertEquals("2026-12-01T10:00:00Z", d.answeredAt)
         assertFalse(d.canRespond)
-        assertTrue(d.needsAnswers)
+        assertFalse(d.needsWeb, "its required question is TEXT, which the app answers (D-120)")
+        assertEquals(listOf("a"), d.answerable.map { it.id }, "SELECT is not answered in the app")
         assertEquals(listOf("Halal", "Vegetarian"), d.fields[1].options)
         assertEquals("If any", d.fields[0].helpText)
     }
@@ -114,7 +115,7 @@ class FormsApiTest {
         assertEquals(HttpMethod.POST, sent.method)
         assertEquals("https://app.starucation.com/api/v1/mobile/forms/f1/slip", sent.url)
         val json = Json.parseToJsonElement(sent.body!!).jsonObject
-        // No answers, no drawn signature, nothing else.
+        // No answers when none were given, no drawn signature, nothing else.
         assertEquals(setOf("decisions", "signature", "consent", "formChecksum"), json.keys)
         assertTrue(json["consent"]!!.jsonPrimitive.boolean)
         assertEquals("abc123", json["formChecksum"]!!.jsonPrimitive.content)
@@ -125,6 +126,19 @@ class FormsApiTest {
         val decisions = json["decisions"]!!.jsonArray.map { it.jsonObject }
         assertEquals(listOf(setOf("studentId", "decision")), decisions.map { it.keys }.distinct())
         assertEquals(listOf("s1:GRANTED", "s2:DECLINED"), decisions.map { "${it["studentId"]!!.jsonPrimitive.content}:${it["decision"]!!.jsonPrimitive.content}" })
+    }
+
+    @Test
+    fun answersAreSentAsFieldIdToTextOnlyWhenGiven() = runSuspend {
+        val t = FakeTransport(ok(signed))
+        val withAnswers = SlipSignature(signature.decisions, "Guardian Name", "abc123", linkedMapOf("a" to "Peanuts", "c" to "Line one\nline two"))
+        forms(t).signSlip("tok", "f1", withAnswers)
+        val json = Json.parseToJsonElement(t.sent.single().body!!).jsonObject
+        assertEquals(setOf("answers", "decisions", "signature", "consent", "formChecksum"), json.keys)
+        val answers = json["answers"]!!.jsonObject
+        assertEquals(mapOf("a" to "Peanuts", "c" to "Line one\nline two"), answers.mapValues { it.value.jsonPrimitive.content })
+        assertTrue(answers.values.all { it.jsonPrimitive.isString }, "every answer is a JSON string")
+        assertFalse("Peanuts" in withAnswers.toString())
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.starucation.core.forms
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.AnswerKind
 import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
@@ -85,8 +86,72 @@ class SlipFlowTest {
         assertFalse(SlipFlow.signable(detail(slip(withdrawOnly = true, canSign = false)), canWrite = false))
         assertFalse(SlipFlow.signable(detail(slip = null), canWrite = true))
         val required = FormField("a", "Allergies", null, "TEXT", required = true, options = emptyList())
-        assertFalse(SlipFlow.signable(detail(fields = listOf(required)), canWrite = true), "answers are given on the web")
-        assertTrue(SlipFlow.signable(detail(fields = listOf(required.copy(required = false))), canWrite = true))
+        assertTrue(SlipFlow.signable(detail(fields = listOf(required)), canWrite = true), "a TEXT question is answered in the app (D-120)")
+        val choice = FormField("c", "Meal", null, "SELECT", required = true, options = listOf("Halal", "Vegetarian"))
+        assertFalse(SlipFlow.signable(detail(fields = listOf(required, choice)), canWrite = true), "a required question of another type: the web")
+        assertTrue(SlipFlow.signable(detail(fields = listOf(required, choice.copy(required = false))), canWrite = true))
+    }
+
+    // ---- answers (D-120) -------------------------------------------------------------------------
+
+    private val contact = FormField("q1", "Emergency phone", null, "TEXT", required = true, options = emptyList())
+    private val notes = FormField("q2", "Anything else", "If any", "TEXTAREA", required = false, options = emptyList())
+    private val meal = FormField("q3", "Meal", null, "SELECT", required = false, options = listOf("Halal"))
+
+    @Test
+    fun onlyTextAndTextareaAreAnsweredInTheApp() {
+        assertEquals(AnswerKind.SHORT, contact.answer)
+        assertEquals(AnswerKind.LONG, notes.answer)
+        for (t in listOf("SELECT", "NUMBER", "CHECKBOX", "DATE", "text", "Textarea", "", "TEXT ")) {
+            assertNull(contact.copy(type = t).answer, "'$t' fails closed")
+        }
+        val d = detail(fields = listOf(contact, notes, meal))
+        assertEquals(listOf("q1", "q2"), d.answerable.map { it.id })
+        assertFalse(d.needsWeb, "the unknown question is optional")
+        assertTrue(detail(fields = listOf(meal.copy(required = true))).needsWeb)
+    }
+
+    @Test
+    fun aRequiredAnswerIsNeededBeforeTheButtonWorks() {
+        val d = detail(fields = listOf(contact, notes, meal))
+        assertNull(SlipFlow.signature(d, both, "Guardian Name", consent = true))
+        assertNull(SlipFlow.signature(d, both, "Guardian Name", consent = true, answers = mapOf("q1" to "   ")))
+        assertEquals(listOf("q1"), SlipFlow.unanswered(d, mapOf("q2" to "x")))
+        assertEquals(emptyList(), SlipFlow.unanswered(d, mapOf("q1" to "0123")))
+        val s = assertNotNull(SlipFlow.signature(d, both, "Guardian Name", consent = true, answers = mapOf("q1" to " 0123 ", "q2" to "  ")))
+        assertEquals(mapOf("q1" to "0123"), s.answers, "trimmed; an empty optional answer is left out")
+    }
+
+    @Test
+    fun onlyAnswersToQuestionsTheAppAnswersAreSent() {
+        val d = detail(fields = listOf(contact, notes, meal))
+        val s = assertNotNull(
+            SlipFlow.signature(d, both, "N", consent = true, answers = mapOf("q1" to "a", "q2" to "b", "q3" to "Halal", "zz" to "x")),
+        )
+        assertEquals(listOf("q1", "q2"), s.answers.keys.toList(), "in the form's order, never another field")
+    }
+
+    @Test
+    fun anAnswerOverTheBoundIsNotSent() {
+        val d = detail(fields = listOf(contact, notes))
+        val long = "x".repeat(AnswerKind.SHORT.maxLength + 1)
+        assertNull(SlipFlow.signature(d, both, "N", consent = true, answers = mapOf("q1" to long)))
+        assertNotNull(SlipFlow.signature(d, both, "N", consent = true, answers = mapOf("q1" to long.drop(1))))
+        assertNull(SlipFlow.signature(d, both, "N", true, mapOf("q1" to "a", "q2" to "y".repeat(AnswerKind.LONG.maxLength + 1))))
+    }
+
+    @Test
+    fun aWithdrawalStillNeedsTheRequiredAnswers() {
+        val d = detail(slip(withdrawOnly = true), fields = listOf(contact))
+        assertNull(SlipFlow.signature(d, mapOf("s2" to SlipDecision.DECLINED), "N", true))
+        assertNotNull(SlipFlow.signature(d, mapOf("s2" to SlipDecision.DECLINED), "N", true, mapOf("q1" to "a")))
+    }
+
+    @Test
+    fun answersNeverPrint() {
+        val s = SlipSignature(listOf("s1" to SlipDecision.GRANTED), "Guardian Name", "abc", mapOf("q1" to "Peanut allergy"))
+        assertFalse("Peanut" in s.toString())
+        assertFalse("Guardian" in s.toString())
     }
 
     // ---- sending and step-up -------------------------------------------------------------------

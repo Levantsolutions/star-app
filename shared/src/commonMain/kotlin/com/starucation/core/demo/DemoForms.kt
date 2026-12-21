@@ -20,7 +20,7 @@ import com.starucation.core.model.Role
 /**
  * The demo's forms, made up from the dataset: each guardian's form from the dataset (shown read only, as in real mode)
  * and a permission slip for the class trip. No network call and no step-up: the demo has no codes. A signature is held
- * in memory for this visit only, never saved, and the typed name is not kept at all.
+ * in memory for this visit only, never saved; the typed name and the answers are not kept at all.
  */
 internal class DemoForms(
     private val data: DemoDataset,
@@ -52,10 +52,13 @@ internal class DemoForms(
 
     override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> {
         if (persona.role != Role.GUARDIAN) return ApiResult.Failed(ApiError.Forbidden("forbidden"))
-        val slip = details().firstOrNull { it.id == id }?.slip ?: return ApiResult.Failed(ApiError.NotFound)
+        val detail = details().firstOrNull { it.id == id }
+        val slip = detail?.slip ?: return ApiResult.Failed(ApiError.NotFound)
         if (signature.formChecksum != slip.formChecksum) return ApiResult.Failed(ApiError.Conflict("changed"))
         if (signature.typedName.isBlank() || signature.decisions.isEmpty()) return ApiResult.Failed(ApiError.Invalid(null))
         if (signature.decisions.any { (child, _) -> slip.children.none { it.id == child } }) return ApiResult.Failed(ApiError.NotFound)
+        // As the platform: a missing required answer is a 422. The answers themselves are not kept.
+        if (detail.fields.any { it.required && signature.answers[it.id].isNullOrBlank() }) return ApiResult.Failed(ApiError.Invalid(null))
         val at = nowIso(0)
         signature.decisions.forEach { (child, d) -> signed[child] = SlipMine(d, at) }
         val granted = signature.decisions.count { it.second == SlipDecision.GRANTED }
@@ -74,7 +77,12 @@ internal class DemoForms(
         val trip = kids.filter { it.className == first.className }
         val slip = FormDetail(
             id = SLIP_ID, title = words.slipTitle, description = words.slipDescription, className = first.className, status = "OPEN",
-            dueAt = atSchoolTime(date.plusDays(SLIP_DUE_DAYS), "17:00"), permissionSlip = true, fields = emptyList(),
+            dueAt = atSchoolTime(date.plusDays(SLIP_DUE_DAYS), "17:00"), permissionSlip = true,
+            // One required question and one optional, answered in the app (D-120).
+            fields = listOf(
+                FormField("slip-contact", words.contact, null, "TEXT", required = true, options = emptyList()),
+                FormField("slip-notes", words.notes, words.notesHelp, "TEXTAREA", required = false, options = emptyList()),
+            ),
             answeredAt = signed.values.maxOfOrNull { it.signedAt }, answered = trip.any { it.id in signed }, canRespond = true,
             slip = SlipView(
                 consentText = words.consent, formChecksum = "demo-checksum-1", status = "OPEN",

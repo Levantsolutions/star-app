@@ -42,8 +42,9 @@ class FormsApi(private val api: MobileApi) {
     }
 
     /**
-     * `POST /api/v1/mobile/forms/{id}/slip` with exactly `{ decisions, signature: { kind: "typed", typed }, consent: true,
-     * formChecksum }`: no `answers` and no drawn signature. 403 `step_up_required` without a fresh step-up.
+     * `POST /api/v1/mobile/forms/{id}/slip` with exactly `{ answers?, decisions, signature: { kind: "typed", typed },
+     * consent: true, formChecksum }`. `answers` (field id to text, D-120) is sent only when the person answered a
+     * question; no drawn signature. 403 `step_up_required` without a fresh step-up; 422 for a missing required answer.
      */
     suspend fun signSlip(token: String, id: String, s: SlipSignature): ApiResult<SlipResult> {
         if (!MobileApi.isPathId(id)) return ApiResult.Failed(ApiError.NotFound)
@@ -54,6 +55,7 @@ class FormsApi(private val api: MobileApi) {
 
     companion object {
         fun body(s: SlipSignature): String = buildJsonObject {
+            if (s.answers.isNotEmpty()) put("answers", buildJsonObject { s.answers.forEach { (id, text) -> put(id, text) } })
             put(
                 "decisions",
                 JsonArray(s.decisions.map { (id, d) -> buildJsonObject { put("studentId", id); put("decision", d.wire) } }),

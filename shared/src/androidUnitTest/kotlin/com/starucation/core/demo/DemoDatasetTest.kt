@@ -459,7 +459,13 @@ class DemoDatasetTest {
         assertTrue(SlipFlow.signable(slip, canWrite = true))
         assertFalse(SlipFlow.signable((s.form("river-guardian-form-1") as ApiResult.Ok).value, canWrite = true), "answered on the web")
 
-        val sig = SlipFlow.signature(slip, mapOf("river-pup-5" to SlipDecision.GRANTED), "Demo Guardian", consent = true)!!
+        // The demo slip asks one required question and one optional one, answered in the app (D-120).
+        assertEquals(listOf("TEXT" to true, "TEXTAREA" to false), slip.fields.map { it.type to it.required })
+        val choice = mapOf("river-pup-5" to SlipDecision.GRANTED)
+        assertEquals(null, SlipFlow.signature(slip, choice, "Demo Guardian", consent = true), "the required answer is missing")
+        val unanswered = SlipSignature(choice.toList(), "Demo Guardian", slip.slip!!.formChecksum)
+        assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.signSlip(slipId, unanswered), "422 for a missing required answer")
+        val sig = SlipFlow.signature(slip, choice, "Demo Guardian", consent = true, answers = mapOf("slip-contact" to "0100 000 000"))!!
         val r = (s.signSlip(slipId, sig) as ApiResult.Ok).value
         assertEquals(1, r.granted)
         val again = (s.form(slipId) as ApiResult.Ok).value
@@ -469,9 +475,9 @@ class DemoDatasetTest {
         assertEquals(null, (source("river-guardian").form(slipId) as ApiResult.Ok).value.slip!!.children.single().mine)
 
         // A changed checksum, another family's child, an unknown form and other roles are refused.
-        val stale = SlipSignature(sig.decisions, "Demo Guardian", "old")
+        val stale = SlipSignature(sig.decisions, "Demo Guardian", "old", sig.answers)
         assertEquals(ApiResult.Failed(ApiError.Conflict("changed")), s.signSlip(slipId, stale))
-        val other = SlipSignature(listOf("river-pup-6" to SlipDecision.GRANTED), "Demo Guardian", sig.formChecksum)
+        val other = SlipSignature(listOf("river-pup-6" to SlipDecision.GRANTED), "Demo Guardian", sig.formChecksum, sig.answers)
         assertEquals(ApiResult.Failed(ApiError.NotFound), s.signSlip(slipId, other))
         assertEquals(ApiResult.Failed(ApiError.NotFound), s.form("nope"))
         assertEquals(ApiResult.Failed(ApiError.Forbidden("forbidden")), source("river-tch-3").forms())

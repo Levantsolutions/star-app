@@ -5,7 +5,9 @@ import com.starucation.app.ui.screens.Load
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.AnswerKind
 import com.starucation.core.data.FormDetail
+import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
 import com.starucation.core.data.FormsData
 import com.starucation.core.data.SlipChild
@@ -27,9 +29,9 @@ import org.junit.Test
  * once, a changed slip is read again, and a throw never crashes.
  */
 class FormsModelTest {
-    private fun slipForm(checksum: String = "c1") = FormDetail(
+    private fun slipForm(checksum: String = "c1", fields: List<FormField> = emptyList()) = FormDetail(
         id = "f1", title = "Trip", description = null, className = null, status = "PUBLISHED", dueAt = null, permissionSlip = true,
-        fields = emptyList(), answeredAt = null, answered = false, canRespond = true,
+        fields = fields, answeredAt = null, answered = false, canRespond = true,
         slip = SlipView(
             consentText = "I agree to the trip.", formChecksum = checksum, status = "OPEN",
             children = listOf(SlipChild("s1", "Child One", null), SlipChild("s2", "Child Two", null)), canSign = true, withdrawOnly = false,
@@ -214,5 +216,79 @@ class FormsModelTest {
         m.choose("s1", SlipDecision.GRANTED)
         m.open("f1")
         assertTrue("a new page starts with nothing chosen", m.state.value.decisions.isEmpty())
+    }
+
+    // ---- answers on a slip (D-120) ----------------------------------------------------------------
+
+    private val questions = listOf(
+        FormField("q1", "Emergency phone", null, "TEXT", required = true, options = emptyList()),
+        FormField("q2", "Anything else", null, "TEXTAREA", required = false, options = emptyList()),
+        FormField("q3", "Meal", null, "SELECT", required = false, options = listOf("Halal")),
+    )
+
+    @Test
+    fun answersStartEmptyAndARequiredOneIsNeededToSign() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ok
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        assertTrue(m.state.value.answers.isEmpty())
+        m.fillIn()
+        m.sign()
+        assertTrue("the required answer is missing", fake.sent.isEmpty())
+        m.answer("q1", "0100 000 000")
+        m.answer("q2", "Line one\nline two")
+        m.answer("q3", "Halal")
+        m.answer("zz", "x")
+        assertEquals(setOf("q1", "q2"), m.state.value.answers.keys)
+        m.sign()
+        assertEquals(mapOf("q1" to "0100 000 000", "q2" to "Line one\nline two"), fake.sent.single().answers)
+        assertTrue("answers are dropped after signing", m.state.value.answers.isEmpty())
+    }
+
+    @Test
+    fun anAnswerIsCappedAtItsLength() = runBlocking {
+        val m = model(Fake(slipForm(fields = questions)), mutableListOf())
+        m.open("f1")
+        m.answer("q1", "9".repeat(AnswerKind.SHORT.maxLength + 50))
+        assertEquals(AnswerKind.SHORT.maxLength, m.state.value.answers.getValue("q1").length)
+    }
+
+    @Test
+    fun closingOrAChangedSlipDropsTheAnswers() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ApiResult.Failed(ApiError.Conflict("changed"))
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        assertTrue("a 409 clears every answer", m.state.value.answers.isEmpty())
+        m.answer("q1", "0100")
+        m.close()
+        assertTrue(m.state.value.answers.isEmpty())
+    }
+
+    @Test
+    fun theStepUpResendsTheSameAnswers() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ApiResult.Failed(ApiError.StepUpRequired)
+        fake.answers += ok
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        m.answer("q1", "changed while the prompt is open")
+        m.confirmStepUp("123456")
+        assertEquals(listOf(mapOf("q1" to "0100"), mapOf("q1" to "0100")), fake.sent.map { it.answers })
+    }
+
+    @Test
+    fun theStateNeverPrintsAnswers() = runBlocking {
+        val m = model(Fake(slipForm(fields = questions)), mutableListOf())
+        m.open("f1")
+        m.answer("q1", "Peanut allergy")
+        assertFalse(m.state.value.toString().contains("Peanut"))
     }
 }

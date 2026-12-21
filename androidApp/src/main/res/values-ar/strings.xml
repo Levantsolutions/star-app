@@ -570,9 +570,13 @@
     <string name="forms_closed">هذا النموذج مغلق.</string>
     <string name="forms_questions">الأسئلة</string>
     <string name="forms_required">مطلوب</string>
+    <string name="forms_optional">اختياري</string>
+    <string name="forms_question_on_web">أجب عن هذا السؤال في موقع المدرسة.</string>
+    <string name="forms_answers_missing">أجب عن كل سؤال مطلوب قبل التوقيع.</string>
+    <string name="forms_slip_refused">لم تقبل المدرسة الإذن. تحقّق من إجاباتك واسمك، ثم حاول مرة أخرى.</string>
     <string name="forms_consent_title">ما توافق عليه</string>
     <string name="forms_children">أطفالك</string>
-    <string name="forms_slip_on_web">في هذا الإذن سؤال مطلوب، لذا وقّعه في موقع المدرسة.</string>
+    <string name="forms_slip_on_web">في هذا الإذن سؤال مطلوب لا يمكن الإجابة عنه في التطبيق، لذا وقّعه في موقع المدرسة.</string>
     <string name="forms_slip_closed">التوقيع مغلق لهذا الإذن.</string>
     <string name="forms_slip_read_only">يمكنك قراءة هذا الإذن، لكن حسابك لا يستطيع توقيعه في التطبيق.</string>
     <string name="forms_signed">تم التوقيع. الموافقات: %1$s. الرفض: %2$s.</string>

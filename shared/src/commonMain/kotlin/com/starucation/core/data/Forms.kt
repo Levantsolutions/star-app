@@ -37,7 +37,7 @@ data class FormSummary(
     val answeredAt: String?,
 )
 
-/** A question on a form (openapi `FormField`). `type` is the platform's word; the app does not answer fields. */
+/** A question on a form (openapi `FormField`). `type` is the platform's word. */
 data class FormField(
     val id: String,
     val label: String,
@@ -45,7 +45,37 @@ data class FormField(
     val type: String,
     val required: Boolean,
     val options: List<String>,
-)
+) {
+    /** How the app answers this question on a slip, or null when only the school's website can (D-120). */
+    val answer: AnswerKind? get() = AnswerKind.of(type)
+}
+
+/**
+ * The questions the app answers on a permission slip (D-120), each sent as a string. The contract names no field types
+ * (openapi `FormField.type` is free text), so the app answers only the types it knows and fails closed: a slip with a
+ * required question of any other type is signed on the school's website, and an optional one is left unanswered.
+ * [maxLength] is the app's own bound on what can be typed; the contract sets none, and a longer answer the platform
+ * refuses comes back as a 422.
+ */
+enum class AnswerKind(val maxLength: Int, val multiline: Boolean) {
+    /** `TEXT`: one line. */
+    SHORT(SHORT_ANSWER_MAX, multiline = false),
+
+    /** `TEXTAREA`: several lines. */
+    LONG(LONG_ANSWER_MAX, multiline = true);
+
+    companion object {
+        /** Exactly the platform's words, upper case as served; anything else is not answered in the app. */
+        fun of(type: String): AnswerKind? = when (type) {
+            "TEXT" -> SHORT
+            "TEXTAREA" -> LONG
+            else -> null
+        }
+    }
+}
+
+private const val SHORT_ANSWER_MAX = 500
+private const val LONG_ANSWER_MAX = 5_000
 
 /** A permission slip decision for one child. */
 enum class SlipDecision(val wire: String) {
@@ -90,19 +120,28 @@ data class FormDetail(
     val slip: SlipView?,
 ) {
     /**
-     * The app signs a slip without `answers`, so a slip with a required question is signed on the web. A slip whose
-     * questions are all optional can be signed here.
+     * A required question the app cannot answer (D-120): such a slip is signed on the school's website. Questions the
+     * app answers, and optional ones it does not, leave the slip signable here.
      */
-    val needsAnswers: Boolean get() = fields.any { it.required }
+    val needsWeb: Boolean get() = fields.any { it.required && it.answer == null }
+
+    /** The questions the app answers on this slip, in the form's order. */
+    val answerable: List<FormField> get() = fields.filter { it.answer != null }
 }
 
 /**
- * What the app sends to sign a slip: a decision per child, the typed name as the signature, and the checksum exactly
- * as the detail gave it. Consent is always `true`: the person ticks it before the button works. The typed name is
- * personal, so it never prints.
+ * What the app sends to sign a slip: a decision per child, the typed name as the signature, the answers to the slip's
+ * questions (field id to text, only questions the app answers and only those answered), and the checksum exactly as
+ * the detail gave it. Consent is always `true`: the person ticks it before the button works. The typed name and the
+ * answers are personal, so they never print.
  */
-class SlipSignature(val decisions: List<Pair<String, SlipDecision>>, val typedName: String, val formChecksum: String) {
-    override fun toString(): String = "SlipSignature(decisions=${decisions.size}, name=<redacted>)"
+class SlipSignature(
+    val decisions: List<Pair<String, SlipDecision>>,
+    val typedName: String,
+    val formChecksum: String,
+    val answers: Map<String, String> = emptyMap(),
+) {
+    override fun toString(): String = "SlipSignature(decisions=${decisions.size}, answers=${answers.size}, name=<redacted>)"
 }
 
 /** The answer to a signature. */

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import com.starucation.app.R
 import com.starucation.app.ui.components.CenteredMessage
 import com.starucation.app.ui.components.Notice
@@ -52,8 +54,10 @@ import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.api.ApiError
 import com.starucation.core.capability.Module
 import com.starucation.core.data.FormDetail
+import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
 import com.starucation.core.data.SlipChild
 import com.starucation.core.data.SlipDecision
@@ -64,8 +68,9 @@ import com.starucation.core.forms.SlipFlow
 /**
  * Forms (step 1.2, feature `forms`; wiring step 3d-2): the list and one form's page. A permission slip is signed here
  * with the name the person types (decision D-081): the full consent text and the step-up notice show before the sign
- * button, the name field starts empty every time, and nothing typed is kept once the page closes. A form that is not
- * a slip, or a slip with a required question, is answered on the school's website: the contract has no route for it.
+ * button, the name field starts empty every time, and nothing typed is kept once the page closes. A slip's questions
+ * of the types the app knows are answered on the page before the name (D-120). A form that is not a slip is answered
+ * on the school's website (the contract has no route for it), and so is a slip with a required question of another type.
  */
 @Composable
 fun FormsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
@@ -194,15 +199,67 @@ private fun LazyListScope.slipPart(f: FormDetail, slip: SlipView, state: FormsSt
     val choosable = if (a.signable) SlipFlow.choosable(slip) else emptySet()
     val busy = state.sign == SlipFlow.State.Sending
     items(slip.children, key = { it.id }) { c -> ChildDecision(c, slip.withdrawOnly, state.decisions[c.id], c.id in choosable && !busy, a.model) }
+    if (!a.signable) slipQuestionsReadOnly(f)
     when {
-        f.needsAnswers -> item { Notice(stringResource(R.string.forms_slip_on_web), NoticeTone.INFO) }
+        f.needsWeb -> item { Notice(stringResource(R.string.forms_slip_on_web), NoticeTone.INFO) }
         !a.canWrite -> item { FamilyMuted(stringResource(R.string.forms_slip_read_only)) }
         !a.signable -> item { FamilyMuted(stringResource(R.string.forms_slip_closed)) }
-        else -> signPart(f, state, a.model, slip.withdrawOnly)
+        else -> {
+            slipQuestions(f, state, a.model)
+            signPart(f, state, a.model, slip.withdrawOnly)
+        }
     }
     (state.sign as? SlipFlow.State.Signed)?.let { s ->
         item { Notice(stringResource(R.string.forms_signed, s.result.granted.toString(), s.result.declined.toString()), NoticeTone.SUCCESS) }
     }
+}
+
+/** The slip's questions, read only, when it cannot be signed here. */
+private fun LazyListScope.slipQuestionsReadOnly(f: FormDetail) {
+    if (f.fields.isEmpty()) return
+    item { SectionTitle(stringResource(R.string.forms_questions)) }
+    items(f.fields, key = { "q-" + it.id }) { q -> QuestionCard(q, onWeb = false) }
+}
+
+/**
+ * The slip's questions in the form's order (D-120): a field for each question the app answers, empty at first, and the
+ * others (optional, or the slip would be signed on the website) read only with a pointer to the website.
+ */
+private fun LazyListScope.slipQuestions(f: FormDetail, state: FormsState, model: FormsModel) {
+    if (f.fields.isEmpty()) return
+    item { SectionTitle(stringResource(R.string.forms_questions)) }
+    val busy = state.sign == SlipFlow.State.Sending
+    items(f.fields, key = { "q-" + it.id }) { q ->
+        if (q.answer == null) QuestionCard(q, onWeb = true) else AnswerField(q, state.answers[q.id].orEmpty(), enabled = !busy) { model.answer(q.id, it) }
+    }
+}
+
+@Composable
+private fun QuestionCard(q: FormField, onWeb: Boolean) = FamilyCard {
+    Text(isolate(q.label), style = MaterialTheme.typography.titleSmall)
+    q.helpText?.takeIf { it.isNotBlank() }?.let { FamilyMuted(isolate(it)) }
+    FamilyMuted(stringResource(if (q.required) R.string.forms_required else R.string.forms_optional))
+    if (onWeb) FamilyMuted(stringResource(R.string.forms_question_on_web))
+}
+
+/** One answer, typed by the person. Starts empty; the app never fills it in and never keeps it after the page. */
+@Composable
+private fun AnswerField(q: FormField, value: String, enabled: Boolean, onChange: (String) -> Unit) {
+    val kind = q.answer ?: return
+    val need = stringResource(if (q.required) R.string.forms_required else R.string.forms_optional)
+    OutlinedTextField(
+        value = value, onValueChange = onChange, enabled = enabled,
+        // The person's own text takes its direction from its first letter; digits alone (a phone number) read left to right.
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.ContentOrLtr),
+        singleLine = !kind.multiline, minLines = if (kind.multiline) LONG_ANSWER_LINES else 1,
+        label = { Text(isolate(q.label)) },
+        supportingText = { Text(q.helpText?.takeIf { it.isNotBlank() }?.let { isolate(it) + "\n" + need } ?: need) },
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences, keyboardType = KeyboardType.Text,
+            imeAction = if (kind.multiline) ImeAction.Default else ImeAction.Next,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: FormsModel, withdrawOnly: Boolean) {
@@ -210,9 +267,10 @@ private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: Form
     item { NameField(state, model) }
     item { ConsentTick(state.consent, enabled = state.sign != SlipFlow.State.Sending) { model.agree(it) } }
     item { FamilyMuted(stringResource(R.string.forms_step_up_notice)) }
+    if (SlipFlow.unanswered(f, state.answers).isNotEmpty()) item { FamilyMuted(stringResource(R.string.forms_answers_missing)) }
     (state.sign as? SlipFlow.State.Refused)?.let { r -> item { Notice(slipProblem(r.problem), NoticeTone.ERROR) } }
     item {
-        val ready = SlipFlow.signature(f, state.decisions, state.typedName, state.consent) != null
+        val ready = SlipFlow.signature(f, state.decisions, state.typedName, state.consent, state.answers) != null
         val sending = state.sign == SlipFlow.State.Sending
         PrimaryButton(stringResource(if (sending) R.string.events_sending else R.string.forms_sign), { model.sign() }, enabled = ready && !sending)
     }
@@ -281,7 +339,8 @@ private fun slipProblem(p: SlipFlow.Problem): String = when (p) {
     SlipFlow.Problem.NoAuthenticator -> stringResource(R.string.account_two_step_off)
     SlipFlow.Problem.StepUpNotAccepted -> stringResource(R.string.step_up_not_accepted)
     SlipFlow.Problem.Changed -> stringResource(R.string.forms_changed)
-    is SlipFlow.Problem.Error -> familyProblem(p.error)
+    // A 422 (a missing or refused answer, name or consent) shows the app's own words, never the server's (D-098).
+    is SlipFlow.Problem.Error -> if (p.error is ApiError.Invalid) stringResource(R.string.forms_slip_refused) else familyProblem(p.error)
 }
 
 /** The step-up prompt before a slip is signed. The code is kept on this page only and never saved. */
@@ -316,4 +375,5 @@ private fun SlipStepUp(padding: PaddingValues, model: ShellModel, s: SlipFlow.St
 }
 
 private const val STEP_UP_CODE_MAX = 32
+private const val LONG_ANSWER_LINES = 3
 private const val STEP_UP_CODE_MIN = 6

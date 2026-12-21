@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * What the forms screen shows. Held in memory only; nothing of it is saved (docs/SECURITY.md). The typed name starts
- * empty for every slip and is dropped once the slip is signed, refused or closed.
+ * What the forms screen shows. Held in memory only; nothing of it is saved (docs/SECURITY.md). The typed name and the
+ * answers start empty for every slip and are dropped once the slip is signed, changed or closed.
  */
 data class FormsState(
     val list: Load<List<FormSummary>> = Load.Loading,
@@ -25,10 +25,12 @@ data class FormsState(
     /** The decision chosen for each child on the open slip. Never pre-filled. */
     val decisions: Map<String, SlipDecision> = emptyMap(),
     val typedName: String = "",
+    /** The person's answers to the slip's questions, by field id (D-120). Never pre-filled. */
+    val answers: Map<String, String> = emptyMap(),
     val consent: Boolean = false,
     val sign: SlipFlow.State = SlipFlow.State.Idle,
 ) {
-    override fun toString(): String = "FormsState(openId=$openId, decisions=${decisions.size}, sign=$sign, name=<redacted>)"
+    override fun toString(): String = "FormsState(openId=$openId, decisions=${decisions.size}, answers=${answers.size}, sign=$sign, name=<redacted>)"
 }
 
 /**
@@ -83,6 +85,13 @@ class FormsModel(
 
     fun typeName(name: String) = edit { it.copy(typedName = name.take(NAME_MAX)) }
 
+    /** Types an answer to one of the slip's questions the app answers; capped at that question's length. */
+    fun answer(fieldId: String, text: String) = edit {
+        val q = (it.detail as? Load.Ready)?.value?.answerable?.firstOrNull { f -> f.id == fieldId } ?: return@edit it
+        val kind = q.answer ?: return@edit it
+        it.copy(answers = it.answers + (fieldId to text.take(kind.maxLength)))
+    }
+
     fun agree(consent: Boolean) = edit { it.copy(consent = consent) }
 
     /** The person's own tap on Sign. Sent once; never retried by itself. */
@@ -91,7 +100,7 @@ class FormsModel(
         val id = s.openId ?: return
         val detail = (s.detail as? Load.Ready)?.value ?: return
         if (s.sign == SlipFlow.State.Sending || s.sign is SlipFlow.State.StepUp) return
-        val signature = SlipFlow.signature(detail, s.decisions, s.typedName, s.consent) ?: return
+        val signature = SlipFlow.signature(detail, s.decisions, s.typedName, s.consent, s.answers) ?: return
         _state.value = s.copy(sign = SlipFlow.State.Sending)
         val asked = page
         scope.launch { settle(id, asked, guardedSign { flow.sign(id, signature) }) }
@@ -147,7 +156,7 @@ class FormsModel(
         _state.value = change(s).copy(sign = SlipFlow.State.Idle)
     }
 
-    private fun FormsState.cleared() = copy(decisions = emptyMap(), typedName = "", consent = false, sign = SlipFlow.State.Idle)
+    private fun FormsState.cleared() = copy(decisions = emptyMap(), typedName = "", answers = emptyMap(), consent = false, sign = SlipFlow.State.Idle)
 
     /** Anything the client throws shows as a problem on screen, never a crash or an endless spinner. */
     private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =

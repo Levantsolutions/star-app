@@ -93,26 +93,53 @@ class SlipFlow(private val source: FormsData) {
 
     companion object {
         /**
-         * Whether the app can sign this slip at all: the platform allows it and it asks no required question. A closed
+         * Whether the app can sign this slip at all: the platform allows it and it asks no required question the app
+         * cannot answer (D-120). A closed
          * slip still takes a withdrawal of a permission given (contract: 409 for anything else), so `withdrawOnly`
          * counts even if `canSign` is false; [allows] then accepts withdrawals only.
          */
         fun signable(detail: FormDetail, canWrite: Boolean): Boolean {
             val slip = detail.slip ?: return false
-            return canWrite && (slip.canSign || slip.withdrawOnly) && !detail.needsAnswers && choosable(slip).isNotEmpty()
+            return canWrite && (slip.canSign || slip.withdrawOnly) && !detail.needsWeb && choosable(slip).isNotEmpty()
         }
 
         /**
          * The signature to send, or null while something is missing: a decision for each child (or, on a slip that
-         * only allows withdrawals, one or more withdrawals of a permission given), the typed name, and consent.
+         * only allows withdrawals, one or more withdrawals of a permission given), an answer to each required question
+         * the app answers, the typed name, and consent. Answers are trimmed; empty ones, and any for a question the
+         * app does not answer or the slip does not ask, are left out.
          */
-        fun signature(detail: FormDetail, decisions: Map<String, SlipDecision>, typedName: String, consent: Boolean): SlipSignature? {
+        fun signature(
+            detail: FormDetail,
+            decisions: Map<String, SlipDecision>,
+            typedName: String,
+            consent: Boolean,
+            answers: Map<String, String> = emptyMap(),
+        ): SlipSignature? {
             val slip = detail.slip ?: return null
             val name = typedName.trim()
             if (!consent || name.isEmpty() || !allows(slip, decisions)) return null
+            val given = answersToSend(detail, answers) ?: return null
             val ordered = slip.children.mapNotNull { c -> decisions[c.id]?.let { c.id to it } }
-            return SlipSignature(ordered, name, slip.formChecksum)
+            return SlipSignature(ordered, name, slip.formChecksum, given)
         }
+
+        /** The answers to send, in the form's order, or null while a required one is empty or one is too long. */
+        fun answersToSend(detail: FormDetail, answers: Map<String, String>): Map<String, String>? {
+            val out = LinkedHashMap<String, String>()
+            for (q in detail.answerable) {
+                val kind = q.answer ?: continue
+                val text = answers[q.id]?.trim().orEmpty()
+                if (text.length > kind.maxLength) return null
+                if (text.isEmpty()) { if (q.required) return null else continue }
+                out[q.id] = text
+            }
+            return out
+        }
+
+        /** The required questions the app answers that are still empty: the page names them before the button works. */
+        fun unanswered(detail: FormDetail, answers: Map<String, String>): List<String> =
+            detail.answerable.filter { it.required && answers[it.id]?.trim().isNullOrEmpty() }.map { it.id }
 
         /** The decisions this slip accepts (contract: 409 for anything but a withdrawal on a closed slip). */
         fun allows(slip: SlipView, decisions: Map<String, SlipDecision>): Boolean {
