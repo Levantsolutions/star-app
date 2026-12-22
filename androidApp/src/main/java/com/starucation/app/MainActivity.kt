@@ -460,6 +460,10 @@ class MainActivity : FragmentActivity() {
                         // Turning it on or off asks first, then seals the saved session or opens it again (D-142).
                         onAppLock = { on ->
                             keyPrompt.confirm {
+                                // The prompt may answer after this session ended (a refusal, a 401): its choice then
+                                // belongs to no one and is not kept (D-157).
+                                val still = (vm.screen.value as? Screen.Signed)?.session?.token == s.session.token
+                                if (!still) return@confirm
                                 graph.sessionLock.setLockChoice(on)
                                 lock = on
                                 // The key is made first, outside the account lock, so the save holds that lock only
