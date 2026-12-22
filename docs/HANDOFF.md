@@ -38,6 +38,9 @@ order (one PR each, a decision number and mutation checks where they apply; skip
 7. **Shared-module test gaps.**
 Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9, the tablet welcome copy,
 X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
+State (new session, 22 Dec late): #140 merged (main 7a62d3f); #141 (D-168) merged with main and open; next is item 1's rest
+(headings, focus order). Note: `scripts/local-core/run-core-tests.sh` fails on main since #139, because it compiles
+`KtorTransportTest` (Gradle-only, needs OkHttp); excluding `net/ktor` tests there gives 691 passed. Fix as its own PR.
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
