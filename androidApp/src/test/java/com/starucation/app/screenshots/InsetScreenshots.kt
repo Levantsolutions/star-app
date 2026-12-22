@@ -159,7 +159,7 @@ abstract class InsetScreenshots(private val lang: String) {
         )
         shot("${role.name.lowercase()}_$name", dark, familyFace = role.usesFamilyFace) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = CLOCK)
             }
             Shell(
                 model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,

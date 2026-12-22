@@ -87,7 +87,7 @@ class ConcernScreenTest {
     fun theDemoSaysNothingWasSentAndKeepsNothing() {
         val store = Memory()
         val source = DemoSource(data, DemoProgress(store), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
-        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {})
+        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {})
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model) }
         }
@@ -110,7 +110,7 @@ class ConcernScreenTest {
     private fun model(store: Memory = Memory(), real: Boolean = false): ShellModel {
         val demo = DemoSource(data, DemoProgress(store), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
         val source = if (real) object : SchoolDataSource by demo { override val mode = SchoolDataSource.Mode.PLATFORM } else demo
-        return ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {})
+        return ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {})
     }
 
     private fun systemClipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)

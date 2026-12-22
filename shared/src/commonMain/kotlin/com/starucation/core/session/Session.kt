@@ -29,11 +29,6 @@ data class SchoolSession(
  */
 data class ReturnPoint(val route: String, val draftKey: String?)
 
-/** What the app must do on sign-out, in order (sections 5.2.5 and 11). */
-enum class SignOutStep { UNREGISTER_DEVICE, CALL_PLATFORM_SIGN_OUT, DELETE_PUSH_TOKEN, DELETE_TOKEN, WIPE_SCHOOL_CACHE, WIPE_DOWNLOADS }
-
-val SIGN_OUT_STEPS: List<SignOutStep> = SignOutStep.entries.toList()
-
 /** FNV-1a 64-bit, hex. Used only to make opaque storage keys; not a security boundary. */
 fun stableHash(text: String): String {
     var hash = -0x340d631b7bdddcdbL

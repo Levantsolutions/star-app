@@ -83,7 +83,7 @@ abstract class InboxFilesScreenshots(private val lang: String) {
             AsTheAppDoes(fontScale) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = arabic, dark = dark) {
                     val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = SHOT_CLOCK).also {
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SHOT_CLOCK).also {
                             it.inbox.open(MailFolder.INBOX)
                             it.inbox.startReply(inboxMail(arabic).first())
                             it.inbox.editReply(shotReply)

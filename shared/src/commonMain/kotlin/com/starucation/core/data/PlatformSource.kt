@@ -24,6 +24,7 @@ import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.WeekApi
 import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.CalendarDate
@@ -73,6 +74,8 @@ class PlatformSource(
 
     override suspend fun me(): ApiResult<Me> = api.me(token())
 
+    override fun useKillSwitches(switches: KillSwitches) { answers.killSwitches = switches }
+
     override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
         val result = capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())
         if (result is ApiResult.Ok) answers.value = result.value
@@ -105,11 +108,11 @@ class PlatformSource(
      * invoices due this week or overdue, from `GET family/week`. With no child chosen, the week's first child.
      */
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
-        val page = when (val r = api.notifications(token(), limit = 1, unreadOnly = true)) {
+        val page = if (!notificationsOn) null else when (val r = api.notifications(token(), limit = 1, unreadOnly = true)) {
             is ApiResult.Failed -> return r
             is ApiResult.Ok -> r.value
         }
-        val unread = if (page.unread > 0) listOf(
+        val unread = if (page != null && page.unread > 0) listOf(
             TodayItem(
                 kind = TodayItem.Kind.UNREAD_NOTIFICATIONS, id = "notifications",
                 title = "", detail = null, count = page.unread, target = Module.NOTIFICATIONS,
@@ -128,15 +131,26 @@ class PlatformSource(
             is ApiResult.Ok -> r.value
         }
         val child = week.children.firstOrNull { it.id == (childId ?: week.children.firstOrNull()?.id) }
-        return ApiResult.Ok(TodaySnapshot(today(), unread + weekItems(child, answer.schoolTimeZone, schoolDay), emptyList()))
+        // What is left to pay leaves Today when fees are switched off (SEC-1); the week lists it otherwise, as before.
+        val feesOff = PlatformFeatures.FEES in answers.killSwitches.keys || Module.FEES in answers.killSwitches.areas
+        val items = weekItems(child, answer.schoolTimeZone, schoolDay).filter { it.kind != TodayItem.Kind.TO_PAY || !feesOff }
+        return ApiResult.Ok(TodaySnapshot(today(), unread + items, emptyList()))
     }
 
+    /**
+     * Notifications are served before the capability answer is read (contract v1), so they are gated on the kill switch
+     * alone, not on the answer listing the key.
+     */
+    private val notificationsOn: Boolean get() = PlatformFeatures.NOTIFICATIONS !in answers.killSwitches.keys
+
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> =
-        api.notifications(token(), before, limit, unreadOnly)
+        if (notificationsOn) api.notifications(token(), before, limit, unreadOnly) else ApiResult.Failed(ApiError.NotOpenToApp)
 
-    override suspend fun markRead(ids: List<String>): ApiResult<Unit> = api.markRead(token(), ids).map { }
+    override suspend fun markRead(ids: List<String>): ApiResult<Unit> =
+        if (notificationsOn) api.markRead(token(), ids).map { } else ApiResult.Failed(ApiError.NotOpenToApp)
 
-    override suspend fun markAllRead(): ApiResult<Unit> = api.markAllRead(token()).map { }
+    override suspend fun markAllRead(): ApiResult<Unit> =
+        if (notificationsOn) api.markAllRead(token()).map { } else ApiResult.Failed(ApiError.NotOpenToApp)
 
     /** E-signature is not open to the app token yet (APIS-NEEDED #1); the capability engine hides it. */
     override suspend fun documentsToSign(): ApiResult<List<SignRequest>> = ApiResult.Failed(ApiError.NotOpenToApp)

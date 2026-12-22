@@ -27,7 +27,9 @@ import com.starucation.core.session.ReturnPoint
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -202,6 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
+    private val signedPersonId: String? get() = (_screen.value as? Screen.Signed)?.session?.me?.id
 
     /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
     private fun recoveryCodeUsedBy(token: String?): () -> Unit = {
@@ -221,7 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ConcernDraft.clear()
         if (refusal != null) {
             returnPoint = null
-            graph.dropRefusedSession()
+            graph.dropRefusedSession(signedPersonId)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
@@ -246,7 +249,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recoveryHint.clear()
         ConcernDraft.clear()
         viewModelScope.launch {
-            graph.signOut(session)
+            // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
+            withContext(Dispatchers.IO) { graph.signOut(session) }
             _screen.value = Screen.Welcome
         }
     }
@@ -271,7 +275,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
                     recoveryHint.clear()
                     ConcernDraft.clear()
-                    graph.clearSession()
+                    // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
+                    graph.dropRefusedSession(signedPersonId)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                 } ?: sessionEnded(null)

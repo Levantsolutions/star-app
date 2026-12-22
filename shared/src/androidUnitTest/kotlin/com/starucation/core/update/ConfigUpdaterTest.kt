@@ -60,7 +60,7 @@ class ConfigUpdaterTest {
     @Test
     fun acceptsAValidBundle() {
         val c = assertIs<Checked.Accepted>(checker.check(signed(bundle(kill = "\"fees\":false")), null, emptySet(), now))
-        assertEquals(setOf(com.starucation.core.capability.Module.FEES), c.config.killSwitches)
+        assertEquals(com.starucation.core.capability.KillSwitches(setOf("fees")), c.config.killSwitches)
         assertEquals("#1E3A8A", c.config.brand["--star-brand-blue"])
     }
 

@@ -34,7 +34,10 @@ data class Me(
     val schoolName: String,
     /** ISO-8601 instant, or null when the platform sends none. */
     val expiresAt: String?,
-)
+) {
+    /** The person's and the school's names stay out of logs and crash text (SEC-8). */
+    override fun toString(): String = "Me(id=$id, role=$role, expiresAt=$expiresAt)"
+}
 
 /** Contract v1 `Notification`. `body` is user text: plain text with automatic direction, never HTML. */
 data class NotificationItem(
@@ -51,6 +54,9 @@ data class NotificationItem(
     val route: NotificationRoute? = null,
 ) {
     val read: Boolean get() = readAt != null
+
+    /** The body is user text (it can name a pupil): out of logs and crash text (SEC-8). */
+    override fun toString(): String = "NotificationItem(id=$id, type=$type, read=$read, route=${route?.screen})"
 }
 
 /**

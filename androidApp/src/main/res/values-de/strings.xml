@@ -261,6 +261,7 @@
     <string name="module_screen_pending">Dieser Teil der App öffnet sich, sobald die Plattform ihn bereitstellt.</string>
 
     <string name="notifications_mark_all">Alle als gelesen markieren</string>
+    <string name="notifications_read_failed">Konnte nicht als gelesen markiert werden. %1$s</string>
     <string name="notifications_empty">Noch keine Benachrichtigungen.</string>
     <string name="notifications_unread">Ungelesen</string>
     <string name="notifications_on_web">Öffnet sich auf der Website der Schule</string>

@@ -171,7 +171,7 @@ class ShellBackTest {
         )
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false, dark = false) {
-                val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}) }
+                val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}) }
                 Shell(
                     model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
                     language = LanguageChoice(null) {}, initialTab = initialTab, initialFocus = focus,

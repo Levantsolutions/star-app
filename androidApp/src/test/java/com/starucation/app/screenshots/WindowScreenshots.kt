@@ -113,7 +113,7 @@ abstract class WindowScreenshots(private val lang: String) {
             AsTheAppDoes(fontScale) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace && !settings, arabic = arabic, displaySize = size, dark = dark) {
                     val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     }
                     val demoBar: (@Composable () -> Unit)? = if (settings) null else { { DemoBar(roleName(persona.role), {}, {}) } }
                     val settingsScreen: (@Composable (PaddingValues) -> Unit)? = if (settings) { { padding -> Settings(padding) } } else null

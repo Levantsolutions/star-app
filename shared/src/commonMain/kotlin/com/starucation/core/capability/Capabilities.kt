@@ -157,17 +157,21 @@ suspend fun MobileApi.capabilities(token: String): ApiResult<CapabilityAnswer> =
  * and every route still authorises on its own.
  */
 class CapabilityEngine(
-    private val answer: CapabilityAnswer,
-    private val killSwitches: Set<Module> = emptySet(),
+    answer: CapabilityAnswer,
+    private val killSwitches: KillSwitches = KillSwitches.NONE,
 ) {
-    fun isVisible(module: Module): Boolean = module !in killSwitches && answer.features[module]?.read == true
+    /** The platform's answer as given; [answer] is it under the kill switches, which is what every gate reads. */
+    private val given = answer
+    private val answer = killSwitches.apply(answer)
+
+    fun isVisible(module: Module): Boolean = answer.features[module]?.read == true
 
     fun canWrite(module: Module): Boolean = isVisible(module) && answer.features[module]?.write == true
 
     fun visibleModules(): Set<Module> = Module.entries.filter(::isVisible).toSet()
 
     /** The same answer under the kill switches of a newer config (pull to refresh, D-114). */
-    fun withKillSwitches(switches: Set<Module>): CapabilityEngine = CapabilityEngine(answer, switches)
+    fun withKillSwitches(switches: KillSwitches): CapabilityEngine = CapabilityEngine(given, switches)
 
     /** True when the answer lists the platform feature [key] for reading, and its area is not paused by a kill switch. */
     fun hasFeature(key: String, module: Module): Boolean = isVisible(module) && answer.has(key)

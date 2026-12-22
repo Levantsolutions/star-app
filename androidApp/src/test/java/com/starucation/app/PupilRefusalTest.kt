@@ -41,7 +41,7 @@ class PupilRefusalTest {
             }
         }
         val ended = mutableListOf<Refusal?>()
-        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, { ended += it }, {})
+        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, { ended += it }, {})
         model.grades.refresh()
         assertEquals(Load.Failed(error), model.grades.state.value)
         return ended to calls

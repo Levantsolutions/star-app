@@ -1,5 +1,6 @@
 package com.starucation.core.update
 
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arrOrEmpty
@@ -87,8 +88,8 @@ data class AppConfig(
     val brand: Map<String, String>,
     val demo: DemoRef?,
     val notices: List<Notice>,
-    /** Features switched off by the platform. A switch can only hide; it never turns anything on. */
-    val killSwitches: Set<Module>,
+    /** Features switched off by the platform, by its feature keys (SEC-1). A switch can only hide; it never turns anything on. */
+    val killSwitches: KillSwitches,
 ) {
     companion object {
         const val TYP = "starucation.app-config"
@@ -124,10 +125,12 @@ data class AppConfig(
                     it.obj("text").mapValues { (_, v) -> text(v, MAX_NOTICE) })
             }
             if (notices.size > MAX_NOTICES) throw JsonShapeException("too many notices")
-            val kill = (j.objOrNull("kill") ?: JsonObject(emptyMap())).mapNotNull { (k, v) ->
-                val off = (v as? JsonPrimitive)?.content == "false"
-                if (off) Module.fromKey(k) else null
-            }.toSet()
+            val kill = KillSwitches(
+                (j.objOrNull("kill") ?: JsonObject(emptyMap())).mapNotNull { (k, v) ->
+                    // `false` (or "false") switches a feature off; any other value is ignored. A switch only hides.
+                    k.takeIf { (v as? JsonPrimitive)?.content == "false" }
+                }.toSet(),
+            )
             return AppConfig(
                 env = j.str("env"), kid = j.str("kid"), epoch = j.long("epoch"), seq = j.long("seq"),
                 issuedAtMillis = isoInstantMillis(j.str("issuedAt")), expiresAtMillis = isoInstantMillis(j.str("expiresAt")),

@@ -63,7 +63,12 @@ data class ChildPage(
     val attendance: ChildAttendance = ChildAttendance(null, emptyList()),
     val decisions: List<ChildDecision> = emptyList(),
     val portfolio: List<PortfolioEntry> = emptyList(),
-)
+) {
+    /** A child's name, notes, decisions and portfolio stay out of logs and crash text (SEC-8): ids and counts only. */
+    override fun toString(): String =
+        "ChildPage(id=$id, enrollments=${enrollments.size}, credentials=${credentials.size}, fees=${fees.size}, " +
+            "progress=${progress.size}, gradedWork=${gradedWork.size}, decisions=${decisions.size}, portfolio=${portfolio.size})"
+}
 
 /** The child's progress in one published unit of a subject; [pct] is 0 to 100 and 0 until [started]. */
 data class UnitProgress(val unitId: String, val title: String, val subject: String?, val pct: Int, val started: Boolean)
@@ -138,4 +143,7 @@ data class Announcement(
     val pinned: Boolean,
     val publishedAt: String?,
     val author: String?,
-)
+) {
+    /** The school's text and the author's name stay out of logs and crash text (SEC-8). */
+    override fun toString(): String = "Announcement(id=$id, pinned=$pinned, publishedAt=$publishedAt)"
+}
