@@ -25,7 +25,7 @@ Legend:
 | Control | Status | Reason |
 |---|---|---|
 | MASVS-STORAGE-1 | Gap | Tink + Keystore for all personal data; if the Keystore fails, Tink keeps the keyset in cleartext and the app does not notice; no test of the wipe (GAP-5, GAP-6) |
-| MASVS-STORAGE-2 | Met (after D-139, D-140) | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, fixed in D-140); ids out of saved state and an age limit on what a 401 leaves (GAP-8, GAP-18, fixed in D-139) |
+| MASVS-STORAGE-2 | Gap | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, fixed in D-140); some ids in saved state and sealed data that outlives a 401 (GAP-8, GAP-18; see D-139) |
 | MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
 | MASVS-CRYPTO-2 | Gap | Data key meant to be wrapped by an Android Keystore key, but a Keystore failure silently leaves it in cleartext (GAP-5); only public verification keys in the app |
 | MASVS-AUTH-1 | Met | Bearer token, no cookies, server-side sign-out, expiry, two-step, 401 ends the session |
@@ -35,7 +35,7 @@ Legend:
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; a missing browser crashes Custom Tabs (GAP-20) |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Met (after D-138, D-140) | FLAG_SECURE for every real-session screen and no Recents snapshot (GAP-1, GAP-2, fixed in D-138); step-up codes masked (GAP-16, fixed in D-140) |
+| MASVS-PLATFORM-3 | Gap | Screenshots and Recents (GAP-1, GAP-2; see D-138); step-up codes masked (GAP-16, fixed in D-140); no FLAG_SECURE test (GAP-6) |
 | MASVS-CODE-1 | Gap | targetSdk 35 is current; minSdk 26 allows Android versions without security updates (GAP-9) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Gap | Versions pinned and libraries allow-listed; no known-vulnerability scan (GAP-11) |
@@ -458,7 +458,7 @@ Gaps: GAP-1 (high), GAP-2 (medium), GAP-6 (no test).
   `anOrdinaryFieldCopiesAndCutsInThisSetup` as the control case).
 - Before D-140, other sensitive fields used the default text menu, so a person could copy their text to the
   system clipboard. Since D-140 these all go through `PrivateTextInput` (no Copy or Cut, paste works, no keyboard
-  learning; test `AT/PrivateFieldsTest.kt`): slip answers (`A/ui/screens/SlipQuestions.kt:113`), absence and
+  learning; test `AT/PrivateFieldsTest.kt`): slip answers (`A/ui/screens/SlipQuestions.kt:116`), absence and
   pickup notes (`A/ui/screens/NoticeForm.kt:155`), inbox reply and new message
   (`A/ui/screens/Inbox.kt:204`, `A/ui/screens/InboxCompose.kt:179, 188`), the recipient search
   (`A/ui/screens/InboxCompose.kt:133`), chat (`A/ui/screens/ChatCompose.kt:97`), expense claim fields
