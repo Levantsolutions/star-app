@@ -188,10 +188,10 @@ class CheckoutFlow(
         // Any answer counts only if the person is still on that prompt; a prompt left meanwhile shows nothing.
         if (asked != generation || waiting != invoiceId) return State.Idle
         return when (a) {
-            // Sent again with a new key: the refused request started nothing.
+            // Sent once more with the same Idempotency-Key (PLANNED-STEPS "Step-up"; SEC-4): it is the same attempt.
             is StepUpAnswer.Confirmed -> {
                 waiting = null
-                val attempt = Attempt(newKey()).also { attempts[invoiceId] = it }
+                val attempt = attempts[invoiceId] ?: return State.Idle
                 send(invoiceId, attempt, afterStepUp = true, asked = asked)
             }
             StepUpAnswer.WrongCode -> State.StepUp(invoiceId, problem = Problem.WrongCode)
@@ -225,7 +225,8 @@ class CheckoutFlow(
     private fun refused(invoiceId: String, error: ApiError, afterStepUp: Boolean): State = when (error) {
         ApiError.StepUpRequired ->
             if (afterStepUp) end(invoiceId, State.Refused(invoiceId, Problem.StepUpNotAccepted))
-            else { attempts.remove(invoiceId); waiting = invoiceId; State.StepUp(invoiceId) }
+            // The attempt, with its key, is held in memory while the prompt is open; leaving the prompt drops it.
+            else { waiting = invoiceId; State.StepUp(invoiceId) }
         // The same attempt is still being prepared: keep its key for the person's next tap.
         is ApiError.Conflict ->
             if (error.code == IN_PROGRESS) State.Refused(invoiceId, Problem.StillPreparing)

@@ -149,7 +149,7 @@ class CheckoutFlowTest {
     }
 
     @Test
-    fun aStepUpSendsTheRequestOnceMoreWithANewKeyAndNeverLoops() = runSuspend {
+    fun aStepUpSendsTheRequestOnceMoreWithTheSameKeyAndNeverLoops() = runSuspend {
         val fees = Fees().apply {
             checkouts += failed(ApiError.StepUpRequired)
             checkouts += failed(ApiError.StepUpRequired)
@@ -161,7 +161,7 @@ class CheckoutFlowTest {
         assertEquals(State.StepUp("p1", problem = Problem.WrongCode), f.confirmStepUp("000000"))
         assertEquals(State.Refused("p1", Problem.StepUpNotAccepted), f.confirmStepUp("123456"))
         assertEquals(2, fees.keys.size, "no third request")
-        assertTrue(fees.keys[0] != fees.keys[1])
+        assertEquals(fees.keys[0], fees.keys[1], "the same attempt, so the same Idempotency-Key (PLANNED-STEPS, SEC-4)")
         assertEquals(State.Idle, f.confirmStepUp("123456"), "nothing is waiting any more")
         assertEquals(2, fees.keys.size)
     }
@@ -176,6 +176,28 @@ class CheckoutFlowTest {
         val f = flow(fees)
         f.pay("p1")
         assertEquals(State.Open("p1", URL), f.confirmStepUp(" 123456 "))
+    }
+
+    @Test
+    fun leavingTheStepUpDropsTheKeySoTheNextTapIsANewAttempt() = runSuspend {
+        val fees = Fees().apply {
+            checkouts += failed(ApiError.StepUpRequired)
+            checkouts += failed(ApiError.StepUpRequired)
+        }
+        val f = flow(fees)
+        f.pay("p1")
+        f.cancelStepUp()
+        f.pay("p1")
+        assertEquals(2, fees.keys.size)
+        assertTrue(fees.keys[0] != fees.keys[1], "the person started again, so a new attempt")
+    }
+
+    @Test
+    fun theKeyHeldForAStepUpIsNeverSaved() = runSuspend {
+        val fees = Fees().apply { checkouts += failed(ApiError.StepUpRequired) }
+        val f = flow(fees)
+        f.pay("p1")
+        assertFalse(f.hasCheckout("p1"), "nothing started, nothing held across a restart")
     }
 
     @Test
