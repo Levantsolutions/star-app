@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -138,11 +139,16 @@ private fun Codes(padding: PaddingValues, s: AccountFlow.State.Codes, a: Account
     }
 }
 
+/**
+ * A code that confirms a change to the account (a step-up). Shown as dots, like a password; paste and autofill still
+ * work (MASVS-GAP-16).
+ */
 @Composable
 private fun CodeField(value: String, onChange: (String) -> Unit, label: String, keyboard: KeyboardType) {
     OutlinedTextField(
         value = value, onValueChange = onChange, singleLine = true,
         label = { Text(label) },
+        visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
     )

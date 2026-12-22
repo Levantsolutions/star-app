@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -177,6 +178,8 @@ private fun FeeStepUp(padding: PaddingValues, pay: PayModel, s: CheckoutFlow.Sta
             OutlinedTextField(
                 value = code, onValueChange = { code = it.filter(keep).take(FEE_STEP_UP_CODE_MAX) }, singleLine = true,
                 label = { Text(stringResource(R.string.step_up_code_label)) },
+                // Shown as dots, as on the account's own step-up page; paste still works (MASVS-GAP-16).
+                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )

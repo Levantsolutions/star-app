@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.PrivateTextInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -152,15 +153,18 @@ private fun NoteField(note: String, onChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
-        OutlinedTextField(
-            value = note, onValueChange = onChange, minLines = 3,
-            placeholder = { Text(stringResource(R.string.notices_note_hint), color = StarColors.textMuted) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            supportingText = if (note.length < NoticeRules.MAX_NOTE - NOTE_COUNT_FROM) null else {
-                { Text(stringResource(R.string.notices_note_count, note.length.toString(), NoticeRules.MAX_NOTE.toString())) }
-            },
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-        )
+        // It may say why a child is away or who collects them: no copy, no keyboard learning, no autocorrect (MASVS-GAP-3).
+        PrivateTextInput(note, onChange) { guarded ->
+            OutlinedTextField(
+                value = note, onValueChange = guarded, minLines = 3,
+                placeholder = { Text(stringResource(R.string.notices_note_hint), color = StarColors.textMuted) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
+                supportingText = if (note.length < NoticeRules.MAX_NOTE - NOTE_COUNT_FROM) null else {
+                    { Text(stringResource(R.string.notices_note_count, note.length.toString(), NoticeRules.MAX_NOTE.toString())) }
+                },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            )
+        }
     }
 }
 
