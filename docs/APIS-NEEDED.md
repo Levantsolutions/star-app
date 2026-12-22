@@ -28,3 +28,4 @@ Routes are under `/api/v1/mobile/` unless written in full.
 | 17 | Demo data in the app's API shapes | P1 | **Open.** The config's `demo` stays null until its step ships |
 | 18 | Dev access for the native app | P0 for testing against Dev | **Open.** A Dev address the app can reach waits for the owner |
 | 19 | Me.schoolId (or a contract promise that user ids are unique across the platform) | P1 | **Open.** The app keys an account's kept work, offline copy and checkouts by platform, person id and school name (D-131, D-132). User.id is a cuid on platform main, but the contract does not promise uniqueness across schools, and the per-school database work is landing |
+| 20 | Single-session sign-out route | P2 | **Open.** The native sign-out ends every session of the account, so ending one exposed token (D-139) also signs out the person's other devices; a route that ends only the given token would narrow this |

@@ -86,8 +86,10 @@ fun SignInScreen(vm: AppViewModel, s: Screen.SignIn) = SignInContent(s, vm.webOr
 
 @Composable
 fun SignInContent(s: Screen.SignIn, webOrigin: String, onBack: () -> Unit, onSignIn: (String, String) -> Unit) {
-    var id by rememberSaveable { mutableStateOf("") }
-    // The password and the code stay in memory only: never in saved screen state, which can be written to disk.
+    // The email, the password and the code stay in memory only: never in saved screen state, which can be written to
+    // disk (D-139). The activity handles rotation itself, so only a language change or the system stopping the app
+    // loses the email, and the person types it again.
+    var id by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
     FormScreen(stringResource(if (s.again) R.string.sign_in_again_title else R.string.sign_in_title), onBack = onBack) {

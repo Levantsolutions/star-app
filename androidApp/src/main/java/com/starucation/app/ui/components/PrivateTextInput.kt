@@ -25,7 +25,8 @@ import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.text.AnnotatedString
 
 /**
- * For text that must not outlive the screen (a safeguarding concern). Inside [content]:
+ * For private text: a safeguarding concern, and text that can hold a child's health or personal details (see the
+ * overload below). Inside [content]:
  * - the keyboard is asked not to learn what is typed (IME_FLAG_NO_PERSONALIZED_LEARNING); a keyboard may ignore the
  *   request, Gboard honours it;
  * - nothing can be copied or cut to the clipboard by any route: the text menu has no Copy or Cut, the clipboard the
@@ -62,6 +63,17 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
             content = content,
         )
     }
+}
+
+/**
+ * [PrivateTextInput] around one field, with its own [CutGuard]: for slip answers, notes, messages and other text that
+ * can hold a child's health or personal details (MASVS-GAP-3). [field] gets the change handler to give its text field:
+ * it passes every change on to [onValueChange] except the deletion half of a refused cut. Paste still works.
+ */
+@Composable
+fun PrivateTextInput(value: String, onValueChange: (String) -> Unit, field: @Composable (onValueChange: (String) -> Unit) -> Unit) {
+    val guard = remember { CutGuard() }
+    PrivateTextInput(guard) { field { if (guard.allows(value, it)) onValueChange(it) } }
 }
 
 /** The phone's text menu without Copy and Cut. */

@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.starucation.app.ui.components.PrivateTextInput
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -245,16 +247,19 @@ private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: Form
 /** The typed signature. Starts empty for every slip; the app never fills it in. */
 @Composable
 private fun NameField(state: FormsState, model: FormsModel) {
-    OutlinedTextField(
-        value = state.typedName, onValueChange = { model.typeName(it) }, singleLine = true,
-        enabled = state.sign != SlipFlow.State.Sending,
-        label = { Text(stringResource(R.string.forms_name_label)) },
-        supportingText = { Text(stringResource(R.string.forms_name_help)) },
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    // A person's name as their signature: never to the clipboard or the keyboard's memory (MASVS-GAP-3).
+    PrivateTextInput(state.typedName, { model.typeName(it) }) { guarded ->
+        OutlinedTextField(
+            value = state.typedName, onValueChange = guarded, singleLine = true,
+            enabled = state.sign != SlipFlow.State.Sending,
+            label = { Text(stringResource(R.string.forms_name_label)) },
+            supportingText = { Text(stringResource(R.string.forms_name_help)) },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
@@ -337,6 +342,8 @@ private fun SlipStepUp(padding: PaddingValues, model: ShellModel, s: SlipFlow.St
             OutlinedTextField(
                 value = code, onValueChange = { code = it.filter(keep).take(STEP_UP_CODE_MAX) }, singleLine = true,
                 label = { Text(stringResource(R.string.step_up_code_label)) },
+                // Shown as dots, as on the account's own step-up page; paste still works (MASVS-GAP-16).
+                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )

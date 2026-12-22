@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.PrivateTextInput
 import com.starucation.app.ui.ownDirection
 import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
@@ -110,22 +111,26 @@ private fun underLine(a: Asked): String {
 private fun AnswerText(a: Asked, enabled: Boolean, onChange: (String) -> Unit) {
     val kind = a.q.answer ?: return
     val long = kind == AnswerKind.LONG
-    OutlinedTextField(
-        value = (a.input as? AnswerInput.Typed)?.text.orEmpty(), onValueChange = onChange, enabled = enabled, isError = a.problem != null,
-        // The person's own text takes its direction from its first letter; digits alone (a phone number) read left to right.
-        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.ContentOrLtr),
-        singleLine = !long, minLines = if (long) LONG_ANSWER_LINES else 1,
-        label = { Text(isolate(a.q.label)) },
-        supportingText = { Text(underLine(a)) },
-        keyboardOptions = KeyboardOptions(
-            // No autocorrect, so the keyboard is not asked to learn health or contact details (D-120).
-            capitalization = if (kind == AnswerKind.NUMBER) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
-            autoCorrectEnabled = false,
-            keyboardType = if (kind == AnswerKind.NUMBER) KeyboardType.Decimal else KeyboardType.Text,
-            imeAction = if (long) ImeAction.Default else ImeAction.Next,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val text = (a.input as? AnswerInput.Typed)?.text.orEmpty()
+    // Health or contact details: never to the clipboard, and the keyboard is asked not to learn them (MASVS-GAP-3).
+    PrivateTextInput(text, onChange) { guarded ->
+        OutlinedTextField(
+            value = text, onValueChange = guarded, enabled = enabled, isError = a.problem != null,
+            // The person's own text takes its direction from its first letter; digits alone (a phone number) read left to right.
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.ContentOrLtr),
+            singleLine = !long, minLines = if (long) LONG_ANSWER_LINES else 1,
+            label = { Text(isolate(a.q.label)) },
+            supportingText = { Text(underLine(a)) },
+            keyboardOptions = KeyboardOptions(
+                // No autocorrect, so the keyboard is not asked to learn health or contact details (D-120).
+                capitalization = if (kind == AnswerKind.NUMBER) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                autoCorrectEnabled = false,
+                keyboardType = if (kind == AnswerKind.NUMBER) KeyboardType.Decimal else KeyboardType.Text,
+                imeAction = if (long) ImeAction.Default else ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** A day, chosen in the app's date picker and sent as `yyyy-MM-dd`. */

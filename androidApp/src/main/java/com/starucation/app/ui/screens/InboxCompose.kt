@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.PrivateTextInput
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,13 +131,16 @@ private fun LazyListScope.chooser(dir: MailDirectory, state: ComposeState, d: Ne
         return
     }
     item(key = "new:search") {
-        OutlinedTextField(
-            value = state.query, onValueChange = compose::search, singleLine = true, enabled = !state.sending,
-            label = { Text(stringResource(R.string.inbox_new_search)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // Names of staff and children: the keyboard is asked not to learn them (MASVS-GAP-3).
+        PrivateTextInput(state.query, compose::search) { guarded ->
+            OutlinedTextField(
+                value = state.query, onValueChange = guarded, singleLine = true, enabled = !state.sending,
+                label = { Text(stringResource(R.string.inbox_new_search)) },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
     val (groups, people) = ComposeGates.matching(dir, state.query)
     if (groups.isEmpty() && people.isEmpty()) item(key = "new:nomatch") { FamilyMuted(stringResource(R.string.inbox_new_no_match)) }
@@ -176,22 +180,28 @@ private fun Pick(name: String, detail: String, chosen: Boolean, enabled: Boolean
 @Composable
 private fun NewMessageForm(d: NewDraft, state: ComposeState, compose: ComposeModel) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
-        OutlinedTextField(
-            value = d.subject, onValueChange = compose::editSubject, singleLine = true, enabled = !state.sending,
-            isError = d.noSubject || d.subjectTooLong, label = { Text(stringResource(R.string.inbox_new_subject)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // The subject and the text can hold a child's health or personal details: no copy, no keyboard learning, no
+        // autocorrect (MASVS-GAP-3).
+        PrivateTextInput(d.subject, compose::editSubject) { guarded ->
+            OutlinedTextField(
+                value = d.subject, onValueChange = guarded, singleLine = true, enabled = !state.sending,
+                isError = d.noSubject || d.subjectTooLong, label = { Text(stringResource(R.string.inbox_new_subject)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (d.noSubject) Notice(stringResource(R.string.inbox_new_subject_empty), NoticeTone.ERROR)
         if (d.subjectTooLong) Notice(stringResource(R.string.inbox_new_subject_too_long), NoticeTone.ERROR)
-        OutlinedTextField(
-            value = d.text, onValueChange = compose::editText, minLines = 5, enabled = !state.sending,
-            isError = d.empty || d.tooLong, label = { Text(stringResource(R.string.inbox_new_body)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PrivateTextInput(d.text, compose::editText) { guarded ->
+            OutlinedTextField(
+                value = d.text, onValueChange = guarded, minLines = 5, enabled = !state.sending,
+                isError = d.empty || d.tooLong, label = { Text(stringResource(R.string.inbox_new_body)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (d.empty) Notice(stringResource(R.string.inbox_new_empty), NoticeTone.ERROR)
         if (d.tooLong) Notice(stringResource(R.string.inbox_new_too_long), NoticeTone.ERROR)
         ReceiptsField(

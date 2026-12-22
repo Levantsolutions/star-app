@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +24,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -79,7 +79,8 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         return
     }
     val months = monthNames()
-    var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    // The invoice being confirmed stays in memory only, never in saved screen state (D-139, MASVS-GAP-18).
+    var confirm by remember { mutableStateOf<String?>(null) }
     val notice = payNotice(outcome)
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
@@ -177,6 +178,8 @@ private fun FeeStepUp(padding: PaddingValues, pay: PayModel, s: CheckoutFlow.Sta
             OutlinedTextField(
                 value = code, onValueChange = { code = it.filter(keep).take(FEE_STEP_UP_CODE_MAX) }, singleLine = true,
                 label = { Text(stringResource(R.string.step_up_code_label)) },
+                // Shown as dots, as on the account's own step-up page; paste still works (MASVS-GAP-16).
+                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
