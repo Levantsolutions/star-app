@@ -7,6 +7,28 @@
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
+## Session handover (22 Dec, night): work order items 1 to 4 done; next 5 and 6
+This session stopped near its context limit during item 4. Merged since the last handover: #123 (D-152, a save never
+lands after its wipe), #124 (D-153, "Sign in again instead" and a lost key wipe what sign-out wipes), #125 (D-154,
+checkouts sealed under the app lock, with the checkout-wipe race), #126 (D-155, photos in progress wiped on every wipe),
+#127 (D-156, a late 401 for a replaced token ends nothing), #128 (D-157, the lock choice goes with the account). Open:
+**#129 (D-158, item 4, tests only)**: a runtime test that the signed-in shell is secure and Welcome and the demo are
+not, through the real MainActivity (`ShellTestApp`); it also fixes `ConcernDraft.watchScreenOff` registering once per
+process (now once per application). Next, in order (no owner approval needed):
+5. **Tablet screenshots (sw600dp).** Record locally with `:androidApp:recordRoborazziDebug --tests '*<Class>*'` (never
+   push a `record/` branch: that starts a workflow). Reuse `WindowScreenshots`' `app()` helper in a new small class at
+   `qualifiers = "<lang>-sw600dp-w800dp-h1280dp-240dpi"`: home, a list and a form, EN and AR, light and dark; fix any
+   broken layout; before/after sheet if any existing image changes.
+6. **German bottom-bar label at 200% text** (D-148): make sure WordSafeText never shrinks a label below the readable
+   minimum.
+Later, from the reviews (no approval needed): the photo screen's wording must not promise more than the app controls
+(the liaison, D-155: some camera apps keep their own gallery copy); `AccountFlow` could report the token it used (D-156
+nit). Test notes for whoever runs the real app in Robolectric (D-158): give the test application a WorkManager
+configuration; let the clock move (`idleFor`) for Compose frames; check a screen is drawn (its semantics) before a
+"not secure" check; keep the flow in one test method. Process notes from the liaison this session: have a re-verifier
+read a round's fixes before reporting, so the last round on record is clean; merge the newest main before reporting;
+never run Gradle while a reviewer or another Gradle run is using the tree.
+
 ## Session handover (22 Dec, evening 2): all approved work merged; next startable items
 This session stopped near its context limit after #121. main is 6af21e1. Everything the owner approved on 22 Dec is
 merged (#119 API 36, #120 locks and OSV-Scanner, #121 Android 8 kept and OSV strict mode). Items that need no owner

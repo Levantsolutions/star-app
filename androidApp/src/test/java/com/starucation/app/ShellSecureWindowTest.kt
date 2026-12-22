@@ -31,6 +31,8 @@ import kotlin.test.fail
  * WorkManager runs its work in place here: the start schedules the nightly config check (it found no WorkManager before
  * and threw on a background thread, failing the next test that collects stray coroutine errors).
  */
+// WorkManager's instance then stays bound to this application, running work in place, for the rest of the test JVM:
+// a later test that runs StarApplication or WorkManager would reuse it.
 class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration: androidx.work.Configuration
         get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
@@ -74,8 +76,27 @@ class ShellSecureWindowTest {
         fail("never reached: $what (screen ${vm().screen.value::class.simpleName})")
     }
 
+    /** True once [id]'s text is drawn in this window (its own semantics tree), so a "not secure" check tests something. */
+    private fun MainActivity.drawn(id: Int): Boolean {
+        val wanted = getString(id)
+        fun roots(v: android.view.View): List<androidx.compose.ui.platform.ViewRootForTest> = when (v) {
+            is androidx.compose.ui.platform.ViewRootForTest -> listOf(v)
+            is android.view.ViewGroup -> (0 until v.childCount).flatMap { roots(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        fun has(node: androidx.compose.ui.semantics.SemanticsNode): Boolean =
+            node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().any { it.text == wanted } ||
+                node.children.any(::has)
+        return roots(window.decorView).any { has(it.semanticsOwner.unmergedRootSemanticsNode) }
+    }
+
     @Test
     fun theSignedInShellIsSecureAndWelcomeAndTheDemoAreNot() {
+        // Never a real host: with a Dev host configured on this machine, the sign-out and the reads would reach it.
+        org.junit.Assume.assumeTrue(
+            "the Dev host must be unset for this test",
+            app.graph.host.origin == com.starucation.core.host.ApiHost.UNCONFIGURED_DEV,
+        )
         val session = SchoolSession(app.graph.host, "token-a", FAR_FUTURE, Me("person-1", "Person", Role.TEACHER, "River School", null))
         app.graph.saveSession(session)
         val signed = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -94,11 +115,12 @@ class ShellSecureWindowTest {
         // A new window of the app with nothing saved: Welcome, then the demo, neither secure.
         val next = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         next.waitFor("Welcome") { it == Screen.Welcome }
-        settle(times = DRAWS)
+        assertTrue(next.drawnUntil { next.drawn(R.string.welcome_title) }, "Welcome is drawn")
         assertFalse(next.isSecure(), "Welcome holds nothing of a person")
         next.vm().startDemo("river-principal")
         next.waitFor("the demo") { it is Screen.Demo }
-        settle(times = DRAWS)
+        assertTrue(next.drawnUntil { next.drawn(R.string.demo_badge) }, "the demo is drawn")
+        settle(times = DRAWS) // a flag set by the demo's own screens would be in place by now
         assertFalse(next.isSecure(), "the demo, with made-up data, stays capturable")
     }
 

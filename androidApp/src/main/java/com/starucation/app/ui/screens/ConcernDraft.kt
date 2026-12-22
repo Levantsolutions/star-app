@@ -55,7 +55,7 @@ object ConcernDraft {
     private var leftAtAwake = 0L
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { clear() }
-    private var watching: Context? = null
+    private var watching: Any? = null // the application, compared only
 
     /** A send of these words had no clear answer, so they may have reached the school (STATE-8, D-126). */
     var unsure by mutableStateOf(false)
