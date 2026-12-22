@@ -98,10 +98,10 @@ private fun signingFails(inner: SchoolDataSource): SchoolDataSource = object : S
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishProblemScreenshots : ProblemScreenshots("en")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicProblemScreenshots : ProblemScreenshots("ar")

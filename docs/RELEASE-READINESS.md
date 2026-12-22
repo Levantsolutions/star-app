@@ -36,7 +36,7 @@ read 22 Dec 2026). Each change, what it touches here, and the test or check that
 
 Unverified: the "behavior changes for all apps" page (changes that apply whatever the target) was not read for this list.
 
-**Tools, verified by a local trial on 22 Dec (nothing committed):** with `compileSdk` and `targetSdk` set to 36 and the
+**Done in D-148 (22 Dec, owner-approved):** API 36 with the Android Gradle plugin 8.13.2 and Robolectric 4.18.1; the tests run at API 36, the screenshot reference stays at API 34 (D-148 lists the API 36 rendering differences). The trial before it, kept for the record: **Tools, verified by a local trial on 22 Dec (nothing committed):** with `compileSdk` and `targetSdk` set to 36 and the
 API 36 platform installed, `assembleDebug`, `lintDebug`, every unit test (2,313, 0 failed) and `verifyRoborazziDebug`
 pass on main, with no image change. The Android Gradle plugin in use (8.7.3) warns that it recommends a newer plugin for
 `compileSdk` 36 (and suggests `android.suppressUnsupportedCompileSdk=36`). The installed Robolectric (4.14.1,

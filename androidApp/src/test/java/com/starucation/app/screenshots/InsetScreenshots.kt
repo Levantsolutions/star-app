@@ -188,10 +188,10 @@ private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), Zo
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishInsetScreenshots : InsetScreenshots("en")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicInsetScreenshots : InsetScreenshots("ar")
