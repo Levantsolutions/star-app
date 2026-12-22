@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compiles the shared core (commonMain + commonTest + androidUnitTest JVM tests) with the
 # Kotlin compiler that ships inside Gradle, then runs the tests. For machines with no access
-# to Maven repositories. CI uses `./gradlew :shared:allTests` instead.
+# to Maven repositories. Tests under net/ktor need the Ktor and OkHttp jars, so only Gradle runs them.
+# CI uses `./gradlew :shared:allTests` instead.
 #
 # Usage: scripts/local-core/run-core-tests.sh [GRADLE_HOME]
 set -euo pipefail
@@ -20,7 +21,7 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 LIBS="$STDLIB:$JSON:$SERCORE"
 SRC=$(find "$ROOT/shared/src/commonMain/kotlin" -name '*.kt' -not -path '*/net/ktor/*')
-TESTS=$(find "$ROOT/shared/src/commonTest/kotlin" "$ROOT/shared/src/androidUnitTest/kotlin" -name "*.kt" 2>/dev/null || true)
+TESTS=$(find "$ROOT/shared/src/commonTest/kotlin" "$ROOT/shared/src/androidUnitTest/kotlin" -name "*.kt" -not -path '*/net/ktor/*' 2>/dev/null || true)
 kc() { java -cp "$CP_COMPILER" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -nowarn -no-stdlib -no-reflect -jvm-target 17 \
   -opt-in=kotlin.io.encoding.ExperimentalEncodingApi "$@"; }
 echo "Compiling shared core..."
