@@ -164,10 +164,10 @@ class OfflineSourceTest {
         assertNull(source.savedAt, "STATE-13: no copy for c2, so no time")
     }
 
-    /** A context that runs at once but counts how often work was sent to it. */
-    private class Counting : kotlinx.coroutines.CoroutineDispatcher() {
+    /** Runs at once but counts how often work was sent to it. */
+    private class Counting : StoreThread {
         var sent = 0
-        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { sent++; block.run() }
+        override suspend fun <T> run(block: () -> T): T { sent++; return block() }
     }
 
     @Test
@@ -177,7 +177,7 @@ class OfflineSourceTest {
         live.today = ApiResult.Ok(snapshot)
         source.today("c1")
         val afterSave = io.sent
-        assertTrue(afterSave > 0, "saving went to the given context")
+        assertTrue(afterSave > 0, "saving went to the given thread")
         live.today = ApiResult.Failed(ApiError.Offline)
         assertEquals(snapshot, (source.today("c1") as ApiResult.Ok).value)
         assertTrue(io.sent > afterSave, "reading the copy went there too")
