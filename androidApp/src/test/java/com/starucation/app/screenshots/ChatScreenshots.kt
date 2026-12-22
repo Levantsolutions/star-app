@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -47,7 +48,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -266,12 +266,12 @@ private const val CLOSED = "chat-3"
 private const val ZONE = "America/Toronto"
 private const val NOTICE = "Messages are kept by the school and may be read by school leaders for safeguarding."
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishChatScreenshots : ChatScreenshots("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicChatScreenshots : ChatScreenshots("ar")

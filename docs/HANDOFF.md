@@ -18,7 +18,7 @@ process (now once per application). **The full-suite flake is fixed (D-158):** a
 outside a composition (`ConcernDraft.clear()` in an `@After`) and ends without running the main looper leaves
 Compose's process-wide snapshot notifier marked "sent" (Robolectric drops the queued delivery), so no later window
 redraws for such a write. Rule for every Robolectric test: after writing Compose state outside a composition at the
-end of a test, call `settleComposeState()` (test sources). Next, in order (no owner approval needed):
+end of a test: `StarTestRunner` does it after every Robolectric test (D-162); use `@RunWith(StarTestRunner::class)`. Next, in order (no owner approval needed):
 5. **Tablet screenshots (sw600dp).** Record locally with `:androidApp:recordRoborazziDebug --tests '*<Class>*'` (never
    push a `record/` branch: that starts a workflow). Reuse `WindowScreenshots`' `app()` helper in a new small class at
    `qualifiers = "<lang>-sw600dp-w800dp-h1280dp-240dpi"`: home, a list and a form, EN and AR, light and dark; fix any

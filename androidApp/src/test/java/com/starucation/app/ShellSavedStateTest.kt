@@ -35,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -46,7 +45,7 @@ import kotlin.test.assertTrue
  * D-139 (MASVS-GAP-18): saved screen state can be written to disk when the system stops the app, so the item a screen
  * was opened on and the child whose page is open stay out of it. The tab (a module name) may be kept.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ShellSavedStateTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

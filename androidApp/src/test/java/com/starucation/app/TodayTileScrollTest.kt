@@ -38,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -49,7 +48,7 @@ import kotlin.test.assertTrue
  * Owner device test: after a tile was opened and Today came back, scrolling Today moved that one tile up and down on
  * its own. A tile must move exactly with its row neighbour while the list scrolls.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class TodayTileScrollTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

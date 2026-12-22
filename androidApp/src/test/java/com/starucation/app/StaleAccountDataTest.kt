@@ -10,7 +10,6 @@ import com.starucation.app.platform.SecureStore
 import com.starucation.core.fees.HeldCheckout
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -19,7 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** D-139 (MASVS-GAP-8): what a 401 left goes once too old, at a start with no session that can be used. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class StaleAccountDataTest {
     private val app = RuntimeEnvironment.getApplication()

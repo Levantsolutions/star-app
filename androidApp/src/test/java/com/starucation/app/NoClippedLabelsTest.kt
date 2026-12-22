@@ -38,7 +38,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -204,22 +203,22 @@ private const val LARGEST_TEXT = 2f
 
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishNoClippedLabelsTest : NoClippedLabelsTest("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicNoClippedLabelsTest : NoClippedLabelsTest("ar")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
 class FrenchNoClippedLabelsTest : NoClippedLabelsTest("fr")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanNoClippedLabelsTest : NoClippedLabelsTest("de")

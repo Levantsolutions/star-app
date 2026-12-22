@@ -51,7 +51,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -64,7 +63,7 @@ import kotlin.test.assertTrue
  * not to learn it (MASVS-GAP-3); step-up codes show as dots (MASVS-GAP-16). Paste into both keeps working.
  * ConcernScreenTest has the control that, in this same setup, an ordinary field does copy and cut.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class PrivateFieldsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

@@ -44,7 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -118,7 +117,7 @@ class ShellNavTest {
 }
 
 /** The system Back walks back through the app's screens and leaves the app only from Today (owner device test). */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ShellBackTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

@@ -15,7 +15,6 @@ import com.starucation.app.ui.theme.StarThemeName
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -25,7 +24,7 @@ import kotlin.test.assertTrue
  * code must never reach it, nor the email (D-139). A recording registry stands in for the activity's: whatever the screens would save is
  * read back as text and searched for the secret.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SignInSavedStateTest {
     @get:Rule val compose = createComposeRule()

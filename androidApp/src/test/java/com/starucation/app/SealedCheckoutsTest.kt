@@ -14,7 +14,6 @@ import com.starucation.core.session.SchoolSession
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -30,7 +29,7 @@ import kotlin.test.assertTrue
  * real graph, with a software lock key and a software store key (Robolectric has no Keystore) on a phone with a screen
  * lock.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SealedCheckoutsTest {
     private val app: Application = RuntimeEnvironment.getApplication()

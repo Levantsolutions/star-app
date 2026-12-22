@@ -1,5 +1,6 @@
 package com.starucation.app.platform
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.Context
 import com.google.crypto.tink.Aead
@@ -12,7 +13,6 @@ import com.google.crypto.tink.subtle.Hex
 import java.io.ByteArrayOutputStream
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
  * D-139 (MASVS-GAP-5): a key the Keystore does not wrap is refused and removed with the store's entries; a Keystore that
  * fails for a moment throws and keeps everything (D-129). Robolectric has no Keystore, so the key opening is given.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SecureStoreTest {
     private val app = RuntimeEnvironment.getApplication()

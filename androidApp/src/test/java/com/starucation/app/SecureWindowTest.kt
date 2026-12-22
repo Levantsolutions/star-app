@@ -11,13 +11,12 @@ import com.starucation.app.ui.components.SecureWindow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** MASVS-GAP-1/2 (D-138): a screen with pupils' data keeps the window out of screenshots, recordings and Recents. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SecureWindowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
