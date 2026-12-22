@@ -7,6 +7,31 @@
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
+## Session handover (22 Dec, evening 2): all approved work merged; next startable items
+This session stopped near its context limit after #121. main is 6af21e1. Everything the owner approved on 22 Dec is
+merged (#119 API 36, #120 locks and OSV-Scanner, #121 Android 8 kept and OSV strict mode). Items that need no owner
+approval (no build-file, Manifest, toml or .github change, no new library, permission, network call or personal data,
+no platform change), ordered by value; the next session starts at 1, one PR each:
+1. **A session saved after sign-out (security, T3).** The lock switch's save (MainActivity, on IO, D-142) can land
+   just after a sign-out's wipe and write the session back (its token is ended; the name and school stay on disk until
+   the next start's 401; D-144 nit). Fix: saves and the wipe under one lock with a signed-out generation, so a save
+   for an account already wiped writes nothing; test it.
+2. **Leftovers after "Sign in again instead" or a key gone (child safety, T3).** `forgetLockedSession` leaves
+   checkouts, the cache (a document to sign on Android 8 to 10) and downloads (D-142, D-144). Wipe them as sign-out
+   does, keeping pending sign-outs; test with AccountWipeTest's pattern.
+3. **Checkouts under the app lock (privacy, T3).** With the lock on, the session and offline copy are sealed under the
+   lock's key but checkouts are not (D-142). Seal them the same way (SessionSeal), with tests.
+4. **A test that the signed-in shell sets FLAG_SECURE and the demo does not (MASVS-GAP-6 rest, tests only).** Today a
+   source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
+5. **Tablet screenshots (accessibility and reliability, tests only).** On Android 16 the app always fills screens
+   600 dp and wider (D-148); add sw600dp shots of home, a list and a form in EN and AR, light and dark, through the
+   record flow, and fix any layout that breaks.
+6. **German bottom-bar label at 200% (accessibility).** At API 36 "Nachrichten" fits at the smallest size instead of
+   hyphenating (D-148, Unverified on a device); check WordSafeText's fit rule so a label is never shrunk below the
+   readable minimum.
+Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
+(D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
+
 ## Session handover (22 Dec, late): MASVS done; E1 to E3
 - **MASVS v2 L2 (D-137):** C2 groups B (#107, D-138), A (#108, D-139), C (#109, D-140), D (#110, D-141) and GAP-7 (#111,
   D-142, the app lock bound to a Keystore key, default (a)) are merged. No gap is startable without approval.
