@@ -193,12 +193,12 @@ private fun ClaimList(
         // The last write's outcome; the open form of the next claim takes its place.
         if (draft == null && !showingQueue) state.outcome?.let { out -> item { OutcomeLine(out) } }
         if (showingQueue) {
-            queueItems(state.queue, months, expenses::open)
+            queueItems(state.queue, months, expenses::open, expenses::refreshQueue)
             return@LazyColumn
         }
         when (val e = state.mine) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(e.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(e.error) { expenses.refreshMine() } }
             is Load.Ready -> {
                 val open = draft
                 if (open == null) {
@@ -250,10 +250,10 @@ private fun ListTabs(showingQueue: Boolean, show: (Boolean) -> Unit) {
     }
 }
 
-private fun LazyListScope.queueItems(queue: Load<ExpenseClaims>, months: MonthNames, open: (String) -> Unit) {
+private fun LazyListScope.queueItems(queue: Load<ExpenseClaims>, months: MonthNames, open: (String) -> Unit, retry: suspend () -> Unit) {
     when (queue) {
         Load.Loading -> item { Skeleton(3) }
-        is Load.Failed -> item { Notice(problemText(queue.error), NoticeTone.ERROR) }
+        is Load.Failed -> item { LoadProblem(queue.error, onRetry = retry) }
         is Load.Ready -> {
             if (queue.value.claims.isEmpty()) item { EmptyState(stringResource(R.string.expenses_queue_none)) }
             items(queue.value.claims, key = { it.id }) { ClaimCard(it, months) { open(it.id) } }

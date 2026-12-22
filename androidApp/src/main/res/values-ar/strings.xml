@@ -106,6 +106,9 @@
     <string name="problem_not_available">تسجيل الدخول من التطبيق غير متاح هنا بعد.</string>
     <string name="problem_generic">حدث خطأ. يُرجى المحاولة مرة أخرى.</string>
     <string name="problem_service_unreachable">تعذّر الوصول إلى خدمة المدرسة. يُرجى المحاولة مرة أخرى لاحقًا.</string>
+    <string name="problem_screen_unavailable">هذا غير متاح هنا حاليًا.</string>
+    <string name="problem_not_open">هذا غير متاح لحسابك.</string>
+    <string name="problem_screen_busy">خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة.</string>
 
     <string name="home_greeting_morning">صباح الخير، %1$s</string>
     <string name="home_greeting_afternoon">مساء الخير، %1$s</string>

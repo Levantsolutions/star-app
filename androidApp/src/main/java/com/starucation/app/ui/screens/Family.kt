@@ -68,7 +68,7 @@ internal fun schoolDate(iso: String, schoolZone: String?, fallback: ZoneId = Zon
 internal fun familyProblem(error: ApiError): String = when (error) {
     ApiError.NotOpenToApp -> stringResource(R.string.module_screen_pending)
     ApiError.NotFound -> stringResource(R.string.family_page_missing)
-    else -> problemText(error)
+    else -> loadProblemText(error)
 }
 
 @Composable
@@ -121,7 +121,7 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
         item { QuietButton(stringResource(R.string.cd_back), close) }
         when (val p = state.page.takeIf { state.pageFor == childId } ?: Load.Loading) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(p.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(p.error, familyProblem(p.error)) { model.family.refreshChild(childId) } }
             is Load.Ready -> childPage(p.value, zone, months) {
                 familyNotices(notices, childId, canWrite, showEmpty = true, months, model.notices)
             }
@@ -207,7 +207,7 @@ fun AnnouncementsScreen(padding: PaddingValues, model: ShellModel) {
         }
         when (val a = state.announcements) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(a.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(a.error, familyProblem(a.error)) { model.family.refreshAnnouncements() } }
             is Load.Ready -> {
                 if (a.value.isEmpty()) item { CenteredMessage(stringResource(R.string.announcements_none)) }
                 items(a.value, key = { it.id }) { AnnouncementCard(it, zone, months) }

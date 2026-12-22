@@ -139,4 +139,28 @@ class OfflineSourceTest {
         store.saved["today:-"] = "not json"
         assertIs<ApiResult.Failed>(source.today(null))
     }
+
+    @Test
+    fun aColdStartWithNoChildChosenShowsTheLatestToday() = runSuspend {
+        val live = Live(); val store = Memory(); var clock = 1_000L
+        val source = OfflineSource(live, store) { clock }
+        live.today = ApiResult.Ok(snapshot)
+        source.today("c1")
+        clock = 9_000L
+        live.today = ApiResult.Failed(ApiError.Offline)
+        assertEquals(snapshot, (source.today(null) as ApiResult.Ok).value, "STATE-1: the children list could not be read")
+        assertEquals(1_000L, source.savedAt)
+    }
+
+    @Test
+    fun aMissingCopyNeverShowsAnotherOnesTime() = runSuspend {
+        val live = Live(); val source = OfflineSource(live, Memory()) { 1_000L }
+        live.today = ApiResult.Ok(snapshot)
+        source.today("c1")
+        live.today = ApiResult.Failed(ApiError.Offline)
+        source.today("c1")
+        assertEquals(1_000L, source.savedAt)
+        assertIs<ApiResult.Failed>(source.today("c2"))
+        assertNull(source.savedAt, "STATE-13: no copy for c2, so no time")
+    }
 }

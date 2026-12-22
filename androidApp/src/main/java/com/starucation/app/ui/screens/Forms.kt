@@ -92,7 +92,7 @@ fun FormsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         item { Text(stringResource(R.string.module_forms), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(l.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(l.error, familyProblem(l.error)) { model.forms.refreshList() } }
             is Load.Ready -> formList(l.value, zone) { model.forms.open(it) }
         }
     }
@@ -141,7 +141,7 @@ private fun FormPage(padding: PaddingValues, model: ShellModel, state: FormsStat
         item { QuietButton(stringResource(R.string.cd_back), close) }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(d.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(d.error, familyProblem(d.error)) { state.openId?.let { model.forms.refreshDetail(it) } } }
             is Load.Ready -> {
                 formHeader(d.value, shell.schoolTimeZone)
                 val slip = d.value.slip

@@ -74,7 +74,7 @@ fun EventsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         item { WindowChips(state.window) { model.events.showWindow(it) } }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(l.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(l.error, familyProblem(l.error)) { model.events.refreshList() } }
             is Load.Ready -> eventList(l.value, state.window, zone) { model.events.open(it) }
         }
     }
@@ -157,7 +157,7 @@ private fun EventPage(padding: PaddingValues, model: ShellModel, state: EventsSt
         item { QuietButton(stringResource(R.string.cd_back), close) }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(d.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(d.error, familyProblem(d.error)) { state.openId?.let { model.events.refreshDetail(it) } } }
             is Load.Ready -> eventPage(d.value, state, EventPageView(shell.schoolTimeZone, canReply && open(d.value, model.instant)) { c, r ->
                 model.events.reply(c, r)
             })

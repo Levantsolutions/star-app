@@ -93,7 +93,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         notice?.let { (text, tone) -> item { Notice(text, tone) } }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(f.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(f.error) { model.refreshFees() } }
             is Load.Ready -> {
                 val list = f.value.sortedByDescending { it.id == focusId && it.open }
                 val offers = { i: Invoice -> PayModel.offersPay(i, state.me, model.isDemo) }

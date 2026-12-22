@@ -107,6 +107,9 @@
     <string name="problem_not_available">Signing in from the app is not available here yet.</string>
     <string name="problem_generic">Something went wrong. Try again.</string>
     <string name="problem_service_unreachable">Can\'t reach the school service. Try again later.</string>
+    <string name="problem_screen_unavailable">This is not available here right now.</string>
+    <string name="problem_not_open">This is not open for your account.</string>
+    <string name="problem_screen_busy">The school service is busy. Try again in a minute.</string>
 
     <!-- Today -->
     <string name="home_greeting_morning">Good morning, %1$s</string>

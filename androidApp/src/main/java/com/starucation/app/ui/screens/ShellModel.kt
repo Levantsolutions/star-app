@@ -68,6 +68,8 @@ class ShellMemory(
     val lastChild: ChildMemory = ChildMemory.None,
     /** The open card checkouts kept across the app being closed (D-113). */
     val checkouts: CheckoutMemory = CheckoutMemory.None,
+    /** The person as the saved session knows them: used when a start finds no network (STATE-1). */
+    val knownMe: Me? = null,
 )
 
 /**
@@ -89,6 +91,9 @@ class ShellModel(
     /** The clock behind [today]; fixed in tests. */
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
 ) {
+    /** True once [start] read the person and the capability answer from the platform. */
+    private var startedLive = false
+
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state
     val isDemo get() = source.mode == SchoolDataSource.Mode.DEMO
@@ -177,7 +182,15 @@ class ShellModel(
 
     fun start() {
         scope.launch {
-            val me = source.me().orHandle() ?: return@launch
+            val me = when (val r = source.me()) {
+                is ApiResult.Ok -> r.value.also { startedLive = true }
+                is ApiResult.Failed -> {
+                    handle(r.error)
+                    // No network or a passing failure at start: carry on as the saved session knows the person, so
+                    // Today and notifications (and their offline copies) still load; pull to refresh starts again.
+                    if (isRetryable(r.error) && memory.knownMe != null) memory.knownMe else return@launch
+                }
+            }
             val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
             val children = childrenOrHandle()
             // Read again just before the screens take them, so a config applied meanwhile (pull to refresh) is the one
@@ -200,7 +213,8 @@ class ShellModel(
         scope.launch { refreshToday() }
     }
 
-    fun refreshAll() { scope.launch { refreshToday(); refreshNotifications() } }
+    /** Pull to refresh; a start that found no network is run again (STATE-1). */
+    fun refreshAll() { if (!startedLive) start() else scope.launch { refreshToday(); refreshNotifications() } }
 
     /** Applies the kill switches of the config in use now, after a pull to refresh synced it (D-114). */
     fun applyKillSwitches() {

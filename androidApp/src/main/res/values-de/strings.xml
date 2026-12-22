@@ -103,6 +103,9 @@
     <string name="problem_not_available">Die Anmeldung in der App ist hier noch nicht verfügbar.</string>
     <string name="problem_generic">Etwas ist schiefgelaufen. Versuchen Sie es erneut.</string>
     <string name="problem_service_unreachable">Der Schuldienst ist nicht erreichbar. Versuchen Sie es später erneut.</string>
+    <string name="problem_screen_unavailable">Das ist hier gerade nicht verfügbar.</string>
+    <string name="problem_not_open">Das ist für Ihr Konto nicht freigegeben.</string>
+    <string name="problem_screen_busy">Der Schuldienst ist ausgelastet. Versuchen Sie es in einer Minute erneut.</string>
 
     <string name="home_greeting_morning">Guten Morgen, %1$s</string>
     <string name="home_greeting_afternoon">Guten Tag, %1$s</string>

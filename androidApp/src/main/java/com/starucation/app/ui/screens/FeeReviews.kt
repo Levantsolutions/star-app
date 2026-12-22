@@ -89,7 +89,7 @@ fun RealApprovalsContent(padding: PaddingValues, notices: StaffNoticesModel, fee
             verticalArrangement = Arrangement.spacedBy(StarSpace.md),
         ) {
             item { ScreenTitle(stringResource(R.string.module_approvals)) }
-            if (showNotices) officeNoticeItems(notices, noticeState, months)
+            if (showNotices) officeNoticeItems(notices, noticeState, months) { notices.refresh(view.today) }
             if (showFees) feeReviewItems(fees, feeState, view.zone)
             // Both sections went (a 403 on each): the same quiet empty state as a person with neither.
             if (!showNotices && !showFees) item { EmptyState(stringResource(R.string.approvals_empty)) }
@@ -102,7 +102,7 @@ internal fun LazyListScope.feeReviewItems(fees: FeeReviewsModel, state: FeeRevie
     item { Text(stringResource(R.string.fee_reviews_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
     when (val l = state.list) {
         Load.Loading -> item { Skeleton(2) }
-        is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+        is Load.Failed -> item { LoadProblem(l.error) { fees.refresh() } }
         is Load.Ready -> {
             if (l.value.events.isEmpty()) item { EmptyState(stringResource(R.string.fee_reviews_none)) }
             items(l.value.events, key = { "fee-${it.id}" }) { e -> FeeReviewRow(e, zone) { fees.open(e.id) } }

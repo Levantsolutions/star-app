@@ -132,7 +132,7 @@ private fun SigningListPage(padding: PaddingValues, signing: SigningModel, state
         item { Text(stringResource(R.string.signatures_sub), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(l.error) { signing.refreshList() } }
             is Load.Ready -> {
                 if (l.value.items.isEmpty()) item { EmptyState(stringResource(R.string.signing_none)) }
                 items(l.value.items, key = { "sign-${it.id}" }) { item -> SigningRow(item, view.zone) { signing.open(item.id) } }
