@@ -320,4 +320,59 @@ class SaveOffMainTest {
         assertEquals(listOf("save:T2", "clear", "clear"), fake.events)
         assertNull(fake.saved)
     }
+
+    private fun signedThenPasswordChange(fake: Fake, io: MarkingIo, hold: Boolean): AppViewModel {
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        if (hold) io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        return m
+    }
+
+    @Test
+    fun a401ForTheTokenAPasswordChangeReplacedEndsNothing() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedThenPasswordChange(fake, io, hold = false)
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        m.sessionEnded(null, token = "T1"); idle() // a read made before the change, answered after it
+        assertEquals("T2", (m.screen.value as? Screen.Signed)?.session?.token, "the new session stays (D-156)")
+        assertEquals(0, fake.cleared)
+        m.sessionEnded(null, token = "T2"); idle() // the new session's own 401 still ends it
+        assertIs<Screen.SignIn>(m.screen.value)
+    }
+
+    @Test
+    fun a401ForTheReplacedTokenWhileTheNewSessionIsSavedEndsNothing() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedThenPasswordChange(fake, io, hold = true)
+        assertEquals("T1", (m.screen.value as Screen.Signed).session.token, "still the old one while the new is saved")
+        m.sessionEnded(null, token = "T1"); idle()
+        io.release(); idle()
+        assertEquals("T2", (m.screen.value as? Screen.Signed)?.session?.token, "the new session is entered (D-156)")
+        assertEquals(listOf("save:T2"), fake.events)
+    }
+
+    @Test
+    fun aRefusalWithTheReplacedTokenStillEndsTheAccount() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedThenPasswordChange(fake, io, hold = false)
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T1"); idle()
+        assertIs<Screen.Refused>(m.screen.value)
+    }
+
+    @Test
+    fun theSignedShellPassesItsOwnTokenWithA401() {
+        // The wiring is in MainActivity's composable shell, which these tests do not draw (D-156).
+        val shell = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+            .map(::File).first { it.exists() }.readText()
+        assertTrue("refusal, token = s.session.token)" in shell)
+    }
 }

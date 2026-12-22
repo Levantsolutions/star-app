@@ -306,6 +306,7 @@ class AppViewModel @VisibleForTesting constructor(
             if (saving?.isActive == true && savingFrom === from) return
             if (replacing == null) recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
             savingFrom = from
+            replacingToken = replacing
             // In order: a later sign-in waits for an earlier save to finish (and be removed, if its person left), so
             // the earlier one's removal can never delete the later one's session.
             saving = viewModelScope.launch {
@@ -325,8 +326,12 @@ class AppViewModel @VisibleForTesting constructor(
                         withContext(io) { graph.clearSession() }
                     }
                 }
-            }
+            }.also { job -> job.invokeOnCompletion { if (replacingToken == replacing) replacingToken = null } }
         }
+
+        /** The token a password change's new session, still being saved, replaces: already ended by the change (D-156). */
+        var replacingToken: String? = null
+            private set
     }
 
     private fun toSession(s: NewSession) = SchoolSession(
@@ -371,10 +376,15 @@ class AppViewModel @VisibleForTesting constructor(
      * With a [refusal] (a pupil's 403 `student_web_only` while the platform's pupil switch is off) the session ends
      * for good: nothing is retried, the token and offline copy are wiped without a network call, and the refusal's
      * own screen shows.
+     *
+     * [token] is the session the answer was for. A 401 for a token that is no longer the session's ends nothing: a
+     * request made before a password change, answered after it, was for the token the change already ended, and the
+     * new session is valid (D-156). A refusal is for the account, whichever token it came with.
      */
-    fun sessionEnded(work: KeptWork?, refusal: Refusal? = null) {
+    fun sessionEnded(work: KeptWork?, refusal: Refusal? = null, token: String? = null) {
         // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
         if (refusal == null && _screen.value !is Screen.Signed) return
+        if (refusal == null && token != null && (token != signedToken || token == newSessions.replacingToken)) return
         account.reset()
         recoveryHint.clear()
         // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
