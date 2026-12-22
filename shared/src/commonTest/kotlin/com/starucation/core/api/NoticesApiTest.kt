@@ -176,4 +176,28 @@ class NoticesApiTest {
         assertTrue(s.cancelNotice("n1", NoticeKind.ABSENCE) is ApiResult.Ok)
         assertTrue(t.sent.single().url.endsWith("/api/v1/mobile/family/notices/n1"))
     }
+
+    // ---- read refusals (TEST-7) ------------------------------------------------------------------
+
+    @Test
+    fun aReadRefusalIsPassedOnAsTheContractSays() = runSuspend {
+        // 401: sign in again. 403: refused, with its code. 404: missing (another school's data reads as missing).
+        // 426: update the app. A server error is a server error.
+        assertEquals(ApiResult.Failed(ApiError.SignInAgain), notices(FakeTransport(status(401))).notices("tok"))
+        assertEquals(ApiResult.Failed(ApiError.Forbidden("not_guardian")),
+            notices(FakeTransport(status(403, """{"error":"x","code":"not_guardian"}"""))).notices("tok"))
+        assertEquals(ApiResult.Failed(ApiError.NotFound), notices(FakeTransport(status(404))).notices("tok"))
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), notices(FakeTransport(status(426))).notices("tok"))
+        // A read is tried again after a server error; when every try fails, the error is passed on.
+        val busy = FakeTransport(*Array(5) { status(503) })
+        assertEquals(ApiResult.Failed(ApiError.Server(503)), notices(busy).notices("tok"))
+        assertTrue(busy.sent.size > 1)
+    }
+
+    @Test
+    fun aReadRefusalNeverCarriesTheBody() = runSuspend {
+        // A refusal's text from the platform is not shown or kept: only its code.
+        val r = notices(FakeTransport(status(403, """{"error":"Ava Hughes is not yours","code":"not_guardian"}"""))).notices("tok")
+        assertFalse("Ava" in r.toString(), r.toString())
+    }
 }
