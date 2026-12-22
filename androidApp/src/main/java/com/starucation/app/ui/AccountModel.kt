@@ -11,13 +11,14 @@ import kotlinx.coroutines.launch
  * Settings > Account (contract step 1.7) for the view model: the open account flow and what Settings shows. It lives in
  * the view model so new recovery codes survive a rotation; a typed password or code is held only by the flow while a
  * step-up is open and is dropped on close. [onOutcome] gets the answers that leave Settings: a new session after a
- * password change, an ended or refused session, or "update required".
+ * password change, an ended or refused session, or "update required", with the token the request was sent with, so a
+ * late 401 for a token a password change replaced ends nothing (D-156).
  */
 class AccountModel internal constructor(
     private val scope: CoroutineScope,
     private val newFlow: () -> AccountFlow,
     private val signedToken: () -> String?,
-    private val onOutcome: (AccountFlow.State) -> Unit,
+    private val onOutcome: (AccountFlow.State, String?) -> Unit,
     /** New recovery codes were issued and are on screen (the old ones no longer work). */
     private val onNewCodes: () -> Unit = {},
 ) {
@@ -70,10 +71,10 @@ class AccountModel internal constructor(
             val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
             val sameSession = signedAs != null && signedToken() == signedAs
             when {
-                flow === f -> answer(next)
+                flow === f -> answer(next, signedAs)
                 // Closed meanwhile (back, another tab): a new session or a sign-out still applies while the same session is
                 // signed in, so a changed password never leaves the app on the revoked token.
-                ends && sameSession -> answer(next)
+                ends && sameSession -> answer(next, signedAs)
                 // New codes are shown only once and the old ones no longer work, so they come back rather than being lost.
                 next is AccountFlow.State.Codes && sameSession -> {
                     flow?.close()
@@ -86,13 +87,13 @@ class AccountModel internal constructor(
         }
     }
 
-    private fun answer(state: AccountFlow.State) {
+    private fun answer(state: AccountFlow.State, sentWith: String?) {
         val problem = (state as? AccountFlow.State.Form)?.problem ?: (state as? AccountFlow.State.StepUp)?.problem
         val updateRequired = (problem as? AccountFlow.Problem.Error)?.error == ApiError.UpdateRequired
         if (updateRequired || state is AccountFlow.State.PasswordChanged || state is AccountFlow.State.SignInAgain) {
             close()
             if (state is AccountFlow.State.PasswordChanged) _passwordChanged.value = true
-            onOutcome(state)
+            onOutcome(state, sentWith)
         } else _state.value = state
     }
 }
