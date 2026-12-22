@@ -216,4 +216,18 @@ class PrivateFieldsTest {
 
     @Test
     fun aStepUpCodeCanStillBePasted() = pasteStillWorks(stepUpCode(), "654321")
+
+    @Test
+    fun theNewCodesAuthenticatorCodeStaysVisible() {
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
+                AccountContent(PaddingValues(), AccountFlow.State.Form(AccountFlow.Task.RECOVERY_CODES), AccountActions({}, { _, _ -> }, {}, {}, {}))
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("123456")
+        // Typed while looking at the authenticator, as at sign-in: not a step-up, so not masked (D-140).
+        field.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Password))
+        holds(field, "123456")
+    }
 }
