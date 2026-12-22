@@ -49,9 +49,8 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    lock's key but checkouts are not (D-142). Seal them the same way (SessionSeal), with tests.
 4. **A test that the signed-in shell sets FLAG_SECURE and the demo does not (MASVS-GAP-6 rest, tests only).** Today a
    source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
-5. **Tablet screenshots (accessibility and reliability, tests only).** On Android 16 the app always fills screens
-   600 dp and wider (D-148); add sw600dp shots of home, a list and a form in EN and AR, light and dark, through the
-   record flow, and fix any layout that breaks.
+5. **Tablet screenshots: done (D-159).** `TabletScreenshots` (EN, AR, light, dark); the shell and `FormScreen` centre
+   content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
 6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
    larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
