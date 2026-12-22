@@ -63,17 +63,17 @@ import java.security.MessageDigest
  * from build configuration, in Dev (debug) builds only. Nothing typed, linked or answered
  * can change it.
  */
-class AppGraph(private val context: Context) {
+class AppGraph(private val context: Context) : AppServices {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val transport = KtorTransport(OkHttp)
-    val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
+    override val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
 
     private val sessionStore = SecureStore(context, "session")
     private val demoStore = SecureStore(context, "demo")
     private val pendingStore = SecureStore(context, "pending")
     private val offline = SecureStore(context, "offline")
     private val checkouts = SecureStore(context, "checkout")
-    val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
+    override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     // ---- app config (nightly update) -----------------------------------------
 
@@ -191,19 +191,19 @@ class AppGraph(private val context: Context) {
     }
 
     /** True when the verified config asks for a newer app than this one (shows the update screen). */
-    fun updateRequiredByConfig(): Boolean {
+    override fun updateRequiredByConfig(): Boolean {
         val min = appConfig()?.minAppVersionAndroid ?: return false
         return runCatching { AppVersion.parse(BuildConfig.VERSION_NAME) < min }.getOrDefault(false)
     }
 
     fun isMetered() = context.isMeteredNetwork()
 
-    fun api() = MobileApi(transport, host, BuildConfig.VERSION_NAME, delay = { delay(it) })
+    override fun api() = MobileApi(transport, host, BuildConfig.VERSION_NAME, delay = { delay(it) })
 
     // ---- demo dataset ----------------------------------------------------------
 
     /** Newest valid demo data: the verified update's copy if any, otherwise the copy bundled with this release. */
-    fun demoDataset(): DemoDataset {
+    override fun demoDataset(): DemoDataset {
         val v = verified()
         v.demo?.let { return it }
         val parsed = try {
@@ -215,7 +215,7 @@ class AppGraph(private val context: Context) {
     // ---- sessions ---------------------------------------------------------------
 
     /** One signed-in account. Stored encrypted; never logged. */
-    fun savedSession(): SchoolSession? = try {
+    override fun savedSession(): SchoolSession? = try {
         sessionStore.read("sessions")?.let { text ->
             val j = parseObject(text)
             val me = j.obj("me")
@@ -228,7 +228,7 @@ class AppGraph(private val context: Context) {
         }
     } catch (ignored: Exception) { null }
 
-    fun saveSession(s: SchoolSession) {
+    override fun saveSession(s: SchoolSession) {
         sessionStore.write("sessions", buildJsonObject {
             put("token", s.token)
             put("expiresAtMillis", s.expiresAtMillis)
@@ -243,7 +243,7 @@ class AppGraph(private val context: Context) {
      * The offline copy for this account (prompt section 18): encrypted, one account at a time. Signing in as
      * someone else, or to another school, wipes the copy left by the previous account first.
      */
-    fun offlineStore(s: SchoolSession): OfflineStore {
+    override fun offlineStore(s: SchoolSession): OfflineStore {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
         if (offline.read("owner") != owner) {
             offline.clear()
@@ -265,7 +265,7 @@ class AppGraph(private val context: Context) {
      * at a time: signing in as someone else, or to another school, wipes what the previous account left. Kept on a 401
      * (the same person signs in again), wiped at sign-out.
      */
-    fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
+    override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
         if (checkouts.read("owner") != owner) {
             checkouts.clear()
@@ -282,7 +282,7 @@ class AppGraph(private val context: Context) {
     }.getOrDefault(CheckoutMemory.None)
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
-    fun clearSession() {
+    override fun clearSession() {
         sessionStore.delete("sessions")
         com.starucation.app.platform.SignView.sweep(context)
     }
@@ -294,7 +294,7 @@ class AppGraph(private val context: Context) {
      * session is ended on the platform; when that is confirmed (or the token is already invalid) the pending sign-out is
      * dropped, otherwise it is retried at the next start (D-030). Reads and writes files: not on the main thread.
      */
-    fun signOut(s: SchoolSession) {
+    override fun signOut(s: SchoolSession) {
         signOutSteps.onPhone(s)
         scope.launch { signOutSteps.onPlatform(s.token, s.me.role) }
     }
@@ -332,7 +332,7 @@ class AppGraph(private val context: Context) {
      * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
      * and the offline copy are wiped here and the token is not sent again, not even to sign out.
      */
-    fun dropRefusedSession(personId: String? = null) = wipeAccount(personId)
+    override fun dropRefusedSession(personId: String?) = wipeAccount(personId)
 
     /** Retries a sign-out that could not reach the platform. Called at app start. */
     fun retryPendingSignOut() {

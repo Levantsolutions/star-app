@@ -12,6 +12,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.starucation.app.BuildConfig
+import com.starucation.app.AppServices
 import com.starucation.app.StarApplication
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.NewSession
@@ -30,6 +31,7 @@ import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,8 +87,15 @@ sealed interface Screen {
     data object Starting : Screen
 }
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = (app as StarApplication).graph
+class AppViewModel(
+    app: Application,
+    private val graph: AppServices,
+    /** Where the saved session is opened and a sign-out is sent: the IO threads; tests run them in place (D-133). */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : AndroidViewModel(app) {
+    /** The one Android makes: the app's own graph. */
+    constructor(app: Application) : this(app, (app as StarApplication).graph)
+
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen
 
@@ -127,7 +136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
             // crashing at every start; nothing of the session is shown.
             @Suppress("TooGenericExceptionCaught")
-            val opened = try { withContext(Dispatchers.IO) { openAtStart() } } catch (e: CancellationException) {
+            val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
                 throw e
             } catch (ignored: Exception) {
                 Screen.SignIn(again = true)
@@ -295,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dropKept()
         viewModelScope.launch {
             // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
-            withContext(Dispatchers.IO) { graph.signOut(session) }
+            withContext(io) { graph.signOut(session) }
             _screen.value = Screen.Welcome
         }
     }
