@@ -60,6 +60,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
@@ -120,8 +121,6 @@ import com.starucation.core.nav.NotificationTargets
 import com.starucation.core.nav.RoleNavigation
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /** Where the shell is. Settings and Notifications open from the top bar; modules from the bars or More. */
 sealed interface Tab {
@@ -639,5 +638,8 @@ private val ShellNavSaver = androidx.compose.runtime.saveable.Saver<ShellNav, St
 
 /** One value of the shell's state, followed only when it changes (PERF-11, D-136). */
 @Composable
-internal fun <T> StateFlow<ShellState>.select(pick: (ShellState) -> T): State<T> =
-    remember(this) { map(pick).distinctUntilChanged() }.collectAsState(pick(value))
+internal fun <T> StateFlow<ShellState>.select(pick: (ShellState) -> T): State<T> {
+    val all = collectAsState()
+    // Read only inside derivedStateOf: the caller redraws when the picked value changes, not on every state change.
+    return remember(all) { derivedStateOf { pick(all.value) } }
+}
