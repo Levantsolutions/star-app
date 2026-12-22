@@ -150,8 +150,10 @@ class MainActivity : FragmentActivity() {
         handler.removeCallbacks(lockInBackground)
         // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
         // next start finds the session sealed and opens on the lock.
-        // Only when it was the last open window: another (a second task, a new window) may still show the session.
-        if (liveWindows.decrementAndGet() == 0 && isFinishing) graph.sessionLock.closeLock()
+        // Only when it was the last open window: another (a second task, a new window) may still show the session. Not
+        // only when finishing: an activity the system destroys in the background (not a configuration change) closes the
+        // key too, or it would stay open with no limit; the next start finds the session sealed and opens on the lock (E2).
+        if (liveWindows.decrementAndGet() == 0 && !isChangingConfigurations) graph.sessionLock.closeLock()
         super.onDestroy()
     }
 
@@ -307,7 +309,8 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(screen, pendingLock) {
             if (pendingLock && screen != Screen.Starting) {
                 vm.coldLockPending.value = false
-                if (holdForLock) { setLocked(true); askToUnlock() }
+                // A sealed session drops out of memory here too, so the unlock is the key's prompt, not the screen-only one (E2).
+                if (holdForLock) { setLocked(true); vm.locking.lockNow(); askToUnlock() }
             }
         }
         val isLocked = locked.value || holdForLock || screen is Screen.Locked

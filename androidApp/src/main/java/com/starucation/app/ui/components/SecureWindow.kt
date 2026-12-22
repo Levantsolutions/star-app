@@ -22,11 +22,17 @@ fun SecureWindow() {
     }
 }
 
-private object SecureFlag {
-    private var holders = 0
+internal object SecureFlag {
+    /** Holders per window: a second window of the app (a new window, another task) gets its own flag (E2). */
+    private val holders = java.util.WeakHashMap<Activity, Int>()
+
+    /** How many holders [activity]'s window has; for tests. */
+    internal fun holdersOf(activity: Activity): Int = holders[activity] ?: 0
 
     fun acquire(activity: Activity) {
-        if (holders++ == 0) {
+        val before = holders[activity] ?: 0
+        holders[activity] = before + 1
+        if (before == 0) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             // Android 13 and later: no snapshot of the app for Recents either (MASVS-GAP-2, D-138).
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(false)
@@ -34,8 +40,9 @@ private object SecureFlag {
     }
 
     fun release(activity: Activity) {
-        holders = (holders - 1).coerceAtLeast(0)
-        if (holders == 0) {
+        val left = ((holders[activity] ?: 0) - 1).coerceAtLeast(0)
+        if (left == 0) holders.remove(activity) else holders[activity] = left
+        if (left == 0) {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(true)
         }

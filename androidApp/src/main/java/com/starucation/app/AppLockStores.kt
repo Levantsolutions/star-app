@@ -45,10 +45,26 @@ class AppLockStores internal constructor(
     fun lockOn(role: Role): Boolean =
         deviceSecure() && uiPrefs.getBoolean(APP_LOCK, role != Role.GUARDIAN && role != Role.STUDENT)
 
-    fun setLockChoice(on: Boolean) { uiPrefs.edit().putBoolean(APP_LOCK, on).apply() }
+    fun setLockChoice(on: Boolean) {
+        uiPrefs.edit().putBoolean(APP_LOCK, on).apply()
+        // Turned off: a lock before the save that opens the session again keeps the screen-only lock (E2).
+        if (!on) savedSealed = false
+    }
 
-    // Read on the main thread at a lock: the layer keeps the answer after its first read (at the start, off it).
-    override fun sealsSession(): Boolean = runCatching { lock.active() }.getOrDefault(false)
+    /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
+    @Volatile private var savedSealed = false
+
+    fun noteSaved(sealed: Boolean) { savedSealed = sealed }
+
+    /** The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). */
+    fun sessionGone() {
+        savedSealed = false
+        lock.close()
+    }
+
+    // Read on the main thread at a lock: true only when a sealed session was really saved and the layer is on, so a
+    // session that could not be written (a refused store, D-139) keeps the screen-only lock instead of being lost (E2).
+    override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }.getOrDefault(false)
 
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
@@ -65,6 +81,7 @@ class AppLockStores internal constructor(
     }
 
     override fun forgetLockedSession() = accountLock.withLock {
+        savedSealed = false
         sessionStore.delete(sessions)
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
@@ -108,7 +125,10 @@ class AppLockStores internal constructor(
     fun copyFromStore(name: String, raw: String): String? = seal.copyFromStore(name, raw)
 
     /** Sign-out: the lock's key and data key go with the account; the next person's sign-in makes new ones. */
-    fun forget() = lock.turnOff()
+    fun forget() {
+        savedSealed = false
+        lock.turnOff()
+    }
 
     private companion object {
         /** Beside a sealed session: its role and expiry only, so a locked start can draw the lock (D-142). */
