@@ -19,7 +19,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -34,7 +33,7 @@ import kotlin.test.assertTrue
  * A new session is saved on the IO threads, not the main thread (E1): the sign-in's save runs inside the ViewModel's
  * IO dispatcher, the session is entered after it, and a session saved after the person left is not kept.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SaveOffMainTest {
     private companion object {

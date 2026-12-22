@@ -65,16 +65,17 @@ class AccountModel internal constructor(
             is AccountFlow.State.StepUp -> if (now.busy) return else now.copy(busy = true, problem = null)
             else -> return
         }
-        val signedAs = signedToken()
         scope.launch {
             val next = call(f)
+            // The token this action was actually sent with (D-161): a token read before the launch could differ from it.
+            val sentWith = f.sentWith
             val ends = next is AccountFlow.State.PasswordChanged || next is AccountFlow.State.SignInAgain
-            val sameSession = signedAs != null && signedToken() == signedAs
+            val sameSession = sentWith != null && signedToken() == sentWith
             when {
-                flow === f -> answer(next, signedAs)
+                flow === f -> answer(next, sentWith)
                 // Closed meanwhile (back, another tab): a new session or a sign-out still applies while the same session is
                 // signed in, so a changed password never leaves the app on the revoked token.
-                ends && sameSession -> answer(next, signedAs)
+                ends && sameSession -> answer(next, sentWith)
                 // New codes are shown only once and the old ones no longer work, so they come back rather than being lost.
                 next is AccountFlow.State.Codes && sameSession -> {
                     flow?.close()

@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.Tab
@@ -8,7 +9,6 @@ import com.starucation.core.capability.Module
 import com.starucation.core.model.Role
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -36,18 +36,18 @@ abstract class TabletScreenshots(lang: String) : ShotBase(lang) {
     @Test fun formDark() = demo(Role.TEACHER, form, "tablet_new_claim_dark", dark = true, focus = NEW_CLAIM)
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-sw600dp-w800dp-h1280dp-240dpi")
 class EnglishTabletScreenshots : TabletScreenshots("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-sw600dp-w800dp-h1280dp-240dpi")
 class ArabicTabletScreenshots : TabletScreenshots("ar")
 
 /** A phone on its side (915 x 412 dp): wider than `ReadableWidth`, so screens are centred there too (D-159). */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w915dp-h412dp-land-420dpi")
 class EnglishLandscapeScreenshots : ShotBase("en") {

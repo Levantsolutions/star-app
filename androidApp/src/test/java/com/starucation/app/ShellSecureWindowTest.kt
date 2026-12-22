@@ -17,7 +17,6 @@ import com.starucation.core.session.SchoolSession
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -42,6 +41,9 @@ class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
         KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(Aead::class.java)
     }
 
+    // No push in a test, even on a machine whose build has the push values (D-162).
+    override fun startConfigPush() = Unit
+
     override fun makeGraph(): AppGraph = AppGraph(this, SoftKeys()) { name, exposed ->
         SecureStore(this, name, exposed) { SecureStore.OpenedKeyset(key, usingKeystore = true) }
     }
@@ -51,7 +53,7 @@ class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
  * MASVS-GAP-6 rest (D-141, D-158): the real MainActivity, not a source check. A signed-in session's shell keeps the
  * window out of screenshots, recordings and Recents (FLAG_SECURE, D-138); the demo, with made-up data, and Welcome do not.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = ShellTestApp::class)
 class ShellSecureWindowTest {
     private val app = RuntimeEnvironment.getApplication() as ShellTestApp
@@ -129,7 +131,7 @@ class ShellSecureWindowTest {
     /**
      * Lets frames be drawn until [done] holds, for at most [MAX_WAITS] rounds: a screen change reaches the window on
      * Compose's next frames. If this never holds in a full run but does alone, an earlier test most likely wrote Compose
-     * state and ended without settleComposeState() (D-158).
+     * state and ran without StarTestRunner (D-158, D-162).
      */
     private fun MainActivity.drawnUntil(done: () -> Boolean): Boolean {
         repeat(MAX_WAITS) {

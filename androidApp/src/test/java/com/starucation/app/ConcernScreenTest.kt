@@ -59,7 +59,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -68,7 +67,7 @@ import kotlin.test.assertTrue
 
 /** The demo never claims a concern was sent, and the words are gone once "Send" has gone through. */
 @Suppress("UNCHECKED_CAST")
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ConcernScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -213,7 +212,6 @@ class ConcernScreenTest {
 
     @After fun cleanDraft() {
         ConcernDraft.clear()
-        settleComposeState()
         // Put the real clocks and screen state back, so nothing leaks into other tests.
         ConcernDraft.clock = { android.os.SystemClock.elapsedRealtime() }
         ConcernDraft.awakeClock = { android.os.SystemClock.uptimeMillis() }

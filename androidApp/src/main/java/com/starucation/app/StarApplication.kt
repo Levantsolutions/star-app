@@ -30,8 +30,11 @@ open class StarApplication : Application() {
             graph.updateIfDue(this@StarApplication)
         }
         // The silent config push (D-103); does nothing in a build without the push values.
-        com.starucation.app.update.ConfigPushSetup.start(this)
+        startConfigPush()
     }
+
+    /** Starts the silent config push; a test application starts none, so a test never reaches Firebase (D-162). */
+    internal open fun startConfigPush() = com.starucation.app.update.ConfigPushSetup.start(this)
 
     /** The app's graph; a test application gives one with software keys, as Robolectric has no Keystore. */
     internal open fun makeGraph(): AppGraph = AppGraph(this)

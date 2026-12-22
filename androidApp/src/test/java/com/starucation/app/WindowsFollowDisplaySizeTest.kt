@@ -21,7 +21,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -31,7 +30,7 @@ import java.io.File
  * takes the phone's density again unless it is opened through the kit (ui/components/Windows.kt), so: no screen opens
  * one any other way, and each of the kit's grows with the display size exactly as the screen behind it does.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class WindowsFollowDisplaySizeTest {

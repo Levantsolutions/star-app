@@ -12,7 +12,6 @@ import com.starucation.core.model.Role
 import com.starucation.core.session.SchoolSession
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.security.KeyStoreException
@@ -21,7 +20,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /** D-139: the saved session at start; a Keystore failing for a moment never sweeps a valid account's data. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SavedSessionReadTest {
     private val app = RuntimeEnvironment.getApplication()

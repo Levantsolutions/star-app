@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -37,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -50,7 +50,7 @@ import java.time.ZoneOffset
  * MainActivity does while no language was chosen under More > Language. The Lycée in French, the Arabic school in
  * Arabic (right to left), light and dark. Kept apart from [ScreenScreenshots], which is at its size limit.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class DemoLanguageScreenshots {
