@@ -18,33 +18,6 @@ from common import ROOT, finish, rel
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
-def draft_jobs(code: str) -> list[str]:
-    """Jobs that can run on a draft PR. A job is safe when its own `if:` skips drafts or runs only on
-    tags, or when every job it `needs` is safe (a skipped job skips its dependants)."""
-    jobs_text = code.split("\njobs:", 1)[1] if "\njobs:" in code else ""
-    jobs = dict(re.findall(r"^  ([A-Za-z0-9_-]+):\n((?:    .*\n|\s*\n)*)", jobs_text, re.M))
-    def own_gate(body: str) -> bool:
-        cond = " ".join(re.findall(r"^    if\s*:(.*)$", body, re.M))
-        skips_draft = re.search(r"pull_request\.draft\s*==\s*false", cond) and "||" not in cond.split("draft")[0].split("pull_request")[-1]
-        tag_only = re.search(r"startsWith\(\s*github\.ref\s*,\s*'refs/tags/", cond) and "||" not in cond
-        return bool(skips_draft or tag_only)
-    def needs(body: str) -> list[str]:
-        m = re.search(r"^    needs\s*:\s*(.*)$", body, re.M)
-        if not m:
-            return []
-        return [n.strip() for n in m.group(1).strip("[] ").split(",") if n.strip()]
-    safe: set[str] = {n for n, b in jobs.items() if own_gate(b)}
-    changed = True
-    while changed:
-        changed = False
-        for n, b in jobs.items():
-            deps = needs(b)
-            if n not in safe and deps and all(d in safe for d in deps):
-                safe.add(n)
-                changed = True
-    return [n for n in jobs if n not in safe]
-
-
 def signing_seed_rules(code: str) -> list[str]:
     """
     A workflow that reads TEST_SIGNING_SEED (D-067) may start only by hand or on a push to main: never on a pull
@@ -65,22 +38,71 @@ def signing_seed_rules(code: str) -> list[str]:
     return out
 
 
+ALLOWED_BRANCHES = {"timing/**", "profile/**", "record/**"}
+ALLOWED_TAGS = {"v*"}
+
+
+def trigger_rules(code: str) -> list[str]:
+    """Manual only (D-124): the `on:` block may hold only `workflow_dispatch` and pushes of `v*` tags or of the three
+    named branch patterns. Anything else, in block or inline form, starts a run by itself."""
+    m = re.search(r"^on\s*:(.*)$", code, re.M)
+    if not m:
+        return ["no `on:` block"]
+    inline = m.group(1).strip()
+    if inline:
+        names = [n.strip() for n in inline.strip("[]").split(",") if n.strip()]
+        bad = [n for n in names if n != "workflow_dispatch"]
+        return [f"trigger '{n}' starts a run by itself; CI is manual only (D-124)" for n in bad]
+    block = []
+    for line in code[m.end():].splitlines()[1:]:
+        if line.strip() and not line.startswith(" "):
+            break
+        block.append(line)
+    out = []
+    events = {}
+    current = None
+    for line in block:
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent == 2:
+            key, _, rest = line.strip().partition(":")
+            current = key.strip()
+            events[current] = [rest.strip()]
+        elif current is not None:
+            events[current].append(line.strip())
+    for name, lines in events.items():
+        if name == "workflow_dispatch":
+            continue
+        if name != "push":
+            out.append(f"trigger '{name}' starts a run by itself; CI is manual only (D-124)")
+            continue
+        text = " ".join(lines)
+        branches = re.findall(r"branches\s*:\s*\[([^\]]*)\]", text)
+        tags = re.findall(r"tags\s*:\s*\[([^\]]*)\]", text)
+        if not branches and not tags:
+            out.append("a push without tags or named branches starts a run on every push; CI is manual only (D-124)")
+        if re.search(r"(branches-ignore|tags-ignore|paths)\s*:", text):
+            out.append("push filters other than tags and branches are not allowed (D-124)")
+        for group, allowed in ((branches, ALLOWED_BRANCHES), (tags, ALLOWED_TAGS)):
+            for item in ",".join(group).split(","):
+                value = item.strip().strip("\"'")
+                if value and value not in allowed:
+                    out.append(f"push of '{value}' is not one of the deliberate triggers (D-124)")
+    return out
+
+
 def main() -> None:
     problems = []
     for wf in sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml"))):
         r = rel(wf)
         text = wf.read_text(encoding="utf-8")
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-        for trigger in ("schedule", "pull_request", "pull_request_target", "workflow_run"):
-            if re.search(rf"^\s*{trigger}\s*:", code, re.M):
-                problems.append(f"{r}: '{trigger}' starts a run by itself; CI is manual only (D-124)")
+        problems.extend(f"{r}: {p}" for p in trigger_rules(code))
         if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):
             problems.append(f"{r}: macOS or iOS runner needs the owner's approval")
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:
             problems.append(f"{r}: needs top-level concurrency with cancel-in-progress: true")
-        if re.search(r"^\s*pull_request\s*:", code, re.M):
-            for name in draft_jobs(code):
-                problems.append(f"{r}: job '{name}' runs on draft PRs")
         if "./gradlew" in code and "gradle/actions/setup-gradle" not in code:
             problems.append(f"{r}: uses Gradle without gradle/actions/setup-gradle caching")
         for m in re.finditer(r"uses:\s*actions/setup-node@\S+((?:\n\s{8,}.*)*)", code):
