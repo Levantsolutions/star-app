@@ -224,8 +224,8 @@ Tests: `CT/approvals/StepUpFlowTest.kt` (`aSecondStepUpAsksToConfirmAgainAndNeve
   configuration only (`C/host/ApiHost.kt:14-46`, `A/AppGraph.kt:69`, D-033).
 
 Tests: `CT/host/ApiHostTest.kt` (`releaseIsAlwaysProduction`, `devBuildNeverFallsBackToProduction`).
-Unverified: no test drives `KtorTransport` itself (the "TLS only" check and redirects off). A JVM test with a
-mock engine would verify.
+~~Unverified: no test drives `KtorTransport` itself~~: `shared/src/androidUnitTest/.../net/ktor/KtorTransportTest.kt` does, on OkHttp with an
+interceptor in place of the server: `http://` refused before sending, redirects not followed, no cookies kept (D-166).
 
 ### MASVS-NETWORK-2: The app performs identity pinning for all remote endpoints under the developer's control. **Gap**
 
