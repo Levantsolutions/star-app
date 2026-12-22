@@ -1,11 +1,29 @@
 # Handoff (current state, 2026-12-22)
 
 ## Where things stand
-- **main:** 6153e3f (#86 merged: step 10b, the new inbox message, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
+- **main:** 1a97418 (#136 merged; see the latest session handover below). Earlier: 6153e3f (#86, step 10b, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
 - **Owner device test of dev.10:** findings 2 to 6 fixed and merged. System Back (finding 4, #70, D-105); sign-in errors in plain words (finding 6, #71, D-106); demo opens in its school's language (finding 2, #72, D-107, with D-109 on the demo data source); Today tile jump (finding 3, #73, D-108); lighter tiles with hues spread apart (finding 5, #74, D-110: nine tile solids added as an app extension of Brand Book v2.1, reversible by the owner). The before/after tile images in #74 link to the proof branch `claude/tile-diag-old` (not for merge): keep it until the liaison says the owner has seen them.
 - **Open work:** none startable; the remaining gaps wait for the owner (D-081 slip answers, D-116 version numbering). A stray ref `record/inbox-new-message` (pushed by mistake during #86, unused; deleting it was refused) is listed by the liaison for the owner to delete. Waiting on the owner: the Firebase values and the Dev sign-in switch. Push works only once the owner adds the `STARUCATION_FCM_*` / `STARUCATION_DEV_FCM_*` secrets (docs/RUNBOOK.md, Build settings) and the platform sends to `config-<environment>`. iOS push is deferred (D-102). The next Dev APK also runs setup-python and the new pins in dev-apk.yml for the first time. Merged: 9c with the push values (#68, D-104), 1.1b (#67, D-103), 10a (#66, D-101), 9e (#65, D-100), the demo grades' class fix (#64), 9d (#63, D-099), 9b (#62), 9a (#61, D-098), 8c-2 (#60, D-097), 8c-1 (#59, D-096), 8b (#57, D-095) and its follow-up (#58), 8a (#56, D-094), 7c (#55, D-093), 7b (#54), 7a (#53), 6b (#52), 6a (#51), 5 (#50), 4b (#49), 4a (#48), 3d-4b (#47). Still open: the owner's language review of the calendar, event, form, notices, inbox (with the 10a attachment strings), fee and signing strings (including Arabic "تجاهل" for Discard). Decided: a 422 or 409 on a notice shows the app's own text, never the server's (D-098).
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
+
+## Session handover (22 Dec, late night): items 4 to 6 and the follow-ups merged
+main is 1a97418 (#136). Merged this session, all squash-merged by the liaison: #129 (D-158, the signed-in shell is
+secure at runtime; the full-suite stall found and fixed), #130 (D-159, tablets centred at 640 dp), #131 (D-160, labels
+never below standard size at large text), #132 (D-161, an account action reports the token it was sent with), #133
+(D-162, `StarTestRunner` settles Compose state after every Robolectric test; use `@RunWith(StarTestRunner::class)`,
+`RunnerSourceTest` enforces it), #134 (MASVS GAP-6 marked fixed), #135 (D-163, tablet at 200% and a phone on its side),
+#136 (D-164, a navigation rail when the window is wider than tall; one `NavEntry` list feeds the bar and the rail).
+Owner items added by the liaison: the tablet welcome copy ("on your phone"), GAP-14 debugger and signing checks, the
+release merged-manifest CI step, TalkBack on the rail (device round).
+Next items (no owner approval needed), sent to the liaison:
+1. **SecureFlag across a recreated window (security, tests).** MASVS PLATFORM-3 leaves unverified whether the holder
+   count stays right when the activity is made again (a language change on a secure screen). Test it on the real
+   MainActivity (`ShellTestApp`); fix if the flag is lost or left behind.
+2. **Transport (security, tests).** MASVS NETWORK-1: no test drives `KtorTransport` itself (TLS only, redirects off).
+3. **Masked fields (privacy, tests).** MASVS: unverified that Compose blocks Copy and Cut on a masked password field.
+Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
+a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
 ## Session handover (22 Dec, night): work order items 1 to 4 done; next 5 and 6
 **Update (later the same night):** #129 merged; items 5 and 6 are open as #130 (D-159) and #131 (D-160); D-161 (AccountFlow) follows. The item list below is kept as written.
