@@ -2,12 +2,13 @@
 """CI cost gate (owner rules of 2026-12-03; docs/PROMPT.md 19.2).
 
 GitHub Actions minutes are shared and paid. Every workflow under .github/workflows must:
-- run pull_request jobs only for non-draft PRs (an `if:` on each job that checks `draft == false`),
+- start only when someone asks (owner, 2026-12-22, "Approve manual only"; D-124): no `pull_request`,
+  `pull_request_target`, `schedule` or `workflow_run` trigger; `workflow_dispatch`, tag pushes and pushes to
+  named branches only,
 - set `concurrency` with `cancel-in-progress: true`,
 - cache what it installs: `gradle/actions/setup-gradle` for Gradle, `cache: npm` on `actions/setup-node`,
 - keep uploaded artifacts for at most 3 days (`retention-days` 1 to 3, always set),
-- have no `schedule:` trigger and no macOS or iOS runner (those need the owner's approval). The one approved
-  schedule is timing.yml, at most once a week (owner instruction of 2026-12-05, D-061).
+- have no macOS or iOS runner (that needs the owner's approval).
 Plain text checks, standard library only.
 """
 import re
@@ -44,15 +45,6 @@ def draft_jobs(code: str) -> list[str]:
     return [n for n in jobs if n not in safe]
 
 
-def weekly_timing(name: str, code: str) -> bool:
-    """The timing job may run once a week: one cron line with a fixed minute, hour and weekday."""
-    crons = re.findall(r"cron:\s*\"([^\"]+)\"", code)
-    if name != "timing.yml" or len(crons) != 1:
-        return False
-    minute, hour, day, month, weekday = (crons[0].split() + [""] * 5)[:5]
-    return minute.isdigit() and hour.isdigit() and day == "*" and month == "*" and weekday.isdigit()
-
-
 def signing_seed_rules(code: str) -> list[str]:
     """
     A workflow that reads TEST_SIGNING_SEED (D-067) may start only by hand or on a push to main: never on a pull
@@ -79,8 +71,9 @@ def main() -> None:
         r = rel(wf)
         text = wf.read_text(encoding="utf-8")
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-        if re.search(r"^\s*schedule\s*:", code, re.M) and not weekly_timing(wf.name, code):
-            problems.append(f"{r}: scheduled trigger")
+        for trigger in ("schedule", "pull_request", "pull_request_target", "workflow_run"):
+            if re.search(rf"^\s*{trigger}\s*:", code, re.M):
+                problems.append(f"{r}: '{trigger}' starts a run by itself; CI is manual only (D-124)")
         if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):
             problems.append(f"{r}: macOS or iOS runner needs the owner's approval")
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:

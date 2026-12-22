@@ -10,7 +10,7 @@ does nothing in GitHub. Where GitHub refuses an action, Claude reports the exact
 **star-app is public** (owner decision, 2026-12-04). What that means:
 
 - **Actions minutes:** standard GitHub-hosted runners are free for public repositories. The cost rules stay
-  (drafts skipped, cancel-in-progress, caches, short artifact retention, no schedules, no macOS).
+  (manual only since D-124, cancel-in-progress, caches, short artifact retention, no schedules, no macOS).
 - **Run logs and artifacts are public.** Anyone can read run logs, and anyone signed in to GitHub can download
   artifacts while they are kept. So the Dev host is masked in the Dev APK run's log, and the Dev APK is kept 1 day.
 - **Docs are public.** This repository names platform features, not platform internals; details of the platform
