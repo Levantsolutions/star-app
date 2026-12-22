@@ -11,13 +11,14 @@
 - **MASVS v2 L2 (D-137):** C2 groups B (#107, D-138), A (#108, D-139), C (#109, D-140), D (#110, D-141) and GAP-7 (#111,
   D-142, the app lock bound to a Keystore key, default (a)) are merged. No gap is startable without approval.
 - **E1 (#112, D-143):** a new session is saved off the main thread; merged.
-- **E2 (#113, D-144):** end-to-end cold review of today's flows and its six fixes. If not yet merged, it is waiting for
-  the liaison. Choices left with the liaison: (a) with the lock on, the offline copy left by a 401 now goes at the next
-  sign-in, against D-139's 7 days; (b) the start-time retry of a pending sign-out can end a newer session of the same
-  account (needs a platform single-session end, APIS-NEEDED).
-- **E3 (this PR):** docs/RELEASE-READINESS.md, the store-step draft for the owner. It found a blocker: Play requires API
+- **E2 (#113, D-144):** end-to-end cold review of today's flows and its six fixes; merged. Settled by the liaison: (a)
+  with the lock on, the offline copy left by a 401 goes at the next sign-in (the protective side, accepted); (b) the
+  start-time retry of a pending sign-out can end a newer session of the same account, accepted until the platform's
+  single-session route (APIS-NEEDED 20).
+- **E3 (#114, merged; API 36 notes #115, merged):** docs/RELEASE-READINESS.md, the store-step draft for the owner. It found a blocker: Play requires API
   36 for new apps and updates since 31 Aug 2026 (extensions ended 1 Nov 2026); the app targets 35. The change
   (`targetSdk` and `compileSdk` 36) is a gradle change waiting for approval, with an Android 16 test round after it.
+- **F1 (D-145):** the three permissions the libraries add, recorded with their source and what removing each would take.
 - **Waiting on the owner (via the liaison):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
   the manifest gate's CI step); the owner and platform gaps GAP-4, 10, 12, 13, 14, 19, 21; option (b) of D-142 (lock on
   for everyone with a screen lock); the owner points of D-139.
