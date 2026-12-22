@@ -67,6 +67,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun supported(): Boolean = keys.supported()
 
     /** Makes the key pair ahead of a sign-in, off the main thread, so sealing then needs no slow key generation. */
+    @Synchronized
     fun prepare(): Boolean = keys.supported() && keys.ensure()
 
     /**

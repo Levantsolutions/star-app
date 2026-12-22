@@ -144,9 +144,12 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        // A timer left by this activity never fires on the shared ViewModel after it is made again (a language or
-        // dark-mode change): the new activity posts its own at its next stop (D-142).
+        // A timer left by this activity never fires on the shared ViewModel after it is made again (a language change
+        // while away): the new activity posts its own at its next stop (D-142).
         handler.removeCallbacks(lockInBackground)
+        // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
+        // next start finds the session sealed and opens on the lock.
+        if (isFinishing) graph.sessionLock.closeLock()
         super.onDestroy()
     }
 

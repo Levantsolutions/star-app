@@ -96,7 +96,10 @@ class AppLockStores internal constructor(
     fun resealIfNeeded(session: SchoolSession, save: (SchoolSession) -> Unit) {
         try {
             val sealedNow = sessionStore.read(sessions)?.let(lock::isSealed) == true
-            if (sealedNow != (lockOn(session.me.role) && lock.supported())) save(session)
+            val wanted = lockOn(session.me.role) && lock.supported()
+            if (sealedNow != wanted) save(session)
+            // A key made ahead at a sign-in that finished first, for a person whose lock is off, goes here (D-142).
+            else if (!wanted) lock.turnOff()
         } catch (ignored: Exception) { }
     }
 
