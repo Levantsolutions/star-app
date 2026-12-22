@@ -45,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.starucation.app.ui.screens.RaiseConcernScreen
+import com.starucation.app.ui.screens.sendConcern
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
@@ -321,6 +322,54 @@ class ConcernScreenTest {
         compose.onNode(hasText(text(R.string.concern_send)) and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals("", ConcernDraft.text)
+    }
+
+    @Test
+    fun comingBackToWordsThatMayHaveReachedTheSchoolNeverOffersAPlainSend() {
+        // STATE-8 (D-126): a send with no clear answer, then Back or another tab, then back within five minutes.
+        ConcernDraft.update(draft)
+        ConcernDraft.markUnsure()
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) { RaiseConcernScreen(PaddingValues(), model()) }
+        }
+        assertTrue(compose.onAllNodesWithText(text(R.string.concern_unsure), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasText(text(R.string.concern_send_checked)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, compose.onAllNodes(hasText(text(R.string.concern_send)) and hasClickAction()).fetchSemanticsNodes().size)
+        // "Clear what I wrote" ends the words and the warning together.
+        compose.onNode(hasText(text(R.string.concern_clear)) and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertFalse(ConcernDraft.unsure)
+        assertTrue(compose.onAllNodes(hasText(text(R.string.concern_send)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun theWarningEndsWithTheWords() {
+        ConcernDraft.markUnsure()
+        assertFalse(ConcernDraft.unsure, "no words, nothing to be unsure about")
+        ConcernDraft.update(draft)
+        ConcernDraft.markUnsure()
+        ConcernDraft.left()
+        now += ConcernDraft.AWAY_LIMIT_MS + 1
+        ConcernDraft.returned()
+        assertEquals("", ConcernDraft.text)
+        assertFalse(ConcernDraft.unsure)
+    }
+
+    @Test
+    fun aSendStoppedPartWayMayHaveReachedTheSchool() {
+        ConcernDraft.update(draft)
+        val stopped = runCatching {
+            kotlinx.coroutines.runBlocking { sendConcern<Unit> { throw kotlinx.coroutines.CancellationException("left the screen") } }
+        }
+        assertTrue(stopped.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue(ConcernDraft.unsure)
+    }
+
+    @Test
+    fun aSendThatAnswersMarksNothingByItself() {
+        ConcernDraft.update(draft)
+        kotlinx.coroutines.runBlocking { sendConcern { 1 } }
+        assertFalse(ConcernDraft.unsure)
     }
 
     @Test

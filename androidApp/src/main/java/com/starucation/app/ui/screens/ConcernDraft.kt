@@ -26,6 +26,9 @@ import androidx.core.content.ContextCompat
  * - when the person signs out or the demo ends;
  * - when more than [AWAY_LIMIT_MS] pass away from the concern screen, whether they come back or not;
  * - at once after a successful send, and on "Clear what I wrote".
+ *
+ * [unsure] lives and ends with the words: once a send may have reached the school, leaving and coming back never
+ * brings back a plain "send" for the same words (STATE-8, D-126).
  */
 object ConcernDraft {
     const val AWAY_LIMIT_MS = 5 * 60 * 1000L
@@ -54,7 +57,14 @@ object ConcernDraft {
     private val expire = Runnable { clear() }
     private var watching = false
 
+    /** A send of these words had no clear answer, so they may have reached the school (STATE-8, D-126). */
+    var unsure by mutableStateOf(false)
+        private set
+
     fun update(value: String) { text = value }
+
+    /** Only words still held can be unsure: a send stopped after the words expired marks nothing. */
+    fun markUnsure() { if (text.isNotEmpty()) unsure = true }
 
     /** The person left the concern screen or the app: the words stay for [AWAY_LIMIT_MS] at most. */
     fun left() {
@@ -87,6 +97,7 @@ object ConcernDraft {
         leftAt = null
         if (text.isNotEmpty()) generation++
         text = ""
+        unsure = false
     }
 
     /** Clears the draft whenever the screen turns off. Called once from the application; safe to call again. */

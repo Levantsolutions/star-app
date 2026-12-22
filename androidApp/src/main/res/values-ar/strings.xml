@@ -457,6 +457,8 @@
     <string name="concern_clear">مسح ما كتبته</string>
     <string name="concern_too_short">اكتب بضع كلمات عمّا حدث</string>
     <string name="concern_failed">تعذّر إرسال البلاغ. ما زالت كلماتك هنا؛ أعد المحاولة، أو أخبر مسؤول الحماية في المدرسة مباشرة.</string>
+    <string name="concern_unsure">تعذّر الاتصال أو تعطّل الخادم، لذا ربما وصل بلاغك إلى المدرسة. تحقّق مع مسؤول الحماية في المدرسة قبل إرساله مرة أخرى. ما كتبته ما زال هنا.</string>
+    <string name="concern_send_checked">تحقّقت: إرساله مرة أخرى</string>
     <string name="concern_another">البدء من جديد</string>
     <string name="concern_not_available">الإبلاغ عن المخاوف من التطبيق غير متاح بعد. يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>
     <string name="concern_demo_result">تجريبي: لم يُرسل هذا إلى أي أحد. إذا كانت هذه مخاوف حقيقية، يُرجى إخبار مسؤول الحماية المعيَّن في المدرسة مباشرة.</string>

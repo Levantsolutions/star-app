@@ -49,7 +49,9 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.Refusal
 import com.starucation.core.data.ConcernText
 import kotlinx.coroutines.launch
 
@@ -93,7 +95,7 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
     val text = ConcernDraft.text
     var view by remember { mutableStateOf(startWith) }
     var tried by remember { mutableStateOf(triedForTest) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<ConcernOutcome?>(null) }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Leaving the screen (Back, another tab) or the app (Home, another app) starts the 5-minute limit; coming back
@@ -156,28 +158,85 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                         }
                     }
                     if (bad) Notice(tooShort, NoticeTone.ERROR)
-                    if (failed) Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                    // It may have reached the school: never a plain "send again" (STATE-8, D-126). Kept with the words,
+                    // so leaving and coming back does not lose it.
+                    val unsure = ConcernDraft.unsure
+                    if (unsure) Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
+                    // Why the latest send failed, also under the warning after "I have checked".
+                    when (failed) {
+                        ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                        ConcernOutcome.BUSY -> Notice(stringResource(R.string.problem_screen_busy), NoticeTone.ERROR)
+                        ConcernOutcome.UNSURE, ConcernOutcome.SESSION, null -> Unit
+                    }
                     Text(stringResource(R.string.concern_not_kept), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-                    PrimaryButton(stringResource(R.string.concern_send), {
+                    PrimaryButton(stringResource(if (unsure) R.string.concern_send_checked else R.string.concern_send), {
                         if (sending) return@PrimaryButton
                         tried = true
                         if (!ConcernText.fits(text)) return@PrimaryButton
                         sending = true
-                        failed = false
+                        failed = null
                         scope.launch {
-                            val ok = model.concerns.raiseConcern(text.trim()) is ApiResult.Ok
+                            val r = sendConcern { model.concerns.raiseConcern(text.trim()) }
+                            val ok = r is ApiResult.Ok
                             sending = false
-                            failed = !ok
+                            failed = (r as? ApiResult.Failed)?.error?.let { e ->
+                                // A 401, 426 or a pupil's refusal ends the session through the shell: never a loop here.
+                                concernOutcome(e).also {
+                                    if (it == ConcernOutcome.UNSURE) ConcernDraft.markUnsure()
+                                    if (it == ConcernOutcome.SESSION) model.report(e)
+                                }
+                            }
                             // Sent: the words go at once. Not sent: they stay on screen so nothing has to be retyped.
                             if (ok) { ConcernDraft.clear(); tried = false; view = ConcernView.DEMO_RESULT }
                         }
                     }, enabled = !sending)
                     QuietButton(stringResource(R.string.concern_clear), {
-                        if (!sending) { ConcernDraft.clear(); tried = false; failed = false }
+                        if (!sending) { ConcernDraft.clear(); tried = false; failed = null }
                     })
                 }
             }
         }
+    }
+}
+
+/** What a failed send means for the person (STATE-8, D-121). */
+internal enum class ConcernOutcome {
+    /** Refused before anything was taken: the words stay, and sending again is safe. */
+    NOT_SENT,
+
+    /** No clear answer (no network, a server error, the service unreachable): it may have reached the school. */
+    UNSURE,
+
+    /** Too many requests: not taken, and sending again at once would be refused again. */
+    BUSY,
+
+    /** The session is over (401, 426, a pupil's refusal): the shell takes over. */
+    SESSION,
+}
+
+/**
+ * Every [ApiError] is decided here, with no catch-all, so a new kind of error cannot fall into "not sent" unseen.
+ * A conflict may mean the school already has it, so it counts as unsure. A step-up refusal is not sent: there is no
+ * concern route yet, and one that asks for a step-up must add it in the data layer, as checkout does (D-126).
+ */
+internal fun concernOutcome(error: ApiError): ConcernOutcome = when (error) {
+    ApiError.SignInAgain, ApiError.UpdateRequired -> ConcernOutcome.SESSION
+    is ApiError.Forbidden -> if (error.code == Refusal.STUDENT_WEB_ONLY.code) ConcernOutcome.SESSION else ConcernOutcome.NOT_SENT
+    ApiError.Offline, ApiError.ServiceUnreachable, ApiError.Unexpected, is ApiError.Server, is ApiError.Conflict -> ConcernOutcome.UNSURE
+    is ApiError.TooManyRequests -> ConcernOutcome.BUSY
+    ApiError.StepUpRequired, ApiError.NotFound, is ApiError.Invalid, ApiError.NotOpenToApp -> ConcernOutcome.NOT_SENT
+}
+
+/**
+ * Runs the send. If it is stopped part way (the person left the screen while it was sending), the request may
+ * already have reached the school, so the words are marked unsure before the stop goes on.
+ */
+internal suspend fun <T> sendConcern(send: suspend () -> T): T {
+    var done = false
+    try {
+        return send().also { done = true }
+    } finally {
+        if (!done) ConcernDraft.markUnsure()
     }
 }
 

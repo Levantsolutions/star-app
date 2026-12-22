@@ -439,6 +439,8 @@
     <string name="concern_clear">Effacer mon texte</string>
     <string name="concern_too_short">Écrivez quelques mots sur ce qui s’est passé</string>
     <string name="concern_failed">L’inquiétude n’a pas pu être envoyée. Votre texte est toujours là ; réessayez ou informez directement le référent protection de l’enfance de l’école.</string>
+    <string name="concern_unsure">La connexion ou le serveur a échoué : votre inquiétude est peut-être arrivée à l’école. Vérifiez auprès du référent protection de l’enfance de l’école avant de l’envoyer à nouveau. Votre texte est toujours là.</string>
+    <string name="concern_send_checked">J’ai vérifié : envoyer à nouveau</string>
     <string name="concern_another">Recommencer</string>
     <string name="concern_not_available">Le signalement d’une inquiétude depuis l’application n’est pas encore disponible. Veuillez informer directement le référent protection de l’enfance de l’école.</string>
     <string name="concern_demo_result">Démo : rien n’a été envoyé. S’il s’agit d’une inquiétude réelle, informez directement le référent protection de l’enfance de l’école.</string>

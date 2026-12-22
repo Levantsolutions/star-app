@@ -434,6 +434,8 @@
     <string name="concern_clear">Meinen Text löschen</string>
     <string name="concern_too_short">Schreiben Sie ein paar Worte dazu, was passiert ist</string>
     <string name="concern_failed">Die Meldung konnte nicht gesendet werden. Ihr Text ist noch da; versuchen Sie es erneut oder wenden Sie sich direkt an die Ansprechperson für Kinderschutz der Schule.</string>
+    <string name="concern_unsure">Die Verbindung oder der Server ist ausgefallen, daher hat Ihre Meldung die Schule vielleicht erreicht. Klären Sie das mit der Ansprechperson für Kinderschutz der Schule, bevor Sie sie erneut senden. Ihr Text ist noch da.</string>
+    <string name="concern_send_checked">Geprüft: erneut senden</string>
     <string name="concern_another">Neu beginnen</string>
     <string name="concern_not_available">Sorgen in der App zu melden ist noch nicht möglich. Bitte wenden Sie sich direkt an die Ansprechperson für Kinderschutz der Schule.</string>
     <string name="concern_demo_result">Demo: Dies wurde an niemanden gesendet. Wenn es sich um eine echte Sorge handelt, wenden Sie sich bitte direkt an die Ansprechperson für Kinderschutz der Schule.</string>
