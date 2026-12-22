@@ -62,21 +62,34 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
     private var pending: Pending? = null
     private var closed = false
 
+    /**
+     * The token the last action was sent with, read once per action (a step-up and the request it repeats use the same
+     * one), or null before any action. The owner matches an ending answer (a 401, a new session) to it, never to the
+     * token showing when the answer comes back, which a password change may have replaced meanwhile (D-156, D-161).
+     */
+    var sentWith: String? = null
+        private set
+
+    /** Reads the token once for an action and remembers it as [sentWith]. */
+    private fun tokenForAction(): String = token().also { sentWith = it.ifEmpty { null } }
+
     fun open(task: Task): State { pending = null; closed = false; return State.Form(task) }
 
     /** Leaves the flow: any held secret is dropped, and an answer still on its way cannot hold one again. */
     fun close() { pending = null; closed = true }
 
-    suspend fun changePassword(current: String, new: String): State = send(Pending.Password(current, new), afterStepUp = false)
+    suspend fun changePassword(current: String, new: String): State =
+        send(Pending.Password(current, new), tokenForAction(), afterStepUp = false)
 
-    suspend fun newRecoveryCodes(code: String): State = send(Pending.Codes(code.trim()), afterStepUp = false)
+    suspend fun newRecoveryCodes(code: String): State = send(Pending.Codes(code.trim()), tokenForAction(), afterStepUp = false)
 
     /** The code typed into the step-up prompt: an authenticator code or a recovery code. */
     suspend fun confirmStepUp(code: String): State {
         val waiting = pending ?: return State.Form(Task.PASSWORD, problem = Problem.Error(ApiError.Unexpected))
         val task = taskOf(waiting)
-        return when (val answer = api.stepUp(token(), code.trim())) {
-            is StepUpAnswer.Confirmed -> send(waiting, afterStepUp = true)
+        val used = tokenForAction()
+        return when (val answer = api.stepUp(used, code.trim())) {
+            is StepUpAnswer.Confirmed -> send(waiting, used, afterStepUp = true)
             StepUpAnswer.WrongCode -> State.StepUp(task, problem = Problem.WrongCode)
             StepUpAnswer.NoAuthenticator -> done(State.Form(task, problem = Problem.TwoStepOff))
             is StepUpAnswer.Failed ->
@@ -84,9 +97,9 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
         }
     }
 
-    private suspend fun send(request: Pending, afterStepUp: Boolean): State = when (request) {
-        is Pending.Password -> passwordState(request, api.changePassword(token(), request.current, request.new), afterStepUp)
-        is Pending.Codes -> codesState(request, api.newRecoveryCodes(token(), request.code), afterStepUp)
+    private suspend fun send(request: Pending, used: String, afterStepUp: Boolean): State = when (request) {
+        is Pending.Password -> passwordState(request, api.changePassword(used, request.current, request.new), afterStepUp)
+        is Pending.Codes -> codesState(request, api.newRecoveryCodes(used, request.code), afterStepUp)
     }
 
     private fun passwordState(request: Pending, answer: PasswordAnswer, afterStepUp: Boolean): State {

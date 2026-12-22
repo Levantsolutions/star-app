@@ -497,7 +497,8 @@ class AppViewModel @VisibleForTesting constructor(
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.
                 is AccountFlow.State.PasswordChanged -> {
-                    newSessions.enter(toSession(state.session), replacing = signedToken)
+                    // The token the change was sent with is the one it revoked (D-161).
+                    newSessions.enter(toSession(state.session), replacing = sentWith ?: signedToken)
                 }
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
                     recoveryHint.clear()

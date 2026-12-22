@@ -29,6 +29,10 @@ no platform change), ordered by value; the next session starts at 1, one PR each
 6. **German bottom-bar label at 200% (accessibility).** At API 36 "Nachrichten" fits at the smallest size instead of
    hyphenating (D-148, Unverified on a device); check WordSafeText's fit rule so a label is never shrunk below the
    readable minimum.
+Next items sent to the liaison (no approval needed): (1) **done (D-161)**, AccountFlow reports the token each action used;
+(2) one shared rule runs `settleComposeState()` after every Robolectric test, and ShellTestApp skips the FCM start;
+(3) MASVS GAP-6 status after #129; (4) tablet shots at 200% text and phone landscape. Owner items: the welcome title
+"on your phone" on tablets (copy, native review); GAP-14 debugger and signing checks (behaviour decision).
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 
