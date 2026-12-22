@@ -51,6 +51,7 @@ fun GradesScreen(padding: PaddingValues, model: ShellModel) {
         item {
             Text(stringResource(R.string.module_grades), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
+        keptNote(state) { model.grades.refresh() }
         when (val g = state) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(g.error) { model.grades.refresh() } }

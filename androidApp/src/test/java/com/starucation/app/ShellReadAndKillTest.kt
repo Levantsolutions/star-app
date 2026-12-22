@@ -120,4 +120,44 @@ class ShellReadAndKillTest {
         m.refreshAll()
         assertEquals("river-guardian", m.state.value.me?.id, "pull to refresh starts again once the network is back")
     }
+
+    private fun withFees(vararg answers: ApiResult<List<com.starucation.core.data.Invoice>>): ShellModel {
+        val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        val queue = ArrayDeque(answers.toList())
+        val source = object : SchoolDataSource by demo {
+            override suspend fun fees() = queue.removeFirst()
+        }
+        return ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {})
+    }
+
+    @Test
+    fun aPassingFailureKeepsWhatIsOnScreenAndSaysSo() = kotlinx.coroutines.runBlocking {
+        for (error in listOf(ApiError.Offline, ApiError.ServiceUnreachable, ApiError.Server(503), ApiError.TooManyRequests(30))) {
+            val m = withFees(ApiResult.Ok(emptyList()), ApiResult.Failed(error))
+            m.refreshFees()
+            m.refreshFees()
+            val kept = m.state.value.fees as com.starucation.app.ui.screens.Load.Ready
+            assertEquals(error, kept.problem, "$error keeps the list, marked (STATE-7)")
+        }
+        val m = withFees(ApiResult.Ok(emptyList()), ApiResult.Failed(ApiError.NotFound), ApiResult.Ok(emptyList()))
+        m.refreshFees()
+        m.refreshFees()
+        assertEquals(com.starucation.app.ui.screens.Load.Failed(ApiError.NotFound), m.state.value.fees, "a refusal is not kept")
+        m.refreshFees()
+        assertNull((m.state.value.fees as com.starucation.app.ui.screens.Load.Ready).problem, "a fresh load clears the note")
+    }
+
+    @Test
+    fun aFailedSignKeepsTheListAndShowsTheActionsProblem() {
+        val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        val source = object : SchoolDataSource by demo {
+            override suspend fun sign(id: String): ApiResult<Unit> = ApiResult.Failed(ApiError.Offline)
+        }
+        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {})
+        kotlinx.coroutines.runBlocking { m.refreshSignRequests() }
+        assertTrue(m.state.value.signRequests is com.starucation.app.ui.screens.Load.Ready)
+        m.sign("any")
+        assertTrue(m.state.value.signRequests is com.starucation.app.ui.screens.Load.Ready, "STATE-4: the list stays")
+        assertEquals(ApiError.Offline, m.state.value.actionProblem)
+    }
 }

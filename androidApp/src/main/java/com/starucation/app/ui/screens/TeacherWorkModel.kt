@@ -46,7 +46,7 @@ class TeacherWorkModel(
                 is ApiResult.Failed -> {
                     onError(r.error)
                     // Offline: keep what is on screen rather than blanking it.
-                    if (previous is Load.Ready && r.error == ApiError.Offline) previous else Load.Failed(r.error)
+                    if (previous is Load.Ready && keepsScreen(r.error)) previous.copy(problem = r.error) else Load.Failed(r.error)
                 }
             }
         }

@@ -65,6 +65,7 @@ fun TimetableScreen(padding: PaddingValues, model: ShellModel) {
         item {
             Text(stringResource(R.string.module_timetable), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
+        keptNote(state.timetable) { model.family.refreshTimetable() }
         when (val t = state.timetable) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(t.error, familyProblem(t.error)) { model.family.refreshTimetable() } }

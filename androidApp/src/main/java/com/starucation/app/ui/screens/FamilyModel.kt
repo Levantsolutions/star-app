@@ -97,7 +97,7 @@ class FamilyModel(
         is ApiResult.Failed -> {
             onError(error)
             // Offline: keep what is on screen rather than blanking it.
-            if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
+            if (previous is Load.Ready && keepsScreen(error)) previous.copy(problem = error) else Load.Failed(error)
         }
     }
 }

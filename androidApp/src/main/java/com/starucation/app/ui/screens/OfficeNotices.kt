@@ -100,6 +100,7 @@ internal fun LazyListScope.officeNoticeItems(
     notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames, retry: suspend () -> Unit,
 ) {
     item { Text(stringResource(R.string.office_notices_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
+    keptNote(state.list, retry)
     when (val l = state.list) {
         Load.Loading -> item { Skeleton(3) }
         is Load.Failed -> item { LoadProblem(l.error, onRetry = retry) }

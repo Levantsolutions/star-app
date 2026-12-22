@@ -125,6 +125,7 @@ internal fun ChatPickerPage(padding: PaddingValues, chat: ChatModel, state: Chat
             Text(stringResource(R.string.chat_pick), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
         item { Notice(monitoring(state.notice), NoticeTone.INFO) }
+        keptNote(state.contacts, null)
         when (val l = state.contacts) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error, onRetry = null) }

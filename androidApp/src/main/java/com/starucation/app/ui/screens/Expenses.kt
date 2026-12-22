@@ -196,6 +196,7 @@ private fun ClaimList(
             queueItems(state.queue, months, expenses::open, expenses::refreshQueue)
             return@LazyColumn
         }
+        keptNote(state.mine) { expenses.refreshMine() }
         when (val e = state.mine) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(e.error) { expenses.refreshMine() } }
@@ -251,6 +252,7 @@ private fun ListTabs(showingQueue: Boolean, show: (Boolean) -> Unit) {
 }
 
 private fun LazyListScope.queueItems(queue: Load<ExpenseClaims>, months: MonthNames, open: (String) -> Unit, retry: suspend () -> Unit) {
+    keptNote(queue, retry)
     when (queue) {
         Load.Loading -> item { Skeleton(3) }
         is Load.Failed -> item { LoadProblem(queue.error, onRetry = retry) }

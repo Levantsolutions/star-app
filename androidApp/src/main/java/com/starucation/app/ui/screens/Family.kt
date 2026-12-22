@@ -119,6 +119,7 @@ fun ChildPageScreen(padding: PaddingValues, model: ShellModel, childId: String, 
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { QuietButton(stringResource(R.string.cd_back), close) }
+        keptNote(state.page.takeIf { state.pageFor == childId } ?: Load.Loading) { model.family.refreshChild(childId) }
         when (val p = state.page.takeIf { state.pageFor == childId } ?: Load.Loading) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(p.error, familyProblem(p.error)) { model.family.refreshChild(childId) } }
@@ -205,6 +206,7 @@ fun AnnouncementsScreen(padding: PaddingValues, model: ShellModel) {
         item {
             Text(stringResource(R.string.module_announcements), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
+        keptNote(state.announcements) { model.family.refreshAnnouncements() }
         when (val a = state.announcements) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(a.error, familyProblem(a.error)) { model.family.refreshAnnouncements() } }

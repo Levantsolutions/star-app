@@ -85,6 +85,7 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
             item {
                 Text(stringResource(R.string.attendance_take), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             }
+            keptNote(state.classes) { teaching.refresh() }
             when (val c = state.classes) {
                 Load.Loading -> item { Skeleton(2) }
                 is Load.Failed -> item { LoadProblem(c.error, teachingProblem(c.error)) { teaching.refresh() } }
@@ -94,6 +95,7 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
                     item { ClassChips(c.value, state.classId) { id -> if (id != state.classId) leave { teaching.chooseClass(id) } } }
                 }
             }
+            keptNote(state.register) { teaching.refresh() }
             when (val r = state.register) {
                 null -> Unit
                 Load.Loading -> item { Skeleton(4) }

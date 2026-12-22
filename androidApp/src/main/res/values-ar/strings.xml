@@ -109,6 +109,8 @@
     <string name="problem_screen_unavailable">هذا غير متاح هنا حاليًا.</string>
     <string name="problem_not_open">هذا غير متاح لحسابك.</string>
     <string name="problem_screen_busy">خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة.</string>
+    <string name="kept_note">%1$s ما تراه هو آخر ما وصل عند الساعة %2$s.</string>
+    <string name="action_failed">لم يكتمل ذلك. %1$s</string>
 
     <string name="home_greeting_morning">صباح الخير، %1$s</string>
     <string name="home_greeting_afternoon">مساء الخير، %1$s</string>

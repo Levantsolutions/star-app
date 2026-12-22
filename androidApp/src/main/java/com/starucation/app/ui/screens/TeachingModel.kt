@@ -237,7 +237,7 @@ class TeachingModel(
     private fun report(error: ApiError) = onError(error)
 
     private fun <T> keep(previous: Load<T>, error: ApiError): Load<T> =
-        if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
+        if (previous is Load.Ready && keepsScreen(error)) previous.copy(problem = error) else Load.Failed(error)
 
     private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =
         try {

@@ -27,9 +27,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Loading state of one piece of a screen. Screens show skeletons, never spinners, while LOADING. */
+/**
+ * A refresh failure that keeps what is on screen (STATE-7, approved in D-121): no network, the service unreachable
+ * (a captive portal), a server error or "busy". In memory only; the offline copy (D-059) stays Offline-only.
+ */
+fun keepsScreen(error: ApiError): Boolean =
+    error == ApiError.Offline || error == ApiError.ServiceUnreachable || error is ApiError.Server || error is ApiError.TooManyRequests
+
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Ready<T>(val value: T, val refreshedAtMillis: Long) : Load<T>
+    /**
+     * [problem] is set when a refresh failed for a passing reason (no network, the service unreachable, busy or
+     * failing) and the data already shown was kept, in memory only (STATE-5, STATE-7; D-121): the screen says so.
+     */
+    data class Ready<T>(val value: T, val refreshedAtMillis: Long, val problem: ApiError? = null) : Load<T>
     data class Failed(val error: ApiError) : Load<Nothing>
 }
 
@@ -44,6 +55,10 @@ data class ShellState(
     /** The same for the notifications list. */
     val notificationsSavedAt: Long? = null,
     val notifications: Load<List<NotificationItem>> = Load.Loading,
+    /** Why the next page of notifications did not come (STATE-11). */
+    val moreProblem: ApiError? = null,
+    /** Why the last sign, hand-in or decision did not go through, until one does (STATE-4). */
+    val actionProblem: ApiError? = null,
     /** Why the last mark-as-read did not go through, until one does (STATE-9). */
     val readProblem: ApiError? = null,
     val unread: Int = 0,
@@ -244,8 +259,12 @@ class ShellModel(
         scope.launch {
             val r = source.notifications(cursor, PAGE, false)
             if (r is ApiResult.Ok) _state.value = _state.value.copy(
-                notifications = Load.Ready(current + r.value.items, now()), nextCursor = r.value.next,
-            ) else if (r is ApiResult.Failed) handle(r.error)
+                notifications = Load.Ready(current + r.value.items, now()), nextCursor = r.value.next, moreProblem = null,
+            ) else if (r is ApiResult.Failed) {
+                handle(r.error)
+                // A line under the list says the next page did not come (STATE-11); the button stays to try again.
+                _state.value = _state.value.copy(moreProblem = r.error)
+            }
         }
     }
 
@@ -278,13 +297,17 @@ class ShellModel(
     fun sign(id: String) = scope.launch {
         when (val r = source.sign(id)) {
             is ApiResult.Ok -> {
-                _state.value = _state.value.copy(justSigned = id)
+                _state.value = _state.value.copy(justSigned = id, actionProblem = null)
                 refreshSignRequests()
                 refreshToday()
             }
             is ApiResult.Failed -> {
                 handle(r.error)
-                _state.value = _state.value.copy(signRequests = Load.Failed(r.error))
+                // The list stays; the action's own problem shows above it (STATE-4).
+                _state.value = _state.value.copy(
+                    actionProblem = r.error,
+                    signRequests = _state.value.signRequests.takeIf { it is Load.Ready } ?: Load.Failed(r.error),
+                )
             }
         }
     }
@@ -308,14 +331,18 @@ class ShellModel(
     fun submitHomework(id: String, photo: ByteArray, done: (Boolean) -> Unit) = scope.launch {
         when (val r = source.submitHomework(id, photo)) {
             is ApiResult.Ok -> {
-                _state.value = _state.value.copy(justHandedIn = id)
+                _state.value = _state.value.copy(justHandedIn = id, actionProblem = null)
                 refreshHomework()
                 refreshToday()
                 done(true)
             }
             is ApiResult.Failed -> {
                 handle(r.error)
-                _state.value = _state.value.copy(homework = Load.Failed(r.error))
+                // The list stays; the action's own problem shows above it (STATE-4).
+                _state.value = _state.value.copy(
+                    actionProblem = r.error,
+                    homework = _state.value.homework.takeIf { it is Load.Ready } ?: Load.Failed(r.error),
+                )
                 done(false)
             }
         }
@@ -323,10 +350,14 @@ class ShellModel(
 
     fun decide(id: String, decision: Decision) = scope.launch {
         when (val r = source.decide(id, decision)) {
-            is ApiResult.Ok -> { refreshApprovals(); refreshToday() }
+            is ApiResult.Ok -> { _state.value = _state.value.copy(actionProblem = null); refreshApprovals(); refreshToday() }
             is ApiResult.Failed -> {
                 handle(r.error)
-                _state.value = _state.value.copy(approvals = Load.Failed(r.error))
+                // The list stays; the action's own problem shows above it (STATE-4).
+                _state.value = _state.value.copy(
+                    actionProblem = r.error,
+                    approvals = _state.value.approvals.takeIf { it is Load.Ready } ?: Load.Failed(r.error),
+                )
             }
         }
     }
@@ -359,7 +390,7 @@ class ShellModel(
 
     /** Offline: keep what is on screen, marked with its time, rather than blanking it. */
     private fun <T> keepOrFail(previous: Load<T>, error: ApiError): Load<T> =
-        if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
+        if (previous is Load.Ready && keepsScreen(error)) previous.copy(problem = error) else Load.Failed(error)
 
     companion object { const val PAGE = 20 }
 }

@@ -196,6 +196,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                     familyNotices(notices, chosen.id, canWriteNotices(model.isDemo, state.engine), showEmpty = false, months, model.notices)
                 }
                 val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
+                keptNote(state.today) { model.refreshToday() }
                 when (val t = state.today) {
                     Load.Loading -> item { Skeleton(1) }
                     is Load.Failed -> item { LoadProblem(t.error) { model.refreshToday() } }

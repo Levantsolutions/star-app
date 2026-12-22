@@ -280,7 +280,8 @@ class InboxModelTest {
         m.editReply("Hello")
         fake.fail = ApiError.Server(503)
         m.sendReply()
-        assertTrue(m.state.value.list is Load.Failed)
+        // A 503 is a passing failure: the list stays, marked (STATE-7).
+        assertEquals(ApiError.Server(503), (m.state.value.list as Load.Ready).problem)
         assertEquals(notice, m.state.value.sent?.notice)
         m.open(MailFolder.SENT)
         assertEquals(notice, m.state.value.sent?.notice)

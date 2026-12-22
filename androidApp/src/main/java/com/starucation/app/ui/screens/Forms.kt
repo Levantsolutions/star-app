@@ -90,6 +90,7 @@ fun FormsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { Text(stringResource(R.string.module_forms), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
+        keptNote(state.list) { model.forms.refreshList() }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error, familyProblem(l.error)) { model.forms.refreshList() } }
@@ -139,6 +140,7 @@ private fun FormPage(padding: PaddingValues, model: ShellModel, state: FormsStat
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { QuietButton(stringResource(R.string.cd_back), close) }
+        keptNote(state.detail) { state.openId?.let { model.forms.refreshDetail(it) } }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(d.error, familyProblem(d.error)) { state.openId?.let { model.forms.refreshDetail(it) } } }

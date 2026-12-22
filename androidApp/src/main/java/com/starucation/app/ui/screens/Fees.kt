@@ -91,6 +91,7 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
             item { Confirmation(stringResource(R.string.fees_receipt_line, leftToRight(formatMoney(r.amount)), isolate(r.reference.orEmpty()))) }
         }
         notice?.let { (text, tone) -> item { Notice(text, tone) } }
+        keptNote(state.fees) { model.refreshFees() }
         when (val f = state.fees) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(f.error) { model.refreshFees() } }

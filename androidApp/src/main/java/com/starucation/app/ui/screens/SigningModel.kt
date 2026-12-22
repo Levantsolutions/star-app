@@ -337,7 +337,7 @@ class SigningModel(
         is ApiResult.Ok -> Load.Ready(value, now())
         is ApiResult.Failed -> {
             onError(error)
-            if (previous is Load.Ready && error == ApiError.Offline) previous else Load.Failed(error)
+            if (previous is Load.Ready && keepsScreen(error)) previous.copy(problem = error) else Load.Failed(error)
         }
     }
 
