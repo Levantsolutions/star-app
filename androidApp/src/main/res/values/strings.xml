@@ -459,6 +459,8 @@
     <string name="concern_clear">Clear what I wrote</string>
     <string name="concern_too_short">Write a few words about what happened</string>
     <string name="concern_failed">The concern could not be sent. Your words are still here; try again, or tell the school\'s safeguarding lead directly.</string>
+    <string name="concern_unsure">The connection or the server failed, so your concern may have reached the school. Check with the school\'s safeguarding lead before you send it again. Your words are still here.</string>
+    <string name="concern_send_checked">I have checked: send it again</string>
     <string name="concern_another">Start again</string>
     <string name="concern_not_available">Raising a concern in the app is not available yet. Please tell the school\'s designated safeguarding lead directly.</string>
     <string name="concern_demo_result">Demo: this was not sent to anyone. If this is a real concern, please tell the school\'s designated safeguarding lead directly.</string>

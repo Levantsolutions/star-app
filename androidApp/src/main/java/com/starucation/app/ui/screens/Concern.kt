@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.api.Refusal
+import com.starucation.core.api.ApiError
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,7 +95,7 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
     val text = ConcernDraft.text
     var view by remember { mutableStateOf(startWith) }
     var tried by remember { mutableStateOf(triedForTest) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<ConcernOutcome?>(null) }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Leaving the screen (Back, another tab) or the app (Home, another app) starts the 5-minute limit; coming back
@@ -156,29 +158,58 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                         }
                     }
                     if (bad) Notice(tooShort, NoticeTone.ERROR)
-                    if (failed) Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                    when (failed) {
+                        ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                        // It may have reached the school: never a plain "send again" (STATE-8, D-121).
+                        ConcernOutcome.UNSURE -> Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
+                        ConcernOutcome.SESSION, null -> Unit
+                    }
                     Text(stringResource(R.string.concern_not_kept), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-                    PrimaryButton(stringResource(R.string.concern_send), {
+                    PrimaryButton(stringResource(if (failed == ConcernOutcome.UNSURE) R.string.concern_send_checked else R.string.concern_send), {
                         if (sending) return@PrimaryButton
                         tried = true
                         if (!ConcernText.fits(text)) return@PrimaryButton
                         sending = true
-                        failed = false
+                        failed = null
                         scope.launch {
-                            val ok = model.concerns.raiseConcern(text.trim()) is ApiResult.Ok
+                            val r = model.concerns.raiseConcern(text.trim())
+                            val ok = r is ApiResult.Ok
                             sending = false
-                            failed = !ok
+                            failed = (r as? ApiResult.Failed)?.error?.let { e ->
+                                // A 401, 426 or a pupil's refusal ends the session through the shell: never a loop here.
+                                concernOutcome(e).also { if (it == ConcernOutcome.SESSION) model.report(e) }
+                            }
                             // Sent: the words go at once. Not sent: they stay on screen so nothing has to be retyped.
                             if (ok) { ConcernDraft.clear(); tried = false; view = ConcernView.DEMO_RESULT }
                         }
                     }, enabled = !sending)
                     QuietButton(stringResource(R.string.concern_clear), {
-                        if (!sending) { ConcernDraft.clear(); tried = false; failed = false }
+                        if (!sending) { ConcernDraft.clear(); tried = false; failed = null }
                     })
                 }
             }
         }
     }
+}
+
+/** What a failed send means for the person (STATE-8, D-121). */
+internal enum class ConcernOutcome {
+    /** Refused before anything was taken: the words stay, and sending again is safe. */
+    NOT_SENT,
+
+    /** No clear answer (no network, a server error, the service unreachable): it may have reached the school. */
+    UNSURE,
+
+    /** The session is over (401, 426, a pupil's refusal): the shell takes over. */
+    SESSION,
+}
+
+internal fun concernOutcome(error: ApiError): ConcernOutcome = when {
+    error == ApiError.SignInAgain || error == ApiError.UpdateRequired || error == ApiError.Forbidden(Refusal.STUDENT_WEB_ONLY.code) ->
+        ConcernOutcome.SESSION
+    error == ApiError.Offline || error == ApiError.ServiceUnreachable || error == ApiError.Unexpected || error is ApiError.Server ->
+        ConcernOutcome.UNSURE
+    else -> ConcernOutcome.NOT_SENT
 }
 
 /** The character count shows from this many characters before the limit. */

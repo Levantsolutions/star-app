@@ -376,6 +376,9 @@ class ShellModel(
         is ApiResult.Failed -> { handle(error); null }
     }
 
+    /** A refusal from a screen that calls its source itself (the concern): the shell acts on it as on its own. */
+    fun report(error: ApiError) = handle(error)
+
     private fun handle(error: ApiError) {
         if (error == ApiError.SignInAgain) onSignInAgain(null)
         // A pupil refused mid-session (contract step pupil): never retried, the session ends on the refusal's screen.
