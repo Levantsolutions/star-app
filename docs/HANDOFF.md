@@ -9,7 +9,7 @@
 
 ## Quality audit (22 Dec)
 - docs/QUALITY-AUDIT.md lists every finding of the five-part audit of main 88e35ed, each marked fix now or needs approval, with the fix plan B2 to B8 (one PR each). The needs-approval items went to the liaison in one message.
-- **Audit fixes (22 Dec, this session):** B2 security (#90, T3, D-121), B3 checkout key (#91, T3, D-122) and B4a load problems and the offline start (this PR, D-123) are open drafts; #90 and B4a share ShellModel, so B4a is branched from #90 and #90 must merge first. B4b (D-125) is the open draft after B4a (branched from it). B4c (D-126, STATE-8, T3) follows B4b; B5 accessibility (D-127) follows B4c; B6a performance (D-128) follows B5. B6b (D-129, T3) follows B6a. B7a tests (D-130) follows B6b. **Next for Claude:** B7b the screenshot split (`ScreenScreenshots` is at 599 of 600 lines), B8 drafts kept on a 401 (D-131, T3) is the open draft after B7a. The liaison reviews and merges; never mark a PR ready, and send a new head before pushing to a reported branch.
+- **Audit fixes (22 Dec):** all merged: B2 security (#90, D-121), B3 checkout key (#91, D-122), B4a load problems and offline start (#92, D-123), CI manual only (#93, D-124), B4b kept data (#94, D-125), B4c concern send (#95, D-126), B5 accessibility (#96, D-127), B6a performance (#97, D-128), B6b start off the main thread and the lock (#98, D-129), B7a tests (#99, D-130), B8 a 401 keeps place and words (#100, D-131). **B7b, the screenshot split and new shots (D-132), is the last audit step** (this PR). PERF-12 stays deferred (D-121); SEC-9 is the owner's.
 - **Building in a cloud session (the `star-app` environment):** no Android SDK is installed. Install the command-line tools from dl.google.com into a folder outside the repo, then `sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"`, and export `ANDROID_HOME` for each Gradle call. Maven Central redirects large jars to a mirror host the sandbox blocks, so a Gradle init script in `~/.gradle/init.d/` (never in the repo) rewrites `repo.maven.apache.org` to Google's official Central mirror (`maven-central.storage-download.googleapis.com/maven2/`) for plugin and dependency repositories, and sets the test system property `robolectric.dependency.repo.url` to the same mirror. Screenshots are recorded locally with `:androidApp:recordRoborazziDebug --tests '*Screenshots*.<test>*'`; unchanged references re-render pixel-identical, so local recording matches the reference set. `ScreenScreenshots` is at 599 of detekt's 600-line limit: put new shots in a sibling class (TEST-9).
 
 ## Done
@@ -118,7 +118,21 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    - A permission slip with required questions: the app now answers `TEXT`, `PARAGRAPH`, `NUMBER`, `DATE`, `CHOICE`, `DROPDOWN` and `CHECKBOX` questions, starting from the guardian's earlier answers and sending the whole set (D-120, PR #88); a required `FILE` or `SIGNATURE` question keeps the slip on the web.
    9. a new inbox message for guardians and staff, with the recipients route (NATIVE-INBOX-RECIPIENTS-1, platform main 210a9604), the list held in memory only (D-119, merged #86; screenshots `inbox_new*`).
    - The `X-App-Version` form and the version numbering: wait for the owner (D-116).
-2. **Owner items (not Claude's):**
+2. **What remains on the app (22 Dec, after B7b):**
+   - Startable now (Claude):
+     - own direction for all school-written text standing alone, beyond Chat and Inbox (A11Y-4 rest, D-127): changes alignment on many screens, so with a screenshot review;
+     - narrow what the shell collects (PERF-11 rest, D-128): touches every screen, no visible change;
+     - ViewModel-level tests of the start, the lock and the 401 paths (D-129, D-131): needs a small test seam for the app graph;
+     - nits: the theme and font follow the person from the first locked frame (D-129); a password change in the first moment after a sign-in again keeps the kept work; the kept-work holder's thread note (D-131).
+   - Blocked:
+     - PERF-12, a fresh baseline profile: needs a GitHub workflow run, on hold since the owner's 20 Dec decision;
+     - SEC-9 (D-116): the owner's decision;
+     - a school id in `Me`, or a contract promise that person ids are unique across the platform (APIS-NEEDED 19, D-132): the platform;
+     - a real safeguarding-concern route, config-changed push and demo data in API shapes (APIS-NEEDED 16, 17): the platform;
+     - testing against Dev and Dev access (APIS-NEEDED 18): Dev returns on 2 Jan;
+     - the `X-App-Version` form and the version numbering (D-116): the owner;
+     - the owner's device test round of the 22 Dec work (listed under Known issues), and every owner item below.
+3. **Owner items (not Claude's):**
    - test the next Dev build on a phone when they ask for one (dev.10 findings 2 to 6 are fixed, #70 to #74);
      on Dev, the app now offers two-step set-up to a demo account with none; setting it up also turns it on for the web for everyone using that shared account (D-118);
    - the app-config signing keys (public keys to pin) and a Dev address the app can reach;
