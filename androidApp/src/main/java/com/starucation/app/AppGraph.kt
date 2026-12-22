@@ -95,7 +95,10 @@ class AppGraph internal constructor(
     private val saves = SessionSaves(accountLock)
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
-    override val sessionLock = AppLockStores(context, sessionStore, offline, checkouts, accountLock, saves, SESSIONS, storeFor("lock", null), { wipeAccountFiles() }, lockKeys)
+    override val sessionLock = AppLockStores(
+        context, sessionStore, offline, checkouts, accountLock, saves, storeFor("lock", null),
+        { wipeAccountFiles() }, lockKeys,
+    )
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
@@ -465,7 +468,7 @@ class AppGraph internal constructor(
 
     companion object {
         private const val PENDING = PendingStore.ENTRY
-        private const val SESSIONS = "sessions"
+        private const val SESSIONS = AppLockStores.SESSIONS
         private const val HELD = AppLockStores.HELD
 
         /** The token of a saved session, and nothing else of it; for a refused session store only (D-139). */

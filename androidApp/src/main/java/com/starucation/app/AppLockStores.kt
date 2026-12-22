@@ -26,8 +26,6 @@ class AppLockStores internal constructor(
     private val accountLock: ReentrantLock,
     /** The graph's session saves and wipes, under [accountLock] (D-152). */
     private val saves: SessionSaves,
-    /** The saved session's entry name. */
-    private val sessions: String,
     /** Where the lock's wrapped data key is kept (the existing secure storage). */
     private val lockStore: SecureStore = SecureStore(context, "lock"),
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
@@ -93,7 +91,7 @@ class AppLockStores internal constructor(
     override fun closeLock() = lock.close()
 
     override fun lockedSession(): LockedSession? {
-        val raw = runCatching { sessionStore.read(sessions) }.getOrNull() ?: return null
+        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
         if (!lock.isSealed(raw) || lock.isOpen()) return null
         val info = runCatching { sessionStore.read(LOCK_INFO) }.getOrNull()?.split('|')
         val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
@@ -105,7 +103,7 @@ class AppLockStores internal constructor(
     // A save on its way for the forgotten session writes nothing after this (D-152).
     override fun forgetLockedSession() = saves.wipe {
         savedSealed = false
-        sessionStore.delete(sessions)
+        sessionStore.delete(SESSIONS)
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
         // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
@@ -135,13 +133,13 @@ class AppLockStores internal constructor(
 
     /** The session as stored: sealed when the lock is on for [role]; its role and expiry beside it, nothing else. */
     fun sessionForStore(role: Role, expiresAtMillis: Long, text: String): String {
-        val stored = seal.session(lockOn(role), sessions, text)
+        val stored = seal.session(lockOn(role), SESSIONS, text)
         if (stored.sealed) sessionStore.write(LOCK_INFO, "${role.wire}|$expiresAtMillis") else sessionStore.delete(LOCK_INFO)
         return stored.text
     }
 
     /** The saved session's text: opened when sealed (null while locked), or as stored. */
-    fun sessionFromStore(raw: String): String? = seal.sessionFromStore(sessions, raw)
+    fun sessionFromStore(raw: String): String? = seal.sessionFromStore(SESSIONS, raw)
 
     /**
      * At the start, off the main thread: a session saved before the lock was bound to a key, or before the choice
@@ -150,7 +148,7 @@ class AppLockStores internal constructor(
     @Suppress("TooGenericExceptionCaught")
     fun resealIfNeeded(session: SchoolSession, save: (SchoolSession) -> Unit) {
         try {
-            val sealedNow = sessionStore.read(sessions)?.let(lock::isSealed) == true
+            val sealedNow = sessionStore.read(SESSIONS)?.let(lock::isSealed) == true
             val wanted = lockOn(session.me.role) && lock.supported()
             if (sealedNow != wanted) save(session)
             // A key made ahead at a sign-in that finished first, for a person whose lock is off, goes here (D-142).
@@ -185,6 +183,9 @@ class AppLockStores internal constructor(
     }
 
     companion object {
+        /** The saved session's entry name in the session store. */
+        const val SESSIONS = "sessions"
+
         /** The checkouts' entry, and the name a sealed one is bound to (D-154). */
         const val HELD = "held"
         const val CHECKOUT_HELD = "checkout:held"
