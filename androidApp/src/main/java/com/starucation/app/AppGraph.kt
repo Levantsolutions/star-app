@@ -412,11 +412,13 @@ class AppGraph internal constructor(
      * to know whose they are, when the lock's key is gone or the person chooses to sign in again at the lock (D-153).
      * Pending sign-outs and the demo's progress stay. Each part is tried even when one before it fails.
      */
-    private fun wipeAccountFiles() = accountLock.withLock {
-        runCatching { checkouts.clear() }
-        // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
-        context.cacheDir.deleteRecursively()
-        java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+    private val wipeAccountFiles: () -> Unit = {
+        accountLock.withLock {
+            runCatching { checkouts.clear() }
+            // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
+            context.cacheDir.deleteRecursively()
+            java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+        }
     }
 
     /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
