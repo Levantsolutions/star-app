@@ -10,17 +10,20 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
      the name of a file already built that way;
   4. puts anything but an id, a cursor, a fixed code (`.wire`), a date (`.iso()`) or a number into a URL query or
      path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin;
-  5. puts a value into an exception's message: the first argument of any ...Exception(...), AssertionError(...) or
-     NotImplementedError(...), thrown or not, of error(...) and TODO(...), and the message of require, check,
-     requireNotNull and checkNotNull, read across lines. Only fixed text may stand there, except that a JSON reader
-     (JsonShapeException) may name the field or code it could not read: $name, $wire, or $it inside `wire?.let`.
-     The allowance goes by the variable's name, so it trusts those names to hold a field or a code (D-170);
+  5. puts a value into an exception's message: the first argument (or `message =`) of any ...Exception(...),
+     Throwable(...), Error(...), AssertionError(...) or NotImplementedError(...), thrown or not, of error(...) and
+     TODO(...), and the message lambda of require, check, requireNotNull and checkNotNull, read across lines. Only
+     fixed text may stand there, except that a JSON reader (JsonShapeException) may name the field or code it could not
+     read: $name, $wire, or $it inside `wire?.let { }`. The allowance goes by the variable's name, so it trusts those
+     names to hold a field or a code (D-170). A throwable class of the app's own must be named ...Exception, so this
+     rule sees it;
   6. declares a data class with a property (val or var; String, a list, set or map of strings) that holds a person's
      name or free text (name, childName, teacher, teachers, child, collector, note, body, reason, message, feedback,
      requestedBy, ...) without its own toString: Kotlin's would print it wherever the object is printed. An allowance
-     is keyed on the whole declaration, so it ends when a property is added, renamed or retyped.
+     is keyed on the whole declaration, so it ends when a property is added, renamed or retyped. The rule sees that a
+     toString exists, not what it prints: a reviewer checks that (D-170).
 A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason` (for
-rule 6, the whole declaration); every
+rule 5 the whole call and for rule 6 the whole declaration, whitespace collapsed); every
 entry needs a reason and must still match a line, so a stale entry fails too. The gate tests its own rules on every
 run against planted violations (self_test), so a rule that stops catching them fails the build.
 Standard library only.
@@ -56,8 +59,12 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|AssertionError|NotImplementedError|error|TODO)\(")
-LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\(")
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|Throwable|Error|AssertionError|"
+                            r"NotImplementedError|error|TODO)\s*\(")
+LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
+# A throwable of the app's own that takes a String (so could be handed a message) must be named ...Exception, so
+# rule 5 sees every call of it; one with none carries the fixed text it gives its supertype.
+OWN_THROWABLE = re.compile(r"\bclass\s+(\w+)\s*\(([^)]*)\)\s*:\s*(?:[\w.]*\.)?(\w*Exception|Throwable|Error|\w+Error)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
@@ -207,55 +214,91 @@ def top_level_args(inner: str) -> list:
     return args
 
 
-def message_values(kind: str, expr: str, statement: str) -> list:
+def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
     """What [expr], an exception's message, puts in beyond fixed text: each value, or the expression if it is not text."""
     out = []
     for part in re.split(r"\s\+\s", expr.strip()):
         part = part.strip()
         if not (part.startswith('"') and part.endswith('"')):
-            out.append(part)
+            if not (kind == "JsonShapeException" and part in ("name", "wire")):
+                out.append(part)
             continue
         for a, b in TEMPLATE.findall(part):
             value = (a or b).strip()
             safe = kind == "JsonShapeException" and (
-                value in ("name", "wire") or (value == "it" and "wire?.let" in statement))
+                value in ("name", "wire") or (value == "it" and in_wire_let))
             if not safe:
                 out.append(value)
     return out
 
 
+def inside_wire_let(code: str, pos: int) -> bool:
+    """True when [pos] lies in the braces of the nearest `.let {` before it, and that is `wire?.let {`."""
+    m = None
+    for m in re.finditer(r"(\w+)\??\.let\s*\{", code[:pos]):
+        pass
+    return bool(m) and m.group(1) == "wire" and balanced(code, m.end() - 1, "{", "}") > pos
+
+
+def message_of(args: list) -> str | None:
+    """The message among a throwable's arguments: the first one, or the one named message."""
+    for arg in args:
+        named = re.match(r"^message\s*=\s*(.*)$", arg, re.S)
+        if named:
+            return named.group(1)
+    if args and not re.match(r"^\w+\s*=", args[0]):
+        return args[0]
+    return None
+
+
 def exception_problems(text: str) -> list:
-    """Values put into an exception's message anywhere in [text] (rule 5): (line, source, problem)."""
+    """Values put into an exception's message anywhere in [text] (rule 5), and throwables of the app's own not named
+    ...Exception: (line, key, problem). The key is the whole call, whitespace collapsed, so an allowance ends when the
+    message changes."""
     code = code_only(text)
-    lines = text.splitlines()
     out = []
 
-    def report(pos: int, kind: str, values: list) -> None:
-        n = code.count("\n", 0, pos) + 1
+    def report(start: int, end: int, kind: str, values: list) -> None:
+        n = code.count("\n", 0, start) + 1
+        key = " ".join(code[start:end].split())
         for value in values:
-            out.append((n, lines[n - 1].strip(), f"exception message with a value in it ({kind}): {value}"))
+            out.append((n, key, f"exception message with a value in it ({kind}): {value}"))
 
     for m in EXCEPTION_CALL.finditer(code):
         kind = m.group(1)
-        before = code[max(0, code.rfind("\n", 0, m.start())):m.start()]
-        if re.search(r"\bclass\b|\bfun\b|:\s*$|\bcatch\b", before):
-            continue  # a declaration, a supertype passing its own parameter on, or a catch clause
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        before = code[line_start:m.start()]
+        # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
+        # the same with the supertype on the next line, `) : IllegalStateException(m)`.
+        if re.search(r"(\b(class|object)\b.*|^\s*\))\s*:\s*$|\bclass\s+$", before):
+            continue  # ... or the declaration of a class with that name
         opened = code.rfind("semantics", 0, m.start())
         if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
             continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
         end = balanced(code, m.end() - 1, "(", ")")
-        args = top_level_args(code[m.end():end - 1])
-        if args and not re.match(r"^\w+\s*=", args[0]):
-            statement = code[max(0, code.rfind("\n", 0, m.start())):end]
-            report(m.start(), kind, message_values(kind, args[0], statement))
+        message = message_of(top_level_args(code[m.end():end - 1]))
+        if message is not None:
+            report(m.start(), end, kind, message_values(kind, message, inside_wire_let(code, m.start())))
     for m in LAZY_CHECK.finditer(code):
         end = balanced(code, m.end() - 1, "(", ")")
+        bodies = []
+        for arg in top_level_args(code[m.end():end - 1])[1:]:
+            lam = re.match(r"^(?:lazyMessage\s*=\s*)?\{(.*)\}$", arg, re.S)
+            if lam:
+                bodies.append(lam.group(1))
         rest = re.match(r"\s*\{", code[end:])
-        if not rest:
-            continue
-        open_at = end + rest.end() - 1
-        body = code[open_at + 1:balanced(code, open_at, "{", "}") - 1]
-        report(m.start(), m.group(1), message_values(m.group(1), body, body))
+        stop = end
+        if rest:
+            open_at = end + rest.end() - 1
+            stop = balanced(code, open_at, "{", "}")
+            bodies.append(code[open_at + 1:stop - 1])
+        for body in bodies:
+            report(m.start(), stop, m.group(1), message_values(m.group(1), body, False))
+    for m in OWN_THROWABLE.finditer(code):
+        if re.search(r":\s*String", m.group(2)) and not m.group(1).endswith("Exception"):
+            n = code.count("\n", 0, m.start()) + 1
+            out.append((n, " ".join(code[m.start():m.end()].split()),
+                        f"a throwable of the app's own not named ...Exception: {m.group(1)}"))
     return out
 
 
@@ -389,6 +432,9 @@ PLANTED = {
     'throw JsonShapeException("unknown pupil ${pupil.name}")': "exception",
     'error("bad note " + note)': "exception",
     "require(ok) { child.name }": "exception",
+    'private fun bad(n: String): Nothing = error("x $n")': "exception",
+    "throw IllegalArgumentException(message = note)": "exception",
+    'throw Error("x $note")': "exception",
     "openInBrowser(context, o + target.path) } }": "browser",
 }
 

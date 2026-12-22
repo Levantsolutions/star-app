@@ -73,7 +73,16 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'require(ok) { "a" + reason }', 'check(ok) { "bad ${a}" + b }', 'TODO("x $note")',
                        'Result.failure(IllegalStateException("$note"))',
                        'throw IllegalStateException(\n    "no slip for $note"\n)',
-                       'child.name.let { throw JsonShapeException("bad $it") }'):
+                       'child.name.let { throw JsonShapeException("bad $it") }',
+                       'private fun bad(n: String): Nothing = error("x $n")',
+                       'catch (e: X) { throw IllegalStateException("x $note") }',
+                       'if (e::class == X::class) error("x $note")',
+                       "throw IllegalArgumentException(message = note)", 'throw Error("x $note")',
+                       'throw Throwable("x $note")',
+                       'wire?.let { x }; child.name.let { throw JsonShapeException("bad $it") }',
+                       'require(ok, { "x $note" })', 'require (ok) { "x $note" }',
+                       'check(ok, lazyMessage = { "x $note" })',
+                       "class Oops(message: String) : RuntimeException(message)"):
             self.assertTrue(gate.exception_problems(source), source)
 
     def test_a_json_reader_may_name_its_field(self):
@@ -81,7 +90,12 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
                        'error("no store")', 'Modifier.semantics {\n    if (bad) error(tooShort)\n}',
                        "class JsonShapeException(message: String) : IllegalArgumentException(message)",
-                       "} catch (e: IllegalStateException) {"):
+                       "} catch (e: IllegalStateException) {",
+                       "data class Error(val error: ApiError) : ApiResult<Nothing>",
+                       "class JsonShapeException(message: String) : IllegalArgumentException(message)",
+                       'class Gone : GeneralSecurityException("the app lock key can no longer be used")',
+                       'class NetworkUnavailable(cause: Throwable? = null) : Exception("network unavailable", cause)',
+                       "catch (ignored: IllegalArgumentException) { throw JsonShapeException(name) }"):
             self.assertEqual([], gate.exception_problems(source), source)
 
     def test_a_data_class_with_a_name_needs_its_own_to_string(self):
