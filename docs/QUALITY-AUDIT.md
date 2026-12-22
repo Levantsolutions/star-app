@@ -110,6 +110,10 @@ These areas were checked and found sound:
 | TEST-13 | low | ScreenScreenshots.kt:400,404 | Teacher and staff Today have no dark shot. | Add them. | fix now |
 | TEST-14 | low | ScreenScreenshots.kt:308,617,837 | Settings, Today offline and approval review have no 200% shot. | Add them. | fix now |
 
+## Status
+- **B2 (security):** SEC-1, SEC-2, SEC-5, SEC-6, SEC-7, SEC-8, STATE-9 and TEST-1 fixed (D-121). SEC-8: `FeeItem` already redacted; the other three now do.
+- **Liaison decisions (22 Dec, D-121):** STATE-7 and STATE-8 approved (built in B4, STATE-8 as T3); PERF-12 deferred until Dev returns or a local route exists; SEC-9 stays with the owner.
+
 ## Fix plan (one PR each, branched from main)
 1. **B1** (this PR): this audit.
 2. **B2, security (T3):** SEC-1, SEC-2, SEC-5, SEC-6, SEC-7 with STATE-9, and SEC-8, with TEST-1.

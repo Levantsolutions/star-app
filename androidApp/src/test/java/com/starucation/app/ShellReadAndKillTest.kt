@@ -1,0 +1,97 @@
+package com.starucation.app
+
+import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.api.ApiError
+import com.starucation.core.api.ApiResult
+import com.starucation.core.api.Refusal
+import com.starucation.core.capability.KillSwitches
+import com.starucation.core.capability.Module
+import com.starucation.core.data.Child
+import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoSource
+import com.starucation.core.model.CalendarDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** SEC-7 and STATE-9: refusals of mark-as-read and of the children list reach the shell; SEC-1 reaches the source. */
+class ShellReadAndKillTest {
+    private val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+
+    private object Memory : DemoProgressStore {
+        override fun load(): String? = null
+        override fun save(json: String) = Unit
+        override fun clear() = Unit
+    }
+
+    private class Recorded(val ended: MutableList<Refusal?> = mutableListOf(), var updates: Int = 0, var used: KillSwitches? = null)
+
+    private fun model(read: ApiResult<Unit>, children: ApiResult<List<Child>>? = null, switches: KillSwitches = KillSwitches.NONE): Pair<ShellModel, Recorded> {
+        val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        val rec = Recorded()
+        val source = object : SchoolDataSource by demo {
+            override suspend fun markAllRead(): ApiResult<Unit> = read
+            override suspend fun markRead(ids: List<String>): ApiResult<Unit> = read
+            override suspend fun children(): ApiResult<List<Child>> = children ?: demo.children()
+            override fun useKillSwitches(switches: KillSwitches) { rec.used = switches }
+        }
+        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { switches }, { rec.ended += it }, { rec.updates++ })
+        return m to rec
+    }
+
+    @Test
+    fun aSignedOutAnswerToMarkAllReadEndsTheSession() {
+        val (m, rec) = model(ApiResult.Failed(ApiError.SignInAgain))
+        m.markAllRead()
+        assertEquals(listOf<Refusal?>(null), rec.ended)
+    }
+
+    @Test
+    fun anUpdateRequiredAnswerShowsTheUpdateScreen() {
+        val (m, rec) = model(ApiResult.Failed(ApiError.UpdateRequired))
+        m.markRead(listOf("n1"))
+        assertEquals(1, rec.updates)
+    }
+
+    @Test
+    fun anOfflineMarkReadLeavesALineUntilOneWorks() {
+        val (m, _) = model(ApiResult.Failed(ApiError.Offline))
+        m.markAllRead()
+        assertEquals(ApiError.Offline, m.state.value.readProblem)
+    }
+
+    @Test
+    fun aWorkingMarkReadClearsTheLine() {
+        val (m, _) = model(ApiResult.Ok(Unit))
+        m.markAllRead()
+        assertNull(m.state.value.readProblem)
+    }
+
+    @Test
+    fun aSignedOutChildrenListEndsTheSessionAndNotOpenToAppDoesNot() {
+        val (m, rec) = model(ApiResult.Ok(Unit), children = ApiResult.Failed(ApiError.SignInAgain))
+        m.start()
+        assertEquals(listOf<Refusal?>(null), rec.ended)
+        val (m2, rec2) = model(ApiResult.Ok(Unit), children = ApiResult.Failed(ApiError.NotOpenToApp))
+        m2.start()
+        assertTrue(rec2.ended.isEmpty())
+        assertTrue(m2.state.value.children.isEmpty())
+    }
+
+    @Test
+    fun theKillSwitchesReachTheSourceAndTheScreens() {
+        val off = KillSwitches(setOf("fees"))
+        val (m, rec) = model(ApiResult.Ok(Unit), switches = off)
+        m.start()
+        assertEquals(off, rec.used, "every data call obeys them")
+        assertFalse(m.state.value.engine.isVisible(Module.FEES))
+    }
+}

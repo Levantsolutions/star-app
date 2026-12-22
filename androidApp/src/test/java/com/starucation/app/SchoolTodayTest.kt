@@ -37,7 +37,7 @@ class SchoolTodayTest {
             override suspend fun capabilities(): ApiResult<CapabilityAnswer> =
                 ApiResult.Ok((demo.capabilities() as ApiResult.Ok).value.copy(schoolTimeZone = zone))
         }
-        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, clock = noonUtc)
+        val model = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, clock = noonUtc)
         model.start()
         return model.today
     }

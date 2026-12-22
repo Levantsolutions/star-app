@@ -89,7 +89,7 @@ abstract class DisplaySizeFlowTest(private val lang: String, private val role: R
                         data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
                         nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
                     )
-                    ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 })
+                    ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 })
                 }
                 Shell(
                     model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(role), {}, {}) }, settings = null,

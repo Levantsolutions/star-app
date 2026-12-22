@@ -280,6 +280,7 @@
     <string name="module_screen_pending">يُفتح هذا الجزء من التطبيق عندما تتيحه المنصة.</string>
 
     <string name="notifications_mark_all">تعليم الكل كمقروء</string>
+    <string name="notifications_read_failed">تعذّر وضع علامة مقروء. %1$s</string>
     <string name="notifications_empty">لا توجد إشعارات بعد.</string>
     <string name="notifications_unread">غير مقروء</string>
     <string name="notifications_on_web">يُفتح على موقع المدرسة</string>

@@ -231,7 +231,7 @@ class FeeReviewsApiTest {
         assertTrue(fees.isVisible(Module.APPROVALS), "a principal with only events.fees still reaches the approvals screen")
         assertTrue(fees.hasFeature(PlatformFeatures.EVENTS_FEES, Module.APPROVALS))
         assertFalse(fees.hasFeature(PlatformFeatures.APPROVALS, Module.APPROVALS), "the family notices stay closed without approvals")
-        val paused = CapabilityEngine(answer(""""events.fees":{"read":true,"write":true}"""), setOf(Module.APPROVALS))
+        val paused = CapabilityEngine(answer(""""events.fees":{"read":true,"write":true}"""), com.starucation.core.capability.KillSwitches.of(Module.APPROVALS))
         assertFalse(paused.hasFeature(PlatformFeatures.EVENTS_FEES, Module.APPROVALS), "the kill switch still closes it")
         assertFalse(CapabilityEngine(answer("")).isVisible(Module.APPROVALS))
     }

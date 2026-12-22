@@ -13,6 +13,7 @@ import com.starucation.app.update.isMeteredNetwork
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
@@ -29,6 +30,7 @@ import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.ktor.KtorTransport
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.session.SignOut
 import com.starucation.core.update.AppConfig
 import com.starucation.core.update.AppVersion
 import com.starucation.core.update.ConfigChecker
@@ -116,7 +118,7 @@ class AppGraph(private val context: Context) {
     fun appConfig(): AppConfig? =
         try { updater?.usable(configStore.current())?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
 
-    fun killSwitches(): Set<Module> = appConfig()?.killSwitches.orEmpty()
+    fun killSwitches(): KillSwitches = appConfig()?.killSwitches ?: KillSwitches.NONE
 
     /**
      * True when an update should run now: none succeeded in the last day, or the bundle in use is past its expiry.
@@ -220,10 +222,13 @@ class AppGraph(private val context: Context) {
             offline.clear()
             offline.write("owner", owner)
         }
+        // Every read and write checks the owner again, as checkouts do (SEC-6): an answer that lands after sign-out
+        // (owner gone) or after another account signed in writes nothing and reads nothing.
         return object : OfflineStore {
-            override fun read(name: String) = offline.read("copy:$name")
-            override fun write(name: String, value: String) = offline.write("copy:$name", value)
-            override fun clear() = offline.clear()
+            private fun mine() = offline.read("owner") == owner
+            override fun read(name: String) = if (mine()) offline.read("copy:$name") else null
+            override fun write(name: String, value: String) { if (mine()) offline.write("copy:$name", value) }
+            override fun clear() { if (mine()) offline.clear() }
         }
     }
 
@@ -255,46 +260,54 @@ class AppGraph(private val context: Context) {
     }
 
     /**
-     * Sign-out (section 11): unregister this device while the token still works, end every session
-     * on the platform and wipe local data. If the platform cannot be reached,
-     * the token is kept encrypted as a pending sign-out and retried at the next start (D-030).
+     * Sign-out (section 11), phone first (SEC-2): the token is kept sealed as a pending sign-out, then everything on
+     * the phone is wiped at once, so nothing of the account survives a closed app or a lost network. Only then, on the
+     * app's own scope (it outlives the screen), this device is unregistered while the token still works and every
+     * session is ended on the platform; when that is confirmed (or the token is already invalid) the pending sign-out is
+     * dropped, otherwise it is retried at the next start (D-030). Reads and writes files: not on the main thread.
      */
-    suspend fun signOut(s: SchoolSession) {
-        val api = api()
-        // A pupil's token may not reach the device route (contract step pupil: 403), so it is not asked.
-        if (s.me.role != Role.STUDENT) api.unregisterDevice(s.token)
-        val ended = api.signOut(s.token) is ApiResult.Ok
+    fun signOut(s: SchoolSession) {
+        signOutSteps.onPhone(s)
+        scope.launch { signOutSteps.onPlatform(s.token, s.me.role) }
+    }
+
+    private val signOutSteps = SignOut(
+        keepPending = { token -> pendingStore.write("pending-sign-out", buildJsonObject { put("token", token) }.toString()) },
+        dropPending = { pendingStore.delete("pending-sign-out") },
+        wipe = { personId -> wipeAccount(personId) },
+        unregisterDevice = { token -> api().unregisterDevice(token) },
+        endSessions = { token -> api().signOut(token) },
+    )
+
+    /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
+    private fun wipeAccount(personId: String?) {
         sessionStore.clear()
-        if (!ended) pendingStore.write("pending-sign-out", buildJsonObject { put("token", s.token) }.toString())
         offline.clear()
         checkouts.clear()
         // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+        if (personId != null) forgetChild(personId)
+    }
+
+    /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
+    private fun forgetChild(personId: String) {
+        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+            .remove(com.starucation.app.ui.displaySizeKey("user:$personId") + ".child").apply()
     }
 
     /**
      * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
      * and the offline copy are wiped here and the token is not sent again, not even to sign out.
      */
-    fun dropRefusedSession() {
-        sessionStore.clear()
-        offline.clear()
-        checkouts.clear()
-        // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
-        context.cacheDir.deleteRecursively()
-        java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
-    }
+    fun dropRefusedSession(personId: String? = null) = wipeAccount(personId)
 
     /** Retries a sign-out that could not reach the platform. Called at app start. */
     fun retryPendingSignOut() {
         val text = pendingStore.read("pending-sign-out") ?: return
         scope.launch {
-            try {
-                val r = api().signOut(parseObject(text).str("token"))
-                // Done when it worked or the token is already invalid.
-                if (r is ApiResult.Ok || (r as? ApiResult.Failed)?.error == ApiError.SignInAgain) pendingStore.delete("pending-sign-out")
-            } catch (ignored: JsonShapeException) { pendingStore.delete("pending-sign-out") }
+            // Done when it worked or the token is already invalid.
+            try { signOutSteps.retry(parseObject(text).str("token")) } catch (ignored: JsonShapeException) { pendingStore.delete("pending-sign-out") }
         }
     }
 

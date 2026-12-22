@@ -462,6 +462,7 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, o
             }
         }
         state.notificationsSavedAt?.let { at -> item { OfflineNote(at) } }
+        state.readProblem?.let { e -> item { Notice(stringResource(R.string.notifications_read_failed, problemText(e)), NoticeTone.ERROR) } }
         when (val n = state.notifications) {
             Load.Loading -> item { Skeleton(4) }
             is Load.Failed -> item { Notice(problemText(n.error), NoticeTone.ERROR) }

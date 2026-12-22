@@ -24,6 +24,7 @@ import com.starucation.core.api.TimetableApi
 import com.starucation.core.api.WeekApi
 import com.starucation.core.api.map
 import com.starucation.core.capability.CapabilityAnswer
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.CalendarDate
@@ -72,6 +73,8 @@ class PlatformSource(
     private val answer: CapabilityAnswer get() = answers.value
 
     override suspend fun me(): ApiResult<Me> = api.me(token())
+
+    override fun useKillSwitches(switches: KillSwitches) { answers.killSwitches = switches }
 
     override suspend fun capabilities(): ApiResult<CapabilityAnswer> {
         val result = capabilityFetcher?.invoke() ?: ApiResult.Ok(CapabilityAnswer.contractV1Only())

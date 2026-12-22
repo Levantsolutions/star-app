@@ -274,6 +274,7 @@
 
     <!-- Notifications (platform: common.notifications.*) -->
     <string name="notifications_mark_all">Mark all read</string>
+    <string name="notifications_read_failed">Could not mark as read. %1$s</string>
     <string name="notifications_empty">No notifications yet.</string>
     <string name="notifications_unread">Unread</string>
     <string name="notifications_on_web">Opens on the school\'s website</string>

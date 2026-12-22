@@ -1,5 +1,7 @@
 package com.starucation.core.data
 
+import com.starucation.core.capability.KillSwitches
+
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
 import com.starucation.core.capability.CapabilityAnswer
@@ -29,6 +31,9 @@ interface SchoolDataSource :
     suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage>
     suspend fun markRead(ids: List<String>): ApiResult<Unit>
     suspend fun markAllRead(): ApiResult<Unit>
+
+    /** The app config's kill switches, for the source's own gates; real mode applies them to every data call (SEC-1). */
+    fun useKillSwitches(switches: KillSwitches) {}
 
     enum class Mode { PLATFORM, DEMO }
 }

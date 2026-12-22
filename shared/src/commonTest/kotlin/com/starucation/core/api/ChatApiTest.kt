@@ -208,7 +208,7 @@ class ChatApiTest {
         val engine = CapabilityEngine(answer(""""chat":{"read":true,"write":true}"""))
         assertTrue(engine.isVisibleFor(Role.GUARDIAN, Module.CHAT))
         Role.entries.filter { it != Role.GUARDIAN }.forEach { assertFalse(engine.isVisibleFor(it, Module.CHAT), "$it") }
-        assertFalse(CapabilityEngine(answer(""""chat":{"read":true,"write":true}"""), setOf(Module.CHAT)).isVisibleFor(Role.GUARDIAN, Module.CHAT))
+        assertFalse(CapabilityEngine(answer(""""chat":{"read":true,"write":true}"""), com.starucation.core.capability.KillSwitches.of(Module.CHAT)).isVisibleFor(Role.GUARDIAN, Module.CHAT))
         Role.entries.forEach { assertEquals(it == Role.GUARDIAN, DemoSource.roleMayUse(it, Module.CHAT), "$it") }
     }
 

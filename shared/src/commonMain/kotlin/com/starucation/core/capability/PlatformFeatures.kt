@@ -66,6 +66,13 @@ object PlatformFeatures {
         TEACHER_GRADING to setOf(Module.GRADES),
     )
 
+    /** Every platform feature key the app knows; a kill switch with one of these acts only as that key (SEC-1). */
+    val KEYS: Set<String> = setOf(
+        NOTIFICATIONS, STEP_UP, ACCOUNT_PASSWORD, ACCOUNT_RECOVERY, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS,
+        NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL, TEACHER_CLASSES, TEACHER_ATTENDANCE, TEACHER_ASSIGNMENTS, TEACHER_GRADING,
+        EXPENSES, LEAVE, APPROVALS, EVENTS_FEES, CHAT, SIGNING,
+    )
+
     /** Keys whose routes real mode calls today. Each wiring PR adds its keys here (docs/HANDOFF.md). */
     val WIRED: Set<String> = setOf(
         NOTIFICATIONS, FAMILY, ANNOUNCEMENTS, TIMETABLE, CALENDAR, EVENTS, FORMS, NOTICES, INBOX, FEES, FEES_CHECKOUT, PUPIL,
