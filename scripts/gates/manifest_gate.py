@@ -13,10 +13,10 @@ androidApp/src/main/AndroidManifest.xml must keep:
 MainActivity's SignedShell must call SecureWindow() (FLAG_SECURE for a real session, D-138); a source check, since the
 screen tests run the demo shell.
 
-With --merged-manifest (CI, after `assembleDebug`), the manifest the build produced is checked too: the backup and
+With --merged-manifest (run by hand after `assembleDebug`; a CI step for it awaits the owner's approval, D-141), the manifest the build produced is checked too: the backup and
 cleartext attributes (not debuggable, which the debug build sets), and that every exported component is the launcher activity, is protected by a system-only
-permission, or is one of the two activities the debug build adds for Compose previews and tests. CI reads the debug
-merged manifest (.github/workflows/ci.yml), not the release one, as docs/MASVS.md says: those two activities are
+permission, or is one of the two activities the debug build adds for Compose previews and tests. It reads the debug
+merged manifest, not the release one, as docs/MASVS.md says: those two activities are
 debug-only (debugImplementation) and the release manifest is not checked here.
 
 The gate checks its own rules on every run against changed copies of the files (self-test), so a check that stops
