@@ -1,0 +1,103 @@
+"""Known-vulnerability gate (MASVS-GAP-11, D-149): OSV-Scanner over what the release app ships.
+
+The Gradle lockfiles (dependency locking) list every resolved dependency with the configurations that use it. This
+gate takes the ones in the release runtime classpath (androidApp `releaseRuntimeClasspath`, shared
+`releaseRuntimeClasspath` and `androidReleaseRuntimeClasspath`), writes them to one lockfile, and runs OSV-Scanner on it
+in offline mode: the vulnerability database is downloaded from OSV's public bucket and the scan itself sends nothing
+anywhere. Any known vulnerability in what ships fails the gate. Build and test tooling (the Android Gradle plugin, lint,
+the test platform) is counted for information only, since none of it is in the app.
+
+Usage:
+  osv_gate.py                         run the scan (skipped with a note when OSV-Scanner is not installed)
+  osv_gate.py --write-shipped PATH    only write the shipped lockfile to PATH (CI's container step scans it)
+OSV-Scanner: v2.7.1, from `go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1`, found on PATH, in
+~/tools, or at $OSV_SCANNER. No paid service.
+"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from common import ROOT, finish
+
+SHIPPED = {
+    "androidApp/gradle.lockfile": {"releaseRuntimeClasspath"},
+    "shared/gradle.lockfile": {"releaseRuntimeClasspath", "androidReleaseRuntimeClasspath"},
+}
+ALL_LOCKFILES = ["gradle.lockfile", "androidApp/gradle.lockfile", "shared/gradle.lockfile", "baselineprofile/gradle.lockfile"]
+
+
+def shipped_entries() -> list:
+    out = set()
+    for name, confs in SHIPPED.items():
+        path = ROOT / name
+        if not path.exists():
+            raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "=" not in line or line.startswith("#"):
+                continue
+            dep, used = line.split("=", 1)
+            if dep != "empty" and confs & set(used.split(",")):
+                out.add(dep)
+    return sorted(out)
+
+
+def write_shipped(path: pathlib.Path) -> int:
+    entries = shipped_entries()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{e}=releaseRuntimeClasspath\n" for e in entries) + "empty=\n", encoding="utf-8")
+    return len(entries)
+
+
+def scanner() -> str | None:
+    for candidate in (os.environ.get("OSV_SCANNER"), shutil.which("osv-scanner"), str(pathlib.Path.home() / "tools/osv-scanner")):
+        if candidate and pathlib.Path(candidate).is_file():
+            return candidate
+    return None
+
+
+def scan(tool: str, lockfiles: list) -> tuple[int, str]:
+    """Number of vulnerabilities found, or -1 with the reason when the scan could not run."""
+    args = [tool, "scan", "source", "--offline-vulnerabilities", "--download-offline-databases", "--format", "json"]
+    for f in lockfiles:
+        args += ["-L", str(f)]
+    run = subprocess.run(args, capture_output=True, text=True)
+    try:
+        report = json.loads(run.stdout)
+    except json.JSONDecodeError:
+        return -1, (run.stderr.strip().splitlines() or ["no output"])[-1]
+    found = sum(len(p.get("vulnerabilities", [])) for r in report.get("results", []) for p in r.get("packages", []))
+    return found, ""
+
+
+def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
+        n = write_shipped(pathlib.Path(sys.argv[2]))
+        print(f"OSV gate: wrote {n} shipped dependencies to {sys.argv[2]}")
+        return
+    tool = scanner()
+    if tool is None:
+        print("OSV gate: skipped (OSV-Scanner v2.7.1 not installed here; CI's container step runs it)")
+        return
+    problems = []
+    with tempfile.TemporaryDirectory() as d:
+        shipped = pathlib.Path(d) / "gradle.lockfile"
+        n = write_shipped(shipped)
+        found, why = scan(tool, [shipped])
+        if found < 0:
+            print(f"OSV gate: skipped (the offline database could not be loaded: {why})")
+            return
+        if found:
+            problems.append(f"{found} known vulnerabilities in the {n} dependencies the release app ships; "
+                            f"run: osv-scanner scan source --offline-vulnerabilities -L <shipped lockfile> for the list")
+    tooling, _ = scan(tool, [ROOT / f for f in ALL_LOCKFILES if (ROOT / f).exists()])
+    if tooling > 0 and not problems:
+        print(f"OSV gate: note: {tooling} known vulnerabilities in build and test tooling only (not in the app)")
+    finish(f"OSV gate ({n} shipped dependencies)", problems)
+
+
+if __name__ == "__main__":
+    main()

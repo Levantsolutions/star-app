@@ -9,9 +9,19 @@ python3 palette_gate.py || status=1
 python3 strings_gate.py || status=1
 python3 no_ai_gate.py || status=1
 python3 privacy_gate.py || status=1
-python3 manifest_gate.py || status=1
+# The merged-manifest check (D-141) runs here when a local debug build has made the merged manifest; CI's gates job has
+# no build, so there it is skipped (a CI step for it waits for the owner, D-148).
+MERGED=../../androidApp/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+if [ -f "$MERGED" ]; then
+  python3 manifest_gate.py --merged-manifest "$MERGED" || status=1
+else
+  python3 manifest_gate.py || status=1
+  echo "Manifest gate: merged-manifest check skipped (no local debug build; run assembleDebug first)"
+fi
 python3 ci_gate.py || status=1
 python3 demo_gate.py || status=1
 python3 child_safety_gate.py || status=1
 python3 -m unittest -q test_child_safety_gate 2>&1 | tail -n 1 || status=1
+python3 osv_gate.py || status=1
+python3 -m unittest -q test_osv_gate 2>&1 | tail -n 1 || status=1
 exit $status
