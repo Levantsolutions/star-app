@@ -7,28 +7,28 @@ import kotlin.test.fail
 
 /**
  * A source check over the screens D-140 changed (MASVS-GAP-3, GAP-16), so a field that is later unwrapped or unmasked
- * fails here even where no screen test draws it: every text field on these screens is either a private input or a
- * masked step-up code.
+ * fails here even where no screen test draws it: every text field on these screens (any `TextField(` kind) is either a
+ * private input that hands the guarded change on, or a masked step-up code.
  */
 class PrivateFieldsSourceTest {
     private val screens = listOf("androidApp/src/main", "src/main").map(::File).first { it.exists() }
         .resolve("java/com/starucation/app/ui/screens")
 
+    private val anyTextField = Regex("""\b\w*TextField\(""")
+
     private fun lines(name: String) = screens.resolve("$name.kt").readLines()
 
     private fun privateOrMasked(name: String, needsPrivate: Boolean) {
         val src = lines(name)
-        val fields = src.indices.filter { src[it].contains("OutlinedTextField(") }
+        val fields = src.indices.filter { anyTextField.containsMatchIn(src[it]) && !src[it].trimStart().startsWith("//") }
         assertTrue(fields.isNotEmpty(), "$name has no text field")
         for (i in fields) {
             val before = src.subList(maxOf(0, i - 4), i).joinToString("\n")
             val after = src.subList(i, minOf(src.size, i + 8)).joinToString("\n")
-            val isPrivate = before.contains("PrivateTextInput(")
+            // Private: wrapped in PrivateTextInput, and the field's own change goes through the guard it is given.
+            val isPrivate = before.contains("PrivateTextInput(") && after.contains("onValueChange = guarded")
             val isMaskedStepUp = after.contains("step_up_code_label") && after.contains("PasswordVisualTransformation()")
-            when {
-                isPrivate || isMaskedStepUp -> Unit
-                else -> fail("$name.kt:${i + 1} is a text field that is neither private nor a masked step-up code")
-            }
+            if (!isPrivate && !isMaskedStepUp) fail("$name.kt:${i + 1} is a text field that is neither private nor a masked step-up code")
             if (needsPrivate) assertTrue(isPrivate, "$name.kt:${i + 1} must be a private input")
         }
     }
@@ -43,6 +43,9 @@ class PrivateFieldsSourceTest {
     @Test fun chatComposerIsAlwaysPrivate() = privateOrMasked("ChatCompose", needsPrivate = true)
 
     @Test fun noticeNoteIsAlwaysPrivate() = privateOrMasked("NoticeForm", needsPrivate = true)
+
+    /** `LabelledField` (claims, leave reasons, comments, notes, the collector's name) lives here. */
+    @Test fun labelledFieldIsAlwaysPrivate() = privateOrMasked("Expenses", needsPrivate = true)
 
     @Test fun signerNameIsPrivateAndTheFormsStepUpIsMasked() = privateOrMasked("Forms", needsPrivate = false)
 
