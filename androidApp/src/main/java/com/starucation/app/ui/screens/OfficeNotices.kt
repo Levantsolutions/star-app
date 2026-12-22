@@ -78,29 +78,31 @@ fun OfficeNoticesContent(padding: PaddingValues, notices: StaffNoticesModel, acc
         else -> if (state.openId != null) {
             OfficeNoticePage(padding, notices, state, access, today, months)
         } else {
-            OfficeNoticeList(padding, notices, state, months)
+            OfficeNoticeList(padding, notices, state, months, today)
         }
     }
 }
 
 @Composable
-private fun OfficeNoticeList(padding: PaddingValues, notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames) {
+private fun OfficeNoticeList(padding: PaddingValues, notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames, today: CalendarDate) {
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),
         contentPadding = PaddingValues(StarSpace.lg),
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { ScreenTitle(stringResource(R.string.module_approvals)) }
-        officeNoticeItems(notices, state, months)
+        officeNoticeItems(notices, state, months) { notices.refresh(today) }
     }
 }
 
 /** The family notices section of the approvals list: its heading, then the rows (also used beside the fee reviews, 7c). */
-internal fun LazyListScope.officeNoticeItems(notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames) {
+internal fun LazyListScope.officeNoticeItems(
+    notices: StaffNoticesModel, state: StaffNoticesState, months: MonthNames, retry: suspend () -> Unit,
+) {
     item { Text(stringResource(R.string.office_notices_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
     when (val l = state.list) {
         Load.Loading -> item { Skeleton(3) }
-        is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+        is Load.Failed -> item { LoadProblem(l.error, onRetry = retry) }
         is Load.Ready -> {
             if (l.value.notices.isEmpty()) item { EmptyState(stringResource(R.string.office_notices_none)) }
             items(l.value.notices, key = { it.id }) { n -> OfficeNoticeRow(n, months) { notices.open(n.id) } }

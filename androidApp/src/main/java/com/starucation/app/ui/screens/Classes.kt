@@ -75,7 +75,7 @@ fun ClassesScreen(padding: PaddingValues, model: ShellModel, onTakeRegister: (()
             if (shown != null && take != null) item { SecondaryButton(stringResource(R.string.classes_take_register), { take(shown.id) }) }
             when (val r = state.roster) {
                 null, Load.Loading -> item { Skeleton(4) }
-                is Load.Failed -> item { Notice(teachingProblem(r.error), if (r.error == ApiError.NotFound) NoticeTone.INFO else NoticeTone.ERROR) }
+                is Load.Failed -> item { LoadProblem(r.error, teachingProblem(r.error)) { teaching.refresh(withRegister = false) } }
                 is Load.Ready -> {
                     if (r.value.isEmpty()) item { EmptyState(stringResource(R.string.attendance_no_pupils)) }
                     items(r.value, key = { it.enrollmentId }) { pupil ->
@@ -92,7 +92,7 @@ fun ClassesScreen(padding: PaddingValues, model: ShellModel, onTakeRegister: (()
             }
             when (val c = state.classes) {
                 Load.Loading -> item { Skeleton(3) }
-                is Load.Failed -> item { Notice(teachingProblem(c.error), NoticeTone.ERROR) }
+                is Load.Failed -> item { LoadProblem(c.error, teachingProblem(c.error)) { teaching.refresh(withRegister = false) } }
                 is Load.Ready -> {
                     if (c.value.isEmpty()) item { EmptyState(stringResource(R.string.classes_none)) }
                     items(c.value, key = { it.id }) { ClassCard(it) { teaching.showRoster(it.id) } }

@@ -198,7 +198,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
                 val items = (state.today as? Load.Ready)?.value?.items.orEmpty()
                 when (val t = state.today) {
                     Load.Loading -> item { Skeleton(1) }
-                    is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
+                    is Load.Failed -> item { LoadProblem(t.error) { model.refreshToday() } }
                     is Load.Ready -> item { Needs(t.value, onOpen) }
                 }
                 // One grid: every tile the same size, the same gap across and down, in every role and language. Keyed, so

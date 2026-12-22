@@ -103,6 +103,9 @@
     <string name="problem_not_available">La connexion depuis l’application n’est pas encore disponible ici.</string>
     <string name="problem_generic">Une erreur s’est produite. Réessayez.</string>
     <string name="problem_service_unreachable">Impossible de joindre le service de l’école. Réessayez plus tard.</string>
+    <string name="problem_screen_unavailable">Ce contenu n\'est pas disponible ici pour le moment.</string>
+    <string name="problem_not_open">Ce contenu n\'est pas ouvert à votre compte.</string>
+    <string name="problem_screen_busy">Le service de l\'école est occupé. Réessayez dans une minute.</string>
 
     <string name="home_greeting_morning">Bonjour, %1$s</string>
     <string name="home_greeting_afternoon">Bon après-midi, %1$s</string>

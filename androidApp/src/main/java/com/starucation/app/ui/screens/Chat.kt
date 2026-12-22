@@ -145,7 +145,7 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
         if (view.canWrite && state.list is Load.Ready) item { PrimaryButton(stringResource(R.string.chat_new), chat.composer::pick) }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(l.error) { chat.refreshList() } }
             is Load.Ready -> {
                 // The monitoring line, always shown and never hidden.
                 item { Notice(monitoring(state.notice), NoticeTone.INFO) }
@@ -212,7 +212,7 @@ private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatS
             }
             when (val t = state.thread) {
                 Load.Loading -> item { Skeleton(3) }
-                is Load.Failed -> item { Notice(problemText(t.error), NoticeTone.ERROR) }
+                is Load.Failed -> item { LoadProblem(t.error) { chat.refreshThread() } }
                 is Load.Ready -> threadItems(chat, state, t.value, view)
             }
         }

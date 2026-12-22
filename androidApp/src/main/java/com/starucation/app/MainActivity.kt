@@ -314,7 +314,7 @@ class MainActivity : FragmentActivity() {
                 s.source, scope, ::killSwitches,
                 onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
                 onUpdateRequired = vm::updateRequired,
-                memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts),
+                memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me),
             ).also { it.webOrigin = vm.webOrigin }
         }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }

@@ -465,7 +465,7 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, o
         state.readProblem?.let { e -> item { Notice(stringResource(R.string.notifications_read_failed, problemText(e)), NoticeTone.ERROR) } }
         when (val n = state.notifications) {
             Load.Loading -> item { Skeleton(4) }
-            is Load.Failed -> item { Notice(problemText(n.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(n.error) { model.refreshNotifications() } }
             is Load.Ready -> {
                 if (n.value.isEmpty()) item { CenteredMessage(stringResource(R.string.notifications_empty)) }
                 items(n.value, key = { it.id }) { item ->

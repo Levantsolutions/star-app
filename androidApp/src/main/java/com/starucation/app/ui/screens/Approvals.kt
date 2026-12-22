@@ -111,7 +111,7 @@ private fun ApprovalsInbox(padding: PaddingValues, model: ShellModel) {
         item { ScreenTitle(stringResource(R.string.module_approvals)) }
         when (val a = state.approvals) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(a.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(a.error) { model.refreshApprovals() } }
             is Load.Ready -> {
                 if (a.value.none { it.decision == null }) item { EmptyState(stringResource(R.string.approvals_empty)) }
                 items(a.value, key = { it.id }) { request -> ApprovalCard(request, onReview = { reviewing = request.id }) }

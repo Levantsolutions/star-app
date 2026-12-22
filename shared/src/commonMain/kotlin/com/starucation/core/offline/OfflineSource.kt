@@ -54,7 +54,12 @@ class OfflineSource(
 
     override suspend fun today(childId: String?): ApiResult<TodaySnapshot> {
         val name = "today:" + (childId ?: "-")
-        return readThrough(name, inner.today(childId), OfflineCodec::encodeToday, OfflineCodec::decodeToday)
+        val live = inner.today(childId)
+        // The last Today shown is also kept as the latest, so a cold start with no network (no child chosen yet, the
+        // children list not read) still shows it (STATE-1).
+        if (live is ApiResult.Ok) store.write(LATEST_TODAY, OfflineCodec.stamp(now(), OfflineCodec.encodeToday(live.value)))
+        val fallback = if (childId == null) LATEST_TODAY else name
+        return readThrough(name, live, OfflineCodec::encodeToday, OfflineCodec::decodeToday, fallback)
     }
 
     override suspend fun notifications(before: String?, limit: Int, unreadOnly: Boolean): ApiResult<NotificationPage> {
@@ -66,7 +71,9 @@ class OfflineSource(
         )
     }
 
-    private fun <T> readThrough(name: String, live: ApiResult<T>, encode: (T) -> String, decode: (String) -> T): ApiResult<T> =
+    private fun <T> readThrough(
+        name: String, live: ApiResult<T>, encode: (T) -> String, decode: (String) -> T, offlineName: String = name,
+    ): ApiResult<T> =
         when {
             live is ApiResult.Ok -> {
                 store.write(name, OfflineCodec.stamp(now(), encode(live.value)))
@@ -74,13 +81,10 @@ class OfflineSource(
                 live
             }
             live is ApiResult.Failed && live.error is ApiError.Offline -> {
-                val saved = store.read(name)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
-                if (saved == null) {
-                    live
-                } else {
-                    val value = runCatching { decode(saved.second) }.getOrNull()
-                    if (value == null) live else { savedAt = saved.first; ApiResult.Ok(value) }
-                }
+                val saved = store.read(offlineName)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
+                val value = saved?.let { runCatching { decode(it.second) }.getOrNull() }
+                // No copy for this one: the time of another one shown before is not left behind (STATE-13).
+                if (saved == null || value == null) { savedAt = null; live } else { savedAt = saved.first; ApiResult.Ok(value) }
             }
             else -> live
         }
@@ -93,6 +97,7 @@ class OfflineSource(
 
     companion object {
         const val MAX_NOTIFICATIONS = 50
+        private const val LATEST_TODAY = "today:latest"
     }
 }
 

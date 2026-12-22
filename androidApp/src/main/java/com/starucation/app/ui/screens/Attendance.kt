@@ -87,7 +87,7 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
             }
             when (val c = state.classes) {
                 Load.Loading -> item { Skeleton(2) }
-                is Load.Failed -> item { Notice(teachingProblem(c.error), NoticeTone.ERROR) }
+                is Load.Failed -> item { LoadProblem(c.error, teachingProblem(c.error)) { teaching.refresh() } }
                 is Load.Ready -> if (c.value.isEmpty()) {
                     item { EmptyState(stringResource(R.string.classes_none)) }
                 } else {
@@ -97,7 +97,7 @@ fun AttendanceScreen(padding: PaddingValues, model: ShellModel, canMark: Boolean
             when (val r = state.register) {
                 null -> Unit
                 Load.Loading -> item { Skeleton(4) }
-                is Load.Failed -> item { Notice(teachingProblem(r.error), if (r.error == ApiError.NotFound) NoticeTone.INFO else NoticeTone.ERROR) }
+                is Load.Failed -> item { LoadProblem(r.error, teachingProblem(r.error)) { teaching.refresh() } }
                 is Load.Ready -> {
                     item(key = "header") {
                         val restPresent = { nothingChanged = false; teaching.markRestPresent() }
@@ -164,7 +164,7 @@ internal fun DiscardDialog(onLeave: () -> Unit, onStay: () -> Unit) {
 internal fun teachingProblem(error: ApiError): String = when (error) {
     ApiError.NotFound -> stringResource(R.string.attendance_not_your_class)
     is ApiError.Forbidden -> stringResource(R.string.attendance_on_web)
-    else -> problemText(error)
+    else -> loadProblemText(error)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

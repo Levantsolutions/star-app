@@ -85,7 +85,7 @@ fun CalendarScreen(padding: PaddingValues, model: ShellModel, onOpenEvent: ((Str
         }
         when (val c = state.calendar) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(c.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(c.error, familyProblem(c.error)) { model.family.refreshCalendar() } }
             is Load.Ready -> calendar(c.value, view)
         }
     }

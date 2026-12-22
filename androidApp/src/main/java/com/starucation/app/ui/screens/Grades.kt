@@ -53,7 +53,7 @@ fun GradesScreen(padding: PaddingValues, model: ShellModel) {
         }
         when (val g = state) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(g.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(g.error) { model.grades.refresh() } }
             is Load.Ready -> {
                 g.value.overallAvg?.let { avg ->
                     item {

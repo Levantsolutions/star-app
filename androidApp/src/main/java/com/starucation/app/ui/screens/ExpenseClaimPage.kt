@@ -80,7 +80,7 @@ internal fun ClaimPage(
         item { QuietButton(stringResource(R.string.cd_back), { expenses.close() }) }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(claimLoadProblem(d.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(d.error, claimLoadProblem(d.error)) { state.openId?.let { expenses.refreshDetail(it) } } }
             is Load.Ready -> {
                 val claim = d.value
                 item { ClaimSummary(claim, months) }
@@ -283,7 +283,7 @@ private fun decideProblem(problem: DecideFlow.Problem): String = when (problem) 
 /** Another school's claim, or one taken away, reads as missing (the contract's 404). */
 @Composable
 private fun claimLoadProblem(error: ApiError): String =
-    if (error == ApiError.NotFound || error is ApiError.Forbidden) stringResource(R.string.expenses_gone) else problemText(error)
+    if (error == ApiError.NotFound || error is ApiError.Forbidden) stringResource(R.string.expenses_gone) else loadProblemText(error)
 
 private const val CODE_MAX = 32
 private const val CODE_MIN = 6

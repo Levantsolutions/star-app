@@ -127,7 +127,7 @@ internal fun ChatPickerPage(padding: PaddingValues, chat: ChatModel, state: Chat
         item { Notice(monitoring(state.notice), NoticeTone.INFO) }
         when (val l = state.contacts) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(l.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(l.error, onRetry = null) }
             is Load.Ready -> {
                 val contacts = l.value.distinctBy { it.id to it.child?.id }
                 if (contacts.isEmpty()) item { EmptyState(stringResource(R.string.chat_no_contacts)) }

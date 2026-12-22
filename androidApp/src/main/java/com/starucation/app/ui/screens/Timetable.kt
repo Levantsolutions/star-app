@@ -67,7 +67,7 @@ fun TimetableScreen(padding: PaddingValues, model: ShellModel) {
         }
         when (val t = state.timetable) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(familyProblem(t.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(t.error, familyProblem(t.error)) { model.family.refreshTimetable() } }
             is Load.Ready -> timetable(t.value, TimetablePick(day, child, today, selectedChild), weekStart)
         }
     }

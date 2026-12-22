@@ -101,4 +101,23 @@ class ShellReadAndKillTest {
         val (_, rec) = model(ApiResult.Ok(Unit), switches = off)
         assertEquals(off, rec.used, "set when the shell is made, before start reads the answer")
     }
+
+    @Test
+    fun aColdStartWithNoNetworkUsesTheSavedPersonAndStillLoadsToday() {
+        val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        var online = false
+        var todays = 0
+        val source = object : SchoolDataSource by demo {
+            override suspend fun me() = if (online) demo.me() else ApiResult.Failed(ApiError.Offline)
+            override suspend fun today(childId: String?): ApiResult<com.starucation.core.data.TodaySnapshot> { todays++; return demo.today(childId) }
+        }
+        val saved = com.starucation.core.model.Me("u1", "Saved Name", com.starucation.core.model.Role.GUARDIAN, "River", null)
+        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {}, memory = com.starucation.app.ui.screens.ShellMemory(knownMe = saved))
+        m.start()
+        assertEquals(saved, m.state.value.me, "the saved person, not an endless skeleton")
+        assertEquals(1, todays, "Today still loads (its offline copy when there is one)")
+        online = true
+        m.refreshAll()
+        assertEquals("river-guardian", m.state.value.me?.id, "pull to refresh starts again once the network is back")
+    }
 }

@@ -75,7 +75,7 @@ fun HomeworkScreen(padding: PaddingValues, model: ShellModel, focusId: String?) 
         if (state.justHandedIn != null) item { Confirmation(stringResource(R.string.homework_handed_in)) }
         when (val h = state.homework) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(h.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(h.error) { model.refreshHomework() } }
             is Load.Ready -> {
                 val list = h.value.sortedByDescending { it.id == focusId && !it.submitted }
                 if (list.isEmpty()) item { EmptyState(stringResource(R.string.homework_none)) }

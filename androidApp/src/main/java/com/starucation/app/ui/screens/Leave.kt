@@ -121,8 +121,8 @@ private fun LeaveList(padding: PaddingValues, leave: LeaveModel, state: LeaveSta
         item { LeaveTabs(state.tab, teamShown = state.team != null, leave::show) }
         when (state.tab) {
             LeaveTab.MINE -> mineItems(leave, state, access, today, months, draft) { draft = it }
-            LeaveTab.TEAM -> requestItems(state.team ?: Load.Loading, months, R.string.leave_team_none, names = true, leave::open)
-            LeaveTab.CALENDAR -> calendarItems(state, months, leave::moveMonth)
+            LeaveTab.TEAM -> requestItems(state.team ?: Load.Loading, months, R.string.leave_team_none, names = true, leave::open, leave::refreshTeam)
+            LeaveTab.CALENDAR -> calendarItems(state, months, leave::moveMonth, leave::refreshCalendar)
         }
     }
 }
@@ -162,13 +162,15 @@ private fun LazyListScope.mineItems(
             }
         }
     }
-    requestItems(state.mine, months, R.string.leave_none, names = false, leave::open)
+    requestItems(state.mine, months, R.string.leave_none, names = false, leave::open, leave::refreshMine)
 }
 
-private fun LazyListScope.requestItems(list: Load<List<LeaveRequest>>, months: MonthNames, none: Int, names: Boolean, open: (String) -> Unit) {
+private fun LazyListScope.requestItems(
+    list: Load<List<LeaveRequest>>, months: MonthNames, none: Int, names: Boolean, open: (String) -> Unit, retry: suspend () -> Unit,
+) {
     when (list) {
         Load.Loading -> item { Skeleton(3) }
-        is Load.Failed -> item { Notice(problemText(list.error), NoticeTone.ERROR) }
+        is Load.Failed -> item { LoadProblem(list.error, onRetry = retry) }
         is Load.Ready -> {
             if (list.value.isEmpty()) item { EmptyState(stringResource(none)) }
             items(list.value, key = { it.id }) { r -> LeaveCard(r, months, names) { open(r.id) } }
@@ -193,11 +195,11 @@ private fun LeaveCard(request: LeaveRequest, months: MonthNames, name: Boolean, 
     }
 }
 
-private fun LazyListScope.calendarItems(state: LeaveState, months: MonthNames, move: (Int) -> Unit) {
+private fun LazyListScope.calendarItems(state: LeaveState, months: MonthNames, move: (Int) -> Unit, retry: suspend () -> Unit) {
     item { LeaveMonthBar(state.year, state.month, months, move) }
     when (val c = state.calendar) {
         Load.Loading -> item { Skeleton(3) }
-        is Load.Failed -> item { Notice(problemText(c.error), NoticeTone.ERROR) }
+        is Load.Failed -> item { LoadProblem(c.error, onRetry = retry) }
         is Load.Ready -> calendarEntries(c.value, months)
     }
 }

@@ -58,7 +58,7 @@ fun SignaturesScreen(padding: PaddingValues, model: ShellModel, focusId: String?
         if (state.justSigned != null) item { Confirmation(stringResource(R.string.sign_done)) }
         when (val s = state.signRequests) {
             Load.Loading -> item { Skeleton(3) }
-            is Load.Failed -> item { Notice(problemText(s.error), NoticeTone.ERROR) }
+            is Load.Failed -> item { LoadProblem(s.error) { model.refreshSignRequests() } }
             is Load.Ready -> {
                 val list = s.value.sortedByDescending { it.id == focusId && !it.signed }
                 if (list.none { !it.signed }) item { CenteredMessage(stringResource(R.string.signatures_empty)) }
