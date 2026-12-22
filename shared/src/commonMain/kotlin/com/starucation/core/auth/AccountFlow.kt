@@ -66,6 +66,7 @@ class AccountFlow(private val api: AccountSecurityApi, private val token: () -> 
      * The token the last action was sent with, read once per action (a step-up and the request it repeats use the same
      * one), or null before any action. The owner matches an ending answer (a 401, a new session) to it, never to the
      * token showing when the answer comes back, which a password change may have replaced meanwhile (D-156, D-161).
+     * A bearer token: compared only, never logged or shown.
      */
     var sentWith: String? = null
         private set
