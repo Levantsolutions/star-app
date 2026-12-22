@@ -8,6 +8,7 @@
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
 ## Session handover (22 Dec, night): work order items 1 to 4 done; next 5 and 6
+**Update (later the same night):** #129 merged; items 5 and 6 are open as #130 (D-159) and #131 (D-160); D-161 (AccountFlow) follows. The item list below is kept as written.
 This session stopped near its context limit during item 4. Merged since the last handover: #123 (D-152, a save never
 lands after its wipe), #124 (D-153, "Sign in again instead" and a lost key wipe what sign-out wipes), #125 (D-154,
 checkouts sealed under the app lock, with the checkout-wipe race), #126 (D-155, photos in progress wiped on every wipe),
