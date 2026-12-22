@@ -1,0 +1,48 @@
+package com.starucation.app
+
+import java.security.MessageDigest
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * Saves of the session and the wipes that end it, under the graph's one account lock, with a signed-out generation
+ * (D-152). A save that runs after its session was wiped (a sign-out, a refused session, a 401, the lock's key gone)
+ * writes nothing: before, the app lock switch's save, on its own IO thread (D-142), could land just after a sign-out's
+ * wipe and write the session back, leaving the name and school on disk until the next start's 401 (D-144).
+ *
+ * Every session saved or read is counted in the current generation; a wipe ends the generation, and a session counted
+ * in an ended one is never saved again. A new sign-in has a new token, so it is counted in the new generation and saves.
+ * Only a one-way hash of each token is kept, in memory, for this run; a new run starts with none ended, and whatever it
+ * reads from disk is what the last run left, so nothing of an ended session can come back across a restart either.
+ * A session first saved after a wipe (a new sign-in, or a password change's new session still being saved) is not
+ * ended by that wipe: the ViewModel's own check after the save removes it when the person has left (D-143).
+ * The hashes of ended sessions stay until the process ends: a few per run, at most one per sign-in.
+ */
+internal class SessionSaves(private val lock: ReentrantLock) {
+    /** Hashes of the tokens of the current generation, and of every generation already ended. */
+    private val current = HashSet<String>()
+    private val ended = HashSet<String>()
+
+    /** Counts [token] in the current generation, unless it was ended: then false, and it stays ended. */
+    fun note(token: String): Boolean = lock.withLock {
+        val key = key(token)
+        if (key in ended) false else { current += key; true }
+    }
+
+    /** Runs [write] under the account lock only while [token]'s session has not been wiped; true when it ran. */
+    fun save(token: String, write: () -> Unit): Boolean = lock.withLock {
+        if (!note(token)) return false
+        write()
+        true
+    }
+
+    /** Runs [wipe] under the account lock and ends the generation: no session counted so far is saved again. */
+    fun <T> wipe(wipe: () -> T): T = lock.withLock {
+        ended += current
+        current.clear()
+        wipe()
+    }
+
+    private fun key(token: String): String =
+        MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+}

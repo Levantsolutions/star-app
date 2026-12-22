@@ -274,6 +274,11 @@ class AppViewModel @VisibleForTesting constructor(
             return try { saves.withLock { unlockWaiting = false; block() } } finally { unlockWaiting = false }
         }
 
+        /** A 401: the saved session goes off the main thread, after any save in progress and before any later one. */
+        fun clearAfterSaves() {
+            viewModelScope.launch { saves.withLock { withContext(io) { graph.clearSession() } } }
+        }
+
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
         private var handOver = false
         private var handedOver: SchoolSession? = null
@@ -381,7 +386,9 @@ class AppViewModel @VisibleForTesting constructor(
             // The words stay in memory for this same person only (D-131).
             val signed = _screen.value as Screen.Signed
             kept.keepFor(signed.session, work)
-            graph.clearSession()
+            // Off the main thread (it waits for the account lock, which a save may hold while it seals, D-152), and after
+            // any save in progress, so the next sign-in's save always lands after it.
+            newSessions.clearAfterSaves()
             flow = newFlow()
             _screen.value = Screen.SignIn(again = true)
         }
