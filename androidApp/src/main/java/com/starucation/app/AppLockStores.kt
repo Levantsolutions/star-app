@@ -71,6 +71,12 @@ class AppLockStores internal constructor(
         if (!on) savedSealed = false
     }
 
+    /**
+     * The choice goes with the account (D-157): whoever signs in next gets their role's default (D-010), not the last
+     * person's choice. A 401 keeps it, for the same person signing in again.
+     */
+    private fun forgetChoice() = uiPrefs.edit().remove(APP_LOCK).apply()
+
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
     @Volatile private var savedSealed = false
 
@@ -117,6 +123,7 @@ class AppLockStores internal constructor(
     // too (checkouts, the cache with a document to sign, downloads); pending sign-outs stay (D-153). Files first, so a
     // failing store below cannot leave them.
     override fun forgetLockedAccount() = saves.wipe {
+        forgetChoice()
         try { wipeAccountFiles() } finally {
             try { forgetLockedSession() } finally {
                 // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
@@ -178,9 +185,10 @@ class AppLockStores internal constructor(
 
     fun copyFromStore(name: String, raw: String): String? = seal.copyFromStore(name, raw)
 
-    /** Sign-out: the lock's key and data key go with the account; the next person's sign-in makes new ones. */
+    /** Sign-out: the lock's key, data key and choice go with the account; the next person's sign-in makes new ones. */
     fun forget() {
         savedSealed = false
+        forgetChoice()
         lock.turnOff()
     }
 
