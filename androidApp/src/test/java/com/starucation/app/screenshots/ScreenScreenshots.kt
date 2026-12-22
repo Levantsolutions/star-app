@@ -1,7 +1,5 @@
 package com.starucation.app.screenshots
 
-import com.starucation.app.ui.schoolInstant
-import androidx.activity.compose.LocalActivityResultRegistryOwner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -28,11 +26,8 @@ import com.starucation.core.data.ApprovalKind
 import com.starucation.core.data.ApprovalRequest
 import com.starucation.app.ui.screens.ApprovalReviewContent
 import androidx.compose.foundation.background
-import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.ConcernView
-import java.time.ZoneOffset
 import java.time.Instant
-import java.time.Clock
 import androidx.compose.ui.graphics.toArgb
 import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.ExpensesScreen
@@ -65,34 +60,22 @@ import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import android.app.Application
-import android.content.res.Configuration
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.unit.Density
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.starucation.app.R
-import com.starucation.app.ui.Screen
-import com.starucation.app.ui.screens.ChallengeEndedContent
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerContent
-import com.starucation.app.ui.screens.RefusalContent
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.RecoveryHintDialog
@@ -104,29 +87,14 @@ import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.screens.Load
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.Tab
-import com.starucation.app.ui.screens.TwoStepContent
-import com.starucation.app.ui.screens.SetUpTwoStepContent
-import com.starucation.app.ui.screens.RecoveryCodesContent
-import com.starucation.app.ui.screens.NewPasswordContent
-import com.starucation.core.api.PasswordRule
-import com.starucation.core.auth.SignInFlow
-import com.starucation.core.auth.AccountFlow
 import com.starucation.core.auth.RecoveryHint
-import com.starucation.app.ui.screens.AccountActions
-import com.starucation.app.ui.screens.AccountContent
-import com.starucation.app.ui.screens.UpdateRequiredScreen
 import com.starucation.app.ui.screens.WelcomeContent
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
-import com.starucation.app.withLatinDigits
-import com.starucation.core.api.Refusal
 import com.starucation.core.capability.Module
-import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
-import com.starucation.core.demo.DemoProgressStore
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.data.AbsenceReason
 import com.starucation.core.data.NoticeKind
@@ -139,14 +107,12 @@ import com.starucation.core.update.UpdaterState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assume.assumeTrue
-import org.junit.Rule
 import com.starucation.app.ui.screens.LanguageChoice
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Screenshots of every screen at 412 x 915 dp, light theme, in English (River School, left to right)
@@ -156,81 +122,7 @@ import java.io.File
  * references: CI fails when a screen draws differently (docs/RUNBOOK.md, "Screenshots").
  * The demo runs on a fixed day and time (Monday 2026-12-07, 09:40), so every run draws the same.
  */
-abstract class ScreenScreenshots(private val lang: String) {
-    @get:Rule
-    val compose = createComposeRule()
-
-    private val arabic = lang == "ar"
-    private val school = if (arabic) "arabic" else "river"
-    /** English and Arabic draw every screen; French and German the set in [LATIN_SET], to keep CI time down. */
-    private val everyScreen = lang == "en" || lang == "ar"
-    private val origin = "https://app.starucation.com"
-    private val data: DemoDataset by lazy {
-        DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
-    }
-
-    private fun shot(
-        name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        dark: Boolean = false, window: Boolean = false, act: () -> Unit = {}, content: @Composable () -> Unit,
-    ) {
-        assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
-        compose.setContent {
-            AsTheAppDoes(fontScale) {
-                StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark) { content() }
-            }
-        }
-        compose.waitForIdle()
-        act()
-        compose.waitForIdle()
-        // A dialog is its own window: [window] captures the whole screen, as the display-size sheet does.
-        if (window) captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
-        else compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$lang.png")
-    }
-
-    /** Arabic shows Western digits, as in the app (MainActivity.attachBaseContext); [fontScale] is the phone's text size. */
-    @Composable
-    private fun AsTheAppDoes(fontScale: Float, content: @Composable () -> Unit) {
-        val base = LocalContext.current
-        val current = LocalConfiguration.current
-        val density = LocalDensity.current
-        val config = remember { Configuration(current).apply { setLocale(withLatinDigits(locales[0])); this.fontScale = fontScale } }
-        val context = remember { base.createConfigurationContext(config) }
-        // The photo picker's camera and gallery launchers need the activity's result registry, which the
-        // configuration context does not carry; hand the activity's own registry on.
-        val registry = checkNotNull(LocalActivityResultRegistryOwner.current)
-        CompositionLocalProvider(
-            LocalActivityResultRegistryOwner provides registry,
-            LocalContext provides context, LocalConfiguration provides config,
-            LocalDensity provides Density(density.density, fontScale),
-        ) { content() }
-    }
-
-    private fun demo(
-        role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
-        offline: Boolean = false, focus: String? = null, schoolId: String = school,
-        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null, act: () -> Unit = {},
-    ) {
-        val persona = data.personasOf(schoolId).first { it.role == role }
-        val zone = data.school(persona.schoolId).timeZone
-        val demoSource = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
-            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
-            atSchoolTime = { day, clock -> schoolInstant(zone, day, clock) },
-        )
-        val source = wrap(if (offline) offlineCopyOf(demoSource) else demoSource)
-        // Family and student screens use the friendly face, staff screens the dense one, as in the app.
-        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark, act = act) {
-            val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
-                    .also { it.webOrigin = webOrigin }.also(prepare)
-            }
-            Shell(
-                model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
-                initialTab = tab, initialFocus = focus, language = LanguageChoice(null) {},
-            )
-        }
-    }
-
+abstract class ScreenScreenshots(lang: String) : ShotBase(lang) {
     /**
      * Display size as the person sees it (owner report, 2026-12-10): Home, or the real Appearance sheet opened from the
      * top bar over it, at [size], on a common phone density (the test's @Config adds 420 dpi).
@@ -240,14 +132,14 @@ abstract class ScreenScreenshots(private val lang: String) {
         assumeTrue("display size is drawn in English and Arabic only", everyScreen)
         val persona = data.personasOf(school).first { it.role == role }
         val source = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { "2026-12-07T09:40:00Z" }, nowTime = { "09:40" },
         )
         compose.setContent {
             AsTheAppDoes(1f) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace, arabic = arabic, displaySize = size, dark = dark) {
                     val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SCREEN_CLOCK)
                     }
                     Shell(
                         model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -265,49 +157,9 @@ abstract class ScreenScreenshots(private val lang: String) {
         captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
     }
 
-    private fun context() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-
-    private fun refusal(r: Refusal) = shot("refusal_${r.name.lowercase()}") { RefusalContent(Screen.Refused(r), origin, {}, {}) }
-
     // ---- before sign-in ----
 
     @Test fun welcome() = shot("welcome") { WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {}) }
-    @Test fun signIn() = shot("sign_in") { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
-    @Test fun signInAgain() = shot("sign_in_again") { SignInContent(Screen.SignIn(again = true), origin, {}, { _, _ -> }) }
-    @Test fun signInWrong() = shot("sign_in_wrong") { SignInContent(Screen.SignIn(wrong = true), origin, {}, { _, _ -> }) }
-    @Test fun signInCheckDetails() = shot("sign_in_check_details") { SignInContent(Screen.SignIn(checkDetails = true), origin, {}, { _, _ -> }) }
-    @Test fun twoStep() = shot("two_step") { TwoStepContent(Screen.TwoStep(attemptsLeft = 5, wrong = false), {}, {}) }
-    @Test fun twoStepWrong() = shot("two_step_wrong") { TwoStepContent(Screen.TwoStep(attemptsLeft = 3, wrong = true), {}, {}) }
-    @Test fun challengeEnded() = shot("challenge_ended") { ChallengeEndedContent({}, {}) }
-
-    // Step 1.7. The key and the codes below are made-up examples, not secrets.
-    private val setupKey = SignInFlow.SetupKey("EXAMPLEKEYEXAMPLEKEY2345", "otpauth://totp/Example?secret=EXAMPLEKEYEXAMPLEKEY2345")
-    private val exampleCodes = listOf("ab12-cd34", "ef56-gh78", "jk90-lm12", "np34-qr56", "st78-uv90")
-    @Test fun setUpTwoStep() = shot("setup_two_step") { SetUpTwoStepContent(Screen.SetUpTwoStep(null, false, 5), {}, {}, {}) }
-    @Test fun setUpTwoStepKey() = shot("setup_two_step_key") { SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, false, 5), {}, {}, {}) }
-    @Test fun setUpTwoStepKeyDark() = shot("setup_two_step_key_dark", dark = true) {
-        SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, true, 4), {}, {}, {})
-    }
-    @Test fun setUpTwoStepKeyLargeText() = shot("setup_two_step_key_text200", fontScale = 2f) {
-        SetUpTwoStepContent(Screen.SetUpTwoStep(setupKey, false, 5), {}, {}, {})
-    }
-    @Test fun recoveryCodes() = shot("recovery_codes") { RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGNED_IN), {}) }
-    @Test fun recoveryCodesDark() = shot("recovery_codes_dark", dark = true) {
-        RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGN_IN_AGAIN), {})
-    }
-    @Test fun recoveryCodesLargeText() = shot("recovery_codes_text200", fontScale = 2f) {
-        RecoveryCodesContent(Screen.RecoveryCodes(exampleCodes, SignInFlow.AfterCodes.SIGNED_IN), {})
-    }
-    @Test fun newPassword() = shot("new_password") { NewPasswordContent(Screen.NewPassword(null), {}, {}) }
-    @Test fun newPasswordRejected() = shot("new_password_rejected") { NewPasswordContent(Screen.NewPassword(PasswordRule.PERSONAL), {}, {}) }
-    @Test fun newPasswordDark() = shot("new_password_dark", dark = true) { NewPasswordContent(Screen.NewPassword(PasswordRule.WEAK), {}, {}) }
-    @Test fun refusalPlatformAccount() = refusal(Refusal.PLATFORM_ACCOUNT)
-    @Test fun refusalStudentWebOnly() = refusal(Refusal.STUDENT_WEB_ONLY)
-    @Test fun refusalSchoolClosed() = refusal(Refusal.SCHOOL_CLOSED)
-    @Test fun refusalTwoStepSetup() = refusal(Refusal.TWO_STEP_SETUP_REQUIRED)
-    @Test fun refusalPasswordChange() = refusal(Refusal.PASSWORD_CHANGE_REQUIRED)
-    @Test fun refusalUnknown() = refusal(Refusal.UNKNOWN)
-    @Test fun updateRequired() = shot("update_required") { UpdateRequiredScreen() }
     @Test fun demoChooseSchool() = shot("demo_choose_school") { DemoPickerContent(data, null, {}, {}) }
     @Test fun demoChooseRole() = shot("demo_choose_role") { DemoPickerContent(data, school, {}, {}, onReset = {}) }
 
@@ -317,6 +169,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     // Step 1.7: the account section appears only where the capability answer gives write access.
     @Test fun settingsAccount() = settingsShot("settings_account", account = true)
     @Test fun settingsAccountDark() = settingsShot("settings_account_dark", account = true, dark = true)
+    @Test fun settingsLargeText() = settingsShot("settings_text200", account = false, fontScale = 2f)
     // D-114: an expired config stays in use, marked stale, while the update keeps retrying.
     /** Taller screen: the stale notice sits at the foot of Settings, below the fold in Arabic. */
     @Test @Config(qualifiers = TALL_SCREEN) fun settingsConfigStale() = settingsShot("settings_config_stale", account = false, stale = true)
@@ -333,10 +186,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     }
 
     private fun settingsShot(
-        name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false, hint: RecoveryHint.Reason? = null,
-    ) = shot(name, familyFace = false, dark = dark) {
+        name: String, account: Boolean, dark: Boolean = false, stale: Boolean = false, hint: RecoveryHint.Reason? = null, fontScale: Float = 1f,
+    ) = shot(name, familyFace = false, fontScale = fontScale, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
-        val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
+        val source = DemoSource(data, DemoProgress(ShotMemory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
         val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }) }
         Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
             SettingsScreen(
@@ -350,32 +203,6 @@ abstract class ScreenScreenshots(private val lang: String) {
             )
         })
     }
-
-    // ---- signed in (Settings > Account, step 1.7) ----
-
-    private val noAccount = AccountActions({}, { _, _ -> }, {}, {}, {})
-    private fun account(name: String, state: AccountFlow.State, fontScale: Float = 1f, dark: Boolean = false) =
-        shot(name, familyFace = false, fontScale = fontScale, dark = dark) { AccountContent(PaddingValues(), state, noAccount) }
-    private val passwordForm = AccountFlow.State.Form(AccountFlow.Task.PASSWORD)
-    private val stepUp = AccountFlow.State.StepUp(AccountFlow.Task.PASSWORD)
-    @Test fun accountPassword() = account("account_password", passwordForm)
-    @Test fun accountPasswordDark() = account("account_password_dark", passwordForm, dark = true)
-    @Test fun accountPasswordLargeText() = account("account_password_text200", passwordForm, fontScale = 2f)
-    @Test fun accountPasswordWrong() =
-        account("account_password_wrong", passwordForm.copy(problem = AccountFlow.Problem.CurrentPasswordWrong))
-    @Test fun accountPasswordRejected() =
-        account("account_password_rejected", passwordForm.copy(problem = AccountFlow.Problem.Rejected(PasswordRule.WEAK)))
-    @Test fun accountNewCodes() = account("account_new_codes", AccountFlow.State.Form(AccountFlow.Task.RECOVERY_CODES))
-    @Test fun accountNewCodesOff() = account(
-        "account_new_codes_off", AccountFlow.State.Form(AccountFlow.Task.RECOVERY_CODES, problem = AccountFlow.Problem.TwoStepOff),
-    )
-    @Test fun stepUpPrompt() = account("step_up", stepUp)
-    @Test fun stepUpDark() = account("step_up_dark", stepUp, dark = true)
-    @Test fun stepUpLargeText() = account("step_up_text200", stepUp, fontScale = 2f)
-    @Test fun stepUpWrong() = account("step_up_wrong", stepUp.copy(problem = AccountFlow.Problem.WrongCode))
-    @Test fun accountCodes() = account("account_codes", AccountFlow.State.Codes(exampleCodes))
-    @Test fun accountCodesDark() = account("account_codes_dark", AccountFlow.State.Codes(exampleCodes), dark = true)
-    @Test fun accountCodesLargeText() = account("account_codes_text200", AccountFlow.State.Codes(exampleCodes), fontScale = 2f)
 
     // ---- demo: Today and the journeys, per role ----
 
@@ -410,6 +237,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun principalToday() = demo(Role.PRINCIPAL, Tab.Feature(Module.TODAY), "today")
     @Test fun principalApprovals() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals")
     @Test fun staffToday() = demo(Role.STAFF, Tab.Feature(Module.TODAY), "today")
+    @Test fun teacherTodayDark() = demo(Role.TEACHER, Tab.Feature(Module.TODAY), "today_dark", dark = true)
+    @Test fun staffTodayDark() = demo(Role.STAFF, Tab.Feature(Module.TODAY), "today_dark", dark = true)
+    @Test fun guardianSignaturesLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures_text200", fontScale = 2f)
+    @Test fun principalApprovalsLargeText() = demo(Role.PRINCIPAL, Tab.Feature(Module.APPROVALS), "approvals_text200", fontScale = 2f)
 
     // ---- the design system on its own ----
 
@@ -426,7 +257,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun welcomeLargeText() = shot("welcome_text200", fontScale = 2f) {
         WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
     }
-    @Test fun signInLargeText() = shot("sign_in_text200", fontScale = 2f) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_text200", fontScale = 2f)
 
     // ---- family (wiring step 3a): the child page and announcements, light, dark and at 200% text ----
@@ -444,12 +274,12 @@ abstract class ScreenScreenshots(private val lang: String) {
     ) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SCREEN_CLOCK)
             }
             // The app's Scaffold paints the page; without it the shot's root is see-through and dark mode showed a light page.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
@@ -474,12 +304,12 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun noticeFormEnd(name: String, fontScale: Float = 1f, write: (NoticesModel, String) -> Unit) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         shot("demo_guardian_$name", fontScale = fontScale) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SCREEN_CLOCK)
             }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 model.notices.refresh()
@@ -501,7 +331,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun childPartsShot(name: String, dark: Boolean = false, fontScale: Float = 1f, fromAttendance: Boolean = false) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         val page = runBlocking { (source.childPage(persona.children.first()) as ApiResult.Ok).value }
@@ -530,12 +360,12 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun timetableShot(name: String, dark: Boolean = false, fontScale: Float = 1f) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
         val source = DemoSource(
-            data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) },
+            data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) },
             nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
         )
         shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SCREEN_CLOCK)
             }
             // In the app the shell draws the canvas behind the screen; here the shot draws it, so dark mode reads right.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) { TimetableScreen(PaddingValues(0.dp), model) }
@@ -628,6 +458,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     @Test fun guardianTodayOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline", offline = true)
     @Test fun guardianNotificationsOffline() = demo(Role.GUARDIAN, Tab.Feature(Module.NOTIFICATIONS), "notifications_offline", offline = true)
+    @Test fun guardianTodayOfflineLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_text200", fontScale = 2f, offline = true)
     @Test fun guardianTodayOfflineDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_dark", dark = true, offline = true)
     @Test fun guardianTodayOfflineXl() =
         demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_offline_xl", size = DisplaySize.EXTRA_LARGE, offline = true)
@@ -647,13 +478,14 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun firstOpenTask(): String? {
         val persona = data.personasOf(school).first { it.role == Role.STUDENT }
-        val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "" })
+        val source = DemoSource(data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "" })
         return runBlocking { (source.homework() as? ApiResult.Ok)?.value?.firstOrNull { it.canSubmit && !it.submitted }?.id }
     }
     private val hw = Tab.Feature(Module.HOMEWORK)
     @Test fun studentHomework() = demo(Role.STUDENT, hw, "homework")
     @Test fun studentHomeworkXl() = demo(Role.STUDENT, hw, "homework_xl", size = DisplaySize.EXTRA_LARGE)
     @Test fun studentHomeworkDark() = demo(Role.STUDENT, hw, "homework_dark", dark = true)
+    @Test fun studentHomeworkLargeText() = demo(Role.STUDENT, hw, "homework_text200", fontScale = 2f)
     @Test fun studentHomeworkDarkXl() = demo(Role.STUDENT, hw, "homework_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
     @Test fun studentHomeworkOpen() = demo(Role.STUDENT, hw, "homework_open", focus = firstOpenTask())
     @Test fun studentHomeworkOpenXl() = demo(Role.STUDENT, hw, "homework_open_xl", size = DisplaySize.EXTRA_LARGE, focus = firstOpenTask())
@@ -678,12 +510,14 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun teacherExpenses() = demo(Role.TEACHER, exp, "expenses", schoolId = expSchool)
     @Test fun teacherExpensesXl() = demo(Role.TEACHER, exp, "expenses_xl", size = DisplaySize.EXTRA_LARGE, schoolId = expSchool)
     @Test fun teacherExpensesDark() = demo(Role.TEACHER, exp, "expenses_dark", dark = true, schoolId = expSchool)
+    @Test fun teacherExpensesLargeText() = demo(Role.TEACHER, exp, "expenses_text200", fontScale = 2f, schoolId = expSchool)
     @Test fun teacherExpensesDarkXl() =
         demo(Role.TEACHER, exp, "expenses_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, schoolId = expSchool)
     @Test fun teacherNewClaim() = demo(Role.TEACHER, exp, "expenses_new", focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherNewClaimXl() =
         demo(Role.TEACHER, exp, "expenses_new_xl", size = DisplaySize.EXTRA_LARGE, focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherNewClaimDark() = demo(Role.TEACHER, exp, "expenses_new_dark", dark = true, focus = NEW_CLAIM, schoolId = expSchool)
+    @Test fun teacherNewClaimLargeText() = demo(Role.TEACHER, exp, "expenses_new_text200", fontScale = 2f, focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherNewClaimDarkXl() =
         demo(Role.TEACHER, exp, "expenses_new_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true, focus = NEW_CLAIM, schoolId = expSchool)
     @Test fun teacherReceipt() = receiptShot("expenses_receipt")
@@ -699,7 +533,7 @@ abstract class ScreenScreenshots(private val lang: String) {
      */
     private fun receiptShot(name: String, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false, fontScale: Float = 1f) {
         val persona = data.personasOf(expSchool).first { it.role == Role.TEACHER }
-        val source = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
+        val source = DemoSource(data, DemoProgress(ShotMemory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
         val currency = data.school(expSchool).currency
         // The same claim in both languages, typed as the person would (the title is their own words, in English here).
         val form = ExpenseFormState(title = "Glue sticks for the art club", amount = "12.99", categoryId = "$expSchool-MAT", day = CalendarDate(2026, 12, 7))
@@ -710,7 +544,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         shot("demo_teacher_$name", familyFace = false, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = SCREEN_CLOCK)
             }
             // The screen's own background, as the shell gives it, so dark text sits on the dark canvas.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
@@ -725,6 +559,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianConcern() = demo(Role.GUARDIAN, concern, "concern")
     @Test fun guardianConcernXl() = demo(Role.GUARDIAN, concern, "concern_xl", size = DisplaySize.EXTRA_LARGE)
     @Test fun guardianConcernDark() = demo(Role.GUARDIAN, concern, "concern_dark", dark = true)
+    @Test fun guardianConcernLargeText() = demo(Role.GUARDIAN, concern, "concern_text200", fontScale = 2f)
     @Test fun guardianConcernDarkXl() = demo(Role.GUARDIAN, concern, "concern_xl_dark", size = DisplaySize.EXTRA_LARGE, dark = true)
     @Test fun guardianConcernDemoResult() = concernShot("concern_demo_result", ConcernView.DEMO_RESULT)
     @Test fun guardianConcernDemoResultXl() = concernShot("concern_demo_result_xl", ConcernView.DEMO_RESULT, size = DisplaySize.EXTRA_LARGE)
@@ -739,22 +574,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianConcernRealModeDarkXl() =
         concernShot("concern_real_mode_xl_dark", ConcernView.FORM, size = DisplaySize.EXTRA_LARGE, dark = true, real = true)
 
-    private fun concernShot(
-        name: String, view: ConcernView, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false, real: Boolean = false,
-        tried: Boolean = false,
-    ) {
-        val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
-        val demo = DemoSource(data, DemoProgress(Memory()), persona.id, today = { CalendarDate(2026, 12, 7) }, nowIso = { "" }, nowTime = { "09:40" })
-        // Real mode: the same screen over a source that says it is the platform, so the screen shows "not available".
-        val source = if (real) object : SchoolDataSource by demo { override val mode = SchoolDataSource.Mode.PLATFORM } else demo
-        shot("demo_guardian_$name", familyFace = true, size = size, dark = dark) {
-            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK) }
-            Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
-                RaiseConcernScreen(PaddingValues(0.dp), model, startWith = view, triedForTest = tried)
-            }
-        }
-    }
-
     // ---- dark (D-058), at Default and Extra large ----
 
     private val xl = DisplaySize.EXTRA_LARGE
@@ -764,7 +583,6 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun welcomeDarkXl() = shot("welcome_xl_dark", size = xl, dark = true) {
         WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {})
     }
-    @Test fun signInDark() = shot("sign_in_dark", dark = true) { SignInContent(Screen.SignIn(), origin, {}, { _, _ -> }) }
     @Test fun guardianTodayDark() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_dark", dark = true)
     @Test fun guardianTodayDarkXl() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "today_xl_dark", size = xl, dark = true)
     @Test fun guardianSignaturesDark() = demo(Role.GUARDIAN, Tab.Feature(Module.SIGNATURES), "signatures_dark", dark = true)
@@ -856,6 +674,10 @@ abstract class ScreenScreenshots(private val lang: String) {
             SheetFrame { ApprovalReviewContent(sampleRequest(), {}, {}) }
         }
 
+    @Test fun principalApprovalReviewLargeText() = shot("demo_principal_approval_review_text200", familyFace = false, fontScale = 2f) {
+        SheetFrame { ApprovalReviewContent(sampleRequest(), {}, {}) }
+    }
+
     private fun sampleRequest() = ApprovalRequest(
         "x", ApprovalKind.EXPENSE, if (arabic) "مستلزمات نادي العلوم" else "Science club supplies",
         if (arabic) "أ. ليلى حسن" else "Ms Laila Hassan", Money(35750, "QAR"), null,
@@ -898,7 +720,7 @@ private fun someOnTheWeb(demo: SchoolDataSource): SchoolDataSource = object : Sc
  * The demo data as an offline copy: saved once while "online" at 08:15 UTC on 7 Dec 2026, then every read
  * answers Offline, so the screens show the saved copy and its time.
  */
-private fun offlineCopyOf(demo: DemoSource): OfflineSource {
+internal fun offlineCopyOf(demo: DemoSource): OfflineSource {
     var online = true
     val network = object : SchoolDataSource by demo {
         override suspend fun today(childId: String?) = if (online) demo.today(childId) else ApiResult.Failed(ApiError.Offline)
@@ -940,13 +762,6 @@ private fun openFirstRoster(shell: ShellModel) {
     (shell.teaching.state.value.classes as? Load.Ready)?.value?.firstOrNull()?.let { shell.teaching.showRoster(it.id) }
 }
 
-private class Memory : DemoProgressStore {
-    private var saved: String? = null
-    override fun load() = saved
-    override fun save(json: String) { saved = json }
-    override fun clear() { saved = null }
-}
-
 private object NoConfig : ConfigStore {
     override fun current(): StoredConfig? = null
     override fun commit(config: StoredConfig) = Unit
@@ -954,8 +769,6 @@ private object NoConfig : ConfigStore {
     override val state = UpdaterState()
     override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
 }
-
-private const val SAVED_AT = 1_796_631_300_000L // 2026-12-07T08:15:00Z
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -976,31 +789,6 @@ class FrenchScreenshots : ScreenScreenshots("fr")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanScreenshots : ScreenScreenshots("de")
-
-/**
- * The screens French and German draw (names as passed to shot, without the language): every main screen once in
- * light and dark, the Extra large and 200% text cases where long words wrap, and More > Language.
- */
-private val LATIN_SET = setOf(
-    "welcome", "welcome_dark", "welcome_xl", "sign_in", "sign_in_dark", "two_step_wrong", "refusal_two_step_setup_required",
-    "update_required", "demo_choose_role", "settings",
-    "demo_guardian_today", "demo_guardian_today_dark", "demo_guardian_today_xl", "demo_guardian_today_xl_dark",
-    "demo_guardian_today_text200", "demo_guardian_more", "demo_guardian_more_dark",
-    "demo_guardian_language", "demo_guardian_language_dark", "demo_guardian_language_xl",
-    "demo_guardian_signatures", "demo_guardian_signatures_dark", "demo_guardian_fees", "demo_guardian_fees_dark",
-    "demo_guardian_concern", "demo_guardian_concern_dark", "demo_guardian_events", "demo_guardian_event_dark", "demo_guardian_forms", "demo_guardian_slip_dark",
-    "demo_guardian_notice_cancel_dark",
-    "demo_guardian_notice_absence_dark",
-    "demo_guardian_notifications",
-    "demo_student_today", "demo_student_today_dark", "demo_student_homework", "demo_student_homework_dark",
-    "demo_student_grades", "demo_student_grades_dark",
-    "demo_teacher_today", "demo_teacher_today_xl", "demo_teacher_attendance", "demo_teacher_attendance_dark",
-    "demo_teacher_attendance_xl_dark", "demo_teacher_expenses_new", "demo_teacher_expenses_new_dark",
-    "demo_principal_today", "demo_principal_today_dark", "demo_principal_today_xl_dark",
-    "demo_principal_today_other_script", "demo_principal_today_other_script_dark",
-    "demo_principal_approvals", "demo_principal_approvals_dark", "demo_principal_approval_review",
-    "demo_principal_approval_review_dark", "demo_staff_today", "appearance", "appearance_dark", "appearance_xl",
-)
 
 /** The demo's priced class trip, the event page with the most on it. */
 private const val TRIP = "demo-event-trip"
@@ -1051,16 +839,12 @@ private fun pickupTried(notices: NoticesModel, childId: String) {
 private const val PHONE_DENSITY = "+420dpi"
 private const val TALL_SCREEN = "+h1100dp"
 
-
 /** How far the receipt shots scroll into the new-claim card (pixels), so the receipt shows. */
 private const val RECEIPT_SCROLL = 1100
 private const val FORM_END_OFFSET = 100_000
 
 /** The screenshots' fixed clock; items "hours ago" are dated from it, as the app does from the real one. */
 internal val SHOT_NOW: Instant = Instant.parse("2026-12-07T09:40:00Z")
-
-/** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
-private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
 /** Made-up messages in the school's language: unread, starred, with replies, a long preview, and a sent one whose names are withheld. */
 internal fun inboxMail(arabic: Boolean): List<MailItem> {
