@@ -22,6 +22,25 @@ Next items (no owner approval needed), sent to the liaison:
    MainActivity (`ShellTestApp`); fix if the flag is lost or left behind.
 2. **Transport (security, tests).** MASVS NETWORK-1: no test drives `KtorTransport` itself (TLS only, redirects off).
 3. **Masked fields (privacy, tests).** MASVS: unverified that Compose blocks Copy and Cut on a masked password field.
+Later the same night: #138 (D-165), #139 (D-166) and #140 (D-167) did the three items above. Next, in the liaison's
+order (one PR each, a decision number and mutation checks where they apply; skip one that exists and say so):
+1. **Accessibility sweep:** done in D-168 (`A11ySweepTest`: names and 48 dp); still to do here: heading roles on
+   screen titles, no unlabelled icon-only button, focus order.
+2. **Child-safety data flow:** no log call or exception message carries fields of `Me`, `ChildPage`,
+   `NotificationItem` (or other personal models).
+3. **Colour contrast AA:** a JVM test that every text and background token pair, each theme, light and dark, meets
+   4.5:1 (body) and 3:1 (large text, icons); fix tokens with screenshots if one fails. Check `ContrastTest` first.
+4. **Error and offline sweep:** each main screen shows a clear message and a retry, and no stale personal data after
+   sign-out.
+5. **Process death on forms in progress** (absence notice, claim, message draft): survive or not, decided for
+   privacy (never a password), recorded as a decision.
+6. **String completeness:** every key in EN, AR, FR and DE, no untranslated placeholder, six Arabic plural forms.
+7. **Shared-module test gaps.**
+Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9, the tablet welcome copy,
+X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
+State (new session, 22 Dec late): #140 merged (main 7a62d3f); #141 (D-168) merged with main and open; next is item 1's rest
+(headings, focus order). Note: `scripts/local-core/run-core-tests.sh` fails on main since #139, because it compiles
+`KtorTransportTest` (Gradle-only, needs OkHttp); excluding `net/ktor` tests there gives 691 passed. Fix as its own PR.
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
