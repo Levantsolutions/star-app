@@ -317,6 +317,8 @@
     <string name="settings_open_os_settings">Ouvrir les paramètres du téléphone</string>
     <string name="settings_app_lock">Verrouiller l’application</string>
     <string name="settings_app_lock_body">Demander votre empreinte, votre visage ou votre code PIN après 5 minutes d’absence.</string>
+    <string name="settings_app_lock_needs_screen_lock">Définissez un verrouillage de l’écran sur ce téléphone pour utiliser le verrouillage de l’application.</string>
+    <string name="lock_sign_in_again">Se reconnecter à la place</string>
     <string name="settings_privacy">Confidentialité</string>
     <string name="settings_about">À propos</string>
     <string name="settings_check_updates">Rechercher des mises à jour</string>

@@ -5,6 +5,7 @@ import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Role
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
 
@@ -26,6 +27,44 @@ interface AppServices : SignOutsSettling {
     fun dropRefusedSession(personId: String? = null)
     fun offlineStore(s: SchoolSession): OfflineStore
     fun checkoutMemory(s: SchoolSession): CheckoutMemory
+
+    /** The app lock bound to a key (MASVS-GAP-7, D-142); none by default. */
+    val sessionLock: SessionLock get() = SessionLock.None
+}
+
+/** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
+interface SessionLock {
+    /**
+     * The saved session when it is sealed under the app lock and the app is locked: only its role and expiry, nothing
+     * personal. Null when there is no such session, or the lock is open.
+     */
+    fun lockedSession(): LockedSession?
+
+    /** True while the session is sealed under the app lock. */
+    fun sealsSession(): Boolean
+
+    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
+    fun closeLock()
+
+    /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
+    fun forgetLockedSession()
+
+    /** Makes the app lock's key ahead of a sign-in, off the main thread. */
+    fun prepareLock()
+
+    /** No app lock key (tests, and the default). */
+    object None : SessionLock {
+        override fun lockedSession(): LockedSession? = null
+        override fun sealsSession() = false
+        override fun closeLock() = Unit
+        override fun forgetLockedSession() = Unit
+        override fun prepareLock() = Unit
+    }
+}
+
+/** What a locked app knows of its saved session (D-142): the role for the lock screen's look, and when it expires. */
+data class LockedSession(val role: Role?, val expiresAtMillis: Long) {
+    fun isExpired(nowMillis: Long) = nowMillis >= expiresAtMillis
 }
 
 /** The part of [AppServices] a sign-in waits on (D-139). */

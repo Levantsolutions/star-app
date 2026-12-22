@@ -1,0 +1,129 @@
+package com.starucation.app.platform
+
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The lock layer's rules for the saved session and the offline copy (MASVS-GAP-7, D-142), with a software key. */
+class SessionSealTest {
+    private val keys = SoftKeys()
+    private val lock = LockLayer(keys, MapEntries())
+    private var offlineCleared = 0
+    private val seal = SessionSeal(lock) { offlineCleared++ }
+
+    @Test
+    fun aLockedOnPersonsSessionIsSealedAndOpensOnlyWhileOpen() {
+        val stored = seal.session(wanted = true, name = "sessions", text = "{token}")
+        assertTrue(stored.sealed)
+        assertFalse(stored.text.contains("{token}"))
+        assertEquals("{token}", seal.sessionFromStore("sessions", stored.text))
+        lock.close()
+        assertNull(seal.sessionFromStore("sessions", stored.text))
+    }
+
+    @Test
+    fun theFirstSealWipesAnOfflineCopyLeftInTheClear() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        assertEquals(1, offlineCleared)
+    }
+
+    @Test
+    fun aLockedOffPersonsSessionIsStoredAsBeforeAndTheKeyGoes() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        val stored = seal.session(wanted = false, name = "sessions", text = "{token}")
+        assertFalse(stored.sealed)
+        assertEquals("{token}", stored.text)
+        assertFalse(lock.active())
+        assertNull(keys.pair)
+        assertEquals(2, offlineCleared)
+    }
+
+    @Test
+    fun aPhoneThatCannotHoldTheKeyStoresAsBefore() {
+        keys.canHold = false
+        val stored = seal.session(wanted = true, name = "sessions", text = "{token}")
+        assertFalse(stored.sealed)
+        assertEquals("{token}", stored.text)
+        assertFalse(lock.active())
+    }
+
+    @Test
+    fun aSecondSaveWhileOpenKeepsTheSameDataKey() {
+        val first = seal.session(wanted = true, name = "sessions", text = "{a}")
+        seal.session(wanted = true, name = "sessions", text = "{b}")
+        // The copy sealed under the first save still opens: no new data key, no second wipe.
+        assertEquals("{a}", seal.sessionFromStore("sessions", first.text))
+        assertEquals(1, offlineCleared)
+    }
+
+    @Test
+    fun withTheLayerOnACopyIsSealedAndNotWrittenWhileLocked() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        val sealed = seal.copyToStore("copy:home", "child data")!!
+        assertTrue(lock.isSealed(sealed))
+        assertEquals("child data", seal.copyFromStore("copy:home", sealed))
+        lock.close()
+        assertNull(seal.copyToStore("copy:home", "child data"))
+        assertNull(seal.copyFromStore("copy:home", sealed))
+    }
+
+    @Test
+    fun withTheLayerOnACopyInTheClearIsNotRead() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        assertNull(seal.copyFromStore("copy:home", "child data"))
+    }
+
+    @Test
+    fun withTheLayerOffCopiesAreAsBefore() {
+        assertEquals("child data", seal.copyToStore("copy:home", "child data"))
+        assertEquals("child data", seal.copyFromStore("copy:home", "child data"))
+        assertEquals("{token}", seal.sessionFromStore("sessions", "{token}"))
+    }
+
+    @Test
+    fun itNeverPrintsTheSession() =
+        assertEquals("Stored(sealed=true)", seal.session(wanted = true, name = "sessions", text = "{token}").toString())
+
+    @Test
+    fun aSignInWhileLockedSealsUnderANewDataKeyAndWipesTheOldCopy() {
+        seal.session(wanted = true, name = "sessions", text = "{old}")
+        val oldCopy = seal.copyToStore("copy:home", "old child data")!!
+        lock.close() // locked, then the person signs in again (a 401)
+        val stored = seal.session(wanted = true, name = "sessions", text = "{new}")
+        assertTrue(stored.sealed)
+        assertEquals("{new}", seal.sessionFromStore("sessions", stored.text))
+        assertNull(seal.copyFromStore("copy:home", oldCopy))
+        assertEquals(2, offlineCleared)
+    }
+
+    @Test
+    fun aCopyWrittenAsTheLockClosesIsNotWrittenAndNothingThrows() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        lock.close()
+        assertNull(seal.copyToStore("copy:home", "child data"))
+        assertNull(lock.sealOrNull("copy:home", "child data"))
+    }
+
+    @Test
+    fun aKeyAndroidEndedIsReplacedWhenTheLockIsTurnedOnAgain() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        keys.gone = true // as after a new fingerprint on Android 8 to 10
+        lock.close()
+        keys.gone = false
+        keys.pair = null // ensure() makes a new pair, as the real one does for an ended key
+        val stored = seal.session(wanted = true, name = "sessions", text = "{token}")
+        lock.close()
+        assertTrue(lock.open(lock.unlockCipher()))
+        assertEquals("{token}", seal.sessionFromStore("sessions", stored.text))
+    }
+
+    @Test
+    fun aKeyMadeAheadForAPersonWhoseLockIsOffDoesNotStay() {
+        lock.prepare()
+        seal.session(wanted = false, name = "sessions", text = "{token}")
+        assertNull(keys.pair)
+        assertEquals(0, offlineCleared)
+    }
+}

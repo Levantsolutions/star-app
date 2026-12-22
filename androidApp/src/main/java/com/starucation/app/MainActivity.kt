@@ -17,9 +17,6 @@ import android.os.LocaleList
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
-import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -38,9 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.rememberDisplaySize
@@ -95,6 +92,22 @@ class MainActivity : FragmentActivity() {
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
     private val graph get() = (application as StarApplication).graph
     private val locked = mutableStateOf(false)
+    /** Opens the app lock's key (MASVS-GAP-7, D-142). */
+    private val keyPrompt by lazy { com.starucation.app.platform.AppLockPrompt(this, graph.sessionLock.lock) }
+    /** Locks a sealed session after 5 minutes in the background, so its data leaves memory then, not at the return. */
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val lockInBackground = Runnable {
+        if (vm.locking.lockNow()) {
+            setLocked(true)
+            // The app is in the background, so the screen would not change until the return: the composition goes now,
+            // and with it the session's screens, their models and their work (D-142). It is made again at the return.
+            (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
+                ?.disposeComposition()
+            uiDropped = true
+        }
+    }
+    /** True once the composition was dropped by [lockInBackground]: the return makes it again. */
+    private var uiDropped = false
 
 
     override fun attachBaseContext(base: Context) {
@@ -115,6 +128,7 @@ class MainActivity : FragmentActivity() {
         // Counts this start before any bundle is read; rolls back after two starts that never drew a frame.
         if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
+        liveWindows.incrementAndGet()
         enableEdgeToEdge()
         // Cold start with a restored session: lock if the app was away long enough (also after process death). The
         // session may still be opening (Starting): then the lock is decided as it first shows.
@@ -126,10 +140,25 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         // Wall-clock time, saved, so the lock also works after the process is killed in the background.
         prefs.edit().putLong("backgroundedAt", System.currentTimeMillis()).apply()
+        // Best effort: a phone may pause the app before this runs; the return checks again (D-142).
+        if (!isChangingConfigurations) handler.postDelayed(lockInBackground, LOCK_AFTER_MILLIS)
+    }
+
+    override fun onDestroy() {
+        // A timer left by this activity never fires on the shared ViewModel after it is made again (a language change
+        // while away): the new activity posts its own at its next stop (D-142).
+        handler.removeCallbacks(lockInBackground)
+        // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
+        // next start finds the session sealed and opens on the lock.
+        // Only when it was the last open window: another (a second task, a new window) may still show the session.
+        if (liveWindows.decrementAndGet() == 0 && isFinishing) graph.sessionLock.closeLock()
+        super.onDestroy()
     }
 
     override fun onStart() {
         super.onStart()
+        handler.removeCallbacks(lockInBackground)
+        if (uiDropped) { uiDropped = false; setContent { Root() } }
         graph.updateIfDue(this)
         noteLock()
         if (locked.value) askToUnlock()
@@ -139,7 +168,8 @@ class MainActivity : FragmentActivity() {
         // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
         // again (a language change), never opens it unlocked.
         when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
-            LockNow.LOCK -> setLocked(true)
+            // A sealed session also leaves memory (D-142); one that is not sealed keeps the screen-only lock.
+            LockNow.LOCK -> { setLocked(true); vm.locking.lockNow() }
             LockNow.PENDING -> vm.coldLockPending.value = true
             LockNow.NONE -> Unit
         }
@@ -243,22 +273,23 @@ class MainActivity : FragmentActivity() {
         return demoLanguage(chosen = chosenLanguage(), shown = currentLanguage(), schoolLanguage = school?.language)
     }
 
-    private fun lockOnFor(role: Role): Boolean = appLockOn(role)
+    private fun lockOnFor(role: Role): Boolean = graph.sessionLock.lockOn(role)
 
     /** Default on for administrators and staff, off for guardians and students (section 11). */
-    private fun appLockOn(role: Role? = (vm.screen.value as? Screen.Signed)?.session?.me?.role): Boolean =
-        prefs.getBoolean("appLock", role != null && role != Role.GUARDIAN && role != Role.STUDENT)
-
     private fun askToUnlock() {
-        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { setLocked(false) }
-        })
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle(getString(R.string.settings_app_lock))
-                .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-                .build(),
-        )
+        // A sealed session opens only with the key the prompt releases (D-142).
+        if (vm.screen.value is Screen.Locked) {
+            keyPrompt.open(onOpened = { setLocked(false); vm.locking.unlocked() }, onGone = ::signInFromLock)
+            return
+        }
+        // No key on this phone: the screen-only lock, as before (on Android 9 and 10 with a prompt the library accepts).
+        keyPrompt.confirm { setLocked(false) }
+    }
+
+    /** The sealed session goes, unread, and the person signs in again (D-142): a key gone, or their choice at the lock. */
+    private fun signInFromLock() {
+        setLocked(false)
+        vm.locking.keyGone()
     }
 
     private fun killSwitches(): KillSwitches = graph.killSwitches()
@@ -279,19 +310,20 @@ class MainActivity : FragmentActivity() {
                 if (holdForLock) { setLocked(true); askToUnlock() }
             }
         }
-        val isLocked = locked.value || holdForLock
+        val isLocked = locked.value || holdForLock || screen is Screen.Locked
+        // A start that finds the session sealed opens on the lock and asks at once (D-142).
+        LaunchedEffect(screen) { if (screen is Screen.Locked && !locked.value) { setLocked(true); askToUnlock() } }
         // Confirms a clean start only after the first frame is drawn with the current bundles.
         // Not the blank Starting frame: a bundle that breaks the screen the app opens on must still count as a failed
         // start, so it is rolled back (D-129).
-        val opened = screen != Screen.Starting && !locked.value
+        val opened = screen != Screen.Starting && screen !is Screen.Locked && !locked.value
         LaunchedEffect(opened) { if (opened) { withFrameNanos { }; graph.updater?.confirmCleanStart() } }
         // No session showing (signed out, a 401, a refusal, the update screen): nothing to lock, so a lock left from
         // that session never falls on the next person who signs in (D-129).
-        LaunchedEffect(screen) {
-            if (screen !is Screen.Signed && screen != Screen.Starting && (locked.value || prefs.getBoolean(LOCKED_KEY, false))) setLocked(false)
-        }
+        LaunchedEffect(screen) { if (nothingToLock(screen) && (locked.value || prefs.getBoolean(LOCKED_KEY, false))) setLocked(false) }
         val role = when (val s = screen) {
             is Screen.Signed -> s.session.me.role
+            is Screen.Locked -> s.role
             else -> null
         }
         // Display size is kept per person on this phone (per demo role in the demo), under a hashed key.
@@ -326,10 +358,19 @@ class MainActivity : FragmentActivity() {
                     Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    com.starucation.app.ui.components.PrimaryButton(
-                        androidx.compose.ui.res.stringResource(R.string.settings_app_lock), ::askToUnlock,
-                        Modifier.padding(com.starucation.app.ui.theme.StarSpace.xl),
-                    )
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        com.starucation.app.ui.components.PrimaryButton(
+                            androidx.compose.ui.res.stringResource(R.string.settings_app_lock), ::askToUnlock,
+                            Modifier.padding(com.starucation.app.ui.theme.StarSpace.xl),
+                        )
+                        // A sealed session that will not open (a sensor that fails, a key the phone broke) is never a
+                        // dead end: it can be left, unread, to sign in again (D-142).
+                        if (screen is Screen.Locked) {
+                            com.starucation.app.ui.components.QuietButton(
+                                androidx.compose.ui.res.stringResource(R.string.lock_sign_in_again), ::signInFromLock,
+                            )
+                        }
+                    }
                 }
             } else when (val s = screen) {
                 // Nothing yet: the saved session is being opened off the main thread (PERF-2).
@@ -347,6 +388,8 @@ class MainActivity : FragmentActivity() {
                 is Screen.Signed -> CompositionLocalProvider(LocalConfigSync provides graph::syncConfig) { SignedShell(s, look) }
                 is Screen.Demo -> DemoShell(s, look, demoLanguage)
                 Screen.UpdateRequired -> UpdateRequiredScreen()
+                // Drawn as the lock above; nothing of the session exists to draw (D-142).
+                is Screen.Locked -> Box(Modifier.fillMaxSize())
             }
         } }
     }
@@ -371,7 +414,7 @@ class MainActivity : FragmentActivity() {
         // Work kept from before a sign-in again comes back once, into this new session's models (D-131); a shell made
         // again for the same session (the lock, a language change) gets nothing.
         val restored = remember(s.session.token) { vm.kept.take(s.session.token)?.also(model::restore) }
-        var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
+        var lock by remember { mutableStateOf(graph.sessionLock.lockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()
         // Read off the main thread: the check opens the stored bundle (D-114).
         val configStale by produceState(false) { value = withContext(Dispatchers.IO) { graph.configStale() } }
@@ -407,7 +450,16 @@ class MainActivity : FragmentActivity() {
                     padding,
                     SettingsActions(
                         theme = look.theme, onTheme = look.onTheme,
-                        appLock = lock, onAppLock = { lock = it; prefs.edit().putBoolean("appLock", it).apply() },
+                        appLock = lock,
+                        // Turning it on or off asks first, then seals the saved session or opens it again (D-142).
+                        onAppLock = { on ->
+                            keyPrompt.confirm {
+                                graph.sessionLock.setLockChoice(on)
+                                lock = on
+                                scope.launch(Dispatchers.IO) { graph.saveSession(s.session) }
+                            }
+                        },
+                        appLockAvailable = graph.sessionLock.deviceSecure(),
                         schoolOrigin = vm.webOrigin,
                         onSignOut = {
                             prefs.edit().remove(displaySizeKey(s) + ".child").apply()
@@ -451,6 +503,8 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Set while the app is locked and not yet unlocked (D-129). Nothing personal: a yes or no. */
         private const val LOCKED_KEY = "lockedOpen"
+        /** Open activities in this process: the data key is closed for good only when the last one finishes (D-142). */
+        private val liveWindows = java.util.concurrent.atomic.AtomicInteger(0)
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
     }
 }
@@ -465,6 +519,9 @@ internal fun withLatinDigits(locale: Locale): Locale =
  * True when [screen] is a session that has just opened while a cold-start lock was pending and the lock is on for
  * this person: it is then drawn locked from its first frame (PERF-2). Any other screen never waits for the lock.
  */
+internal fun nothingToLock(screen: Screen): Boolean =
+    screen !is Screen.Signed && screen !is Screen.Locked && screen != Screen.Starting
+
 internal fun holdForColdLock(screen: Screen, pending: Boolean, lockOn: (Role) -> Boolean): Boolean =
     pending && screen is Screen.Signed && lockOn(screen.session.me.role)
 

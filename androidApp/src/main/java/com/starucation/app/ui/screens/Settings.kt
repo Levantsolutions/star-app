@@ -68,6 +68,8 @@ data class SettingsActions(
     val onTheme: (StarThemeName) -> Unit,
     val appLock: Boolean,
     val onAppLock: (Boolean) -> Unit,
+    /** False when the phone has no screen lock: the app lock cannot ask for anything, so it is off and says why (D-142). */
+    val appLockAvailable: Boolean = true,
     val schoolOrigin: String,
     val onSignOut: () -> Unit,
     /** Shown only when the capability answer lists `account.password` / `account.recovery` with write access. */
@@ -122,13 +124,17 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
         item {
             // The whole row is the switch, so TalkBack reads the label with its state.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).toggleable(value = a.appLock, role = Role.Switch, onValueChange = a.onAppLock),
+                Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)
+                    .toggleable(value = a.appLock, enabled = a.appLockAvailable, role = Role.Switch, onValueChange = a.onAppLock),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(stringResource(R.string.settings_app_lock_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = a.appLock, onCheckedChange = null,
+                Switch(checked = a.appLock, onCheckedChange = null, enabled = a.appLockAvailable,
                     colors = SwitchDefaults.colors(checkedTrackColor = StarColors.emerald, checkedThumbColor = StarColors.surface))
             }
+        }
+        if (!a.appLockAvailable) {
+            item { Text(stringResource(R.string.settings_app_lock_needs_screen_lock), style = MaterialTheme.typography.bodyMedium) }
         }
 
         accountSection(a)

@@ -79,6 +79,13 @@ class AppGraph(private val context: Context) : AppServices {
     }
     private val offline = SecureStore(context, "offline")
     private val checkouts = SecureStore(context, "checkout")
+
+    /** Held by the wipe and by every offline-copy call (SEC-6). */
+    private val accountLock = java.util.concurrent.locks.ReentrantLock()
+
+    /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
+    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, SESSIONS)
+
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
     // ---- app config (nightly update) -----------------------------------------
@@ -246,7 +253,15 @@ class AppGraph(private val context: Context) : AppServices {
      * session that can be used (none, or expired), what a 401 left goes once too old, before anyone signs in (D-139).
      */
     override fun savedSession(): SchoolSession? {
-        return savedSessionIn(sessionStore, SESSIONS, { parseSavedSession(it, host) }, System.currentTimeMillis()) { sweepStaleAccountData() }
+        // A session sealed under the app lock opens only while the lock is open (D-142); the start asks lockedSession() first.
+        val open: (String) -> SchoolSession? = { raw ->
+            sessionLock.sessionFromStore(raw)?.let { parseSavedSession(it, host) }
+        }
+        val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
+        // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
+        // changed) is sealed, or opened, to match the lock now (D-142).
+        if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
+        return session
     }
 
     override fun saveSession(s: SchoolSession) {
@@ -260,7 +275,12 @@ class AppGraph(private val context: Context) : AppServices {
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
         // and the next start asks to sign in again.
-        try { sessionStore.write(SESSIONS, text) } catch (ignored: SecureStore.Unavailable) { }
+        try {
+            sessionStore.write(SESSIONS, sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text))
+        } catch (ignored: SecureStore.Unavailable) {
+        } catch (ignored: java.security.GeneralSecurityException) {
+            // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
+        }
     }
 
     /**
@@ -283,10 +303,14 @@ class AppGraph(private val context: Context) : AppServices {
         return object : OfflineStore {
             // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
             private fun mine() = offline.read("owner") == owner
-            override fun read(name: String) = accountLock.withLock { if (mine()) offline.read("copy:$name") else null }
+            // With the app lock on, each copy is sealed under its key too (D-142): unreadable and not written while locked.
+            override fun read(name: String) = accountLock.withLock {
+                if (mine()) offline.read("copy:$name")?.let { raw -> sessionLock.copyFromStore("copy:$name", raw) } else null
+            }
             override fun write(name: String, value: String) = accountLock.withLock {
-                if (mine()) {
-                    offline.write("copy:$name", value)
+                val sealed = sessionLock.copyToStore("copy:$name", value)
+                if (mine() && sealed != null) {
+                    offline.write("copy:$name", sealed)
                     // When the copy was last written, so a copy no one signs in to read again goes after 7 days (D-139).
                     offline.write(StaleAccountData.WRITTEN, System.currentTimeMillis().toString())
                 }
@@ -352,6 +376,8 @@ class AppGraph(private val context: Context) : AppServices {
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     private fun wipeAccount(personId: String?) = accountLock.withLock {
         sessionStore.clear()
+        // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
+        sessionLock.forget()
         offline.clear()
         checkouts.clear()
         // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
@@ -389,8 +415,6 @@ class AppGraph(private val context: Context) : AppServices {
         }
     }
 
-    /** Held by the wipe and by every offline-copy call (SEC-6). */
-    private val accountLock = java.util.concurrent.locks.ReentrantLock()
 
     // ---- push -------------------------------------------------------------------
     // None until the owner approves a push service near the store release (D-061). Notifications and Today
