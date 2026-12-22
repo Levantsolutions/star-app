@@ -25,8 +25,15 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/** The real app with a software store key (Robolectric has no Keystore); the Dev host is unset, so nothing is reached. */
-class ShellTestApp : StarApplication() {
+/**
+ * The real app with a software store key (Robolectric has no Keystore); the Dev host is unset, so nothing is reached.
+ * WorkManager runs its work in place here: the start schedules the nightly config check (it found no WorkManager before
+ * and threw on a background thread, failing the next test that collects stray coroutine errors).
+ */
+class ShellTestApp : StarApplication(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().setExecutor { it.run() }.setTaskExecutor { it.run() }.build()
+
     private val key: Aead by lazy {
         AeadConfig.register()
         KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(Aead::class.java)
@@ -48,8 +55,9 @@ class ShellSecureWindowTest {
 
     private fun MainActivity.isSecure() = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
 
+    // The clock moves too: Compose draws on frame callbacks, which a paused looper runs only as time passes.
     private fun settle(times: Int = 1) = repeat(times) {
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(FRAME_MS))
         Thread.sleep(SETTLE_MS)
     }
 
@@ -88,6 +96,7 @@ class ShellSecureWindowTest {
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
         const val SETTLE_MS = 20L
+        const val FRAME_MS = 50L
         const val MAX_WAITS = 250
     }
 }
