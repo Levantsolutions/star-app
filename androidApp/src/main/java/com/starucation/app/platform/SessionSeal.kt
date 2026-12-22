@@ -16,7 +16,11 @@ internal class SessionSeal(private val lock: LockLayer, private val clearOffline
 
     @Suppress("TooGenericExceptionCaught")
     fun session(wanted: Boolean, name: String, text: String): Stored {
-        if (wanted && lock.supported() && (lock.isOpen() || turnOn())) return Stored(lock.seal(name, text), sealed = true)
+        if (wanted && lock.supported()) {
+            // Sealed under the open data key, or a new one when the layer is locked or off (a sign-in).
+            val sealed = lock.sealOrNull(name, text) ?: if (turnOn()) lock.sealOrNull(name, text) else null
+            if (sealed != null) return Stored(sealed, sealed = true)
+        }
         if (lock.active()) {
             lock.turnOff()
             clearOffline()
@@ -35,7 +39,7 @@ internal class SessionSeal(private val lock: LockLayer, private val clearOffline
 
     /** An offline copy as stored, or null when it must not be written now (the layer is on and locked). */
     fun copyToStore(name: String, value: String): String? =
-        if (lock.active()) lock.takeIf { it.isOpen() }?.seal(name, value) else value
+        if (lock.active()) lock.sealOrNull(name, value) else value
 
     /** An offline copy as read: opened when sealed, nothing while locked, nothing in the clear while the layer is on. */
     fun copyFromStore(name: String, raw: String): String? = when {

@@ -2,6 +2,7 @@ package com.starucation.app.platform
 
 import android.os.Build
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -19,7 +20,7 @@ internal class AppLockPrompt(private val activity: FragmentActivity, private val
     fun open(onOpened: () -> Unit, onGone: () -> Unit) {
         val cipher = try {
             lock.unlockCipher()
-        } catch (e: LockKeys.Gone) {
+        } catch (ignored: LockKeys.Gone) {
             onGone()
             return
         } catch (ignored: Exception) {
@@ -35,13 +36,27 @@ internal class AppLockPrompt(private val activity: FragmentActivity, private val
         prompt.authenticate(info(withCredential = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R), BiometricPrompt.CryptoObject(cipher))
     }
 
-    /** Asks the person to authenticate before the lock is turned on or off; [onOk] runs only after they did. */
+    /**
+     * Asks the person to authenticate with no key: before the lock is turned on or off, and for the screen-only lock of
+     * a phone that cannot hold the key. [onOk] runs only after they did.
+     */
     fun confirm(onOk: () -> Unit) {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
         })
-        // No key here, so the PIN is offered on every version, as the event-bound lock always did.
-        prompt.authenticate(info(withCredential = true))
+        prompt.authenticate(withoutKey())
+    }
+
+    /**
+     * Any biometric or the phone's PIN. Android 9 and 10 refuse a strong biometric paired with the PIN (the biometric
+     * library throws), so there a weak biometric is paired with it; the lock this asks for is the screen-only one.
+     */
+    private fun withoutKey(): BiometricPrompt.PromptInfo {
+        val pinPaired = Build.VERSION.SDK_INT in Build.VERSION_CODES.P until Build.VERSION_CODES.R
+        return BiometricPrompt.PromptInfo.Builder()
+            .setTitle(activity.getString(R.string.settings_app_lock))
+            .setAllowedAuthenticators((if (pinPaired) BIOMETRIC_WEAK else BIOMETRIC_STRONG) or DEVICE_CREDENTIAL)
+            .build()
     }
 
     /**

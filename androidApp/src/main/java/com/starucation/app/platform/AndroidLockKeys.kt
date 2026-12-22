@@ -37,6 +37,8 @@ class AndroidLockKeys(private val context: Context) : LockKeys {
 
     @Suppress("TooGenericExceptionCaught")
     override fun ensure(): Boolean = try {
+        // A key Android has ended (on Android 8 to 10, a new fingerprint) is replaced, not reused.
+        if (keyStore.containsAlias(ALIAS) && !usable()) delete()
         if (!keyStore.containsAlias(ALIAS)) generate()
         true
     } catch (ignored: Exception) {
@@ -81,6 +83,13 @@ class AndroidLockKeys(private val context: Context) : LockKeys {
         } catch (e: KeyPermanentlyInvalidatedException) {
             throw LockKeys.Gone().apply { initCause(e) }
         }
+    }
+
+    private fun usable(): Boolean = try {
+        unwrapCipher()
+        true
+    } catch (ignored: LockKeys.Gone) {
+        false
     }
 
     override fun unwrap(cipher: Cipher, wrapped: ByteArray): ByteArray = cipher.doFinal(wrapped)

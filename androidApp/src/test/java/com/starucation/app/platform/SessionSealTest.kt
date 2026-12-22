@@ -85,4 +85,37 @@ class SessionSealTest {
     @Test
     fun itNeverPrintsTheSession() =
         assertEquals("Stored(sealed=true)", seal.session(wanted = true, name = "sessions", text = "{token}").toString())
+
+    @Test
+    fun aSignInWhileLockedSealsUnderANewDataKeyAndWipesTheOldCopy() {
+        seal.session(wanted = true, name = "sessions", text = "{old}")
+        val oldCopy = seal.copyToStore("copy:home", "old child data")!!
+        lock.close() // locked, then the person signs in again (a 401)
+        val stored = seal.session(wanted = true, name = "sessions", text = "{new}")
+        assertTrue(stored.sealed)
+        assertEquals("{new}", seal.sessionFromStore("sessions", stored.text))
+        assertNull(seal.copyFromStore("copy:home", oldCopy))
+        assertEquals(2, offlineCleared)
+    }
+
+    @Test
+    fun aCopyWrittenAsTheLockClosesIsNotWrittenAndNothingThrows() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        lock.close()
+        assertNull(seal.copyToStore("copy:home", "child data"))
+        assertNull(lock.sealOrNull("copy:home", "child data"))
+    }
+
+    @Test
+    fun aKeyAndroidEndedIsReplacedWhenTheLockIsTurnedOnAgain() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        keys.gone = true // as after a new fingerprint on Android 8 to 10
+        lock.close()
+        keys.gone = false
+        keys.pair = null // ensure() makes a new pair, as the real one does for an ended key
+        val stored = seal.session(wanted = true, name = "sessions", text = "{token}")
+        lock.close()
+        assertTrue(lock.open(lock.unlockCipher()))
+        assertEquals("{token}", seal.sessionFromStore("sessions", stored.text))
+    }
 }

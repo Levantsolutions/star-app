@@ -1,0 +1,115 @@
+package com.starucation.app
+
+import android.content.Context
+import com.starucation.app.platform.AndroidLockKeys
+import com.starucation.app.platform.LockEntries
+import com.starucation.app.platform.LockLayer
+import com.starucation.app.platform.SecureStore
+import com.starucation.app.platform.SessionSeal
+import com.starucation.core.model.Role
+import com.starucation.core.session.SchoolSession
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * The app lock bound to a key, over the app's stores (MASVS-GAP-7, D-142): with the lock on, the saved session and the
+ * offline copy are sealed under a data key that only the person's unlock opens ([LockLayer]). The graph's session and
+ * offline-copy calls go through here; the ViewModel uses it as its [SessionLock].
+ */
+class AppLockStores internal constructor(
+    private val context: Context,
+    private val sessionStore: SecureStore,
+    private val offline: SecureStore,
+    /** The graph's account lock: held by the wipe and by every offline-copy call (SEC-6). */
+    private val accountLock: ReentrantLock,
+    /** The saved session's entry name. */
+    private val sessions: String,
+) : SessionLock {
+    private val lockStore = SecureStore(context, "lock")
+    private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+
+    /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
+    val lock = LockLayer(AndroidLockKeys(context), object : LockEntries {
+        override fun read(name: String) = lockStore.read(name)
+        override fun write(name: String, value: String) = lockStore.write(name, value)
+        override fun delete(name: String) = lockStore.delete(name)
+    })
+
+    private val seal = SessionSeal(lock) { clearOfflineCopy() }
+
+    /** True when the phone has a screen lock: without one, the app lock cannot ask for anything and stays off. */
+    fun deviceSecure(): Boolean =
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true
+
+    /** The person's choice, or the default by role (D-010): on for staff, off for guardians and pupils; never without a screen lock. */
+    fun lockOn(role: Role): Boolean =
+        deviceSecure() && uiPrefs.getBoolean(APP_LOCK, role != Role.GUARDIAN && role != Role.STUDENT)
+
+    fun setLockChoice(on: Boolean) { uiPrefs.edit().putBoolean(APP_LOCK, on).apply() }
+
+    // Read on the main thread at a lock: the layer keeps the answer after its first read (at the start, off it).
+    override fun sealsSession(): Boolean = runCatching { lock.active() }.getOrDefault(false)
+
+    override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
+
+    override fun closeLock() = lock.close()
+
+    override fun lockedSession(): LockedSession? {
+        val raw = runCatching { sessionStore.read(sessions) }.getOrNull() ?: return null
+        if (!lock.isSealed(raw) || lock.isOpen()) return null
+        val info = runCatching { sessionStore.read(LOCK_INFO) }.getOrNull()?.split('|')
+        val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
+        // No readable expiry: treated as expired, so the person signs in again rather than meeting a lock that never ends.
+        val expires = info?.getOrNull(1)?.toLongOrNull() ?: 0L
+        return LockedSession(role, expires)
+    }
+
+    override fun forgetLockedSession() = accountLock.withLock {
+        sessionStore.delete(sessions)
+        sessionStore.delete(LOCK_INFO)
+        clearOfflineCopy()
+        lock.turnOff()
+    }
+
+    /** The offline copy's entries go; its owner stays, so the account's open offline store keeps working (D-142). */
+    private fun clearOfflineCopy() = accountLock.withLock {
+        val owner = runCatching { offline.read("owner") }.getOrNull()
+        offline.clear()
+        owner?.let { runCatching { offline.write("owner", it) } }
+    }
+
+    /** The session as stored: sealed when the lock is on for [role]; its role and expiry beside it, nothing else. */
+    fun sessionForStore(role: Role, expiresAtMillis: Long, text: String): String {
+        val stored = seal.session(lockOn(role), sessions, text)
+        if (stored.sealed) sessionStore.write(LOCK_INFO, "${role.wire}|$expiresAtMillis") else sessionStore.delete(LOCK_INFO)
+        return stored.text
+    }
+
+    /** The saved session's text: opened when sealed (null while locked), or as stored. */
+    fun sessionFromStore(raw: String): String? = seal.sessionFromStore(sessions, raw)
+
+    /**
+     * At the start, off the main thread: a session saved before the lock was bound to a key, or before the choice
+     * changed, is saved again by [save] so it is sealed, or opened, to match the lock now.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    fun resealIfNeeded(session: SchoolSession, save: (SchoolSession) -> Unit) {
+        try {
+            val sealedNow = sessionStore.read(sessions)?.let(lock::isSealed) == true
+            if (sealedNow != (lockOn(session.me.role) && lock.supported())) save(session)
+        } catch (ignored: Exception) { }
+    }
+
+    fun copyToStore(name: String, value: String): String? = seal.copyToStore(name, value)
+
+    fun copyFromStore(name: String, raw: String): String? = seal.copyFromStore(name, raw)
+
+    /** Sign-out: the lock's key and data key go with the account; the next person's sign-in makes new ones. */
+    fun forget() = lock.turnOff()
+
+    private companion object {
+        /** Beside a sealed session: its role and expiry only, so a locked start can draw the lock (D-142). */
+        const val LOCK_INFO = "lock-info"
+        const val APP_LOCK = "appLock"
+    }
+}

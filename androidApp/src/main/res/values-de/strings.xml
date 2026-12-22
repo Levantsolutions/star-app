@@ -313,6 +313,7 @@
     <string name="settings_app_lock">App sperren</string>
     <string name="settings_app_lock_body">Nach 5 Minuten Abwesenheit nach Fingerabdruck, Gesicht oder PIN fragen.</string>
     <string name="settings_app_lock_needs_screen_lock">Richten Sie auf diesem Telefon eine Displaysperre ein, um die App-Sperre zu nutzen.</string>
+    <string name="lock_sign_in_again">Stattdessen erneut anmelden</string>
     <string name="settings_privacy">Datenschutz</string>
     <string name="settings_about">Über die App</string>
     <string name="settings_check_updates">Jetzt nach Updates suchen</string>

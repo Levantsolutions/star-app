@@ -28,20 +28,38 @@ interface AppServices : SignOutsSettling {
     fun offlineStore(s: SchoolSession): OfflineStore
     fun checkoutMemory(s: SchoolSession): CheckoutMemory
 
+    /** The app lock bound to a key (MASVS-GAP-7, D-142); none by default. */
+    val sessionLock: SessionLock get() = SessionLock.None
+}
+
+/** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
+interface SessionLock {
     /**
-     * The saved session when it is sealed under the app lock and the app is locked (D-142): only its role and expiry,
-     * nothing personal. Null when there is no such session, or the lock is open.
+     * The saved session when it is sealed under the app lock and the app is locked: only its role and expiry, nothing
+     * personal. Null when there is no such session, or the lock is open.
      */
-    fun lockedSession(): LockedSession? = null
+    fun lockedSession(): LockedSession?
 
-    /** True while the session is sealed under the app lock (D-142). */
-    fun sealsSession(): Boolean = false
+    /** True while the session is sealed under the app lock. */
+    fun sealsSession(): Boolean
 
-    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock (D-142). */
-    fun closeLock() = Unit
+    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
+    fun closeLock()
 
-    /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go (D-142). */
-    fun forgetLockedSession() = Unit
+    /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
+    fun forgetLockedSession()
+
+    /** Makes the app lock's key ahead of a sign-in, off the main thread. */
+    fun prepareLock()
+
+    /** No app lock key (tests, and the default). */
+    object None : SessionLock {
+        override fun lockedSession(): LockedSession? = null
+        override fun sealsSession() = false
+        override fun closeLock() = Unit
+        override fun forgetLockedSession() = Unit
+        override fun prepareLock() = Unit
+    }
 }
 
 /** What a locked app knows of its saved session (D-142): the role for the lock screen's look, and when it expires. */

@@ -73,11 +73,15 @@ class AppLockKeyFlowTest {
         }
         override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
         override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
-        override fun lockedSession(): LockedSession? =
-            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role, it.expiresAtMillis) }
-        override fun sealsSession() = sealed
-        override fun closeLock() { open = false }
-        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+        override val sessionLock = object : SessionLock {
+            override fun lockedSession(): LockedSession? =
+                saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role, it.expiresAtMillis) }
+            override fun sealsSession() = sealed
+            override fun closeLock() { open = false }
+            override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+            override fun prepareLock() { prepared++ }
+        }
+        var prepared = 0
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -99,7 +103,7 @@ class AppLockKeyFlowTest {
         val fake = Fake(session, sealed = true, open = false)
         val m = vm(fake)
         fake.open = true // the prompt opened the key
-        m.unlocked()
+        m.locking.unlocked()
         idle()
         assertIs<Screen.Signed>(m.screen.value)
     }
@@ -108,7 +112,8 @@ class AppLockKeyFlowTest {
     fun anUnlockThatOpensNothingNeverShowsTheSessionAndAsksToSignIn() {
         val fake = Fake(session, sealed = true, open = false)
         val m = vm(fake)
-        m.unlocked() // the key stayed closed
+        // Defensive: the prompt reports an unlock but the key stayed closed. Never shown; sign in again.
+        m.locking.unlocked()
         idle()
         assertEquals(Screen.SignIn(again = true), m.screen.value)
         assertEquals(1, fake.forgotten)
@@ -120,7 +125,7 @@ class AppLockKeyFlowTest {
         val m = vm(fake)
         assertIs<Screen.Signed>(m.screen.value)
         ConcernDraft.update("a child's health")
-        assertTrue(m.lockNow())
+        assertTrue(m.locking.lockNow())
         assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
         assertFalse(fake.open)
         assertEquals("", ConcernDraft.text)
@@ -131,7 +136,7 @@ class AppLockKeyFlowTest {
     fun aSessionThatIsNotSealedKeepsTheScreenOnlyLock() {
         val fake = Fake(session, sealed = false, open = false)
         val m = vm(fake)
-        assertFalse(m.lockNow())
+        assertFalse(m.locking.lockNow())
         assertIs<Screen.Signed>(m.screen.value)
     }
 
@@ -139,7 +144,7 @@ class AppLockKeyFlowTest {
     fun aKeyThatIsGoneWipesTheSealedSessionAndAsksToSignIn() {
         val fake = Fake(session, sealed = true, open = false)
         val m = vm(fake)
-        m.lockKeyGone()
+        m.locking.keyGone()
         idle()
         assertEquals(Screen.SignIn(again = true), m.screen.value)
         assertEquals(1, fake.forgotten)
@@ -158,8 +163,18 @@ class AppLockKeyFlowTest {
     fun lockingTwiceStaysLocked() {
         val fake = Fake(session, sealed = true, open = true)
         val m = vm(fake)
-        m.lockNow()
-        assertTrue(m.lockNow())
+        m.locking.lockNow()
+        assertTrue(m.locking.lockNow())
         assertIs<Screen.Locked>(m.screen.value)
+    }
+
+    @Test
+    fun aSignInMakesTheKeyAheadOffTheMainThread() {
+        val fake = Fake(null, sealed = false, open = false)
+        val m = vm(fake)
+        m.chooseSignIn()
+        m.signIn("someone", "secret")
+        idle()
+        assertEquals(1, fake.prepared)
     }
 }

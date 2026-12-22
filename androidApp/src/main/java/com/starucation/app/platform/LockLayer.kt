@@ -55,35 +55,45 @@ interface LockEntries {
  */
 class LockLayer(private val keys: LockKeys, private val entries: LockEntries, private val random: SecureRandom = SecureRandom()) {
     @Volatile private var dataKey: ByteArray? = null
+    /** Whether a wrapped data key is stored, read once and then kept, so the main thread's lock check reads no file. */
+    @Volatile private var activeKnown: Boolean? = null
 
     /** True while values are sealed: a wrapped data key is stored. */
-    fun active(): Boolean = entries.read(WRAPPED) != null
+    fun active(): Boolean = activeKnown ?: (entries.read(WRAPPED) != null).also { activeKnown = it }
 
     /** True while the data key is in memory (the app is unlocked). */
     fun isOpen(): Boolean = dataKey != null
 
     fun supported(): Boolean = keys.supported()
 
+    /** Makes the key pair ahead of a sign-in, off the main thread, so sealing then needs no slow key generation. */
+    fun prepare(): Boolean = keys.supported() && keys.ensure()
+
     /**
      * A new data key, wrapped and stored, and held open: anything sealed under an earlier data key cannot be read again.
      * False (and nothing stored) when the phone cannot make the key.
      */
+    @Synchronized
     fun turnOn(): Boolean {
         if (!keys.supported() || !keys.ensure()) return false
         val key = ByteArray(KEY_BYTES).also(random::nextBytes)
         entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
+        activeKnown = true
         dataKey = key
         return true
     }
 
     /** No more sealing: the wrapped data key and the Keystore key go. */
+    @Synchronized
     fun turnOff() {
         close()
         entries.delete(WRAPPED)
+        activeKnown = false
         keys.delete()
     }
 
     /** Drops the data key from memory: the layer's values cannot be read until [open] again. */
+    @Synchronized
     fun close() {
         dataKey?.fill(0)
         dataKey = null
@@ -99,6 +109,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
      * Opens the data key with the [cipher] the prompt gave back. False on any failure: nothing is opened and nothing
      * decrypted is kept (D-142).
      */
+    @Synchronized
     @Suppress("TooGenericExceptionCaught")
     fun open(cipher: Cipher): Boolean = try {
         val wrapped = Base64.getDecoder().decode(checkNotNull(entries.read(WRAPPED)))
@@ -111,7 +122,12 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     /** True when [stored] was sealed by this layer. */
     fun isSealed(stored: String): Boolean = stored.startsWith(PREFIX)
 
+    /** [seal], or null when the layer is locked at that moment (closed from another thread). */
+    @Synchronized
+    fun sealOrNull(name: String, plain: String): String? = if (dataKey == null) null else seal(name, plain)
+
     /** Seals [plain] under the open data key, bound to [name]. Throws [IllegalStateException] while locked. */
+    @Synchronized
     fun seal(name: String, plain: String): String {
         val key = checkNotNull(dataKey) { "locked" }
         val iv = ByteArray(IV_BYTES).also(random::nextBytes)
@@ -122,6 +138,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     }
 
     /** Opens a value [seal] made for [name], or null while locked or if it does not open (another data key, tampered). */
+    @Synchronized
     @Suppress("TooGenericExceptionCaught")
     fun unseal(name: String, stored: String): String? {
         val key = dataKey ?: return null

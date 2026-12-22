@@ -157,10 +157,10 @@ class AppViewModel @VisibleForTesting constructor(
     /** What the app opens on: the update screen, a saved session that has not expired, sign-in again, or Welcome. */
     private fun openAtStart(): Screen {
         if (graph.updateRequiredByConfig()) return Screen.UpdateRequired
-        graph.lockedSession()?.let { locked ->
+        graph.sessionLock.lockedSession()?.let { locked ->
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
             if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
-            graph.forgetLockedSession()
+            graph.sessionLock.forgetLockedSession()
             return Screen.SignIn(again = true)
         }
         val saved = graph.savedSession() ?: return Screen.Welcome
@@ -182,6 +182,8 @@ class AppViewModel @VisibleForTesting constructor(
     fun signIn(id: String, password: String) {
         val f = flow ?: newFlow().also { flow = it }
         _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, checkDetails = false, problem = null) ?: return
+        // The app lock's key is made now, off the main thread, so the sign-in's seal needs no slow key generation (D-142).
+        viewModelScope.launch(io) { graph.sessionLock.prepareLock() }
         viewModelScope.launch {
             graph.signOutsSettled()
             render(f.submitCredentials(id, password))
@@ -313,44 +315,52 @@ class AppViewModel @VisibleForTesting constructor(
 
     // ---- the app lock bound to a key (MASVS-GAP-7, D-142) ------------------------------------
 
-    /**
-     * Locks a signed-in session whose saved copy is sealed under the app lock: the data key, the session, its screens,
-     * kept work and the account screens leave memory, so nothing personal stays while locked (D-142). False when the
-     * session is not sealed (no key on this phone): the activity's lock then only covers the screen, as before.
-     */
-    fun lockNow(): Boolean {
-        val s = _screen.value as? Screen.Signed ?: return _screen.value is Screen.Locked
-        if (!graph.sealsSession()) return false
-        account.reset()
-        recoveryHint.clear()
-        dropKept()
-        graph.closeLock()
-        _screen.value = Screen.Locked(s.session.me.role)
-        return true
-    }
+    /** Locking and unlocking a session sealed under the app lock's key. */
+    val locking = SessionLocking()
 
-    /** The unlock opened the key: the sealed session is read again, off the main thread. */
-    fun unlocked() {
-        viewModelScope.launch {
-            @Suppress("TooGenericExceptionCaught")
-            val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
-                throw e
-            } catch (ignored: Exception) {
-                Screen.SignIn(again = true)
-            }
-            // Still locked after the unlock means the key did not open: never show anything, ask to sign in again.
-            if (_screen.value is Screen.Locked) _screen.value = if (opened is Screen.Locked) lockKeyGoneScreen() else opened
+    inner class SessionLocking internal constructor() {
+        /**
+         * Locks a signed-in session whose saved copy is sealed under the app lock: the data key, the session, its
+         * screens, kept work and the account screens leave memory, so nothing personal stays while locked. False when
+         * the session is not sealed (no key on this phone): the activity's lock then only covers the screen, as before.
+         */
+        fun lockNow(): Boolean {
+            val s = _screen.value as? Screen.Signed ?: return _screen.value is Screen.Locked
+            if (!graph.sessionLock.sealsSession()) return false
+            account.reset()
+            recoveryHint.clear()
+            dropKept()
+            graph.sessionLock.closeLock()
+            _screen.value = Screen.Locked(s.session.me.role)
+            return true
         }
-    }
 
-    /** The app lock's key is gone for good (the screen lock removed, D-142): the sealed session goes; sign in again. */
-    fun lockKeyGone() {
-        viewModelScope.launch { _screen.value = withContext(io) { lockKeyGoneScreen() } }
-    }
+        /** The unlock opened the key: the sealed session is read again, off the main thread. */
+        fun unlocked() {
+            viewModelScope.launch {
+                @Suppress("TooGenericExceptionCaught")
+                val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
+                    throw e
+                } catch (ignored: Exception) {
+                    Screen.SignIn(again = true)
+                }
+                // Still locked after the unlock means the key did not open: never show anything; sign in again.
+                if (_screen.value is Screen.Locked) _screen.value = if (opened is Screen.Locked) withContext(io) { forget() } else opened
+            }
+        }
 
-    private fun lockKeyGoneScreen(): Screen {
-        graph.forgetLockedSession()
-        return Screen.SignIn(again = true)
+        /**
+         * The key is gone for good (the screen lock removed), or the person chose to sign in again from the lock: the
+         * sealed session goes, unread; sign in again.
+         */
+        fun keyGone() {
+            viewModelScope.launch { _screen.value = withContext(io) { forget() } }
+        }
+
+        private fun forget(): Screen {
+            graph.sessionLock.forgetLockedSession()
+            return Screen.SignIn(again = true)
+        }
     }
 
     fun updateRequired() {
