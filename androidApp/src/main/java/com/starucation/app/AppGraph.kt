@@ -6,7 +6,6 @@ import com.starucation.core.session.stableHash
 import android.content.Context
 import com.starucation.app.platform.EncryptedDemoProgressStore
 import com.starucation.app.platform.ExposedEntry
-import com.starucation.app.platform.ExposedToken
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
 import com.starucation.app.update.FileConfigStore
@@ -72,11 +71,12 @@ class AppGraph(private val context: Context) : AppServices {
 
     // The session and pending sign-out stores hold platform tokens: if their key is refused, the tokens in them are
     // ended on the platform, not trusted (D-139).
-    private val sessionStore = SecureStore(context, "session", ExposedEntry(SESSIONS, ::sessionTokens, ::endExposed))
+    private val sessionStore = SecureStore(context, "session", ExposedEntry(SESSIONS, ::sessionTokens) { exposedEnding.keep(it, from = null) })
     private val demoStore = SecureStore(context, "demo")
-    /** Replaced by a fresh store (a new Keystore-wrapped key) when it refused its key (D-139). */
-    private val pending = PendingStore { SecureStore(context, "pending", ExposedEntry(PENDING, PendingSignOuts::decode, ::endExposed)) }
-    private val pendingStore get() = pending.store
+    /** Two slots; a slot that refused its key hands its tokens to the other and is made again when written (D-139). */
+    private val pending: PendingStore = PendingStore { slot ->
+        SecureStore(context, slot, ExposedEntry(PENDING, PendingSignOuts::decode) { exposedEnding.keep(it, from = slot) })
+    }
     private val offline = SecureStore(context, "offline")
     private val checkouts = SecureStore(context, "checkout")
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
@@ -220,18 +220,25 @@ class AppGraph(private val context: Context) : AppServices {
 
     // ---- sessions ---------------------------------------------------------------
 
-    /**
-     * Tokens found under a refused key (D-139): ended on the platform with the sign-out call only, off the main thread
-     * and never blocking the start (the refusal runs inside whichever store read first found the key in the clear).
-     */
-    private fun endExposed(tokens: List<ExposedToken>) {
-        scope.launch(Dispatchers.IO) { exposedTokens.end(tokens) }
+    /** Tokens found under a refused key (D-139): kept as pending sign-outs first, then ended under [signOutGate]. */
+    private val exposedEnding: ExposedEnding by lazy {
+        ExposedEnding(
+            ExposedTokens(
+                endSessions = { token -> api().signOut(token) },
+                keepPending = { token -> pending.keep(token) },
+                dropPending = { token -> pending.drop(token) },
+            ),
+            pending, signOutGate, scope,
+        )
     }
 
-    private val exposedTokens = ExposedTokens(
-        endSessions = { token -> api().signOut(token) },
-        keepForRetry = { token -> pending.keep(token) },
-    )
+    /**
+     * Sign-out calls on their way (D-139). The platform's sign-out ends every session of the account, so a sign-in made
+     * meanwhile would be ended too. Counts the start's pending sign-out retry from the moment the graph is made.
+     */
+    private val signOutGate = SignOutGate().apply { begin() }
+
+    override suspend fun awaitSignOutsSettled() = signOutGate.awaitSettled()
 
     /**
      * One signed-in account, read at start. Stored encrypted; never logged. A session the store removed with a key the
@@ -330,17 +337,13 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun signOut(s: SchoolSession) {
         signOutSteps.onPhone(s)
-        scope.launch { signOutSteps.onPlatform(s.token, s.me.role) }
+        signOutGate.launch(scope) { signOutSteps.onPlatform(s.token, s.me.role) }
     }
 
     private val signOutSteps = SignOut(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
-        dropPending = { token ->
-            pendingLock.withLock {
-                PendingSignOuts.remove(pendingStore.read(PENDING), token)?.let { pendingStore.write(PENDING, it) } ?: pendingStore.delete(PENDING)
-            }
-        },
+        dropPending = { token -> pending.drop(token) },
         wipe = { personId -> wipeAccount(personId) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
@@ -369,16 +372,22 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun dropRefusedSession(personId: String?) = wipeAccount(personId)
 
-    /** Retries a sign-out that could not reach the platform. Called at app start. */
+    /**
+     * Retries a sign-out that could not reach the platform. Called once, at app start; a sign-in waits for it (D-139):
+     * [signOutGate] counted it from the start and is released when the retry ends, or at once when there is none.
+     */
     fun retryPendingSignOut() {
-        val text = pendingStore.read(PENDING) ?: return
-        val tokens = PendingSignOuts.decode(text)
-        if (tokens.isEmpty()) { pendingStore.delete(PENDING); return }
-        // Each is dropped when it worked or the token is already invalid.
-        scope.launch { tokens.forEach { signOutSteps.retry(it) } }
+        var started = false
+        try {
+            val tokens = pending.tokens()
+            if (tokens.isEmpty()) return
+            // Each is dropped when it worked or the token is already invalid.
+            scope.launch { try { tokens.forEach { signOutSteps.retry(it) } } finally { signOutGate.done() } }
+            started = true
+        } finally {
+            if (!started) signOutGate.done()
+        }
     }
-
-    private val pendingLock get() = pending.lock
 
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()

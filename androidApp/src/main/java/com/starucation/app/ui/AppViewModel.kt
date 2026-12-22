@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -168,13 +169,19 @@ class AppViewModel @VisibleForTesting constructor(
     fun signIn(id: String, password: String) {
         val f = flow ?: newFlow().also { flow = it }
         _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, checkDetails = false, problem = null) ?: return
-        viewModelScope.launch { render(f.submitCredentials(id, password)) }
+        viewModelScope.launch {
+            graph.signOutsSettled()
+            render(f.submitCredentials(id, password))
+        }
     }
 
     fun submitCode(code: String) {
         val f = flow ?: return
         (screen.value as? Screen.TwoStep)?.let { _screen.value = it.copy(busy = true, problem = null) }
-        viewModelScope.launch { render(f.submitCode(code)) }
+        viewModelScope.launch {
+            graph.signOutsSettled()
+            render(f.submitCode(code))
+        }
     }
 
     /** Two-step set-up: a null [code] fetches (or replaces) the key; a code confirms it. */
@@ -372,6 +379,20 @@ class AppViewModel @VisibleForTesting constructor(
     fun resetDemoProgress() = graph.demoProgress.reset()
 
     fun demoDataset() = graph.demoDataset()
+
+    internal companion object {
+        /** How long a sign-in waits for a sign-out call on its way (D-139). */
+        const val SIGN_OUT_WAIT_MILLIS = 10_000L
+    }
+}
+
+/**
+ * A sign-in waits, busy, until no sign-out call is on its way (D-139): the platform's sign-out ends every session of
+ * the account, the new one too. At most [AppViewModel.SIGN_OUT_WAIT_MILLIS], then it goes ahead (a token not ended by
+ * then stays pending for the next start).
+ */
+private suspend fun AppServices.signOutsSettled() {
+    withTimeoutOrNull(AppViewModel.SIGN_OUT_WAIT_MILLIS) { awaitSignOutsSettled() }
 }
 
 /**

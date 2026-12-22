@@ -149,17 +149,22 @@ class SecureStoreTest {
     // ---- an exposed token is ended, not trusted (D-139) ----
 
     @Test
-    fun aRefusedStoreHandsOverOnlyItsTokensOnceAfterRemovingTheKeyAndEntries() {
+    fun aRefusedStoreHandsOverOnlyItsTokensToKeepBeforeRemovingTheKeyAndEntriesThenStartsTheirEnd() {
         wrapped("t-exposed").apply { write("sessions", """{"token":"tok-1","me":{"name":"Demo"}}"""); write("other", "x") }
         prefs.edit().putString("star_keyset_t-exposed", "00aa").commit()
         val seen = mutableListOf<String>()
         val handedOver = mutableListOf<ExposedToken>()
-        var filesWhenHanded = -1
-        var keyWhenHanded = true
+        var filesWhenKept = -1
+        var keyWhenKept = false
+        var filesWhenEnded = -1
+        var keyWhenEnded = true
         val entry = ExposedEntry(
             name = "sessions",
             tokensIn = { text -> seen += text; listOf(Regex("\"token\":\"([^\"]+)").find(text)!!.groupValues[1]) },
-            end = { tokens -> handedOver += tokens; filesWhenHanded = files("t-exposed").size; keyWhenHanded = prefs.contains("star_keyset_t-exposed") },
+            keep = { tokens ->
+                handedOver += tokens; filesWhenKept = files("t-exposed").size; keyWhenKept = prefs.contains("star_keyset_t-exposed")
+                ({ filesWhenEnded = files("t-exposed").size; keyWhenEnded = prefs.contains("star_keyset_t-exposed") })
+            },
         )
         val store = SecureStore(app, "t-exposed", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) }
 
@@ -167,8 +172,10 @@ class SecureStoreTest {
         assertNull(store.read("other"))
         assertEquals(1, seen.size, "only the one token entry was decrypted, once")
         assertEquals(1, handedOver.size)
-        assertEquals(0, filesWhenHanded, "the entries were gone before the token was handed over")
-        assertFalse(keyWhenHanded, "the key in the clear was gone before the token was handed over")
+        assertEquals(2, filesWhenKept, "kept as pending while the entries were still there (a stop then loses nothing)")
+        assertTrue(keyWhenKept, "and the key")
+        assertEquals(0, filesWhenEnded, "the end starts once the entries are gone")
+        assertFalse(keyWhenEnded, "and the key in the clear")
         assertFalse(handedOver.single().toString().contains("tok-1"), "never printed")
         assertEquals("tok-1", handedOver.single().take())
         assertNull(handedOver.single().take(), "read once, then gone")
@@ -179,12 +186,38 @@ class SecureStoreTest {
     @Test
     fun aRefusedStoreWithNoTokenEntryOrNoTokenHandsOverNothing() {
         var calls = 0
-        val entry = ExposedEntry("sessions", { listOf("never") }, { calls++ })
+        val entry = ExposedEntry("sessions", { listOf("never") }, { calls++; {} })
         SecureStore(app, "t-none-saved", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) }.read("sessions")
         wrapped("t-no-key").write("sessions", "{}")
         SecureStore(app, "t-no-key", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = null) }.read("sessions")
         assertEquals(0, calls)
         assertTrue(files("t-no-key").isEmpty())
+    }
+
+    @Test
+    fun aKeepThatFailsNeverStopsTheRefusal() {
+        wrapped("t-keep-throws").write("sessions", "{}")
+        val entry = ExposedEntry("sessions", { listOf("tok") }) { error("no pending store") }
+        val store = SecureStore(app, "t-keep-throws", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) }
+        assertNull(store.read("sessions"))
+        assertTrue(store.refused)
+        assertTrue(files("t-keep-throws").isEmpty())
+    }
+
+    @Test
+    fun theKeyInTheClearIsGivenOnOnlyToAStoreThatHoldsTokens() {
+        prefs.edit().putString("star_keyset_t-holds", Hex.encode(cleartextBytes()))
+            .putString("star_keyset_t-holds-not", Hex.encode(cleartextBytes())).commit()
+        val holds = SecureStore.openWithKeystore(app, "t-holds", holdsTokens = true)
+        val holdsNot = SecureStore.openWithKeystore(app, "t-holds-not", holdsTokens = false)
+        assertFalse(holds.usingKeystore)
+        assertFalse(holdsNot.usingKeystore)
+        assertNull(holds.aead, "never the store's key")
+        assertNull(holdsNot.aead)
+        assertTrue(holds.cleartext != null, "a store with an ExposedEntry can decrypt its token entry once")
+        assertNull(holdsNot.cleartext, "any other store never gets the key in the clear")
+        val sealed = handle.getPrimitive(Aead::class.java).encrypt("x".toByteArray(), "n".toByteArray())
+        assertEquals("x", holds.cleartext!!.decrypt(sealed, "n".toByteArray()).decodeToString(), "it is that stored key")
     }
 
     @Test

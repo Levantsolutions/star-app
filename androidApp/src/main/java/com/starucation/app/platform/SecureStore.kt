@@ -28,8 +28,9 @@ import kotlin.io.encoding.Base64
  * the clear and still say it uses the Keystore (a key left by an earlier start that stopped before its refusal).
  *
  * A store that holds platform tokens names that one entry in an [ExposedEntry]. An exposed token is ended, not trusted
- * (D-139): when the key is refused, that entry alone is decrypted once with the key in the clear, before the key and the
- * entries are removed, and only the tokens in it are handed to [ExposedEntry.end], which uses them only to sign out.
+ * (D-139): when the key is refused, that entry alone is decrypted once with the key in the clear and only the tokens in
+ * it are handed to [ExposedEntry.keep], which seals them as pending sign-outs before the key and the entries are removed;
+ * the end it gives back then runs (they are used only to sign out).
  */
 class SecureStore internal constructor(
     private val context: Context,
@@ -71,8 +72,10 @@ class SecureStore internal constructor(
             KeysetVerdict.REFUSE -> {
                 // Once, before the key and the entries go: the tokens only, nothing else is read under this key.
                 val tokens = exposed?.let { tokensUnderRefusedKey(opened.cleartext, it) }.orEmpty()
+                // Kept as pending sign-outs before anything is deleted, so a stop from here on loses none (D-139).
+                val end = if (tokens.isNotEmpty()) keepFirst(tokens) else null
                 refuse()
-                if (tokens.isNotEmpty()) handOver(tokens)
+                end?.let(::startEnd)
                 null
             }
         }
@@ -95,10 +98,13 @@ class SecureStore internal constructor(
         emptyList()
     }
 
+    // Neither fails the refusal: a throw here would make the next use open the key again after it is gone.
     @Suppress("TooGenericExceptionCaught")
-    private fun handOver(tokens: List<ExposedToken>) {
-        // Never fails the refusal: a throw here would make the next use open the key again after it is gone.
-        try { exposed?.end?.invoke(tokens) } catch (ignored: Exception) { }
+    private fun keepFirst(tokens: List<ExposedToken>): (() -> Unit)? = try { exposed?.keep?.invoke(tokens) } catch (ignored: Exception) { null }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun startEnd(end: () -> Unit) {
+        try { end() } catch (ignored: Exception) { }
     }
 
     /** Removes the key Tink kept in the clear (this store's only) and every entry of this store. */
@@ -156,7 +162,8 @@ class SecureStore internal constructor(
             return bytes.takeIf { isCleartextKeyset(it) }
         }
 
-        private fun openWithKeystore(context: Context, fileName: String, holdsTokens: Boolean): OpenedKeyset {
+        /** Internal for tests: a key in the clear is given on ([OpenedKeyset.cleartext]) only when [holdsTokens]. */
+        internal fun openWithKeystore(context: Context, fileName: String, holdsTokens: Boolean): OpenedKeyset {
             AeadConfig.register()
             storedCleartextKeyset(context, fileName)?.let { bytes ->
                 val cleartext = if (holdsTokens) cleartextAead(bytes) else null
@@ -169,10 +176,10 @@ class SecureStore internal constructor(
                 .build()
             // Tink 1.15 reads or makes the key in the clear when the Keystore cannot be used, and says so only here.
             // A store holding tokens gets the key in the clear once, to end them (D-139); the store never uses it as its key.
-        if (!manager.isUsingKeystore) {
-            val cleartext = if (holdsTokens) manager.keysetHandle.getPrimitive(Aead::class.java) else null
-            return OpenedKeyset(null, usingKeystore = false, cleartext = cleartext)
-        }
+            if (!manager.isUsingKeystore) {
+                val cleartext = if (holdsTokens) manager.keysetHandle.getPrimitive(Aead::class.java) else null
+                return OpenedKeyset(null, usingKeystore = false, cleartext = cleartext)
+            }
             return OpenedKeyset(manager.keysetHandle.getPrimitive(Aead::class.java), usingKeystore = true)
         }
     }
@@ -212,12 +219,14 @@ private fun cleartextAead(bytes: ByteArray): Aead? = try {
 
 /**
  * The one entry of a store that holds platform tokens ([name]), how to find the tokens in it ([tokensIn]), and where
- * they go if the store's key is refused ([end]: signed out on the platform, then forgotten; D-139).
+ * they go if the store's key is refused ([keep], D-139): called before the store deletes its key and entries, it seals
+ * the tokens as pending sign-outs and gives back their end (signed out on the platform), which the store starts once
+ * its key and entries are gone.
  */
 class ExposedEntry(
     val name: String,
     val tokensIn: (plaintext: String) -> List<String>,
-    val end: (List<ExposedToken>) -> Unit,
+    val keep: (List<ExposedToken>) -> () -> Unit,
 )
 
 /**

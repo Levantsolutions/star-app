@@ -21,6 +21,7 @@ import com.starucation.core.net.HttpResponse
 import com.starucation.core.net.HttpTransport
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Before
@@ -31,6 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -89,6 +91,9 @@ class AppViewModelStartAndSignInAgainTest {
             override fun clear() = Unit
         }
         override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
+        /** A sign-out call on its way until completed (D-139); none by default. */
+        var signOutsOnTheirWay = CompletableDeferred(Unit)
+        override suspend fun awaitSignOutsSettled() = signOutsOnTheirWay.await()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -217,6 +222,56 @@ class AppViewModelStartAndSignInAgainTest {
             val signed = assertIs<Screen.Signed>(m.screen.value)
             assertNull(m.kept.take(signed.session.token))
         }
+    }
+
+    // ---- a sign-in waits for a sign-out call on its way (D-139) -------------------------------------------
+
+    @Test
+    fun aSignInWaitsBusyForASignOutOnItsWayThenGoesAhead() {
+        val fake = Fake()
+        val m = vm(fake)
+        fake.signOutsOnTheirWay = CompletableDeferred()
+        fake.transport.queue += HttpResponse(401, PLATFORM + JSON, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.transport.queue += signedInAnswer("u1")
+        m.chooseSignIn()
+        m.signIn("someone", "secret")
+        idle()
+        assertEquals(Screen.SignIn(busy = true), m.screen.value, "busy, as for any sign-in")
+        assertEquals(2, fake.transport.queue.size, "nothing sent while the end is on its way")
+        fake.signOutsOnTheirWay.complete(Unit)
+        idle()
+        assertIs<Screen.TwoStep>(m.screen.value)
+        assertEquals(1, fake.transport.queue.size)
+
+        // The code waits too: the sign-in it completes is the one the end would cut.
+        fake.signOutsOnTheirWay = CompletableDeferred()
+        m.submitCode("123456")
+        idle()
+        assertEquals(true, (m.screen.value as Screen.TwoStep).busy)
+        assertEquals(1, fake.transport.queue.size)
+        fake.signOutsOnTheirWay.complete(Unit)
+        idle()
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aSignInGoesAheadAfterTheBoundWhenTheEndIsSlow() {
+        val fake = Fake()
+        val m = vm(fake)
+        fake.signOutsOnTheirWay = CompletableDeferred() // never completes
+        fake.transport.queue += HttpResponse(401, PLATFORM + JSON, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.transport.queue += signedInAnswer("u1")
+        m.chooseSignIn()
+        m.signIn("someone", "secret")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppViewModel.SIGN_OUT_WAIT_MILLIS - 1))
+        assertEquals(Screen.SignIn(busy = true), m.screen.value, "still waiting just before the bound")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        idle()
+        assertIs<Screen.TwoStep>(m.screen.value, "then it goes ahead")
+        m.submitCode("123456")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppViewModel.SIGN_OUT_WAIT_MILLIS))
+        idle()
+        assertIs<Screen.Signed>(m.screen.value)
     }
 
     @Test
