@@ -22,6 +22,13 @@ python3 ci_gate.py || status=1
 python3 demo_gate.py || status=1
 python3 child_safety_gate.py || status=1
 python3 -m unittest -q test_child_safety_gate 2>&1 | tail -n 1 || status=1
-python3 osv_gate.py || status=1
+osv_out=$(python3 osv_gate.py 2>&1) || status=1
+echo "$osv_out"
 python3 -m unittest -q test_osv_gate 2>&1 | tail -n 1 || status=1
+# The summary says plainly when the vulnerability check did not run, so a skipped check is never read as a pass.
+if grep -q "SKIPPED" <<<"$osv_out"; then
+  echo "Summary: OSV known-vulnerability check SKIPPED; this is not a full check. Before a release or test build run"
+  echo "         OSV_STRICT=1 scripts/gates/run_all.sh with OSV-Scanner installed (docs/RUNBOOK.md, D-149)."
+fi
+if [ $status -eq 0 ]; then echo "Summary: all gates passed"; else echo "Summary: a gate FAILED"; fi
 exit $status

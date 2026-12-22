@@ -140,4 +140,9 @@ feature is hidden at the next update; a switch can only hide, never grant. Publi
 6. **Push flood or wrong push content:** the app ignores any push that is not exactly the content-free format; disable sending on the platform.
 
 ## Making a test build (Dev APK)
+
+Before any test build or release, run `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed and record
+its output: CI is manual only, so this local run is the vulnerability check, and strict mode fails if the scan did not
+run (D-151).
+
 Started by hand only, never on a push or merge (CI minutes). Needs the repository secret `TEST_SIGNING_SEED` (a long random value, set once by the owner): every test build is signed with the same test-only key derived from it, so a new build installs over the last (D-067). The run prints the signing certificate's SHA-256 fingerprint, which is the same on every build. Actions, Dev APK, Run workflow, branch main, leave the Dev host empty (it comes from `DEV_BASE_URL`). The build is numbered 0.1.0-dev.<run number>; the artifact `starucation-0.1.0-dev.<run number>` is kept 1 day. The same number shows on the app's welcome screen, in its Settings and under the phone's Settings, Apps, STARUCATION.

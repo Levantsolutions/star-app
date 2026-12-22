@@ -176,5 +176,10 @@ What the code shows for each Families requirement:
     back, kept text kept), Arabic screens at 200% text (line height and clipping, with and without the bundled font),
     the app lock prompt (D-142), and, if a tablet is at hand, the app on a screen 600 dp or wider (it now always fills
     the screen).
-11. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
+11. Before any release or test build: a strict vulnerability check that really ran, with its output recorded.
+    With OSV-Scanner v2.7.1 installed (docs/RUNBOOK.md), run `OSV_STRICT=1 scripts/gates/run_all.sh` on the commit
+    to be built; it must end with "Summary: all gates passed" and the OSV line must read "OSV gate (N shipped
+    dependencies): passed", never SKIPPED (strict mode fails a skip). Paste that output into the release or test-build
+    record (the PR or the run notes) (D-151).
+12. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
     submit. Claude never submits.

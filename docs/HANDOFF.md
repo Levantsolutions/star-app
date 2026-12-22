@@ -27,6 +27,10 @@
 - **Owner answers of 22 Dec (D-148):** API 36 done (#119, D-148); GAP-11 locks and OSV-Scanner (D-149); GAP-9 keeps
   Android 8 (D-150). Not approved: the merged-manifest CI step (it runs locally) and the D-145 manifest removals (after
   the first release). Later owner question: the Android Gradle plugin 9 with Gradle 9.6 and a Kotlin upgrade.
+- **Everything approved is done** once #121 merges: API 36 (#119), locks and OSV-Scanner (#120, D-149, strict mode
+  D-151), Android 8 kept (#121, D-150). Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with
+  OSV-Scanner installed, output recorded (RELEASE-READINESS.md owner action 11). Then stop until the liaison relays new
+  work.
 - **Earlier list (now answered):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
   the manifest gate's CI step); the owner and platform gaps GAP-4, 10, 12, 13, 14, 19, 21; option (b) of D-142 (lock on
   for everyone with a screen lock); the owner points of D-139.

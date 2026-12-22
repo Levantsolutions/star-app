@@ -9,6 +9,8 @@ the test platform) is counted for information only, since none of it is in the a
 
 Usage:
   osv_gate.py                         run the scan (skipped with a note when OSV-Scanner is not installed)
+  osv_gate.py --strict                the same, but a skip fails: no scanner, or a database that does not load
+                                      (also with OSV_STRICT=1; required before any release or test build)
   osv_gate.py --write-shipped PATH    only write the shipped lockfile to PATH (CI's container step scans it)
 OSV-Scanner: v2.7.1, from `go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1`, found on PATH, in
 ~/tools, or at $OSV_SCANNER. No paid service.
@@ -73,14 +75,23 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     return found, ""
 
 
+def skipped(reason: str, strict: bool) -> None:
+    """A scan that could not run: a note, or in strict mode a failure (CI is manual, so the local run is the check)."""
+    if strict:
+        finish("OSV gate (strict)", [f"the scan did not run: {reason}; a release or test build needs a full scan (D-149)"])
+    print(f"OSV gate: SKIPPED ({reason})")
+
+
 def main() -> None:
+    strict = "--strict" in sys.argv or os.environ.get("OSV_STRICT") == "1"
+    sys.argv = [a for a in sys.argv if a != "--strict"]
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
         n = write_shipped(pathlib.Path(sys.argv[2]))
         print(f"OSV gate: wrote {n} shipped dependencies to {sys.argv[2]}")
         return
     tool = scanner()
     if tool is None:
-        print("OSV gate: skipped (OSV-Scanner v2.7.1 not installed here; CI's container step runs it)")
+        skipped("OSV-Scanner v2.7.1 is not installed here; see docs/RUNBOOK.md", strict)
         return
     problems = []
     with tempfile.TemporaryDirectory() as d:
@@ -88,7 +99,7 @@ def main() -> None:
         n = write_shipped(shipped)
         found, why = scan(tool, [shipped])
         if found < 0:
-            print(f"OSV gate: skipped (the offline database could not be loaded: {why})")
+            skipped(f"the offline database could not be loaded: {why}", strict)
             return
         if found:
             problems.append(f"{found} known vulnerabilities in the {n} dependencies the release app ships; "
