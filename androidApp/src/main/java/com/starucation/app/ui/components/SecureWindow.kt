@@ -1,6 +1,7 @@
 package com.starucation.app.ui.components
 
 import android.app.Activity
+import android.os.Build
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
@@ -25,12 +26,19 @@ private object SecureFlag {
     private var holders = 0
 
     fun acquire(activity: Activity) {
-        if (holders++ == 0) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (holders++ == 0) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            // Android 13 and later: no snapshot of the app for Recents either (MASVS-GAP-2, D-138).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(false)
+        }
     }
 
     fun release(activity: Activity) {
         holders = (holders - 1).coerceAtLeast(0)
-        if (holders == 0) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (holders == 0) {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(true)
+        }
     }
 }
 
