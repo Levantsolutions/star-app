@@ -261,6 +261,7 @@ class AppGraph(private val context: Context) : AppServices {
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
+        sessionLock.noteSaved(sealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true)
         return session
     }
 
@@ -276,7 +277,10 @@ class AppGraph(private val context: Context) : AppServices {
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
         // and the next start asks to sign in again.
         try {
-            sessionStore.write(SESSIONS, sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text))
+            val stored = sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text)
+            sessionStore.write(SESSIONS, stored)
+            // Only a sealed session that was really written can be dropped from memory at a lock (E2).
+            sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
         } catch (ignored: SecureStore.Unavailable) {
         } catch (ignored: java.security.GeneralSecurityException) {
             // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
@@ -349,6 +353,9 @@ class AppGraph(private val context: Context) : AppServices {
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     override fun clearSession() {
         sessionStore.delete(SESSIONS)
+        // No session to lock: the lock's data key leaves memory with it (E2). The same person's next sign-in makes a new
+        // one, and the offline copy sealed under this one goes then.
+        sessionLock.sessionGone()
         com.starucation.app.platform.SignView.sweep(context)
     }
 

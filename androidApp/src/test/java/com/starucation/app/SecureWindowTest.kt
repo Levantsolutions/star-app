@@ -42,4 +42,21 @@ class SecureWindowTest {
         compose.waitForIdle()
         assertFalse(secure(), "released when the last one closes")
     }
+
+    @Test
+    fun aSecondWindowGetsItsOwnFlag() {
+        // Two windows of the app (a new window, another task): each is secure while its own session screen shows (E2).
+        val first = org.robolectric.Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val second = org.robolectric.Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        fun ComponentActivity.isSecure() = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        com.starucation.app.ui.components.SecureFlag.acquire(first)
+        com.starucation.app.ui.components.SecureFlag.acquire(second)
+        assertTrue(first.isSecure(), "the first window")
+        assertTrue(second.isSecure(), "the second window too")
+        com.starucation.app.ui.components.SecureFlag.release(first)
+        assertFalse(first.isSecure(), "the first released")
+        assertTrue(second.isSecure(), "the second still held")
+        com.starucation.app.ui.components.SecureFlag.release(second)
+        assertFalse(second.isSecure(), "the second released")
+    }
 }

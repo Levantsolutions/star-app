@@ -164,10 +164,16 @@ class AppViewModel @VisibleForTesting constructor(
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
             if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
             graph.sessionLock.forgetLockedSession()
+            // What a 401 left goes once too old, as for any start with no usable session (D-139; E2).
+            runCatching { graph.savedSession() }
             return Screen.SignIn(again = true)
         }
         val saved = graph.savedSession() ?: return Screen.Welcome
-        if (saved.isExpired(System.currentTimeMillis())) return Screen.SignIn(again = true)
+        if (saved.isExpired(System.currentTimeMillis())) {
+            // An expired session is of no use: it goes, and the lock's data key with it (E2).
+            graph.clearSession()
+            return Screen.SignIn(again = true)
+        }
         return enterSessionScreen(saved)
     }
 
@@ -258,6 +264,9 @@ class AppViewModel @VisibleForTesting constructor(
         private var savingFrom: Screen? = null
         /** Saves, and the removal of a save the person left, run one at a time and in order. */
         private val saves = Mutex()
+        /** Runs [block] after any save in progress, never alongside one (an unlock reading the session, E2). */
+        suspend fun <T> afterSaves(block: suspend () -> T): T = saves.withLock { block() }
+
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
         private var handOver = false
         private var handedOver: SchoolSession? = null
@@ -292,6 +301,10 @@ class AppViewModel @VisibleForTesting constructor(
                     val still = if (replacing == null) _screen.value === from else signedToken == replacing
                     if (still) {
                         _screen.value = enterSessionScreen(session, hint)
+                    } else if (replacing != null && _screen.value is Screen.Locked) {
+                        // The lock fell while a password change's new session was saved: that session is the valid one,
+                        // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2).
+                        graph.sessionLock.closeLock()
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
                         withContext(io) { graph.clearSession() }
@@ -392,7 +405,7 @@ class AppViewModel @VisibleForTesting constructor(
         fun unlocked() {
             viewModelScope.launch {
                 @Suppress("TooGenericExceptionCaught")
-                val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
+                val opened = try { newSessions.afterSaves { withContext(io) { openAtStart() } } } catch (e: CancellationException) {
                     throw e
                 } catch (ignored: Exception) {
                     Screen.SignIn(again = true)

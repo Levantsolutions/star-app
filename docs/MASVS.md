@@ -709,3 +709,12 @@ sessions and support load; revisit after the owner's device round.
   covered only by the owner's device round (lock on, off, timeout, screen lock removed, new fingerprint, API 28 and 34).
 - Larger change to the start path (D-129, D-133): the session is not readable at a locked cold start, so the start
   must wait for the unlock before it can open the session. T3: independent review.
+
+## End-to-end review of 22 Dec (E2)
+
+Three cold helpers read merged main for defects between today's PRs (#98, #107, #108, #109, #111, #112): cold start,
+lock and unlock, background and return, process death, sign-out and the exposed-token path, a 401, the screen lock
+removed, and the off-main save. No must-fix; six should-fix fixed in D-144 (a second window's FLAG_SECURE, the data key
+left open after a background destroy or a 401, a lock dropping a session that was never written, a lock during a
+password change's save). Open, for the liaison: the start-time retry of a pending sign-out can end a newer session of
+the same account (a platform single-session end would close it; APIS-NEEDED).
