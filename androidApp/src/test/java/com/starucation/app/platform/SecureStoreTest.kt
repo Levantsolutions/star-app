@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
  * fails for a moment throws and keeps everything (D-129). Robolectric has no Keystore, so the key opening is given.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SecureStoreTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs get() = app.getSharedPreferences(SecureStore.KEYSET_PREFS, Context.MODE_PRIVATE)

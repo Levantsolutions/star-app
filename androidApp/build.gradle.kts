@@ -44,12 +44,12 @@ fun com.android.build.api.dsl.VariantDimension.fcmFields(prefix: String?) {
 
 android {
     namespace = "com.starucation.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.starucation.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = setting("STARUCATION_VERSION_CODE", "1").toInt()
         versionName = setting("STARUCATION_VERSION_NAME", "0.1.0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

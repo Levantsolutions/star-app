@@ -22,7 +22,7 @@ import kotlin.test.assertNull
 
 /** D-139: the saved session at start; a Keystore failing for a moment never sweeps a valid account's data. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SavedSessionReadTest {
     private val app = RuntimeEnvironment.getApplication()
     private val key: Aead = run {

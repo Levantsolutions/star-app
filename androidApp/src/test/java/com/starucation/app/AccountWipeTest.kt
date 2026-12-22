@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
  * Sign-out itself first seals the token as a pending sign-out, which needs the Keystore, so it is not run here.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class AccountWipeTest {
     private val context: Application = RuntimeEnvironment.getApplication()
 

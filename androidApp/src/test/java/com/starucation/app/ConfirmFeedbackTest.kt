@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
  * switch is on, and the tick (with every other animation) instant when the phone asks for less motion.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class ConfirmFeedbackTest {
     @get:Rule val compose = createComposeRule()
 

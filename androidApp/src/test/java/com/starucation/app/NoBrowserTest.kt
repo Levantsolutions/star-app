@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 
 /** MASVS-GAP-20 (D-141): with no browser on the phone, opening a page tells the person so instead of closing the app. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class NoBrowserTest {
     @Test
     fun noBrowserShowsAMessageInsteadOfCrashing() {

@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  * IO dispatcher, the session is entered after it, and a session saved after the person left is not kept.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SaveOffMainTest {
     private companion object {
         val PLATFORM = mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE)

@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
  * what a 401 keeps, for whom, and what drops it (D-131). The real sign-in flow runs over a fake transport.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class AppViewModelStartAndSignInAgainTest {
     private val future = 4_102_444_800_000L // 2100-01-01
 

@@ -50,7 +50,7 @@ import kotlin.test.assertTrue
  * its own. A tile must move exactly with its row neighbour while the list scrolls.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class TodayTileScrollTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

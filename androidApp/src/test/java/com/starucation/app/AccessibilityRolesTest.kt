@@ -34,7 +34,7 @@ import androidx.compose.ui.semantics.Role as SemanticsRole
 
 /** A11Y-3 and A11Y-7: what screen readers hear for a request card and for a button that is not available. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class AccessibilityRolesTest {
     @get:Rule val compose = createComposeRule()
 

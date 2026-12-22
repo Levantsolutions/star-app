@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 
 /** D-139 (MASVS-GAP-8): what a 401 left goes once too old, at a start with no session that can be used. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class StaleAccountDataTest {
     private val app = RuntimeEnvironment.getApplication()
     private val key: Aead = run {

@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 /** D-139 (MASVS-GAP-5): an exposed token is kept as a pending sign-out first, then ended, never trusted. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class ExposedTokensTest {
     private val app = RuntimeEnvironment.getApplication()
     private val dir get() = File(app.noBackupFilesDir, "secure")

@@ -65,7 +65,7 @@ import kotlin.test.assertTrue
  * ConcernScreenTest has the control that, in this same setup, an ordinary field does copy and cut.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class PrivateFieldsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

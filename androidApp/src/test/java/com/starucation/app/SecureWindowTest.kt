@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 
 /** MASVS-GAP-1/2 (D-138): a screen with pupils' data keeps the window out of screenshots, recordings and Recents. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SecureWindowTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

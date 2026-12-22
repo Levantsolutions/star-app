@@ -69,7 +69,7 @@ import kotlin.test.assertTrue
 /** The demo never claims a concern was sent, and the words are gone once "Send" has gone through. */
 @Suppress("UNCHECKED_CAST")
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ConcernScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

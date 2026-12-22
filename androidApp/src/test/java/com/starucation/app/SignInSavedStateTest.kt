@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
  * read back as text and searched for the secret.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class SignInSavedStateTest {
     @get:Rule val compose = createComposeRule()
 

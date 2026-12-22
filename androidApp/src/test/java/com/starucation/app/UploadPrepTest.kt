@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
  * and its detection is covered in the shared ImageMetadataTest.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UploadPrepTest {
     @get:Rule val folder = TemporaryFolder()
