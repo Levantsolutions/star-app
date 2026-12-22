@@ -1,0 +1,141 @@
+# Release readiness: Google Play (draft for the owner)
+
+Prepared from the code on main at d32761b (22 Dec 2026). It is a draft for the owner, who fills in and submits the Play Console
+forms; Claude never submits. Each answer says what in the repo proves it. Where the code cannot prove an answer, the
+line starts with "Unverified:". Android only; iOS is deferred (D-102).
+
+## 1. Blocker found: target API level
+
+- The app targets API 35 (`androidApp/build.gradle.kts:52`, `targetSdk = 35`; `compileSdk = 35`, `minSdk = 26`).
+- Google's page "Meet Google Play's target API level requirement"
+  (developer.android.com/google/play/requirements/target-sdk, read 22 Dec 2026) says: "Starting August 31 2026: New
+  apps and app updates must target Android 16 (API level 36) or higher to be submitted to Google Play", for phone and
+  tablet apps, with an extension available to November 1, 2026. Both dates have passed.
+- So a first submission today needs `targetSdk = 36` (and `compileSdk = 36`). That is a gradle change, which needs the
+  owner's approval (rules). It also needs a test round: Android 16 behaviour changes for apps that target it.
+- Unverified: the Play Console Help article (support.google.com, answer 11926878) could not be read from this session,
+  so whether a later requirement applies after November 2026 is not confirmed. The owner checks it in Play Console
+  before submitting.
+
+## 2. Data safety form (draft)
+
+The app collects data only to run the school service for the signed-in person. It sends it only to the school's own
+platform (one fixed host per build: `app.starucation.com` in release, D-033), plus Firebase for the silent config push
+(below). The privacy gate enforces no analytics, ads or crash reporting (docs/SECURITY.md).
+
+### Collected and sent to the platform (the developer's own service)
+
+The platform holds these records; the app sends what the person types or picks, on their action.
+
+| Play data type | What, in this app | Purpose | Optional? | Proof |
+|---|---|---|---|---|
+| Personal info: Email address | the sign-in email | Account management | Required to sign in | sign-in route, `ContractV1` (`shared/.../api/Contract.kt`) |
+| Personal info: Name | a typed name as a slip signature; a collector's name on a pickup notice | App functionality | Optional (that feature) | `Forms.kt`, `NoticeForm.kt` |
+| Personal info: User IDs | the platform's account id, in the session | Account management | Required | `Session.kt` |
+| Messages: Other in-app messages | inbox and chat messages, notes on absences and pickups, notes on staff decisions (expenses, leave, fee reviews) | App functionality | Optional | inbox, chat, notices, expenses, leave and fee-review routes |
+| Photos and videos: Photos | expense receipts and inbox attachments (re-encoded, metadata stripped). Homework photos are not sent in real mode (`PlatformSource.kt:176`, not open to the app yet) | App functionality | Optional | `Photos.kt`, `PhotoPrep` |
+| Files and docs | PDF receipts and attachments; signed documents | App functionality | Optional | document picker, signing routes |
+| Health and fitness: Health info | may appear in free text the person types (a slip answer, an absence reason or note, a message) | App functionality | Optional | `SlipQuestions.kt`, `NoticeForm.kt` |
+| Financial info: Purchase history | the person's school fee invoices are read; card payment happens on Stripe's page in the browser, not in the app | App functionality | Optional | `Fees.kt`, `CheckoutFlow.kt` |
+
+- Unverified: whether Play counts a person's own platform records read back into the app (grades, attendance,
+  timetable) as "collected". The app does not create them; the platform does. The owner decides with the platform's
+  own Data safety answers.
+- Not collected by the app: location (no location permission or API), contacts, calendar, audio, web history,
+  advertising ID (`AD_ID` permission removed, `AndroidManifest.xml:22`), installed apps, crash logs, diagnostics or
+  analytics (none in the code).
+
+### Sent to a third party: Firebase Cloud Messaging (config push only)
+
+- Builds with all four push values only (D-102, D-103). Firebase Installations creates an installation ID and an FCM
+  token at the first launch; the app subscribes to the topic `config-<environment>` at every start
+  (`ConfigPushService.kt`). No account, school, person or device
+  registration is sent with it: the app never calls the platform's device-registration route (only the sign-out's
+  unregister call, `AppGraph.kt`).
+- Draft answer: Device or other IDs, collected by Firebase, purpose App functionality, not shared for ads.
+- Unverified: whether Play counts this as "shared" (a service provider acting for the developer is usually not
+  "sharing" under Play's definitions). The owner confirms against Google's guidance for Firebase.
+
+### Security practices
+
+- Encrypted in transit: yes. TLS only, cleartext off (`network_security_config.xml`; the manifest gate checks it).
+- Encrypted on the phone: the session, offline copy and checkouts are sealed with Tink AES-256-GCM under a Keystore key
+  (`SecureStore.kt`; a key the Keystore does not wrap is refused, D-139); with the app lock on, the session and the
+  offline copy are also sealed under the lock's key (D-142; checkouts are not).
+- Data deletion: the app has no in-app route to ask for deletion of the account or its data (MASVS-GAP-13). Sign-out
+  wipes what the app keeps on the phone. Unverified: the platform's deletion process and the web link Play asks for.
+  The owner must provide a deletion URL before submitting; Play requires one for apps with accounts.
+- Independent security review: none (the MASVS self-assessment, docs/MASVS.md, is not an independent review).
+
+## 3. Permissions: one line each
+
+Declared by the app, from `AndroidManifest.xml` and `config/allowed-permissions.txt` (the privacy gate checks the
+manifest; CI checks the debug merged manifest, not the release one, D-141):
+
+| Permission | Why |
+|---|---|
+| `INTERNET` | Every call to the school's platform and the signed config. |
+| `ACCESS_NETWORK_STATE` | To check whether the network is metered before a config download (`isMeteredNetwork`, `AppGraph.kt`). |
+| `POST_NOTIFICATIONS` | Declared for future notifications. The app posts none today and never requests it (no request or notification call in the code; D-061, MASVS.md). Consider removing it before submission so the declaration matches use. |
+| `USE_BIOMETRIC` | The app lock (D-023; the lock itself D-010, D-142). |
+| `USE_FINGERPRINT` (`maxSdkVersion` 27) | The app lock on Android 8.0 and 8.1, added by androidx.biometric (D-023). |
+
+Added by libraries to the merged manifest, for their own use, and shown by Play (accepted by the privacy gate's list,
+`scripts/gates/privacy_gate.py`, citing D-023; D-103 covers `WAKE_LOCK` and c2dm `RECEIVE`; no decision names the
+other three, so the owner may want one before submitting): `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and
+`com.google.android.c2dm.permission.RECEIVE` (firebase-messaging and androidx), and the app's own
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx). Unverified: which library adds each one in the release build.
+
+Removed on purpose: `AD_ID` (no advertising ID), `CAMERA` (photos come from the camera app by intent, D-141). No
+location, contacts, storage, microphone or phone permissions.
+
+## 4. Content rating questionnaire (draft)
+
+- Category: reference, news or educational; Unverified: the category Play shows for a school communications app.
+- Violence, sexual content, profanity, drugs, gambling: none in the app's own content. School-written text and messages
+  appear as the school and families write them.
+- Users can interact or exchange content: yes (inbox and chat between guardians and staff; D-094, D-101).
+- Shares the user's location with other users: no.
+- Digital purchases: no in-app digital goods. School fees are paid on Stripe's web page in the browser (D-087), which is
+  a payment for a real-world service.
+- Unverified: whether the questionnaire's "unrestricted internet" answer applies; the app opens only its own platform's
+  pages and Stripe's checkout in the browser.
+
+## 5. Families policy questions (pupils use the app)
+
+Pupils sign in (contract step "pupil", D-088), so the target audience includes children. The owner chooses the
+audience in the Target audience and content section; if it includes children under 13, the Families policy applies.
+
+What the code shows for each Families requirement:
+
+- Ads: none, and no ad SDK (privacy gate).
+- Identifiers: `AD_ID` removed. The app collects no Android ID, IMEI, MAC, SSID, BSSID or SIM serial (none in the code).
+  Unverified: whether the Firebase installation ID, created by firebase-messaging, is acceptable in an app whose
+  audience includes children. The owner checks the Families policy's SDK requirements for Firebase.
+- SDKs: only firebase-messaging and its dependencies beyond androidx, Kotlin, Ktor, OkHttp and Tink (privacy gate).
+  Unverified: each SDK's Families self-certification status.
+- Location: none collected.
+- Account and data deletion for children: see the Data safety deletion line; the deletion URL is the owner's.
+- Teacher-approved or "Designed for Families" programme: optional. Unverified: eligibility.
+- Content for children: the app shows the school's own content and messages. Child safety controls in the app:
+  FLAG_SECURE on every real-session screen (D-138); no pupil names in logs, files or push (docs/SECURITY.md); private
+  text kept off the clipboard (D-140). The safeguarding concern is not sent in real mode yet (no platform route, `PlatformSource.kt:179`).
+- Privacy policy: Play requires one. The app links to the school's privacy notice (`/privacy` on the platform host). The
+  platform's notice must name FCM and the push token (docs/PROMPT.md section 11). Unverified: its current content
+  (MASVS-GAP-12).
+
+## 6. Owner actions, in order
+
+1. Approve `targetSdk` and `compileSdk` 36 (section 1), then have the change made and tested on Android 16.
+2. Decide GAP-9 (minimum Android version) and GAP-11 (dependency scanning), which are already pending.
+3. Make the repository private before any release key exists (HANDOFF).
+4. Create the release (upload) key and enrol in Play App Signing; set the upload secrets named in `ci.yml`.
+5. Confirm the privacy notice's content (GAP-12) and publish the account and data deletion URL (GAP-13).
+6. Publish `/.well-known/assetlinks.json` on the platform host, so payments return to the app (D-113).
+7. Choose the target audience and answer the Families questions (section 5); decide whether to remove
+   `POST_NOTIFICATIONS` (section 3).
+8. Fill the Data safety form from section 2, the content rating questionnaire from section 4, and the store listing.
+9. Native-language review of Arabic, French and German (docs/i18n), and counsel on typed-name consent (D-081).
+10. The device test round (docs/HANDOFF.md, Known issues).
+11. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
+    submit. Claude never submits.

@@ -1,4 +1,4 @@
-# Handoff (current state, 2026-12-15)
+# Handoff (current state, 2026-12-22)
 
 ## Where things stand
 - **main:** 6153e3f (#86 merged: step 10b, the new inbox message, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
@@ -7,18 +7,23 @@
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
-## Session handover (22 Dec, night): MASVS work in flight
-State (the session after the evening handover):
-- **C1, MASVS v2 L2 self-assessment:** merged (#106, docs/MASVS.md, D-137). 21 gaps.
-- **C2 fixes, one PR per group:**
-  - **B (GAP-1, 2):** merged (#107, D-138).
-  - **A (GAP-5, 8, 18; D-139):** merged (#108).
-  - **C (GAP-3, 16; D-140):** PR #109 (draft, T3). Independent review and re-verify done; their fixes in the PR.
-  - **D (GAP-6 partly, 15, 17, 20; D-141), branch `claude/manifest-gate`:** this PR. Manifest and backup gate inside scripts/gates/run_all.sh (no workflow change), SecureWindow source check, CAMERA off the allow-list, placeholder names in two screenshot classes, a message when no browser is installed.
-  - **GAP-7 (app lock bound to a Keystore key; D-142), branch `claude/app-lock-key`:** built after the liaison's go (default (a)); T3, independent review. Option (b), lock on for everyone with a screen lock, is the owner's call.
-  - **Waiting on the owner (via the liaison):** GAP-9 (minSdk, gradle) and GAP-11 (dependency locking, a pinned OSV-Scanner step, and a CI step for the manifest gate's merged-manifest check). Do not change either until approved.
-  - **Owner or platform:** GAP-4 pinning, GAP-10 X-App-Version (SEC-9), GAP-12 privacy notice and store form, GAP-13 in-app deletion route, GAP-14 resilience, GAP-19 browser state after sign-out, GAP-21 debuggable Dev builds; and the three owner points in D-139.
-- **Owner only, never Claude:** store publishing, release keys, making the repo private, native-language review, counsel (D-081), device testing (round listed under Known issues, including D-138 screenshots and Recents, D-140 copy and cut on a real keyboard and TalkBack).
+## Session handover (22 Dec, late): MASVS done; E1 to E3
+- **MASVS v2 L2 (D-137):** C2 groups B (#107, D-138), A (#108, D-139), C (#109, D-140), D (#110, D-141) and GAP-7 (#111,
+  D-142, the app lock bound to a Keystore key, default (a)) are merged. No gap is startable without approval.
+- **E1 (#112, D-143):** a new session is saved off the main thread; merged.
+- **E2 (#113, D-144):** end-to-end cold review of today's flows and its six fixes. If not yet merged, it is waiting for
+  the liaison. Choices left with the liaison: (a) with the lock on, the offline copy left by a 401 now goes at the next
+  sign-in, against D-139's 7 days; (b) the start-time retry of a pending sign-out can end a newer session of the same
+  account (needs a platform single-session end, APIS-NEEDED).
+- **E3 (this PR):** docs/RELEASE-READINESS.md, the store-step draft for the owner. It found a blocker: Play requires API
+  36 for new apps and updates since 31 Aug 2026 (extensions ended 1 Nov 2026); the app targets 35. The change
+  (`targetSdk` and `compileSdk` 36) is a gradle change waiting for approval, with an Android 16 test round after it.
+- **Waiting on the owner (via the liaison):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
+  the manifest gate's CI step); the owner and platform gaps GAP-4, 10, 12, 13, 14, 19, 21; option (b) of D-142 (lock on
+  for everyone with a screen lock); the owner points of D-139.
+- **Owner only, never Claude:** store publishing and every Play Console form (RELEASE-READINESS.md section 6 lists them
+  in order), release keys, making the repository private, native-language review (including the strings of D-141 and
+  D-142), counsel (D-081), and the device round under Known issues (D-138, D-140, D-142 checks).
 
 ## Quality audit (22 Dec)
 - docs/QUALITY-AUDIT.md lists every finding of the five-part audit of main 88e35ed, each marked fix now or needs approval, with the fix plan B2 to B8 (one PR each). The needs-approval items went to the liaison in one message.
