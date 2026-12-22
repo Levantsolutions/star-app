@@ -8,7 +8,6 @@ import com.starucation.core.update.ConfigVersion
 import com.starucation.core.update.StoredConfig
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -21,7 +20,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** B6 (PERF-5, PERF-7): the config store reads its files once and follows every change; the photo preview is small. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PerfCachesTest {

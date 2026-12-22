@@ -8,6 +8,7 @@
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
 ## Session handover (22 Dec, night): work order items 1 to 4 done; next 5 and 6
+**Update (later the same night):** #129 merged; items 5 and 6 are open as #130 (D-159) and #131 (D-160); D-161 (AccountFlow) follows. The item list below is kept as written.
 This session stopped near its context limit during item 4. Merged since the last handover: #123 (D-152, a save never
 lands after its wipe), #124 (D-153, "Sign in again instead" and a lost key wipe what sign-out wipes), #125 (D-154,
 checkouts sealed under the app lock, with the checkout-wipe race), #126 (D-155, photos in progress wiped on every wipe),
@@ -18,7 +19,7 @@ process (now once per application). **The full-suite flake is fixed (D-158):** a
 outside a composition (`ConcernDraft.clear()` in an `@After`) and ends without running the main looper leaves
 Compose's process-wide snapshot notifier marked "sent" (Robolectric drops the queued delivery), so no later window
 redraws for such a write. Rule for every Robolectric test: after writing Compose state outside a composition at the
-end of a test, call `settleComposeState()` (test sources). Next, in order (no owner approval needed):
+end of a test: `StarTestRunner` does it after every Robolectric test (D-162); use `@RunWith(StarTestRunner::class)`. Next, in order (no owner approval needed):
 5. **Tablet screenshots (sw600dp).** Record locally with `:androidApp:recordRoborazziDebug --tests '*<Class>*'` (never
    push a `record/` branch: that starts a workflow). Reuse `WindowScreenshots`' `app()` helper in a new small class at
    `qualifiers = "<lang>-sw600dp-w800dp-h1280dp-240dpi"`: home, a list and a form, EN and AR, light and dark; fix any
@@ -51,8 +52,16 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
 5. **Tablet screenshots: done (D-159).** `TabletScreenshots` (EN, AR, light, dark); the shell and `FormScreen` centre
    content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
+   Follow-up D-163: tablet at 200% text and a phone on its side shot; proposal for the liaison: a navigation rail when
+   the window is wider than tall (a phone on its side leaves about 150 dp for the screen).
 6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
    larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
+
+Next items sent to the liaison (no approval needed): (1) **done (D-161)**, AccountFlow reports the token each action used;
+(2) one shared rule runs `settleComposeState()` after every Robolectric test, and ShellTestApp skips the FCM start;
+(3) MASVS GAP-6 status after #129; (4) tablet shots at 200% text and phone landscape. Owner items: the welcome title
+"on your phone" on tablets (copy, native review); GAP-14 debugger and signing checks (behaviour decision).
+
 Navigation rail (D-164): a window wider than tall shows the bottom bar's items as a rail at the start edge; one
 `NavEntry` list feeds both. The rail scrolls on a phone on its side in Arabic (five items do not fit).
 

@@ -5,7 +5,6 @@ import android.content.Context
 import com.starucation.app.ui.displaySizeKey
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -21,7 +20,7 @@ import kotlin.test.assertTrue
  * The files are written directly, with made-up contents: emptying a store deletes files and needs no Keystore key.
  * Sign-out itself first seals the token as a pending sign-out, which needs the Keystore, so it is not run here.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class AccountWipeTest {
     private val context: Application = RuntimeEnvironment.getApplication()

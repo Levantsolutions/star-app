@@ -27,7 +27,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -42,7 +41,7 @@ import kotlin.test.assertTrue
  * The ViewModel's start and sign-in-again paths over a fake app graph (D-133): what a start opens on (D-129), and
  * what a 401 keeps, for whom, and what drops it (D-131). The real sign-in flow runs over a fake transport.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class AppViewModelStartAndSignInAgainTest {
     private val future = 4_102_444_800_000L // 2100-01-01
@@ -116,7 +115,7 @@ class AppViewModelStartAndSignInAgainTest {
     }
 
     @Before fun fresh() = ConcernDraft.clear()
-    @After fun clean() { ConcernDraft.clear(); settleComposeState() }
+    @After fun clean() = ConcernDraft.clear()
 
     // ---- start (D-129) ------------------------------------------------------------------------------
 

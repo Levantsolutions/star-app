@@ -54,6 +54,28 @@ class AccountFlowTest {
     }
 
     @Test
+    fun eachActionReadsTheTokenOnceAndReportsIt() = runSuspend {
+        // D-161: the token changes on every read; a step-up and the request it repeats must still go with one token.
+        var reads = 0
+        val t = FakeTransport(stepUpRequired, confirmed, status(401))
+        val f = AccountFlow(AccountSecurityApi(MobileApi(t, ApiHost.production, "0.1.0", delay = {})), token = { "tok${++reads}" })
+        assertEquals(null, f.sentWith, "nothing sent yet")
+        f.changePassword("old1pass", "new1pass")
+        assertEquals("tok1", f.sentWith)
+        assertEquals(State.SignInAgain(null), f.confirmStepUp("123456"))
+        assertEquals("Bearer tok2", t.sent[1].headers["Authorization"], "the step-up")
+        assertEquals("Bearer tok2", t.sent[2].headers["Authorization"], "the request it repeats, with the same token")
+        assertEquals("tok2", f.sentWith, "the 401 is for the token the action used")
+    }
+
+    @Test
+    fun noTokenIsReportedAsNone() = runSuspend {
+        val f = AccountFlow(AccountSecurityApi(MobileApi(FakeTransport(status(401)), ApiHost.production, "0.1.0", delay = {})), token = { "" })
+        f.changePassword("a", "b")
+        assertEquals(null, f.sentWith)
+    }
+
+    @Test
     fun aSecondStepUpRefusalIsNotAskedAgain() = runSuspend {
         val t = FakeTransport(stepUpRequired, confirmed, stepUpRequired)
         val f = flow(t)

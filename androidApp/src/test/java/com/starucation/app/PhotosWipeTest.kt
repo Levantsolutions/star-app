@@ -10,7 +10,6 @@ import com.starucation.app.platform.SecureStore
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -24,7 +23,7 @@ import kotlin.test.assertTrue
  * session at a start, the lock's key gone and "Sign in again instead". A folder left by a stopped app is emptied at the
  * next start. The real graph, with a software store key (Robolectric has no Keystore).
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class PhotosWipeTest {
     private val app: Application = RuntimeEnvironment.getApplication()

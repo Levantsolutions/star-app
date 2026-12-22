@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -14,7 +15,6 @@ import com.starucation.core.capability.Module
 import com.starucation.core.model.Role
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -30,14 +30,14 @@ abstract class RailScreenshots(lang: String, private val device: String) : ShotB
     @Test fun form() = demo(Role.TEACHER, Tab.Feature(Module.EXPENSES), "rail_${device}_new_claim", focus = NEW_CLAIM)
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w915dp-h412dp-land-420dpi")
 class EnglishPhoneRailScreenshots : RailScreenshots("en", "phone") {
     @Test fun todayText200() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "rail_phone_today_text200", fontScale = 2f)
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w915dp-h412dp-land-420dpi")
 class ArabicPhoneRailScreenshots : RailScreenshots("ar", "phone") {
@@ -50,12 +50,12 @@ class ArabicPhoneRailScreenshots : RailScreenshots("ar", "phone") {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w1280dp-h800dp-land-240dpi")
 class EnglishTabletRailScreenshots : RailScreenshots("en", "tablet")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w1280dp-h800dp-land-240dpi")
 class ArabicTabletRailScreenshots : RailScreenshots("ar", "tablet")

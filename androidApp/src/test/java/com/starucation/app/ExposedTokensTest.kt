@@ -14,7 +14,6 @@ import com.starucation.core.session.PendingSignOuts
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -25,7 +24,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** D-139 (MASVS-GAP-5): an exposed token is kept as a pending sign-out first, then ended, never trusted. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ExposedTokensTest {
     private val app = RuntimeEnvironment.getApplication()

@@ -12,7 +12,6 @@ import com.starucation.core.session.SchoolSession
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -25,7 +24,7 @@ import kotlin.test.assertNull
  * saves as before. The stores use a software key, as Robolectric has no Keystore. Sign-out itself is not run (its
  * platform part makes network calls); it shares the wipe with a refused session (AccountWipeTest).
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class SessionSavedAfterWipeTest {
     private val app: Application = RuntimeEnvironment.getApplication()

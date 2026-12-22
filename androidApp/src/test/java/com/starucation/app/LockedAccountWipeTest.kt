@@ -11,7 +11,6 @@ import com.starucation.core.model.Role
 import com.starucation.core.session.SchoolSession
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -25,7 +24,7 @@ import kotlin.test.assertTrue
  * the session, offline copy and checkout files in secure/, the whole cache (with cache/sign-view/) and downloads/. A
  * pending sign-out and the demo's progress stay. Files are written directly, as in AccountWipeTest.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class LockedAccountWipeTest {
     private val context: Application = RuntimeEnvironment.getApplication()

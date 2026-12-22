@@ -173,13 +173,13 @@ internal fun BackButton(onBack: () -> Unit) {
     }
 }
 
-/** A full screen with a scrolling column, used by onboarding and simple states. */
 /**
  * The widest a screen's content grows (D-159): on a tablet, or a phone on its side, a screen is centred at this width so
  * lines, fields and buttons stay readable. Phones in portrait (up to about 430 dp) are never narrowed.
  */
 val ReadableWidth = 640.dp
 
+/** A full screen with a scrolling column, used by onboarding and simple states. */
 @Composable
 fun FormScreen(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     Column(

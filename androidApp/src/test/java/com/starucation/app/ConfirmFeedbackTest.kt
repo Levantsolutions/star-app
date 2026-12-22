@@ -14,7 +14,6 @@ import com.starucation.app.ui.theme.StarThemeName
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -23,7 +22,7 @@ import kotlin.test.assertEquals
  * The confirming tick and vibration follow the person's settings: the vibration only when the app's own vibration
  * switch is on, and the tick (with every other animation) instant when the phone asks for less motion.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ConfirmFeedbackTest {
     @get:Rule val compose = createComposeRule()

@@ -6,7 +6,6 @@ import com.starucation.app.ui.screens.openInBrowser
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -14,7 +13,7 @@ import org.robolectric.shadows.ShadowToast
 import kotlin.test.assertEquals
 
 /** MASVS-GAP-20 (D-141): with no browser on the phone, opening a page tells the person so instead of closing the app. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class NoBrowserTest {
     @Test

@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
@@ -33,7 +32,7 @@ import kotlin.test.assertTrue
 import androidx.compose.ui.semantics.Role as SemanticsRole
 
 /** A11Y-3 and A11Y-7: what screen readers hear for a request card and for a button that is not available. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class AccessibilityRolesTest {
     @get:Rule val compose = createComposeRule()

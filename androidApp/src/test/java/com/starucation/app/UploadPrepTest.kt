@@ -13,7 +13,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayInputStream
@@ -35,7 +34,7 @@ import kotlin.test.assertTrue
  * HEIC is not covered here: the test machine has no HEIC encoder to make one. A HEIC photo takes the JPEG path below,
  * and its detection is covered in the shared ImageMetadataTest.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UploadPrepTest {
