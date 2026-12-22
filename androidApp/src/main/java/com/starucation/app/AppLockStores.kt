@@ -28,11 +28,8 @@ class AppLockStores internal constructor(
     private val sessions: String,
     /** Where the lock's wrapped data key is kept (the existing secure storage). */
     private val lockStore: SecureStore = SecureStore(context, "lock"),
-<<<<<<< HEAD
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
     private val wipeAccountFiles: () -> Unit = {},
-=======
->>>>>>> origin/main
 ) : SessionLock {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
@@ -102,7 +99,11 @@ class AppLockStores internal constructor(
     // failing store below cannot leave them.
     override fun forgetLockedAccount() = saves.wipe {
         try { wipeAccountFiles() } finally {
-            try { forgetLockedSession() } finally { sessionStore.clear() } // the whole store, as sign-out (D-153)
+            try { forgetLockedSession() } finally {
+                // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
+                // account left behind then writes nothing (the owner check), sealed or not (D-153).
+                try { sessionStore.clear() } finally { offline.clear() }
+            }
         }
     }
 

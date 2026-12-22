@@ -48,6 +48,8 @@ class AppLockKeyFlowTest {
     /** The graph as the lock sees it: [sealed] while the session is sealed, [open] while the data key is in memory. */
     private class Fake(var saved: SchoolSession?, var sealed: Boolean, var open: Boolean) : AppServices {
         var forgotten = 0
+        /** The role and expiry beside the sealed session could not be read. */
+        var roleUnknown = false
         /** Times the account's checkouts, cache and downloads went with the sealed session (D-153). */
         var accountFilesWiped = 0
         override val host = ApiHost.production
@@ -77,7 +79,7 @@ class AppLockKeyFlowTest {
         override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
         override val sessionLock = object : SessionLock {
             override fun lockedSession(): LockedSession? =
-                saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role, it.expiresAtMillis) }
+                saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis) }
             override fun sealsSession() = sealed
             override fun closeLock() { open = false }
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
@@ -164,6 +166,29 @@ class AppLockKeyFlowTest {
         assertEquals(1, fake.forgotten)
         // Expiry is like a 401: the same person signs in again, so checkouts wait for them (D-139).
         assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun anUnlockThatOpensTheKeyButNotTheSessionWipesAndAsksToSignIn() {
+        val fake = Fake(session, sealed = true, open = false)
+        val m = vm(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        // The key opened, but the sealed session cannot be read (damaged, or sealed under another data key).
+        fake.open = true
+        fake.saved = null
+        m.locking.unlocked()
+        idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped, "it opened nothing: wiped as at sign-out (D-153)")
+    }
+
+    @Test
+    fun anExpiredSealedSessionWhoseOwnerIsUnknownWipesAsAtSignOut() {
+        val fake = Fake(session.copy(expiresAtMillis = 1_000L), sealed = true, open = false)
+        fake.roleUnknown = true
+        val m = vm(fake)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped)
     }
 
     @Test

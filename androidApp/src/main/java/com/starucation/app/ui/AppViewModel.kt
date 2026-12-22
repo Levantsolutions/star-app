@@ -163,7 +163,9 @@ class AppViewModel @VisibleForTesting constructor(
         graph.sessionLock.lockedSession()?.let { locked ->
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
             if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
-            graph.sessionLock.forgetLockedSession()
+            // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
+            // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
+            if (locked.role == null) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
             // What a 401 left goes once too old, as for any start with no usable session (D-139; E2).
             runCatching { graph.savedSession() }
             return Screen.SignIn(again = true)
@@ -425,8 +427,12 @@ class AppViewModel @VisibleForTesting constructor(
                 } catch (ignored: Exception) {
                     Screen.SignIn(again = true)
                 }
-                // Still locked after the unlock means the key did not open: never show anything; sign in again.
-                if (_screen.value is Screen.Locked) _screen.value = if (opened is Screen.Locked) withContext(io) { forget() } else opened
+                // Still locked after the unlock means the key did not open; Welcome means the key opened but the sealed
+                // session could not be read: either way it opened nothing, so never show anything; sign in again, with
+                // what sign-out wipes gone (D-153). A store that cannot be read now (the exception above) only asks to
+                // sign in again and sweeps nothing, as at a start (D-139): it may be a moment's failure.
+                val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
+                if (_screen.value is Screen.Locked) _screen.value = if (openedNothing) withContext(io) { forget() } else opened
             }
         }
 
