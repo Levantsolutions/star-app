@@ -62,6 +62,9 @@ Next items sent to the liaison (no approval needed): (1) **done (D-161)**, Accou
 (3) MASVS GAP-6 status after #129; (4) tablet shots at 200% text and phone landscape. Owner items: the welcome title
 "on your phone" on tablets (copy, native review); GAP-14 debugger and signing checks (behaviour decision).
 
+Navigation rail (D-164): a window wider than tall shows the bottom bar's items as a rail at the start edge; one
+`NavEntry` list feeds both. The rail scrolls on a phone on its side in Arabic (five items do not fit).
+
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 
