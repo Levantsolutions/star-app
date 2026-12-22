@@ -408,7 +408,10 @@ class MainActivity : FragmentActivity() {
             made = ShellModel(
                 s.source, scope, ::killSwitches,
                 // A 401 keeps the screen and the words being written for this same person (D-131); a refusal keeps nothing.
-                onSignInAgain = { refusal -> vm.sessionEnded(if (refusal == null) made.keep() else null, refusal) },
+                // The shell's own token goes with it: a late 401 for a token a password change replaced ends nothing (D-156).
+                onSignInAgain = { refusal ->
+                    vm.sessionEnded(if (refusal == null) made.keep() else null, refusal, token = s.session.token)
+                },
                 onUpdateRequired = vm::updateRequired,
                 memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me),
             ).also { it.webOrigin = vm.webOrigin }

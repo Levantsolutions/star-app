@@ -30,7 +30,7 @@ class AccountModelTest {
         CoroutineScope(Dispatchers.Unconfined),
         newFlow = { AccountFlow(AccountSecurityApi(MobileApi(t, ApiHost.production, "0.1.0", delay = {}))) { token().orEmpty() } },
         signedToken = token,
-        onOutcome = {},
+        onOutcome = { _, _ -> },
         onNewCodes = onNewCodes,
     )
 
