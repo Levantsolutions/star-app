@@ -75,7 +75,29 @@ class AppLockStores internal constructor(
      * The choice goes with the account (D-157): whoever signs in next gets their role's default (D-010), not the last
      * person's choice. A 401 keeps it, for the same person signing in again.
      */
-    private fun forgetChoice() = uiPrefs.edit().remove(APP_LOCK).apply()
+    private fun forgetChoice() = uiPrefs.edit().remove(APP_LOCK).remove(APP_LOCK_OWNER).commit()
+
+    /**
+     * The choice belongs to the person whose session was last saved (D-157): another person's save removes it first, so
+     * after a 401 or an expiry (which keep it for the same person) the next person still gets their role's default.
+     * Only a one-way hash of the school and person is kept beside it, as for the display size (D-056).
+     */
+    private fun claimChoice(session: SchoolSession) {
+        val owner = choiceOwner(session)
+        if (uiPrefs.getString(APP_LOCK_OWNER, null) != owner) {
+            uiPrefs.edit().remove(APP_LOCK).putString(APP_LOCK_OWNER, owner).commit()
+        }
+    }
+
+    /** At a start: a choice made before D-157 has no owner; the person whose session is read is its owner. */
+    fun adoptChoice(session: SchoolSession) {
+        if (uiPrefs.getString(APP_LOCK_OWNER, null) == null) uiPrefs.edit().putString(APP_LOCK_OWNER, choiceOwner(session)).commit()
+    }
+
+    private fun choiceOwner(s: SchoolSession): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest("lock:${s.host.origin}|${s.me.id}|${s.me.schoolName}".encodeToByteArray())
+            .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
     @Volatile private var savedSealed = false
@@ -141,7 +163,10 @@ class AppLockStores internal constructor(
     }
 
     /** The session as stored: sealed when the lock is on for [role]; its role and expiry beside it, nothing else. */
-    fun sessionForStore(role: Role, expiresAtMillis: Long, text: String): String {
+    fun sessionForStore(session: SchoolSession, text: String): String {
+        claimChoice(session)
+        val role = session.me.role
+        val expiresAtMillis = session.expiresAtMillis
         val stored = seal.session(lockOn(role), SESSIONS, text)
         if (stored.sealed) sessionStore.write(LOCK_INFO, "${role.wire}|$expiresAtMillis") else sessionStore.delete(LOCK_INFO)
         return stored.text
@@ -203,5 +228,7 @@ class AppLockStores internal constructor(
         /** Beside a sealed session: its role and expiry only, so a locked start can draw the lock (D-142). */
         private const val LOCK_INFO = "lock-info"
         private const val APP_LOCK = "appLock"
+        private const val APP_LOCK_OWNER = "appLock.owner"
+        private const val OWNER_BYTES = 16
     }
 }

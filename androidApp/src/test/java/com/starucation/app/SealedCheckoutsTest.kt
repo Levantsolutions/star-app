@@ -149,7 +149,8 @@ class SealedCheckoutsTest {
 
     @Test
     fun aTurnOnThatFailsKeepsACheckoutInTheClearReadable() {
-        app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).edit().putBoolean("appLock", false).commit()
+        graph.saveSession(session) // the sign-in claims the choice (D-157)
+        graph.sessionLock.setLockChoice(false)
         graph.saveSession(session) // the lock off: the checkout is kept in the clear
         graph.checkoutMemory(session).save("{held}")
         graph.sessionLock.setLockChoice(true)
