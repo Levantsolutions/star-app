@@ -102,9 +102,21 @@ class ShellSecureWindowTest {
         val session = SchoolSession(app.graph.host, "token-a", FAR_FUTURE, Me("person-1", "Person", Role.TEACHER, "River School", null))
         app.graph.saveSession(session)
         val signed = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val first = signed.get()
+        first.waitFor("the signed-in shell") { it is Screen.Signed }
+        assertTrue(first.drawnUntil { first.isSecure() }, "the signed-in shell sets FLAG_SECURE")
+
+        // The window is made again (a language change, a rotation): the new one is secure from its own shell, and the
+        // old one holds nothing (D-165).
+        signed.recreate()
         val activity = signed.get()
-        activity.waitFor("the signed-in shell") { it is Screen.Signed }
-        assertTrue(activity.drawnUntil { activity.isSecure() }, "the signed-in shell sets FLAG_SECURE")
+        assertTrue(activity !== first, "a new window")
+        // Secure as it comes back, before any frame is let through: the screen was signed in before the change.
+        assertTrue(activity.isSecure(), "secure as the remade window comes back")
+        activity.waitFor("the signed-in shell again") { it is Screen.Signed }
+        assertTrue(activity.drawnUntil { activity.isSecure() }, "the remade window is secure")
+        assertEquals(1, com.starucation.app.ui.components.SecureFlag.holdersOf(activity), "one holder: the shell")
+        assertEquals(0, com.starucation.app.ui.components.SecureFlag.holdersOf(first), "the old window holds nothing")
 
         // Sign-out (its platform calls go to the unset Dev host and fail; the phone is wiped first): the same window
         // shows Welcome and lets go of the flag, as on a phone; closing it then leaves no holder behind.
