@@ -28,8 +28,10 @@ internal class KeptForAccount(val owner: String, val work: KeptWork, val at: Lon
 }
 
 /**
- * Holds kept work between a 401 and the next sign-in (D-131), in memory only. Main thread only, like the ViewModel
- * that owns it.
+ * Holds kept work between a 401 and the next sign-in (D-131), in memory only. Used on the main thread, like the
+ * ViewModel that owns it, with one exception: at a cold start the saved session is opened on an IO thread, which calls
+ * [signedIn] while nothing is kept yet (both slots are empty in a new process), so nothing is shared across threads.
+ * A password change right after a sign-in again, before the shell has taken the work, drops it: the safer side (D-134).
  */
 class KeptHolder(private val now: () -> Long = System::currentTimeMillis) {
     private var kept: KeptForAccount? = null
