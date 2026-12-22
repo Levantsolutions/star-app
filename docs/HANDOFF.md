@@ -122,8 +122,8 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    - Startable now (Claude):
      - own direction for all school-written text standing alone, beyond Chat and Inbox (A11Y-4 rest, D-127): changes alignment on many screens, so with a screenshot review;
      - narrow what the shell collects (PERF-11 rest, D-128): touches every screen, no visible change;
-     - ~~ViewModel-level tests of the start, the lock and the 401 paths~~: done in D-133 (this PR);
-     - nits: the theme and font follow the person from the first locked frame (D-129); a password change in the first moment after a sign-in again keeps the kept work; the kept-work holder's thread note (D-131).
+     - ~~ViewModel-level tests of the start, the lock and the 401 paths~~: done in D-133 (#102);
+     - ~~the three nits~~: recorded in D-134 (theme and font already follow the person while locked; a quick password change drops kept work, the safer side; the holder's thread note);
    - Blocked:
      - PERF-12, a fresh baseline profile: needs a GitHub workflow run, on hold since the owner's 20 Dec decision;
      - SEC-9 (D-116): the owner's decision;
