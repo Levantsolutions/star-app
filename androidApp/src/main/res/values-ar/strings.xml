@@ -99,6 +99,7 @@
     <string name="refusal_unknown_title">لا يمكن لهذا الحساب تسجيل الدخول حاليًا</string>
     <string name="refusal_unknown_body">يُرجى التواصل مع المدرسة للمساعدة.</string>
     <string name="open_school_website">فتح الموقع الإلكتروني</string>
+    <string name="no_browser">لا يوجد متصفح ويب على هذا الهاتف، لذا يتعذّر فتح الصفحة.</string>
 
     <string name="problem_offline">تعذّر الاتصال بالشبكة. يُرجى التحقق من الاتصال والمحاولة مرة أخرى.</string>
     <string name="problem_busy">محاولات كثيرة. يُرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.</string>

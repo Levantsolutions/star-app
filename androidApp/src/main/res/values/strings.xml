@@ -99,6 +99,7 @@
     <string name="refusal_unknown_title">This account cannot sign in at the moment</string>
     <string name="refusal_unknown_body">Please contact your school for help.</string>
     <string name="open_school_website">Open the website</string>
+    <string name="no_browser">No web browser is installed on this phone, so the page cannot open.</string>
 
     <!-- Problems -->
     <string name="problem_offline">Network error. Check your connection and try again.</string>

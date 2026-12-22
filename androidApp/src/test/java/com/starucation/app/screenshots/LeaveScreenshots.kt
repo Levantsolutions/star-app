@@ -174,12 +174,12 @@ abstract class LeaveScreenshots(private val lang: String) {
 private class ShotLeave : LeaveData {
     private val mine = listOf(
         request("leave-1", LeaveType.ANNUAL, TODAY.plusDays(20), TODAY.plusDays(24), 50, LeaveStatus.PENDING, canCancel = true),
-        request("leave-2", LeaveType.SICK, TODAY.plusDays(-30), TODAY.plusDays(-30), 10, LeaveStatus.APPROVED, decidedBy = "Jordan Lee"),
-        request("leave-3", LeaveType.STUDY, TODAY.plusDays(-60), TODAY.plusDays(-59), 15, LeaveStatus.REJECTED, decidedBy = "Jordan Lee"),
+        request("leave-2", LeaveType.SICK, TODAY.plusDays(-30), TODAY.plusDays(-30), 10, LeaveStatus.APPROVED, decidedBy = "Head One"),
+        request("leave-3", LeaveType.STUDY, TODAY.plusDays(-60), TODAY.plusDays(-59), 15, LeaveStatus.REJECTED, decidedBy = "Head One"),
     )
     private val team = listOf(
-        request(TEAM_WAITING, LeaveType.RELIGIOUS, TODAY.plusDays(5), TODAY.plusDays(6), 20, LeaveStatus.PENDING, employee = "Sam Taylor", canDecide = true),
-        request("leave-team-2", LeaveType.ANNUAL, TODAY.plusDays(12), TODAY.plusDays(16), 50, LeaveStatus.APPROVED, employee = "Riley Chen", decidedBy = "Jordan Lee"),
+        request(TEAM_WAITING, LeaveType.RELIGIOUS, TODAY.plusDays(5), TODAY.plusDays(6), 20, LeaveStatus.PENDING, employee = "Staff One", canDecide = true),
+        request("leave-team-2", LeaveType.ANNUAL, TODAY.plusDays(12), TODAY.plusDays(16), 50, LeaveStatus.APPROVED, employee = "Staff Two", decidedBy = "Head One"),
     )
 
     override suspend fun leave(): ApiResult<List<LeaveRequest>> = ApiResult.Ok(mine)
@@ -189,8 +189,8 @@ private class ShotLeave : LeaveData {
         val first = CalendarDate(TODAY.year, TODAY.month, 1)
         val last = CalendarDate(TODAY.year, TODAY.month, DAYS_IN_DECEMBER)
         val entries = listOf(
-            LeaveEntry("e-1", "Sam Taylor", "Science", LeaveType.RELIGIOUS, LeaveStatus.PENDING, TODAY.plusDays(5), TODAY.plusDays(6), 20),
-            LeaveEntry("e-2", "Riley Chen", "Mathematics", LeaveType.ANNUAL, LeaveStatus.APPROVED, TODAY.plusDays(12), TODAY.plusDays(16), 50),
+            LeaveEntry("e-1", "Staff One", "Science", LeaveType.RELIGIOUS, LeaveStatus.PENDING, TODAY.plusDays(5), TODAY.plusDays(6), 20),
+            LeaveEntry("e-2", "Staff Two", "Mathematics", LeaveType.ANNUAL, LeaveStatus.APPROVED, TODAY.plusDays(12), TODAY.plusDays(16), 50),
         )
         return ApiResult.Ok(LeaveCalendar(TODAY.year, TODAY.month, first, last, wholeSchool = true, days = emptyList<LeaveDay>(), entries = entries))
     }
@@ -208,7 +208,7 @@ private class ShotLeave : LeaveData {
         end: CalendarDate,
         tenths: Int,
         status: LeaveStatus,
-        employee: String = "Alex Morgan",
+        employee: String = "Teacher One",
         canDecide: Boolean = false,
         canCancel: Boolean = false,
         decidedBy: String? = null,
@@ -224,10 +224,10 @@ private class ShotLeave : LeaveData {
 private class ShotNotices : StaffNoticesData {
     private val absence = notice(ABSENCE, NoticeKind.ABSENCE, "Child One", TODAY, TODAY.plusDays(1)).copy(reason = AbsenceReason.ILLNESS)
     private val pickup = notice(PICKUP, NoticeKind.PICKUP, "Child Two", TODAY.plusDays(2), TODAY.plusDays(2)).copy(
-        collectorName = "Casey Brook", collectorRelation = "GRANDPARENT", note = "Collecting after the music lesson.",
+        collectorName = "Guardian Two", collectorRelation = "GRANDPARENT", note = "Collecting after the music lesson.",
     )
     private val seen = notice("n-3", NoticeKind.ABSENCE, "Child One", TODAY.plusDays(6), TODAY.plusDays(6)).copy(
-        status = NoticeStatus.ACKNOWLEDGED, reason = AbsenceReason.APPOINTMENT, acknowledged = TODAY, acknowledgedBy = "Jordan Lee",
+        status = NoticeStatus.ACKNOWLEDGED, reason = AbsenceReason.APPOINTMENT, acknowledged = TODAY, acknowledgedBy = "Head One",
     )
 
     override suspend fun staffNotices(from: CalendarDate, to: CalendarDate): ApiResult<StaffNotices> =
@@ -240,7 +240,7 @@ private class ShotNotices : StaffNoticesData {
         id = id, kind = kind, status = NoticeStatus.OPEN, firstDay = first, lastDay = last, reason = null,
         collectorName = null, collectorRelation = null, note = null, acknowledged = null, cancelled = null,
         created = TODAY.plusDays(-1), authorGrants = true, studentId = "s-$id", studentName = pupil,
-        reportedBy = "Morgan Avery", reportedByRelation = "PARENT", acknowledgedBy = null,
+        reportedBy = "Guardian One", reportedByRelation = "PARENT", acknowledgedBy = null,
     )
 }
 

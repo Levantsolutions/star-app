@@ -7,6 +7,19 @@
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
+## Session handover (22 Dec, night): MASVS work in flight
+State (the session after the evening handover):
+- **C1, MASVS v2 L2 self-assessment:** merged (#106, docs/MASVS.md, D-137). 21 gaps.
+- **C2 fixes, one PR per group:**
+  - **B (GAP-1, 2):** merged (#107, D-138).
+  - **A (GAP-5, 8, 18; D-139):** merged (#108).
+  - **C (GAP-3, 16; D-140):** PR #109 (draft, T3). Independent review and re-verify done; their fixes in the PR.
+  - **D (GAP-6 partly, 15, 17, 20; D-141), branch `claude/manifest-gate`:** this PR. Manifest and backup gate inside scripts/gates/run_all.sh (no workflow change), SecureWindow source check, CAMERA off the allow-list, placeholder names in two screenshot classes, a message when no browser is installed.
+  - **GAP-7 (app lock bound to a Keystore key):** proposal in docs/MASVS.md (end) and sent to the liaison; not built until answered. Default is the owner's call (D-010).
+  - **Waiting on the owner (via the liaison):** GAP-9 (minSdk, gradle) and GAP-11 (dependency locking, a pinned OSV-Scanner step, and a CI step for the manifest gate's merged-manifest check). Do not change either until approved.
+  - **Owner or platform:** GAP-4 pinning, GAP-10 X-App-Version (SEC-9), GAP-12 privacy notice and store form, GAP-13 in-app deletion route, GAP-14 resilience, GAP-19 browser state after sign-out, GAP-21 debuggable Dev builds; and the three owner points in D-139.
+- **Owner only, never Claude:** store publishing, release keys, making the repo private, native-language review, counsel (D-081), device testing (round listed under Known issues, including D-138 screenshots and Recents, D-140 copy and cut on a real keyboard and TalkBack).
+
 ## Quality audit (22 Dec)
 - docs/QUALITY-AUDIT.md lists every finding of the five-part audit of main 88e35ed, each marked fix now or needs approval, with the fix plan B2 to B8 (one PR each). The needs-approval items went to the liaison in one message.
 - **Audit fixes (22 Dec):** all merged: B2 security (#90, D-121), B3 checkout key (#91, D-122), B4a load problems and offline start (#92, D-123), CI manual only (#93, D-124), B4b kept data (#94, D-125), B4c concern send (#95, D-126), B5 accessibility (#96, D-127), B6a performance (#97, D-128), B6b start off the main thread and the lock (#98, D-129), B7a tests (#99, D-130), B8 a 401 keeps place and words (#100, D-131). **B7b, the screenshot split and new shots (D-132), is the last audit step** (this PR). PERF-12 stays deferred (D-121); SEC-9 is the owner's.
@@ -104,6 +117,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
     - timing: cold start to first frame, and opening the demo, compared with dev.10 (the stores and the session now open off the main thread; config and demo data are parsed once);
     - TalkBack: the child page and Chat's pages are announced when they open; an open approval request is one stop; a disabled remove button is heard as unavailable (D-127);
     - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
+    - Screenshots and Recents (D-138): in a real session, a screenshot is refused and the Recents card is blank; in the demo both work.
 
 ## Next steps
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:

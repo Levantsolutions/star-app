@@ -641,19 +641,70 @@ change to gradle files or `AndroidManifest.xml`.
 | MASVS-GAP-3 | medium | STORAGE-2 | Stop copy and cut to the system clipboard on fields with sensitive text: slip answers (`SlipQuestions.kt:113`), the slip signer's name (`Forms.kt:248`), absence and pickup notes (`NoticeForm.kt:155`), inbox and chat text, the recipient search (`InboxCompose.kt:133`) and expense claim fields (`Expenses.kt:342`). Wrap them in `PrivateTextInput`, or a variant that lets Copy through only with `ClipDescription.EXTRA_IS_SENSITIVE` set on API 33+. Also set `IME_FLAG_NO_PERSONALIZED_LEARNING` and turn autocorrect off on free-text fields that may hold health or child details: notice notes, inbox and chat composers, slip text answers. | **fixed in D-140** |
 | MASVS-GAP-4 | medium | NETWORK-2 | Pin the API and config hosts: a `pin-set` with the current and a backup public-key hash and an `expiration` date in `androidApp/src/main/res/xml/network_security_config.xml`, and fix its stale comment. Needs the platform's keys and its rotation plan. | owner/platform |
 | MASVS-GAP-5 | medium | STORAGE-1, CRYPTO-2 | In `SecureStore` (`SecureStore.kt:25-30`), after `build()`, check `isUsingKeystore()`. If it is false, refuse to use the store (treat it as unavailable), delete the cleartext keyset from `star_keyset_prefs` and the store's files, and never write a new value. Add a write, read, tamper and clear test. | startable |
-| MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | startable |
-| MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | startable (default: owner) |
+| MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | **partly fixed, see D-141** (C2 group D) |
+| MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | startable (default: owner); proposal below, sent to the liaison 22 Dec, not built until answered |
 | MASVS-GAP-8 | low | STORAGE-2 | After a 401 with no sign-in, wipe the offline copy and checkouts after a time limit (for example at the next start once the 15-minute kept-work window has passed). Remove the person's display-size key at sign-out. | startable |
 | MASVS-GAP-9 | low | CODE-1 | Raise the lowest Android version. Proposed: `androidApp/build.gradle.kts:51`, `minSdk = 26` to `minSdk = 28` or higher, as the owner decides how many older phones to drop. | needs approval (gradle) |
 | MASVS-GAP-10 | low | CODE-2 | Send `X-App-Version` as `android/x.y.z` (`C/api/MobileApi.kt:315`, `A/AppGraph.kt:106`) once the owner sets the version numbering (audit SEC-9, D-116). | owner/platform |
-| MASVS-GAP-11 | low | CODE-3 | Add a known-vulnerability scan. Proposed: in the root `build.gradle.kts`, `dependencyLocking { lockAllConfigurations() }` for all projects, with the generated `gradle.lockfile` files committed; in `.github/workflows/ci.yml`, after the gitleaks step, a step that runs a version-pinned OSV-Scanner container over those lockfiles. CI stays manual (D-124). | needs approval (gradle, new tool) |
+| MASVS-GAP-11 | low | CODE-3 | Add a known-vulnerability scan. Proposed: in the root `build.gradle.kts`, `dependencyLocking { lockAllConfigurations() }` for all projects, with the generated `gradle.lockfile` files committed; in `.github/workflows/ci.yml`, after the gitleaks step, a step that runs a version-pinned OSV-Scanner container over those lockfiles. CI stays manual (D-124). Also a CI step running `scripts/gates/manifest_gate.py --merged-manifest` on the debug merged manifest (D-141). | needs approval (gradle, new tool, workflow) |
 | MASVS-GAP-12 | low | PRIVACY-3 | Check the privacy notice and the store data-safety form against what the app sends, including the push installation ID in builds with push. | owner/platform |
 | MASVS-GAP-13 | low | PRIVACY-4 | Decide where a person asks for deletion or a copy of their data (school, platform or app), and link it from Settings if the platform offers it. | owner/platform |
 | MASVS-GAP-14 | low (info) | RESILIENCE-1 to 4 | Optional for L2: a platform integrity check would need a new library and the owner's approval; a debugger check and a signing-certificate check at start need no new library. | owner/platform |
-| MASVS-GAP-15 | low | PRIVACY-1 | Tighten `config/allowed-permissions.txt`: remove `CAMERA`, which the app does not use, so the privacy gate would catch it if it came back. | startable |
+| MASVS-GAP-15 | low | PRIVACY-1 | Tighten `config/allowed-permissions.txt`: remove `CAMERA`, which the app does not use, so the privacy gate would catch it if it came back. | **fixed in D-141** (C2 group D) |
 | MASVS-GAP-16 | low | PLATFORM-3 | Mask the step-up code fields (`Fees.kt:177`, `Forms.kt:337`, `ExpenseClaimPage.kt:235`, `LeavePage.kt:180`) with `PasswordVisualTransformation`, or rely on GAP-1's `FLAG_SECURE`. | **fixed in D-140** |
-| MASVS-GAP-17 | low | D-061 (test data) | In `ExpenseScreenshots.kt` and `LeaveScreenshots.kt`, replace the realistic invented names with names from the demo dataset or placeholders like "Teacher One", and re-record the images. Tests only. | startable |
+| MASVS-GAP-17 | low | D-061 (test data) | In `ExpenseScreenshots.kt` and `LeaveScreenshots.kt`, replace the realistic invented names with names from the demo dataset or placeholders like "Teacher One", and re-record the images. Tests only. | **fixed in D-141** (C2 group D) |
 | MASVS-GAP-18 | low | STORAGE-2 | Keep the sign-in email (`Onboarding.kt:87`) and the open child id (`Home.kt:149`) out of the saved-state Bundle: plain `remember` where loss on process death is acceptable. For the navigation and focus ids (`Shell.kt:162, 167`), use plain `remember` too, or write down why they are kept. | startable |
 | MASVS-GAP-19 | low | STORAGE-2, PRIVACY-4 | Browser state after sign-out: Custom Tabs (`Onboarding.kt:215`) leave browser history of notification web paths (`Shell.kt:491`) and any web sign-in. Decide whether to avoid web paths that name a pupil, or tell people at sign-out. Now listed in the sign-out table (Child safety 9). | owner/platform |
-| MASVS-GAP-20 | low | PLATFORM-1 | In `openInBrowser` (`Onboarding.kt:213-216`), catch `ActivityNotFoundException` from `launchUrl` and tell the person no browser is installed. | startable |
+| MASVS-GAP-20 | low | PLATFORM-1 | In `openInBrowser` (`Onboarding.kt:213-216`), catch `ActivityNotFoundException` from `launchUrl` and tell the person no browser is installed. | **fixed in D-141** (C2 group D) |
 | MASVS-GAP-21 | low (info) | RESILIENCE-4 | The Dev build given to testers (D-067) is the debuggable debug build, so `run-as` can read the app's files there. Decide whether testers get a non-debuggable build. Changing the build type is a gradle change. | owner/platform |
+
+### MASVS-GAP-7 proposal: bind the app lock to a Keystore key (draft, not built; waiting for the liaison)
+
+**Problem.** The app lock is event-bound: `onAuthenticationSucceeded` clears a flag (`A/MainActivity.kt:252-262`).
+The session and the offline copy are readable without the unlock, so on a rooted or hooked phone the prompt can be
+skipped and the data read.
+
+**Design.**
+1. A second Keystore key, `star_lock_key` (AES-256-GCM), made only while the lock is on:
+   `setUserAuthenticationRequired(true)`; on API 30+ `setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG or
+   AUTH_DEVICE_CREDENTIAL)` (one use per authentication); `setInvalidatedByBiometricEnrollment(false)` on API 30+
+   (see point 5). No StrongBox requirement (many phones have none); TEE is enough for L2.
+2. A lock layer inside the existing `SecureStore`: when the lock is on, the session entry and the offline copy are
+   sealed twice, first with `star_lock_key`, then by the existing Tink key as today. Tokens never leave the existing
+   secure storage; the layer only adds an inner seal. What stays outside the layer: the role (so the lock screen keeps
+   the person's theme, D-134), the lock time and the yes/no "locked" flag. Nothing personal.
+3. Unlock: `Cipher.init(DECRYPT, star_lock_key, iv)` and `BiometricPrompt.authenticate(info, CryptoObject(cipher))`.
+   Only the cipher returned in `onAuthenticationSucceeded` can open the session; a skipped or faked callback gets
+   nothing to decrypt. The session is then held in memory as today.
+4. Lock: when the 5-minute rule fires, the in-memory session, the open screens' data and any decrypted offline copy
+   are dropped, not only hidden. Work that needs the token while locked (sign-out, device registration, mark as read)
+   waits for the unlock; the silent config push needs no token and is unchanged.
+5. **When biometrics change.** API 30+: the key allows the device credential, and enrolling a new fingerprint or face
+   needs that credential, so invalidating on enrolment would add no protection and would force a sign-in. The key is
+   therefore kept on enrolment changes. Removing the screen lock deletes every auth-bound key (Android behaviour): the
+   next unlock gets `KeyPermanentlyInvalidatedException`. The app then wipes the local session and data (as a 401
+   does), says the screen lock changed, and asks to sign in again. The token cannot be ended on the platform in that
+   case (it was sealed under the lost key); it ends at its platform expiry. API 26 to 29: BiometricPrompt cannot use
+   a CryptoObject with the device credential, so the key is biometric-only with
+   `setInvalidatedByBiometricEnrollment(true)` (a new fingerprint wipes and asks to sign in); a phone with no strong
+   biometric keeps today's event-bound lock, recorded as a residual gap (closes if GAP-9 raises minSdk to 30).
+6. Turning the lock on or off asks for an authentication first, then re-seals the session with or without the layer.
+   A phone with no screen lock cannot hold the key: the switch is off and says to set a screen lock (one new string in
+   four languages).
+7. No new library (androidx.biometric is in use), permission (USE_BIOMETRIC is declared), host, gradle or manifest
+   change.
+
+**Default (the owner's call, D-010).** Today the lock is on for staff and off for guardians and pupils. Options:
+(a) keep that, with the key binding wherever the lock is on; (b) on for everyone with a screen lock. Recommendation:
+(a) now. Guardians' and pupils' phones are often shared or have no screen lock, and a forced lock there risks lost
+sessions and support load; revisit after the owner's device round.
+
+**Risks.**
+- Forced sign-in after a screen-lock removal (and, on API 26 to 29, a new fingerprint), with the old token left to
+  expire on the platform rather than ended.
+- Keystore defects on some makers' phones (`UserNotAuthenticatedException`, slow TEE). Mitigation: a failure to open
+  the key never unlocks; it offers to sign in again.
+- Robolectric has no Keystore: the layer goes behind an interface with a fake for unit tests; the real key path is
+  covered only by the owner's device round (lock on, off, timeout, screen lock removed, new fingerprint, API 28 and 34).
+- Larger change to the start path (D-129, D-133): the session is not readable at a locked cold start, so the start
+  must wait for the unlock before it can open the session. T3: independent review.
