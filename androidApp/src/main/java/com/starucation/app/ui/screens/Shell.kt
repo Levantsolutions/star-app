@@ -17,6 +17,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +53,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -186,6 +197,25 @@ fun Shell(
     val role = me?.role ?: Role.GUARDIAN
     // Worked out once per role and capability answer, not on every pass and not twice (PERF-11).
     val barItems = remember(role, engine) { RoleNavigation.bottomBar(role, engine) }
+    // A window wider than tall (a phone on its side, a tablet held across) gets the same items as a rail at the side,
+    // which gives the screen its height back; held upright, the bottom bar (D-164).
+    val config = LocalConfiguration.current
+    val rail = config.screenWidthDp > config.screenHeightDp
+    // One list for both: the bar and the rail can never show different destinations or order (D-164).
+    val navEntries = barItems.map { item ->
+        NavEntry(
+            label = when (item) {
+                is BottomItem.Feature -> tabName(item.module)
+                BottomItem.More -> stringResource(R.string.nav_more)
+            },
+            icon = if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more,
+            selected = when (item) {
+                is BottomItem.Feature -> tab == Tab.Feature(item.module)
+                BottomItem.More -> tab == Tab.More || tab == Tab.Language
+            },
+            onClick = { nav = nav.open(if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More, fromBottomBar = true) },
+        )
+    }
 
     // The top bar slides away while the person scrolls down and comes back as soon as they scroll up.
     val reduceMotion = LocalReduceMotion.current
@@ -225,66 +255,47 @@ fun Shell(
                 }
             }
         },
-        bottomBar = {
-            val items = barItems
-            // Labels grow with the phone's text size up to 130%, then stay even; the icons carry the rest.
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
-            NavigationBar(
-                containerColor = StarColors.surface, tonalElevation = 0.dp,
-                modifier = Modifier.drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
-            ) {
-                items.forEach { item ->
-                    val selected = when (item) {
-                        is BottomItem.Feature -> tab == Tab.Feature(item.module)
-                        BottomItem.More -> tab == Tab.More || tab == Tab.Language
-                    }
-                    val label = when (item) {
-                        is BottomItem.Feature -> tabName(item.module)
-                        BottomItem.More -> stringResource(R.string.nav_more)
-                    }
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { nav = nav.open(if (item is BottomItem.Feature) Tab.Feature(item.module) else Tab.More, fromBottomBar = true) },
-                        icon = { Icon(if (item is BottomItem.Feature) StarIcons.module(item.module) else StarIcons.more, contentDescription = null) },
-                        label = { WordSafeText(label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = LocalStarPalette.current.accent.brand,
-                            selectedTextColor = LocalStarPalette.current.accent.brand,
-                            indicatorColor = LocalStarPalette.current.accent.brandSoft,
-                            unselectedIconColor = StarColors.textMuted,
-                            unselectedTextColor = StarColors.textMuted,
-                        ),
-                    )
-                }
-            }
-            }
-        },
-    ) { padding ->
-        // Screens fade through; a screen opened from its home tile grows out of the tile (shared bounds). The way home
-        // is a plain fade (D-108). Both are off when the phone asks for less motion.
-        val todayList = rememberLazyListState()
-        SharedTransitionLayout {
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    if (reduceMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(tween(SCREEN_IN_MS, delayMillis = SCREEN_OUT_MS)) + scaleIn(tween(SCREEN_IN_MS), initialScale = 0.97f)) togetherWith
-                            fadeOut(tween(SCREEN_OUT_MS))
-                    }
-                },
-            ) { t ->
-                CompositionLocalProvider(
-                    LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this, LocalTodayList provides todayList,
-                ) {
-                    val shared = t is Tab.Feature && t.module != Module.TODAY
-                    Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module), growOnly = true) else Modifier)) {
-                        // On a wide screen (a tablet, a phone on its side) the screen is centred at a readable width (D-159).
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                            Box(Modifier.widthIn(max = com.starucation.app.ui.components.ReadableWidth).fillMaxHeight()) {
-                                ShellScreen(t, padding, model, role, settings, language, focus, onTab = { nav = nav.open(it) }, onFocus = { focus = it })
+        bottomBar = { if (!rail) NavBottomBar(navEntries) },
+    ) { scaffoldPadding ->
+        Row(Modifier.fillMaxSize()) {
+            if (rail) NavRail(navEntries, top = scaffoldPadding.calculateTopPadding())
+            // Beside the rail, the screen keeps no start inset of its own: the rail already keeps clear of that edge.
+            val layoutDir = LocalLayoutDirection.current
+            val padding = if (!rail) scaffoldPadding else PaddingValues(
+                top = scaffoldPadding.calculateTopPadding(), bottom = scaffoldPadding.calculateBottomPadding(),
+                end = scaffoldPadding.calculateEndPadding(layoutDir),
+            )
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // Screens fade through; a screen opened from its home tile grows out of the tile (shared bounds). The way home
+                // is a plain fade (D-108). Both are off when the phone asks for less motion.
+                val todayList = rememberLazyListState()
+                SharedTransitionLayout {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                (fadeIn(tween(SCREEN_IN_MS, delayMillis = SCREEN_OUT_MS)) + scaleIn(tween(SCREEN_IN_MS), initialScale = 0.97f)) togetherWith
+                                    fadeOut(tween(SCREEN_OUT_MS))
+                            }
+                        },
+                    ) { t ->
+                        CompositionLocalProvider(
+                            LocalSharedTransition provides this@SharedTransitionLayout, LocalScreenAnimation provides this, LocalTodayList provides todayList,
+                        ) {
+                            val shared = t is Tab.Feature && t.module != Module.TODAY
+                            val tile = if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module), growOnly = true) else Modifier
+                            Box(Modifier.fillMaxSize().then(tile)) {
+                                // On a wide screen (a tablet, a phone on its side) the screen is centred at a readable width (D-159).
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                    Box(Modifier.widthIn(max = com.starucation.app.ui.components.ReadableWidth).fillMaxHeight()) {
+                                        ShellScreen(
+                                            t, padding, model, role, settings, language, focus,
+                                            onTab = { nav = nav.open(it) }, onFocus = { focus = it },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -612,6 +623,73 @@ fun themeName(t: StarThemeName): String = stringResource(
 )
 
 private const val NAV_LABEL_MAX_SCALE = 1.3f
+
+/** One way to the screens, drawn in the bottom bar or the rail (D-164). */
+private class NavEntry(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
+
+@Composable
+private fun navItemColors() = Triple(LocalStarPalette.current.accent.brand, LocalStarPalette.current.accent.brandSoft, StarColors.textMuted)
+
+/** The bottom bar, for a window held upright. */
+@Composable
+private fun NavBottomBar(entries: List<NavEntry>) = NavLabelScale {
+    val (brand, soft, muted) = navItemColors()
+    NavigationBar(
+        containerColor = StarColors.surface, tonalElevation = 0.dp,
+        modifier = Modifier.drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+    ) {
+        entries.forEach { e ->
+            NavigationBarItem(
+                selected = e.selected, onClick = e.onClick,
+                icon = { Icon(e.icon, contentDescription = null) },
+                label = { WordSafeText(e.label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = brand, selectedTextColor = brand, indicatorColor = soft,
+                    unselectedIconColor = muted, unselectedTextColor = muted,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * The rail, for a window wider than tall (D-164): at the start edge (the right in Arabic), below the top bar
+ * ([top]), so TalkBack reads it before the screen.
+ */
+@Composable
+private fun NavRail(entries: List<NavEntry>, top: Dp) = NavLabelScale {
+    val (brand, soft, muted) = navItemColors()
+    NavigationRail(
+        containerColor = StarColors.surface,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom),
+        modifier = Modifier.padding(top = top).fillMaxHeight().drawBehind {
+            val x = if (layoutDirection == LayoutDirection.Ltr) size.width - 0.5.dp.toPx() else 0.5.dp.toPx()
+            drawLine(StarColors.line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+        },
+    ) {
+        // A phone on its side may be too short for every item: the items scroll, so none is ever cut off.
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            entries.forEach { e ->
+                NavigationRailItem(
+                    selected = e.selected, onClick = e.onClick,
+                    icon = { Icon(e.icon, contentDescription = null) },
+                    label = { WordSafeText(e.label, MaterialTheme.typography.labelSmall, LocalContentColor.current, maxLines = 1) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = brand, selectedTextColor = brand, indicatorColor = soft,
+                        unselectedIconColor = muted, unselectedTextColor = muted,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** Navigation labels follow the phone's text size up to 130%, then stay even; the D-160 floor applies inside. */
+@Composable
+private fun NavLabelScale(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE)), content = content)
+}
 private const val SCHOOL_NAME_MIN_SCALE = 0.35f
 
 /** Lays out the top bar at its full height minus how far it has slid away (TopAppBarScrollBehavior). */

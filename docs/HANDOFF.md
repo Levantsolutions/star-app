@@ -53,6 +53,9 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
 6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
    larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
+Navigation rail (D-164): a window wider than tall shows the bottom bar's items as a rail at the start edge; one
+`NavEntry` list feeds both. The rail scrolls on a phone on its side in Arabic (five items do not fit).
+
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 
