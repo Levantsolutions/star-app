@@ -70,7 +70,7 @@ class StaleAccountDataTest {
         val checkouts = store("t-stale-chk-sealed")
         checkouts.write("held", "sealed:made-up")
         StaleAccountData.sweep(offline, checkouts, NOW) { it.startsWith("sealed:") }
-        assertEquals("sealed:made-up", checkouts.read("held"), "unreadable here, so not judged as broken (D-153)")
+        assertEquals("sealed:made-up", checkouts.read("held"), "unreadable here, so not judged as broken (D-154)")
     }
 
     @Test

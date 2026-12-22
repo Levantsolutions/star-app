@@ -347,24 +347,20 @@ class AppGraph internal constructor(
      */
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
-        if (checkouts.read("owner") != owner) {
-            checkouts.clear()
-            checkouts.write("owner", owner)
+        accountLock.withLock {
+            if (checkouts.read("owner") != owner) {
+                checkouts.clear()
+                checkouts.write("owner", owner)
+            }
         }
-        // Every write checks the owner again: after sign-out (owner gone) or another account's sign-in, a late answer
-        // for this account writes nothing.
-        // Under the account lock with the wipes, so a write can never land between the owner check and a wipe. With the
-        // app lock on, the checkouts are sealed under its key like the offline copy: not written or read while locked
-        // (D-153).
+        // Every call checks again, under the account lock with the wipes (D-154): the owner (gone after sign-out, another
+        // after someone else's sign-in) and this session's generation (D-152), so a late answer for a session already
+        // wiped reads and writes nothing, even after the same person signs in again. With the app lock on, the checkouts
+        // are sealed under its key like the offline copy: not written or read while locked.
         object : CheckoutMemory {
-            private fun mine() = checkouts.read("owner") == owner
-            override fun load() = accountLock.withLock {
-                if (mine()) checkouts.read(HELD)?.let { sessionLock.copyFromStore(AppLockStores.CHECKOUT_HELD, it) } else null
-            }
-            override fun save(text: String) = accountLock.withLock {
-                val stored = sessionLock.copyToStore(AppLockStores.CHECKOUT_HELD, text)
-                if (mine() && stored != null) checkouts.write(HELD, stored)
-            }
+            private fun mine() = saves.live(s.token) && checkouts.read("owner") == owner
+            override fun load() = accountLock.withLock { if (mine()) sessionLock.readCheckouts() else null }
+            override fun save(text: String) = accountLock.withLock { if (mine()) sessionLock.writeCheckouts(text) }
             override fun clear() = accountLock.withLock { if (mine()) checkouts.delete(HELD) }
         }
     }.getOrDefault(CheckoutMemory.None)

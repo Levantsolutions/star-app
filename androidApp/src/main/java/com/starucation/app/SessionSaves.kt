@@ -29,6 +29,9 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         if (key in ended) false else { current += key; true }
     }
 
+    /** True while [token]'s session has not been wiped: the checkouts of a wiped session are neither read nor written (D-154). */
+    fun live(token: String): Boolean = lock.withLock { key(token) !in ended }
+
     /** Runs [write] under the account lock only while [token]'s session has not been wiped; true when it ran. */
     fun save(token: String, write: () -> Unit): Boolean = lock.withLock {
         if (!note(token)) return false

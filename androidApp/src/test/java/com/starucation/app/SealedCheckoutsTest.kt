@@ -25,7 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * D-153: with the app lock on, the open card checkouts are sealed under its key like the session and the offline copy:
+ * D-154: with the app lock on, the open card checkouts are sealed under its key like the session and the offline copy:
  * unreadable and not written while locked, carried across the lock being turned off and on, and gone with the key. The
  * real graph, with a software lock key and a software store key (Robolectric has no Keystore) on a phone with a screen
  * lock.
@@ -100,6 +100,51 @@ class SealedCheckoutsTest {
         graph.sessionLock.closeLock()
         graph.sessionLock.forgetLockedSession() // an expired sealed session at a start: its key goes
         assertNull(onDisk(), "sealed under a key that is gone: removed, not left unreadable")
+    }
+
+    @Test
+    fun theSweepOfAStartWithTheKeyClosedLeavesASealedCheckout() {
+        signIn()
+        graph.checkoutMemory(session).save("{held}")
+        val sealed = onDisk()
+        graph.sessionLock.closeLock()
+        graph.savedSession() // reads nothing while locked, so the stale sweep runs (D-139)
+        assertEquals(sealed, onDisk(), "the graph tells the sweep it is sealed: left for the lock")
+    }
+
+    @Test
+    fun aNewKeyWhileTheOldIsClosedDropsTheCheckoutItCannotRead() {
+        signIn()
+        graph.checkoutMemory(session).save("{held}")
+        graph.sessionLock.closeLock() // a lock while a save is on its way: that save makes a new key
+        graph.saveSession(session)
+        assertNull(onDisk(), "unreadable under the closed key: dropped, not left behind")
+    }
+
+    @Test
+    fun anOldSessionsCheckoutMemoryWritesNothingAfterItsWipeEvenForTheSamePerson() {
+        signIn()
+        val old = graph.checkoutMemory(session)
+        graph.dropRefusedSession(session.me.id) // the wipe that sign-out shares
+        val again = session.copy(token = "token-b")
+        graph.saveSession(again)
+        graph.checkoutMemory(again).save("{new}")
+        val now = onDisk()
+        old.save("{late}") // a late answer for the wiped session
+        old.clear()
+        assertEquals(now, onDisk(), "the wiped session's memory neither writes nor clears (D-152's generation)")
+        assertNull(old.load())
+        assertEquals("{new}", graph.checkoutMemory(again).load())
+    }
+
+    @Test
+    fun aCheckoutLeftInTheClearByAnOlderBuildIsSealedWhenReadWithTheKeyOpen() {
+        signIn()
+        val memory = graph.checkoutMemory(session)
+        SecureStore(app, "checkout") { SecureStore.OpenedKeyset(key, usingKeystore = true) }.write("held", "{old}")
+        assertEquals("{old}", memory.load())
+        assertTrue(graph.sessionLock.lock.isSealed(onDisk()!!), "sealed now")
+        assertEquals("{old}", memory.load())
     }
 
     private companion object {

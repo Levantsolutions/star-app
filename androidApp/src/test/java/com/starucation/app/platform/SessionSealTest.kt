@@ -127,7 +127,7 @@ class SessionSealTest {
         assertEquals(0, offlineCleared)
     }
 
-    /** A checkout entry as the app stores it, carried across a change of data key (D-153). */
+    /** A checkout entry as the app stores it, carried across a change of data key (D-154). */
     private class Held(val seal: () -> SessionSeal) : SessionSeal.Carried {
         var stored: String? = null
         override fun takeOut(): String? = stored?.let { seal().copyFromStore("checkout:held", it) }

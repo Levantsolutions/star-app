@@ -20,7 +20,7 @@ class AppLockStores internal constructor(
     private val context: Context,
     private val sessionStore: SecureStore,
     private val offline: SecureStore,
-    /** The account's open card checkouts (D-113): sealed like the offline copy while the lock is on (D-153). */
+    /** The account's open card checkouts (D-113): sealed like the offline copy while the lock is on (D-154). */
     private val checkouts: SecureStore,
     /** The graph's account lock: held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock: ReentrantLock,
@@ -44,7 +44,7 @@ class AppLockStores internal constructor(
         override fun delete(name: String) = lockStore.delete(name)
     })
 
-    /** The open card checkouts, carried across a change of the lock's data key (D-153). */
+    /** The open card checkouts, carried across a change of the lock's data key (D-154). */
     private val heldCheckouts = object : SessionSeal.Carried {
         override fun takeOut(): String? =
             runCatching { checkouts.read(HELD)?.let { copyFromStore(CHECKOUT_HELD, it) } }.getOrNull()
@@ -160,6 +160,22 @@ class AppLockStores internal constructor(
 
     fun copyToStore(name: String, value: String): String? = seal.copyToStore(name, value)
 
+    /**
+     * The open checkouts as they open now (D-154): a sealed entry only through the open key, one in the clear only with
+     * the lock off. An entry left in the clear by a build before D-154 while the lock is on is sealed now and read.
+     */
+    fun readCheckouts(): String? = accountLock.withLock {
+        val raw = checkouts.read(HELD) ?: return@withLock null
+        seal.copyFromStore(CHECKOUT_HELD, raw)
+            ?: raw.takeIf { !lock.isSealed(it) && lock.isOpen() }?.also { plain -> writeCheckouts(plain) }
+    }
+
+    /** Stores the open checkouts as the lock wants them now; nothing while it is locked (D-154). */
+    fun writeCheckouts(text: String) = accountLock.withLock {
+        seal.copyToStore(CHECKOUT_HELD, text)?.let { checkouts.write(HELD, it) }
+        Unit
+    }
+
     fun copyFromStore(name: String, raw: String): String? = seal.copyFromStore(name, raw)
 
     /** Sign-out: the lock's key and data key go with the account; the next person's sign-in makes new ones. */
@@ -169,7 +185,7 @@ class AppLockStores internal constructor(
     }
 
     companion object {
-        /** The checkouts' entry, and the name a sealed one is bound to (D-153). */
+        /** The checkouts' entry, and the name a sealed one is bound to (D-154). */
         const val HELD = "held"
         const val CHECKOUT_HELD = "checkout:held"
 

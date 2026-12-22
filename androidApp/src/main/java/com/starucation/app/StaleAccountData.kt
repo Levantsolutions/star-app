@@ -30,7 +30,7 @@ internal object StaleAccountData {
                 offlineTooOld(written, nowMillis) -> offline.clear()
             }
         }
-        // Sealed under the app lock (D-153): unreadable here; the lock's own wipe removes it when its key goes.
+        // Sealed under the app lock (D-154): unreadable here; the lock's own wipe removes it when its key goes.
         val held = checkouts.read("held")?.takeUnless(isSealed) ?: return
         val kept = HeldCheckout.decode(held, nowMillis)
         if (kept.isEmpty()) checkouts.delete("held") else checkouts.write("held", HeldCheckout.encode(kept))
