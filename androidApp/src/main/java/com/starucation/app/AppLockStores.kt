@@ -45,7 +45,11 @@ class AppLockStores internal constructor(
     fun lockOn(role: Role): Boolean =
         deviceSecure() && uiPrefs.getBoolean(APP_LOCK, role != Role.GUARDIAN && role != Role.STUDENT)
 
-    fun setLockChoice(on: Boolean) { uiPrefs.edit().putBoolean(APP_LOCK, on).apply() }
+    fun setLockChoice(on: Boolean) {
+        uiPrefs.edit().putBoolean(APP_LOCK, on).apply()
+        // Turned off: a lock before the save that opens the session again keeps the screen-only lock (E2).
+        if (!on) savedSealed = false
+    }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
     @Volatile private var savedSealed = false

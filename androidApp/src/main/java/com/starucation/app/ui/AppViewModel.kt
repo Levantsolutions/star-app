@@ -264,8 +264,15 @@ class AppViewModel @VisibleForTesting constructor(
         private var savingFrom: Screen? = null
         /** Saves, and the removal of a save the person left, run one at a time and in order. */
         private val saves = Mutex()
+        /** True while an unlock waits for a save to finish before reading the session (E2). */
+        var unlockWaiting = false
+            private set
+
         /** Runs [block] after any save in progress, never alongside one (an unlock reading the session, E2). */
-        suspend fun <T> afterSaves(block: suspend () -> T): T = saves.withLock { block() }
+        suspend fun <T> afterSaves(block: suspend () -> T): T {
+            unlockWaiting = true
+            return try { saves.withLock { unlockWaiting = false; block() } } finally { unlockWaiting = false }
+        }
 
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
         private var handOver = false
@@ -303,8 +310,9 @@ class AppViewModel @VisibleForTesting constructor(
                         _screen.value = enterSessionScreen(session, hint)
                     } else if (replacing != null && _screen.value is Screen.Locked) {
                         // The lock fell while a password change's new session was saved: that session is the valid one,
-                        // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2).
-                        graph.sessionLock.closeLock()
+                        // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2),
+                        // unless an unlock is already waiting to read it: then that unlock's key is the one to keep.
+                        if (!unlockWaiting) graph.sessionLock.closeLock()
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
                         withContext(io) { graph.clearSession() }

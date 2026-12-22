@@ -237,4 +237,29 @@ class SaveOffMainTest {
         assertEquals(0, fake.cleared)
         assertEquals(closedAtLock + 1, fake.closed) // the key its save opened leaves memory
     }
+
+    @Test
+    fun anUnlockWaitingOnAPasswordChangesSaveKeepsItsKeyAndOpensTheNewSession() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val old = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.TEACHER, "River School", null))
+        fake.saved = old
+        fake.sealed = true
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        m.locking.lockNow()
+        val closedAtLock = fake.closed
+        m.locking.unlocked(); idle() // the prompt opened the key; the unlock waits for the save
+        io.release(); idle()
+        assertEquals(closedAtLock, fake.closed) // the unlock's key was not thrown away
+        val shown = m.screen.value
+        assertIs<Screen.Signed>(shown)
+        assertEquals("T2", shown.session.token)
+    }
 }

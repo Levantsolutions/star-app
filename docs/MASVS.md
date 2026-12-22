@@ -716,5 +716,5 @@ Three cold helpers read merged main for defects between today's PRs (#98, #107, 
 lock and unlock, background and return, process death, sign-out and the exposed-token path, a 401, the screen lock
 removed, and the off-main save. No must-fix; six should-fix fixed in D-144 (a second window's FLAG_SECURE, the data key
 left open after a background destroy or a 401, a lock dropping a session that was never written, a lock during a
-password change's save). Open, for the liaison: the start-time retry of a pending sign-out can end a newer session of
+password change's save). With the lock on, the offline copy left by a 401 now goes at the next sign-in instead of waiting 7 days (D-144 (3), a choice for the liaison). Open, for the liaison: the start-time retry of a pending sign-out can end a newer session of
 the same account (a platform single-session end would close it; APIS-NEEDED).
