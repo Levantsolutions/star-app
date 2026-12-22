@@ -59,6 +59,7 @@ import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.LocalConfigSync
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellMemory
+import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.Tab
 import com.starucation.app.ui.screens.keep
@@ -352,6 +353,9 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun SignedShell(s: Screen.Signed, look: AppearanceChoice) {
+        // A real session shows pupils' data on almost every screen: none of it may be captured in a screenshot,
+        // a screen recording or the Recents view (MASVS-GAP-1, D-138). The demo, with made-up data, stays capturable.
+        SecureWindow()
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
             lateinit var made: ShellModel
