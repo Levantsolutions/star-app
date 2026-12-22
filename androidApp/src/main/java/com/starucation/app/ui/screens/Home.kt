@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -136,6 +137,16 @@ val LocalTodayList = staticCompositionLocalOf<LazyListState?> { null }
 /** Runs one config update (pull to refresh, D-114). Null in previews and screenshots, so nothing is fetched there. */
 val LocalConfigSync = staticCompositionLocalOf<(suspend () -> Unit)?> { null }
 
+/** Material's refresh indicator, out of sight under the top bar until pulled or refreshing: TalkBack does not stop on it then (D-169). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietRefreshIndicator(pull: PullToRefreshState, refreshing: Boolean, modifier: Modifier) {
+    val quiet = !refreshing && pull.distanceFraction == 0f
+    PullToRefreshDefaults.Indicator(
+        state = pull, isRefreshing = refreshing, modifier = modifier.then(if (quiet) Modifier.clearAndSetSemantics { } else Modifier),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
@@ -163,14 +174,7 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(
         state = pull,
-        indicator = {
-            // Out of sight under the top bar until pulled or refreshing, so TalkBack does not stop on it (D-169).
-            val quiet = !refreshing && pull.distanceFraction == 0f
-            PullToRefreshDefaults.Indicator(
-                state = pull, isRefreshing = refreshing,
-                modifier = Modifier.align(Alignment.TopCenter).then(if (quiet) Modifier.clearAndSetSemantics { } else Modifier),
-            )
-        },
+        indicator = { QuietRefreshIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true

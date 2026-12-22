@@ -102,16 +102,7 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
             val order = spokenOrder()
             check(order.size > 3) { "$where: TalkBack's order could not be read (${order.size} nodes)" }
             problems += pageProblems(where, order)
-            // The bars: the demo bar's last control is "End demo"; everything up to it belongs to the top and demo bars.
-            val title = order.firstOrNull { it.heading && it.bounds.top >= barsBottom(order) }
-            if (title == null) {
-                problems += "$where: no heading below the bars"
-            } else {
-                val before = order.takeWhile { it !== title }
-                before.filter { it.bounds.top >= title.bounds.bottom }.forEach {
-                    problems += "$where: \"${it.words}\" (below the title) is read before the title \"${title.words}\""
-                }
-            }
+            problems += titleProblems(where, order)
             // A list composes only what is on screen: page down to its end and check each page the same way (the liaison's
             // review of D-168: controls further down were never checked).
             var page = 1
@@ -123,6 +114,14 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
         assertTrue(distinct.isEmpty(), "${distinct.size} problems:\n" + distinct.joinToString("\n"))
     }
 
+    /** The screen's title: a heading below the bars, and nothing below it read before it. */
+    private fun titleProblems(where: String, order: List<Spoken>): List<String> {
+        // The bars: the demo bar's last control is "End demo"; everything up to it belongs to the top and demo bars.
+        val title = order.firstOrNull { it.heading && it.bounds.top >= barsBottom(order) } ?: return listOf("$where: no heading below the bars")
+        return order.takeWhile { it !== title }.filter { it.bounds.top >= title.bounds.bottom }
+            .map { "$where: \"${it.words}\" (below the title) is read before the title \"${title.words}\"" }
+    }
+
     /** What every page of a screen must hold: headings on TalkBack's path, no silent stop, and the page's order. */
     private fun pageProblems(where: String, order: List<Spoken>): List<String> {
         val problems = mutableListOf<String>()
@@ -130,8 +129,8 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
         // A control with no name is such a stop too, so this also checks every control further down a list is named.
         order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
         order.zipWithNext().forEach { (a, b) ->
-            // One row: one's middle lies within the other's height (not a list item half under the bottom bar).
-            val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom || a.bounds.centerY() in b.bounds.top..b.bounds.bottom
+            // One row: each one's middle lies within the other's height (not a list item mostly under the bottom bar).
+            val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom && a.bounds.centerY() in b.bounds.top..b.bounds.bottom
             val forward = if (sameRow) (if (rtl) b.bounds.right <= a.bounds.right else b.bounds.left >= a.bounds.left) else b.bounds.top >= a.bounds.top
             if (!forward) problems += "$where: \"${b.words}\" ${b.bounds.toShortString()} is read after \"${a.words}\" ${a.bounds.toShortString()}"
         }
