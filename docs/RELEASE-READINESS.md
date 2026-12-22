@@ -17,6 +17,36 @@ line starts with "Unverified:". Android only; iOS is deferred (D-102).
   so whether a later requirement applies after November 2026 is not confirmed. The owner checks it in Play Console
   before submitting.
 
+## 1a. Ready for API 36 when approved (prepared 22 Dec)
+
+Source: "Behavior changes: Apps targeting Android 16 or higher" (developer.android.com/about/versions/16/behavior-changes-16,
+read 22 Dec 2026). Each change, what it touches here, and the test or check that will cover it:
+
+| Change | In this app | Covered by |
+|---|---|---|
+| Edge-to-edge opt-out (`windowOptOutEdgeToEdgeEnforcement`) disabled | No effect: the app already draws edge to edge (`enableEdgeToEdge()`, `MainActivity.kt`) with safe-area insets on every full screen (D-070), and uses no opt-out attribute (none in `res/` or the manifest). | Existing screenshot tests; device check of edge to edge on Android 16 (owner round). |
+| Predictive back on by default: `onBackPressed` not called, `KEYCODE_BACK` not dispatched | No effect on behaviour: the app overrides neither; every back step goes through Compose `BackHandler` (10 uses, e.g. `Shell.kt`, `Components.kt`), which androidx.activity 1.9.3 routes through the platform callback. New: the system's back-to-home animation shows when nothing handles back. | `ShellBackTest` (D-105); device check of back at the root and inside each screen on Android 16. |
+| `elegantTextHeight` ignored; UI fonts for Arabic and other scripts discontinued | The app sets no `elegantTextHeight`. Arabic uses the app's own bundled font when present, else the system sans serif (`StarTheme.kt`). Unverified: whether the fallback's Arabic line height changes on Android 16. | Arabic screenshot tests (the fallback is not what they draw); device check of Arabic screens at 200% text on Android 16. |
+| Orientation, resizability and aspect-ratio limits ignored on screens 600 dp and wider | No effect: the manifest sets no `screenOrientation`, `resizableActivity` or aspect ratio, so the app already resizes. | Existing layout tests at phone widths; Unverified: tablet layout, no tablet screenshot exists (device check). |
+| Fixed-rate scheduling runs at most one missed run | Not used: no `scheduleAtFixedRate` or `ScheduledExecutor`; periodic work is WorkManager (`AndroidUpdate.kt`). | None needed. |
+| Health permissions, Bluetooth intents, MediaStore version, GPU syscall filter | Not used by the app (no body sensors, Bluetooth, MediaStore or direct GPU calls). | None needed. |
+| Safer intents (opt-in `intentMatchingFlags`) | Not opted in. The app sends implicit intents only to system screens and the browser (Settings, Custom Tabs, the camera app). | None needed now. |
+| Local network permission (planned) | Not used: the app calls only its fixed internet host. | None needed. |
+| App-owned photos preselected in the photo picker | No effect: the app saves no photos to the gallery (`Photos.kt`). | None needed. |
+
+Unverified: the "behavior changes for all apps" page (changes that apply whatever the target) was not read for this list.
+
+**Tools, verified by a local trial on 22 Dec (nothing committed):** with `compileSdk` and `targetSdk` set to 36 and the
+API 36 platform installed, `assembleDebug`, `lintDebug`, every unit test (2,313, 0 failed) and `verifyRoborazziDebug`
+pass on main, with no image change. The Android Gradle plugin in use (8.7.3) warns that it recommends a newer plugin for
+`compileSdk` 36 (and suggests `android.suppressUnsupportedCompileSdk=36`). The installed Robolectric (4.14.1,
+`gradle/libs.versions.toml`) cannot emulate API 36: a test pinned to `sdk = [36]` fails with "API level 36 is not
+available"; API 35 works. Every test today runs at `sdk = [34]`, so the suite is unaffected, but testing on API 36 itself
+needs a newer Robolectric (a library version change, which needs approval). Unverified: which Robolectric release first
+supports API 36 (its release notes mention SDK 36 from 4.17-beta-1). So the approved change is two lines in
+`androidApp/build.gradle.kts` (`shared/build.gradle.kts` also sets `compileSdk = 35`; raising it is optional), and an
+optional second request: AGP and Robolectric upgrades to remove the warning and to run tests on API 36.
+
 ## 2. Data safety form (draft)
 
 The app collects data only to run the school service for the signed-in person. It sends it only to the school's own
