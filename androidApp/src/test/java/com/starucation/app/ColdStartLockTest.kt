@@ -60,7 +60,12 @@ class ColdStartLockTest {
 
     @Test
     fun aSecureStoreUnwrapsItsKeyOnlyAtFirstUse() {
-        val store = SecureStore(RuntimeEnvironment.getApplication(), "cold-start-test")
+        // Robolectric has no Keystore: the key is given as one the Keystore wraps (a key in the clear is refused, D-139).
+        val aead = com.google.crypto.tink.aead.AeadConfig.register().let {
+            com.google.crypto.tink.KeysetHandle.generateNew(com.google.crypto.tink.KeyTemplates.get("AES256_GCM"))
+                .getPrimitive(com.google.crypto.tink.Aead::class.java)
+        }
+        val store = SecureStore(RuntimeEnvironment.getApplication(), "cold-start-test") { SecureStore.OpenedKeyset(aead, usingKeystore = true) }
         val key = SecureStore::class.java.getDeclaredField("aead\$delegate").apply { isAccessible = true }.get(store) as Lazy<*>
         assertFalse(key.isInitialized(), "made at start: the Keystore is not touched yet")
         store.write("first", "use")

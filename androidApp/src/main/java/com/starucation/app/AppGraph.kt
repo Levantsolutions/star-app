@@ -214,29 +214,43 @@ class AppGraph(private val context: Context) : AppServices {
 
     // ---- sessions ---------------------------------------------------------------
 
-    /** One signed-in account. Stored encrypted; never logged. */
-    override fun savedSession(): SchoolSession? = try {
-        sessionStore.read("sessions")?.let { text ->
-            val j = parseObject(text)
-            val me = j.obj("me")
-            SchoolSession(
-                host = host,
-                token = j.str("token"),
-                expiresAtMillis = j.long("expiresAtMillis"),
-                me = Me(me.str("id"), me.str("name"), Role.fromWire(me.str("role")) ?: return null, me.str("schoolName"), me.strOrNull("expiresAt")),
-            )
-        }
-    } catch (ignored: Exception) { null }
+    /**
+     * One signed-in account, read at start. Stored encrypted; never logged. A session the store removed with a key the
+     * Keystore did not protect (D-139) throws, so the start asks to sign in again instead of showing Welcome. With no
+     * session that can be used (none, or expired), what a 401 left goes once too old, before anyone signs in (D-139).
+     */
+    override fun savedSession(): SchoolSession? {
+        val session = try {
+            sessionStore.read("sessions")?.let { text ->
+                val j = parseObject(text)
+                val me = j.obj("me")
+                Role.fromWire(me.str("role"))?.let { role ->
+                    SchoolSession(
+                        host = host,
+                        token = j.str("token"),
+                        expiresAtMillis = j.long("expiresAtMillis"),
+                        me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
+                    )
+                }
+            }
+        } catch (ignored: Exception) { null }
+        if (session == null && sessionStore.droppedEntries) throw SecureStore.Unavailable()
+        if (session == null || session.isExpired(System.currentTimeMillis())) sweepStaleAccountData()
+        return session
+    }
 
     override fun saveSession(s: SchoolSession) {
-        sessionStore.write("sessions", buildJsonObject {
+        val text = buildJsonObject {
             put("token", s.token)
             put("expiresAtMillis", s.expiresAtMillis)
             put("me", buildJsonObject {
                 put("id", s.me.id); put("name", s.me.name); put("role", s.me.role.wire)
                 put("schoolName", s.me.schoolName); s.me.expiresAt?.let { put("expiresAt", it) }
             })
-        }.toString())
+        }.toString()
+        // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
+        // and the next start asks to sign in again.
+        try { sessionStore.write("sessions", text) } catch (ignored: SecureStore.Unavailable) { }
     }
 
     /**
@@ -245,9 +259,14 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun offlineStore(s: SchoolSession): OfflineStore {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
-        if (offline.read("owner") != owner) {
-            offline.clear()
-            offline.write("owner", owner)
+        try {
+            if (offline.read("owner") != owner) {
+                offline.clear()
+                offline.write("owner", owner)
+            }
+        } catch (ignored: SecureStore.Unavailable) {
+            // The store refused an unprotected key (D-139): no offline copy this run, reading needs the network.
+            return NoOfflineCopy
         }
         // Every read and write checks the owner again, as checkouts do (SEC-6): an answer that lands after sign-out
         // (owner gone) or after another account signed in writes nothing and reads nothing.
@@ -255,7 +274,13 @@ class AppGraph(private val context: Context) : AppServices {
             // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
             private fun mine() = offline.read("owner") == owner
             override fun read(name: String) = accountLock.withLock { if (mine()) offline.read("copy:$name") else null }
-            override fun write(name: String, value: String) = accountLock.withLock { if (mine()) offline.write("copy:$name", value) }
+            override fun write(name: String, value: String) = accountLock.withLock {
+                if (mine()) {
+                    offline.write("copy:$name", value)
+                    // When the copy was last written, so a copy no one signs in to read again goes after 7 days (D-139).
+                    offline.write(StaleAccountData.WRITTEN, System.currentTimeMillis().toString())
+                }
+            }
             override fun clear() = accountLock.withLock { if (mine()) offline.clear() }
         }
     }
@@ -280,6 +305,12 @@ class AppGraph(private val context: Context) : AppServices {
             override fun clear() { if (mine()) checkouts.delete("held") }
         }
     }.getOrDefault(CheckoutMemory.None)
+
+    /** The offline copy and checkouts a 401 left behind go once too old (D-139); a store that cannot be opened is skipped. */
+    private fun sweepStaleAccountData() = accountLock.withLock {
+        @Suppress("TooGenericExceptionCaught")
+        try { StaleAccountData.sweep(offline, checkouts, System.currentTimeMillis()) } catch (ignored: Exception) { }
+    }
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     override fun clearSession() {
@@ -359,4 +390,11 @@ class AppGraph(private val context: Context) : AppServices {
         const val CONFIG_PATH = "/api/public/app-config"
         private const val EXPIRED_TRY_KEY = "expiredTryAt"
     }
+}
+
+/** The offline copy of a store that cannot be used (D-139): nothing is read or kept. */
+private object NoOfflineCopy : OfflineStore {
+    override fun read(name: String): String? = null
+    override fun write(name: String, value: String) = Unit
+    override fun clear() = Unit
 }
