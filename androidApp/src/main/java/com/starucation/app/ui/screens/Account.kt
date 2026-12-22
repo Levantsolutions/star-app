@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +111,7 @@ private fun NewCodes(padding: PaddingValues, s: AccountFlow.State.Form, a: Accou
     var code by remember { mutableStateOf("") }
     AccountPage(padding, stringResource(R.string.account_new_codes), a.onBack) {
         Text(stringResource(R.string.account_codes_body), style = MaterialTheme.typography.bodyLarge)
-        CodeField(code, { code = it.filter(Char::isDigit).take(8) }, stringResource(R.string.two_step_code_label), KeyboardType.NumberPassword)
+        CodeField(code, { code = it.filter(Char::isDigit).take(8) }, stringResource(R.string.two_step_code_label), KeyboardType.NumberPassword, masked = false)
         s.problem?.let { Notice(accountProblemText(it), NoticeTone.ERROR) }
         PrimaryButton(stringResource(R.string.account_codes_get), { a.onNewCodes(code) }, enabled = !s.busy && code.length >= 6)
     }
@@ -138,11 +140,17 @@ private fun Codes(padding: PaddingValues, s: AccountFlow.State.Codes, a: Account
     }
 }
 
+/**
+ * A code that confirms a change to the account (a step-up). Shown as dots, like a password; paste and autofill still
+ * work (MASVS-GAP-16). A two-step code typed while looking at the authenticator ([masked] false) stays visible, as at
+ * sign-in (D-140).
+ */
 @Composable
-private fun CodeField(value: String, onChange: (String) -> Unit, label: String, keyboard: KeyboardType) {
+private fun CodeField(value: String, onChange: (String) -> Unit, label: String, keyboard: KeyboardType, masked: Boolean = true) {
     OutlinedTextField(
         value = value, onValueChange = onChange, singleLine = true,
         label = { Text(label) },
+        visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
     )

@@ -271,7 +271,8 @@ private fun NewLeaveCard(
             label = stringResource(R.string.leave_reason_label), value = form.reason,
             onValueChange = { form.reason = it.take(NewLeave.MAX_REASON) }, hint = "",
             isError = form.tried && request.problem() == NewLeave.Problem.REASON,
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), singleLine = false,
+            // A reason can be an illness: no autocorrect, so the keyboard is not asked to learn it (MASVS-GAP-3).
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false), singleLine = false,
         )
         if (form.tried) request.problem()?.let { Notice(newLeaveProblem(it), NoticeTone.ERROR) }
         PrimaryButton(stringResource(R.string.leave_send), {

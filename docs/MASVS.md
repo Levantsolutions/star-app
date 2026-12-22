@@ -25,7 +25,7 @@ Legend:
 | Control | Status | Reason |
 |---|---|---|
 | MASVS-STORAGE-1 | Gap | Tink + Keystore for all personal data; if the Keystore fails, Tink keeps the keyset in cleartext and the app does not notice; no test of the wipe (GAP-5, GAP-6) |
-| MASVS-STORAGE-2 | Gap | No logs, no backup; but copy, autocorrect and keyboard learning are open on several sensitive fields, some ids go into saved state, and some sealed data outlives a 401 (GAP-3, GAP-8, GAP-18) |
+| MASVS-STORAGE-2 | Gap | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, fixed in D-140); some ids in saved state and sealed data that outlives a 401 (GAP-8, GAP-18; see D-139) |
 | MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
 | MASVS-CRYPTO-2 | Gap | Data key meant to be wrapped by an Android Keystore key, but a Keystore failure silently leaves it in cleartext (GAP-5); only public verification keys in the app |
 | MASVS-AUTH-1 | Met | Bearer token, no cookies, server-side sign-out, expiry, two-step, 401 ends the session |
@@ -35,7 +35,7 @@ Legend:
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; a missing browser crashes Custom Tabs (GAP-20) |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Gap | FLAG_SECURE on 17 composables, but not on many screens with pupil data; Recents thumbnail exposed; step-up codes not masked (GAP-1, GAP-2, GAP-16) |
+| MASVS-PLATFORM-3 | Gap | Screenshots and Recents (GAP-1, GAP-2; see D-138); step-up codes masked (GAP-16, fixed in D-140); no FLAG_SECURE test (GAP-6) |
 | MASVS-CODE-1 | Gap | targetSdk 35 is current; minSdk 26 allows Android versions without security updates (GAP-9) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Gap | Versions pinned and libraries allow-listed; no known-vulnerability scan (GAP-11) |
@@ -101,9 +101,9 @@ What is in place:
 - The safeguarding concern is held in memory only, kept out of saved state, cleared on screen-off
   (`A/ui/screens/ConcernDraft.kt:17-116`, `A/ui/screens/Concern.kt:84-89`).
 - The keyboard is asked not to learn the concern text (`IME_FLAG_NO_PERSONALIZED_LEARNING`,
-  `A/ui/components/PrivateTextInput.kt:51`). No other field sets this flag.
-- Autocorrect is off on passwords, step-up codes and the collector name (`A/ui/screens/NoticeForm.kt:138`).
-  It stays on for the absence and pickup note (`A/ui/screens/NoticeForm.kt:155-158`).
+  `A/ui/components/PrivateTextInput.kt:51`). Since D-140 every private free-text field sets this flag too.
+- Autocorrect is off on passwords, step-up codes and the collector name, and since D-140 also on the absence and
+  pickup note, inbox and chat text, slip answers and the reason for leave.
 - Passwords and two-step codes stay out of saved state (`AT/SignInSavedStateTest.kt`).
 - Photos are re-encoded and stripped of metadata before upload; the camera file is deleted after reading
   (`A/platform/Photos.kt:28-60`, `C/photo/`).
@@ -112,11 +112,8 @@ What is in place:
 
 What is missing:
 
-- Copy and cut to the system clipboard are open on ordinary text fields that can hold sensitive text (slip
-  answers with health or contact details, absence and pickup notes, inbox and chat text). Only the concern field
-  blocks them. See Child safety 2 and GAP-3.
-- The keyboard may learn words typed in free-text fields that can hold health or child details: notice notes,
-  inbox and chat composers, slip text answers. Only the concern field asks it not to. See GAP-3.
+- ~~Copy and cut open on ordinary sensitive text fields; keyboard learning on free-text fields~~: fixed in
+  D-140 (GAP-3). See Child safety 2.
 - The system saved-state Bundle holds the sign-in email (`A/ui/screens/Onboarding.kt:87`), the open child id
   (`A/ui/screens/Home.kt:149`) and the navigation and focus ids (`A/ui/screens/Shell.kt:162, 167`). Only the
   concern and passwords are kept out. See GAP-18.
@@ -281,9 +278,8 @@ What is missing:
 - Many screens with pupil data do not use `SecureWindow()`, and the Recents thumbnail shows whatever
   non-secure screen was last open. See Child safety 1, GAP-1 and GAP-2.
 - No test checks `FLAG_SECURE` on any screen (GAP-6).
-- Step-up code fields (`A/ui/screens/Fees.kt:177`, `A/ui/screens/Forms.kt:337`,
-  `A/ui/screens/ExpenseClaimPage.kt:235`, `A/ui/screens/LeavePage.kt:180`) use `KeyboardType.Password` but no
-  visual masking. The code shows in plain text, and the Fees and Forms screens have no `FLAG_SECURE`. See GAP-16.
+- ~~Step-up code fields shown in plain text~~: masked with `PasswordVisualTransformation` on Fees, Forms,
+  expense claims, leave (and the staff step-up it shares) and the account pages, fixed in D-140 (GAP-16).
 - `docs/SECURITY.md` says FLAG_SECURE is used "on screens that show photos"; the code uses it on a different
   set of screens (listed in Child safety 1).
 - No overlay or tapjacking defence (`filterTouchesWhenObscured`, `setHideOverlayWindows`). Low risk here:
@@ -460,21 +456,22 @@ Gaps: GAP-1 (high), GAP-2 (medium), GAP-6 (no test).
 - Tests: `AT/ConcernScreenTest.kt` (`theScreenReadersCopyReachesNothing`,
   `theScreenReadersCutReachesNothingAndDeletesNothing`, `theKeyboardsOwnCopyAndCutAreRefused`, and
   `anOrdinaryFieldCopiesAndCutsInThisSetup` as the control case).
-- Other sensitive fields use the default text menu, so a person can copy their text to the system clipboard,
-  where other apps and keyboards may read it: slip answers (`A/ui/screens/SlipQuestions.kt:113`), absence and
+- Before D-140, other sensitive fields used the default text menu, so a person could copy their text to the
+  system clipboard. Since D-140 these all go through `PrivateTextInput` (no Copy or Cut, paste works, no keyboard
+  learning; test `AT/PrivateFieldsTest.kt`): slip answers (`A/ui/screens/SlipQuestions.kt:116`), absence and
   pickup notes (`A/ui/screens/NoticeForm.kt:155`), inbox reply and new message
   (`A/ui/screens/Inbox.kt:204`, `A/ui/screens/InboxCompose.kt:179, 188`), the recipient search
   (`A/ui/screens/InboxCompose.kt:133`), chat (`A/ui/screens/ChatCompose.kt:97`), expense claim fields
   (`A/ui/screens/Expenses.kt:342`) and the slip signer's name (`A/ui/screens/Forms.kt:248`).
-- The same free-text fields do not set `IME_FLAG_NO_PERSONALIZED_LEARNING`, so the keyboard may learn their
-  words. The absence and pickup note also keeps autocorrect on (`A/ui/screens/NoticeForm.kt:155-158`).
+- The same free-text fields now set `IME_FLAG_NO_PERSONALIZED_LEARNING`, and the absence and pickup note has
+  autocorrect off (D-140).
 - Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
   matter for copies the app makes or lets through.
 - Password fields use `PasswordVisualTransformation`. Unverified: that Compose blocks Copy and Cut on a masked
   field (believed true for the Compose version in use). A UI test would verify. With "Show" on, the text is
   plain and can be copied.
 
-Gap: GAP-3 (medium).
+Gap: GAP-3 (medium), fixed in D-140.
 
 ### 3. Notification content on the lock screen
 
@@ -641,7 +638,7 @@ change to gradle files or `AndroidManifest.xml`.
 |---|---|---|---|---|
 | MASVS-GAP-1 | high | PLATFORM-3, STORAGE-2 | Call `SecureWindow()` on every screen that shows pupil or account data: `ChildPageScreen` and `AnnouncementsScreen` (`Family.kt`), `HomeScreen`, `CalendarScreen`, `TimetableScreen`, `EventsScreen`, `FeesScreen`, `FormsScreen`, `InboxScreen` and `NewMessagePage`, `NotificationsScreen`, and the sign-in screen. Simpler and safer: one `SecureWindow()` in the shell for every signed or demo session. Update the FLAG_SECURE row in `docs/SECURITY.md`. | **fixed in D-138** (C2 group B) |
 | MASVS-GAP-2 | medium | PLATFORM-3 | Keep the Recents thumbnail blank while a session is open: on API 33+, call `setRecentsScreenshotEnabled(false)` in `MainActivity` while the screen is `Signed` or `Demo`; below 33, GAP-1's shell-wide `SecureWindow()` covers it. | **fixed in D-138** (C2 group B) |
-| MASVS-GAP-3 | medium | STORAGE-2 | Stop copy and cut to the system clipboard on fields with sensitive text: slip answers (`SlipQuestions.kt:113`), the slip signer's name (`Forms.kt:248`), absence and pickup notes (`NoticeForm.kt:155`), inbox and chat text, the recipient search (`InboxCompose.kt:133`) and expense claim fields (`Expenses.kt:342`). Wrap them in `PrivateTextInput`, or a variant that lets Copy through only with `ClipDescription.EXTRA_IS_SENSITIVE` set on API 33+. Also set `IME_FLAG_NO_PERSONALIZED_LEARNING` and turn autocorrect off on free-text fields that may hold health or child details: notice notes, inbox and chat composers, slip text answers. | startable |
+| MASVS-GAP-3 | medium | STORAGE-2 | Stop copy and cut to the system clipboard on fields with sensitive text: slip answers (`SlipQuestions.kt:113`), the slip signer's name (`Forms.kt:248`), absence and pickup notes (`NoticeForm.kt:155`), inbox and chat text, the recipient search (`InboxCompose.kt:133`) and expense claim fields (`Expenses.kt:342`). Wrap them in `PrivateTextInput`, or a variant that lets Copy through only with `ClipDescription.EXTRA_IS_SENSITIVE` set on API 33+. Also set `IME_FLAG_NO_PERSONALIZED_LEARNING` and turn autocorrect off on free-text fields that may hold health or child details: notice notes, inbox and chat composers, slip text answers. | **fixed in D-140** |
 | MASVS-GAP-4 | medium | NETWORK-2 | Pin the API and config hosts: a `pin-set` with the current and a backup public-key hash and an `expiration` date in `androidApp/src/main/res/xml/network_security_config.xml`, and fix its stale comment. Needs the platform's keys and its rotation plan. | owner/platform |
 | MASVS-GAP-5 | medium | STORAGE-1, CRYPTO-2 | In `SecureStore` (`SecureStore.kt:25-30`), after `build()`, check `isUsingKeystore()`. If it is false, refuse to use the store (treat it as unavailable), delete the cleartext keyset from `star_keyset_prefs` and the store's files, and never write a new value. Add a write, read, tamper and clear test. | startable |
 | MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | startable |
@@ -654,7 +651,7 @@ change to gradle files or `AndroidManifest.xml`.
 | MASVS-GAP-13 | low | PRIVACY-4 | Decide where a person asks for deletion or a copy of their data (school, platform or app), and link it from Settings if the platform offers it. | owner/platform |
 | MASVS-GAP-14 | low (info) | RESILIENCE-1 to 4 | Optional for L2: a platform integrity check would need a new library and the owner's approval; a debugger check and a signing-certificate check at start need no new library. | owner/platform |
 | MASVS-GAP-15 | low | PRIVACY-1 | Tighten `config/allowed-permissions.txt`: remove `CAMERA`, which the app does not use, so the privacy gate would catch it if it came back. | startable |
-| MASVS-GAP-16 | low | PLATFORM-3 | Mask the step-up code fields (`Fees.kt:177`, `Forms.kt:337`, `ExpenseClaimPage.kt:235`, `LeavePage.kt:180`) with `PasswordVisualTransformation`, or rely on GAP-1's `FLAG_SECURE`. | startable |
+| MASVS-GAP-16 | low | PLATFORM-3 | Mask the step-up code fields (`Fees.kt:177`, `Forms.kt:337`, `ExpenseClaimPage.kt:235`, `LeavePage.kt:180`) with `PasswordVisualTransformation`, or rely on GAP-1's `FLAG_SECURE`. | **fixed in D-140** |
 | MASVS-GAP-17 | low | D-061 (test data) | In `ExpenseScreenshots.kt` and `LeaveScreenshots.kt`, replace the realistic invented names with names from the demo dataset or placeholders like "Teacher One", and re-record the images. Tests only. | startable |
 | MASVS-GAP-18 | low | STORAGE-2 | Keep the sign-in email (`Onboarding.kt:87`) and the open child id (`Home.kt:149`) out of the saved-state Bundle: plain `remember` where loss on process death is acceptable. For the navigation and focus ids (`Shell.kt:162, 167`), use plain `remember` too, or write down why they are kept. | startable |
 | MASVS-GAP-19 | low | STORAGE-2, PRIVACY-4 | Browser state after sign-out: Custom Tabs (`Onboarding.kt:215`) leave browser history of notification web paths (`Shell.kt:491`) and any web sign-in. Decide whether to avoid web paths that name a pupil, or tell people at sign-out. Now listed in the sign-out table (Child safety 9). | owner/platform |

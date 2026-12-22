@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.PrivateTextInput
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -94,14 +95,17 @@ internal fun Composer(composer: ChatComposer, state: ChatScreenState, notice: St
         }
         // The monitoring line, always shown, right above where the message is written.
         Notice(notice, NoticeTone.INFO)
-        OutlinedTextField(
-            value = state.draft, onValueChange = composer::edit, readOnly = state.sending,
-            label = { Text(stringResource(R.string.chat_message)) }, minLines = 2, maxLines = COMPOSER_LINES,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            // The text's own direction, so English typed in Arabic (or the reverse) keeps its punctuation in place.
-            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // It can hold a child's health or personal details: no copy, no keyboard learning, no autocorrect (MASVS-GAP-3).
+        PrivateTextInput(state.draft, composer::edit) { guarded ->
+            OutlinedTextField(
+                value = state.draft, onValueChange = guarded, readOnly = state.sending,
+                label = { Text(stringResource(R.string.chat_message)) }, minLines = 2, maxLines = COMPOSER_LINES,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
+                // The text's own direction, so English typed in Arabic (or the reverse) keeps its punctuation in place.
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         // The count on its own line at the end, above Send (the button takes the full width).
         Text(
             leftToRight(stringResource(R.string.chat_count, ChatText.length(state.draft).toString(), ChatText.MAX.toString())),

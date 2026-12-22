@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.components.PrivateTextInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -330,6 +331,8 @@ private fun NewClaimCard(
 /**
  * A text field with its label always visible above it, at every display size, rather than inside the field where it
  * shrinks away while typing. The field takes the label as its accessible name; [hint] shows only while it is empty.
+ * Every use is a person's own words in a form (a claim, a reason for leave, a collector's name, a comment), so nothing
+ * typed goes to the clipboard or the keyboard's memory ([PrivateTextInput], MASVS-GAP-3). Paste still works.
  */
 @Composable
 internal fun LabelledField(
@@ -339,12 +342,14 @@ internal fun LabelledField(
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
-        OutlinedTextField(
-            value = value, onValueChange = onValueChange, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
-            placeholder = { Text(hint, color = StarColors.textMuted) },
-            isError = isError, keyboardOptions = keyboard,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-        )
+        PrivateTextInput(value, onValueChange) { guarded ->
+            OutlinedTextField(
+                value = value, onValueChange = guarded, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
+                placeholder = { Text(hint, color = StarColors.textMuted) },
+                isError = isError, keyboardOptions = keyboard,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            )
+        }
     }
 }
 
