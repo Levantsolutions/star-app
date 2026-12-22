@@ -36,8 +36,11 @@ class SecureStore(private val context: Context, private val fileName: String) {
     fun read(name: String): String? {
         val f = file(name)
         if (!f.exists()) return null
+        // The key is unwrapped outside the catch: a Keystore that fails (now or for a moment) throws, as it did when
+        // the key was unwrapped at start, and never deletes the entry as if it were damaged.
+        val key = aead
         return try {
-            aead.decrypt(f.readBytes(), name.toByteArray()).decodeToString()
+            key.decrypt(f.readBytes(), name.toByteArray()).decodeToString()
         } catch (ignored: GeneralSecurityException) {
             f.delete(); null
         }

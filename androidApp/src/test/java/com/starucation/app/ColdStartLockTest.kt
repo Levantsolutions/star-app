@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -64,5 +65,25 @@ class ColdStartLockTest {
         assertFalse(key.isInitialized(), "made at start: the Keystore is not touched yet")
         store.write("first", "use")
         assertTrue(key.isInitialized())
+    }
+
+    @Test
+    fun aShownSessionLocksWhenAwayOrLeftLockedAndTheLockIsOn() {
+        assertEquals(LockNow.LOCK, lockAtStart(signed(Role.STAFF), awayOrLeftLocked = true, staffLocks))
+        assertEquals(LockNow.NONE, lockAtStart(signed(Role.GUARDIAN), awayOrLeftLocked = true, staffLocks))
+        assertEquals(LockNow.NONE, lockAtStart(signed(Role.STAFF), awayOrLeftLocked = false, staffLocks))
+    }
+
+    @Test
+    fun aSessionStillOpeningGetsAPendingLock() {
+        assertEquals(LockNow.PENDING, lockAtStart(Screen.Starting, awayOrLeftLocked = true, staffLocks))
+        assertEquals(LockNow.NONE, lockAtStart(Screen.Starting, awayOrLeftLocked = false, staffLocks))
+    }
+
+    @Test
+    fun noSessionNoLock() {
+        for (screen in listOf(Screen.Welcome, Screen.SignIn(again = true), Screen.UpdateRequired)) {
+            assertEquals(LockNow.NONE, lockAtStart(screen, awayOrLeftLocked = true, staffLocks), screen.toString())
+        }
     }
 }

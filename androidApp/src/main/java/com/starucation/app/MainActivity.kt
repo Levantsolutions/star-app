@@ -132,9 +132,19 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun noteLock() {
-        val screen = vm.screen.value
-        if (screen is Screen.Signed && awayLongEnough() && appLockOn()) locked.value = true
-        if (screen == Screen.Starting && awayLongEnough()) vm.coldLockPending.value = true
+        // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
+        // again (a language change), never opens it unlocked.
+        when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
+            LockNow.LOCK -> setLocked(true)
+            LockNow.PENDING -> vm.coldLockPending.value = true
+            LockNow.NONE -> Unit
+        }
+    }
+
+    /** The lock, kept in preferences too until unlocked, so it outlives the activity and the process. */
+    private fun setLocked(on: Boolean) {
+        locked.value = on
+        prefs.edit().putBoolean(LOCKED_KEY, on).apply()
     }
 
     private fun awayLongEnough(): Boolean {
@@ -236,7 +246,7 @@ class MainActivity : FragmentActivity() {
 
     private fun askToUnlock() {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { locked.value = false }
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { setLocked(false) }
         })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
@@ -261,12 +271,15 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(screen, pendingLock) {
             if (pendingLock && screen != Screen.Starting) {
                 vm.coldLockPending.value = false
-                if (holdForLock) { locked.value = true; askToUnlock() }
+                if (holdForLock) { setLocked(true); askToUnlock() }
             }
         }
         val isLocked = locked.value || holdForLock
         // Confirms a clean start only after the first frame is drawn with the current bundles.
-        LaunchedEffect(Unit) { withFrameNanos { }; graph.updater?.confirmCleanStart() }
+        // Not the blank Starting frame: a bundle that breaks the screen the app opens on must still count as a failed
+        // start, so it is rolled back (D-129).
+        val opened = screen != Screen.Starting
+        LaunchedEffect(opened) { if (opened) { withFrameNanos { }; graph.updater?.confirmCleanStart() } }
         val role = when (val s = screen) {
             is Screen.Signed -> s.session.me.role
             else -> null
@@ -415,6 +428,8 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        /** Set while the app is locked and not yet unlocked (D-129). Nothing personal: a yes or no. */
+        private const val LOCKED_KEY = "lockedOpen"
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
     }
 }
@@ -431,3 +446,16 @@ internal fun withLatinDigits(locale: Locale): Locale =
  */
 internal fun holdForColdLock(screen: Screen, pending: Boolean, lockOn: (Role) -> Boolean): Boolean =
     pending && screen is Screen.Signed && lockOn(screen.session.me.role)
+
+internal enum class LockNow { LOCK, PENDING, NONE }
+
+/**
+ * At a start or a return: a shown session locks when the app was away long enough (or was left locked) and the lock is
+ * on for this person; a session still being opened gets a pending lock, decided when it first shows (D-129).
+ */
+internal fun lockAtStart(screen: Screen, awayOrLeftLocked: Boolean, lockOn: (Role) -> Boolean): LockNow = when {
+    !awayOrLeftLocked -> LockNow.NONE
+    screen is Screen.Signed -> if (lockOn(screen.session.me.role)) LockNow.LOCK else LockNow.NONE
+    screen == Screen.Starting -> LockNow.PENDING
+    else -> LockNow.NONE
+}

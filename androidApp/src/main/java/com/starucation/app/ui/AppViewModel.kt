@@ -28,6 +28,7 @@ import com.starucation.core.session.ReturnPoint
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,7 +114,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // The config, the saved session and its two encrypted stores are read on the IO threads, not before the
         // first frame (PERF-2); the screen then moves on from Starting, once.
         viewModelScope.launch {
-            val opened = withContext(Dispatchers.IO) { openAtStart() }
+            // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
+            // crashing at every start; nothing of the session is shown.
+            @Suppress("TooGenericExceptionCaught")
+            val opened = try { withContext(Dispatchers.IO) { openAtStart() } } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                Screen.SignIn(again = true)
+            }
             if (_screen.value == Screen.Starting) _screen.value = opened
         }
     }

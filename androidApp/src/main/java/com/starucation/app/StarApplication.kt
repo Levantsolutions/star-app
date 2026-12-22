@@ -23,7 +23,9 @@ class StarApplication : Application() {
         // (PERF-9): the pending sign-out is decrypted, WorkManager is set up, then the config check. The sweeps above
         // stay first and on this thread, so they finish before any screen can open a photo or a document to sign.
         graph.scope.launch(Dispatchers.IO) {
-            graph.retryPendingSignOut()
+            // A store that cannot be opened now keeps the pending sign-out for the next start, and never stops the app.
+            @Suppress("TooGenericExceptionCaught")
+            try { graph.retryPendingSignOut() } catch (ignored: Exception) { }
             UpdateScheduling.scheduleNightly(this@StarApplication)
             graph.updateIfDue(this@StarApplication)
         }
