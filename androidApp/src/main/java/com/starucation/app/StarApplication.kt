@@ -5,13 +5,13 @@ import com.starucation.app.update.UpdateScheduling
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class StarApplication : Application() {
+open class StarApplication : Application() {
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
-        graph = AppGraph(this)
+        graph = makeGraph()
         // A safeguarding concern being written is cleared the moment the screen turns off (D-065).
         com.starucation.app.ui.screens.ConcernDraft.watchScreenOff(this)
         // A photo the camera wrote just before the app stopped is deleted at the next start.
@@ -32,4 +32,7 @@ class StarApplication : Application() {
         // The silent config push (D-103); does nothing in a build without the push values.
         com.starucation.app.update.ConfigPushSetup.start(this)
     }
+
+    /** The app's graph; a test application gives one with software keys, as Robolectric has no Keystore. */
+    internal open fun makeGraph(): AppGraph = AppGraph(this)
 }
