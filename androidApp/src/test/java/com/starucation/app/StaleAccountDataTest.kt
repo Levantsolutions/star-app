@@ -65,6 +65,15 @@ class StaleAccountDataTest {
     }
 
     @Test
+    fun aCheckoutSealedUnderTheAppLockIsLeftForTheLock() {
+        val offline = store("t-stale-off-sealed")
+        val checkouts = store("t-stale-chk-sealed")
+        checkouts.write("held", "sealed:made-up")
+        StaleAccountData.sweep(offline, checkouts, NOW) { it.startsWith("sealed:") }
+        assertEquals("sealed:made-up", checkouts.read("held"), "unreadable here, so not judged as broken (D-154)")
+    }
+
+    @Test
     fun checkoutsPastTheir24HoursGo() {
         val offline = store("t-offline3"); val checkouts = store("t-checkout3")
         val fresh = HeldCheckout(REF, "p1", NOW - 1000)

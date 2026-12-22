@@ -20,27 +20,42 @@ class AppLockStores internal constructor(
     private val context: Context,
     private val sessionStore: SecureStore,
     private val offline: SecureStore,
+    /** The account's open card checkouts (D-113): sealed like the offline copy while the lock is on (D-154). */
+    private val checkouts: SecureStore,
     /** The graph's account lock: held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock: ReentrantLock,
     /** The graph's session saves and wipes, under [accountLock] (D-152). */
     private val saves: SessionSaves,
-    /** The saved session's entry name. */
-    private val sessions: String,
     /** Where the lock's wrapped data key is kept (the existing secure storage). */
     private val lockStore: SecureStore = SecureStore(context, "lock"),
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
-    private val wipeAccountFiles: () -> Unit = {},
+    private val wipeAccountFiles: () -> Unit,
+    /** The app lock's Keystore key; tests give a software one with the same contract. */
+    lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
 ) : SessionLock {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
-    val lock = LockLayer(AndroidLockKeys(context), object : LockEntries {
+    val lock = LockLayer(lockKeys, object : LockEntries {
         override fun read(name: String) = lockStore.read(name)
         override fun write(name: String, value: String) = lockStore.write(name, value)
         override fun delete(name: String) = lockStore.delete(name)
     })
 
-    private val seal = SessionSeal(lock) { clearOfflineCopy() }
+    /** The open card checkouts, carried across a change of the lock's data key (D-154). */
+    private val heldCheckouts = object : SessionSeal.Carried {
+        override fun takeOut(): String? =
+            runCatching { checkouts.read(HELD)?.let { copyFromStore(CHECKOUT_HELD, it) } }.getOrNull()
+
+        override fun putBack(plain: String?) {
+            runCatching {
+                val stored = plain?.let { copyToStore(CHECKOUT_HELD, it) }
+                if (stored != null) checkouts.write(HELD, stored) else checkouts.delete(HELD)
+            }
+        }
+    }
+
+    private val seal = SessionSeal(lock, heldCheckouts) { clearOfflineCopy() }
 
     /** True when the phone has a screen lock: without one, the app lock cannot ask for anything and stays off. */
     fun deviceSecure(): Boolean =
@@ -76,7 +91,7 @@ class AppLockStores internal constructor(
     override fun closeLock() = lock.close()
 
     override fun lockedSession(): LockedSession? {
-        val raw = runCatching { sessionStore.read(sessions) }.getOrNull() ?: return null
+        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
         if (!lock.isSealed(raw) || lock.isOpen()) return null
         val info = runCatching { sessionStore.read(LOCK_INFO) }.getOrNull()?.split('|')
         val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
@@ -88,9 +103,11 @@ class AppLockStores internal constructor(
     // A save on its way for the forgotten session writes nothing after this (D-152).
     override fun forgetLockedSession() = saves.wipe {
         savedSealed = false
-        sessionStore.delete(sessions)
+        sessionStore.delete(SESSIONS)
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
+        // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
+        runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
         lock.turnOff()
     }
 
@@ -116,13 +133,13 @@ class AppLockStores internal constructor(
 
     /** The session as stored: sealed when the lock is on for [role]; its role and expiry beside it, nothing else. */
     fun sessionForStore(role: Role, expiresAtMillis: Long, text: String): String {
-        val stored = seal.session(lockOn(role), sessions, text)
+        val stored = seal.session(lockOn(role), SESSIONS, text)
         if (stored.sealed) sessionStore.write(LOCK_INFO, "${role.wire}|$expiresAtMillis") else sessionStore.delete(LOCK_INFO)
         return stored.text
     }
 
     /** The saved session's text: opened when sealed (null while locked), or as stored. */
-    fun sessionFromStore(raw: String): String? = seal.sessionFromStore(sessions, raw)
+    fun sessionFromStore(raw: String): String? = seal.sessionFromStore(SESSIONS, raw)
 
     /**
      * At the start, off the main thread: a session saved before the lock was bound to a key, or before the choice
@@ -131,7 +148,7 @@ class AppLockStores internal constructor(
     @Suppress("TooGenericExceptionCaught")
     fun resealIfNeeded(session: SchoolSession, save: (SchoolSession) -> Unit) {
         try {
-            val sealedNow = sessionStore.read(sessions)?.let(lock::isSealed) == true
+            val sealedNow = sessionStore.read(SESSIONS)?.let(lock::isSealed) == true
             val wanted = lockOn(session.me.role) && lock.supported()
             if (sealedNow != wanted) save(session)
             // A key made ahead at a sign-in that finished first, for a person whose lock is off, goes here (D-142).
@@ -141,6 +158,22 @@ class AppLockStores internal constructor(
 
     fun copyToStore(name: String, value: String): String? = seal.copyToStore(name, value)
 
+    /**
+     * The open checkouts as they open now (D-154): a sealed entry only through the open key, one in the clear only with
+     * the lock off. An entry left in the clear by a build before D-154 while the lock is on is sealed now and read.
+     */
+    fun readCheckouts(): String? = accountLock.withLock {
+        val raw = checkouts.read(HELD) ?: return@withLock null
+        seal.copyFromStore(CHECKOUT_HELD, raw)
+            ?: raw.takeIf { !lock.isSealed(it) && lock.isOpen() }?.also { plain -> writeCheckouts(plain) }
+    }
+
+    /** Stores the open checkouts as the lock wants them now; nothing while it is locked (D-154). */
+    fun writeCheckouts(text: String) = accountLock.withLock {
+        seal.copyToStore(CHECKOUT_HELD, text)?.let { checkouts.write(HELD, it) }
+        Unit
+    }
+
     fun copyFromStore(name: String, raw: String): String? = seal.copyFromStore(name, raw)
 
     /** Sign-out: the lock's key and data key go with the account; the next person's sign-in makes new ones. */
@@ -149,9 +182,16 @@ class AppLockStores internal constructor(
         lock.turnOff()
     }
 
-    private companion object {
+    companion object {
+        /** The saved session's entry name in the session store. */
+        const val SESSIONS = "sessions"
+
+        /** The checkouts' entry, and the name a sealed one is bound to (D-154). */
+        const val HELD = "held"
+        const val CHECKOUT_HELD = "checkout:held"
+
         /** Beside a sealed session: its role and expiry only, so a locked start can draw the lock (D-142). */
-        const val LOCK_INFO = "lock-info"
-        const val APP_LOCK = "appLock"
+        private const val LOCK_INFO = "lock-info"
+        private const val APP_LOCK = "appLock"
     }
 }
