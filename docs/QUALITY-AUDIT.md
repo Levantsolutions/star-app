@@ -15,7 +15,7 @@ Fixes come in reviewable PRs, one per group (see "Fix plan"). Tier T3 groups, wh
 | Offline and error states | 3 | 6 | 4 | 2 (STATE-7, STATE-8) |
 | Performance | 2 | 6 | 4 | 1 (PERF-12) |
 | Accessibility | 0 | 2 | 6 | 0 |
-| Tests | 5 | 6 | 3 | 0 |
+| Tests | 5 | 5 | 4 | 0 |
 | Arabic glossary and strings | 0 | 0 | 0 | 0 |
 
 ## What already holds
