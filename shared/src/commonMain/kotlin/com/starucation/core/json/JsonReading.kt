@@ -43,7 +43,7 @@ fun parseObject(text: String): JsonObject {
 const val MAX_DEPTH = 64
 
 /** True when [text] opens more than [limit] objects or lists inside each other (outside strings). */
-internal fun nestedDeeperThan(text: String, limit: Int): Boolean {
+fun nestedDeeperThan(text: String, limit: Int): Boolean {
     var depth = 0
     var inString = false
     var escaped = false
