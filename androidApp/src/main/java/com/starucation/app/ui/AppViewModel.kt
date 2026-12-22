@@ -254,10 +254,24 @@ class AppViewModel @VisibleForTesting constructor(
 
     private inner class NewSessions {
         /** The save in progress, and the screen it left: a second tap there does not save or enter twice. */
-        var saving: Job? = null
+        private var saving: Job? = null
         private var savingFrom: Screen? = null
         /** Saves, and the removal of a save the person left, run one at a time and in order. */
         private val saves = Mutex()
+        /** Set by a sign-out: the session being saved is handed to it, never entered. */
+        private var handOver = false
+        private var handedOver: SchoolSession? = null
+
+        /**
+         * For a sign-out while a password change's new session is being saved: waits for the save, never enters it,
+         * and gives back that session so its token, not the one the change already ended, is the one signed out.
+         */
+        suspend fun takeForSignOut(): SchoolSession? {
+            val job = saving?.takeIf { it.isActive } ?: return null
+            handOver = true
+            job.join()
+            return handedOver.also { handedOver = null; handOver = false }
+        }
 
         /**
          * Saves [session] off the main thread (Tink, and the app lock's seal, D-142), then enters it. The screen it
@@ -274,6 +288,7 @@ class AppViewModel @VisibleForTesting constructor(
             saving = viewModelScope.launch {
                 saves.withLock {
                     withContext(io) { graph.saveSession(session) }
+                    if (handOver) { handedOver = session; return@withLock }
                     val still = if (replacing == null) _screen.value === from else signedToken == replacing
                     if (still) {
                         _screen.value = enterSessionScreen(session, hint)
@@ -416,7 +431,7 @@ class AppViewModel @VisibleForTesting constructor(
         viewModelScope.launch {
             // A password change's new session still being saved is entered first, so the sign-out ends that one, not
             // the token the change already ended (D-143).
-            val replaced = newSessions.saving?.takeIf { it.isActive }?.let { it.join(); (_screen.value as? Screen.Signed)?.session }
+            val replaced = newSessions.takeForSignOut()
             // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
             withContext(io) { graph.signOut(replaced ?: session) }
             _screen.value = Screen.Welcome

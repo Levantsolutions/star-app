@@ -59,6 +59,8 @@ class SaveOffMainTest {
         var saved: SchoolSession? = null
         val savedOnIo = mutableListOf<Boolean>()
         var cleared = 0
+        var signedOut: SchoolSession? = null
+        var entered = 0
         override val host = ApiHost.production
         override val demoProgress = DemoProgress(object : DemoProgressStore {
             override fun load(): String? = null
@@ -74,13 +76,13 @@ class SaveOffMainTest {
         override fun savedSession(): SchoolSession? = saved
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s }
         override fun clearSession() { cleared++; saved = null }
-        override fun signOut(s: SchoolSession) { saved = null }
+        override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
         override fun dropRefusedSession(personId: String?) { saved = null }
-        override fun offlineStore(s: SchoolSession) = object : OfflineStore {
+        override fun offlineStore(s: SchoolSession): OfflineStore = also { entered++ }.let { object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
             override fun clear() = Unit
-        }
+        } }
         override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
         override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
     }
@@ -152,7 +154,7 @@ class SaveOffMainTest {
         m.signIn("someone", "secret"); idle()
         io.held = mutableListOf()
         m.submitCode("123456"); idle()
-        m.codesKept() // nothing to do here: no codes step; never a second save
+        m.codesKept() // the flow answers SignedIn again from the same screen: the guard keeps it to one save
         io.release(); idle()
         assertEquals(listOf(true), fake.savedOnIo)
     }
@@ -178,5 +180,28 @@ class SaveOffMainTest {
         assertIs<Screen.Signed>(shown)
         assertEquals("u2", shown.session.me.id)
         assertEquals("u2", fake.saved?.me?.id)
+    }
+
+    @Test
+    fun aSignOutDuringAPasswordChangesSaveEndsTheNewTokenAndNeverShowsIt() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val old = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        fake.saved = old
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals(1, fake.entered)
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        m.signOut(old); idle()
+        io.release(); idle()
+        assertEquals("T2", fake.signedOut?.token)
+        assertEquals(1, fake.entered) // the new session was never entered
+        assertEquals(Screen.Welcome, m.screen.value)
     }
 }
