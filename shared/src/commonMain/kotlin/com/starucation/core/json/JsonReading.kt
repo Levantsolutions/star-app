@@ -28,12 +28,36 @@ val StrictJson: Json = Json {
 }
 
 fun parseObject(text: String): JsonObject {
+    // The parser recurses per level: an answer nested deeper than any contract answer is refused before it is parsed,
+    // so it cannot overflow the stack (F2).
+    if (nestedDeeperThan(text, MAX_DEPTH)) throw JsonShapeException("nested too deep")
     val element = try {
         StrictJson.parseToJsonElement(text)
     } catch (ignored: Exception) {
         throw JsonShapeException("not valid JSON")
     }
     return element as? JsonObject ?: throw JsonShapeException("expected an object")
+}
+
+/** The deepest nesting any contract answer needs, with a wide margin. */
+const val MAX_DEPTH = 64
+
+/** True when [text] opens more than [limit] objects or lists inside each other (outside strings). */
+fun nestedDeeperThan(text: String, limit: Int): Boolean {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (c in text) {
+        when {
+            escaped -> escaped = false
+            inString && c == '\\' -> escaped = true
+            c == '"' -> inString = !inString
+            inString -> Unit
+            c == '{' || c == '[' -> if (++depth > limit) return true
+            c == '}' || c == ']' -> depth--
+        }
+    }
+    return false
 }
 
 fun JsonObject.obj(name: String): JsonObject =
