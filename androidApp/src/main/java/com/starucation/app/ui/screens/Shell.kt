@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -153,6 +154,8 @@ fun Shell(
     // Today, and only Today lets the system Back leave the app. A screen's own Back (a form, an event) comes first.
     var nav by rememberSaveable(stateSaver = ShellNavSaver) { mutableStateOf(ShellNav.startingAt(initialTab)) }
     val tab = nav.current
+    // So a sign-in again can come back here (D-131).
+    SideEffect { model.currentModule = (tab as? Tab.Feature)?.module }
     // The item a Today line opened, so its screen can put it first (two taps from Today to done).
     var focus by rememberSaveable { mutableStateOf(initialFocus) }
     // Back clears it: a screen Back returns to was already seen, so the item it opened once does not open again.

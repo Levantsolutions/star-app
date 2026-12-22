@@ -93,6 +93,11 @@ class ComposeModel(
     private val _state = MutableStateFlow(ComposeState())
     val state: StateFlow<ComposeState> = _state
 
+    /** A message kept from before a sign-in again (D-131): it waits, closed, until the person opens the page. */
+    fun restore(draft: NewDraft) {
+        if (!_state.value.sending) _state.value = _state.value.copy(draft = draft)
+    }
+
     /** Opens the page, with the draft kept from before if there is one, and reads the list afresh. */
     fun start() {
         val s = _state.value

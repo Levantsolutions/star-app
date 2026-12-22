@@ -251,6 +251,12 @@ class ChatModel(
         )
     }
 
+    /** A reply kept from before a sign-in again (D-131): the conversation opens with it, and is read as usual. */
+    fun restore(threadId: String, draft: String) {
+        open(threadId)
+        store.value = store.value.copy(draft = ChatText.cut(draft))
+    }
+
     /** Closes the conversation: its messages go, and the list polling starts again with a read. */
     fun close() {
         page++
