@@ -459,7 +459,12 @@ class MainActivity : FragmentActivity() {
                             keyPrompt.confirm {
                                 graph.sessionLock.setLockChoice(on)
                                 lock = on
-                                scope.launch(Dispatchers.IO) { graph.saveSession(s.session) }
+                                // The key is made first, outside the account lock, so the save holds that lock only
+                                // briefly: checkout calls on the main thread wait on it (D-154).
+                                scope.launch(Dispatchers.IO) {
+                                    if (on) graph.sessionLock.prepareLock()
+                                    graph.saveSession(s.session)
+                                }
                             }
                         },
                         appLockAvailable = graph.sessionLock.deviceSecure(),

@@ -126,4 +126,45 @@ class SessionSealTest {
         assertNull(keys.pair)
         assertEquals(0, offlineCleared)
     }
+
+    /** A checkout entry as the app stores it, carried across a change of data key (D-154). */
+    private class Held(val seal: () -> SessionSeal) : SessionSeal.Carried {
+        var stored: String? = null
+        override fun takeOut(): String? = stored?.let { seal().copyFromStore("checkout:held", it) }
+        override fun putBack(plain: String?) {
+            stored = plain?.let { seal().copyToStore("checkout:held", it) }
+        }
+    }
+
+    @Test
+    fun aCheckoutInTheClearIsSealedWhenTheLockTurnsOnAndOpensAgainWhenItTurnsOff() {
+        lateinit var carrying: SessionSeal
+        val held = Held { carrying }
+        carrying = SessionSeal(lock, held) { offlineCleared++ }
+        held.stored = "{ref}" // kept while the lock was off
+        carrying.session(wanted = true, name = "sessions", text = "{token}")
+        assertTrue(lock.isSealed(held.stored!!), "sealed under the new key")
+        assertEquals("{ref}", carrying.copyFromStore("checkout:held", held.stored!!))
+        carrying.session(wanted = false, name = "sessions", text = "{token}")
+        assertEquals("{ref}", held.stored, "back in the clear, still there")
+    }
+
+    @Test
+    fun aCheckoutSealedUnderAKeyThatIsClosedCannotBeCarriedAndIsDropped() {
+        lateinit var carrying: SessionSeal
+        val held = Held { carrying }
+        carrying = SessionSeal(lock, held) { offlineCleared++ }
+        carrying.session(wanted = true, name = "sessions", text = "{token}")
+        held.putBack("{ref}")
+        lock.close() // a 401 closed the key; the next sign-in makes a new one
+        carrying.session(wanted = true, name = "sessions", text = "{token}")
+        assertNull(held.stored, "unreadable under the old key: dropped, not left behind")
+    }
+
+    @Test
+    fun aCheckoutSealedForItsNameDoesNotOpenUnderAnotherName() {
+        seal.session(wanted = true, name = "sessions", text = "{token}")
+        val stored = seal.copyToStore("checkout:held", "{ref}")!!
+        assertNull(seal.copyFromStore("copy:today", stored))
+    }
 }

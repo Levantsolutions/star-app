@@ -66,10 +66,12 @@ import java.security.MessageDigest
  */
 class AppGraph internal constructor(
     private val context: Context,
+    /** The app lock's key; tests give a software one, as Robolectric has no Keystore. */
+    lockKeys: com.starucation.app.platform.LockKeys = com.starucation.app.platform.AndroidLockKeys(context),
     /** Opens each secure store; tests give one with a software key, as Robolectric has no Keystore. */
     storeFor: (name: String, exposed: ExposedEntry?) -> SecureStore,
 ) : AppServices {
-    constructor(context: Context) : this(context, { name, exposed -> SecureStore(context, name, exposed) })
+    constructor(context: Context) : this(context, storeFor = { name, exposed -> SecureStore(context, name, exposed) })
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val transport = KtorTransport(OkHttp)
@@ -93,7 +95,10 @@ class AppGraph internal constructor(
     private val saves = SessionSaves(accountLock)
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
-    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null)) { wipeAccountFiles() }
+    override val sessionLock = AppLockStores(
+        context, sessionStore, offline, checkouts, accountLock, saves, storeFor("lock", null),
+        { wipeAccountFiles() }, lockKeys,
+    )
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
@@ -345,24 +350,30 @@ class AppGraph internal constructor(
      */
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
-        if (checkouts.read("owner") != owner) {
-            checkouts.clear()
-            checkouts.write("owner", owner)
+        accountLock.withLock {
+            if (checkouts.read("owner") != owner) {
+                checkouts.clear()
+                checkouts.write("owner", owner)
+            }
         }
-        // Every write checks the owner again: after sign-out (owner gone) or another account's sign-in, a late answer
-        // for this account writes nothing.
+        // Every call checks again, under the account lock with the wipes (D-154): the owner (gone after sign-out, another
+        // after someone else's sign-in) and this session's generation (D-152), so a late answer for a session already
+        // wiped reads and writes nothing, even after the same person signs in again. With the app lock on, the checkouts
+        // are sealed under its key like the offline copy: not written or read while locked.
         object : CheckoutMemory {
-            private fun mine() = checkouts.read("owner") == owner
-            override fun load() = if (mine()) checkouts.read("held") else null
-            override fun save(text: String) { if (mine()) checkouts.write("held", text) }
-            override fun clear() { if (mine()) checkouts.delete("held") }
+            private fun mine() = saves.live(s.token) && checkouts.read("owner") == owner
+            override fun load() = accountLock.withLock { if (mine()) sessionLock.readCheckouts() else null }
+            override fun save(text: String) = accountLock.withLock { if (mine()) sessionLock.writeCheckouts(text) }
+            override fun clear() = accountLock.withLock { if (mine()) checkouts.delete(HELD) }
         }
     }.getOrDefault(CheckoutMemory.None)
 
     /** The offline copy and checkouts a 401 left behind go once too old (D-139); a store that cannot be opened is skipped. */
     private fun sweepStaleAccountData() = accountLock.withLock {
         @Suppress("TooGenericExceptionCaught")
-        try { StaleAccountData.sweep(offline, checkouts, System.currentTimeMillis()) } catch (ignored: Exception) { }
+        try {
+            StaleAccountData.sweep(offline, checkouts, System.currentTimeMillis(), sessionLock.lock::isSealed)
+        } catch (ignored: Exception) { }
     }
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
@@ -460,7 +471,8 @@ class AppGraph internal constructor(
 
     companion object {
         private const val PENDING = PendingStore.ENTRY
-        private const val SESSIONS = "sessions"
+        private const val SESSIONS = AppLockStores.SESSIONS
+        private const val HELD = AppLockStores.HELD
 
         /** The token of a saved session, and nothing else of it; for a refused session store only (D-139). */
         private fun sessionTokens(text: String): List<String> = listOfNotNull(parseObject(text).strOrNull("token"))
