@@ -58,13 +58,13 @@ class LockChoiceResetTest {
     }
 
     @Test
-    fun a401KeepsTheChoiceForTheSamePerson() {
+    fun a401DoesNotRemoveTheChoice() {
         val g = afterChoice(on = false) { clearSession() }
         assertFalse(g.sessionLock.lockOn(Role.TEACHER))
     }
 
     @Test
-    fun anExpiredSealedSessionKeepsTheChoiceForTheSamePerson() {
+    fun anExpiredSessionsForgetDoesNotRemoveTheChoice() {
         val g = afterChoice(on = false) { sessionLock.forgetLockedSession() }
         assertFalse(g.sessionLock.lockOn(Role.TEACHER))
     }
@@ -119,14 +119,17 @@ class LockChoiceResetTest {
     }
 
     @Test
-    fun aChoiceMadeBeforeOwnersExistedIsAdoptedByThePersonReadAtTheStart() {
+    fun aChoiceFromBeforeOwnersIsDroppedAtTheStartAsItMayHaveBeenInherited() {
         val staff = session("staff-1", Role.TEACHER, "token-a")
         graph.saveSession(staff)
         graph.sessionLock.setLockChoice(false)
         app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().remove("appLock.owner").commit() // as before D-157
         graph.savedSession() // the start reads the saved session
-        graph.saveSession(staff) // a later save of the same person
-        assertFalse(graph.sessionLock.lockOn(Role.TEACHER), "kept: it was theirs")
+        assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "the role default: the old choice may have been someone else's")
+        graph.sessionLock.setLockChoice(false) // chosen again, now theirs
+        graph.clearSession()
+        graph.saveSession(staff.copy(token = "token-b"))
+        assertFalse(graph.sessionLock.lockOn(Role.TEACHER), "kept for them from now on")
     }
 
     @Test

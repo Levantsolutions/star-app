@@ -66,7 +66,7 @@ class AppLockStores internal constructor(
         deviceSecure() && uiPrefs.getBoolean(APP_LOCK, role != Role.GUARDIAN && role != Role.STUDENT)
 
     fun setLockChoice(on: Boolean) {
-        uiPrefs.edit().putBoolean(APP_LOCK, on).apply()
+        uiPrefs.edit().putBoolean(APP_LOCK, on).commit()
         // Turned off: a lock before the save that opens the session again keeps the screen-only lock (E2).
         if (!on) savedSealed = false
     }
@@ -89,9 +89,12 @@ class AppLockStores internal constructor(
         }
     }
 
-    /** At a start: a choice made before D-157 has no owner; the person whose session is read is its owner. */
-    fun adoptChoice(session: SchoolSession) {
-        if (uiPrefs.getString(APP_LOCK_OWNER, null) == null) uiPrefs.edit().putString(APP_LOCK_OWNER, choiceOwner(session)).commit()
+    /**
+     * At a start: a choice made before D-157 has no owner, and may have been inherited from someone else, so it goes and
+     * the person whose session is read gets their role's default (the start's reseal then matches it).
+     */
+    fun claimChoiceAtStart(session: SchoolSession) {
+        if (uiPrefs.getString(APP_LOCK_OWNER, null) == null) claimChoice(session)
     }
 
     private fun choiceOwner(s: SchoolSession): String =
