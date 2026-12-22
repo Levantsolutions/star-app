@@ -38,12 +38,15 @@ SAFE_URL_VALUE = re.compile(
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
-EXCEPTION_SAFE_VALUES = {"name", "wire", "it"}
-LAZY_MESSAGE = re.compile(r'\b(require|check|requireNotNull|checkNotNull)\(.*?\)\s*\{\s*("[^"]*")\s*\}')
-PERSON_TEXT = re.compile(
-    r"\bval\s+(name|childName|studentName|pupilName|teacherName|requestedBy|decidedBy|collectorName|author|authorName|"
-    r"sender|senderName|from|note|notes|body|reason|comment|feedback|answer|text|email|phone|displayName|fullName|firstName|"
-    r"lastName)\s*:\s*String")
+PERSON_PROPERTY = (r"name|childName|studentName|pupilName|teacher|teachers|teacherName|requestedBy|decidedBy|child|"
+                   r"collector|collectorName|author|authorName|sender|senderName|from|message|note|notes|body|reason|comment|"
+                   r"feedback|answer|text|email|phone|displayName|fullName|firstName|lastName")
+PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
+                         r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
+DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
+                        r"(?:constructor\s*)?\(")
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|AssertionError|NotImplementedError|error|TODO)\(")
+LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
@@ -114,51 +117,161 @@ def unsafe_url_values(expr: str) -> list:
     return bad
 
 
-def exception_message_problems(line: str) -> list:
-    """Values put into an exception's message on [line] (rule 5)."""
-    messages = []
-    for m in re.finditer(r"\bthrow\s+([\w.]*(?:Exception|Error))\(", line):
-        args = next(calls(line[m.start(1):], re.escape(m.group(1).split(".")[-1])), [])
-        if args and args[0].startswith('"'):
-            messages.append((m.group(1).split(".")[-1], args[0]))
-    for args in calls(line, "error"):
-        if args and args[0].startswith('"'):
-            messages.append(("error", args[0]))
-    for m in LAZY_MESSAGE.finditer(line):
-        messages.append((m.group(1), m.group(2)))
+def code_only(text: str) -> str:
+    """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are."""
+    out, i, n = [], 0, len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+        elif c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
+    """The index just past the [close_c] that closes the [open_c] at [start] (strings skipped), or len(text)."""
+    depth, i, in_str = 0, start, False
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c == open_c:
+            depth += 1
+        elif c == close_c:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def top_level_args(inner: str) -> list:
+    args, depth, cur, in_str = [], 0, "", False
+    for i, c in enumerate(inner):
+        if in_str:
+            if c == '"' and inner[i - 1] != "\\":
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+            continue
+        cur += c
+    if cur.strip():
+        args.append(cur.strip())
+    return args
+
+
+def message_values(kind: str, expr: str, statement: str) -> list:
+    """What [expr], an exception's message, puts in beyond fixed text: each value, or the expression if it is not text."""
     out = []
-    for kind, text in messages:
-        for a, b in TEMPLATE.findall(text):
+    for part in re.split(r"\s\+\s", expr.strip()):
+        part = part.strip()
+        if not (part.startswith('"') and part.endswith('"')):
+            out.append(part)
+            continue
+        for a, b in TEMPLATE.findall(part):
             value = (a or b).strip()
-            if not (kind == "JsonShapeException" and value in EXCEPTION_SAFE_VALUES):
-                out.append(f"exception message with a value in it ({kind}): {value}")
+            safe = kind == "JsonShapeException" and (
+                value in ("name", "wire") or (value == "it" and "wire?.let" in statement))
+            if not safe:
+                out.append(value)
     return out
 
 
-def data_class_problems(text: str) -> list:
-    """Data classes holding a person's name or free text with no toString of their own (rule 6): (line, source, problem)."""
+def exception_problems(text: str) -> list:
+    """Values put into an exception's message anywhere in [text] (rule 5): (line, source, problem)."""
+    code = code_only(text)
+    lines = text.splitlines()
     out = []
-    for m in re.finditer(r"\bdata class (\w+)\s*(<[^>]*>)?\s*\(", text):
-        i, depth = m.end(), 1
-        while depth and i < len(text):
-            depth += {"(": 1, ")": -1}.get(text[i], 0)
-            i += 1
-        held = sorted(set(x.group(1) for x in PERSON_TEXT.finditer(text[m.end():i - 1])))
+
+    def report(pos: int, kind: str, values: list) -> None:
+        n = code.count("\n", 0, pos) + 1
+        for value in values:
+            out.append((n, lines[n - 1].strip(), f"exception message with a value in it ({kind}): {value}"))
+
+    for m in EXCEPTION_CALL.finditer(code):
+        kind = m.group(1)
+        before = code[max(0, code.rfind("\n", 0, m.start())):m.start()]
+        if re.search(r"\bclass\b|\bfun\b|:\s*$|\bcatch\b", before):
+            continue  # a declaration, a supertype passing its own parameter on, or a catch clause
+        opened = code.rfind("semantics", 0, m.start())
+        if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
+            continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
+        end = balanced(code, m.end() - 1, "(", ")")
+        args = top_level_args(code[m.end():end - 1])
+        if args and not re.match(r"^\w+\s*=", args[0]):
+            statement = code[max(0, code.rfind("\n", 0, m.start())):end]
+            report(m.start(), kind, message_values(kind, args[0], statement))
+    for m in LAZY_CHECK.finditer(code):
+        end = balanced(code, m.end() - 1, "(", ")")
+        rest = re.match(r"\s*\{", code[end:])
+        if not rest:
+            continue
+        open_at = end + rest.end() - 1
+        body = code[open_at + 1:balanced(code, open_at, "{", "}") - 1]
+        report(m.start(), m.group(1), message_values(m.group(1), body, body))
+    return out
+
+
+def declaration(text: str, m) -> tuple:
+    """The whole parameter list of the data class at [m], whitespace collapsed (its allow-list key), and its end."""
+    end = balanced(text, m.end() - 1, "(", ")")
+    return " ".join(text[m.start():end].split()), end
+
+
+def data_class_problems(text: str) -> list:
+    """Data classes holding a person's name or free text with no toString of their own (rule 6): (line, key, problem).
+    The key is the whole declaration, so an allowance ends when a parameter is added, renamed or retyped."""
+    code = code_only(text)
+    out = []
+    for m in DATA_CLASS.finditer(code):
+        key, end = declaration(code, m)
+        held = sorted(set(x.group(1) for x in PERSON_TEXT.finditer(code[m.end():end - 1])))
         if not held:
             continue
         body = ""
-        header = re.match(r"[^{\n]*\{", text[i:])
-        if header:
-            j, depth = i + header.end(), 1
-            k = j
-            while depth and k < len(text):
-                depth += {"{": 1, "}": -1}.get(text[k], 0)
-                k += 1
-            body = text[j:k]
+        header = re.match(r"[^{}]*?\{", code[end:])
+        if header and not re.search(r"\n\s*\n|\b(class|fun|val|var|object|interface)\b", header.group(0)):
+            open_at = end + header.end() - 1
+            body = code[open_at:balanced(code, open_at, "{", "}")]
         if not re.search(r"\boverride\s+fun\s+toString\(", body):
-            n = text.count("\n", 0, m.start()) + 1
-            source = text.splitlines()[n - 1].strip()
-            out.append((n, source, f"data class {m.group(1)} holds {', '.join(held)} but has no toString of its own"))
+            n = code.count("\n", 0, m.start()) + 1
+            out.append((n, key, f"data class {m.group(1)} holds {', '.join(held)} but has no toString of its own"))
     return out
 
 
@@ -200,8 +313,6 @@ def check_line(line: str) -> list:
     for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
         if bad_url_value(m.group(1).strip()):
             out.append(f"URL path value that is not an id: {m.group(1).strip()}")
-    for problem in exception_message_problems(line):
-        out.append(problem)
     for args in calls(line, "openInBrowser"):
         if len(args) > 1 and not FIXED_WEB.match(args[1]):
             out.append(f"browser opened at a URL that is not a fixed path on the school's origin: {args[1]}")
@@ -303,11 +414,11 @@ SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    overrid
 def self_test() -> list:
     problems = []
     for line, kind in PLANTED.items():
-        found = check_line(line)
+        found = check_line(line) + [p for _, _, p in exception_problems(line)]
         if not any(kind.split()[0].lower() in p.lower() for p in found):
             problems.append(f"self-test: the planted {kind} violation was not caught: {line}")
     for line in SAFE:
-        found = check_line(line)
+        found = check_line(line) + [p for _, _, p in exception_problems(line)]
         if found:
             problems.append(f"self-test: a safe line was refused: {line} ({found})")
     if not data_class_problems(PLANTED_MODEL):
@@ -327,7 +438,7 @@ def main() -> None:
         if not (r.startswith(SCOPE) and path.suffix == ".kt"):
             continue
         text = read_text(path) or ""
-        for n, line, problem in check_source(text) + data_class_problems(text):
+        for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
             if key in allowed:
                 used.add(key)
