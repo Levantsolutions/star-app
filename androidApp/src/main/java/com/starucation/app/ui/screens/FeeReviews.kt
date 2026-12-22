@@ -41,6 +41,8 @@ import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StaffGates
@@ -119,7 +121,7 @@ private fun FeeReviewRow(event: FeeReviewEvent, zone: String?, onOpen: () -> Uni
         Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(isolate(event.title), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(event.title), style = MaterialTheme.typography.titleMedium.ownDirection())
         eventTimes(event.startsAt, event.endsAt, zone, withDay = true)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
@@ -164,9 +166,9 @@ private fun FeeReviewSummary(event: FeeReviewEvent, zone: String?) {
     val months = monthNames()
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         Text(stringResource(R.string.fee_review_heading), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(isolate(event.title), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(event.title), style = MaterialTheme.typography.titleMedium.ownDirection())
         eventTimes(event.startsAt, event.endsAt, zone, withDay = true)?.let { FeeField(stringResource(R.string.fee_review_when), it) }
-        event.place.takeIf { it.isNotBlank() }?.let { FeeField(stringResource(R.string.fee_review_place), isolate(it)) }
+        event.place.takeIf { it.isNotBlank() }?.let { FeeField(stringResource(R.string.fee_review_place), standalone(it), ownDirection = true) }
         audienceText(event)?.let { FeeField(stringResource(R.string.fee_review_for), it) }
         event.capacity?.let { Text(stringResource(R.string.events_capacity, it.toString()), style = MaterialTheme.typography.bodyMedium) }
         FeeField(stringResource(R.string.fee_review_now_label), amountText(event.fee.inForce))
@@ -179,10 +181,10 @@ private fun FeeReviewSummary(event: FeeReviewEvent, zone: String?) {
 }
 
 @Composable
-private fun FeeField(label: String, value: String) {
+private fun FeeField(label: String, value: String, ownDirection: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium.let { if (ownDirection) it.ownDirection() else it })
     }
 }
 

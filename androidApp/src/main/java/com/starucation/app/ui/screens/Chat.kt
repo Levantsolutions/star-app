@@ -181,8 +181,8 @@ private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
     ) {
         PersonLine(thread.with, thread.child)
         thread.lastMessage?.let { last ->
-            val text = if (last.mine) stringResource(R.string.chat_you_said, isolate(last.body)) else isolate(last.body)
-            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val text = if (last.mine) stringResource(R.string.chat_you_said, isolate(last.body)) else standalone(last.body)
+            Text(text, style = MaterialTheme.typography.bodyMedium.ownDirection(), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalAlignment = Alignment.CenterVertically) {
             Text(

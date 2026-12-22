@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starucation.app.R
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
 import com.starucation.app.ui.theme.LocalFamilyFace
 import com.starucation.app.ui.theme.LocalStarPalette
 import com.starucation.app.ui.theme.MinTouchTarget
@@ -210,7 +211,7 @@ internal fun noticeLook(tone: NoticeTone): NoticeLook {
 
 /** Soft banner with a tone icon and a faint edge; the words always carry the meaning, never colour alone. */
 @Composable
-fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
+fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier, ownDirection: Boolean = false) {
     val look = noticeLook(tone)
     val shape = RoundedCornerShape(StarRadius.xl)
     Row(
@@ -219,7 +220,8 @@ fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         Icon(look.icon, contentDescription = null, tint = look.fg, modifier = Modifier.padding(top = 2.dp).size(20.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = StarColors.ink, modifier = Modifier.weight(1f))
+        val style = MaterialTheme.typography.bodyMedium.let { if (ownDirection) it.ownDirection() else it }
+        Text(text, style = style, color = StarColors.ink, modifier = Modifier.weight(1f))
     }
 }
 

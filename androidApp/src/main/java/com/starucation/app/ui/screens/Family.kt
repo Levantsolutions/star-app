@@ -34,6 +34,7 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
@@ -84,7 +85,8 @@ internal fun FamilyCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun FamilyMuted(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+internal fun FamilyMuted(text: String, ownDirection: Boolean = false) =
+    Text(text, style = MaterialTheme.typography.bodySmall.let { if (ownDirection) it.ownDirection() else it }, color = StarColors.textMuted)
 
 /** Home's card for the chosen child: classes, the last 30 days' attendance and progress, and the way to their page. */
 @Composable

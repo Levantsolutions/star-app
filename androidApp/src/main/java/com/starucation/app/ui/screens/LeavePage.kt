@@ -44,6 +44,8 @@ import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StaffGates
@@ -94,8 +96,8 @@ internal fun LeavePage(padding: PaddingValues, leave: LeaveModel, state: LeaveSt
 private fun LeaveSummary(request: LeaveRequest, months: MonthNames) {
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         Text(leaveTypeText(request.type), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(isolate(request.employee), style = MaterialTheme.typography.bodyMedium)
-        request.department?.let { Text(isolate(it), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
+        Text(standalone(request.employee), style = MaterialTheme.typography.bodyMedium.ownDirection())
+        request.department?.let { Text(standalone(it), style = MaterialTheme.typography.bodySmall.ownDirection(), color = StarColors.textMuted) }
         Text(spanText(request.start, request.end, months), style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
             Text(daysText(request.daysTenths), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
