@@ -2,6 +2,7 @@ package com.starucation.app.ui.theme
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -13,7 +14,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -216,6 +220,19 @@ fun StarTheme(
         LocalDisplaySize provides displaySize,
         LocalDensity provides Density(phone.density * displaySize.scale, phone.fontScale),
     ) {
-        MaterialTheme(colorScheme = colorScheme(accent), typography = typography(heading, body, familyFace, arabic), shapes = shapes, content = content)
+        MaterialTheme(colorScheme = colorScheme(accent), typography = typography(heading, body, familyFace, arabic), shapes = shapes) {
+            ReadsInLayoutDirection(content)
+        }
     }
+}
+
+/**
+ * TalkBack reads [content] in its own layout direction (D-169). Compose orders TalkBack by the direction of the window's
+ * root, which it never sets to right to left; only a traversal group is ordered by its own direction. Without this an
+ * Arabic row (the top bar, the bottom bar, two tiles side by side) is read left to right, from its end. The box passes
+ * the window's constraints on unchanged, as the root does, so nothing moves on screen.
+ */
+@Composable
+fun ReadsInLayoutDirection(content: @Composable () -> Unit) {
+    Box(Modifier.semantics { isTraversalGroup = true }, propagateMinConstraints = true) { content() }
 }

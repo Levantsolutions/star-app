@@ -22,6 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,11 +34,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -156,7 +160,17 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
         return
     }
     val syncConfig = LocalConfigSync.current
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pull,
+        indicator = {
+            // Out of sight under the top bar until pulled or refreshing, so TalkBack does not stop on it (D-169).
+            val quiet = !refreshing && pull.distanceFraction == 0f
+            PullToRefreshDefaults.Indicator(
+                state = pull, isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter).then(if (quiet) Modifier.clearAndSetSemantics { } else Modifier),
+            )
+        },
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
