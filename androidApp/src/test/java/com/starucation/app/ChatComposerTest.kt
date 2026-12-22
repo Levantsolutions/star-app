@@ -48,6 +48,9 @@ class ChatComposerTest {
         var newThreadId = "t2"
         var listFails = 0
         var staffReplyOnNew = false
+        /** A refusal every list or conversation read answers with, when set. */
+        var listRefusal: ApiError? = null
+        var threadRefusal: ApiError? = null
 
         fun at(): String = "2026-12-14T09:%02d:00Z".format(clock++)
 
@@ -56,7 +59,9 @@ class ChatComposerTest {
             return ChatMessage("$id-m${list.size + 1}", body, mine, at(), null).also { list += it }
         }
 
-        override suspend fun chats(): ApiResult<ChatList> = if (listFails > 0) {
+        override suspend fun chats(): ApiResult<ChatList> = if (listRefusal != null) {
+            ApiResult.Failed(listRefusal!!)
+        } else if (listFails > 0) {
             listFails--
             ApiResult.Failed(ApiError.Offline)
         } else {
@@ -73,6 +78,7 @@ class ChatComposerTest {
         override suspend fun chatContacts(): ApiResult<ChatList> = ApiResult.Ok(ChatList(emptyList(), 0, listOf(CONTACT), ""))
 
         override suspend fun chat(id: String, cursor: String?, before: String?): ApiResult<ChatConversation> {
+            threadRefusal?.let { return ApiResult.Failed(it) }
             if (readFails > 0) {
                 readFails--
                 return ApiResult.Failed(ApiError.Offline)
@@ -280,5 +286,42 @@ class ChatComposerTest {
         m.composer.send()
         assertEquals(SendNote.CANT_SEND, m.state.value.note)
         assertEquals("", m.state.value.draft)
+    }
+
+    // ---- refusals (TEST-6) -------------------------------------------------------------------------
+
+    @Test
+    fun aRefusedListHidesChatAndIsReported() = runBlocking {
+        for (refusal in listOf(ApiError.Forbidden("chat_disabled"), ApiError.Forbidden(null), ApiError.NotFound)) {
+            val fake = Fake().apply { add("t1", "Hello", mine = false); listRefusal = refusal }
+            val reported = mutableListOf<ApiError>()
+            val m = ChatModel(fake, CoroutineScope(Dispatchers.Unconfined), { 0L }) { reported += it }
+            m.refreshList()
+            assertTrue(refusal.toString(), m.state.value.hidden)
+            assertEquals(null, m.state.value.openId)
+            assertEquals(listOf(refusal), reported)
+        }
+    }
+
+    @Test
+    fun aConversationRefusedOrMissingBehavesAsGone() = runBlocking {
+        // Another school's conversation, or one taken away, reads as missing; nothing of it stays on screen.
+        for (refusal in listOf(ApiError.NotFound, ApiError.Forbidden("not_participant"))) {
+            val fake = Fake().apply { add("t1", "Hello", mine = false) }
+            val m = openThread(fake)
+            fake.threadRefusal = refusal
+            m.refreshThread()
+            assertTrue(refusal.toString(), m.state.value.gone)
+        }
+    }
+
+    @Test
+    fun aPassingFailureKeepsTheConversation() = runBlocking {
+        val fake = Fake().apply { add("t1", "Hello", mine = false) }
+        val m = openThread(fake)
+        fake.readFails = 1
+        m.refreshThread()
+        assertFalse(m.state.value.gone)
+        assertEquals(listOf("t1-m1"), m.shown())
     }
 }

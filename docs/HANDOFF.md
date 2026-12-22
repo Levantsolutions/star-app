@@ -9,7 +9,7 @@
 
 ## Quality audit (22 Dec)
 - docs/QUALITY-AUDIT.md lists every finding of the five-part audit of main 88e35ed, each marked fix now or needs approval, with the fix plan B2 to B8 (one PR each). The needs-approval items went to the liaison in one message.
-- **Audit fixes (22 Dec, this session):** B2 security (#90, T3, D-121), B3 checkout key (#91, T3, D-122) and B4a load problems and the offline start (this PR, D-123) are open drafts; #90 and B4a share ShellModel, so B4a is branched from #90 and #90 must merge first. B4b (D-125) is the open draft after B4a (branched from it). B4c (D-126, STATE-8, T3) follows B4b; B5 accessibility (D-127) follows B4c; B6a performance (D-128) follows B5. B6b (D-129, T3) follows B6a. **Next for Claude:** B7 tests and the screenshot split (`ScreenScreenshots` is at 599 of 600 lines), B8 drafts kept on a 401 (T3). The liaison reviews and merges; never mark a PR ready, and send a new head before pushing to a reported branch.
+- **Audit fixes (22 Dec, this session):** B2 security (#90, T3, D-121), B3 checkout key (#91, T3, D-122) and B4a load problems and the offline start (this PR, D-123) are open drafts; #90 and B4a share ShellModel, so B4a is branched from #90 and #90 must merge first. B4b (D-125) is the open draft after B4a (branched from it). B4c (D-126, STATE-8, T3) follows B4b; B5 accessibility (D-127) follows B4c; B6a performance (D-128) follows B5. B6b (D-129, T3) follows B6a. B7a tests (D-130) follows B6b. **Next for Claude:** B7b the screenshot split (`ScreenScreenshots` is at 599 of 600 lines), B8 drafts kept on a 401 (T3). The liaison reviews and merges; never mark a PR ready, and send a new head before pushing to a reported branch.
 - **Building in a cloud session (the `star-app` environment):** no Android SDK is installed. Install the command-line tools from dl.google.com into a folder outside the repo, then `sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"`, and export `ANDROID_HOME` for each Gradle call. Maven Central redirects large jars to a mirror host the sandbox blocks, so a Gradle init script in `~/.gradle/init.d/` (never in the repo) rewrites `repo.maven.apache.org` to Google's official Central mirror (`maven-central.storage-download.googleapis.com/maven2/`) for plugin and dependency repositories, and sets the test system property `robolectric.dependency.repo.url` to the same mirror. Screenshots are recorded locally with `:androidApp:recordRoborazziDebug --tests '*Screenshots*.<test>*'`; unchanged references re-render pixel-identical, so local recording matches the reference set. `ScreenScreenshots` is at 599 of detekt's 600-line limit: put new shots in a sibling class (TEST-9).
 
 ## Done
@@ -97,7 +97,13 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 - **Device checks not run here:**
   - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
   - the language switch also showing in Android Settings;
-  - edge to edge on Android 15.
+  - edge to edge on Android 15;
+  - **for the owner's next test round (D-129, D-128, D-127):**
+    - start: a cold start with a saved session shows a blank moment, then the session; no account data before it;
+    - lock and unlock: with the app lock on (staff), leave for more than five minutes, reopen: locked from the first frame. Then, at the lock prompt, swipe the app away (or force-stop it) and reopen at once: still locked. Change the app language while locked: still locked. After a sign-out or a 401 while locked, the next sign-in is not locked at once;
+    - timing: cold start to first frame, and opening the demo, compared with dev.10 (the stores and the session now open off the main thread; config and demo data are parsed once);
+    - TalkBack: the child page and Chat's pages are announced when they open; an open approval request is one stop; a disabled remove button is heard as unavailable (D-127);
+    - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
 
 ## Next steps
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:
