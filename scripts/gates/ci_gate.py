@@ -38,57 +38,52 @@ def signing_seed_rules(code: str) -> list[str]:
     return out
 
 
-ALLOWED_BRANCHES = {"timing/**", "profile/**", "record/**"}
-ALLOWED_TAGS = {"v*"}
+ALLOWED_PUSH_LINES = {
+    'tags: ["v*"]', "tags: ['v*']", "tags: [v*]",
+    'branches: ["timing/**"]', 'branches: ["profile/**"]', 'branches: ["record/**"]',
+}
 
 
 def trigger_rules(code: str) -> list[str]:
-    """Manual only (D-124): the `on:` block may hold only `workflow_dispatch` and pushes of `v*` tags or of the three
-    named branch patterns. Anything else, in block or inline form, starts a run by itself."""
-    m = re.search(r"^on\s*:(.*)$", code, re.M)
-    if not m:
-        return ["no `on:` block"]
-    inline = m.group(1).strip()
-    if inline:
-        names = [n.strip() for n in inline.strip("[]").split(",") if n.strip()]
-        bad = [n for n in names if n != "workflow_dispatch"]
-        return [f"trigger '{n}' starts a run by itself; CI is manual only (D-124)" for n in bad]
+    """Manual only (D-124), checked so that anything the gate does not recognise fails: one `on:` key; its events (at
+    whatever indentation the file uses) only `workflow_dispatch` (with any inputs) and `push`; every line under `push`
+    exactly one allowed `tags` or `branches` line (`v*`, `timing/**`, `profile/**`, `record/**`). Inline, flow or list
+    forms, other events, other branches and push filters all fail."""
+    heads = re.findall(r"^[\"']?on[\"']?\s*:(.*)$", code, re.M)
+    if len(heads) != 1:
+        return ["needs exactly one `on:` key (D-124)"]
+    if heads[0].strip():
+        value = heads[0].strip()
+        return [] if value in ("workflow_dispatch", "[workflow_dispatch]") else [f"trigger '{value}' is not allowed; CI is manual only (D-124)"]
+    start = re.search(r"^[\"']?on[\"']?\s*:\s*$", code, re.M)
     block = []
-    for line in code[m.end():].splitlines()[1:]:
-        if line.strip() and not line.startswith(" "):
+    for line in code[start.end():].splitlines()[1:]:
+        if line.strip() and not line[0].isspace():
             break
-        block.append(line)
+        if line.strip():
+            block.append(line)
+    if not block:
+        return ["empty `on:` block (D-124)"]
+    if any("\t" in line[: len(line) - len(line.lstrip())] for line in block):
+        return ["tabs in the `on:` block (D-124)"]
+    level = min(len(line) - len(line.lstrip()) for line in block)
     out = []
-    events = {}
-    current = None
+    event = None
+    push_lines = 0
     for line in block:
-        if not line.strip():
-            continue
         indent = len(line) - len(line.lstrip())
-        if indent == 2:
-            key, _, rest = line.strip().partition(":")
-            current = key.strip()
-            events[current] = [rest.strip()]
-        elif current is not None:
-            events[current].append(line.strip())
-    for name, lines in events.items():
-        if name == "workflow_dispatch":
-            continue
-        if name != "push":
-            out.append(f"trigger '{name}' starts a run by itself; CI is manual only (D-124)")
-            continue
-        text = " ".join(lines)
-        branches = re.findall(r"branches\s*:\s*\[([^\]]*)\]", text)
-        tags = re.findall(r"tags\s*:\s*\[([^\]]*)\]", text)
-        if not branches and not tags:
-            out.append("a push without tags or named branches starts a run on every push; CI is manual only (D-124)")
-        if re.search(r"(branches-ignore|tags-ignore|paths)\s*:", text):
-            out.append("push filters other than tags and branches are not allowed (D-124)")
-        for group, allowed in ((branches, ALLOWED_BRANCHES), (tags, ALLOWED_TAGS)):
-            for item in ",".join(group).split(","):
-                value = item.strip().strip("\"'")
-                if value and value not in allowed:
-                    out.append(f"push of '{value}' is not one of the deliberate triggers (D-124)")
+        text = line.strip()
+        if indent == level:
+            event = text
+            if text not in ("workflow_dispatch:", "push:"):
+                out.append(f"trigger '{text.rstrip(':')}' is not allowed; CI is manual only (D-124)")
+        elif event == "push:":
+            push_lines += 1
+            if text not in ALLOWED_PUSH_LINES:
+                out.append(f"push line '{text}' is not one of the deliberate triggers (D-124)")
+        # Lines under workflow_dispatch are its inputs: they start nothing.
+    if any(line.strip() == "push:" for line in block) and push_lines == 0:
+        out.append("a push without tags or named branches starts a run on every push (D-124)")
     return out
 
 
