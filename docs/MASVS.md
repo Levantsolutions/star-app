@@ -1,0 +1,611 @@
+# MASVS v2 self-assessment (L2)
+
+- Date: 2026-12-22
+- Commit assessed: dc51b28 (main)
+- Standard: OWASP MASVS v2, profile MASVS-L2. MASVS-RESILIENCE controls are informational only.
+- Scope: the Android app (`androidApp/`) and the shared core (`shared/`) in this repository. The platform, the
+  store listing and the privacy notice are out of scope.
+- Method: static reading of this repository only. No device, emulator, proxy or dynamic test was run. A claim
+  below is made only when the code was read. Anything that could not be checked by reading is marked
+  "Unverified:" with what would verify it.
+- Paths are relative to the repository root. `A/` means `androidApp/src/main/java/com/starucation/app/`,
+  `C/` means `shared/src/commonMain/kotlin/com/starucation/core/`, `AT/` means
+  `androidApp/src/test/java/com/starucation/app/` and `CT/` means `shared/src/commonTest/kotlin/com/starucation/core/`.
+
+Legend:
+
+- **Met**: the control is in place in code, with the evidence named.
+- **Gap**: missing or only partly in place. The gap id says what is missing.
+- **N/A**: not applicable, with the reason.
+- **Gap (info)**: a MASVS-RESILIENCE control that is not in place. Informational only for this profile.
+
+## Summary
+
+| Control | Status | Reason |
+|---|---|---|
+| MASVS-STORAGE-1 | Gap | Tink + Keystore for all personal data; no check that the keyset is really Keystore-wrapped, no test of the wipe (GAP-5, GAP-6) |
+| MASVS-STORAGE-2 | Gap | No logs, no backup; but copy to clipboard is open on several sensitive fields, and some sealed data outlives a 401 (GAP-3, GAP-8) |
+| MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
+| MASVS-CRYPTO-2 | Met | Data key wrapped by an Android Keystore key; only public verification keys in the app |
+| MASVS-AUTH-1 | Met | Bearer token, no cookies, server-side sign-out, expiry, two-step, 401 ends the session |
+| MASVS-AUTH-2 | Gap | App lock is event-bound (not tied to a key) and off by default for guardians and pupils (GAP-7) |
+| MASVS-AUTH-3 | Met | Platform's 403 `step_up_required` drives a code prompt before payments, slips, claims, leave and account changes |
+| MASVS-NETWORK-1 | Met | TLS only, cleartext off, system CAs only, no redirects, fixed hosts |
+| MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
+| MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links |
+| MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
+| MASVS-PLATFORM-3 | Gap | FLAG_SECURE on 17 composables, but not on many screens with pupil data; Recents thumbnail exposed (GAP-1, GAP-2) |
+| MASVS-CODE-1 | Gap | targetSdk 35 is current; minSdk 26 allows Android versions without security updates (GAP-9) |
+| MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
+| MASVS-CODE-3 | Gap | Versions pinned and libraries allow-listed; no known-vulnerability scan (GAP-11) |
+| MASVS-CODE-4 | Met | Strict JSON parsing, fixed URL checks, content-free push parsing, bidi and control characters stripped |
+| MASVS-RESILIENCE-1 | Gap (info) | No root or emulator detection (GAP-14) |
+| MASVS-RESILIENCE-2 | Gap (info) | No runtime tamper check; signed config only (GAP-14) |
+| MASVS-RESILIENCE-3 | Gap (info) | R8 shrinking and obfuscation in release; nothing more (GAP-14) |
+| MASVS-RESILIENCE-4 | Gap (info) | Release is not debuggable; no debugger or hook detection (GAP-14) |
+| MASVS-PRIVACY-1 | Met | Four permissions; no camera or storage permission; photo metadata stripped; no advertising ID |
+| MASVS-PRIVACY-2 | Met | No analytics, ads or crash reporting; no device or account id sent with the push |
+| MASVS-PRIVACY-3 | Gap | Privacy notice is linked; its content and the store data-safety form are not in this repo (GAP-12) |
+| MASVS-PRIVACY-4 | Gap | Sign-out wipes the phone; no in-app route to ask for deletion of the account or its data (GAP-13) |
+
+Counts: Met 9, Gap 10, N/A 1, Gap (info) 4. Total 24.
+
+## MASVS-STORAGE
+
+### MASVS-STORAGE-1: The app securely stores sensitive data. **Gap**
+
+What is in place:
+
+- `A/platform/SecureStore.kt:19-60`. Each value is sealed with Tink AES-256-GCM (line 27). The Tink keyset is
+  wrapped by an Android Keystore key `star_master_<store>` (line 28) and kept in the shared preferences file
+  `star_keyset_prefs` (line 26). Each value is bound to its entry name as associated data (lines 43, 51). Files
+  live in `noBackupFilesDir/secure/`, named `<store>-<hash of entry name>` (lines 20, 34). Writes go through a
+  temp file and a rename (lines 49-53). A value that fails to decrypt is deleted (line 45).
+- Five sealed stores in `A/AppGraph.kt:71-75`: `session` (token, expiry, person id, name, role, school name;
+  lines 218-240), `pending` (tokens of sign-outs not yet confirmed), `offline` (offline copy, owner-checked on
+  every read and write, lines 246-261), `checkout` (open card checkout ref, invoice id and start time, lines
+  268-282), `demo` (demo progress only).
+- Plain shared preferences hold nothing personal: see Child safety 8.
+- Config files in `filesDir/config/` are public, signed data (`A/update/AndroidUpdate.kt:30-36`).
+
+What is missing:
+
+- No check that Tink really wrapped the keyset with the Keystore key. Unverified: whether Tink 1.15's
+  `AndroidKeysetManager` falls back to an unwrapped keyset when the Keystore fails at first use. Reading the
+  Tink 1.15 source, or a test with a failing Keystore, would verify. See GAP-5.
+- No test writes, reads and clears a `SecureStore`, and no test runs `AppGraph.wipeAccount`. The only
+  `SecureStore` test checks that the key is unwrapped lazily (`AT/ColdStartLockTest.kt`,
+  `aSecureStoreUnwrapsItsKeyOnlyAtFirstUse`). See GAP-6.
+
+Tests: `CT/offline/OfflineSourceTest.kt` (`wipeLeavesNothingBehind`, `aDamagedCopyIsIgnored`),
+`CT/fees/CheckoutMemoryTest.kt`, `CT/session/SessionAndSignOutTest.kt`
+(`theStorageKeyIsStablePerPersonAndNamesNoOne`), `CT/push/PushAndPrivacyTest.kt`
+(`storageKeysAreOpaqueAndStable`).
+
+### MASVS-STORAGE-2: The app prevents leakage of sensitive data. **Gap**
+
+What is in place:
+
+- Backup and device transfer off: `androidApp/src/main/AndroidManifest.xml:26-28` (`allowBackup="false"`,
+  `fullBackupContent="false"`, extraction rules) and `androidApp/src/main/res/xml/data_extraction_rules.xml`
+  (every domain excluded for cloud backup and device transfer).
+- No logging in app code. The privacy gate fails on any `android.util.Log`, `Log.x(`, `println(`,
+  `printStackTrace(` or `Timber.` in `androidApp/src/main/`, `shared/src/commonMain/` and
+  `shared/src/androidMain/` (`scripts/gates/privacy_gate.py:177-180`). A search of those folders found none.
+- `toString()` is redacted on sessions, requests and responses (`C/session/Session.kt:22`,
+  `C/net/Http.kt:43,67`) and on child pages, people and notifications (tests below).
+- The safeguarding concern is held in memory only, kept out of saved state, cleared on screen-off
+  (`A/ui/screens/ConcernDraft.kt:17-116`, `A/ui/screens/Concern.kt:84-89`).
+- The keyboard is asked not to learn the concern text (`A/ui/components/PrivateTextInput.kt:51`).
+  Autocorrect is off on slip answers, notes and passwords.
+- Passwords and two-step codes stay out of saved state (`AT/SignInSavedStateTest.kt`).
+- Photos are re-encoded and stripped of metadata before upload; the camera file is deleted after reading
+  (`A/platform/Photos.kt:28-60`, `C/photo/`).
+- A document to sign is drawn from memory on API 30+, and from a random-named cache file deleted at once on
+  API 26-29 (`A/platform/SignView.kt:41-71`).
+
+What is missing:
+
+- Copy and cut to the system clipboard are open on ordinary text fields that can hold sensitive text (slip
+  answers with health or contact details, absence and pickup notes, inbox and chat text). Only the concern field
+  blocks them. See Child safety 2 and GAP-3.
+- After a 401 with no later sign-in, the sealed offline copy and checkouts stay on the phone with no time limit.
+  A display-size key hashed from the person's id stays after sign-out. See Child safety 9 and GAP-8.
+- Screenshot and Recents exposure is assessed under MASVS-PLATFORM-3.
+
+Tests: `CT/privacy/RedactionTest.kt` (all four), `CT/push/PushAndPrivacyTest.kt`
+(`redactorRemovesPersonalData`), `AT/KeptWorkTest.kt` (`keptWorkNeverPrintsWhatWasWritten`),
+`AT/AppViewModelStartAndSignInAgainTest.kt` (`aSignedScreenNeverPrintsTheToken`), `AT/ConcernScreenTest.kt`
+(`nothingIsInSavedState`), `CT/photo/PhotoPrivacyTest.kt`, `CT/photo/ImageMetadataTest.kt`,
+`AT/UploadPrepTest.kt`.
+
+## MASVS-CRYPTO
+
+### MASVS-CRYPTO-1: The app employs current strong cryptography and uses it according to industry best practices. **Met**
+
+- Storage: Tink AEAD `AES256_GCM` with associated data (`A/platform/SecureStore.kt:23-32, 43, 51`).
+- Signed app config: Ed25519 through Tink, with pinned current and next keys, small-order keys refused
+  (`C/update/TinkSignatureVerifier.kt`, `C/update/ConfigUpdater.kt`). Demo file checked by SHA-256
+  (`A/AppGraph.kt:97`).
+- Randomness: `SecureRandom` for the payment idempotency key (`A/ui/screens/PayModel.kt:178`) and the install
+  spread (`A/update/AndroidUpdate.kt:154`). The multipart boundary uses `Random.Default`
+  (`C/net/Multipart.kt:59`); it is not a secret, so this is fine.
+- `stableHash` is FNV-1a and is documented as "not a security boundary" (`C/session/Session.kt:32-40`). It only
+  names files and owner tags inside sealed stores.
+
+Tests: `shared/src/androidUnitTest/kotlin/com/starucation/core/update/ConfigUpdaterTest.kt`
+(`refusesEveryBadCase`, `weakKeysCannotBePinned`, `leakedOldKeyCannotFreezeTheApp`,
+`demoWithWrongHashIsRefusedAndNothingApplies`).
+
+### MASVS-CRYPTO-2: The app performs key management according to industry best practices. **Met**
+
+- The data keyset is generated on the phone and wrapped by a non-exportable Android Keystore key, one per store
+  (`A/platform/SecureStore.kt:25-30`).
+- No private key is in the app or the repository. Config keys are public verification keys from build
+  configuration, checked at build time (`androidApp/build.gradle.kts`, `preReleaseBuild` check) and parsed by
+  `parsePinnedKeys` (`A/platform/SecureStore.kt:74-80`). Key rotation uses the "next" key and its epoch.
+- Unverified: whether the Keystore key is hardware-backed on a given phone. A key attestation check on a device
+  would verify.
+
+Tests: `ConfigUpdaterTest.kt` (`orderingAcrossEpochs`, `weakKeysCannotBePinned`).
+
+## MASVS-AUTH
+
+### MASVS-AUTH-1: The app uses secure authentication and authorization protocols and follows the relevant best practices. **Met**
+
+- Bearer token in the `Authorization` header, `Cache-Control: no-store` on every call, no cookie store
+  (`C/api/MobileApi.kt:308-317`, `C/net/ktor/KtorTransport.kt:36-46`).
+- The session has an expiry and is never printed (`C/session/Session.kt:22`).
+- A 401 ends the session at once (`A/ui/AppViewModel.kt:272-292`). Sign-out ends the sessions on the platform
+  and retries until confirmed (`A/AppGraph.kt:297-344`, decision D-030, D-121).
+- Two-step sign-in, recovery codes and password change follow the platform's flow; the set-up key and codes
+  are shown once in secure windows and never stored (`C/auth/`, `A/ui/screens/AccountSetup.kt:46-110`).
+- Authorization is decided by the platform; the app only hides what the capability answer does not grant
+  (`C/capability/`).
+
+Tests: `CT/auth/SignInFlowTest.kt`, `CT/auth/AccountFlowTest.kt`, `CT/api/AccountSecurityTest.kt`,
+`CT/api/EdgeRefusalTest.kt`, `CT/session/SessionAndSignOutTest.kt`, `AT/AccountModelTest.kt`,
+`AT/PupilRefusalTest.kt`, `AT/AppViewModelStartAndSignInAgainTest.kt`.
+
+### MASVS-AUTH-2: The app performs local authentication securely according to the platform best practices. **Gap**
+
+What is in place:
+
+- App lock with `BiometricPrompt`, strong biometrics or device credential (`A/MainActivity.kt:251-260`),
+  after 5 minutes away, saved as wall-clock time so it survives process death, and a clock set backwards
+  counts as away (`A/MainActivity.kt:124-158`, D-010, D-029). Nothing of the session is drawn while locked
+  (`A/MainActivity.kt:322-329`).
+
+What is missing:
+
+- The unlock is event-bound: `onAuthenticationSucceeded` only clears a flag. No `CryptoObject` is used, and the
+  session store can be read without the unlock. On a rooted or hooked phone the prompt can be skipped.
+- The lock is off by default for guardians and pupils (`A/MainActivity.kt:248-249`, owner decision D-010).
+- See GAP-7.
+
+Tests: `AT/ColdStartLockTest.kt` (lock timing and cold start). No test covers the prompt itself.
+
+### MASVS-AUTH-3: The app secures sensitive operations with additional authentication. **Met**
+
+- A 403 `step_up_required` from the platform is its own error. The app asks for a code and repeats the refused
+  request once, never in a loop (`C/approvals/StepUpFlow.kt`). Used for card payments
+  (`A/ui/screens/Fees.kt:162`), permission slips (`A/ui/screens/Forms.kt:322`), expense claims
+  (`A/ui/screens/ExpenseClaimPage.kt:220`), leave decisions (`A/ui/screens/LeavePage.kt:166`) and account
+  changes (`A/ui/screens/Account.kt:119`).
+- The payment is resent with the same idempotency key after a step-up (`C/fees/CheckoutFlow.kt:204`).
+
+Tests: `CT/approvals/StepUpFlowTest.kt` (`aSecondStepUpAsksToConfirmAgainAndNeverLoops`),
+`CT/fees/CheckoutFlowTest.kt`, `AT/PayModelTest.kt`, `CT/expenses/ExpenseFlowsTest.kt`,
+`CT/forms/SlipFlowTest.kt`.
+
+## MASVS-NETWORK
+
+### MASVS-NETWORK-1: The app secures all network traffic according to the current best practices. **Met**
+
+- `androidApp/src/main/res/xml/network_security_config.xml`: `cleartextTrafficPermitted="false"`, trust anchors
+  `system` only, no `debug-overrides`, so user-added CAs are not trusted in any build.
+- `C/net/ktor/KtorTransport.kt:36-49`: requests must be `https://` (line 49), redirects are not followed
+  (line 39), timeouts on every request (lines 40-44), no cookie or cache plugin installed, no logging plugin.
+- Fixed hosts: release builds always use the production origin; Dev builds take a checked origin from build
+  configuration only (`C/host/ApiHost.kt:14-46`, `A/AppGraph.kt:69`, D-033).
+
+Tests: `CT/host/ApiHostTest.kt` (`releaseIsAlwaysProduction`, `devBuildNeverFallsBackToProduction`).
+Unverified: no test drives `KtorTransport` itself (the "TLS only" check and redirects off). A JVM test with a
+mock engine would verify.
+
+### MASVS-NETWORK-2: The app performs identity pinning for all remote endpoints under the developer's control. **Gap**
+
+- No pinning. The comment in `network_security_config.xml` says "school addresses vary", which no longer
+  holds: since D-033 the app talks only to fixed hosts, so pinning is now possible.
+- The signed config is pinned to public keys (`ConfigUpdater`), which protects the config but not the API
+  traffic.
+- See GAP-4.
+
+## MASVS-PLATFORM
+
+### MASVS-PLATFORM-1: The app uses IPC mechanisms securely. **Met**
+
+- `androidApp/src/main/AndroidManifest.xml`: `MainActivity` is exported for the launcher only (lines 37-45);
+  no `VIEW` or `BROWSABLE` filter, no app links. `MainActivity` reads no data from its intent (no `intent`
+  use in `A/MainActivity.kt`).
+- `ConfigPushService` is not exported (lines 72-79); it acts only on the exact config data message
+  (`A/update/ConfigPushService.kt:24-41`).
+- The photo `FileProvider` is not exported, grants per-URI access only, and shares one folder,
+  `files/photos-in-progress/` (lines 82-90, `androidApp/src/main/res/xml/photo_paths.xml`).
+- Firebase's own start-up provider and messaging service are removed (lines 59-71).
+- The only runtime receiver (screen off) is registered `RECEIVER_NOT_EXPORTED`
+  (`A/ui/screens/ConcernDraft.kt:113-115`).
+- Unverified: components that libraries add to the merged manifest (WorkManager, profile installer, Firebase).
+  Reading the merged release manifest would verify. See GAP-6.
+
+Tests: `AT/update/ConfigPushServiceTest.kt` (`theConfigMessageIsAPush`, `anythingElseIsNot`); the privacy
+gate checks the push manifest settings and that the messaging service is not exported
+(`scripts/gates/privacy_gate.py:64-90, 152-158`).
+
+### MASVS-PLATFORM-2: The app uses WebViews securely. **N/A**
+
+No `WebView` class is used in `androidApp/src/main/` or `shared/src/`. Web steps open in a Custom Tab, https
+only (`A/ui/screens/Onboarding.kt:212-216`). See Child safety 6.
+
+### MASVS-PLATFORM-3: The app uses the user interface securely. **Gap**
+
+What is in place:
+
+- `SecureWindow()` sets `FLAG_SECURE` while a screen is shown (`A/ui/components/SecureWindow.kt:15-35`).
+- Passwords are masked with a show toggle (`A/ui/screens/AccountSetup.kt:124-133`). Recovery codes and the
+  set-up key are plain text with no copy button.
+- The app lock hides everything while locked.
+
+What is missing:
+
+- Many screens with pupil data do not use `SecureWindow()`, and the Recents thumbnail shows whatever
+  non-secure screen was last open. See Child safety 1, GAP-1 and GAP-2.
+- No test checks `FLAG_SECURE` on any screen (GAP-6).
+- `docs/SECURITY.md` says FLAG_SECURE is used "on screens that show photos"; the code uses it on a different
+  set of screens (listed in Child safety 1).
+- No overlay or tapjacking defence (`filterTouchesWhenObscured`, `setHideOverlayWindows`). Low risk here:
+  no permission grants or payments are confirmed in the app's own window.
+
+## MASVS-CODE
+
+### MASVS-CODE-1: The app requires an up-to-date platform version. **Gap**
+
+- `androidApp/build.gradle.kts:51-52`: `minSdk = 26`, `targetSdk = 35`. targetSdk is current. minSdk 26 is
+  Android 8.0, which no longer gets security updates. See GAP-9.
+
+### MASVS-CODE-2: The app has a mechanism for enforcing app updates. **Gap**
+
+- In place: the signed config can set a minimum Android version, which shows the update screen
+  (`A/AppGraph.kt:194-197`); a 426 from the platform also shows it (`C/api/MobileApi.kt:292-293`).
+- Missing: `X-App-Version` is sent bare (`C/api/MobileApi.kt:315`, `A/AppGraph.kt:106`), so the platform's 426
+  cannot fire (audit SEC-9, D-116, owner). See GAP-10.
+
+Tests: `CT/update/AppVersionTest.kt`, `AT/AppViewModelStartAndSignInAgainTest.kt`
+(`noSessionIsWelcomeAndAnOldAppIsTheUpdateScreen`).
+
+### MASVS-CODE-3: The app only uses software components without known vulnerabilities. **Gap**
+
+- In place: every version pinned in `gradle/libs.versions.toml`; every library must be on
+  `config/approved-dependencies.txt` with a decision record (privacy gate); no AI SDK (no-AI gate); secret scan
+  with gitleaks and Android lint in `.github/workflows/ci.yml`.
+- Missing: no known-vulnerability scan of dependencies. Unverified: whether any pinned version has a known
+  CVE today. See GAP-11.
+
+### MASVS-CODE-4: The app validates and sanitizes all untrusted inputs. **Met**
+
+- JSON answers are read with strict shape checks; a bad shape is an error, never a crash (`C/json/`,
+  `JsonShapeException`).
+- The card checkout page must start with one fixed https prefix, with no control, space or backslash
+  characters, at most 2048 characters (`C/api/FeesApi.kt:58-77`).
+- Notification links must be a plain path on the app's own origin (`C/nav/NotificationTargets.kt:53-63`).
+- Push data must be exactly `kind` and `v` (`C/push/Push.kt:16-24`, `C/update/ConfigPush.kt`).
+- Platform error text and user text: control and bidi characters removed (`C/api/ErrorText.kt:9-22`,
+  `C/format/TextDirection.kt:48-51`).
+- Uploads are checked by first bytes, size and count (`C/expenses/Receipts.kt`, `C/photo/PhotoLimits.kt`).
+
+Tests: `CT/api/FeesCheckoutTest.kt` (URL checks), `CT/nav/NotificationTargetsTest.kt`,
+`CT/push/PushAndPrivacyTest.kt`, `CT/update/ConfigPushTest.kt`, `CT/photo/ImageMetadataTest.kt`, and the
+`*ApiTest.kt` contract tests in `CT/api/`.
+
+## MASVS-RESILIENCE (informational)
+
+| Control | Status | What the code does |
+|---|---|---|
+| MASVS-RESILIENCE-1: The app validates the integrity of the platform. | Gap (info) | No root, emulator or integrity check. |
+| MASVS-RESILIENCE-2: The app implements anti-tampering mechanisms. | Gap (info) | No runtime signature check. Store builds are re-signed by Play App Signing (`androidApp/build.gradle.kts`, release block). Config and demo data are signature- and hash-checked. |
+| MASVS-RESILIENCE-3: The app implements anti-static analysis mechanisms. | Gap (info) | Release has `isMinifyEnabled = true` and `isShrinkResources = true` (`androidApp/build.gradle.kts:109-110`); R8 obfuscates by default and `androidApp/proguard-rules.pro` has no `-dontobfuscate`. No string or asset protection. |
+| MASVS-RESILIENCE-4: The app implements anti-dynamic analysis techniques. | Gap (info) | Release and benchmark builds are not debuggable (default for release; `isDebuggable = false` at line 122). No debugger, hook or instrumentation detection. |
+
+See GAP-14.
+
+## MASVS-PRIVACY
+
+### MASVS-PRIVACY-1: The app minimizes access to sensitive data and resources. **Met**
+
+- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `USE_BIOMETRIC`, and
+  `USE_FINGERPRINT` limited to API 27 (`androidApp/src/main/AndroidManifest.xml:11-17`), checked against
+  `config/allowed-permissions.txt` by the privacy gate. The advertising ID permission is removed (line 22).
+- No camera or storage permission: the camera app writes into a private file, and the system photo picker
+  and document picker are used (`A/ui/screens/PhotoPicker.kt:83-106`).
+- Photos are stripped of EXIF, GPS, XMP and other metadata before upload (`A/platform/Photos.kt`,
+  `C/photo/JpegMetadata.kt`).
+- Note: `POST_NOTIFICATIONS` is declared but never requested and no notification is posted (D-061). It is
+  harmless; keep or remove it with the notification decision.
+
+Tests: `CT/photo/PhotoPrivacyTest.kt`, `CT/photo/ImageMetadataTest.kt`, `AT/UploadPrepTest.kt`.
+
+### MASVS-PRIVACY-2: The app prevents identification of the user. **Met**
+
+- No analytics, ads, tracking or crash reporting library; the privacy gate denies them.
+- The push uses one topic per environment, no account, school or person (`C/update/ConfigPush.kt`); the app
+  never reads or sends the push token (`A/update/ConfigPushService.kt:29`). In builds with the push values, the
+  library creates an installation ID and token at first launch (`docs/SECURITY.md`, Push row).
+- Stored names are hashes; the last child chosen is stored only as a SHA-256 of the id
+  (`A/MainActivity.kt:192-197`).
+- `Redactor` is ready for an approved crash vendor (`C/privacy/Redaction.kt:9-27`) and is not used today.
+
+Tests: `CT/push/PushAndPrivacyTest.kt`, `AT/update/ConfigPushServiceTest.kt`
+(`aBuildWithoutThePushValuesNeverStartsFirebase`).
+
+### MASVS-PRIVACY-3: The app is transparent about data collection and usage. **Gap**
+
+- In place: a "Privacy notice" link on the welcome screen and in Settings opens the school service's privacy
+  page in a Custom Tab (`A/ui/screens/Onboarding.kt:197`, `A/ui/screens/Settings.kt:137`).
+- Unverified: the notice content and the store data-safety form. They are outside this repository. Reading
+  both against what the app sends would verify. See GAP-12.
+
+### MASVS-PRIVACY-4: The app offers user control over their data. **Gap**
+
+- In place: sign-out wipes everything of the account on the phone (Child safety 9); the app lock can be
+  turned on or off; "Reset demo" clears demo progress (`A/ui/AppViewModel.kt:372`); notification settings
+  open the system page (`A/ui/screens/Settings.kt:113-119`).
+- Missing: no in-app route to ask for deletion or a copy of the account's data. Accounts are created by
+  schools, so this may sit with the platform. See GAP-13.
+
+## Child safety focus
+
+### 1. Pupil data kept out of screenshots and Recents
+
+`SecureWindow()` (`A/ui/components/SecureWindow.kt:15-35`) adds `FLAG_SECURE` while the composable is shown and
+clears it when the last holder leaves. This blocks screenshots and screen recording, and blanks the Recents
+thumbnail, only while such a screen is on top.
+
+Screens that use it (file:line of the call):
+
+- Raise a concern: `A/ui/screens/Concern.kt:84`
+- Homework: `A/ui/screens/Homework.kt:63`
+- Grades: `A/ui/screens/Grades.kt:42`
+- Attendance register: `A/ui/screens/Attendance.kt:72`
+- Classes: `A/ui/screens/Classes.kt:44`
+- Assignments and grading queue: `A/ui/screens/TeacherWork.kt:48, 73`
+- Chat: `A/ui/screens/Chat.kt:98`
+- Signing: `A/ui/screens/Signing.kt:90`
+- Leave (list and request page): `A/ui/screens/Leave.kt:103`
+- Expenses (list and claim page): `A/ui/screens/Expenses.kt:153`
+- Office notices: `A/ui/screens/OfficeNotices.kt:74`
+- Real-mode approvals and fee reviews: `A/ui/screens/FeeReviews.kt:72`
+- Settings > Account: `A/ui/screens/Account.kt:61`
+- Two-step set-up key, recovery codes, new password: `A/ui/screens/AccountSetup.kt:51, 87, 104`
+
+Screens with pupil data that do **not** use it:
+
+- Child page (classes, progress, graded work, attendance, decisions, credentials, fees, the child's notices):
+  `ChildPageScreen`, `A/ui/screens/Family.kt:109` with `A/ui/screens/ChildPageParts.kt`. Note that the same
+  grades and attendance are secure on their own screens.
+- Announcements: `A/ui/screens/Family.kt:200`
+- Home / Today (child names, what is due, absences): `A/ui/screens/Home.kt:137`
+- Calendar (absences, pickups, homework per child): `A/ui/screens/Calendar.kt:65`
+- Timetable: `A/ui/screens/Timetable.kt:53`
+- Events (per-child replies and fees): `A/ui/screens/Events.kt:60`
+- Fees (invoices per child, step-up password field): `A/ui/screens/Fees.kt:70`
+- Forms and permission slips (answers can hold health or contact details, step-up field):
+  `A/ui/screens/Forms.kt:76`
+- Inbox and new message (message text, recipient list): `A/ui/screens/Inbox.kt:73`,
+  `A/ui/screens/InboxCompose.kt:76`
+- Notifications list (notification bodies): `A/ui/screens/Shell.kt:452`
+- Demo approvals inbox: `A/ui/screens/Approvals.kt:103` (demo data only, low)
+- Sign-in (email, and the password when "Show" is on): `A/ui/screens/Onboarding.kt:83`
+
+Recents: the system takes the thumbnail when the app leaves the screen. On any screen above, the thumbnail
+shows the pupil data. `Activity.setRecentsScreenshotEnabled(false)` (API 33+) is not used. The app lock only
+covers the screen after 5 minutes away, and is off by default for guardians and pupils.
+
+Unverified: whether the holder count in `SecureFlag` stays right when the activity is made again (a language
+change). A device test that changes language on a secure screen would verify.
+
+Gaps: GAP-1 (high), GAP-2 (medium), GAP-6 (no test).
+
+### 2. Clipboard exposure
+
+- The app never writes to the clipboard itself: no `ClipboardManager.setPrimaryClip`, `setText` or `setClip`
+  call outside `PrivateTextInput.kt`, and no `SelectionContainer`. Recovery codes and the set-up key are plain
+  text that cannot be selected.
+- The concern field is wrapped in `PrivateTextInput` with a `CutGuard` (`A/ui/screens/Concern.kt:141-160`):
+  - the text menu has no Copy or Cut (`A/ui/components/PrivateTextInput.kt:68-80`);
+  - the clipboard the field sees accepts nothing, so screen-reader Copy, Ctrl+C and Ctrl+X do nothing;
+    paste still works (lines 83-96);
+  - the keyboard's own Copy and Cut are refused at the input connection (lines 99-105);
+  - a refused Cut does not delete the text (lines 112-123);
+  - the keyboard is asked not to learn the words (line 51).
+- Tests: `AT/ConcernScreenTest.kt` (`theScreenReadersCopyReachesNothing`,
+  `theScreenReadersCutReachesNothingAndDeletesNothing`, `theKeyboardsOwnCopyAndCutAreRefused`, and
+  `anOrdinaryFieldCopiesAndCutsInThisSetup` as the control case).
+- Other sensitive fields use the default text menu, so a person can copy their text to the system clipboard,
+  where other apps and keyboards may read it: slip answers (`A/ui/screens/SlipQuestions.kt:113`), absence and
+  pickup notes (`A/ui/screens/NoticeForm.kt:155`), inbox reply and new message
+  (`A/ui/screens/Inbox.kt:204`, `A/ui/screens/InboxCompose.kt:179, 188`), chat (`A/ui/screens/ChatCompose.kt:97`).
+- Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
+  matter for copies the app makes or lets through.
+- Password fields use `PasswordVisualTransformation`. Unverified: that Compose blocks Copy and Cut on a masked
+  field (believed true for the Compose version in use). A UI test would verify. With "Show" on, the text is
+  plain and can be copied.
+
+Gap: GAP-3 (medium).
+
+### 3. Notification content on the lock screen
+
+- The app posts no notifications: no `NotificationManager`, `NotificationCompat` or channel in app code
+  (D-061). So nothing reaches the lock screen. `POST_NOTIFICATIONS` is declared but never requested.
+- The only push is the silent config push (D-103). `ConfigPushService` handles the delivered intent itself, so
+  the library's display path never runs (`A/update/ConfigPushService.kt:21-29`). The library's own service is
+  removed and Play services notification delegation is off (`AndroidManifest.xml:59-71`).
+- Push data is content-free: exactly `kind` and `v`; extra keys or a notification block are ignored
+  (`C/push/Push.kt:16-24`, `C/update/ConfigPush.kt`). Nothing in a message is stored or logged.
+- The planned "new notifications" push has a fixed generic text (`C/push/Push.kt:9-10`). When the app starts
+  posting notifications, set `VISIBILITY_PRIVATE` with a public version that names no one.
+- The in-app notification list shows bodies as plain text, bidi controls stripped; that screen is not
+  FLAG_SECURE (item 1).
+
+Tests: `CT/update/ConfigPushTest.kt` (`aMessageWithANotificationBlockIsIgnored`,
+`anyOtherKindOrVersionIsIgnored`), `CT/push/PushAndPrivacyTest.kt` (`aPushNeverCarriesContent`),
+`AT/update/ConfigPushServiceTest.kt`.
+
+Status: no finding.
+
+### 4. Backup exclusion
+
+- `androidApp/src/main/AndroidManifest.xml:26-28`: `allowBackup="false"`, `fullBackupContent="false"` (Android
+  11 and lower), `dataExtractionRules` (Android 12+).
+- `androidApp/src/main/res/xml/data_extraction_rules.xml`: `root`, `file`, `database`, `sharedpref` and
+  `external` excluded for both cloud backup and device transfer. The app uses no device-protected storage
+  (`directBootAware="false"`), so the `device_*` domains hold nothing of it.
+- `noBackupFilesDir` holds the sealed stores (`A/platform/SecureStore.kt:20`) and a `downloads` folder that is
+  only ever deleted (`A/AppGraph.kt:321`; nothing in app code writes there).
+- Where each store writes: see item 8.
+- No test or gate checks these manifest flags (GAP-6).
+
+Status: in place; test missing.
+
+### 5. Exported components
+
+From `androidApp/src/main/AndroidManifest.xml`:
+
+| Component | Exported | Filter | Notes |
+|---|---|---|---|
+| `.MainActivity` (lines 37-51) | yes | MAIN / LAUNCHER only | No VIEW or BROWSABLE filter. Reads no intent data. |
+| `.update.ConfigPushService` (72-79) | no | `com.google.firebase.MESSAGING_EVENT` | Acts on the exact config message only. Gate checks `exported="false"`. |
+| `androidx.core.content.FileProvider` (82-90) | no | none | `grantUriPermissions="true"`, one path `photos-in-progress/`. |
+| `FirebaseInitProvider` (59-62) | removed | | `tools:node="remove"` |
+| `FirebaseMessagingService` (69-71) | removed | | `tools:node="remove"` |
+| Screen-off receiver (runtime) | no | `ACTION_SCREEN_OFF` | `RECEIVER_NOT_EXPORTED`, `A/ui/screens/ConcernDraft.kt:113-115` |
+
+No custom permissions are defined. Unverified: library components in the merged manifest (for example
+WorkManager's receivers and the profile installer's receiver). Reading
+`androidApp/build/intermediates/merged_manifests/release/` after a release build would verify. See GAP-6.
+
+Status: no finding in the app's own manifest.
+
+### 6. WebView and deep links
+
+- No WebView anywhere in app or shared code.
+- No app links or deep links: the manifest comment at lines 47-50 records the owner decision of 2026-12-03.
+  Verified App Links for the fee checkout return are planned and would need the platform to publish its
+  assetlinks file; nothing depends on it today.
+- External pages open in a Custom Tab, https only (`A/ui/screens/Onboarding.kt:212-216`). Callers: the
+  privacy notice and school site on the app's own origin (`Onboarding.kt:175, 197`, `Settings.kt:137`,
+  `TeacherWork.kt:102`), the store page (`Onboarding.kt:188`), notification links checked as plain paths on the
+  app's origin (`A/ui/screens/Shell.kt:491`, `C/nav/NotificationTargets.kt:53-63`), and the card checkout page
+  checked against one fixed prefix (`A/ui/screens/Fees.kt:78, 108`, `C/api/FeesApi.kt:58-77`). The session
+  token is never passed to the browser.
+
+Tests: `CT/api/FeesCheckoutTest.kt`, `CT/nav/NotificationTargetsTest.kt`.
+
+Status: no finding.
+
+### 7. Certificate trust
+
+- `androidApp/src/main/res/xml/network_security_config.xml`: cleartext off, system CAs only, no user CAs, no
+  `debug-overrides`, no pinning.
+- Client: Ktor with the OkHttp engine (`A/AppGraph.kt:68`, `C/net/ktor/KtorTransport.kt`). Only the timeout
+  plugin is installed; redirects are off; https required per request.
+- No custom `TrustManager`, `HostnameVerifier` or `SSLSocketFactory` in app code.
+- Gap: no pinning (GAP-4). The config comment still gives the old reason ("school addresses vary").
+
+### 8. Secure storage use
+
+| Where | What | Protection |
+|---|---|---|
+| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name | Tink AES-256-GCM, Keystore-wrapped key |
+| `noBackupFilesDir/secure/pending-*` | tokens of unconfirmed sign-outs (at most 10) | same |
+| `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
+| `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |
+| `noBackupFilesDir/secure/demo-*` | demo progress (demo data only) | same |
+| `shared_prefs/star_keyset_prefs.xml` | Tink keysets, one per store | wrapped by the Keystore key (see GAP-5) |
+| `shared_prefs/ui.xml` | language, theme, dark mode, haptics, app lock on/off, `backgroundedAt`, `lockedOpen`, display size under a hash of the person, last child as SHA-256 of the id | plain; nothing readable as personal |
+| `shared_prefs/update.xml` | install random fraction, last expired-config retry time | plain; nothing personal |
+| `files/config/` | signed public config and demo data | signature and hash checked |
+| `files/photos-in-progress/` | camera photo until read | deleted after reading, on cancel, on close and at next start (`A/StarApplication.kt:18`) |
+| `cache/sign-view/` | document to sign, API 26-29 only | deleted once opened; swept at start, on 401 and sign-out |
+| WorkManager database | the nightly config job | library; no personal data in the job |
+
+Sources: `A/AppGraph.kt:71-82`, `A/MainActivity.kt:94-211`, `A/ui/DisplaySizeMemory.kt:16-28`,
+`A/update/AndroidUpdate.kt:30-36, 152-156`, `A/platform/Photos.kt:33-49`, `A/platform/SignView.kt:41-71`.
+The app does not use DataStore at runtime (a search found no `dataStore` use), though the library is a
+dependency. Family pages, announcements, recipients, slip answers, kept work and the concern are memory only.
+
+Gaps: GAP-5, GAP-6.
+
+### 9. What is kept after sign-out
+
+| Path | What it removes | What stays |
+|---|---|---|
+| `signOut` (`A/ui/AppViewModel.kt:302-311` → `A/AppGraph.kt:297-323`) | In memory: account flow, recovery hint, kept work, concern. On disk: session store, offline copy, checkouts, all of `cacheDir`, `noBackupFilesDir/downloads`, last-child key. Then the platform unregisters the device and ends the sessions. | The token, sealed in `pending`, until the platform confirms (retried at each start). |
+| `clearSession` on a 401 (`A/AppGraph.kt:285-288`, `A/ui/AppViewModel.kt:272-292`) | Session token, `cache/sign-view/`, the concern. | Offline copy and checkouts (sealed; wiped if another account signs in); typed work in memory for the same person for 15 minutes (D-131). |
+| `dropRefusedSession` (`A/AppGraph.kt:335`), used for a pupil refusal and a refused password change (`A/ui/AppViewModel.kt:281, 334`) | Same wipe as sign-out, with no network call. | Nothing of the account. |
+| `wipeAccount` (`A/AppGraph.kt:315-323`) | The shared wipe above, under one lock with offline-copy writes. | |
+
+Kept after every sign-out: demo progress (demo data only), `ui` and `update` preferences (no personal values;
+the display-size key is a 12-byte hash of `user:<id>`), Tink keysets, config files, the WorkManager job, and,
+in builds with the push values, the push installation and topic. A camera photo left by a crash is removed at
+the next start, not at sign-out.
+
+Findings:
+
+- After a 401 with no later sign-in, the sealed offline copy and checkouts stay with no time limit. They can
+  only be read by signing in as the same person, but they stay on the phone. GAP-8.
+- The display-size key for a person stays after sign-out. It is a hash, but an id that can be guessed can be
+  checked against it. GAP-8.
+- No test runs `wipeAccount` on a real context (GAP-6). The sign-out order is tested with fakes.
+
+Tests: `CT/session/SessionAndSignOutTest.kt` (`thePhoneIsWipedBeforeAnyNetworkCallAndThePendingSignOutIsKeptFirst`,
+`aFailedSaveOfThePendingSignOutStillWipesThePhone`, `aSecondSignOutNeverOverwritesTheFirst`),
+`CT/offline/OfflineSourceTest.kt` (`wipeLeavesNothingBehind`), `AT/KeptWorkTest.kt`,
+`AT/AppViewModelStartAndSignInAgainTest.kt` (`aRefusalEndsTheSessionForGoodAndKeepsNothing`,
+`goingBackToWelcomeOrIntoTheDemoDropsTheKeptWork`), `AT/PupilRefusalTest.kt`.
+
+### Other checks
+
+- **Logging.** No log calls in app code (privacy gate, `scripts/gates/privacy_gate.py:177-180`). The Ktor
+  logging plugin is not installed. `Redactor` exists for a future crash vendor and is unused.
+- **Release build.** `androidApp/build.gradle.kts:107-112`: minify and resource shrinking on, the default R8
+  optimising rules plus `androidApp/proguard-rules.pro` (one `-dontwarn`, no broad `-keep`, no
+  `-dontobfuscate`). Release is not debuggable (default); benchmark sets `isDebuggable = false` (line 122).
+  Debug builds have their own id suffix `.debug`. Lint aborts on errors. The Dev host is never committed.
+- **WebView.** None (item 6).
+- **Root and tamper detection.** None (informational, GAP-14).
+- **Screenshots in tests.** 1038 committed PNGs under `androidApp/src/test/screenshots/`. The screenshot tests
+  build screens from the bundled demo dataset (`shared/demo/demo-v1.json`, kept byte-exact by the demo gate) or
+  from invented placeholder names such as "Child One" and "Teacher One" (`AT/screenshots/*.kt`). D-061 requires
+  demo data only. Unverified: the images themselves were not opened one by one.
+
+## Gaps
+
+"Startable" means it can be done within these limits: no new library, permission, host or analytics, and no
+change to gradle files or `AndroidManifest.xml`.
+
+| Id | Severity | Control(s) | What to change | Start |
+|---|---|---|---|---|
+| MASVS-GAP-1 | high | PLATFORM-3, STORAGE-2 | Call `SecureWindow()` on every screen that shows pupil or account data: `ChildPageScreen` and `AnnouncementsScreen` (`Family.kt`), `HomeScreen`, `CalendarScreen`, `TimetableScreen`, `EventsScreen`, `FeesScreen`, `FormsScreen`, `InboxScreen` and `NewMessagePage`, `NotificationsScreen`, and the sign-in screen. Simpler and safer: one `SecureWindow()` in the shell for every signed or demo session. Update the FLAG_SECURE row in `docs/SECURITY.md`. | startable |
+| MASVS-GAP-2 | medium | PLATFORM-3 | Keep the Recents thumbnail blank while a session is open: on API 33+, call `setRecentsScreenshotEnabled(false)` in `MainActivity` while the screen is `Signed` or `Demo`; below 33, GAP-1's shell-wide `SecureWindow()` covers it. | startable |
+| MASVS-GAP-3 | medium | STORAGE-2 | Stop copy and cut to the system clipboard on fields with sensitive text: slip answers (`SlipQuestions.kt:113`), absence and pickup notes (`NoticeForm.kt:155`), inbox and chat text. Wrap them in `PrivateTextInput`, or a variant that lets Copy through only with `ClipDescription.EXTRA_IS_SENSITIVE` set on API 33+. | startable |
+| MASVS-GAP-4 | medium | NETWORK-2 | Pin the API and config hosts: a `pin-set` with the current and a backup public-key hash and an `expiration` date in `androidApp/src/main/res/xml/network_security_config.xml`, and fix its stale comment. Needs the platform's keys and its rotation plan. | owner/platform |
+| MASVS-GAP-5 | low | STORAGE-1 | In `SecureStore`, after building the keyset manager, refuse to store anything unless it reports that it uses the Keystore (Tink's `isUsingKeystore()`), and add a write, read, tamper and clear test. | startable |
+| MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. | startable |
+| MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | startable (default: owner) |
+| MASVS-GAP-8 | low | STORAGE-2 | After a 401 with no sign-in, wipe the offline copy and checkouts after a time limit (for example at the next start once the 15-minute kept-work window has passed). Remove the person's display-size key at sign-out. | startable |
+| MASVS-GAP-9 | low | CODE-1 | Raise the lowest Android version. Proposed: `androidApp/build.gradle.kts:51`, `minSdk = 26` to `minSdk = 28` or higher, as the owner decides how many older phones to drop. | needs approval (gradle) |
+| MASVS-GAP-10 | low | CODE-2 | Send `X-App-Version` as `android/x.y.z` (`C/api/MobileApi.kt:315`, `A/AppGraph.kt:106`) once the owner sets the version numbering (audit SEC-9, D-116). | owner/platform |
+| MASVS-GAP-11 | low | CODE-3 | Add a known-vulnerability scan. Proposed: in the root `build.gradle.kts`, `dependencyLocking { lockAllConfigurations() }` for all projects, with the generated `gradle.lockfile` files committed; in `.github/workflows/ci.yml`, after the gitleaks step, a step that runs a version-pinned OSV-Scanner container over those lockfiles. CI stays manual (D-124). | needs approval (gradle, new tool) |
+| MASVS-GAP-12 | low | PRIVACY-3 | Check the privacy notice and the store data-safety form against what the app sends, including the push installation ID in builds with push. | owner/platform |
+| MASVS-GAP-13 | low | PRIVACY-4 | Decide where a person asks for deletion or a copy of their data (school, platform or app), and link it from Settings if the platform offers it. | owner/platform |
+| MASVS-GAP-14 | low (info) | RESILIENCE-1 to 4 | Optional for L2: a platform integrity check would need a new library and the owner's approval; a debugger check and a signing-certificate check at start need no new library. | owner/platform |
