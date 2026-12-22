@@ -12,4 +12,6 @@ python3 privacy_gate.py || status=1
 python3 manifest_gate.py || status=1
 python3 ci_gate.py || status=1
 python3 demo_gate.py || status=1
+python3 child_safety_gate.py || status=1
+python3 -m unittest -q test_child_safety_gate 2>&1 | tail -n 1 || status=1
 exit $status

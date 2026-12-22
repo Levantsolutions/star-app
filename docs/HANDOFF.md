@@ -18,7 +18,12 @@
 - **E3 (#114, merged; API 36 notes #115, merged):** docs/RELEASE-READINESS.md, the store-step draft for the owner. It found a blocker: Play requires API
   36 for new apps and updates since 31 Aug 2026 (extensions ended 1 Nov 2026); the app targets 35. The change
   (`targetSdk` and `compileSdk` 36) is a gradle change waiting for approval, with an Android 16 test round after it.
-- **F1 (D-145):** the three permissions the libraries add, recorded with their source and what removing each would take.
+- **F1 (#116, D-145):** the three permissions the libraries add, recorded with their source and what removing each would take.
+- **F2 (#117, D-146):** fuzz tests for all 69 contract parsers; deep nesting refused (it overflowed the stack). Merged.
+- **G1 (D-147):** a child-safety gate in scripts/gates/run_all.sh (logs, notification text, file names, URL values and
+  browser targets), with config/child-safety-allow.txt (each entry has a reason) and tests of the gate itself.
+- **Stopped here** until the liaison relays the owner's answers: API 36 (plus the optional AGP and Robolectric upgrade),
+  GAP-9, GAP-11, and the manifest lines of D-145 if the owner wants them.
 - **Waiting on the owner (via the liaison):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
   the manifest gate's CI step); the owner and platform gaps GAP-4, 10, 12, 13, 14, 19, 21; option (b) of D-142 (lock on
   for everyone with a screen lock); the owner points of D-139.
