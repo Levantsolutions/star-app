@@ -9,12 +9,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.starucation.app.R
 import com.starucation.app.withLatinDigits
 import com.starucation.core.format.MonthNames
+import com.starucation.core.format.stripBidiControls
 import java.util.Locale
 
 /**
@@ -40,6 +43,17 @@ enum class AppLanguage(val tag: String, val label: Int) {
  * that order in English, and an English title stays whole inside an Arabic sentence.
  */
 fun isolate(text: String): String = "$FIRST_STRONG_ISOLATE$text$POP_DIRECTIONAL_ISOLATE"
+
+/**
+ * Text the app did not write standing alone on its line (a message, a subject, a sender): bidi controls a sender could
+ * use to reorder what others see are removed, and no isolate is added, so its first strong letter can set the line's
+ * direction. Always pair it with [ownDirection] on the style: without it the line takes the app's direction and an
+ * English sentence in the Arabic app shows its full stop on the wrong side (A11Y-4, D-127).
+ */
+fun standalone(text: String): String = stripBidiControls(text)
+
+/** The line's direction comes from its own first strong letter, or the app's when it has none (A11Y-4). */
+fun TextStyle.ownDirection(): TextStyle = copy(textDirection = TextDirection.Content)
 
 /** Text that is always left to right (a version number, an amount with its currency code), isolated (LRI ... PDI). */
 fun leftToRight(text: String): String = "$LEFT_TO_RIGHT_ISOLATE$text$POP_DIRECTIONAL_ISOLATE"

@@ -176,7 +176,7 @@ internal fun ReceiptsField(
                 val name = stringResource(if (use == FileUse.ATTACHMENTS) R.string.cd_remove_attachment else R.string.cd_remove_receipt, i + 1)
                 QuietButton(stringResource(R.string.expenses_remove_receipt), {
                     if (enabled) { refusal = null; change(current.filterIndexed { j, _ -> j != i }) }
-                }, modifier = Modifier.semantics { contentDescription = name })
+                }, modifier = Modifier.semantics { contentDescription = name }, enabled = enabled)
             }
         }
         // A PDF goes up as it is (D-112): a scan may carry details, so the person hears it before sending.

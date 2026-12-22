@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,8 @@ import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
 import com.starucation.app.ui.theme.StarSpace
@@ -97,12 +100,24 @@ fun ChatContent(padding: PaddingValues, chat: ChatModel, view: ChatView) {
     DisposableEffect(chat) { onDispose { chat.leave() } }
     ChatPollingEffect(chat, state.openId, state.pollRun, view.reads && view.polling && !state.hidden)
     val writeTo = state.composeTo
-    when {
-        !view.reads || state.hidden -> ChatUnavailable(padding)
-        state.openId != null -> ChatThreadPage(padding, chat, state, view)
-        writeTo != null && view.canWrite -> ChatComposePage(padding, chat, state, writeTo)
-        state.picking && view.canWrite -> ChatPickerPage(padding, chat, state)
-        else -> ChatListPage(padding, chat, state, view)
+    // Each page is swapped in place, so screen readers are told which one is now showing (A11Y-2).
+    val pane = stringResource(
+        when {
+            !view.reads || state.hidden -> R.string.module_chat
+            state.openId != null -> R.string.pane_conversation
+            writeTo != null && view.canWrite -> R.string.chat_new
+            state.picking && view.canWrite -> R.string.chat_pick
+            else -> R.string.module_chat
+        },
+    )
+    Box(Modifier.semantics { paneTitle = pane }) {
+        when {
+            !view.reads || state.hidden -> ChatUnavailable(padding)
+            state.openId != null -> ChatThreadPage(padding, chat, state, view)
+            writeTo != null && view.canWrite -> ChatComposePage(padding, chat, state, writeTo)
+            state.picking && view.canWrite -> ChatPickerPage(padding, chat, state)
+            else -> ChatListPage(padding, chat, state, view)
+        }
     }
 }
 
@@ -184,7 +199,7 @@ private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
 /** The member of staff, their role, and the child the conversation is about (none for the office about no child). */
 @Composable
 internal fun PersonLine(with: ChatPerson, child: ChatChild?) {
-    Text(isolate(with.name), style = MaterialTheme.typography.titleMedium)
+    Text(standalone(with.name), style = MaterialTheme.typography.titleMedium.ownDirection())
     val about = child?.let { stringResource(R.string.chat_about, isolate(it.name)) }
     Text(
         listOfNotNull(isolate(with.role).takeIf { with.role.isNotBlank() }, about).joinToString(" · "),
@@ -269,10 +284,11 @@ private fun MessageBubble(m: ChatMessage, theirName: String, zone: String?) {
             verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
         ) {
             Text(
-                if (m.mine) stringResource(R.string.chat_you) else isolate(theirName),
-                style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted,
+                // Standing alone, a name or message keeps its own direction (A11Y-4); controls that could reorder it are removed.
+                if (m.mine) stringResource(R.string.chat_you) else standalone(theirName),
+                style = MaterialTheme.typography.labelMedium.ownDirection(), color = StarColors.textMuted,
             )
-            Text(isolate(m.body), style = MaterialTheme.typography.bodyLarge, color = StarColors.ink)
+            Text(standalone(m.body), style = MaterialTheme.typography.bodyLarge.ownDirection(), color = StarColors.ink)
             val read = if (m.mine && m.readAt != null) stringResource(R.string.chat_read) else null
             Text(
                 listOfNotNull(chatTime(m.createdAt, zone), read).joinToString(" · "),

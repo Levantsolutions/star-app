@@ -1,6 +1,7 @@
 package com.starucation.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
@@ -55,6 +57,7 @@ import com.starucation.app.ui.components.TileAccents
 import com.starucation.app.ui.components.sharedTile
 import com.starucation.app.ui.components.tileKey
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.LocalFamilyFace
 import com.starucation.app.ui.theme.StarSpace
@@ -145,7 +148,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     var openChild by rememberSaveable { mutableStateOf<String?>(null) }
     val pageFor = openChild
     if (pageFor != null) {
-        ChildPageScreen(padding, model, pageFor, onBack = { openChild = null })
+        // A page swapped in place: screen readers are told it changed (A11Y-2).
+        val pane = stringResource(R.string.pane_child_page)
+        Box(Modifier.semantics { paneTitle = pane }) { ChildPageScreen(padding, model, pageFor, onBack = { openChild = null }) }
         return
     }
     val syncConfig = LocalConfigSync.current
@@ -274,7 +279,7 @@ private fun Needs(snap: TodaySnapshot, onOpen: (Module, String?) -> Unit) {
             TodayItem.Kind.TO_PAY -> stringResource(R.string.home_need_pay, isolate(item.title))
             else -> pluralStringResource(R.plurals.today_approvals, item.count, item.count)
         }
-        val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ").ifEmpty { null }
+        val detail = listOfNotNull(item.amount?.let { leftToRight(formatMoney(it)) }, due).joinToString(" · ").ifEmpty { null }
         NeedItem(StarIcons.module(item.target), text, detail) { onOpen(item.target, item.id) }
     }
     val first = waiting.first()
@@ -318,7 +323,7 @@ private fun LazyListScope.comingUp(
         item { SectionTitle(stringResource(R.string.today_lessons)) }
         items(snap.lessons) { l ->
             ActionRow(
-                l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
+                l.subject, listOfNotNull(l.room?.let(::isolate), l.teacher?.let(::isolate)).joinToString(" · ").ifEmpty { null },
                 stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) },
                 icon = StarIcons.module(Module.TIMETABLE), accent = TileAccents.of(Module.TIMETABLE),
             )
@@ -337,7 +342,7 @@ private fun todayText(item: TodayItem, months: MonthNames): Triple<String, Strin
         TodayItem.Kind.TO_SIGN -> Triple(item.title, due, stringResource(R.string.today_to_sign))
         TodayItem.Kind.FORM_TO_FILL -> Triple(item.title, due, stringResource(R.string.today_to_fill))
         TodayItem.Kind.TO_PAY -> {
-            val detail = listOfNotNull(item.amount?.let { formatMoney(it) }, due).joinToString(" · ")
+            val detail = listOfNotNull(item.amount?.let { leftToRight(formatMoney(it)) }, due).joinToString(" · ")
             Triple(item.title, detail, stringResource(R.string.today_to_pay))
         }
         TodayItem.Kind.LEAVE_STATUS, TodayItem.Kind.EXPENSE_STATUS -> Triple(item.title, item.detail, null)

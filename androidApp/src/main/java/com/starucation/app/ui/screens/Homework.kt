@@ -42,6 +42,7 @@ import com.starucation.app.ui.components.TileAccents
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
+import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
@@ -116,7 +117,7 @@ private fun HomeworkCard(task: HomeworkTask, months: MonthNames, isOpen: Boolean
         }
         // A pupil's work can come without a due day (wiring step 5); the line then leaves the day out.
         val due = task.due?.let { stringResource(R.string.today_due, formatCalendarDate(it, months)) }
-        val details = listOfNotNull(task.childName, due)
+        val details = listOfNotNull(task.childName?.let(::isolate), due)
         if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         when {
             task.marked -> StatusBadge(stringResource(R.string.homework_marked), NoticeTone.INFO)
