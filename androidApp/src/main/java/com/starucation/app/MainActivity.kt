@@ -144,7 +144,8 @@ class MainActivity : FragmentActivity() {
     /** The lock, kept in preferences too until unlocked, so it outlives the activity and the process. */
     private fun setLocked(on: Boolean) {
         locked.value = on
-        prefs.edit().putBoolean(LOCKED_KEY, on).apply()
+        // Written at once (commit), so a kill straight after locking cannot lose it.
+        prefs.edit().putBoolean(LOCKED_KEY, on).commit()
     }
 
     private fun awayLongEnough(): Boolean {
@@ -278,8 +279,13 @@ class MainActivity : FragmentActivity() {
         // Confirms a clean start only after the first frame is drawn with the current bundles.
         // Not the blank Starting frame: a bundle that breaks the screen the app opens on must still count as a failed
         // start, so it is rolled back (D-129).
-        val opened = screen != Screen.Starting
+        val opened = screen != Screen.Starting && !locked.value
         LaunchedEffect(opened) { if (opened) { withFrameNanos { }; graph.updater?.confirmCleanStart() } }
+        // No session showing (signed out, a 401, a refusal, the update screen): nothing to lock, so a lock left from
+        // that session never falls on the next person who signs in (D-129).
+        LaunchedEffect(screen) {
+            if (screen !is Screen.Signed && screen != Screen.Starting && (locked.value || prefs.getBoolean(LOCKED_KEY, false))) setLocked(false)
+        }
         val role = when (val s = screen) {
             is Screen.Signed -> s.session.me.role
             else -> null
