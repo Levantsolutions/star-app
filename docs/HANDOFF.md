@@ -26,9 +26,8 @@ no platform change), ordered by value; the next session starts at 1, one PR each
 5. **Tablet screenshots (accessibility and reliability, tests only).** On Android 16 the app always fills screens
    600 dp and wider (D-148); add sw600dp shots of home, a list and a form in EN and AR, light and dark, through the
    record flow, and fix any layout that breaks.
-6. **German bottom-bar label at 200% (accessibility).** At API 36 "Nachrichten" fits at the smallest size instead of
-   hyphenating (D-148, Unverified on a device); check WordSafeText's fit rule so a label is never shrunk below the
-   readable minimum.
+6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
+   larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 
