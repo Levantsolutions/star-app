@@ -429,8 +429,8 @@ class AppViewModel @VisibleForTesting constructor(
         recoveryHint.clear()
         dropKept()
         viewModelScope.launch {
-            // A password change's new session still being saved is entered first, so the sign-out ends that one, not
-            // the token the change already ended (D-143).
+            // A password change's new session still being saved is handed over, never shown, so the sign-out ends that
+            // one, not the token the change already ended (D-143).
             val replaced = newSessions.takeForSignOut()
             // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
             withContext(io) { graph.signOut(replaced ?: session) }
