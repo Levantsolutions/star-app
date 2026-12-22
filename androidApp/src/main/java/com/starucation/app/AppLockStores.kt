@@ -92,6 +92,8 @@ class AppLockStores internal constructor(
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
         lock.turnOff()
+        // Photos being taken go on every wipe (D-155); the checkouts' rule above does not apply to them.
+        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
     }
 
     // The key gone, or "Sign in again instead": whoever signs in next may be someone else, so what sign-out wipes goes

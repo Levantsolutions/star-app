@@ -45,6 +45,14 @@ class AndroidScratchFiles(private val context: Context) : ScratchFiles {
         const val AUTHORITY_SUFFIX = ".photos"
 
         fun scratch(context: Context) = PhotoScratch(AndroidScratchFiles(context.applicationContext))
+
+        /**
+         * Every photo still in the folder goes, with the folder (D-155): a photo can show a child or their work, so none
+         * outlives the session it was taken in. Run by every wipe; the folder is made again when a photo is next taken.
+         */
+        fun wipe(context: Context) {
+            File(context.filesDir, DIR).deleteRecursively()
+        }
     }
 }
 

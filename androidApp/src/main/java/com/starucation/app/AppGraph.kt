@@ -373,6 +373,8 @@ class AppGraph internal constructor(
         // one, and the offline copy sealed under this one goes then.
         sessionLock.sessionGone()
         com.starucation.app.platform.SignView.sweep(context)
+        // A photo being taken goes too (D-155): the person may not be the one who signs in next.
+        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
     }
 
     /**
@@ -418,6 +420,7 @@ class AppGraph internal constructor(
             // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
             context.cacheDir.deleteRecursively()
             java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+            com.starucation.app.platform.AndroidScratchFiles.wipe(context) // photos being taken (D-155)
         }
     }
 
