@@ -68,10 +68,10 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 9. **Hardening and follow-ups:** **9a** (merged #61, D-098) the platform marker check and the sign-in fields in memory only. **9b** (merged #62) days that cannot be picked drawn muted in every date calendar, and the demo titles made to fit the names. **9d** (merged #63) the demo script level with the demo file, and the demo gate (D-099); the grades' class fix followed (#64). **9e** (merged #65, fda6130) the accessibility pass over every real-mode screen (D-100). **9c** (merged #68, D-104) the workflow actions moved to Node 24, pinned by full SHA. **10a** (merged #66) attachments on an inbox reply (D-101): up to 3 PDFs or photos, 4 MB together, document picker only. Screenshots: new `inbox_reply_files` (light, dark, 200% text), EN and AR; `inbox_reply*` change (the form now offers Attach a file). **1.1b** (merged #67, D-103) the silent config push over FCM (D-102: `firebase-messaging` only, values from CI secrets, data-only, T3). Parked: 1.9 session renewal (off, the liaison's decision 220), iOS (deferred by the owner, D-102), and a Dev APK (only when the liaison asks). Waiting on the platform: 1.7b email, chat attachments.
 
 ## CI, screenshots, test builds
-- **CI** (`ci.yml`): runs on pull requests (not drafts) and `v*` tags, never on pushes to main (owner, 9 Dec). It runs the gates, then lint, detekt, the unit and screenshot-verify tests and a debug build. No macOS or iOS jobs.
+- **CI** (`ci.yml`): manual only (Actions, Run workflow) and `v*` release tags; never by itself on pull requests or pushes (owner, 2026-12-22, "Approve manual only"; D-124). It runs the gates, then lint, detekt, the unit and screenshot-verify tests and a debug build. No macOS or iOS jobs.
 - **Screenshots** (`screenshots.yml`): force-push the head to `record/<branch>`; the bot commits PNGs to `<branch>`.
   - Check that the bot commit holds only PNGs in androidApp/src/test/screenshots, and give the count.
-  - Then add a commit on top so CI runs on the head. Never approve workflow runs yourself.
+  - CI is manual only (D-124); it does not run on the head by itself. Never approve or start workflow runs yourself.
 - **Before/after sheets:** made with `scripts/tools/contact_sheet.py`. Main is "before", the branch is "after".
 - **Test builds** (`dev-apk.yml`, "Dev APK"): started by hand only (workflow_dispatch, on main), and only when the owner asks.
   - Version 0.1.0-dev.<run number>; artifact `starucation-0.1.0-dev.<n>`, holding one APK, kept 1 day.
@@ -132,7 +132,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 - **Child safety:** no analytics, crash reporting, push service or Firebase until approved; the one approval so far is FCM `firebase-messaging` for the data-only configuration push (D-102). No pupil names in logs, notifications or file names. Demo data only.
 - **The repo is public:** never commit secrets, keystores or tokens. Stop and ask before any release signing key.
 - **Arabic:** follow the platform glossary: العائلة, تحميل, تصدير, ستاريوكيشن, all six plural forms, Western digits.
-- **CI cost:** skip drafts, use concurrency, keep artifacts 3 days or less, the timing job only weekly or on request.
+- **CI cost:** CI and timing are manual only (D-124); use concurrency, keep artifacts 3 days or less.
 - **Report for each PR:**
   - the screen changes;
   - any library, permission, network call or personal data;

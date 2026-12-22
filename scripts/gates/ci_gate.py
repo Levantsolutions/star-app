@@ -2,12 +2,13 @@
 """CI cost gate (owner rules of 2026-12-03; docs/PROMPT.md 19.2).
 
 GitHub Actions minutes are shared and paid. Every workflow under .github/workflows must:
-- run pull_request jobs only for non-draft PRs (an `if:` on each job that checks `draft == false`),
+- start only when someone asks (owner, 2026-12-22, "Approve manual only"; D-124): no `pull_request`,
+  `pull_request_target`, `schedule` or `workflow_run` trigger; `workflow_dispatch`, tag pushes and pushes to
+  named branches only,
 - set `concurrency` with `cancel-in-progress: true`,
 - cache what it installs: `gradle/actions/setup-gradle` for Gradle, `cache: npm` on `actions/setup-node`,
 - keep uploaded artifacts for at most 3 days (`retention-days` 1 to 3, always set),
-- have no `schedule:` trigger and no macOS or iOS runner (those need the owner's approval). The one approved
-  schedule is timing.yml, at most once a week (owner instruction of 2026-12-05, D-061).
+- have no macOS or iOS runner (that needs the owner's approval).
 Plain text checks, standard library only.
 """
 import re
@@ -15,42 +16,6 @@ import re
 from common import ROOT, finish, rel
 
 WORKFLOWS = ROOT / ".github" / "workflows"
-
-
-def draft_jobs(code: str) -> list[str]:
-    """Jobs that can run on a draft PR. A job is safe when its own `if:` skips drafts or runs only on
-    tags, or when every job it `needs` is safe (a skipped job skips its dependants)."""
-    jobs_text = code.split("\njobs:", 1)[1] if "\njobs:" in code else ""
-    jobs = dict(re.findall(r"^  ([A-Za-z0-9_-]+):\n((?:    .*\n|\s*\n)*)", jobs_text, re.M))
-    def own_gate(body: str) -> bool:
-        cond = " ".join(re.findall(r"^    if\s*:(.*)$", body, re.M))
-        skips_draft = re.search(r"pull_request\.draft\s*==\s*false", cond) and "||" not in cond.split("draft")[0].split("pull_request")[-1]
-        tag_only = re.search(r"startsWith\(\s*github\.ref\s*,\s*'refs/tags/", cond) and "||" not in cond
-        return bool(skips_draft or tag_only)
-    def needs(body: str) -> list[str]:
-        m = re.search(r"^    needs\s*:\s*(.*)$", body, re.M)
-        if not m:
-            return []
-        return [n.strip() for n in m.group(1).strip("[] ").split(",") if n.strip()]
-    safe: set[str] = {n for n, b in jobs.items() if own_gate(b)}
-    changed = True
-    while changed:
-        changed = False
-        for n, b in jobs.items():
-            deps = needs(b)
-            if n not in safe and deps and all(d in safe for d in deps):
-                safe.add(n)
-                changed = True
-    return [n for n in jobs if n not in safe]
-
-
-def weekly_timing(name: str, code: str) -> bool:
-    """The timing job may run once a week: one cron line with a fixed minute, hour and weekday."""
-    crons = re.findall(r"cron:\s*\"([^\"]+)\"", code)
-    if name != "timing.yml" or len(crons) != 1:
-        return False
-    minute, hour, day, month, weekday = (crons[0].split() + [""] * 5)[:5]
-    return minute.isdigit() and hour.isdigit() and day == "*" and month == "*" and weekday.isdigit()
 
 
 def signing_seed_rules(code: str) -> list[str]:
@@ -73,21 +38,66 @@ def signing_seed_rules(code: str) -> list[str]:
     return out
 
 
+ALLOWED_PUSH_LINES = {
+    'tags: ["v*"]', "tags: ['v*']", "tags: [v*]",
+    'branches: ["timing/**"]', 'branches: ["profile/**"]', 'branches: ["record/**"]',
+}
+
+
+def trigger_rules(code: str) -> list[str]:
+    """Manual only (D-124), checked so that anything the gate does not recognise fails: one `on:` key; its events (at
+    whatever indentation the file uses) only `workflow_dispatch` (with any inputs) and `push`; every line under `push`
+    exactly one allowed `tags` or `branches` line (`v*`, `timing/**`, `profile/**`, `record/**`). Inline, flow or list
+    forms, other events, other branches and push filters all fail."""
+    heads = re.findall(r"^[\"']?on[\"']?\s*:(.*)$", code, re.M)
+    if len(heads) != 1:
+        return ["needs exactly one `on:` key (D-124)"]
+    if heads[0].strip():
+        value = heads[0].strip()
+        return [] if value in ("workflow_dispatch", "[workflow_dispatch]") else [f"trigger '{value}' is not allowed; CI is manual only (D-124)"]
+    start = re.search(r"^[\"']?on[\"']?\s*:\s*$", code, re.M)
+    block = []
+    for line in code[start.end():].splitlines()[1:]:
+        if line.strip() and not line[0].isspace():
+            break
+        if line.strip():
+            block.append(line)
+    if not block:
+        return ["empty `on:` block (D-124)"]
+    if any("\t" in line[: len(line) - len(line.lstrip())] for line in block):
+        return ["tabs in the `on:` block (D-124)"]
+    level = min(len(line) - len(line.lstrip()) for line in block)
+    out = []
+    event = None
+    push_lines = 0
+    for line in block:
+        indent = len(line) - len(line.lstrip())
+        text = line.strip()
+        if indent == level:
+            event = text
+            if text not in ("workflow_dispatch:", "push:"):
+                out.append(f"trigger '{text.rstrip(':')}' is not allowed; CI is manual only (D-124)")
+        elif event == "push:":
+            push_lines += 1
+            if text not in ALLOWED_PUSH_LINES:
+                out.append(f"push line '{text}' is not one of the deliberate triggers (D-124)")
+        # Lines under workflow_dispatch are its inputs: they start nothing.
+    if any(line.strip() == "push:" for line in block) and push_lines == 0:
+        out.append("a push without tags or named branches starts a run on every push (D-124)")
+    return out
+
+
 def main() -> None:
     problems = []
     for wf in sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml"))):
         r = rel(wf)
         text = wf.read_text(encoding="utf-8")
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-        if re.search(r"^\s*schedule\s*:", code, re.M) and not weekly_timing(wf.name, code):
-            problems.append(f"{r}: scheduled trigger")
+        problems.extend(f"{r}: {p}" for p in trigger_rules(code))
         if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):
             problems.append(f"{r}: macOS or iOS runner needs the owner's approval")
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:
             problems.append(f"{r}: needs top-level concurrency with cancel-in-progress: true")
-        if re.search(r"^\s*pull_request\s*:", code, re.M):
-            for name in draft_jobs(code):
-                problems.append(f"{r}: job '{name}' runs on draft PRs")
         if "./gradlew" in code and "gradle/actions/setup-gradle" not in code:
             problems.append(f"{r}: uses Gradle without gradle/actions/setup-gradle caching")
         for m in re.finditer(r"uses:\s*actions/setup-node@\S+((?:\n\s{8,}.*)*)", code):
