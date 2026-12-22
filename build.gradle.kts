@@ -11,6 +11,18 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Every resolved dependency is locked to the versions in each project's gradle.lockfile (MASVS-GAP-11, D-149), so a
+// build cannot pick up a different version silently, and OSV-Scanner can check exactly what is shipped. To update them
+// after a version change: ./gradlew resolveAndLockAll --write-locks --no-configuration-cache (docs/RUNBOOK.md).
+allprojects {
+    dependencyLocking { lockAllConfigurations() }
+    tasks.register("resolveAndLockAll") {
+        notCompatibleWithConfigurationCache("resolves every configuration to write the locks")
+        doFirst { require(gradle.startParameter.isWriteDependencyLocks) { "run with --write-locks" } }
+        doLast { configurations.filter { it.isCanBeResolved }.forEach { runCatching { it.resolve() } } }
+    }
+}
+
 detekt {
     buildUponDefaultConfig = true
     config.setFrom(files("config/detekt.yml"))

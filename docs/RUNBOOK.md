@@ -95,6 +95,23 @@ The platform sends `{ kind: "config", v: "1" }` as a data message (no notificati
 4. Release: create a `v0.1.0` tag from the GitHub web UI (**Releases**, **Draft a new release**, **Choose a tag**, type `v0.1.0`, **Create new tag**, **Publish release**). CI builds a signed app bundle from the tag.
 5. Upload the bundle to Google Play internal testing, then closed testing with a pilot school, then production. Publishing is the owner's decision each time.
 
+## Dependency locks and the vulnerability check (D-149)
+
+- Every resolved dependency is locked in `gradle.lockfile`, `androidApp/gradle.lockfile`, `shared/gradle.lockfile`,
+  `baselineprofile/gradle.lockfile` and `settings-gradle.lockfile`. A build that would resolve a different version
+  fails. After any version change in `gradle/libs.versions.toml`, rewrite them in the same PR:
+  `./gradlew resolveAndLockAll --write-locks --no-configuration-cache`, then review the lockfile diff.
+- `scripts/gates/osv_gate.py` (run by `run_all.sh`) scans what the release app ships (the release runtime classpath)
+  with OSV-Scanner v2.7.1 in offline mode and fails on any known vulnerability there; build and test tooling is only
+  counted. Install the scanner once per session, outside the repository:
+  `GOBIN=$HOME/tools go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1`. Without it the gate says it
+  was skipped. The database comes from OSV's public bucket (osv-vulnerabilities.storage.googleapis.com); no paid
+  service, and nothing is sent.
+- CI's gates job runs the same scan in the pinned container (`ghcr.io/google/osv-scanner:v2.7.1@sha256:a70f...`),
+  after the secret scan. CI stays manual only (D-124).
+- A finding in what ships: upgrade the library (a library version change, which needs approval) or record why it does
+  not apply, in a decision, before release.
+
 ## Rotating keys
 
 - **App-config keys:** the app pins the platform's `current` and `next` key per environment, each with the epoch it signs; a key can sign only its own epoch. Activating `next` on the platform starts the next epoch, which every app accepts at once, whatever an older key signed. The following app release pins the new pair (`next` becomes current, a new `next` is added). If a key is compromised, activate `next` and publish at once; a stored bundle signed by a key the build no longer pins is ignored.

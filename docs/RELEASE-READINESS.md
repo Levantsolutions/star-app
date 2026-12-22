@@ -158,7 +158,10 @@ What the code shows for each Families requirement:
 
 1. ~~Approve `targetSdk` and `compileSdk` 36~~: approved by the owner on 22 Dec 2026 and made in D-148 (API 36, AGP 8.13.2,
    Robolectric 4.18.1). Left for the owner: the Android 16 device check in item 10.
-2. ~~Decide GAP-9 and GAP-11~~: approved on 22 Dec (D-148): GAP-9 keeps Android 8 (D-150); GAP-11 in D-149.
+2. ~~Decide GAP-9 and GAP-11~~: approved on 22 Dec (D-148; GAP-11 in D-149, GAP-9 kept at Android 8, D-150).
+   Later owner question, not started: the Android Gradle plugin 9 (9.5.3 is the newest stable), which needs Gradle 9.6,
+   a Kotlin upgrade from 2.0.21 and the new Android plugin for the multiplatform module (D-148). Not needed for the first
+   submission: plugin 8.13.2 builds API 36 without a warning.
 3. Make the repository private before any release key exists (HANDOFF).
 4. Create the release (upload) key and enrol in Play App Signing; set the upload secrets named in `ci.yml`.
 5. Confirm the privacy notice's content (GAP-12) and publish the account and data deletion URL (GAP-13).
