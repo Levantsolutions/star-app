@@ -468,9 +468,8 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
   autocorrect off (D-140).
 - Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
   matter for copies the app makes or lets through.
-- Password fields use `PasswordVisualTransformation`. Unverified: that Compose blocks Copy and Cut on a masked
-  field (believed true for the Compose version in use). A UI test would verify. With "Show" on, the text is
-  plain and can be copied.
+- Password fields use `PasswordVisualTransformation`. Verified in D-167 (`PrivateFieldsTest`): a masked password
+  or step-up code offers no Copy or Cut at all. With "Show" on, the text is plain and can be copied (the control).
 
 Gap: GAP-3 (medium), fixed in D-140.
 
