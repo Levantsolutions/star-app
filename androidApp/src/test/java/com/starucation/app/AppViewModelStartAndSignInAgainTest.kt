@@ -175,12 +175,16 @@ class AppViewModelStartAndSignInAgainTest {
     }
 
     @Test
-    fun anotherPersonSigningInGetsNothing() {
+    fun anotherPersonSigningInGetsNothingAndTheWordsAreGone() {
         val fake = Fake()
         val m = signedThen401(fake)
         m.signInAs(fake, "u2")
         val signed = assertIs<Screen.Signed>(m.screen.value)
         assertNull(m.kept.take(signed.session.token))
+        // Dropped, not just withheld: the first person signing in after that gets nothing either.
+        m.sessionEnded(null)
+        m.signInAs(fake, "u1")
+        assertNull(m.kept.take(assertIs<Screen.Signed>(m.screen.value).session.token))
     }
 
     @Test
@@ -202,6 +206,8 @@ class AppViewModelStartAndSignInAgainTest {
         for (leave in listOf<(AppViewModel) -> Unit>({ it.backToWelcome() }, { it.startDemo("river-guardian") })) {
             val fake = Fake()
             val m = signedThen401(fake)
+            // A concern started on the sign-in screen's way out (the demo or Welcome) goes too.
+            ConcernDraft.update("written after the 401")
             leave(m)
             idle()
             assertEquals("", ConcernDraft.text)

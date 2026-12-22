@@ -9,6 +9,7 @@ import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineSource
 import com.starucation.core.offline.StoreThread
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.starucation.app.BuildConfig
@@ -87,7 +88,7 @@ sealed interface Screen {
     data object Starting : Screen
 }
 
-class AppViewModel(
+class AppViewModel @VisibleForTesting constructor(
     app: Application,
     private val graph: AppServices,
     /** Where the saved session is opened and a sign-out is sent: the IO threads; tests run them in place (D-133). */
