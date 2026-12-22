@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
@@ -279,7 +281,12 @@ fun Shell(
                 ) {
                     val shared = t is Tab.Feature && t.module != Module.TODAY
                     Box(Modifier.fillMaxSize().then(if (shared) Modifier.sharedTile(tileKey((t as Tab.Feature).module), growOnly = true) else Modifier)) {
-                        ShellScreen(t, padding, model, role, settings, language, focus, onTab = { nav = nav.open(it) }, onFocus = { focus = it })
+                        // On a wide screen (a tablet, a phone on its side) the screen is centred at a readable width (D-159).
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = com.starucation.app.ui.components.ReadableWidth).fillMaxHeight()) {
+                                ShellScreen(t, padding, model, role, settings, language, focus, onTab = { nav = nav.open(it) }, onFocus = { focus = it })
+                            }
+                        }
                     }
                 }
             }
