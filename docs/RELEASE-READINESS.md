@@ -158,7 +158,7 @@ What the code shows for each Families requirement:
 
 1. ~~Approve `targetSdk` and `compileSdk` 36~~: approved by the owner on 22 Dec 2026 and made in D-148 (API 36, AGP 8.13.2,
    Robolectric 4.18.1). Left for the owner: the Android 16 device check in item 10.
-2. ~~Decide GAP-9 and GAP-11~~: approved on 22 Dec (D-148; GAP-11 in D-149, GAP-9 kept at Android 8).
+2. ~~Decide GAP-9 and GAP-11~~: approved on 22 Dec (D-148; GAP-11 in D-149, GAP-9 kept at Android 8, D-150).
    Later owner question, not started: the Android Gradle plugin 9 (9.5.3 is the newest stable), which needs Gradle 9.6,
    a Kotlin upgrade from 2.0.21 and the new Android plugin for the multiplatform module (D-148). Not needed for the first
    submission: plugin 8.13.2 builds API 36 without a warning.
@@ -176,5 +176,10 @@ What the code shows for each Families requirement:
     back, kept text kept), Arabic screens at 200% text (line height and clipping, with and without the bundled font),
     the app lock prompt (D-142), and, if a tablet is at hand, the app on a screen 600 dp or wider (it now always fills
     the screen).
-11. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
+11. Before any release or test build: a strict vulnerability check that really ran, with its output recorded.
+    With OSV-Scanner v2.7.1 installed (docs/RUNBOOK.md), run `OSV_STRICT=1 scripts/gates/run_all.sh` on the commit
+    to be built; it must end with "Summary: all gates passed" and the OSV line must read "OSV gate (N shipped
+    dependencies): passed", never SKIPPED (strict mode fails a skip). Paste that output into the release or test-build
+    record (the PR or the run notes) (D-151).
+12. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
     submit. Claude never submits.
