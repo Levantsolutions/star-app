@@ -128,6 +128,7 @@ class MainActivity : FragmentActivity() {
         // Counts this start before any bundle is read; rolls back after two starts that never drew a frame.
         if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
+        liveWindows.incrementAndGet()
         enableEdgeToEdge()
         // Cold start with a restored session: lock if the app was away long enough (also after process death). The
         // session may still be opening (Starting): then the lock is decided as it first shows.
@@ -149,7 +150,8 @@ class MainActivity : FragmentActivity() {
         handler.removeCallbacks(lockInBackground)
         // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
         // next start finds the session sealed and opens on the lock.
-        if (isFinishing) graph.sessionLock.closeLock()
+        // Only when it was the last open window: another (a second task, a new window) may still show the session.
+        if (liveWindows.decrementAndGet() == 0 && isFinishing) graph.sessionLock.closeLock()
         super.onDestroy()
     }
 
@@ -501,6 +503,8 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Set while the app is locked and not yet unlocked (D-129). Nothing personal: a yes or no. */
         private const val LOCKED_KEY = "lockedOpen"
+        /** Open activities in this process: the data key is closed for good only when the last one finishes (D-142). */
+        private val liveWindows = java.util.concurrent.atomic.AtomicInteger(0)
         const val LOCK_AFTER_MILLIS = 5 * 60 * 1000L
     }
 }
