@@ -161,10 +161,12 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                     // It may have reached the school: never a plain "send again" (STATE-8, D-126). Kept with the words,
                     // so leaving and coming back does not lose it.
                     val unsure = ConcernDraft.unsure
-                    when {
-                        unsure -> Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
-                        failed == ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
-                        failed == ConcernOutcome.BUSY -> Notice(stringResource(R.string.problem_screen_busy), NoticeTone.ERROR)
+                    if (unsure) Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
+                    // Why the latest send failed, also under the warning after "I have checked".
+                    when (failed) {
+                        ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                        ConcernOutcome.BUSY -> Notice(stringResource(R.string.problem_screen_busy), NoticeTone.ERROR)
+                        ConcernOutcome.UNSURE, ConcernOutcome.SESSION, null -> Unit
                     }
                     Text(stringResource(R.string.concern_not_kept), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
                     PrimaryButton(stringResource(if (unsure) R.string.concern_send_checked else R.string.concern_send), {
