@@ -74,8 +74,10 @@ class SaveOffMainTest {
         override fun demoDataset() =
             DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
         override fun savedSession(): SchoolSession? = saved
-        override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s }
-        override fun clearSession() { cleared++; saved = null }
+        /** The saves and clears in the order they ran, each marked when it ran on the IO threads. */
+        val events = mutableListOf<String>()
+        override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
+        override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
         override fun dropRefusedSession(personId: String?) { saved = null }
         override fun offlineStore(s: SchoolSession): OfflineStore = also { entered++ }.let { object : OfflineStore {
@@ -261,5 +263,46 @@ class SaveOffMainTest {
         val shown = m.screen.value
         assertIs<Screen.Signed>(shown)
         assertEquals("T2", shown.session.token)
+    }
+
+    @Test
+    fun a401ClearsTheSessionOnTheIoThreadsNotTheMainThread() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        io.held = mutableListOf()
+        m.sessionEnded(null); idle()
+        assertEquals(0, fake.cleared, "the clear waits for the IO threads (D-152)")
+        assertIs<Screen.SignIn>(m.screen.value)
+        io.release(); idle()
+        assertEquals(listOf("clear"), fake.events)
+    }
+
+    @Test
+    fun a401DuringAPasswordChangesSaveClearsAfterItAndBeforeTheNextSignIn() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        m.sessionEnded(null); idle() // a 401 for T1 while T2 is being saved
+        io.release(); idle()
+        assertEquals("save:T2", fake.events.first(), "the clear waits for the save in progress")
+        assertTrue(fake.events.drop(1).all { it == "clear" }, "every clear after it, on the IO threads: ${fake.events}")
+        assertNull(fake.saved)
+        answers(fake)
+        m.signIn("someone", "secret"); idle()
+        m.submitCode("123456"); idle()
+        assertEquals("save:T-u1", fake.events.last(), "the next sign-in's save lands after the clear")
+        assertEquals("T-u1", fake.saved?.token)
+        assertIs<Screen.Signed>(m.screen.value)
     }
 }
