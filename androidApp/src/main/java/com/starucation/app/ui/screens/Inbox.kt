@@ -43,6 +43,7 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
 import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
@@ -174,15 +175,15 @@ private fun MailCard(m: MailItem, sent: Boolean, zone: String?, onReply: (() -> 
         )
         if (marks.isNotEmpty()) FamilyMuted(marks.joinToString(" · "))
         // Each line stands alone, so it keeps its own direction (A11Y-4).
-        Text(if (sent) recipients(m) else standalone(m.sender.name), style = MaterialTheme.typography.bodyMedium)
+        Text(if (sent) recipients(m) else standalone(m.sender.name), style = MaterialTheme.typography.bodyMedium.ownDirection())
         Text(
             standalone(m.subject.ifBlank { stringResource(R.string.inbox_no_subject) }),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.ownDirection(),
             fontWeight = if (m.unread && !sent) FontWeight.Bold else null,
             color = StarColors.ink,
         )
         if (m.preview.isNotBlank()) {
-            Text(standalone(m.preview), style = MaterialTheme.typography.bodyMedium, maxLines = PREVIEW_LINES, overflow = TextOverflow.Ellipsis)
+            Text(standalone(m.preview), style = MaterialTheme.typography.bodyMedium.ownDirection(), maxLines = PREVIEW_LINES, overflow = TextOverflow.Ellipsis)
         }
         if (m.replyCount > 0) FamilyMuted(pluralStringResource(R.plurals.inbox_replies, m.replyCount, m.replyCount))
         onReply?.let { QuietButton(stringResource(R.string.inbox_reply), it) }
@@ -239,7 +240,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
 private fun SentNote(sent: MailSent, isNew: Boolean) {
     val notice = sent.notice?.takeIf { it.isNotBlank() && (sent.flagged || !sent.readable) }
     when {
-        notice != null -> Notice(standalone(notice), NoticeTone.INFO)
+        notice != null -> Notice(isolate(notice), NoticeTone.INFO)
         sent.flagged -> Notice(stringResource(R.string.inbox_reply_flagged), NoticeTone.INFO)
         !sent.readable -> Notice(stringResource(if (isNew) R.string.inbox_new_sent_unread else R.string.inbox_reply_sent_unread), NoticeTone.INFO)
         else -> Confirmation(stringResource(if (isNew) R.string.inbox_new_sent else R.string.inbox_reply_sent))

@@ -25,8 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.starucation.app.R
@@ -163,7 +163,7 @@ private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
                 )
                 Decision.REJECTED -> StatusBadge(stringResource(R.string.approvals_rejected), NoticeTone.ERROR)
                 // The card itself is the button for screen readers, so this one is not heard a second time (A11Y-3).
-                null -> QuietButton(stringResource(R.string.approvals_review), onReview, Modifier.padding(start = 0.dp).clearAndSetSemantics { })
+                null -> QuietButton(stringResource(R.string.approvals_review), onReview, Modifier.padding(start = 0.dp).semantics { hideFromAccessibility() })
             }
         }
     }

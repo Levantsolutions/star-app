@@ -29,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import androidx.compose.ui.semantics.Role as SemanticsRole
 
@@ -69,6 +68,9 @@ class AccessibilityRolesTest {
             hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, SemanticsRole.Button),
         ).fetchSemanticsNodes()
         assertTrue(cards.isNotEmpty(), "an open request in the demo")
-        assertEquals(0, compose.onAllNodes(hasText(review) and hasClickAction()).fetchSemanticsNodes().size)
+        // The inner "Review" still works by touch, but screen readers skip it.
+        val inner = compose.onAllNodes(hasText(review) and hasClickAction()).fetchSemanticsNodes()
+        assertTrue(inner.isNotEmpty())
+        assertTrue(inner.all { SemanticsProperties.HideFromAccessibility in it.config })
     }
 }

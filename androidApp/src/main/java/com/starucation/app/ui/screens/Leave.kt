@@ -51,7 +51,6 @@ import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StepUpFlow
@@ -188,7 +187,7 @@ private fun LeaveCard(request: LeaveRequest, months: MonthNames, name: Boolean, 
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
         Text(leaveTypeText(request.type), style = MaterialTheme.typography.titleMedium)
-        if (name) Text(standalone(request.employee), style = MaterialTheme.typography.bodyMedium)
+        if (name) Text(isolate(request.employee), style = MaterialTheme.typography.bodyMedium)
         Text(spanText(request.start, request.end, months), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
             Text(daysText(request.daysTenths), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -218,7 +217,7 @@ private fun LazyListScope.calendarEntries(calendar: LeaveCalendar, months: Month
 @Composable
 private fun CalendarEntryCard(entry: LeaveEntry, months: MonthNames) {
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-        Text(standalone(entry.name), style = MaterialTheme.typography.titleSmall)
+        Text(isolate(entry.name), style = MaterialTheme.typography.titleSmall)
         val kind = listOfNotNull(entry.type?.let { leaveTypeText(it) }, entry.department?.let(::isolate))
         if (kind.isNotEmpty()) Text(kind.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         Text(spanText(entry.start, entry.end, months), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)

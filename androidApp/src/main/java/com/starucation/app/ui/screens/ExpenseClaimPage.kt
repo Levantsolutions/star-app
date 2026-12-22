@@ -115,8 +115,12 @@ private fun ClaimSummary(claim: ExpenseClaim, months: MonthNames) {
         }
         Text(claim.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         claim.claimant?.takeIf { !claim.mine }?.let { Text(stringResource(R.string.expenses_by, isolate(it)), style = MaterialTheme.typography.bodyMedium) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            Text(leftToRight(formatMoney(claim.amount)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        // The amount keeps its width; at large text the status moves under it instead of squeezing it.
+        FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(leftToRight(formatMoney(claim.amount)), modifier = Modifier.padding(end = StarSpace.md), style = MaterialTheme.typography.titleMedium)
             StatusBadge(statusText(claim.status), statusTone(claim.status))
         }
         val details = listOfNotNull(
@@ -154,13 +158,12 @@ private fun StepsCard(steps: List<ClaimStep>, months: MonthNames) {
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
         Text(stringResource(R.string.expenses_steps), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         steps.forEach { step ->
-            Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-                    Text(step.label, style = MaterialTheme.typography.titleSmall)
-                    val who = listOfNotNull(step.approver?.let(::isolate), step.decided?.let { formatCalendarDate(it, months) })
-                    if (who.isNotEmpty()) Text(who.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-                    step.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                }
+            // The status sits under the step, so large text never squeezes the step's words (A11Y, D-127).
+            Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
+                Text(step.label, style = MaterialTheme.typography.titleSmall)
+                val who = listOfNotNull(step.approver?.let(::isolate), step.decided?.let { formatCalendarDate(it, months) })
+                if (who.isNotEmpty()) Text(who.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+                step.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 stepBadge(step.status)?.let { (text, tone) -> StatusBadge(text, tone) }
             }
         }

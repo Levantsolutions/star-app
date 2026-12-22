@@ -54,6 +54,7 @@ import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
 import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
@@ -180,7 +181,7 @@ private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
     ) {
         PersonLine(thread.with, thread.child)
         thread.lastMessage?.let { last ->
-            val text = if (last.mine) stringResource(R.string.chat_you_said, isolate(last.body)) else standalone(last.body)
+            val text = if (last.mine) stringResource(R.string.chat_you_said, isolate(last.body)) else isolate(last.body)
             Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +199,7 @@ private fun ChatRow(thread: ChatThread, zone: String?, onOpen: () -> Unit) {
 /** The member of staff, their role, and the child the conversation is about (none for the office about no child). */
 @Composable
 internal fun PersonLine(with: ChatPerson, child: ChatChild?) {
-    Text(standalone(with.name), style = MaterialTheme.typography.titleMedium)
+    Text(standalone(with.name), style = MaterialTheme.typography.titleMedium.ownDirection())
     val about = child?.let { stringResource(R.string.chat_about, isolate(it.name)) }
     Text(
         listOfNotNull(isolate(with.role).takeIf { with.role.isNotBlank() }, about).joinToString(" · "),
@@ -285,9 +286,9 @@ private fun MessageBubble(m: ChatMessage, theirName: String, zone: String?) {
             Text(
                 // Standing alone, a name or message keeps its own direction (A11Y-4); controls that could reorder it are removed.
                 if (m.mine) stringResource(R.string.chat_you) else standalone(theirName),
-                style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted,
+                style = MaterialTheme.typography.labelMedium.ownDirection(), color = StarColors.textMuted,
             )
-            Text(standalone(m.body), style = MaterialTheme.typography.bodyLarge, color = StarColors.ink)
+            Text(standalone(m.body), style = MaterialTheme.typography.bodyLarge.ownDirection(), color = StarColors.ink)
             val read = if (m.mine && m.readAt != null) stringResource(R.string.chat_read) else null
             Text(
                 listOfNotNull(chatTime(m.createdAt, zone), read).joinToString(" · "),
@@ -312,7 +313,7 @@ private fun BlockQuestion(chat: ChatModel, blocked: Boolean) {
 
 /** The platform's monitoring line in its own direction, or a fixed one when it sent none: never hidden. */
 @Composable
-internal fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() }?.let { standalone(it) } ?: stringResource(R.string.chat_monitored)
+internal fun monitoring(notice: String?): String = notice?.takeIf { it.isNotBlank() }?.let { isolate(it) } ?: stringResource(R.string.chat_monitored)
 
 /** Polling stopped after three failed reads in a row: a quiet line and a manual refresh. */
 @Composable

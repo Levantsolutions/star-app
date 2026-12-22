@@ -48,7 +48,6 @@ import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -175,7 +174,7 @@ internal fun teachingProblem(error: ApiError): String = when (error) {
 private fun ClassChips(classes: List<TeachingClass>, selected: String?, onPick: (String) -> Unit) {
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         classes.forEach { c ->
-            StarChip(standalone(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
+            StarChip(isolate(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
         }
     }
 }
@@ -189,7 +188,7 @@ private fun RegisterHeader(
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.md)) {
         val date = formatCalendarDate(register.date, months)
         val isToday = register.date == state.today
-        Text(standalone(register.className), style = MaterialTheme.typography.titleMedium)
+        Text(isolate(register.className), style = MaterialTheme.typography.titleMedium)
         Text(
             if (isToday) stringResource(R.string.calendar_day_today, date) else date,
             style = MaterialTheme.typography.bodyMedium, color = StarColors.textMuted,

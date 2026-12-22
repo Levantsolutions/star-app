@@ -46,7 +46,6 @@ import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
-import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -165,8 +164,8 @@ private fun Pick(name: String, detail: String, chosen: Boolean, enabled: Boolean
     ) {
         Checkbox(checked = chosen, onCheckedChange = null, enabled = enabled)
         Column(Modifier.weight(1f)) {
-            Text(standalone(name), style = MaterialTheme.typography.bodyLarge)
-            if (detail.isNotBlank()) FamilyMuted(standalone(detail))
+            Text(isolate(name), style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotBlank()) FamilyMuted(isolate(detail))
         }
     }
 }

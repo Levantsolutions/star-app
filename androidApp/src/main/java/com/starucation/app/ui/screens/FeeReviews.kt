@@ -41,7 +41,6 @@ import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StaffGates
@@ -120,7 +119,7 @@ private fun FeeReviewRow(event: FeeReviewEvent, zone: String?, onOpen: () -> Uni
         Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(standalone(event.title), style = MaterialTheme.typography.titleMedium)
+        Text(isolate(event.title), style = MaterialTheme.typography.titleMedium)
         eventTimes(event.startsAt, event.endsAt, zone, withDay = true)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
         }
@@ -165,7 +164,7 @@ private fun FeeReviewSummary(event: FeeReviewEvent, zone: String?) {
     val months = monthNames()
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         Text(stringResource(R.string.fee_review_heading), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(standalone(event.title), style = MaterialTheme.typography.titleMedium)
+        Text(isolate(event.title), style = MaterialTheme.typography.titleMedium)
         eventTimes(event.startsAt, event.endsAt, zone, withDay = true)?.let { FeeField(stringResource(R.string.fee_review_when), it) }
         event.place.takeIf { it.isNotBlank() }?.let { FeeField(stringResource(R.string.fee_review_place), isolate(it)) }
         audienceText(event)?.let { FeeField(stringResource(R.string.fee_review_for), it) }

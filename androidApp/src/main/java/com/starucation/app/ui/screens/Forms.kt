@@ -50,7 +50,6 @@ import com.starucation.app.ui.components.chipGroup
 import com.starucation.app.ui.components.findActivity
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
-import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -108,8 +107,8 @@ private fun LazyListScope.formList(forms: List<FormSummary>, zone: String?, onOp
     items(forms, key = { it.id }) { f ->
         FamilyCard {
             FamilyMuted(stringResource(if (f.permissionSlip) R.string.forms_kind_slip else R.string.forms_kind_form))
-            Text(standalone(f.title), style = MaterialTheme.typography.titleMedium)
-            f.className?.let { FamilyMuted(standalone(it)) }
+            Text(isolate(f.title), style = MaterialTheme.typography.titleMedium)
+            f.className?.let { FamilyMuted(isolate(it)) }
             dueLine(f.dueAt, zone)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             FamilyMuted(answeredLine(f.answered, f.answeredAt, zone))
             QuietButton(stringResource(R.string.forms_open), { onOpen(f.id) })
@@ -159,17 +158,17 @@ private fun FormPage(padding: PaddingValues, model: ShellModel, state: FormsStat
 }
 
 private fun LazyListScope.formHeader(f: FormDetail, zone: String?) {
-    item { Text(standalone(f.title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
+    item { Text(isolate(f.title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
     item {
         FamilyCard {
             FamilyMuted(stringResource(if (f.permissionSlip) R.string.forms_kind_slip else R.string.forms_kind_form))
-            f.className?.let { Text(standalone(it), style = MaterialTheme.typography.bodyMedium) }
+            f.className?.let { Text(isolate(it), style = MaterialTheme.typography.bodyMedium) }
             dueLine(f.dueAt, zone)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             FamilyMuted(answeredLine(f.answered, f.answeredAt, zone))
         }
     }
     // The description is the school's text: plain text, never markup.
-    f.description?.takeIf { it.isNotBlank() }?.let { item { Text(standalone(it), style = MaterialTheme.typography.bodyLarge) } }
+    f.description?.takeIf { it.isNotBlank() }?.let { item { Text(isolate(it), style = MaterialTheme.typography.bodyLarge) } }
 }
 
 /** A form that is not a slip: its questions, read only. The contract has no route to answer it. */
@@ -178,8 +177,8 @@ private fun LazyListScope.questions(f: FormDetail) {
     if (f.fields.isNotEmpty()) item { SectionTitle(stringResource(R.string.forms_questions)) }
     items(f.fields, key = { it.id }) { q ->
         FamilyCard {
-            Text(standalone(q.label), style = MaterialTheme.typography.titleSmall)
-            q.helpText?.takeIf { it.isNotBlank() }?.let { FamilyMuted(standalone(it)) }
+            Text(isolate(q.label), style = MaterialTheme.typography.titleSmall)
+            q.helpText?.takeIf { it.isNotBlank() }?.let { FamilyMuted(isolate(it)) }
             if (q.required) FamilyMuted(stringResource(R.string.forms_required))
         }
     }
@@ -195,7 +194,7 @@ private class SlipActions(val model: FormsModel, val signable: Boolean, val canW
 private fun LazyListScope.slipPart(f: FormDetail, slip: SlipView, state: FormsState, a: SlipActions) {
     item { SectionTitle(stringResource(R.string.forms_consent_title)) }
     // The consent text is shown in full, exactly as returned, before anything can be signed.
-    item { FamilyCard { Text(standalone(slip.consentText), style = MaterialTheme.typography.bodyLarge) } }
+    item { FamilyCard { Text(isolate(slip.consentText), style = MaterialTheme.typography.bodyLarge) } }
     item { SectionTitle(stringResource(R.string.forms_children)) }
     val choosable = if (a.signable) SlipFlow.choosable(slip) else emptySet()
     val busy = state.sign == SlipFlow.State.Sending
@@ -271,7 +270,7 @@ private fun ConsentTick(checked: Boolean, enabled: Boolean, onChange: (Boolean) 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChildDecision(c: SlipChild, withdrawOnly: Boolean, chosen: SlipDecision?, canChoose: Boolean, model: FormsModel) = FamilyCard {
-    Text(standalone(c.name), style = MaterialTheme.typography.titleMedium)
+    Text(isolate(c.name), style = MaterialTheme.typography.titleMedium)
     FamilyMuted(
         when (c.mine?.decision) {
             SlipDecision.GRANTED -> stringResource(R.string.forms_state_granted)
