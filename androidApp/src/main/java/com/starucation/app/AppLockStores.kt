@@ -102,6 +102,8 @@ class AppLockStores internal constructor(
 
     // A save on its way for the forgotten session writes nothing after this (D-152).
     override fun forgetLockedSession() = saves.wipe {
+        // Photos being taken go first, on every wipe (D-155); the checkouts' rule below does not apply to them.
+        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         savedSealed = false
         sessionStore.delete(SESSIONS)
         sessionStore.delete(LOCK_INFO)
