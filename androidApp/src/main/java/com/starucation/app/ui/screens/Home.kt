@@ -145,8 +145,9 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
     val notices by model.notices.state.collectAsState()
     val months = monthNames()
     LaunchedEffect(role) { if (role == Role.GUARDIAN) model.notices.refresh() }
-    // The child page opens over home and survives rotation; back returns here.
-    var openChild by rememberSaveable { mutableStateOf<String?>(null) }
+    // The child page opens over home; back returns here. The child's id stays in memory only, never in saved screen
+    // state (D-139): the activity handles rotation itself, and the page closes if the system stops the app.
+    var openChild by remember { mutableStateOf<String?>(null) }
     val pageFor = openChild
     if (pageFor != null) {
         // A page swapped in place: screen readers are told it changed (A11Y-2).

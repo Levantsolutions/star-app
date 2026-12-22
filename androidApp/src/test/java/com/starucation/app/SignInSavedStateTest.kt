@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 
 /**
  * Saved screen state can be written to disk when the phone stops the app, so the typed password and the two-step
- * code must never reach it. A recording registry stands in for the activity's: whatever the screens would save is
+ * code must never reach it, nor the email (D-139). A recording registry stands in for the activity's: whatever the screens would save is
  * read back as text and searched for the secret.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -47,9 +47,11 @@ class SignInSavedStateTest {
         fields[0].performTextInput(EMAIL)
         fields[1].performTextInput(TYPED)
         val saved = savedText()
-        // The registry works: the email, which may be kept, is in it.
-        assertTrue(EMAIL in saved, "the email should be saved")
+        // The registry works: the screen saves something (whether the password is shown).
+        assertTrue(saved.length > 2, "the screen saves its own state")
         assertFalse(TYPED in saved, "the password must not be saved")
+        // Nor the email (D-139, MASVS-GAP-18): it is typed again if the system stops the app.
+        assertFalse(EMAIL in saved, "the email must not be saved")
     }
 
     @Test

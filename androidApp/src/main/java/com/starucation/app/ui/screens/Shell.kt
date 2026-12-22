@@ -163,8 +163,10 @@ fun Shell(
     val tab = nav.current
     // So a sign-in again can come back here (D-131).
     SideEffect { model.currentModule = (tab as? Tab.Feature)?.module }
-    // The item a Today line opened, so its screen can put it first (two taps from Today to done).
-    var focus by rememberSaveable { mutableStateOf(initialFocus) }
+    // The item a Today line opened, so its screen can put it first (two taps from Today to done). An item id (a form,
+    // an event, an invoice of a pupil) stays in memory only, never in saved screen state (D-139); the tab is a module
+    // name, which may be kept.
+    var focus by remember { mutableStateOf(initialFocus) }
     // Back clears it: a screen Back returns to was already seen, so the item it opened once does not open again.
     BackHandler(enabled = nav.canGoBack) {
         nav = nav.back()

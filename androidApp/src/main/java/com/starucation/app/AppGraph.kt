@@ -5,6 +5,7 @@ import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.stableHash
 import android.content.Context
 import com.starucation.app.platform.EncryptedDemoProgressStore
+import com.starucation.app.platform.ExposedEntry
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
 import com.starucation.app.update.FileConfigStore
@@ -68,9 +69,14 @@ class AppGraph(private val context: Context) : AppServices {
     val transport = KtorTransport(OkHttp)
     override val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
 
-    private val sessionStore = SecureStore(context, "session")
+    // The session and pending sign-out stores hold platform tokens: if their key is refused, the tokens in them are
+    // ended on the platform, not trusted (D-139).
+    private val sessionStore = SecureStore(context, "session", ExposedEntry(SESSIONS, ::sessionTokens) { exposedEnding.keep(it, from = null) })
     private val demoStore = SecureStore(context, "demo")
-    private val pendingStore = SecureStore(context, "pending")
+    /** Two slots; a slot that refused its key hands its tokens to the other and is made again when written (D-139). */
+    private val pending: PendingStore = PendingStore { slot ->
+        SecureStore(context, slot, ExposedEntry(PENDING, PendingSignOuts::decode) { exposedEnding.keep(it, from = slot) })
+    }
     private val offline = SecureStore(context, "offline")
     private val checkouts = SecureStore(context, "checkout")
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
@@ -214,29 +220,47 @@ class AppGraph(private val context: Context) : AppServices {
 
     // ---- sessions ---------------------------------------------------------------
 
-    /** One signed-in account. Stored encrypted; never logged. */
-    override fun savedSession(): SchoolSession? = try {
-        sessionStore.read("sessions")?.let { text ->
-            val j = parseObject(text)
-            val me = j.obj("me")
-            SchoolSession(
-                host = host,
-                token = j.str("token"),
-                expiresAtMillis = j.long("expiresAtMillis"),
-                me = Me(me.str("id"), me.str("name"), Role.fromWire(me.str("role")) ?: return null, me.str("schoolName"), me.strOrNull("expiresAt")),
-            )
-        }
-    } catch (ignored: Exception) { null }
+    /** Tokens found under a refused key (D-139): kept as pending sign-outs first, then ended under [signOutGate]. */
+    private val exposedEnding: ExposedEnding by lazy {
+        ExposedEnding(
+            ExposedTokens(
+                endSessions = { token -> api().signOut(token) },
+                keepPending = { token -> pending.keep(token) },
+                dropPending = { token -> pending.drop(token) },
+            ),
+            pending, signOutGate, scope,
+        )
+    }
+
+    /**
+     * Sign-out calls on their way (D-139). The platform's sign-out ends every session of the account, so a sign-in made
+     * meanwhile would be ended too. Counts the start's pending sign-out retry from the moment the graph is made.
+     */
+    private val signOutGate = SignOutGate().apply { begin() }
+
+    override suspend fun awaitSignOutsSettled() = signOutGate.awaitSettled()
+
+    /**
+     * One signed-in account, read at start. Stored encrypted; never logged. A session the store removed with a key the
+     * Keystore did not protect (D-139) throws, so the start asks to sign in again instead of showing Welcome. With no
+     * session that can be used (none, or expired), what a 401 left goes once too old, before anyone signs in (D-139).
+     */
+    override fun savedSession(): SchoolSession? {
+        return savedSessionIn(sessionStore, SESSIONS, { parseSavedSession(it, host) }, System.currentTimeMillis()) { sweepStaleAccountData() }
+    }
 
     override fun saveSession(s: SchoolSession) {
-        sessionStore.write("sessions", buildJsonObject {
+        val text = buildJsonObject {
             put("token", s.token)
             put("expiresAtMillis", s.expiresAtMillis)
             put("me", buildJsonObject {
                 put("id", s.me.id); put("name", s.me.name); put("role", s.me.role.wire)
                 put("schoolName", s.me.schoolName); s.me.expiresAt?.let { put("expiresAt", it) }
             })
-        }.toString())
+        }.toString()
+        // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
+        // and the next start asks to sign in again.
+        try { sessionStore.write(SESSIONS, text) } catch (ignored: SecureStore.Unavailable) { }
     }
 
     /**
@@ -245,9 +269,14 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun offlineStore(s: SchoolSession): OfflineStore {
         val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
-        if (offline.read("owner") != owner) {
-            offline.clear()
-            offline.write("owner", owner)
+        try {
+            if (offline.read("owner") != owner) {
+                offline.clear()
+                offline.write("owner", owner)
+            }
+        } catch (ignored: SecureStore.Unavailable) {
+            // The store refused an unprotected key (D-139): no offline copy this run, reading needs the network.
+            return NoOfflineCopy
         }
         // Every read and write checks the owner again, as checkouts do (SEC-6): an answer that lands after sign-out
         // (owner gone) or after another account signed in writes nothing and reads nothing.
@@ -255,7 +284,13 @@ class AppGraph(private val context: Context) : AppServices {
             // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
             private fun mine() = offline.read("owner") == owner
             override fun read(name: String) = accountLock.withLock { if (mine()) offline.read("copy:$name") else null }
-            override fun write(name: String, value: String) = accountLock.withLock { if (mine()) offline.write("copy:$name", value) }
+            override fun write(name: String, value: String) = accountLock.withLock {
+                if (mine()) {
+                    offline.write("copy:$name", value)
+                    // When the copy was last written, so a copy no one signs in to read again goes after 7 days (D-139).
+                    offline.write(StaleAccountData.WRITTEN, System.currentTimeMillis().toString())
+                }
+            }
             override fun clear() = accountLock.withLock { if (mine()) offline.clear() }
         }
     }
@@ -281,9 +316,15 @@ class AppGraph(private val context: Context) : AppServices {
         }
     }.getOrDefault(CheckoutMemory.None)
 
+    /** The offline copy and checkouts a 401 left behind go once too old (D-139); a store that cannot be opened is skipped. */
+    private fun sweepStaleAccountData() = accountLock.withLock {
+        @Suppress("TooGenericExceptionCaught")
+        try { StaleAccountData.sweep(offline, checkouts, System.currentTimeMillis()) } catch (ignored: Exception) { }
+    }
+
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     override fun clearSession() {
-        sessionStore.delete("sessions")
+        sessionStore.delete(SESSIONS)
         com.starucation.app.platform.SignView.sweep(context)
     }
 
@@ -296,16 +337,13 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun signOut(s: SchoolSession) {
         signOutSteps.onPhone(s)
-        scope.launch { signOutSteps.onPlatform(s.token, s.me.role) }
+        signOutGate.launch(scope) { signOutSteps.onPlatform(s.token, s.me.role) }
     }
 
     private val signOutSteps = SignOut(
-        keepPending = { token -> pendingLock.withLock { pendingStore.write(PENDING, PendingSignOuts.add(pendingStore.read(PENDING), token)) } },
-        dropPending = { token ->
-            pendingLock.withLock {
-                PendingSignOuts.remove(pendingStore.read(PENDING), token)?.let { pendingStore.write(PENDING, it) } ?: pendingStore.delete(PENDING)
-            }
-        },
+        // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
+        keepPending = { token -> pending.keep(token) },
+        dropPending = { token -> pending.drop(token) },
         wipe = { personId -> wipeAccount(personId) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
@@ -334,16 +372,22 @@ class AppGraph(private val context: Context) : AppServices {
      */
     override fun dropRefusedSession(personId: String?) = wipeAccount(personId)
 
-    /** Retries a sign-out that could not reach the platform. Called at app start. */
+    /**
+     * Retries a sign-out that could not reach the platform. Called once, at app start; a sign-in waits for it (D-139):
+     * [signOutGate] counted it from the start and is released when the retry ends, or at once when there is none.
+     */
     fun retryPendingSignOut() {
-        val text = pendingStore.read(PENDING) ?: return
-        val tokens = PendingSignOuts.decode(text)
-        if (tokens.isEmpty()) { pendingStore.delete(PENDING); return }
-        // Each is dropped when it worked or the token is already invalid.
-        scope.launch { tokens.forEach { signOutSteps.retry(it) } }
+        var started = false
+        try {
+            val tokens = pending.tokens()
+            if (tokens.isEmpty()) return
+            // Each is dropped when it worked or the token is already invalid.
+            scope.launch { try { tokens.forEach { signOutSteps.retry(it) } } finally { signOutGate.done() } }
+            started = true
+        } finally {
+            if (!started) signOutGate.done()
+        }
     }
-
-    private val pendingLock = java.util.concurrent.locks.ReentrantLock()
 
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
@@ -353,10 +397,54 @@ class AppGraph(private val context: Context) : AppServices {
     // refresh when the app opens and on pull to refresh. The device registration call stays in the API client.
 
     companion object {
-        private const val PENDING = "pending-sign-out"
+        private const val PENDING = PendingStore.ENTRY
+        private const val SESSIONS = "sessions"
+
+        /** The token of a saved session, and nothing else of it; for a refused session store only (D-139). */
+        private fun sessionTokens(text: String): List<String> = listOfNotNull(parseObject(text).strOrNull("token"))
 
         /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
         private const val EXPIRED_TRY_KEY = "expiredTryAt"
     }
+}
+
+/** A saved session as [AppGraph.saveSession] wrote it, or null when it is not of that shape. */
+private fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try {
+    val j = parseObject(text)
+    val me = j.obj("me")
+    Role.fromWire(me.str("role"))?.let { role ->
+        SchoolSession(
+            host = host,
+            token = j.str("token"),
+            expiresAtMillis = j.long("expiresAtMillis"),
+            me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
+        )
+    }
+} catch (ignored: JsonShapeException) { null }
+
+/**
+ * The saved session in [store], or null (D-139). A store that cannot be read now (the Keystore failing, D-129) throws to
+ * the start, which asks to sign in again, and nothing is swept. A session removed with a refused key throws
+ * [SecureStore.Unavailable] (sign in again). Only none saved, one of the wrong shape ([parse] gives null) or an expired
+ * one runs [sweep]: what a 401 left goes once too old.
+ */
+internal fun savedSessionIn(
+    store: SecureStore,
+    entry: String,
+    parse: (String) -> SchoolSession?,
+    nowMillis: Long,
+    sweep: () -> Unit,
+): SchoolSession? {
+    val session = store.read(entry)?.let(parse)
+    if (session == null && store.droppedEntries) throw SecureStore.Unavailable()
+    if (session == null || session.isExpired(nowMillis)) sweep()
+    return session
+}
+
+/** The offline copy of a store that cannot be used (D-139): nothing is read or kept. */
+private object NoOfflineCopy : OfflineStore {
+    override fun read(name: String): String? = null
+    override fun write(name: String, value: String) = Unit
+    override fun clear() = Unit
 }
