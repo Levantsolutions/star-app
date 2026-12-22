@@ -96,6 +96,7 @@
     <string name="refusal_unknown_title">Ce compte ne peut pas se connecter pour le moment</string>
     <string name="refusal_unknown_body">Veuillez contacter votre école pour obtenir de l’aide.</string>
     <string name="open_school_website">Ouvrir le site web</string>
+    <string name="no_browser">Aucun navigateur web n’est installé sur ce téléphone : la page ne peut pas s’ouvrir.</string>
 
     <string name="problem_offline">Erreur réseau. Vérifiez votre connexion et réessayez.</string>
     <string name="problem_busy">Trop de tentatives. Patientez quelques minutes, puis réessayez.</string>

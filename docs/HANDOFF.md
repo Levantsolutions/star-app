@@ -104,6 +104,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
     - timing: cold start to first frame, and opening the demo, compared with dev.10 (the stores and the session now open off the main thread; config and demo data are parsed once);
     - TalkBack: the child page and Chat's pages are announced when they open; an open approval request is one stop; a disabled remove button is heard as unavailable (D-127);
     - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
+    - Screenshots and Recents (D-138): in a real session, a screenshot is refused and the Recents card is blank; in the demo both work.
 
 ## Next steps
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:

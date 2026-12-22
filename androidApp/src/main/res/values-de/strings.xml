@@ -96,6 +96,7 @@
     <string name="refusal_unknown_title">Mit diesem Konto ist die Anmeldung derzeit nicht möglich</string>
     <string name="refusal_unknown_body">Bitte wenden Sie sich an Ihre Schule.</string>
     <string name="open_school_website">Website öffnen</string>
+    <string name="no_browser">Auf diesem Telefon ist kein Webbrowser installiert, daher kann die Seite nicht geöffnet werden.</string>
 
     <string name="problem_offline">Netzwerkfehler. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
     <string name="problem_busy">Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es dann erneut.</string>

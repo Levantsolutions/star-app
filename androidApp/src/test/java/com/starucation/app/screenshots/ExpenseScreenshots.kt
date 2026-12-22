@@ -135,22 +135,22 @@ private class ShotExpenses : ExpensesData {
         description = "For the Thursday art club.", mine = true,
         adjustmentNote = "Please add the second page of the receipt.",
         receipts = listOf(ClaimReceipt("d-1", cad(1299), null)), receiptsAmount = cad(1299),
-        steps = listOf(ClaimStep(1, "Head of department", "ADJUSTMENT_REQUESTED", CalendarDate(2026, 12, 3), "Please add the second page of the receipt.", "Jordan Lee")),
+        steps = listOf(ClaimStep(1, "Head of department", "ADJUSTMENT_REQUESTED", CalendarDate(2026, 12, 3), "Please add the second page of the receipt.", "Head One")),
         submitted = CalendarDate(2026, 12, 2), categoryId = materials.id,
     )
     private val waiting = ExpenseClaim(
         id = WAITING, title = "Poster board for the science fair", amount = cad(4550), category = materials.name,
-        incurred = CalendarDate(2026, 12, 4), status = ExpenseStatus.IN_REVIEW, number = 15, mine = false, claimant = "Sam Taylor",
+        incurred = CalendarDate(2026, 12, 4), status = ExpenseStatus.IN_REVIEW, number = 15, mine = false, claimant = "Staff One",
         receipts = listOf(ClaimReceipt("d-2", cad(3000), null), ClaimReceipt("d-3", cad(1550), null)), receiptsAmount = cad(4550),
         steps = listOf(
-            ClaimStep(1, "Head of department", "APPROVED", CalendarDate(2026, 12, 5), null, "Jordan Lee"),
+            ClaimStep(1, "Head of department", "APPROVED", CalendarDate(2026, 12, 5), null, "Head One"),
             ClaimStep(2, "Principal", "PENDING", null, null, null),
         ),
         currentStep = "step-2", submitted = CalendarDate(2026, 12, 4), categoryId = materials.id,
     )
     private val bus = ExpenseClaim(
         id = "claim-bus", title = "Bus tickets for the museum visit", amount = cad(8800), category = travel.name,
-        incurred = CalendarDate(2026, 12, 3), status = ExpenseStatus.SUBMITTED, number = 16, mine = false, claimant = "Riley Chen",
+        incurred = CalendarDate(2026, 12, 3), status = ExpenseStatus.SUBMITTED, number = 16, mine = false, claimant = "Staff Two",
         currentStep = "step-1",
     )
 

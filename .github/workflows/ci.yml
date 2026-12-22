@@ -69,6 +69,11 @@ jobs:
         run: >
           python3 scripts/gates/privacy_gate.py
           --merged-manifest androidApp/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+      # The debug merged manifest, as built above (not the release one): backup, cleartext and exported components (D-141).
+      - name: Backup, cleartext and exported components in the merged manifest
+        run: >
+          python3 scripts/gates/manifest_gate.py
+          --merged-manifest androidApp/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
       - name: Keep test reports (short retention)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

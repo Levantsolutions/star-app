@@ -9,8 +9,10 @@ import com.starucation.app.ui.components.WelcomePicture
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -209,8 +211,15 @@ fun problemText(error: ApiError): String = stringResource(
     }
 )
 
-/** System browser tab for web-only steps. Never a WebView carrying the session. */
+/**
+ * System browser tab for web-only steps. Never a WebView carrying the session. With no browser on the phone, Android
+ * has nothing to open the page with: the person is told so instead of the app closing (MASVS-GAP-20, D-141).
+ */
 fun openInBrowser(context: Context, url: String) {
     if (!url.startsWith("https://")) return
-    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+    try {
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+    } catch (ignored: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.no_browser, Toast.LENGTH_LONG).show()
+    }
 }

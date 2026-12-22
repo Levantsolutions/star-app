@@ -9,6 +9,7 @@ python3 palette_gate.py || status=1
 python3 strings_gate.py || status=1
 python3 no_ai_gate.py || status=1
 python3 privacy_gate.py || status=1
+python3 manifest_gate.py || status=1
 python3 ci_gate.py || status=1
 python3 demo_gate.py || status=1
 exit $status
