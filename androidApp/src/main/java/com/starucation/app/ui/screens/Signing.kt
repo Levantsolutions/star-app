@@ -43,6 +43,8 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StepUpFlow
@@ -116,8 +118,8 @@ private fun SigningUnavailable(padding: PaddingValues) {
 }
 
 @Composable
-internal fun SigningHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+internal fun SigningHeading(text: String, ownDirection: Boolean = false) {
+    Text(text, style = MaterialTheme.typography.headlineSmall.let { if (ownDirection) it.ownDirection() else it }, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
@@ -150,9 +152,9 @@ private fun SigningRow(item: SigningItem, zone: String?, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(isolate(item.title), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(item.title), style = MaterialTheme.typography.titleMedium.ownDirection())
         SigningMuted(stringResource(R.string.signing_from, isolate(item.senderName)))
-        if (item.documentTitle.isNotBlank()) SigningMuted(isolate(item.documentTitle))
+        if (item.documentTitle.isNotBlank()) SigningMuted(standalone(item.documentTitle), ownDirection = true)
         signingDay(item.sentAt, zone)?.let { SigningMuted(stringResource(R.string.signing_sent, it)) }
         if (item.state == SigningState.READY && item.turn) {
             signingDay(item.expiresAt, zone)?.let { SigningMuted(stringResource(R.string.signing_expires, it)) }
@@ -162,8 +164,8 @@ private fun SigningRow(item: SigningItem, zone: String?, onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun SigningMuted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
+internal fun SigningMuted(text: String, ownDirection: Boolean = false) {
+    Text(text, style = MaterialTheme.typography.bodySmall.let { if (ownDirection) it.ownDirection() else it }, color = StarColors.textMuted)
 }
 
 /** The day of an instant in the school's zone, or of a plain date; null when it is neither. */
@@ -243,7 +245,7 @@ private fun LazyListScope.envelopeHead(session: SigningSession, zone: String?) {
     val e = session.envelope
     item(key = "head") {
         Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-            SigningHeading(isolate(e.title))
+            SigningHeading(standalone(e.title), ownDirection = true)
             SigningMuted(stringResource(R.string.signing_from, isolate(e.senderName)))
             if (e.documentTitle.isNotBlank()) SigningMuted(stringResource(R.string.signing_document, isolate(e.documentTitle)))
             signingDay(e.sentAt, zone)?.let { SigningMuted(stringResource(R.string.signing_sent, it)) }
@@ -259,7 +261,7 @@ private fun LazyListScope.envelopeHead(session: SigningSession, zone: String?) {
         item(key = "message") {
             Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
                 Text(stringResource(R.string.signing_message), style = MaterialTheme.typography.titleSmall)
-                Text(isolate(message), style = MaterialTheme.typography.bodyMedium)
+                Text(standalone(message), style = MaterialTheme.typography.bodyMedium.ownDirection())
             }
         }
     }

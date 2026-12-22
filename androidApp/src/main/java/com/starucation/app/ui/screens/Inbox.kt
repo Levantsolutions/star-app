@@ -240,7 +240,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
 private fun SentNote(sent: MailSent, isNew: Boolean) {
     val notice = sent.notice?.takeIf { it.isNotBlank() && (sent.flagged || !sent.readable) }
     when {
-        notice != null -> Notice(isolate(notice), NoticeTone.INFO)
+        notice != null -> Notice(standalone(notice), NoticeTone.INFO, ownDirection = true)
         sent.flagged -> Notice(stringResource(R.string.inbox_reply_flagged), NoticeTone.INFO)
         !sent.readable -> Notice(stringResource(if (isNew) R.string.inbox_new_sent_unread else R.string.inbox_reply_sent_unread), NoticeTone.INFO)
         else -> Confirmation(stringResource(if (isNew) R.string.inbox_new_sent else R.string.inbox_reply_sent))

@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.error
@@ -78,8 +80,8 @@ private class Asked(val q: FormField, val input: AnswerInput?, val problem: Answ
 
 @Composable
 internal fun QuestionCard(q: FormField, onWeb: Boolean) = FamilyCard {
-    Text(isolate(q.label), style = MaterialTheme.typography.titleSmall)
-    q.helpText?.takeIf { it.isNotBlank() }?.let { FamilyMuted(isolate(it)) }
+    Text(standalone(q.label), style = MaterialTheme.typography.titleSmall.ownDirection())
+    q.helpText?.takeIf { it.isNotBlank() }?.let { FamilyMuted(standalone(it), ownDirection = true) }
     FamilyMuted(stringResource(if (q.required) R.string.forms_required else R.string.forms_optional))
     if (onWeb) FamilyMuted(stringResource(R.string.forms_question_on_web))
 }
@@ -187,7 +189,7 @@ private fun AnswerOptions(a: Asked, enabled: Boolean, many: Boolean, onPick: (St
             ) {
                 if (many) Checkbox(checked = on, onCheckedChange = null, enabled = enabled)
                 else RadioButton(selected = on, onClick = null, enabled = enabled)
-                Text(isolate(option), style = MaterialTheme.typography.bodyLarge)
+                Text(standalone(option), style = MaterialTheme.typography.bodyLarge.ownDirection())
             }
         }
     }
@@ -196,7 +198,7 @@ private fun AnswerOptions(a: Asked, enabled: Boolean, many: Boolean, onPick: (St
 /** The question's label, then its help, need and problem; a problem is also announced to TalkBack as an error. */
 @Composable
 private fun QuestionTitle(a: Asked) {
-    Text(isolate(a.q.label), style = MaterialTheme.typography.titleSmall)
+    Text(standalone(a.q.label), style = MaterialTheme.typography.titleSmall.ownDirection())
     val problem = a.problem?.let { answerProblemText(it) }
     Text(
         underLine(a), style = MaterialTheme.typography.bodySmall, color = if (problem != null) StarColors.error else StarColors.textMuted,

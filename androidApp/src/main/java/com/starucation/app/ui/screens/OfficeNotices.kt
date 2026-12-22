@@ -43,6 +43,8 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StaffGates
@@ -118,7 +120,7 @@ private fun OfficeNoticeRow(notice: StaffNotice, months: MonthNames, onOpen: () 
         Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(isolate(notice.studentName), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(notice.studentName), style = MaterialTheme.typography.titleMedium.ownDirection())
         Text(officeKindText(notice.kind), style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
             Text(
@@ -172,7 +174,7 @@ internal fun OfficeNoticePage(
 private fun OfficeNoticeSummary(notice: StaffNotice, months: MonthNames) {
     Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         Text(stringResource(R.string.office_notice_heading), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(isolate(notice.studentName), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(notice.studentName), style = MaterialTheme.typography.titleMedium.ownDirection())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
             Text(officeKindText(notice.kind), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             StatusBadge(officeStatusText(notice.status), officeStatusTone(notice.status))
