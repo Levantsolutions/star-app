@@ -14,7 +14,13 @@ checkouts sealed under the app lock, with the checkout-wipe race), #126 (D-155, 
 #127 (D-156, a late 401 for a replaced token ends nothing), #128 (D-157, the lock choice goes with the account). Open:
 **#129 (D-158, item 4, tests only)**: a runtime test that the signed-in shell is secure and Welcome and the demo are
 not, through the real MainActivity (`ShellTestApp`); it also fixes `ConcernDraft.watchScreenOff` registering once per
-process (now once per application). Next, in order (no owner approval needed):
+process (now once per application). **#129 is not ready: `ShellSecureWindowTest` passes alone every time and
+passed two full app-suite runs on d802f86, but on 65614b2 it failed in the full suite at its first check ("the
+signed-in shell sets FLAG_SECURE"), after waiting `MAX_WAITS` rounds.** Earlier full-suite runs failed it at the
+release check instead. Some other test in the run changes Compose's frame timing or a static (suspects:
+ShadowChoreographer frame delay or pause, a Compose motion scale, a static left by the screenshot tests); find it
+before anything else on #129 (for example by bisecting the test classes that run before it with `--tests` filters),
+then make the test independent of it. Do not merge #129 with a flaky test. Next, in order (no owner approval needed):
 5. **Tablet screenshots (sw600dp).** Record locally with `:androidApp:recordRoborazziDebug --tests '*<Class>*'` (never
    push a `record/` branch: that starts a workflow). Reuse `WindowScreenshots`' `app()` helper in a new small class at
    `qualifiers = "<lang>-sw600dp-w800dp-h1280dp-240dpi"`: home, a list and a form, EN and AR, light and dark; fix any

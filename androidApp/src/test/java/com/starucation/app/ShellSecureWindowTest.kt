@@ -129,7 +129,10 @@ class ShellSecureWindowTest {
      * Compose's next frames, which can take longer when other tests in the same run changed the frame timing.
      */
     private fun MainActivity.drawnUntil(done: () -> Boolean): Boolean {
-        repeat(MAX_WAITS) { if (done()) return true; settle() }
+        repeat(MAX_WAITS) {
+            if (done()) return true
+            settle()
+        }
         return done()
     }
 
