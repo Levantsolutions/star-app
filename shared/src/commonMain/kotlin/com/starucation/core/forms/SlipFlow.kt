@@ -93,25 +93,38 @@ class SlipFlow(private val source: FormsData) {
 
     companion object {
         /**
-         * Whether the app can sign this slip at all: the platform allows it and it asks no required question. A closed
+         * Whether the app can sign this slip at all: the platform allows it and it asks no required question the app
+         * cannot answer (D-120). A closed
          * slip still takes a withdrawal of a permission given (contract: 409 for anything else), so `withdrawOnly`
          * counts even if `canSign` is false; [allows] then accepts withdrawals only.
          */
         fun signable(detail: FormDetail, canWrite: Boolean): Boolean {
             val slip = detail.slip ?: return false
-            return canWrite && (slip.canSign || slip.withdrawOnly) && !detail.needsAnswers && choosable(slip).isNotEmpty()
+            return canWrite && (slip.canSign || slip.withdrawOnly) && !detail.needsWeb && choosable(slip).isNotEmpty()
         }
 
         /**
          * The signature to send, or null while something is missing: a decision for each child (or, on a slip that
-         * only allows withdrawals, one or more withdrawals of a permission given), the typed name, and consent.
+         * only allows withdrawals, one or more withdrawals of a permission given), an answer to each required question
+         * the app answers, the typed name, and consent. Answers are trimmed; empty ones, and any for a question the
+         * app does not answer or the slip does not ask, are left out.
          */
-        fun signature(detail: FormDetail, decisions: Map<String, SlipDecision>, typedName: String, consent: Boolean): SlipSignature? {
+        fun signature(
+            detail: FormDetail,
+            decisions: Map<String, SlipDecision>,
+            typedName: String,
+            consent: Boolean,
+            answers: Map<String, AnswerInput> = emptyMap(),
+        ): SlipSignature? {
             val slip = detail.slip ?: return null
             val name = typedName.trim()
-            if (!consent || name.isEmpty() || !allows(slip, decisions)) return null
+            // A slip that must be signed on the website is never signed here, whatever the page holds.
+            if (!consent || name.isEmpty() || detail.needsWeb || !allows(slip, decisions)) return null
+            // A withdrawal asks no questions and sends no answers, so it never overwrites answers given on the web
+            // and is never held up by them (D-120(3)).
+            val given = if (slip.withdrawOnly) emptyMap() else SlipAnswers.toSend(detail, answers) ?: return null
             val ordered = slip.children.mapNotNull { c -> decisions[c.id]?.let { c.id to it } }
-            return SlipSignature(ordered, name, slip.formChecksum)
+            return SlipSignature(ordered, name, slip.formChecksum, given)
         }
 
         /** The decisions this slip accepts (contract: 409 for anything but a withdrawal on a closed slip). */

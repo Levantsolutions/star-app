@@ -3,6 +3,7 @@ package com.starucation.core.demo
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.EarlierAnswers
 import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
@@ -12,6 +13,7 @@ import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipMine
 import com.starucation.core.data.SlipResult
 import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipValue
 import com.starucation.core.data.SlipView
 import com.starucation.core.format.plusDays
 import com.starucation.core.model.CalendarDate
@@ -20,7 +22,7 @@ import com.starucation.core.model.Role
 /**
  * The demo's forms, made up from the dataset: each guardian's form from the dataset (shown read only, as in real mode)
  * and a permission slip for the class trip. No network call and no step-up: the demo has no codes. A signature is held
- * in memory for this visit only, never saved, and the typed name is not kept at all.
+ * in memory for this visit only, never saved; the typed name and the answers are not kept at all.
  */
 internal class DemoForms(
     private val data: DemoDataset,
@@ -33,6 +35,9 @@ internal class DemoForms(
 
     /** This visit's slip decisions, by child. */
     private val signed = mutableMapOf<String, SlipMine>()
+
+    /** This visit's slip answers: replaced as a whole by each signature, as the platform does (D-120). Never saved. */
+    private var answers: Map<String, SlipValue> = emptyMap()
 
     override suspend fun forms(): ApiResult<List<FormSummary>> {
         if (persona.role != Role.GUARDIAN) return ApiResult.Failed(ApiError.Forbidden("forbidden"))
@@ -52,12 +57,17 @@ internal class DemoForms(
 
     override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> {
         if (persona.role != Role.GUARDIAN) return ApiResult.Failed(ApiError.Forbidden("forbidden"))
-        val slip = details().firstOrNull { it.id == id }?.slip ?: return ApiResult.Failed(ApiError.NotFound)
+        val detail = details().firstOrNull { it.id == id }
+        val slip = detail?.slip ?: return ApiResult.Failed(ApiError.NotFound)
         if (signature.formChecksum != slip.formChecksum) return ApiResult.Failed(ApiError.Conflict("changed"))
         if (signature.typedName.isBlank() || signature.decisions.isEmpty()) return ApiResult.Failed(ApiError.Invalid(null))
         if (signature.decisions.any { (child, _) -> slip.children.none { it.id == child } }) return ApiResult.Failed(ApiError.NotFound)
+        // As the platform: a missing required answer is a 422. The answers themselves are not kept.
+        val missing = detail.fields.filter { it.required && signature.answers[it.id].let { v -> v == null || (v is SlipValue.Text && v.text.isBlank()) } }
+        if (missing.isNotEmpty()) return ApiResult.Failed(ApiError.Invalid(null, "Required: " + missing.joinToString { it.label }))
         val at = nowIso(0)
         signature.decisions.forEach { (child, d) -> signed[child] = SlipMine(d, at) }
+        if (!slip.withdrawOnly) answers = signature.answers
         val granted = signature.decisions.count { it.second == SlipDecision.GRANTED }
         return ApiResult.Ok(SlipResult(signature.decisions.size, granted, signature.decisions.size - granted, at))
     }
@@ -74,8 +84,15 @@ internal class DemoForms(
         val trip = kids.filter { it.className == first.className }
         val slip = FormDetail(
             id = SLIP_ID, title = words.slipTitle, description = words.slipDescription, className = first.className, status = "OPEN",
-            dueAt = atSchoolTime(date.plusDays(SLIP_DUE_DAYS), "17:00"), permissionSlip = true, fields = emptyList(),
+            dueAt = atSchoolTime(date.plusDays(SLIP_DUE_DAYS), "17:00"), permissionSlip = true,
+            // One required question and one optional, answered in the app (D-120).
+            fields = listOf(
+                FormField("slip-contact", words.contact, null, "TEXT", required = true, options = emptyList()),
+                FormField("slip-notes", words.notes, words.notesHelp, "PARAGRAPH", required = false, options = emptyList()),
+                FormField("slip-lunch", words.lunch, null, "CHOICE", required = false, options = words.lunchOptions),
+            ),
             answeredAt = signed.values.maxOfOrNull { it.signedAt }, answered = trip.any { it.id in signed }, canRespond = true,
+            earlier = EarlierAnswers(answers),
             slip = SlipView(
                 consentText = words.consent, formChecksum = "demo-checksum-1", status = "OPEN",
                 children = trip.map { SlipChild(it.id, it.name, signed[it.id]) }, canSign = true, withdrawOnly = false,
@@ -87,7 +104,7 @@ internal class DemoForms(
                 dueAt = t.dueInDays?.let { atSchoolTime(date.plusDays(it), "17:00") }, permissionSlip = false,
                 fields = listOf(
                     FormField("contact", words.contact, null, "TEXT", required = true, options = emptyList()),
-                    FormField("notes", words.notes, words.notesHelp, "TEXTAREA", required = false, options = emptyList()),
+                    FormField("notes", words.notes, words.notesHelp, "PARAGRAPH", required = false, options = emptyList()),
                 ),
                 answeredAt = null, answered = false, canRespond = true, slip = null,
             )
@@ -109,6 +126,8 @@ private class DemoFormWords(
     val contact: String,
     val notes: String,
     val notesHelp: String,
+    val lunch: String,
+    val lunchOptions: List<String>,
 )
 
 private fun demoFormWords(language: String) = when (language) {
@@ -119,6 +138,8 @@ private fun demoFormWords(language: String) = when (language) {
         "رقم هاتف للطوارئ",
         "معلومات أخرى تودّون إبلاغ المدرسة بها",
         "اتركوه فارغًا إن لم توجد.",
+        "الغداء في يوم الرحلة",
+        listOf("غداء من المنزل", "غداء من المدرسة"),
     )
     "fr" -> DemoFormWords(
         "Autorisation de sortie au musée",
@@ -128,6 +149,8 @@ private fun demoFormWords(language: String) = when (language) {
         "Téléphone en cas d'urgence",
         "Autres informations pour l'établissement",
         "Laisser vide s'il n'y en a pas.",
+        "Déjeuner le jour de la sortie",
+        listOf("Repas apporté de la maison", "Repas de la cantine"),
     )
     else -> DemoFormWords(
         "Museum trip permission",
@@ -137,5 +160,7 @@ private fun demoFormWords(language: String) = when (language) {
         "Emergency contact phone",
         "Anything else the school should know",
         "Leave blank if there is nothing.",
+        "Lunch on the trip day",
+        listOf("Packed lunch from home", "School lunch"),
     )
 }

@@ -52,6 +52,7 @@ import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.api.ApiError
 import com.starucation.core.capability.Module
 import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormSummary
@@ -59,13 +60,15 @@ import com.starucation.core.data.SlipChild
 import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipView
 import com.starucation.core.format.formatCalendarDate
+import com.starucation.core.forms.SlipAnswers
 import com.starucation.core.forms.SlipFlow
 
 /**
  * Forms (step 1.2, feature `forms`; wiring step 3d-2): the list and one form's page. A permission slip is signed here
  * with the name the person types (decision D-081): the full consent text and the step-up notice show before the sign
- * button, the name field starts empty every time, and nothing typed is kept once the page closes. A form that is not
- * a slip, or a slip with a required question, is answered on the school's website: the contract has no route for it.
+ * button, the name field starts empty every time, and nothing typed is kept once the page closes. A slip's questions
+ * of the types the app knows are answered on the page before the name (D-120). A form that is not a slip is answered
+ * on the school's website (the contract has no route for it), and so is a slip with a required question of another type.
  */
 @Composable
 fun FormsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
@@ -194,15 +197,29 @@ private fun LazyListScope.slipPart(f: FormDetail, slip: SlipView, state: FormsSt
     val choosable = if (a.signable) SlipFlow.choosable(slip) else emptySet()
     val busy = state.sign == SlipFlow.State.Sending
     items(slip.children, key = { it.id }) { c -> ChildDecision(c, slip.withdrawOnly, state.decisions[c.id], c.id in choosable && !busy, a.model) }
+    if (!a.signable) slipQuestionsReadOnly(f)
     when {
-        f.needsAnswers -> item { Notice(stringResource(R.string.forms_slip_on_web), NoticeTone.INFO) }
+        f.needsWeb -> item {
+            Notice(stringResource(if (f.mightWipe) R.string.forms_slip_on_web_kept else R.string.forms_slip_on_web), NoticeTone.INFO)
+        }
         !a.canWrite -> item { FamilyMuted(stringResource(R.string.forms_slip_read_only)) }
         !a.signable -> item { FamilyMuted(stringResource(R.string.forms_slip_closed)) }
-        else -> signPart(f, state, a.model, slip.withdrawOnly)
+        else -> {
+            // A withdrawal asks no questions and sends no answers (D-120(3)).
+            if (!slip.withdrawOnly) slipQuestions(f, state, a.model)
+            signPart(f, state, a.model, slip.withdrawOnly)
+        }
     }
     (state.sign as? SlipFlow.State.Signed)?.let { s ->
         item { Notice(stringResource(R.string.forms_signed, s.result.granted.toString(), s.result.declined.toString()), NoticeTone.SUCCESS) }
     }
+}
+
+/** The slip's questions, read only, when it cannot be signed here. */
+private fun LazyListScope.slipQuestionsReadOnly(f: FormDetail) {
+    if (f.fields.isEmpty()) return
+    item { SectionTitle(stringResource(R.string.forms_questions)) }
+    items(f.fields, key = { "q-" + it.id }) { q -> QuestionCard(q, onWeb = false) }
 }
 
 private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: FormsModel, withdrawOnly: Boolean) {
@@ -210,9 +227,12 @@ private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: Form
     item { NameField(state, model) }
     item { ConsentTick(state.consent, enabled = state.sign != SlipFlow.State.Sending) { model.agree(it) } }
     item { FamilyMuted(stringResource(R.string.forms_step_up_notice)) }
-    (state.sign as? SlipFlow.State.Refused)?.let { r -> item { Notice(slipProblem(r.problem), NoticeTone.ERROR) } }
+    // After a signature or a 409 the slip must be read again before it can be signed again (D-120).
+    if (state.needsRead) item { FamilyMuted(stringResource(R.string.forms_read_again)) }
+    if (SlipAnswers.unanswered(f, state.answers).isNotEmpty()) item { FamilyMuted(stringResource(R.string.forms_answers_missing)) }
+    (state.sign as? SlipFlow.State.Refused)?.let { r -> item { Notice(slipProblem(r.problem, onPage = true), NoticeTone.ERROR) } }
     item {
-        val ready = SlipFlow.signature(f, state.decisions, state.typedName, state.consent) != null
+        val ready = !state.needsRead && SlipFlow.signature(f, state.decisions, state.typedName, state.consent, state.answers) != null
         val sending = state.sign == SlipFlow.State.Sending
         PrimaryButton(stringResource(if (sending) R.string.events_sending else R.string.forms_sign), { model.sign() }, enabled = ready && !sending)
     }
@@ -276,12 +296,21 @@ private fun decisionText(d: SlipDecision, withdrawOnly: Boolean): String = strin
 )
 
 @Composable
-private fun slipProblem(p: SlipFlow.Problem): String = when (p) {
+private fun slipProblem(p: SlipFlow.Problem, onPage: Boolean = false): String = when (p) {
     SlipFlow.Problem.WrongCode -> stringResource(R.string.account_code_wrong)
     SlipFlow.Problem.NoAuthenticator -> stringResource(R.string.account_two_step_off)
     SlipFlow.Problem.StepUpNotAccepted -> stringResource(R.string.step_up_not_accepted)
     SlipFlow.Problem.Changed -> stringResource(R.string.forms_changed)
-    is SlipFlow.Problem.Error -> familyProblem(p.error)
+    // A 422 on the slip (a missing or refused answer, name or consent) shows the app's own words and, under them, the
+    // school's own line (D-120, the liaison's decision); on the code prompt it keeps the general text.
+    is SlipFlow.Problem.Error -> if (onPage && p.error is ApiError.Invalid) refusedText((p.error as? ApiError.Invalid)?.message) else familyProblem(p.error)
+}
+
+/** The app's own words for a refused slip, then the school's own line (such as "Required: ..."), as plain text (D-120). */
+@Composable
+private fun refusedText(schoolLine: String?): String {
+    val own = stringResource(R.string.forms_slip_refused)
+    return if (schoolLine.isNullOrBlank()) own else own + "\n" + stringResource(R.string.forms_school_said, isolate(schoolLine))
 }
 
 /** The step-up prompt before a slip is signed. The code is kept on this page only and never saved. */
