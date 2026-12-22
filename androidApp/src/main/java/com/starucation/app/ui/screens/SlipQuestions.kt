@@ -1,5 +1,10 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.app.ui.theme.StarColors
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -128,16 +133,22 @@ private fun AnswerDay(a: Asked, enabled: Boolean, onDay: (String) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val chosen = (a.input as? AnswerInput.Typed)?.text?.let(::dayOf)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-        Text(isolate(a.q.label), style = MaterialTheme.typography.titleSmall)
+        QuestionTitle(a)
         Text(
             chosen?.let { formatCalendarDate(it, monthNames()) } ?: stringResource(R.string.forms_no_day),
             style = MaterialTheme.typography.bodyLarge,
         )
-        FamilyMuted(underLine(a))
         Row(horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
             // While the slip is being sent the buttons are not offered at all (the kit's button has no disabled state).
-            if (enabled) QuietButton(stringResource(R.string.forms_choose_day), { picking = true })
-            if (enabled && chosen != null && !a.q.required) QuietButton(stringResource(R.string.forms_clear_answer), { onDay("") })
+            // Each button names its question, so two date questions never sound alike to TalkBack.
+            val choose = stringResource(R.string.forms_choose_day)
+            val clear = stringResource(R.string.forms_clear_answer)
+            val chooseFor = stringResource(R.string.forms_choose_day_for, isolate(a.q.label))
+            val clearFor = stringResource(R.string.forms_clear_answer_for, isolate(a.q.label))
+            if (enabled) QuietButton(choose, { picking = true }, Modifier.semantics { contentDescription = chooseFor })
+            if (enabled && chosen != null && !a.q.required) {
+                QuietButton(clear, { onDay("") }, Modifier.semantics { contentDescription = clearFor })
+            }
         }
     }
     if (!picking) return
@@ -160,14 +171,17 @@ private fun AnswerDay(a: Asked, enabled: Boolean, onDay: (String) -> Unit) {
 @Composable
 private fun AnswerOptions(a: Asked, enabled: Boolean, many: Boolean, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
-        Text(isolate(a.q.label), style = MaterialTheme.typography.titleSmall)
-        FamilyMuted(underLine(a))
+        QuestionTitle(a)
         for (option in a.q.options) {
             val on = picked(a.input, option)
+            // Ticks are toggleable (TalkBack says "checked"), radios selectable (it says "selected").
+            val pick = if (many) {
+                Modifier.toggleable(value = on, enabled = enabled, role = Role.Checkbox, onValueChange = { onPick(option) })
+            } else {
+                Modifier.selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onPick(option) })
+            }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).selectable(
-                    selected = on, enabled = enabled, role = if (many) Role.Checkbox else Role.RadioButton, onClick = { onPick(option) },
-                ),
+                Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).then(pick),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),
             ) {
@@ -177,6 +191,17 @@ private fun AnswerOptions(a: Asked, enabled: Boolean, many: Boolean, onPick: (St
             }
         }
     }
+}
+
+/** The question's label, then its help, need and problem; a problem is also announced to TalkBack as an error. */
+@Composable
+private fun QuestionTitle(a: Asked) {
+    Text(isolate(a.q.label), style = MaterialTheme.typography.titleSmall)
+    val problem = a.problem?.let { answerProblemText(it) }
+    Text(
+        underLine(a), style = MaterialTheme.typography.bodySmall, color = if (problem != null) StarColors.error else StarColors.textMuted,
+        modifier = if (problem != null) Modifier.semantics { error(problem) } else Modifier,
+    )
 }
 
 private fun picked(input: AnswerInput?, option: String): Boolean = when (input) {

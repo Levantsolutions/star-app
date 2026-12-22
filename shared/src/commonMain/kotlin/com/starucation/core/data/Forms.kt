@@ -163,7 +163,22 @@ data class FormDetail(
      * A required question the app cannot answer (D-120): such a slip is signed on the school's website. Questions the
      * app answers, and optional ones it does not, leave the slip signable here.
      */
-    val needsWeb: Boolean get() = fields.any { it.required && it.answer == null }
+    val needsWeb: Boolean get() = fields.any { it.required && it.answer == null } || mightWipe
+
+    /**
+     * The guardian answered before, and a question the app does not answer (`FILE`, `SIGNATURE`) has no earlier value
+     * the app could send back. The platform replaces the whole response, so signing here could wipe an answer given on
+     * the web (for example one stored in a shape the app does not read): such a slip is signed on the website (D-120). A
+     * withdrawal sends no answers, so it is never held up by this.
+     */
+    val mightWipe: Boolean get() =
+        answered && slip != null && !slip.withdrawOnly && fields.any { q ->
+            val v = earlier.values[q.id]
+            val kind = q.answer
+            // A question the app does not answer, with nothing it could send back; or an earlier answer in a shape the
+            // app cannot show for its question (a list for a text question, say).
+            if (kind == null) v == null else v != null && (kind == AnswerKind.MANY) != (v is SlipValue.Texts)
+        }
 
     /** The questions the app answers on this slip, in the form's order. */
     val answerable: List<FormField> get() = fields.filter { it.answer != null }

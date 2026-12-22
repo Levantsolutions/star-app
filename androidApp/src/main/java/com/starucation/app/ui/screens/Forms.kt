@@ -199,7 +199,9 @@ private fun LazyListScope.slipPart(f: FormDetail, slip: SlipView, state: FormsSt
     items(slip.children, key = { it.id }) { c -> ChildDecision(c, slip.withdrawOnly, state.decisions[c.id], c.id in choosable && !busy, a.model) }
     if (!a.signable) slipQuestionsReadOnly(f)
     when {
-        f.needsWeb -> item { Notice(stringResource(R.string.forms_slip_on_web), NoticeTone.INFO) }
+        f.needsWeb -> item {
+            Notice(stringResource(if (f.mightWipe) R.string.forms_slip_on_web_kept else R.string.forms_slip_on_web), NoticeTone.INFO)
+        }
         !a.canWrite -> item { FamilyMuted(stringResource(R.string.forms_slip_read_only)) }
         !a.signable -> item { FamilyMuted(stringResource(R.string.forms_slip_closed)) }
         else -> {
@@ -225,10 +227,12 @@ private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: Form
     item { NameField(state, model) }
     item { ConsentTick(state.consent, enabled = state.sign != SlipFlow.State.Sending) { model.agree(it) } }
     item { FamilyMuted(stringResource(R.string.forms_step_up_notice)) }
+    // After a signature or a 409 the slip must be read again before it can be signed again (D-120).
+    if (state.needsRead) item { FamilyMuted(stringResource(R.string.forms_read_again)) }
     if (SlipAnswers.unanswered(f, state.answers).isNotEmpty()) item { FamilyMuted(stringResource(R.string.forms_answers_missing)) }
     (state.sign as? SlipFlow.State.Refused)?.let { r -> item { Notice(slipProblem(r.problem, onPage = true), NoticeTone.ERROR) } }
     item {
-        val ready = SlipFlow.signature(f, state.decisions, state.typedName, state.consent, state.answers) != null
+        val ready = !state.needsRead && SlipFlow.signature(f, state.decisions, state.typedName, state.consent, state.answers) != null
         val sending = state.sign == SlipFlow.State.Sending
         PrimaryButton(stringResource(if (sending) R.string.events_sending else R.string.forms_sign), { model.sign() }, enabled = ready && !sending)
     }

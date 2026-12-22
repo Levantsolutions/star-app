@@ -35,6 +35,11 @@ data class FormsState(
      */
     val answers: Map<String, AnswerInput> = emptyMap(),
     val consent: Boolean = false,
+    /**
+     * True after a signature or a 409 until the slip has been read again: the answers start again from the platform's
+     * copy, and signing from an old read could send a partial set that wipes earlier answers (D-120).
+     */
+    val needsRead: Boolean = false,
     val sign: SlipFlow.State = SlipFlow.State.Idle,
 ) {
     override fun toString(): String = "FormsState(openId=$openId, decisions=${decisions.size}, answers=${answers.size}, sign=$sign, name=<redacted>)"
@@ -89,7 +94,7 @@ class FormsModel(
         val changed = held != null && fresh != null && (held.slip?.formChecksum != fresh.slip?.formChecksum || held.fields != fresh.fields)
         // The page starts from the guardian's earlier answers: when it first loads, when the slip changed, and after a
         // signature (the platform now holds what was sent).
-        val prefill = fresh != null && (startAgain || held == null || changed || held.answeredAt != fresh.answeredAt)
+        val prefill = fresh != null && (startAgain || _state.value.needsRead || held == null || changed || held.answeredAt != fresh.answeredAt)
         if (changed) {
             // A request or step-up still on its way belongs to the old wording: it is dropped, and its answer can no
             // longer land on this page.
@@ -97,7 +102,7 @@ class FormsModel(
             page++
         }
         val base = if (changed) _state.value.cleared() else _state.value
-        val withAnswers = if (prefill && fresh != null) base.copy(answers = SlipAnswers.prefill(fresh)) else base
+        val withAnswers = if (prefill && fresh != null) base.copy(answers = SlipAnswers.prefill(fresh), needsRead = false) else base
         _state.value = withAnswers.copy(detail = r.toLoad(_state.value.detail))
     }
 
@@ -138,7 +143,7 @@ class FormsModel(
         val s = _state.value
         val id = s.openId ?: return
         val detail = (s.detail as? Load.Ready)?.value ?: return
-        if (s.sign == SlipFlow.State.Sending || s.sign is SlipFlow.State.StepUp) return
+        if (s.sign == SlipFlow.State.Sending || s.sign is SlipFlow.State.StepUp || s.needsRead) return
         val signature = SlipFlow.signature(detail, s.decisions, s.typedName, s.consent, s.answers) ?: return
         _state.value = s.copy(sign = SlipFlow.State.Sending)
         val asked = page
@@ -171,14 +176,14 @@ class FormsModel(
         }
         when (result) {
             is SlipFlow.State.Signed -> {
-                _state.value = _state.value.cleared().copy(sign = result)
+                _state.value = _state.value.cleared().copy(sign = result, needsRead = true)
                 refreshDetail(id, startAgain = true)
             }
             is SlipFlow.State.Refused -> {
                 (result.problem as? SlipFlow.Problem.Error)?.let { onError(it.error) }
                 if (result.problem == SlipFlow.Problem.Changed) {
                     // The wording changed or the slip closed: it is read again, and chosen again from nothing.
-                    _state.value = _state.value.cleared().copy(sign = result)
+                    _state.value = _state.value.cleared().copy(sign = result, needsRead = true)
                     refreshDetail(id, startAgain = true)
                 } else {
                     _state.value = _state.value.copy(sign = result)
@@ -195,7 +200,8 @@ class FormsModel(
         _state.value = change(s).copy(sign = SlipFlow.State.Idle)
     }
 
-    private fun FormsState.cleared() = copy(decisions = emptyMap(), typedName = "", answers = emptyMap(), consent = false, sign = SlipFlow.State.Idle)
+    private fun FormsState.cleared() =
+        copy(decisions = emptyMap(), typedName = "", answers = emptyMap(), consent = false, sign = SlipFlow.State.Idle, needsRead = false)
 
     /** Anything the client throws shows as a problem on screen, never a crash or an endless spinner. */
     private suspend fun <T> guarded(call: suspend () -> ApiResult<T>): ApiResult<T> =

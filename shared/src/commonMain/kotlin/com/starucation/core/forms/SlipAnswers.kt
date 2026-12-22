@@ -78,7 +78,7 @@ object SlipAnswers {
             AnswerKind.SHORT, AnswerKind.LONG -> if (text(input).length > kind.maxLength) AnswerProblem.TOO_LONG else null
             AnswerKind.NUMBER -> if (number(text(input)) == null) AnswerProblem.NOT_A_NUMBER else null
             AnswerKind.DATE -> if (!isDay(text(input))) AnswerProblem.NOT_A_DATE else null
-            AnswerKind.ONE -> if (text(input) !in q.options) AnswerProblem.NOT_AN_OPTION else null
+            AnswerKind.ONE -> if ((input as? AnswerInput.Typed)?.text !in q.options) AnswerProblem.NOT_AN_OPTION else null
             AnswerKind.MANY -> if (input is AnswerInput.Picked) null else AnswerProblem.NOT_AN_OPTION
         }
     }
@@ -87,7 +87,9 @@ object SlipAnswers {
     private fun valueOf(q: FormField, kind: AnswerKind, input: AnswerInput?): SlipValue? {
         if (problemOf(q, kind, input) != null || input == null) return null
         return when (kind) {
-            AnswerKind.SHORT, AnswerKind.LONG, AnswerKind.DATE, AnswerKind.ONE -> text(input).takeIf { it.isNotEmpty() }?.let { SlipValue.Text(it) }
+            AnswerKind.SHORT, AnswerKind.LONG, AnswerKind.DATE -> text(input).takeIf { it.isNotEmpty() }?.let { SlipValue.Text(it) }
+            // An option is sent exactly as the form lists it, spaces and all.
+            AnswerKind.ONE -> (input as? AnswerInput.Typed)?.text?.let { SlipValue.Text(it) }
             AnswerKind.NUMBER -> number(text(input))?.let { SlipValue.Number(it) }
             AnswerKind.MANY -> (input as AnswerInput.Picked).options.let { chosen -> q.options.filter { it in chosen }.distinct() }
                 .takeIf { it.isNotEmpty() }?.let { SlipValue.Texts(it) }
@@ -96,14 +98,37 @@ object SlipAnswers {
 
     private fun text(input: AnswerInput): String = (input as? AnswerInput.Typed)?.text?.trim().orEmpty()
 
-    /** A plain decimal number, with a point or a comma before the fraction; finite. No grouping, no exponent. */
+    /**
+     * A plain decimal number, with a point or a comma before the fraction; finite. No grouping, no exponent, and no
+     * point or comma before exactly three digits.
+     */
     fun number(text: String): Double? {
         val t = text.trim()
         if (t.length > AnswerKind.NUMBER.maxLength || !NUMBER.matches(t)) return null
+        // "1,000" and "1.000" could be a thousand or one, by language: either mark before exactly three digits is
+        // refused rather than guessed.
+        if (THOUSANDS.containsMatchIn(t)) return null
         return t.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
-    private fun numberText(d: Double): String = if (d == kotlin.math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
+    /** A number as a person would write it: never in exponent form, so it passes [number] again. */
+    fun numberText(d: Double): String {
+        if (d == kotlin.math.floor(d) && kotlin.math.abs(d) < 1e15) return d.toLong().toString()
+        val raw = d.toString()
+        val e = raw.indexOfAny(charArrayOf('E', 'e'))
+        if (e < 0) return raw
+        val sign = if (raw.startsWith("-")) "-" else ""
+        val mantissa = raw.substring(sign.length, e)
+        val exp = raw.substring(e + 1).toInt()
+        val digits = mantissa.replace(".", "")
+        val point = mantissa.indexOf('.').let { if (it < 0) mantissa.length else it } + exp
+        val plain = when {
+            point <= 0 -> "0." + "0".repeat(-point) + digits
+            point >= digits.length -> digits + "0".repeat(point - digits.length)
+            else -> digits.substring(0, point) + "." + digits.substring(point)
+        }
+        return sign + plain.trimStart('0').let { if (it.startsWith(".") || it.isEmpty()) "0$it" else it }
+    }
 
     /** A real calendar day written `yyyy-MM-dd`. */
     fun isDay(text: String): Boolean {
@@ -116,6 +141,7 @@ object SlipAnswers {
     }
 
     private val NUMBER = Regex("^[+-]?[0-9]+([.,][0-9]+)?$")
+    private val THOUSANDS = Regex("[.,][0-9]{3}$")
     private val DAY = Regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
 }
 

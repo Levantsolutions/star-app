@@ -188,6 +188,47 @@ class SlipFlowTest {
     }
 
     @Test
+    fun aCommaBeforeThreeDigitsIsRefusedNotGuessed() {
+        assertNull(SlipAnswers.number("1,000"))
+        assertNull(SlipAnswers.number("12,345"))
+        assertEquals(3.5, SlipAnswers.number("3,5"))
+        assertEquals(1.25, SlipAnswers.number("1,25"))
+        assertEquals(1.0001, SlipAnswers.number("1,0001"))
+        assertNull(SlipAnswers.number("1.000"), "a thousand in German, one in English: refused")
+        assertEquals(1.5, SlipAnswers.number("1.5"))
+    }
+
+    @Test
+    fun anEarlierNumberIsWrittenSoItCanBeSentAgain() {
+        for (d in listOf(1e-5, 0.000123, 1.5e15, 2.5e20, -4.2e-7, 12.0, -3.25, 0.1, 0.25)) {
+            val text = SlipAnswers.numberText(d)
+            assertFalse('E' in text || 'e' in text, text)
+            assertEquals(d, SlipAnswers.number(text), "$d written as $text")
+        }
+    }
+
+    @Test
+    fun anOptionIsComparedAndSentExactlyAsListed() {
+        val spaced = lunch.copy(options = listOf(" Packed ", "School"))
+        val d = detail(fields = listOf(contact, spaced))
+        val s = assertNotNull(SlipFlow.signature(d, both, "N", true, mapOf("q1" to t("a"), "q6" to t(" Packed "))))
+        assertEquals(SlipValue.Text(" Packed "), s.answers["q6"])
+        assertEquals(AnswerProblem.NOT_AN_OPTION, SlipAnswers.check(d, mapOf("q1" to t("a"), "q6" to t("Packed")))["q6"])
+    }
+
+    @Test
+    fun anEarlierAnswerTheAppCannotReadBackSendsTheSlipToTheWeb() {
+        val answeredBefore = detail(fields = listOf(contact, upload)).copy(answered = true)
+        assertTrue(answeredBefore.needsWeb, "a FILE answer given on the web might be wiped")
+        val readBack = answeredBefore.copy(earlier = EarlierAnswers(mapOf("q3" to SlipValue.Text("https://files.example/f.pdf"))))
+        assertFalse(readBack.needsWeb, "its value is sent back unchanged")
+        assertFalse(detail(fields = listOf(contact, upload)).needsWeb, "nothing answered before, nothing to wipe")
+        assertFalse(detail(slip(withdrawOnly = true), fields = listOf(contact, upload)).copy(answered = true).needsWeb, "a withdrawal sends no answers")
+        val wrongShape = detail(fields = listOf(contact)).copy(answered = true, earlier = EarlierAnswers(mapOf("q1" to SlipValue.Texts(listOf("a")))))
+        assertTrue(wrongShape.mightWipe, "an earlier answer the page cannot show would be wiped")
+    }
+
+    @Test
     fun aWithdrawalAsksNoQuestionsAndSendsNoAnswers() {
         val d = detail(slip(withdrawOnly = true), fields = listOf(contact))
         assertEquals(emptyList(), SlipAnswers.unanswered(d, emptyMap()))

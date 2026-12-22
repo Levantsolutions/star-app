@@ -47,9 +47,11 @@ class FormsModelTest {
         var answers = ArrayDeque<ApiResult<SlipResult>>()
         var stepUp: StepUpAnswer = StepUpAnswer.Confirmed(false, "2027-01-10T10:05:00Z")
         var reads = 0
+        var offline = false
         override suspend fun forms(): ApiResult<List<FormSummary>> = ApiResult.Ok(emptyList())
         override suspend fun form(id: String): ApiResult<FormDetail> {
             reads++
+            if (offline) return ApiResult.Failed(ApiError.Offline)
             return if (id == detail.id) ApiResult.Ok(detail) else ApiResult.Failed(ApiError.NotFound)
         }
         override suspend fun signSlip(id: String, signature: SlipSignature): ApiResult<SlipResult> {
@@ -407,5 +409,29 @@ class FormsModelTest {
             ),
             fake.sent.single().answers,
         )
+    }
+
+    @Test
+    fun afterSigningTheSlipMustBeReadAgainBeforeSigningAgain() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ok
+        fake.answers += ok
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.answer("q2", "optional note")
+        val reads = fake.reads
+        fake.offline = true
+        m.sign()
+        assertEquals(reads + 1, fake.reads)
+        assertTrue("the re-read failed, so the page waits for a fresh one", m.state.value.needsRead)
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        assertEquals("nothing that could wipe the optional answer is sent", 1, fake.sent.size)
+        fake.offline = false
+        m.open("f1")
+        assertFalse(m.state.value.needsRead)
     }
 }
