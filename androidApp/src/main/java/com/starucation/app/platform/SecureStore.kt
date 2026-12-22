@@ -16,13 +16,13 @@ import kotlin.io.encoding.Base64
  * Each entry is bound to its name (associated data), so entries cannot be swapped.
  * Not backed up (see data_extraction_rules.xml).
  */
-class SecureStore(context: Context, private val fileName: String) {
+class SecureStore(private val context: Context, private val fileName: String) {
     private val dir = File(context.noBackupFilesDir, "secure").apply { mkdirs() }
-    private val aead: Aead
-
-    init {
+    // Unwrapping the key through the Keystore is slow, so it happens at first use, not when the app builds its stores
+    // on the main thread at start (PERF-1). Once only, even when two threads ask at the same time.
+    private val aead: Aead by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AeadConfig.register()
-        aead = AndroidKeysetManager.Builder()
+        AndroidKeysetManager.Builder()
             .withSharedPref(context, "star_keyset_$fileName", "star_keyset_prefs")
             .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
             .withMasterKeyUri("android-keystore://star_master_$fileName")

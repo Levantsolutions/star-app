@@ -73,14 +73,27 @@ sealed interface Screen {
     data class Demo(val personaId: String, val source: DemoSource) : Screen
     /** The platform (426) or the verified app config says this version is too old. */
     data object UpdateRequired : Screen
+
+    /**
+     * The first moments of a start, while a saved session is read and decrypted off the main thread (PERF-2). Shows
+     * nothing of any account; the app lock is decided before the session it opens is first drawn.
+     */
+    data object Starting : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = (app as StarApplication).graph
-    private val _screen = MutableStateFlow<Screen>(Screen.Welcome)
+    private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen
 
     private var flow: SignInFlow? = null
+
+    /**
+     * The app was away long enough while the saved session was still being opened (PERF-2): the lock is decided when
+     * that session first shows, in the same frame, so not one frame of it is drawn unlocked. Kept here, not in the
+     * activity, so an activity made again before the session opens does not lose it.
+     */
+    val coldLockPending = androidx.compose.runtime.mutableStateOf(false)
 
     /**
      * Suggests new recovery codes after one was used or when few are left (D-115); in memory, ends with the session.
@@ -97,13 +110,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val webOrigin: String get() = graph.host.origin
 
     init {
-        when {
-            graph.updateRequiredByConfig() -> _screen.value = Screen.UpdateRequired
-            else -> graph.savedSession()?.let { saved ->
-                if (!saved.isExpired(System.currentTimeMillis())) _screen.value = enterSessionScreen(saved)
-                else _screen.value = Screen.SignIn(again = true)
-            }
+        // The config, the saved session and its two encrypted stores are read on the IO threads, not before the
+        // first frame (PERF-2); the screen then moves on from Starting, once.
+        viewModelScope.launch {
+            val opened = withContext(Dispatchers.IO) { openAtStart() }
+            if (_screen.value == Screen.Starting) _screen.value = opened
         }
+    }
+
+    /** What the app opens on: the update screen, a saved session that has not expired, sign-in again, or Welcome. */
+    private fun openAtStart(): Screen {
+        if (graph.updateRequiredByConfig()) return Screen.UpdateRequired
+        val saved = graph.savedSession() ?: return Screen.Welcome
+        if (saved.isExpired(System.currentTimeMillis())) return Screen.SignIn(again = true)
+        return enterSessionScreen(saved)
     }
 
     private fun newFlow() = SignInFlow(graph.api(), System::currentTimeMillis)
