@@ -21,10 +21,10 @@ internal class SessionSeal(private val lock: LockLayer, private val clearOffline
             val sealed = lock.sealOrNull(name, text) ?: if (turnOn()) lock.sealOrNull(name, text) else null
             if (sealed != null) return Stored(sealed, sealed = true)
         }
-        if (lock.active()) {
-            lock.turnOff()
-            clearOffline()
-        }
+        // The lock key goes too when nothing was sealed yet (one made ahead at a sign-in for a person whose lock is off).
+        val wasActive = lock.active()
+        lock.turnOff()
+        if (wasActive) clearOffline()
         return Stored(text, sealed = false)
     }
 

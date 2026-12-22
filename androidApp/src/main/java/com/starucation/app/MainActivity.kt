@@ -143,6 +143,13 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) handler.postDelayed(lockInBackground, LOCK_AFTER_MILLIS)
     }
 
+    override fun onDestroy() {
+        // A timer left by this activity never fires on the shared ViewModel after it is made again (a language or
+        // dark-mode change): the new activity posts its own at its next stop (D-142).
+        handler.removeCallbacks(lockInBackground)
+        super.onDestroy()
+    }
+
     override fun onStart() {
         super.onStart()
         handler.removeCallbacks(lockInBackground)

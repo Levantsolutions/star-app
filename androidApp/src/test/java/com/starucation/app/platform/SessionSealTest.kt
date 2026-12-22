@@ -118,4 +118,12 @@ class SessionSealTest {
         assertTrue(lock.open(lock.unlockCipher()))
         assertEquals("{token}", seal.sessionFromStore("sessions", stored.text))
     }
+
+    @Test
+    fun aKeyMadeAheadForAPersonWhoseLockIsOffDoesNotStay() {
+        lock.prepare()
+        seal.session(wanted = false, name = "sessions", text = "{token}")
+        assertNull(keys.pair)
+        assertEquals(0, offlineCleared)
+    }
 }
