@@ -265,6 +265,7 @@
     <string name="module_screen_pending">Cette partie de l’application s’ouvrira quand la plateforme la rendra disponible.</string>
 
     <string name="notifications_mark_all">Tout marquer comme lu</string>
+    <string name="notifications_read_failed">Impossible de marquer comme lu. %1$s</string>
     <string name="notifications_empty">Aucune notification pour le moment.</string>
     <string name="notifications_unread">Non lu</string>
     <string name="notifications_on_web">S\'ouvre sur le site de l\'école</string>

@@ -71,6 +71,7 @@ import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.app.ui.theme.StarThemes
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.model.Role
@@ -235,7 +236,7 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun killSwitches(): Set<Module> = graph.killSwitches()
+    private fun killSwitches(): KillSwitches = graph.killSwitches()
 
     // ---- UI -----------------------------------------------------------------
 

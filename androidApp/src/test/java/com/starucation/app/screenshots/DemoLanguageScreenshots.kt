@@ -107,7 +107,7 @@ class DemoLanguageScreenshots {
                 StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = language == AppLanguage.AR, dark = dark) {
                     InLanguage(language) {
                         val model = remember {
-                            ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = DEMO_CLOCK)
+                            ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = DEMO_CLOCK)
                         }
                         Shell(
                             model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,

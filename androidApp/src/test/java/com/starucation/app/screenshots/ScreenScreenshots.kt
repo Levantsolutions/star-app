@@ -221,7 +221,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
         shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark, act = act) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     .also { it.webOrigin = webOrigin }.also(prepare)
             }
             Shell(
@@ -247,7 +247,7 @@ abstract class ScreenScreenshots(private val lang: String) {
             AsTheAppDoes(1f) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = role.usesFamilyFace, arabic = arabic, displaySize = size, dark = dark) {
                     val model = remember {
-                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                        ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     }
                     Shell(
                         model, StarThemeName.CLASSIC, {}, demoBar = { DemoBar(roleName(persona.role), {}, {}) }, settings = null,
@@ -337,7 +337,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     ) = shot(name, familyFace = false, dark = dark) {
         val principal = data.personasOf(school).first { it.role == Role.PRINCIPAL }.id
         val source = DemoSource(data, DemoProgress(Memory()), principal, { CalendarDate(2026, 12, 7) }, { "2026-12-07T09:40:00Z" })
-        val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }) }
+        val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }) }
         Shell(model, StarThemeName.CLASSIC, {}, demoBar = null, initialTab = Tab.Settings, settings = { padding ->
             SettingsScreen(
                 padding,
@@ -449,7 +449,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             // The app's Scaffold paints the page; without it the shot's root is see-through and dark mode showed a light page.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
@@ -479,7 +479,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         shot("demo_guardian_$name", fontScale = fontScale) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 model.notices.refresh()
@@ -535,7 +535,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         shot("demo_guardian_$name", fontScale = fontScale, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             // In the app the shell draws the canvas behind the screen; here the shot draws it, so dark mode reads right.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) { TimetableScreen(PaddingValues(0.dp), model) }
@@ -710,7 +710,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         shot("demo_teacher_$name", familyFace = false, fontScale = fontScale, size = size, dark = dark) {
             val model = remember {
-                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
+                ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
             }
             // The screen's own background, as the shell gives it, so dark text sits on the dark canvas.
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
@@ -748,7 +748,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         // Real mode: the same screen over a source that says it is the platform, so the screen shows "not available".
         val source = if (real) object : SchoolDataSource by demo { override val mode = SchoolDataSource.Mode.PLATFORM } else demo
         shot("demo_guardian_$name", familyFace = true, size = size, dark = dark) {
-            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK) }
+            val model = remember { ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { com.starucation.core.capability.KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK) }
             Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
                 RaiseConcernScreen(PaddingValues(0.dp), model, startWith = view, triedForTest = tried)
             }

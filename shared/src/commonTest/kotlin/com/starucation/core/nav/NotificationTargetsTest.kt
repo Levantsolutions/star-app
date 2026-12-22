@@ -90,7 +90,7 @@ class NotificationTargetsTest {
         // A feature the answer lacks, or a kill switch, hides the screen.
         val noFees = CapabilityEngine(CapabilityAnswer(mapOf(Module.MESSAGES to Access(true, true)), "1.2"))
         assertEquals(NotificationTarget.Web("/portal/fees"), NotificationTargets.target(note(NotificationRoute("fees", null)), Role.GUARDIAN, noFees, true))
-        val paused = CapabilityEngine(CapabilityAnswer(Module.entries.associateWith { Access(true, true) }, "1.2"), killSwitches = setOf(Module.FEES))
+        val paused = CapabilityEngine(CapabilityAnswer(Module.entries.associateWith { Access(true, true) }, "1.2"), killSwitches = com.starucation.core.capability.KillSwitches.of(Module.FEES))
         assertEquals(NotificationTarget.Web("/portal/fees"), NotificationTargets.target(note(NotificationRoute("fees", null)), Role.GUARDIAN, paused, true))
     }
 

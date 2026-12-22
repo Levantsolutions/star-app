@@ -5,6 +5,7 @@ import com.starucation.core.offline.OfflineSource
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.Refusal
+import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.capability.CapabilityEngine
 import com.starucation.core.capability.Module
@@ -43,6 +44,8 @@ data class ShellState(
     /** The same for the notifications list. */
     val notificationsSavedAt: Long? = null,
     val notifications: Load<List<NotificationItem>> = Load.Loading,
+    /** Why the last mark-as-read did not go through, until one does (STATE-9). */
+    val readProblem: ApiError? = null,
     val unread: Int = 0,
     val nextCursor: String? = null,
     val signRequests: Load<List<SignRequest>> = Load.Loading,
@@ -74,7 +77,7 @@ class ShellMemory(
 class ShellModel(
     private val source: SchoolDataSource,
     private val scope: CoroutineScope,
-    private val killSwitches: () -> Set<Module>,
+    private val killSwitches: () -> KillSwitches,
     /** The session ended: null to sign in again, or the refusal that ended it for good (a pupil's `student_web_only`). */
     private val onSignInAgain: (Refusal?) -> Unit,
     private val onUpdateRequired: () -> Unit,
@@ -167,13 +170,22 @@ class ShellModel(
             return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
         }
 
+    init {
+        // In force before any call, even one a screen starts before [start] has read the capability answer (SEC-1).
+        source.useKillSwitches(killSwitches())
+    }
+
     fun start() {
         scope.launch {
             val me = source.me().orHandle() ?: return@launch
             val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
-            val children = (source.children() as? ApiResult.Ok)?.value.orEmpty()
+            val children = childrenOrHandle()
+            // Read again just before the screens take them, so a config applied meanwhile (pull to refresh) is the one
+            // both the screens and the source use.
+            val switches = killSwitches()
+            source.useKillSwitches(switches)
             _state.value = _state.value.copy(
-                me = me, engine = CapabilityEngine(caps, killSwitches()), children = children, schoolTimeZone = caps.schoolTimeZone,
+                me = me, engine = CapabilityEngine(caps, switches), children = children, schoolTimeZone = caps.schoolTimeZone,
                 schoolLocale = caps.schoolLocale,
                 selectedChild = children.firstOrNull { memory.lastChild.isLast(it.id) }?.id ?: children.firstOrNull()?.id,
             )
@@ -192,7 +204,9 @@ class ShellModel(
 
     /** Applies the kill switches of the config in use now, after a pull to refresh synced it (D-114). */
     fun applyKillSwitches() {
-        _state.value = _state.value.copy(engine = _state.value.engine.withKillSwitches(killSwitches()))
+        val switches = killSwitches()
+        source.useKillSwitches(switches)
+        _state.value = _state.value.copy(engine = _state.value.engine.withKillSwitches(switches))
     }
 
     suspend fun refreshToday() {
@@ -223,11 +237,22 @@ class ShellModel(
 
     fun markRead(ids: List<String>) = scope.launch {
         if (ids.isEmpty()) return@launch
-        if (source.markRead(ids.take(100)) is ApiResult.Ok) refreshNotifications()
+        if (readSettled(source.markRead(ids.take(100)))) refreshNotifications()
     }
 
     fun markAllRead() = scope.launch {
-        if (source.markAllRead() is ApiResult.Ok) { refreshNotifications(); refreshToday() }
+        if (readSettled(source.markAllRead())) { refreshNotifications(); refreshToday() }
+    }
+
+    /**
+     * A mark-as-read answer: a refusal goes through the shell like any other (a 401 signs out, a 426 shows the update
+     * screen; SEC-7) and leaves a line on the notifications screen until the next one works (STATE-9).
+     */
+    private fun readSettled(r: ApiResult<Unit>): Boolean {
+        val error = (r as? ApiResult.Failed)?.error
+        if (error != null) handle(error)
+        _state.value = _state.value.copy(readProblem = error)
+        return error == null
     }
 
     suspend fun refreshSignRequests() {
@@ -289,6 +314,15 @@ class ShellModel(
                 handle(r.error)
                 _state.value = _state.value.copy(approvals = Load.Failed(r.error))
             }
+        }
+    }
+
+    /** The children, or none: a refusal goes through the shell too (SEC-7), except "not for this account". */
+    private suspend fun childrenOrHandle(): List<Child> = when (val r = source.children()) {
+        is ApiResult.Ok -> r.value
+        is ApiResult.Failed -> {
+            if (r.error != ApiError.NotOpenToApp) handle(r.error)
+            emptyList()
         }
     }
 
