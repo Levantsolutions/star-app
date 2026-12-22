@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.SchoolDataSource
+import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.MailFolder
 import com.starucation.core.data.MailItem
 import com.starucation.core.data.MailPage
@@ -74,7 +75,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -165,7 +171,7 @@ abstract class ScreenScreenshots(private val lang: String) {
 
     private fun shot(
         name: String, familyFace: Boolean = true, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT,
-        dark: Boolean = false, window: Boolean = false, content: @Composable () -> Unit,
+        dark: Boolean = false, window: Boolean = false, act: () -> Unit = {}, content: @Composable () -> Unit,
     ) {
         assumeTrue("$name is drawn in English and Arabic only", everyScreen || name in LATIN_SET)
         compose.setContent {
@@ -173,6 +179,8 @@ abstract class ScreenScreenshots(private val lang: String) {
                 StarTheme(StarThemeName.CLASSIC, familyFace = familyFace, arabic = arabic, displaySize = size, dark = dark) { content() }
             }
         }
+        compose.waitForIdle()
+        act()
         compose.waitForIdle()
         // A dialog is its own window: [window] captures the whole screen, as the display-size sheet does.
         if (window) captureScreenRoboImage("src/test/screenshots/${name}_$lang.png")
@@ -200,7 +208,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
-        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null,
+        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null, act: () -> Unit = {},
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -211,7 +219,7 @@ abstract class ScreenScreenshots(private val lang: String) {
         )
         val source = wrap(if (offline) offlineCopyOf(demoSource) else demoSource)
         // Family and student screens use the friendly face, staff screens the dense one, as in the app.
-        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark) {
+        shot("demo_${role.name.lowercase()}_$name", familyFace = role.usesFamilyFace, fontScale = fontScale, size = size, dark = dark, act = act) {
             val model = remember {
                 ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { emptySet() }, {}, {}, hourOfDay = { 9 }, clock = FIXED_CLOCK)
                     .also { it.webOrigin = webOrigin }.also(prepare)
@@ -601,6 +609,10 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianSlip() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip", focus = SLIP)
     @Test fun guardianSlipDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_dark", dark = true, focus = SLIP)
     @Test fun guardianSlipLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_text200", fontScale = 2f, focus = SLIP)
+    // The slip's questions answered in the app (D-120), scrolled to them: the required answer, the optional one, the name.
+    @Test fun guardianSlipAnswers() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers", focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
+    @Test fun guardianSlipAnswersDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers_dark", dark = true, focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
+    @Test fun guardianSlipAnswersLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers_text200", fontScale = 2f, focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianNoticeCancel() = childPage("notice_cancel", askCancel = true)
@@ -993,6 +1005,31 @@ private val LATIN_SET = setOf(
 /** The demo's priced class trip, the event page with the most on it. */
 private const val TRIP = "demo-event-trip"
 private const val SLIP = "demo-form-trip-slip"
+
+/** Opens the demo slip and fills it in as a person would: a decision, both answers, the name and the consent tick. */
+private fun fillSlip(m: ShellModel, arabic: Boolean) {
+    m.forms.open(SLIP)
+    val child = (m.forms.state.value.detail as Load.Ready).value.slip!!.children.first().id
+    m.forms.choose(child, SlipDecision.GRANTED)
+    m.forms.answer("slip-contact", "0100 000 000")
+    m.forms.answer("slip-notes", if (arabic) "يحمل بخاخ الربو في حقيبته." else "Carries an asthma inhaler in the bag.")
+    val lunch = (m.forms.state.value.detail as Load.Ready).value.fields.first { it.id == "slip-lunch" }.options.first()
+    m.forms.answer("slip-lunch", lunch)
+    m.forms.typeName(if (arabic) "ولي الأمر" else "A Guardian")
+    m.forms.agree(true)
+}
+
+/**
+ * Scrolls the slip page to its "Questions" heading, then checks that the first answer is on screen (at 200% text the
+ * name falls below), so a new item above the questions fails the shot instead of silently moving what it shows.
+ */
+private fun scrollToSlipQuestions(compose: ComposeContentTestRule) {
+    compose.onNode(hasScrollAction()).performScrollToIndex(SLIP_QUESTIONS_INDEX)
+    compose.onAllNodes(hasSetTextAction())[0].assertIsDisplayed()
+}
+
+/** The slip page's "Questions" heading: back, title, header, description, consent title and text, children title, child. */
+private const val SLIP_QUESTIONS_INDEX = 8
 
 /** The demo's open absence notice, the one a guardian can still cancel. */
 private const val DEMO_ABSENCE = "demo-notice-absence"

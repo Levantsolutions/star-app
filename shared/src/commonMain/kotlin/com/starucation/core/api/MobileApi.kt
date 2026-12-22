@@ -371,7 +371,7 @@ class MobileApi(
         403 -> codeOrNull(response).let { code -> if (code == STEP_UP_REQUIRED) ApiError.StepUpRequired else ApiError.Forbidden(code) }
         404 -> ApiError.NotFound
         409 -> ApiError.Conflict(codeOrNull(response))
-        400, 422 -> ApiError.Invalid(codeOrNull(response))
+        400, 422 -> ApiError.Invalid(codeOrNull(response), platformErrorText(response))
         429 -> ApiError.TooManyRequests(retryAfterSeconds(response))
         in 500..599 -> ApiError.Server(response.status)
         else -> ApiError.Unexpected
