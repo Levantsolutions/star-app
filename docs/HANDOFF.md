@@ -52,6 +52,8 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
 5. **Tablet screenshots: done (D-159).** `TabletScreenshots` (EN, AR, light, dark); the shell and `FormScreen` centre
    content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
+   Follow-up D-163: tablet at 200% text and a phone on its side shot; proposal for the liaison: a navigation rail when
+   the window is wider than tall (a phone on its side leaves about 150 dp for the screen).
 6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
    larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
 

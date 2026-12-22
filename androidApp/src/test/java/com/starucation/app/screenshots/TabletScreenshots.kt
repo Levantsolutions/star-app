@@ -30,6 +30,8 @@ abstract class TabletScreenshots(lang: String) : ShotBase(lang) {
     @Test fun homeDark() = demo(Role.GUARDIAN, home, "tablet_today_dark", dark = true)
     @Test fun list() = demo(Role.GUARDIAN, list, "tablet_inbox")
     @Test fun listDark() = demo(Role.GUARDIAN, list, "tablet_inbox_dark", dark = true)
+    @Test fun homeText200() = demo(Role.GUARDIAN, home, "tablet_today_text200", fontScale = 2f)
+    @Test fun formText200() = demo(Role.TEACHER, form, "tablet_new_claim_text200", fontScale = 2f, focus = NEW_CLAIM)
     @Test fun form() = demo(Role.TEACHER, form, "tablet_new_claim", focus = NEW_CLAIM)
     @Test fun formDark() = demo(Role.TEACHER, form, "tablet_new_claim_dark", dark = true, focus = NEW_CLAIM)
 }
@@ -43,3 +45,13 @@ class EnglishTabletScreenshots : TabletScreenshots("en")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-sw600dp-w800dp-h1280dp-240dpi")
 class ArabicTabletScreenshots : TabletScreenshots("ar")
+
+/** A phone on its side (915 x 412 dp): wider than `ReadableWidth`, so screens are centred there too (D-159). */
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w915dp-h412dp-land-420dpi")
+class EnglishLandscapeScreenshots : ShotBase("en") {
+    @Test fun home() = demo(Role.GUARDIAN, Tab.Feature(Module.TODAY), "landscape_today")
+    @Test fun form() = demo(Role.TEACHER, Tab.Feature(Module.EXPENSES), "landscape_new_claim", focus = NEW_CLAIM)
+    @Test fun welcome() = shot("landscape_welcome") { WelcomeContent(demoEnabled = true, webOrigin = origin, onSignIn = {}, onDemo = {}) }
+}
