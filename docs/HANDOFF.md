@@ -15,7 +15,7 @@ State (the session after the evening handover):
   - **A (GAP-5, 8, 18; D-139):** merged (#108).
   - **C (GAP-3, 16; D-140):** PR #109 (draft, T3). Independent review and re-verify done; their fixes in the PR.
   - **D (GAP-6 partly, 15, 17, 20; D-141), branch `claude/manifest-gate`:** this PR. Manifest and backup gate inside scripts/gates/run_all.sh (no workflow change), SecureWindow source check, CAMERA off the allow-list, placeholder names in two screenshot classes, a message when no browser is installed.
-  - **GAP-7 (app lock bound to a Keystore key):** proposal in docs/MASVS.md (end) and sent to the liaison; not built until answered. Default is the owner's call (D-010).
+  - **GAP-7 (app lock bound to a Keystore key; D-142), branch `claude/app-lock-key`:** built after the liaison's go (default (a)); T3, independent review. Option (b), lock on for everyone with a screen lock, is the owner's call.
   - **Waiting on the owner (via the liaison):** GAP-9 (minSdk, gradle) and GAP-11 (dependency locking, a pinned OSV-Scanner step, and a CI step for the manifest gate's merged-manifest check). Do not change either until approved.
   - **Owner or platform:** GAP-4 pinning, GAP-10 X-App-Version (SEC-9), GAP-12 privacy notice and store form, GAP-13 in-app deletion route, GAP-14 resilience, GAP-19 browser state after sign-out, GAP-21 debuggable Dev builds; and the three owner points in D-139.
 - **Owner only, never Claude:** store publishing, release keys, making the repo private, native-language review, counsel (D-081), device testing (round listed under Known issues, including D-138 screenshots and Recents, D-140 copy and cut on a real keyboard and TalkBack).
@@ -117,6 +117,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
     - timing: cold start to first frame, and opening the demo, compared with dev.10 (the stores and the session now open off the main thread; config and demo data are parsed once);
     - TalkBack: the child page and Chat's pages are announced when they open; an open approval request is one stop; a disabled remove button is heard as unavailable (D-127);
     - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
+    - app lock bound to a key (D-142), on Android 9 or 10 and on 14: lock on as staff, leave over five minutes, return: one prompt, then the same screen family; cancel the prompt: still locked, the button asks again; force-stop and reopen within five minutes: locked (a sealed session always starts locked); remove the phone's screen lock, reopen: asked to sign in again, no crash; add a new fingerprint: Android 11+ still unlocks, Android 9 or 10 asks to sign in again; Android 9 or 10 with no fingerprint: the screen-only lock as before; no screen lock at all: the switch is off and says to set one; turn the switch off and on: each asks first; a guardian (lock off by default) is never asked. With a rooted test phone, if the owner has one: the sealed `session` and `offline` entries cannot be opened without the unlock;
     - Screenshots and Recents (D-138): in a real session, a screenshot is refused and the Recents card is blank; in the demo both work.
 
 ## Next steps

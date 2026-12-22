@@ -5,6 +5,7 @@ import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Role
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
 
@@ -26,6 +27,26 @@ interface AppServices : SignOutsSettling {
     fun dropRefusedSession(personId: String? = null)
     fun offlineStore(s: SchoolSession): OfflineStore
     fun checkoutMemory(s: SchoolSession): CheckoutMemory
+
+    /**
+     * The saved session when it is sealed under the app lock and the app is locked (D-142): only its role and expiry,
+     * nothing personal. Null when there is no such session, or the lock is open.
+     */
+    fun lockedSession(): LockedSession? = null
+
+    /** True while the session is sealed under the app lock (D-142). */
+    fun sealsSession(): Boolean = false
+
+    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock (D-142). */
+    fun closeLock() = Unit
+
+    /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go (D-142). */
+    fun forgetLockedSession() = Unit
+}
+
+/** What a locked app knows of its saved session (D-142): the role for the lock screen's look, and when it expires. */
+data class LockedSession(val role: Role?, val expiresAtMillis: Long) {
+    fun isExpired(nowMillis: Long) = nowMillis >= expiresAtMillis
 }
 
 /** The part of [AppServices] a sign-in waits on (D-139). */

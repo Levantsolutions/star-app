@@ -1,0 +1,165 @@
+package com.starucation.app
+
+import android.app.Application
+import android.os.Looper
+import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Screen
+import com.starucation.app.ui.screens.ConcernDraft
+import com.starucation.core.api.MobileApi
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.fees.CheckoutMemory
+import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Me
+import com.starucation.core.model.Role
+import com.starucation.core.net.HttpRequest
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.net.HttpTransport
+import com.starucation.core.offline.OfflineStore
+import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The ViewModel's side of the app lock bound to a key (MASVS-GAP-7, D-142), over a fake app graph: a sealed session
+ * starts locked with nothing personal in memory, locking drops the session, an unlock reads it again, and a key that is
+ * gone wipes the session and asks to sign in. The key itself is tested in LockLayerTest; the prompt on a phone.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AppLockKeyFlowTest {
+    private val future = 4_102_444_800_000L // 2100-01-01
+    private val session = SchoolSession(ApiHost.production, "T", future, Me("u1", "Person", Role.TEACHER, "River School", null))
+
+    /** The graph as the lock sees it: [sealed] while the session is sealed, [open] while the data key is in memory. */
+    private class Fake(var saved: SchoolSession?, var sealed: Boolean, var open: Boolean) : AppServices {
+        var forgotten = 0
+        override val host = ApiHost.production
+        override val demoProgress = DemoProgress(object : DemoProgressStore {
+            override fun load(): String? = null
+            override fun save(json: String) = Unit
+            override fun clear() = Unit
+        })
+        override fun api() = MobileApi(object : HttpTransport {
+            override suspend fun execute(request: HttpRequest) = HttpResponse(503, emptyMap())
+        }, host, "0.1.0", delay = {})
+        override fun updateRequiredByConfig() = false
+        override fun demoDataset() =
+            DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+        // As the real graph: a sealed session reads as nothing while the key is closed.
+        override fun savedSession(): SchoolSession? = if (sealed && !open) null else saved
+        override fun saveSession(s: SchoolSession) { saved = s }
+        override fun clearSession() { saved = null }
+        override fun signOut(s: SchoolSession) { saved = null }
+        override fun dropRefusedSession(personId: String?) { saved = null }
+        override fun offlineStore(s: SchoolSession) = object : OfflineStore {
+            override fun read(name: String): String? = null
+            override fun write(name: String, value: String) = Unit
+            override fun clear() = Unit
+        }
+        override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
+        override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
+        override fun lockedSession(): LockedSession? =
+            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role, it.expiresAtMillis) }
+        override fun sealsSession() = sealed
+        override fun closeLock() { open = false }
+        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun vm(fake: Fake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
+
+    @After fun clean() = ConcernDraft.clear()
+
+    @Test
+    fun aSealedSessionStartsLockedWithOnlyItsRole() {
+        val m = vm(Fake(session, sealed = true, open = false))
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        // Nothing of the person: the locked screen prints only the role.
+        assertFalse(m.screen.value.toString().contains("Person"))
+    }
+
+    @Test
+    fun anUnlockReadsTheSessionAgain() {
+        val fake = Fake(session, sealed = true, open = false)
+        val m = vm(fake)
+        fake.open = true // the prompt opened the key
+        m.unlocked()
+        idle()
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun anUnlockThatOpensNothingNeverShowsTheSessionAndAsksToSignIn() {
+        val fake = Fake(session, sealed = true, open = false)
+        val m = vm(fake)
+        m.unlocked() // the key stayed closed
+        idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.forgotten)
+    }
+
+    @Test
+    fun lockingASealedSessionDropsItAndTheKeyAndKeptWork() {
+        val fake = Fake(session, sealed = true, open = true)
+        val m = vm(fake)
+        assertIs<Screen.Signed>(m.screen.value)
+        ConcernDraft.update("a child's health")
+        assertTrue(m.lockNow())
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertFalse(fake.open)
+        assertEquals("", ConcernDraft.text)
+        assertEquals("KeptHolder(kept=false, waiting=false)", m.kept.toString())
+    }
+
+    @Test
+    fun aSessionThatIsNotSealedKeepsTheScreenOnlyLock() {
+        val fake = Fake(session, sealed = false, open = false)
+        val m = vm(fake)
+        assertFalse(m.lockNow())
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aKeyThatIsGoneWipesTheSealedSessionAndAsksToSignIn() {
+        val fake = Fake(session, sealed = true, open = false)
+        val m = vm(fake)
+        m.lockKeyGone()
+        idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.forgotten)
+        assertNull(fake.saved)
+    }
+
+    @Test
+    fun anExpiredSealedSessionGoesAtStart() {
+        val fake = Fake(session.copy(expiresAtMillis = 1_000L), sealed = true, open = false)
+        val m = vm(fake)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.forgotten)
+    }
+
+    @Test
+    fun lockingTwiceStaysLocked() {
+        val fake = Fake(session, sealed = true, open = true)
+        val m = vm(fake)
+        m.lockNow()
+        assertTrue(m.lockNow())
+        assertIs<Screen.Locked>(m.screen.value)
+    }
+}

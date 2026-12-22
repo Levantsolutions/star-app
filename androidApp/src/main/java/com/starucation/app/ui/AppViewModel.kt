@@ -28,6 +28,7 @@ import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Role
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,6 +80,12 @@ sealed interface Screen {
     /** The demo picker: the school list, or the role step for [schoolId], which shows in that school's language. */
     data class DemoPicker(val schoolId: String? = null) : Screen
     data class Demo(val personaId: String, val source: DemoSource) : Screen
+    /**
+     * The app is locked and its session sealed under the app lock's key (MASVS-GAP-7, D-142): nothing of the session is
+     * in memory, only the role for the lock screen's look. The unlock opens the key and the session is read again.
+     */
+    data class Locked(val role: Role?) : Screen
+
     /** The platform (426) or the verified app config says this version is too old. */
     data object UpdateRequired : Screen
 
@@ -150,6 +157,12 @@ class AppViewModel @VisibleForTesting constructor(
     /** What the app opens on: the update screen, a saved session that has not expired, sign-in again, or Welcome. */
     private fun openAtStart(): Screen {
         if (graph.updateRequiredByConfig()) return Screen.UpdateRequired
+        graph.lockedSession()?.let { locked ->
+            // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
+            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
+            graph.forgetLockedSession()
+            return Screen.SignIn(again = true)
+        }
         val saved = graph.savedSession() ?: return Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) return Screen.SignIn(again = true)
         return enterSessionScreen(saved)
@@ -296,6 +309,48 @@ class AppViewModel @VisibleForTesting constructor(
             flow = newFlow()
             _screen.value = Screen.SignIn(again = true)
         }
+    }
+
+    // ---- the app lock bound to a key (MASVS-GAP-7, D-142) ------------------------------------
+
+    /**
+     * Locks a signed-in session whose saved copy is sealed under the app lock: the data key, the session, its screens,
+     * kept work and the account screens leave memory, so nothing personal stays while locked (D-142). False when the
+     * session is not sealed (no key on this phone): the activity's lock then only covers the screen, as before.
+     */
+    fun lockNow(): Boolean {
+        val s = _screen.value as? Screen.Signed ?: return _screen.value is Screen.Locked
+        if (!graph.sealsSession()) return false
+        account.reset()
+        recoveryHint.clear()
+        dropKept()
+        graph.closeLock()
+        _screen.value = Screen.Locked(s.session.me.role)
+        return true
+    }
+
+    /** The unlock opened the key: the sealed session is read again, off the main thread. */
+    fun unlocked() {
+        viewModelScope.launch {
+            @Suppress("TooGenericExceptionCaught")
+            val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                Screen.SignIn(again = true)
+            }
+            // Still locked after the unlock means the key did not open: never show anything, ask to sign in again.
+            if (_screen.value is Screen.Locked) _screen.value = if (opened is Screen.Locked) lockKeyGoneScreen() else opened
+        }
+    }
+
+    /** The app lock's key is gone for good (the screen lock removed, D-142): the sealed session goes; sign in again. */
+    fun lockKeyGone() {
+        viewModelScope.launch { _screen.value = withContext(io) { lockKeyGoneScreen() } }
+    }
+
+    private fun lockKeyGoneScreen(): Screen {
+        graph.forgetLockedSession()
+        return Screen.SignIn(again = true)
     }
 
     fun updateRequired() {

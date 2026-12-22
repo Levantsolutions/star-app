@@ -335,6 +335,7 @@
     <string name="settings_open_os_settings">فتح إعدادات الهاتف</string>
     <string name="settings_app_lock">قفل التطبيق</string>
     <string name="settings_app_lock_body">طلب البصمة أو الوجه أو رمز PIN بعد 5 دقائق من الخروج.</string>
+    <string name="settings_app_lock_needs_screen_lock">اضبط قفل الشاشة على هذا الهاتف لاستخدام قفل التطبيق.</string>
     <string name="settings_privacy">الخصوصية</string>
     <string name="settings_about">حول التطبيق</string>
     <string name="settings_check_updates">التحقق من التحديثات الآن</string>
