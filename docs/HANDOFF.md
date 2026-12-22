@@ -8,6 +8,7 @@
 - **200% text in all four languages:** if a word is still too wide at the smallest label size (60%), `WordSafeText` hyphenates it between syllables ("Hausauf-gaben") on up to two lines (`Hyphenation.kt`). It never goes smaller. With `minScale = 1f` it never shrinks at all, only wraps and hyphenates: the Needs-you lines and `PrimaryButton` use this ("Unter-schreiben"). `SegmentedChoice` puts one segment per row when a label would not fit even at 60% (Appearance's four sizes at Extra large with 200% text, attendance marks at Extra large with 200% text); otherwise segments stay side by side as before. NoClippedLabelsTest checks every role's home, the bottom bar and Appearance at 200% in EN, AR, FR and DE.
 
 ## Session handover (22 Dec, night): work order items 1 to 4 done; next 5 and 6
+**Update (later the same night):** #129 merged; items 5 and 6 are open as #130 (D-159) and #131 (D-160); D-161 (AccountFlow) follows. The item list below is kept as written.
 This session stopped near its context limit during item 4. Merged since the last handover: #123 (D-152, a save never
 lands after its wipe), #124 (D-153, "Sign in again instead" and a lost key wipe what sign-out wipes), #125 (D-154,
 checkouts sealed under the app lock, with the checkout-wipe race), #126 (D-155, photos in progress wiped on every wipe),
@@ -49,12 +50,16 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    lock's key but checkouts are not (D-142). Seal them the same way (SessionSeal), with tests.
 4. **A test that the signed-in shell sets FLAG_SECURE and the demo does not (MASVS-GAP-6 rest, tests only).** Today a
    source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
-5. **Tablet screenshots (accessibility and reliability, tests only).** On Android 16 the app always fills screens
-   600 dp and wider (D-148); add sw600dp shots of home, a list and a form in EN and AR, light and dark, through the
-   record flow, and fix any layout that breaks.
-6. **German bottom-bar label at 200% (accessibility).** At API 36 "Nachrichten" fits at the smallest size instead of
-   hyphenating (D-148, Unverified on a device); check WordSafeText's fit rule so a label is never shrunk below the
-   readable minimum.
+5. **Tablet screenshots: done (D-159).** `TabletScreenshots` (EN, AR, light, dark); the shell and `FormScreen` centre
+   content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
+6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
+   larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
+
+Next items sent to the liaison (no approval needed): (1) **done (D-161)**, AccountFlow reports the token each action used;
+(2) one shared rule runs `settleComposeState()` after every Robolectric test, and ShellTestApp skips the FCM start;
+(3) MASVS GAP-6 status after #129; (4) tablet shots at 200% text and phone landscape. Owner items: the welcome title
+"on your phone" on tablets (copy, native review); GAP-14 debugger and signing checks (behaviour decision).
+
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 

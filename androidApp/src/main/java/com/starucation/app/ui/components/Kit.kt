@@ -247,17 +247,21 @@ fun WordSafeText(
     text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
     minScale: Float = MIN_TEXT_SCALE, textAlign: TextAlign? = null,
 ) {
+    // The readable minimum (D-160): someone who made the phone's text larger never gets a label smaller than it is at
+    // the phone's standard text size; it is hyphenated instead. At standard text or smaller, [minScale] as before.
+    val fontScale = LocalDensity.current.fontScale
+    val floor = readableFloor(minScale, fontScale)
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer()
         val width = constraints.maxWidth
-        val fitted = remember(text, style, width, measurer) {
+        val fitted = remember(text, style, width, measurer, floor) {
             val words = text.split(' ').filter { it.isNotEmpty() }
             fun fits(s: TextStyle) = words.all { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width <= width } &&
                 (maxLines == Int.MAX_VALUE || !measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow)
             var scale = 1f
-            while (scale > minScale && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
-            val smallest = style.scaled(scale.coerceAtLeast(minScale))
-            if (fits(smallest)) FittedText(text, smallest, maxLines) else hyphenated(words, style, width, maxLines, minScale, measurer)
+            while (scale > floor && !fits(style.scaled(scale))) scale -= TEXT_SCALE_STEP
+            val smallest = style.scaled(scale.coerceAtLeast(floor))
+            if (fits(smallest)) FittedText(text, smallest, maxLines) else hyphenated(words, style, width, maxLines, floor, measurer)
                 ?: FittedText(text, smallest, maxLines)
         }
         val watcher = LocalTextFitWatcher.current
@@ -278,6 +282,15 @@ fun WordSafeText(
 val LocalTextFitWatcher = staticCompositionLocalOf<((TextLayoutResult) -> Unit)?> { null }
 
 private const val MIN_TEXT_SCALE = 0.6f
+
+/**
+ * The smallest share of a style's size [WordSafeText] may draw at (D-160): [minScale], but never below the size the text
+ * has at the phone's standard text size once the phone's text is larger ([fontScale] above 1), so a fit never undoes
+ * the person's choice. With the phone's text at 200% the floor stays [minScale] (60% of 200% is above standard); the
+ * bottom bar, which follows the phone's text only to 130%, keeps its labels at standard size or larger.
+ */
+internal fun readableFloor(minScale: Float, fontScale: Float): Float =
+    if (fontScale > 1f) maxOf(minScale, minOf(1f, 1f / fontScale)) else minScale
 private val SEGMENT_STACK_BELOW = 80.dp
 internal const val TEXT_SCALE_STEP = 0.05f
 
