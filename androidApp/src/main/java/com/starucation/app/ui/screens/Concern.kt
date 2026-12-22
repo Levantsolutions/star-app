@@ -1,7 +1,5 @@
 package com.starucation.app.ui.screens
 
-import com.starucation.core.api.Refusal
-import com.starucation.core.api.ApiError
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,7 +49,9 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
+import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.Refusal
 import com.starucation.core.data.ConcernText
 import kotlinx.coroutines.launch
 
@@ -158,26 +158,31 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                         }
                     }
                     if (bad) Notice(tooShort, NoticeTone.ERROR)
-                    when (failed) {
-                        ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
-                        // It may have reached the school: never a plain "send again" (STATE-8, D-121).
-                        ConcernOutcome.UNSURE -> Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
-                        ConcernOutcome.SESSION, null -> Unit
+                    // It may have reached the school: never a plain "send again" (STATE-8, D-126). Kept with the words,
+                    // so leaving and coming back does not lose it.
+                    val unsure = ConcernDraft.unsure
+                    when {
+                        unsure -> Notice(stringResource(R.string.concern_unsure), NoticeTone.ERROR)
+                        failed == ConcernOutcome.NOT_SENT -> Notice(stringResource(R.string.concern_failed), NoticeTone.ERROR)
+                        failed == ConcernOutcome.BUSY -> Notice(stringResource(R.string.problem_screen_busy), NoticeTone.ERROR)
                     }
                     Text(stringResource(R.string.concern_not_kept), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
-                    PrimaryButton(stringResource(if (failed == ConcernOutcome.UNSURE) R.string.concern_send_checked else R.string.concern_send), {
+                    PrimaryButton(stringResource(if (unsure) R.string.concern_send_checked else R.string.concern_send), {
                         if (sending) return@PrimaryButton
                         tried = true
                         if (!ConcernText.fits(text)) return@PrimaryButton
                         sending = true
                         failed = null
                         scope.launch {
-                            val r = model.concerns.raiseConcern(text.trim())
+                            val r = sendConcern { model.concerns.raiseConcern(text.trim()) }
                             val ok = r is ApiResult.Ok
                             sending = false
                             failed = (r as? ApiResult.Failed)?.error?.let { e ->
                                 // A 401, 426 or a pupil's refusal ends the session through the shell: never a loop here.
-                                concernOutcome(e).also { if (it == ConcernOutcome.SESSION) model.report(e) }
+                                concernOutcome(e).also {
+                                    if (it == ConcernOutcome.UNSURE) ConcernDraft.markUnsure()
+                                    if (it == ConcernOutcome.SESSION) model.report(e)
+                                }
                             }
                             // Sent: the words go at once. Not sent: they stay on screen so nothing has to be retyped.
                             if (ok) { ConcernDraft.clear(); tried = false; view = ConcernView.DEMO_RESULT }
@@ -200,16 +205,37 @@ internal enum class ConcernOutcome {
     /** No clear answer (no network, a server error, the service unreachable): it may have reached the school. */
     UNSURE,
 
+    /** Too many requests: not taken, and sending again at once would be refused again. */
+    BUSY,
+
     /** The session is over (401, 426, a pupil's refusal): the shell takes over. */
     SESSION,
 }
 
-internal fun concernOutcome(error: ApiError): ConcernOutcome = when {
-    error == ApiError.SignInAgain || error == ApiError.UpdateRequired || error == ApiError.Forbidden(Refusal.STUDENT_WEB_ONLY.code) ->
-        ConcernOutcome.SESSION
-    error == ApiError.Offline || error == ApiError.ServiceUnreachable || error == ApiError.Unexpected || error is ApiError.Server ->
-        ConcernOutcome.UNSURE
-    else -> ConcernOutcome.NOT_SENT
+/**
+ * Every [ApiError] is decided here, with no catch-all, so a new kind of error cannot fall into "not sent" unseen.
+ * A conflict may mean the school already has it, so it counts as unsure. A step-up refusal is not sent: there is no
+ * concern route yet, and one that asks for a step-up must add it in the data layer, as checkout does (D-126).
+ */
+internal fun concernOutcome(error: ApiError): ConcernOutcome = when (error) {
+    ApiError.SignInAgain, ApiError.UpdateRequired -> ConcernOutcome.SESSION
+    is ApiError.Forbidden -> if (error.code == Refusal.STUDENT_WEB_ONLY.code) ConcernOutcome.SESSION else ConcernOutcome.NOT_SENT
+    ApiError.Offline, ApiError.ServiceUnreachable, ApiError.Unexpected, is ApiError.Server, is ApiError.Conflict -> ConcernOutcome.UNSURE
+    is ApiError.TooManyRequests -> ConcernOutcome.BUSY
+    ApiError.StepUpRequired, ApiError.NotFound, is ApiError.Invalid, ApiError.NotOpenToApp -> ConcernOutcome.NOT_SENT
+}
+
+/**
+ * Runs the send. If it is stopped part way (the person left the screen while it was sending), the request may
+ * already have reached the school, so the words are marked unsure before the stop goes on.
+ */
+internal suspend fun <T> sendConcern(send: suspend () -> T): T {
+    var done = false
+    try {
+        return send().also { done = true }
+    } finally {
+        if (!done) ConcernDraft.markUnsure()
+    }
 }
 
 /** The character count shows from this many characters before the limit. */
