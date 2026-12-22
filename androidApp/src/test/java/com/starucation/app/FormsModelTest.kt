@@ -6,6 +6,7 @@ import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer
 import com.starucation.core.data.AnswerKind
+import com.starucation.core.data.EarlierAnswers
 import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
@@ -14,7 +15,9 @@ import com.starucation.core.data.SlipChild
 import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipResult
 import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipValue
 import com.starucation.core.data.SlipView
+import com.starucation.core.forms.AnswerInput
 import com.starucation.core.forms.SlipFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -222,8 +225,8 @@ class FormsModelTest {
 
     private val questions = listOf(
         FormField("q1", "Emergency phone", null, "TEXT", required = true, options = emptyList()),
-        FormField("q2", "Anything else", null, "TEXTAREA", required = false, options = emptyList()),
-        FormField("q3", "Meal", null, "SELECT", required = false, options = listOf("Halal")),
+        FormField("q2", "Anything else", null, "PARAGRAPH", required = false, options = emptyList()),
+        FormField("q3", "Medical form", null, "FILE", required = false, options = emptyList()),
     )
 
     @Test
@@ -242,7 +245,7 @@ class FormsModelTest {
         m.answer("zz", "x")
         assertEquals(setOf("q1", "q2"), m.state.value.answers.keys)
         m.sign()
-        assertEquals(mapOf("q1" to "0100 000 000", "q2" to "Line one\nline two"), fake.sent.single().answers)
+        assertEquals(mapOf("q1" to SlipValue.Text("0100 000 000"), "q2" to SlipValue.Text("Line one\nline two")), fake.sent.single().answers)
         assertTrue("answers are dropped after signing", m.state.value.answers.isEmpty())
     }
 
@@ -251,7 +254,7 @@ class FormsModelTest {
         val m = model(Fake(slipForm(fields = questions)), mutableListOf())
         m.open("f1")
         m.answer("q1", "9".repeat(AnswerKind.SHORT.maxLength + 50))
-        assertEquals(AnswerKind.SHORT.maxLength, m.state.value.answers.getValue("q1").length)
+        assertEquals(AnswerKind.SHORT.maxLength, (m.state.value.answers.getValue("q1") as AnswerInput.Typed).text.length)
     }
 
     @Test
@@ -281,7 +284,7 @@ class FormsModelTest {
         m.sign()
         m.answer("q1", "changed while the prompt is open")
         m.confirmStepUp("123456")
-        assertEquals(listOf(mapOf("q1" to "0100"), mapOf("q1" to "0100")), fake.sent.map { it.answers })
+        assertEquals(listOf(mapOf("q1" to SlipValue.Text("0100")), mapOf("q1" to SlipValue.Text("0100"))), fake.sent.map { it.answers })
     }
 
     @Test
@@ -313,7 +316,7 @@ class FormsModelTest {
         m.open("f1")
         m.answer("q1", "0100")
         m.open("f1")
-        assertEquals(mapOf("q1" to "0100"), m.state.value.answers)
+        assertEquals(mapOf<String, AnswerInput>("q1" to AnswerInput.Typed("0100")), m.state.value.answers)
     }
 
     @Test
@@ -337,7 +340,7 @@ class FormsModelTest {
         m.answer("q1", "0100")
         m.sign()
         assertTrue(m.state.value.sign is SlipFlow.State.Refused)
-        assertEquals(mapOf("q1" to "0100"), m.state.value.answers)
+        assertEquals(mapOf<String, AnswerInput>("q1" to AnswerInput.Typed("0100")), m.state.value.answers)
     }
 
     @Test
@@ -353,7 +356,7 @@ class FormsModelTest {
         m.cancelStepUp()
         m.answer("q1", "0200")
         m.sign()
-        assertEquals(listOf("0100", "0200"), fake.sent.map { it.answers["q1"] })
+        assertEquals(listOf(SlipValue.Text("0100"), SlipValue.Text("0200")), fake.sent.map { it.answers["q1"] })
         assertTrue(fake.codes.isEmpty())
     }
 
@@ -373,5 +376,36 @@ class FormsModelTest {
         m.confirmStepUp("123456")
         assertEquals("nothing held is re-sent", 1, fake.sent.size)
         assertTrue(fake.codes.isEmpty())
+    }
+
+    @Test
+    fun thePageStartsFromTheEarlierAnswersAndSendsTheWholeSet() = runBlocking {
+        val asked = listOf(
+            FormField("q1", "Emergency phone", null, "TEXT", required = true, options = emptyList()),
+            FormField("q3", "Medical form", null, "FILE", required = false, options = emptyList()),
+            FormField("q6", "Lunch", null, "DROPDOWN", required = false, options = listOf("Packed", "School")),
+            FormField("q7", "Needs", null, "CHECKBOX", required = false, options = listOf("Inhaler", "Glasses")),
+        )
+        val earlier = EarlierAnswers(mapOf("q1" to SlipValue.Text("0100"), "q3" to SlipValue.Text("https://files.example/f.pdf")))
+        val fake = Fake(slipForm(fields = asked).copy(earlier = earlier))
+        fake.answers += ok
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        assertEquals(mapOf<String, AnswerInput>("q1" to AnswerInput.Typed("0100")), m.state.value.answers)
+        m.answer("q6", "Pizza")
+        assertTrue("an option the field does not offer is ignored", "q6" !in m.state.value.answers)
+        m.answer("q6", "School")
+        m.toggle("q7", "Glasses")
+        m.toggle("q7", "Inhaler")
+        m.toggle("q7", "Glasses")
+        m.fillIn()
+        m.sign()
+        assertEquals(
+            mapOf(
+                "q1" to SlipValue.Text("0100"), "q3" to SlipValue.Text("https://files.example/f.pdf"),
+                "q6" to SlipValue.Text("School"), "q7" to SlipValue.Texts(listOf("Inhaler")),
+            ),
+            fake.sent.single().answers,
+        )
     }
 }

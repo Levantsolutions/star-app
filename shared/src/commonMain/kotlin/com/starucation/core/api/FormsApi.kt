@@ -1,5 +1,6 @@
 package com.starucation.core.api
 
+import com.starucation.core.data.EarlierAnswers
 import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormField
 import com.starucation.core.data.FormSummary
@@ -8,6 +9,7 @@ import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipMine
 import com.starucation.core.data.SlipResult
 import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipValue
 import com.starucation.core.data.SlipView
 import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.arr
@@ -20,7 +22,12 @@ import com.starucation.core.json.str
 import com.starucation.core.json.strOrNull
 import com.starucation.core.json.strings
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -43,8 +50,8 @@ class FormsApi(private val api: MobileApi) {
 
     /**
      * `POST /api/v1/mobile/forms/{id}/slip` with exactly `{ answers?, decisions, signature: { kind: "typed", typed },
-     * consent: true, formChecksum }`. `answers` (field id to text, D-120) is sent only when the person answered a
-     * question; no drawn signature. 403 `step_up_required` without a fresh step-up; 422 for a missing required answer.
+     * consent: true, formChecksum }`. `answers` (field id to a string, number or list of strings, D-120) is sent
+     * only when there is at least one answer; no drawn signature. 403 `step_up_required` without a fresh step-up; 422 for a missing required answer.
      */
     suspend fun signSlip(token: String, id: String, s: SlipSignature): ApiResult<SlipResult> {
         if (!MobileApi.isPathId(id)) return ApiResult.Failed(ApiError.NotFound)
@@ -55,7 +62,7 @@ class FormsApi(private val api: MobileApi) {
 
     companion object {
         fun body(s: SlipSignature): String = buildJsonObject {
-            if (s.answers.isNotEmpty()) put("answers", buildJsonObject { s.answers.forEach { (id, text) -> put(id, text) } })
+            if (s.answers.isNotEmpty()) put("answers", buildJsonObject { s.answers.forEach { (id, v) -> put(id, wire(v)) } })
             put(
                 "decisions",
                 JsonArray(s.decisions.map { (id, d) -> buildJsonObject { put("studentId", id); put("decision", d.wire) } }),
@@ -84,8 +91,39 @@ class FormsApi(private val api: MobileApi) {
                 permissionSlip = permissionSlip, fields = f.arr("fields").objects().map(::parseField),
                 answeredAt = mine?.strOrNull("submittedAt"), answered = mine != null,
                 canRespond = json.bool("canRespond"), slip = slip,
+                // Read only for a slip, so a new signature can send the whole set (D-120); a plain form needs none.
+                earlier = if (slip != null) earlier(mine?.get("answers") as? JsonObject) else EarlierAnswers.NONE,
             )
         }
+
+        /**
+         * The guardian's earlier answers (MOBILE-CONTRACT-5: each value a string, a finite number or a list of strings).
+         * A value of any other shape is skipped rather than guessed at.
+         */
+        private fun earlier(o: JsonObject?): EarlierAnswers {
+            if (o == null) return EarlierAnswers.NONE
+            val out = LinkedHashMap<String, SlipValue>()
+            for ((id, v) in o) {
+                val value: SlipValue? = when {
+                    v is JsonPrimitive && v.isString -> SlipValue.Text(v.content)
+                    v is JsonPrimitive && v !is JsonNull -> v.doubleOrNull?.takeIf { it.isFinite() }?.let { SlipValue.Number(it) }
+                    v is JsonArray && v.all { it is JsonPrimitive && it.isString } -> SlipValue.Texts(v.map { it.jsonPrimitive.content })
+                    else -> null
+                }
+                if (value != null) out[id] = value
+            }
+            return EarlierAnswers(out)
+        }
+
+        /** An answer as JSON: a whole number within the exact range of a double is sent without a fraction. */
+        private fun wire(v: SlipValue): JsonElement = when (v) {
+            is SlipValue.Text -> JsonPrimitive(v.text)
+            is SlipValue.Number ->
+                if (v.value == kotlin.math.floor(v.value) && kotlin.math.abs(v.value) <= MAX_EXACT) JsonPrimitive(v.value.toLong()) else JsonPrimitive(v.value)
+            is SlipValue.Texts -> JsonArray(v.texts.map { JsonPrimitive(it) })
+        }
+
+        private const val MAX_EXACT = 9_007_199_254_740_991.0
 
         private fun parseField(o: JsonObject) = FormField(
             id = o.str("id"), label = o.str("label"), helpText = o.strOrNull("helpText"), type = o.str("type"),

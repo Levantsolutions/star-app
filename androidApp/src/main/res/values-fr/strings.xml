@@ -556,6 +556,15 @@
     <string name="forms_question_on_web">Répondez à cette question sur le site de l\'école.</string>
     <string name="forms_answers_missing">Répondez à chaque question obligatoire avant de signer.</string>
     <string name="forms_slip_refused">L\'école n\'a pas accepté l\'autorisation. Vérifiez vos réponses et votre nom, puis réessayez.</string>
+    <string name="forms_no_day">Aucun jour choisi</string>
+    <string name="forms_choose_day">Choisir un jour</string>
+    <string name="forms_clear_answer">Effacer</string>
+    <string name="forms_answer_missing">Répondez à cette question.</string>
+    <string name="forms_answer_too_long">Cette réponse est trop longue.</string>
+    <string name="forms_answer_number">Écrivez un nombre, par exemple 12 ou 3,5.</string>
+    <string name="forms_answer_day">Choisissez un jour.</string>
+    <string name="forms_answer_option">Choisissez une des options.</string>
+    <string name="forms_school_said">Message de l\'école : %1$s</string>
     <string name="forms_consent_title">Ce que vous acceptez</string>
     <string name="forms_children">Vos enfants</string>
     <string name="forms_slip_on_web">Cette autorisation contient une question obligatoire à laquelle l\'application ne peut pas répondre : signez-la sur le site de l\'école.</string>

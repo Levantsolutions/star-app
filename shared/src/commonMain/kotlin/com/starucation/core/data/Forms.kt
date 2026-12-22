@@ -51,31 +51,69 @@ data class FormField(
 }
 
 /**
- * The questions the app answers on a permission slip (D-120), each sent as a string. The contract names no field types
- * (openapi `FormField.type` is free text), so the app answers only the types it knows and fails closed: a slip with a
- * required question of any other type is signed on the school's website, and an optional one is left unanswered.
- * [maxLength] is the app's own bound on what can be typed; the contract sets none, and a longer answer the platform
- * refuses comes back as a 422.
+ * The questions the app answers on a permission slip (D-120), with the platform's own rules (its answer check, read by
+ * the liaison at platform main dc88edc1). The type words are exactly the platform's; `FILE` and `SIGNATURE` are not
+ * answered in the app (no upload, and typed-name consent is with counsel, D-081(6)), and any word not listed here
+ * fails closed: a required one sends the slip to the school's website.
  */
-enum class AnswerKind(val maxLength: Int, val multiline: Boolean) {
-    /** `TEXT`: one line. */
-    SHORT(SHORT_ANSWER_MAX, multiline = false),
+enum class AnswerKind(val maxLength: Int) {
+    /** `TEXT`: one line, sent as a string, at most 2,000 characters after trimming. */
+    SHORT(SHORT_ANSWER_MAX),
 
-    /** `TEXTAREA`: several lines. */
-    LONG(LONG_ANSWER_MAX, multiline = true);
+    /** `PARAGRAPH`: several lines, sent as a string, at most 8,000 characters after trimming. */
+    LONG(LONG_ANSWER_MAX),
+
+    /** `NUMBER`: sent as a finite JSON number. */
+    NUMBER(NUMBER_INPUT_MAX),
+
+    /** `DATE`: a calendar day, sent as `yyyy-MM-dd`. */
+    DATE(DATE_LENGTH),
+
+    /** `CHOICE` and `DROPDOWN`: one of the field's options, sent as that exact string. */
+    ONE(OPTION_MAX),
+
+    /** `CHECKBOX`: any of the field's options, sent as a list of those exact strings. */
+    MANY(OPTION_MAX);
 
     companion object {
-        /** Exactly the platform's words, upper case as served; anything else is not answered in the app. */
         fun of(type: String): AnswerKind? = when (type) {
             "TEXT" -> SHORT
-            "TEXTAREA" -> LONG
+            "PARAGRAPH" -> LONG
+            "NUMBER" -> NUMBER
+            "DATE" -> DATE
+            "CHOICE", "DROPDOWN" -> ONE
+            "CHECKBOX" -> MANY
             else -> null
         }
     }
 }
 
-private const val SHORT_ANSWER_MAX = 500
-private const val LONG_ANSWER_MAX = 5_000
+private const val SHORT_ANSWER_MAX = 2_000
+private const val LONG_ANSWER_MAX = 8_000
+private const val NUMBER_INPUT_MAX = 32
+private const val DATE_LENGTH = 10
+private const val OPTION_MAX = 120
+
+/**
+ * One answer as it goes on the wire (contract: a string, a finite number or a list of strings). Answers are personal
+ * (health or contact details), so none of these ever prints its value.
+ */
+sealed interface SlipValue {
+    data class Text(val text: String) : SlipValue { override fun toString() = "Text(<redacted>)" }
+    data class Number(val value: Double) : SlipValue { override fun toString() = "Number(<redacted>)" }
+    data class Texts(val texts: List<String>) : SlipValue { override fun toString() = "Texts(${texts.size})" }
+}
+
+/** The guardian's own earlier answers to the form, by field id (`myResponse.answers`). Never printed. */
+class EarlierAnswers(val values: Map<String, SlipValue>) {
+    override fun toString(): String = "EarlierAnswers(${values.size})"
+    override fun equals(other: Any?): Boolean = other is EarlierAnswers && other.values == values
+    override fun hashCode(): Int = values.hashCode()
+
+    companion object {
+        val NONE = EarlierAnswers(emptyMap())
+    }
+}
 
 /** A permission slip decision for one child. */
 enum class SlipDecision(val wire: String) {
@@ -104,7 +142,7 @@ data class SlipView(
     val withdrawOnly: Boolean,
 )
 
-/** One form as the guardian sees it. Only `submittedAt` of the guardian's earlier answer is read. */
+/** One form as the guardian sees it, with the guardian's earlier answers when it is a slip (D-120). */
 data class FormDetail(
     val id: String,
     val title: String,
@@ -118,6 +156,8 @@ data class FormDetail(
     val answered: Boolean,
     val canRespond: Boolean,
     val slip: SlipView?,
+    /** The guardian's earlier answers, read so a new signature can send the whole set (D-120). Memory only. */
+    val earlier: EarlierAnswers = EarlierAnswers.NONE,
 ) {
     /**
      * A required question the app cannot answer (D-120): such a slip is signed on the school's website. Questions the
@@ -130,16 +170,16 @@ data class FormDetail(
 }
 
 /**
- * What the app sends to sign a slip: a decision per child, the typed name as the signature, the answers to the slip's
- * questions (field id to text, only questions the app answers and only those answered), and the checksum exactly as
- * the detail gave it. Consent is always `true`: the person ticks it before the button works. The typed name and the
+ * What the app sends to sign a slip: a decision per child, the typed name as the signature, the whole set of answers
+ * (the platform replaces the guardian's earlier response with it while the slip is open, D-120), and the checksum
+ * exactly as the detail gave it. Consent is always `true`: the person ticks it before the button works. The typed name and the
  * answers are personal, so they never print.
  */
 class SlipSignature(
     val decisions: List<Pair<String, SlipDecision>>,
     val typedName: String,
     val formChecksum: String,
-    val answers: Map<String, String> = emptyMap(),
+    val answers: Map<String, SlipValue> = emptyMap(),
 ) {
     override fun toString(): String = "SlipSignature(decisions=${decisions.size}, answers=${answers.size}, name=<redacted>)"
 }

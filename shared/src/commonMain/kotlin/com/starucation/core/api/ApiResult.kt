@@ -21,7 +21,15 @@ sealed interface ApiError {
 
     data object NotFound : ApiError
     data class Conflict(val code: String?) : ApiError
-    data class Invalid(val code: String?) : ApiError
+    /**
+     * 400 or 422. [message] is the platform's own `error` text, kept only so a screen that the decision log allows
+     * (a slip's 422, D-120) can show it; it is plain text, never part of equality and never printed.
+     */
+    class Invalid(val code: String?, val message: String? = null) : ApiError {
+        override fun equals(other: Any?): Boolean = other is Invalid && other.code == code
+        override fun hashCode(): Int = code.hashCode()
+        override fun toString(): String = "Invalid(code=$code)"
+    }
 
     /** 429: honour Retry-After before trying again. */
     data class TooManyRequests(val retryAfterSeconds: Long) : ApiError

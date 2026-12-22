@@ -551,6 +551,15 @@
     <string name="forms_question_on_web">Beantworten Sie diese Frage auf der Website der Schule.</string>
     <string name="forms_answers_missing">Beantworten Sie vor dem Unterschreiben jede Pflichtfrage.</string>
     <string name="forms_slip_refused">Die Schule hat die Erklärung nicht angenommen. Prüfen Sie Ihre Antworten und Ihren Namen und versuchen Sie es erneut.</string>
+    <string name="forms_no_day">Kein Tag gewählt</string>
+    <string name="forms_choose_day">Tag wählen</string>
+    <string name="forms_clear_answer">Löschen</string>
+    <string name="forms_answer_missing">Beantworten Sie diese Frage.</string>
+    <string name="forms_answer_too_long">Diese Antwort ist zu lang.</string>
+    <string name="forms_answer_number">Schreiben Sie eine Zahl, zum Beispiel 12 oder 3,5.</string>
+    <string name="forms_answer_day">Wählen Sie einen Tag.</string>
+    <string name="forms_answer_option">Wählen Sie eine der Optionen.</string>
+    <string name="forms_school_said">Nachricht der Schule: %1$s</string>
     <string name="forms_consent_title">Dem stimmen Sie zu</string>
     <string name="forms_children">Ihre Kinder</string>
     <string name="forms_slip_on_web">Diese Erklärung hat eine Pflichtfrage, die die App nicht beantworten kann. Unterschreiben Sie sie auf der Website der Schule.</string>

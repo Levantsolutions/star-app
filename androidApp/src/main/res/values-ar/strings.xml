@@ -574,6 +574,15 @@
     <string name="forms_question_on_web">أجب عن هذا السؤال في موقع المدرسة.</string>
     <string name="forms_answers_missing">أجب عن كل سؤال مطلوب قبل التوقيع.</string>
     <string name="forms_slip_refused">لم تقبل المدرسة الإذن. تحقّق من إجاباتك واسمك، ثم حاول مرة أخرى.</string>
+    <string name="forms_no_day">لم يُختر يوم</string>
+    <string name="forms_choose_day">اختيار يوم</string>
+    <string name="forms_clear_answer">مسح</string>
+    <string name="forms_answer_missing">أجب عن هذا السؤال.</string>
+    <string name="forms_answer_too_long">هذه الإجابة طويلة جدًا.</string>
+    <string name="forms_answer_number">اكتب رقمًا، مثل 12 أو 3.5.</string>
+    <string name="forms_answer_day">اختر يومًا.</string>
+    <string name="forms_answer_option">اختر أحد الخيارات.</string>
+    <string name="forms_school_said">رسالة المدرسة: %1$s</string>
     <string name="forms_consent_title">ما توافق عليه</string>
     <string name="forms_children">أطفالك</string>
     <string name="forms_slip_on_web">في هذا الإذن سؤال مطلوب لا يمكن الإجابة عنه في التطبيق، لذا وقّعه في موقع المدرسة.</string>

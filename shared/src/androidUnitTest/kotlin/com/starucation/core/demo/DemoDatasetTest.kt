@@ -19,6 +19,8 @@ import com.starucation.core.data.NoticeKind
 import com.starucation.core.data.NoticeStatus
 import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipValue
+import com.starucation.core.forms.AnswerInput
 import com.starucation.core.forms.SlipFlow
 import com.starucation.core.data.Mark
 import com.starucation.core.data.RegisterChange
@@ -459,18 +461,20 @@ class DemoDatasetTest {
         assertTrue(SlipFlow.signable(slip, canWrite = true))
         assertFalse(SlipFlow.signable((s.form("river-guardian-form-1") as ApiResult.Ok).value, canWrite = true), "answered on the web")
 
-        // The demo slip asks one required question and one optional one, answered in the app (D-120).
-        assertEquals(listOf("TEXT" to true, "TEXTAREA" to false), slip.fields.map { it.type to it.required })
+        // The demo slip asks one required question and two optional ones, answered in the app (D-120).
+        assertEquals(listOf("TEXT" to true, "PARAGRAPH" to false, "CHOICE" to false), slip.fields.map { it.type to it.required })
+        assertTrue(slip.earlier.values.isEmpty(), "nothing answered yet in this visit")
         val choice = mapOf("river-pup-5" to SlipDecision.GRANTED)
         assertEquals(null, SlipFlow.signature(slip, choice, "Demo Guardian", consent = true), "the required answer is missing")
         val unanswered = SlipSignature(choice.toList(), "Demo Guardian", slip.slip!!.formChecksum)
         assertEquals(ApiResult.Failed(ApiError.Invalid(null)), s.signSlip(slipId, unanswered), "422 for a missing required answer")
-        val sig = SlipFlow.signature(slip, choice, "Demo Guardian", consent = true, answers = mapOf("slip-contact" to "0100 000 000"))!!
+        val sig = SlipFlow.signature(slip, choice, "Demo Guardian", consent = true, answers = mapOf("slip-contact" to AnswerInput.Typed("0100 000 000")))!!
         val r = (s.signSlip(slipId, sig) as ApiResult.Ok).value
         assertEquals(1, r.granted)
         val again = (s.form(slipId) as ApiResult.Ok).value
         assertEquals(SlipDecision.GRANTED, again.slip!!.children.single().mine?.decision)
         assertTrue(again.answered)
+        assertEquals(mapOf("slip-contact" to SlipValue.Text("0100 000 000")), again.earlier.values, "kept for this visit, as the platform would")
         assertEquals(null, store.saved, "nothing of a signature is saved on the phone")
         assertEquals(null, (source("river-guardian").form(slipId) as ApiResult.Ok).value.slip!!.children.single().mine)
 

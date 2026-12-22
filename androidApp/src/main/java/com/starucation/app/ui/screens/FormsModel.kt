@@ -6,6 +6,9 @@ import com.starucation.core.data.FormDetail
 import com.starucation.core.data.FormSummary
 import com.starucation.core.data.FormsData
 import com.starucation.core.data.SlipDecision
+import com.starucation.core.data.AnswerKind
+import com.starucation.core.forms.AnswerInput
+import com.starucation.core.forms.SlipAnswers
 import com.starucation.core.forms.SlipFlow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,8 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * What the forms screen shows. Held in memory only; nothing of it is saved (docs/SECURITY.md). The typed name and the
- * answers start empty for every slip and are dropped once the slip is signed, changed or closed.
+ * What the forms screen shows. Held in memory only; nothing of it is saved (docs/SECURITY.md). The typed name starts
+ * empty for every slip; the answers start as the guardian's own earlier answers. Both are dropped once the slip is
+ * signed, changed or closed.
  */
 data class FormsState(
     val list: Load<List<FormSummary>> = Load.Loading,
@@ -25,8 +29,11 @@ data class FormsState(
     /** The decision chosen for each child on the open slip. Never pre-filled. */
     val decisions: Map<String, SlipDecision> = emptyMap(),
     val typedName: String = "",
-    /** The person's answers to the slip's questions, by field id (D-120). Never pre-filled. */
-    val answers: Map<String, String> = emptyMap(),
+    /**
+     * The person's answers to the slip's questions, by field id (D-120). They start as the guardian's own earlier
+     * answers, because the platform replaces the whole earlier response with what is sent.
+     */
+    val answers: Map<String, AnswerInput> = emptyMap(),
     val consent: Boolean = false,
     val sign: SlipFlow.State = SlipFlow.State.Idle,
 ) {
@@ -72,7 +79,7 @@ class FormsModel(
         _state.value = _state.value.copy(openId = null, detail = Load.Loading).cleared()
     }
 
-    suspend fun refreshDetail(id: String) {
+    suspend fun refreshDetail(id: String, startAgain: Boolean = false) {
         val r = guarded { source.form(id) }
         if (_state.value.openId != id) return
         val held = (_state.value.detail as? Load.Ready)?.value
@@ -80,6 +87,9 @@ class FormsModel(
         // Read again with other wording or other questions: nothing chosen or typed for the old slip is kept, so it can
         // never be sent under the new checksum.
         val changed = held != null && fresh != null && (held.slip?.formChecksum != fresh.slip?.formChecksum || held.fields != fresh.fields)
+        // The page starts from the guardian's earlier answers: when it first loads, when the slip changed, and after a
+        // signature (the platform now holds what was sent).
+        val prefill = fresh != null && (startAgain || held == null || changed || held.answeredAt != fresh.answeredAt)
         if (changed) {
             // A request or step-up still on its way belongs to the old wording: it is dropped, and its answer can no
             // longer land on this page.
@@ -87,7 +97,8 @@ class FormsModel(
             page++
         }
         val base = if (changed) _state.value.cleared() else _state.value
-        _state.value = base.copy(detail = r.toLoad(_state.value.detail))
+        val withAnswers = if (prefill && fresh != null) base.copy(answers = SlipAnswers.prefill(fresh)) else base
+        _state.value = withAnswers.copy(detail = r.toLoad(_state.value.detail))
     }
 
     /** Chooses a decision for one child; choosing the same one again takes it back. */
@@ -97,12 +108,28 @@ class FormsModel(
 
     fun typeName(name: String) = edit { it.copy(typedName = name.take(NAME_MAX)) }
 
-    /** Types an answer to one of the slip's questions the app answers; capped at that question's length. */
+    /**
+     * Types an answer, a number or a day (`yyyy-MM-dd`), or chooses the one option, for a question the app answers;
+     * capped at that question's length. An empty text clears the answer.
+     */
     fun answer(fieldId: String, text: String) = edit {
-        val q = (it.detail as? Load.Ready)?.value?.answerable?.firstOrNull { f -> f.id == fieldId } ?: return@edit it
+        val q = answerable(it, fieldId) ?: return@edit it
         val kind = q.answer ?: return@edit it
-        it.copy(answers = it.answers + (fieldId to text.take(kind.maxLength)))
+        if (kind == AnswerKind.MANY) return@edit it
+        if (kind == AnswerKind.ONE && text.isNotEmpty() && text !in q.options) return@edit it
+        it.copy(answers = if (text.isEmpty()) it.answers - fieldId else it.answers + (fieldId to AnswerInput.Typed(text.take(kind.maxLength))))
     }
+
+    /** Ticks or unticks one option of a `CHECKBOX` question. */
+    fun toggle(fieldId: String, option: String) = edit {
+        val q = answerable(it, fieldId) ?: return@edit it
+        if (q.answer != AnswerKind.MANY || option !in q.options) return@edit it
+        val now = (it.answers[fieldId] as? AnswerInput.Picked)?.options.orEmpty()
+        val next = if (option in now) now - option else now + option
+        it.copy(answers = if (next.isEmpty()) it.answers - fieldId else it.answers + (fieldId to AnswerInput.Picked(next)))
+    }
+
+    private fun answerable(s: FormsState, fieldId: String) = (s.detail as? Load.Ready)?.value?.answerable?.firstOrNull { f -> f.id == fieldId }
 
     fun agree(consent: Boolean) = edit { it.copy(consent = consent) }
 
@@ -145,14 +172,14 @@ class FormsModel(
         when (result) {
             is SlipFlow.State.Signed -> {
                 _state.value = _state.value.cleared().copy(sign = result)
-                refreshDetail(id)
+                refreshDetail(id, startAgain = true)
             }
             is SlipFlow.State.Refused -> {
                 (result.problem as? SlipFlow.Problem.Error)?.let { onError(it.error) }
                 if (result.problem == SlipFlow.Problem.Changed) {
                     // The wording changed or the slip closed: it is read again, and chosen again from nothing.
                     _state.value = _state.value.cleared().copy(sign = result)
-                    refreshDetail(id)
+                    refreshDetail(id, startAgain = true)
                 } else {
                     _state.value = _state.value.copy(sign = result)
                 }

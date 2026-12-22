@@ -7,6 +7,7 @@ import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.SlipDecision
 import com.starucation.core.data.SlipMine
 import com.starucation.core.data.SlipSignature
+import com.starucation.core.data.SlipValue
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.net.HttpMethod
@@ -129,16 +130,43 @@ class FormsApiTest {
     }
 
     @Test
-    fun answersAreSentAsFieldIdToTextOnlyWhenGiven() = runSuspend {
+    fun answersAreSentInTheirOwnShapes() = runSuspend {
         val t = FakeTransport(ok(signed))
-        val withAnswers = SlipSignature(signature.decisions, "Guardian Name", "abc123", linkedMapOf("a" to "Peanuts", "c" to "Line one\nline two"))
-        forms(t).signSlip("tok", "f1", withAnswers)
+        val values = linkedMapOf(
+            "a" to SlipValue.Text("Peanuts"), "n" to SlipValue.Number(12.0), "h" to SlipValue.Number(3.5),
+            "c" to SlipValue.Texts(listOf("Inhaler", "Glasses")),
+        )
+        forms(t).signSlip("tok", "f1", SlipSignature(signature.decisions, "Guardian Name", "abc123", values))
         val json = Json.parseToJsonElement(t.sent.single().body!!).jsonObject
         assertEquals(setOf("answers", "decisions", "signature", "consent", "formChecksum"), json.keys)
-        val answers = json["answers"]!!.jsonObject
-        assertEquals(mapOf("a" to "Peanuts", "c" to "Line one\nline two"), answers.mapValues { it.value.jsonPrimitive.content })
-        assertTrue(answers.values.all { it.jsonPrimitive.isString }, "every answer is a JSON string")
-        assertFalse("Peanuts" in withAnswers.toString())
+        assertEquals("""{"a":"Peanuts","n":12,"h":3.5,"c":["Inhaler","Glasses"]}""", json["answers"].toString(), "a whole number without a fraction")
+    }
+
+    @Test
+    fun aSlipReadsTheGuardiansEarlierAnswersAndAFormDoesNot() = runSuspend {
+        val withEarlier = slipDetail.replace(
+            "\"myResponse\":null",
+            "\"myResponse\":{\"answers\":{\"t\":\"0100\",\"n\":7,\"m\":[\"A\",\"B\"],\"bad\":{\"x\":1},\"mixed\":[\"A\",2],\"nil\":null},\"submittedAt\":\"2026-12-02T09:00:00Z\"}",
+        )
+        assertTrue(withEarlier != slipDetail, "the sample has a null myResponse to replace")
+        val d = (forms(FakeTransport(ok(withEarlier))).form("tok", "f1") as ApiResult.Ok).value
+        assertEquals(
+            mapOf("t" to SlipValue.Text("0100"), "n" to SlipValue.Number(7.0), "m" to SlipValue.Texts(listOf("A", "B"))),
+            d.earlier.values, "a value of another shape is skipped",
+        )
+        assertFalse("0100" in d.toString())
+        val form = (forms(FakeTransport(ok(formDetail))).form("tok", "f2") as ApiResult.Ok).value
+        assertTrue(form.earlier.values.isEmpty(), "a plain form's answers are not read")
+    }
+
+    @Test
+    fun aRefusalKeepsTheSchoolsLineOutOfPrintAndEquality() = runSuspend {
+        val t = FakeTransport(status(422, """{"error":"Required: Emergency phone"}"""))
+        val r = forms(t).signSlip("tok", "f1", signature) as ApiResult.Failed
+        val e = r.error as ApiError.Invalid
+        assertEquals("Required: Emergency phone", e.message)
+        assertEquals(ApiError.Invalid(null), e)
+        assertFalse("Emergency" in e.toString())
     }
 
     @Test

@@ -114,7 +114,7 @@ class SlipFlow(private val source: FormsData) {
             decisions: Map<String, SlipDecision>,
             typedName: String,
             consent: Boolean,
-            answers: Map<String, String> = emptyMap(),
+            answers: Map<String, AnswerInput> = emptyMap(),
         ): SlipSignature? {
             val slip = detail.slip ?: return null
             val name = typedName.trim()
@@ -122,28 +122,10 @@ class SlipFlow(private val source: FormsData) {
             if (!consent || name.isEmpty() || detail.needsWeb || !allows(slip, decisions)) return null
             // A withdrawal asks no questions and sends no answers, so it never overwrites answers given on the web
             // and is never held up by them (D-120(3)).
-            val given = if (slip.withdrawOnly) emptyMap() else answersToSend(detail, answers) ?: return null
+            val given = if (slip.withdrawOnly) emptyMap() else SlipAnswers.toSend(detail, answers) ?: return null
             val ordered = slip.children.mapNotNull { c -> decisions[c.id]?.let { c.id to it } }
             return SlipSignature(ordered, name, slip.formChecksum, given)
         }
-
-        /** The answers to send, in the form's order, or null while a required one is empty or one is too long. */
-        fun answersToSend(detail: FormDetail, answers: Map<String, String>): Map<String, String>? {
-            val out = LinkedHashMap<String, String>()
-            for (q in detail.answerable) {
-                val kind = q.answer ?: continue
-                val text = answers[q.id]?.trim().orEmpty()
-                if (text.length > kind.maxLength) return null
-                if (text.isEmpty()) { if (q.required) return null else continue }
-                out[q.id] = text
-            }
-            return out
-        }
-
-        /** The required questions the app answers that are still empty (none on a withdrawal): the page marks them. */
-        fun unanswered(detail: FormDetail, answers: Map<String, String>): List<String> =
-            if (detail.slip?.withdrawOnly == true) emptyList()
-            else detail.answerable.filter { it.required && answers[it.id]?.trim().isNullOrEmpty() }.map { it.id }
 
         /** The decisions this slip accepts (contract: 409 for anything but a withdrawal on a closed slip). */
         fun allows(slip: SlipView, decisions: Map<String, SlipDecision>): Boolean {

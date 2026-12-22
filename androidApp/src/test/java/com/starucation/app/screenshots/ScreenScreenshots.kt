@@ -75,7 +75,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -1014,26 +1013,23 @@ private fun fillSlip(m: ShellModel, arabic: Boolean) {
     m.forms.choose(child, SlipDecision.GRANTED)
     m.forms.answer("slip-contact", "0100 000 000")
     m.forms.answer("slip-notes", if (arabic) "يحمل بخاخ الربو في حقيبته." else "Carries an asthma inhaler in the bag.")
+    val lunch = (m.forms.state.value.detail as Load.Ready).value.fields.first { it.id == "slip-lunch" }.options.first()
+    m.forms.answer("slip-lunch", lunch)
     m.forms.typeName(if (arabic) "ولي الأمر" else "A Guardian")
     m.forms.agree(true)
 }
 
 /**
- * Scrolls the slip page to its "Questions" heading, then checks that both answers and the name field are on screen, so
- * a new item above the questions fails the shot instead of silently moving what it shows.
+ * Scrolls the slip page to its "Questions" heading, then checks that the first answer is on screen (at 200% text the
+ * name falls below), so a new item above the questions fails the shot instead of silently moving what it shows.
  */
 private fun scrollToSlipQuestions(compose: ComposeContentTestRule) {
     compose.onNode(hasScrollAction()).performScrollToIndex(SLIP_QUESTIONS_INDEX)
-    val fields = compose.onAllNodes(hasSetTextAction())
-    fields.assertCountEquals(SLIP_TEXT_FIELDS)
-    repeat(SLIP_TEXT_FIELDS) { fields[it].assertIsDisplayed() }
+    compose.onAllNodes(hasSetTextAction())[0].assertIsDisplayed()
 }
 
 /** The slip page's "Questions" heading: back, title, header, description, consent title and text, children title, child. */
 private const val SLIP_QUESTIONS_INDEX = 8
-
-/** The demo slip's two answers and the name. */
-private const val SLIP_TEXT_FIELDS = 3
 
 /** The demo's open absence notice, the one a guardian can still cancel. */
 private const val DEMO_ABSENCE = "demo-notice-absence"

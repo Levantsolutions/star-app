@@ -104,7 +104,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
    6. minor (D-116): a 404 without the platform marker is "cannot reach the server"; the capability answer's `minAppVersion` shows the update screen; optional filters are not sent, on purpose; a new inbox message waited for a platform route that lists recipients (now done, item 9).
    7. after the six: a recovery code used at the sign-in challenge, and before a temporary-password change, now gives the D-115 hint (D-117);
    8. the set-up screen says the app needs two-step sign-in, not the school, since the platform now offers set-up to every role but pupils (D-118);
-   - A permission slip with required questions: the app now sends `answers` for `TEXT` and `TEXTAREA` questions (D-120, step A of the 21 Dec plan); a required question of any other type still sends the slip to the web until the liaison confirms the platform's field types.
+   - A permission slip with required questions: the app now answers `TEXT`, `PARAGRAPH`, `NUMBER`, `DATE`, `CHOICE`, `DROPDOWN` and `CHECKBOX` questions, starting from the guardian's earlier answers and sending the whole set (D-120, PR #88); a required `FILE` or `SIGNATURE` question keeps the slip on the web.
    9. a new inbox message for guardians and staff, with the recipients route (NATIVE-INBOX-RECIPIENTS-1, platform main 210a9604), the list held in memory only (D-119, merged #86; screenshots `inbox_new*`).
    - The `X-App-Version` form and the version numbering: wait for the owner (D-116).
 2. **Owner items (not Claude's):**
