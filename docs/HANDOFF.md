@@ -97,7 +97,13 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 - **Device checks not run here:**
   - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
   - the language switch also showing in Android Settings;
-  - edge to edge on Android 15.
+  - edge to edge on Android 15;
+  - **for the owner's next test round (D-129, D-128, D-127):**
+    - start: a cold start with a saved session shows a blank moment, then the session; no account data before it;
+    - lock and unlock: with the app lock on (staff), leave for more than five minutes, reopen: locked from the first frame. Then, at the lock prompt, swipe the app away (or force-stop it) and reopen at once: still locked. Change the app language while locked: still locked. After a sign-out or a 401 while locked, the next sign-in is not locked at once;
+    - timing: cold start to first frame, and opening the demo, compared with dev.10 (the stores and the session now open off the main thread; config and demo data are parsed once);
+    - TalkBack: the child page and Chat's pages are announced when they open; an open approval request is one stop; a disabled remove button is heard as unavailable (D-127);
+    - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
 
 ## Next steps
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:
