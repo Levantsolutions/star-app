@@ -49,6 +49,12 @@ interface SessionLock {
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
 
+    /**
+     * The key is gone, or the person chose to sign in again at the lock: as [forgetLockedSession], and the account's
+     * checkouts, cache and downloads go as at sign-out (D-153). Pending sign-outs stay.
+     */
+    fun forgetLockedAccount() = forgetLockedSession()
+
     /** Makes the app lock's key ahead of a sign-in, off the main thread. */
     fun prepareLock()
 

@@ -48,6 +48,8 @@ class AppLockKeyFlowTest {
     /** The graph as the lock sees it: [sealed] while the session is sealed, [open] while the data key is in memory. */
     private class Fake(var saved: SchoolSession?, var sealed: Boolean, var open: Boolean) : AppServices {
         var forgotten = 0
+        /** Times the account's checkouts, cache and downloads went with the sealed session (D-153). */
+        var accountFilesWiped = 0
         override val host = ApiHost.production
         override val demoProgress = DemoProgress(object : DemoProgressStore {
             override fun load(): String? = null
@@ -79,6 +81,7 @@ class AppLockKeyFlowTest {
             override fun sealsSession() = sealed
             override fun closeLock() { open = false }
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+            override fun forgetLockedAccount() { accountFilesWiped++; forgetLockedSession() }
             override fun prepareLock() { prepared++ }
         }
         var prepared = 0
@@ -117,6 +120,7 @@ class AppLockKeyFlowTest {
         idle()
         assertEquals(Screen.SignIn(again = true), m.screen.value)
         assertEquals(1, fake.forgotten)
+        assertEquals(1, fake.accountFilesWiped, "the key did not open: wiped as at sign-out (D-153)")
     }
 
     @Test
@@ -148,6 +152,7 @@ class AppLockKeyFlowTest {
         idle()
         assertEquals(Screen.SignIn(again = true), m.screen.value)
         assertEquals(1, fake.forgotten)
+        assertEquals(1, fake.accountFilesWiped, "checkouts, cache and downloads go as at sign-out (D-153)")
         assertNull(fake.saved)
     }
 
@@ -157,6 +162,8 @@ class AppLockKeyFlowTest {
         val m = vm(fake)
         assertEquals(Screen.SignIn(again = true), m.screen.value)
         assertEquals(1, fake.forgotten)
+        // Expiry is like a 401: the same person signs in again, so checkouts wait for them (D-139).
+        assertEquals(0, fake.accountFilesWiped)
     }
 
     @Test

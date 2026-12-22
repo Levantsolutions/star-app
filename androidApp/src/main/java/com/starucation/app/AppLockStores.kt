@@ -28,6 +28,8 @@ class AppLockStores internal constructor(
     private val sessions: String,
     /** Where the lock's wrapped data key is kept (the existing secure storage). */
     private val lockStore: SecureStore = SecureStore(context, "lock"),
+    /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
+    private val wipeAccountFiles: () -> Unit = {},
 ) : SessionLock {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
@@ -90,6 +92,15 @@ class AppLockStores internal constructor(
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
         lock.turnOff()
+    }
+
+    // The key gone, or "Sign in again instead": whoever signs in next may be someone else, so what sign-out wipes goes
+    // too (checkouts, the cache with a document to sign, downloads); pending sign-outs stay (D-153). Files first, so a
+    // failing store below cannot leave them.
+    override fun forgetLockedAccount() = saves.wipe {
+        try { wipeAccountFiles() } finally {
+            try { forgetLockedSession() } finally { sessionStore.clear() } // the whole store, as sign-out (D-153)
+        }
     }
 
     /** The offline copy's entries go; its owner stays, so the account's open offline store keeps working (D-142). */

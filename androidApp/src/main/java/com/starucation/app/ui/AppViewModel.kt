@@ -439,7 +439,8 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         private fun forget(): Screen {
-            graph.sessionLock.forgetLockedSession()
+            // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153).
+            graph.sessionLock.forgetLockedAccount()
             return Screen.SignIn(again = true)
         }
     }

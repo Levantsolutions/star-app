@@ -93,7 +93,7 @@ class AppGraph internal constructor(
     private val saves = SessionSaves(accountLock)
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
-    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null))
+    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null)) { wipeAccountFiles() }
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
@@ -403,11 +403,20 @@ class AppGraph internal constructor(
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
-        checkouts.clear()
+        wipeAccountFiles()
+        if (personId != null) forgetChild(personId)
+    }
+
+    /**
+     * The account's checkouts, cache and downloads: gone at sign-out and, since nothing of a sealed session can be read
+     * to know whose they are, when the lock's key is gone or the person chooses to sign in again at the lock (D-153).
+     * Pending sign-outs and the demo's progress stay. Each part is tried even when one before it fails.
+     */
+    private fun wipeAccountFiles() = accountLock.withLock {
+        runCatching { checkouts.clear() }
         // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
         context.cacheDir.deleteRecursively()
         java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
-        if (personId != null) forgetChild(personId)
     }
 
     /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
