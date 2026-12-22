@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -33,6 +34,7 @@ import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.LabelledField
+import com.starucation.app.ui.screens.PasswordField
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.theme.StarTheme
@@ -215,6 +217,45 @@ class PrivateFieldsTest {
 
     @Test
     fun aStepUpCodeCanStillBePasted() = pasteStillWorks(stepUpCode(), "654321")
+
+    // MASVS STORAGE-2 (D-167): a masked field lets nothing out through Copy or Cut, which Compose was believed to block.
+    /** With the whole text selected, a masked field does not even offer Copy or Cut (TalkBack has nothing to press). */
+    private fun noCopyOrCutOffered(field: SemanticsNodeInteraction, typed: String = words) {
+        field.performTextInput(typed)
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, typed.length, false) }
+        compose.waitForIdle()
+        field.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CopyText))
+        field.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CutText))
+        holds(field, typed)
+    }
+
+    @Test
+    fun aMaskedStepUpCodeOffersNoCopyOrCut() = noCopyOrCutOffered(stepUpCode(), "123456")
+
+    private fun passwordField(show: Boolean): SemanticsNodeInteraction {
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
+                var value by remember { mutableStateOf("") }
+                PasswordField(value, { value = it }, "Password", show, {}, androidx.compose.ui.autofill.ContentType.NewPassword)
+            }
+        }
+        return compose.onNode(hasSetTextAction())
+    }
+
+    @Test
+    fun aMaskedPasswordOffersNoCopyOrCut() = noCopyOrCutOffered(passwordField(show = false))
+
+    @Test
+    fun aPasswordShownOnPurposeCanBeCopiedAsTheControl() {
+        // The person chose "Show": the text is plain, Copy is offered and works, so the tests above tell masked from not.
+        val field = passwordField(show = true)
+        systemClipboard().clearPrimaryClip()
+        field.performTextInput(words)
+        field.performSemanticsAction(SemanticsActions.SetSelection) { it(0, words.length, false) }
+        field.performSemanticsAction(SemanticsActions.CopyText)
+        compose.waitForIdle()
+        assertEquals(words, systemClipText())
+    }
 
     @Test
     fun theNewCodesAuthenticatorCodeStaysVisible() {
