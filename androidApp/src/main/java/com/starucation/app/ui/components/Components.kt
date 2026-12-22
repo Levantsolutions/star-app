@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -173,24 +174,36 @@ internal fun BackButton(onBack: () -> Unit) {
 }
 
 /** A full screen with a scrolling column, used by onboarding and simple states. */
+/**
+ * The widest a screen's content grows (D-159): on a tablet, or a phone on its side, a screen is centred at this width so
+ * lines, fields and buttons stay readable. Phones in portrait (up to about 430 dp) are never narrowed.
+ */
+val ReadableWidth = 640.dp
+
 @Composable
 fun FormScreen(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     Column(
         // Edge to edge: the content keeps clear of the status bar, a camera cutout, the gesture bar and the keyboard.
+        // The whole width scrolls; on a wide screen the content is centred at a readable width (D-159).
         Modifier.fillMaxSize().background(StarColors.canvas).windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = StarSpace.lg, bottom = StarSpace.xl),
-        verticalArrangement = Arrangement.spacedBy(StarSpace.lg),
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The system Back (and the predictive back gesture) does what the on-screen Back does; with no Back button,
-        // the system Back is left to the activity.
-        BackHandler(enabled = onBack != null) { onBack?.invoke() }
-        if (onBack != null) BackButton(onBack)
-        Text(
-            title, style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = if (onBack == null) StarSpace.sm else 0.dp).semantics { heading() },
-        )
-        content()
+        Column(
+            Modifier.widthIn(max = ReadableWidth).fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = StarSpace.lg, bottom = StarSpace.xl),
+            verticalArrangement = Arrangement.spacedBy(StarSpace.lg),
+        ) {
+            // The system Back (and the predictive back gesture) does what the on-screen Back does; with no Back button,
+            // the system Back is left to the activity.
+            BackHandler(enabled = onBack != null) { onBack?.invoke() }
+            if (onBack != null) BackButton(onBack)
+            Text(
+                title, style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(top = if (onBack == null) StarSpace.sm else 0.dp).semantics { heading() },
+            )
+            content()
+        }
     }
 }
 
