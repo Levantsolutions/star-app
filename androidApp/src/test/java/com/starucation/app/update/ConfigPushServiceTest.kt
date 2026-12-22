@@ -1,11 +1,11 @@
 package com.starucation.app.update
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.Intent
 import com.google.firebase.FirebaseApp
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
  * a message with a notification block, any other content or any other intent starts nothing, and a build without
  * the push values never starts Firebase.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ConfigPushServiceTest {
     private fun intent(vararg data: Pair<String, String>, action: String = "com.google.android.c2dm.intent.RECEIVE") =

@@ -36,7 +36,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -187,12 +186,12 @@ private val RELATED: List<Set<Module>> = listOf(
 private const val TOLERANCE = 1.5f
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishHomeColourTest : HomeColourTest("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicHomeColourTest : HomeColourTest("ar")

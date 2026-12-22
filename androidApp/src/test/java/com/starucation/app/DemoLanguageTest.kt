@@ -20,7 +20,6 @@ import com.starucation.core.demo.DemoDataset
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.assertEquals
@@ -28,7 +27,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 /** The demo opens in its school's language unless a language was chosen (owner device test). */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class DemoLanguageTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

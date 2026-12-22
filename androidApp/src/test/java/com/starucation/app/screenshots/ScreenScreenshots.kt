@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -110,7 +111,6 @@ import org.junit.Assume.assumeTrue
 import com.starucation.app.ui.screens.LanguageChoice
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -770,22 +770,22 @@ private object NoConfig : ConfigStore {
     override fun updateState(change: (UpdaterState) -> UpdaterState) = Unit
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishScreenshots : ScreenScreenshots("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicScreenshots : ScreenScreenshots("ar")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
 class FrenchScreenshots : ScreenScreenshots("fr")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanScreenshots : ScreenScreenshots("de")

@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import com.starucation.app.ui.Screen
@@ -19,7 +20,6 @@ import com.starucation.core.auth.AccountFlow
 import com.starucation.core.auth.SignInFlow
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -139,22 +139,22 @@ abstract class AccountScreenshots(lang: String) : ShotBase(lang) {
     @Test fun accountCodesLargeText() = account("account_codes_text200", AccountFlow.State.Codes(exampleCodes), fontScale = 2f)
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishAccountScreenshots : AccountScreenshots("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicAccountScreenshots : AccountScreenshots("ar")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
 class FrenchAccountScreenshots : AccountScreenshots("fr")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanAccountScreenshots : AccountScreenshots("de")

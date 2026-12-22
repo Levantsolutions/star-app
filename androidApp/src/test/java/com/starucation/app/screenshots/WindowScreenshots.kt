@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -57,7 +58,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -292,22 +292,22 @@ abstract class WindowScreenshots(private val lang: String) {
 /** 2026-12-07 09:40 at the River school (Vancouver), the demo's fixed day. */
 private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), ZoneOffset.UTC)
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-420dpi")
 class EnglishWindowScreenshots : WindowScreenshots("en")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-420dpi")
 class ArabicWindowScreenshots : WindowScreenshots("ar")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-420dpi")
 class FrenchWindowScreenshots : WindowScreenshots("fr")
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-420dpi")
 class GermanWindowScreenshots : WindowScreenshots("de")

@@ -10,7 +10,6 @@ import com.starucation.core.model.Role
 import com.starucation.core.session.SchoolSession
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -22,7 +21,7 @@ import kotlin.test.assertTrue
  * B6b (PERF-1, PERF-2): the saved session opens off the main thread, so the cold-start lock is decided when that
  * session first shows. These pin the decision; the secure stores no longer unwrap their key when they are made.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ColdStartLockTest {
     // Only the type of the source matters here; nothing is ever called on it.

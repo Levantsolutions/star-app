@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -39,7 +38,7 @@ import kotlin.test.assertTrue
  * starts locked with nothing personal in memory, locking drops the session, an unlock reads it again, and a key that is
  * gone wipes the session and asks to sign in. The key itself is tested in LockLayerTest; the prompt on a phone.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class AppLockKeyFlowTest {
     private val future = 4_102_444_800_000L // 2100-01-01
@@ -93,7 +92,7 @@ class AppLockKeyFlowTest {
 
     private fun vm(fake: Fake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
 
-    @After fun clean() { ConcernDraft.clear(); settleComposeState() }
+    @After fun clean() = ConcernDraft.clear()
 
     @Test
     fun aSealedSessionStartsLockedWithOnlyItsRole() {
