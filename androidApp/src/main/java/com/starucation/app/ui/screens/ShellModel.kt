@@ -170,14 +170,20 @@ class ShellModel(
             return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
         }
 
+    init {
+        // In force before any call, even one a screen starts before [start] has read the capability answer (SEC-1).
+        source.useKillSwitches(killSwitches())
+    }
+
     fun start() {
         scope.launch {
             val me = source.me().orHandle() ?: return@launch
             val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
-            // Read after the answer, so a newer config applied meanwhile (pull to refresh) is the one in use.
+            val children = childrenOrHandle()
+            // Read again just before the screens take them, so a config applied meanwhile (pull to refresh) is the one
+            // both the screens and the source use.
             val switches = killSwitches()
             source.useKillSwitches(switches)
-            val children = childrenOrHandle()
             _state.value = _state.value.copy(
                 me = me, engine = CapabilityEngine(caps, switches), children = children, schoolTimeZone = caps.schoolTimeZone,
                 schoolLocale = caps.schoolLocale,

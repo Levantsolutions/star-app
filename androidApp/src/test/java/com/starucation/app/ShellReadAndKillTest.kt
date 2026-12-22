@@ -94,4 +94,11 @@ class ShellReadAndKillTest {
         assertEquals(off, rec.used, "every data call obeys them")
         assertFalse(m.state.value.engine.isVisible(Module.FEES))
     }
+
+    @Test
+    fun theSwitchesAreInForceBeforeTheFirstCall() {
+        val off = KillSwitches(setOf("notifications"))
+        val (_, rec) = model(ApiResult.Ok(Unit), switches = off)
+        assertEquals(off, rec.used, "set when the shell is made, before start reads the answer")
+    }
 }
