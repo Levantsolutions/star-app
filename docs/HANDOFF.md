@@ -38,8 +38,8 @@ order (one PR each, a decision number and mutation checks where they apply; skip
 7. **Shared-module test gaps.**
 Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9, the tablet welcome copy,
 X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
-State (new session, 22 Dec late): #140 merged (main 7a62d3f); #141 (D-168) merged with main and open; next is item 1's rest
-(headings, focus order). Note: `scripts/local-core/run-core-tests.sh` fails on main since #139, because it compiles
+State (new session, 22 Dec late): #140, #141 merged; #142 (local core script) open; item 1's rest (headings,
+focus order) done in D-169 (`TalkBackOrderTest`; Arabic order fixed). Next: item 2, the child-safety data flow. Note: `scripts/local-core/run-core-tests.sh` fails on main since #139, because it compiles
 `KtorTransportTest` (Gradle-only, needs OkHttp); excluding `net/ktor` tests there gives 691 passed. Fix as its own PR.
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
@@ -235,6 +235,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
     - Arabic: an English Chat message reads left to right with its full stop in place (D-127).
     - app lock bound to a key (D-142), on Android 9 or 10 and on 14: lock on as staff, leave over five minutes, return: one prompt, then the same screen family; cancel the prompt: still locked, the button asks again; "Sign in again instead" at the lock: the sign-in screen, the old session gone; leave the app in the background over five minutes without returning, then return: the lock, and the earlier screen's typed text gone; force-stop and reopen within five minutes: locked (a sealed session always starts locked); remove the phone's screen lock, reopen: asked to sign in again, no crash; add a new fingerprint: Android 11+ still unlocks, Android 9 or 10 asks to sign in again; Android 9 or 10 with no fingerprint: the screen-only lock as before; no screen lock at all: the switch is off and says to set one; turn the switch off and on: each asks first; a guardian (lock off by default) is never asked. With a rooted test phone, if the owner has one: the sealed `session` and `offline` entries cannot be opened without the unlock;
     - Screenshots and Recents (D-138): in a real session, a screenshot is refused and the Recents card is blank; in the demo both work.
+    - TalkBack in Arabic (D-169): the top bar, bottom bar and side-by-side tiles are read right to left; "next heading" lands on the school name and each screen's title; on the guardian's Today, the first swipe after the greeting's top bar does not land on a card hidden below the screen's end (Compose's list may lay one out there).
 
 ## Next steps
 1. **Claude:** the gaps from the audit of 2026-12-15 (app at a0756a5 against the platform contract), one PR per step, in the liaison's order:
