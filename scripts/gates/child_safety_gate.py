@@ -38,6 +38,12 @@ SAFE_URL_VALUE = re.compile(
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
+EXCEPTION_SAFE_VALUES = {"name", "wire", "it"}
+LAZY_MESSAGE = re.compile(r'\b(require|check|requireNotNull|checkNotNull)\(.*?\)\s*\{\s*("[^"]*")\s*\}')
+PERSON_TEXT = re.compile(
+    r"\bval\s+(name|childName|studentName|pupilName|teacherName|requestedBy|decidedBy|collectorName|author|authorName|"
+    r"sender|senderName|from|note|notes|body|reason|comment|feedback|answer|text|email|phone|displayName|fullName|firstName|"
+    r"lastName)\s*:\s*String")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
@@ -108,6 +114,54 @@ def unsafe_url_values(expr: str) -> list:
     return bad
 
 
+def exception_message_problems(line: str) -> list:
+    """Values put into an exception's message on [line] (rule 5)."""
+    messages = []
+    for m in re.finditer(r"\bthrow\s+([\w.]*(?:Exception|Error))\(", line):
+        args = next(calls(line[m.start(1):], re.escape(m.group(1).split(".")[-1])), [])
+        if args and args[0].startswith('"'):
+            messages.append((m.group(1).split(".")[-1], args[0]))
+    for args in calls(line, "error"):
+        if args and args[0].startswith('"'):
+            messages.append(("error", args[0]))
+    for m in LAZY_MESSAGE.finditer(line):
+        messages.append((m.group(1), m.group(2)))
+    out = []
+    for kind, text in messages:
+        for a, b in TEMPLATE.findall(text):
+            value = (a or b).strip()
+            if not (kind == "JsonShapeException" and value in EXCEPTION_SAFE_VALUES):
+                out.append(f"exception message with a value in it ({kind}): {value}")
+    return out
+
+
+def data_class_problems(text: str) -> list:
+    """Data classes holding a person's name or free text with no toString of their own (rule 6): (line, source, problem)."""
+    out = []
+    for m in re.finditer(r"\bdata class (\w+)\s*(<[^>]*>)?\s*\(", text):
+        i, depth = m.end(), 1
+        while depth and i < len(text):
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            i += 1
+        held = sorted(set(x.group(1) for x in PERSON_TEXT.finditer(text[m.end():i - 1])))
+        if not held:
+            continue
+        body = ""
+        header = re.match(r"[^{\n]*\{", text[i:])
+        if header:
+            j, depth = i + header.end(), 1
+            k = j
+            while depth and k < len(text):
+                depth += {"{": 1, "}": -1}.get(text[k], 0)
+                k += 1
+            body = text[j:k]
+        if not re.search(r"\boverride\s+fun\s+toString\(", body):
+            n = text.count("\n", 0, m.start()) + 1
+            source = text.splitlines()[n - 1].strip()
+            out.append((n, source, f"data class {m.group(1)} holds {', '.join(held)} but has no toString of its own"))
+    return out
+
+
 def check_line(line: str) -> list:
     """Problems on one source line (comments are skipped by the caller)."""
     out = []
@@ -146,6 +200,8 @@ def check_line(line: str) -> list:
     for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
         if bad_url_value(m.group(1).strip()):
             out.append(f"URL path value that is not an id: {m.group(1).strip()}")
+    for problem in exception_message_problems(line):
+        out.append(problem)
     for args in calls(line, "openInBrowser"):
         if len(args) > 1 and not FIXED_WEB.match(args[1]):
             out.append(f"browser opened at a URL that is not a fixed path on the school's origin: {args[1]}")
@@ -205,6 +261,10 @@ PLANTED = {
     'api.call(X, token, query = "search=" + typed)': "URL query",
     "api.call(X, token, pathId = pupil.email)": "URL path",
     'openInBrowser(context, origin + "/pupil/" + child.name)': "browser",
+    'throw IllegalStateException("no slip for ${child.name}")': "exception",
+    'error("bad note $note")': "exception",
+    'require(ok) { "refused $reason" }': "exception",
+    'throw JsonShapeException("unknown pupil ${pupil.name}")': "exception",
     "openInBrowser(context, o + target.path) } }": "browser",
 }
 
@@ -229,7 +289,15 @@ SAFE = [
     "FilePart(it.type.attachmentName, it.type.mime, it.bytes)",
     "require(pathId == null || isPathId(pathId))",
     'openInBrowser(context, "https://play.google.com/store/apps/details?id=com.starucation.app")',
+    'this[name] as? JsonObject ?: throw JsonShapeException("missing object \'$name\'")',
+    'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
+    'require(Regex("^[A-Z]{3}$").matches(currency)) { "not an ISO 4217 code" }',
+    'error("no store")',
 ]
+
+PLANTED_MODEL = "data class Pupil(val id: String, val name: String)\n"
+SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil(id=$id)"\n}\n'
+              "data class Range(val from: Int, val to: Int)\n")
 
 
 def self_test() -> list:
@@ -242,6 +310,10 @@ def self_test() -> list:
         found = check_line(line)
         if found:
             problems.append(f"self-test: a safe line was refused: {line} ({found})")
+    if not data_class_problems(PLANTED_MODEL):
+        problems.append("self-test: the planted data class without its own toString was not caught")
+    if data_class_problems(SAFE_MODEL):
+        problems.append(f"self-test: a safe data class was refused: {data_class_problems(SAFE_MODEL)}")
     return problems
 
 
@@ -254,7 +326,8 @@ def main() -> None:
         r = rel(path)
         if not (r.startswith(SCOPE) and path.suffix == ".kt"):
             continue
-        for n, line, problem in check_source(read_text(path) or ""):
+        text = read_text(path) or ""
+        for n, line, problem in check_source(text) + data_class_problems(text):
             key = (r, line)
             if key in allowed:
                 used.add(key)

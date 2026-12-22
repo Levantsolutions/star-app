@@ -85,7 +85,10 @@ data class GradedWork(
     val feedback: String?,
     val gradedAt: String?,
     val returned: Boolean,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teacher's feedback on the child's work. */
+    override fun toString() = "GradedWork(id=$id, type=$type, grade=$grade, pct=$pct, returned=$returned)"
+}
 
 enum class WorkType {
     QUIZ, ASSIGNMENT, EXAM, PROJECT, OTHER;
@@ -102,7 +105,10 @@ data class ChildAttendance(val counts: AttendanceCounts?, val marks: List<Attend
 data class AttendanceCounts(val present: Int, val absent: Int, val late: Int, val excused: Int, val total: Int, val pct: Int?)
 
 /** One register mark of one class on one school day. */
-data class AttendanceMark(val date: CalendarDate, val status: MarkStatus, val note: String?, val className: String)
+data class AttendanceMark(val date: CalendarDate, val status: MarkStatus, val note: String?, val className: String) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teacher's note. */
+    override fun toString() = "AttendanceMark(date=${date.iso()}, status=$status)"
+}
 
 enum class MarkStatus {
     PRESENT, ABSENT, LATE, EXCUSED, OTHER;
@@ -121,7 +127,10 @@ data class ChildDecision(
     val decidedAt: String,
     val decidedBy: String?,
     val className: String?,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the note and who decided. */
+    override fun toString() = "ChildDecision(id=$id, horizon=$horizon, passed=$passed, decidedAt=$decidedAt)"
+}
 
 enum class Horizon {
     DAILY, WEEKLY, MONTHLY, YEARLY, OTHER;
@@ -132,7 +141,10 @@ enum class Horizon {
 }
 
 /** A portfolio entry the child chose to share with guardians. Plain text. */
-data class PortfolioEntry(val id: String, val title: String, val body: String, val className: String?, val sharedAt: String?)
+data class PortfolioEntry(val id: String, val title: String, val body: String, val className: String?, val sharedAt: String?) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's own work. */
+    override fun toString() = "PortfolioEntry(id=$id, sharedAt=$sharedAt)"
+}
 
 /** A live announcement. Title and body are plain text written by the school; [publishedAt] is an ISO instant. */
 data class Announcement(

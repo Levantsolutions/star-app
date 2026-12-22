@@ -39,9 +39,15 @@ data class TimetableEntry(
     val className: String,
     val roomName: String?,
     val teacherName: String?,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teacher's name. */
+    override fun toString() = "TimetableEntry(id=$id, periodId=$periodId, day=$day, classId=$classId)"
+}
 
-data class TimetableChild(val id: String, val name: String, val classIds: Set<String>)
+data class TimetableChild(val id: String, val name: String, val classIds: Set<String>) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's name. */
+    override fun toString() = "TimetableChild(id=$id, classes=${classIds.size})"
+}
 
 /**
  * The day numbering of the timetable: ISO, Monday 1 to Sunday 7 (confirmed by the platform for contract 21e0ab03;

@@ -65,6 +65,22 @@ class ChildSafetyGateTest(unittest.TestCase):
                 gate.ALLOW_FILE = saved
             self.assertTrue(problems)
 
+    def test_a_value_in_an_exception_message_fails(self):
+        for line in ('throw IllegalStateException("no slip for ${child.name}")', 'error("bad note $note")',
+                     'require(ok) { "refused $reason" }', 'throw JsonShapeException("unknown pupil ${pupil.name}")'):
+            self.assertTrue(gate.exception_message_problems(line), line)
+
+    def test_a_json_reader_may_name_its_field(self):
+        self.assertEqual([], gate.exception_message_problems('throw JsonShapeException("missing string \'$name\'")'))
+
+    def test_a_data_class_with_a_name_needs_its_own_to_string(self):
+        self.assertTrue(gate.data_class_problems("data class Pupil(val id: String, val note: String?)\n"))
+        multi = "data class Pupil(\n    val id: String,\n    val childName: String,\n) : Thing\n"
+        self.assertEqual(1, gate.data_class_problems(multi)[0][0])
+        fixed = 'data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil($id)"\n}\n'
+        self.assertEqual([], gate.data_class_problems(fixed))
+        self.assertEqual([], gate.data_class_problems("data class Range(val from: Int, val to: Int)\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
