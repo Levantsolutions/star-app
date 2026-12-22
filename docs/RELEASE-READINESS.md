@@ -1,6 +1,6 @@
 # Release readiness: Google Play (draft for the owner)
 
-Prepared from the code on main (22 Dec 2026). It is a draft for the owner, who fills in and submits the Play Console
+Prepared from the code on main at d32761b (22 Dec 2026). It is a draft for the owner, who fills in and submits the Play Console
 forms; Claude never submits. Each answer says what in the repo proves it. Where the code cannot prove an answer, the
 line starts with "Unverified:". Android only; iOS is deferred (D-102).
 
@@ -29,13 +29,13 @@ The platform holds these records; the app sends what the person types or picks, 
 
 | Play data type | What, in this app | Purpose | Optional? | Proof |
 |---|---|---|---|---|
-| Personal info: Email address | the sign-in email | Account management | Required to sign in | sign-in route, `ContractV1` |
+| Personal info: Email address | the sign-in email | Account management | Required to sign in | sign-in route, `ContractV1` (`shared/.../api/Contract.kt`) |
 | Personal info: Name | a typed name as a slip signature; a collector's name on a pickup notice | App functionality | Optional (that feature) | `Forms.kt`, `NoticeForm.kt` |
 | Personal info: User IDs | the platform's account id, in the session | Account management | Required | `Session.kt` |
-| Messages: Other in-app messages | inbox and chat messages, notes on absences and pickups, comments on approvals | App functionality | Optional | inbox, chat, notices routes |
-| Photos and videos: Photos | homework photos, expense receipts, inbox attachments (re-encoded, metadata stripped) | App functionality | Optional | `Photos.kt`, `UploadPrep` |
+| Messages: Other in-app messages | inbox and chat messages, notes on absences and pickups, notes on staff decisions (expenses, leave, fee reviews) | App functionality | Optional | inbox, chat, notices, expenses, leave and fee-review routes |
+| Photos and videos: Photos | expense receipts and inbox attachments (re-encoded, metadata stripped). Homework photos are not sent in real mode (`PlatformSource.kt:176`, not open to the app yet) | App functionality | Optional | `Photos.kt`, `PhotoPrep` |
 | Files and docs | PDF receipts and attachments; signed documents | App functionality | Optional | document picker, signing routes |
-| Health and fitness: Health info | may appear in free text the person types (a slip answer, an absence reason, a concern) | App functionality | Optional | `SlipQuestions.kt`, `Concern.kt` |
+| Health and fitness: Health info | may appear in free text the person types (a slip answer, an absence reason or note, a message) | App functionality | Optional | `SlipQuestions.kt`, `NoticeForm.kt` |
 | Financial info: Purchase history | the person's school fee invoices are read; card payment happens on Stripe's page in the browser, not in the app | App functionality | Optional | `Fees.kt`, `CheckoutFlow.kt` |
 
 - Unverified: whether Play counts a person's own platform records read back into the app (grades, attendance,
@@ -47,8 +47,9 @@ The platform holds these records; the app sends what the person types or picks, 
 
 ### Sent to a third party: Firebase Cloud Messaging (config push only)
 
-- Builds with the push values only (D-102, D-103). Firebase Installations creates an installation ID and an FCM token
-  at the first launch and subscribes to the topic `config-<environment>`. No account, school, person or device
+- Builds with all four push values only (D-102, D-103). Firebase Installations creates an installation ID and an FCM
+  token at the first launch; the app subscribes to the topic `config-<environment>` at every start
+  (`ConfigPushService.kt`). No account, school, person or device
   registration is sent with it: the app never calls the platform's device-registration route (only the sign-out's
   unregister call, `AppGraph.kt`).
 - Draft answer: Device or other IDs, collected by Firebase, purpose App functionality, not shared for ads.
@@ -59,7 +60,8 @@ The platform holds these records; the app sends what the person types or picks, 
 
 - Encrypted in transit: yes. TLS only, cleartext off (`network_security_config.xml`; the manifest gate checks it).
 - Encrypted on the phone: the session, offline copy and checkouts are sealed with Tink AES-256-GCM under a Keystore key
-  (D-139), and also under the app lock's key when it is on (D-142).
+  (`SecureStore.kt`; a key the Keystore does not wrap is refused, D-139); with the app lock on, the session and the
+  offline copy are also sealed under the lock's key (D-142; checkouts are not).
 - Data deletion: the app has no in-app route to ask for deletion of the account or its data (MASVS-GAP-13). Sign-out
   wipes what the app keeps on the phone. Unverified: the platform's deletion process and the web link Play asks for.
   The owner must provide a deletion URL before submitting; Play requires one for apps with accounts.
@@ -67,15 +69,21 @@ The platform holds these records; the app sends what the person types or picks, 
 
 ## 3. Permissions: one line each
 
-From `AndroidManifest.xml` and `config/allowed-permissions.txt` (the privacy gate checks the merged manifest):
+Declared by the app, from `AndroidManifest.xml` and `config/allowed-permissions.txt` (the privacy gate checks the
+manifest; CI checks the debug merged manifest, not the release one, D-141):
 
 | Permission | Why |
 |---|---|
 | `INTERNET` | Every call to the school's platform and the signed config. |
 | `ACCESS_NETWORK_STATE` | To check whether the network is metered before a config download (`isMeteredNetwork`, `AppGraph.kt`). |
-| `POST_NOTIFICATIONS` | Declared for future notifications; Unverified: the app posts none today (D-061) and never asks for it. Consider removing it before submission so the declaration matches use. |
-| `USE_BIOMETRIC` | The app lock (D-010, D-142). |
-| `USE_FINGERPRINT` (`maxSdkVersion` 27) | The app lock on Android 8.0 and 8.1, added by androidx.biometric. |
+| `POST_NOTIFICATIONS` | Declared for future notifications. The app posts none today and never requests it (no request or notification call in the code; D-061, MASVS.md). Consider removing it before submission so the declaration matches use. |
+| `USE_BIOMETRIC` | The app lock (D-023; the lock itself D-010, D-142). |
+| `USE_FINGERPRINT` (`maxSdkVersion` 27) | The app lock on Android 8.0 and 8.1, added by androidx.biometric (D-023). |
+
+Added by libraries to the merged manifest, for their own use, and shown by Play (`scripts/gates/privacy_gate.py`,
+accepted in D-023): `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and
+`com.google.android.c2dm.permission.RECEIVE` (firebase-messaging and androidx), and the app's own
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx). Unverified: which library adds each one in the release build.
 
 Removed on purpose: `AD_ID` (no advertising ID), `CAMERA` (photos come from the camera app by intent, D-141). No
 location, contacts, storage, microphone or phone permissions.
@@ -110,7 +118,7 @@ What the code shows for each Families requirement:
 - Teacher-approved or "Designed for Families" programme: optional. Unverified: eligibility.
 - Content for children: the app shows the school's own content and messages. Child safety controls in the app:
   FLAG_SECURE on every real-session screen (D-138); no pupil names in logs, files or push (docs/SECURITY.md); private
-  text kept off the clipboard (D-140); the safeguarding concern route (D-126).
+  text kept off the clipboard (D-140). The safeguarding concern is not sent in real mode yet (no platform route, `PlatformSource.kt:179`).
 - Privacy policy: Play requires one. The app links to the school's privacy notice (`/privacy` on the platform host). The
   platform's notice must name FCM and the push token (docs/PROMPT.md section 11). Unverified: its current content
   (MASVS-GAP-12).
