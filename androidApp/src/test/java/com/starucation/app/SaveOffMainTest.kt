@@ -52,6 +52,8 @@ class SaveOffMainTest {
         }
         fun run(block: Runnable) { onIo.set(true); try { block.run() } finally { onIo.set(false) } }
         fun release() { val h = held.orEmpty().toList(); held = null; h.forEach(::run) }
+        /** Runs the held work newest first: work that is not ordered by the saves' lock would run out of order. */
+        fun releaseNewestFirst() { val h = held.orEmpty().toList(); held = null; h.asReversed().forEach(::run) }
     }
 
     private class Fake(val io: MarkingIo) : AppServices {
@@ -281,7 +283,25 @@ class SaveOffMainTest {
     }
 
     @Test
-    fun a401DuringAPasswordChangesSaveClearsAfterItAndBeforeTheNextSignIn() {
+    fun a401sClearRunsBeforeTheNextSignInsSaveEvenWhenTheIoThreadsAreLate() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        io.held = mutableListOf()
+        m.sessionEnded(null); idle()
+        answers(fake)
+        m.signIn("someone", "secret"); idle()
+        m.submitCode("123456"); idle()
+        // Without the saves' lock both would be waiting here, and the clear, run last, would wipe the new session.
+        io.releaseNewestFirst(); idle()
+        assertEquals(listOf("clear", "save:T-u1"), fake.events)
+        assertEquals("T-u1", fake.saved?.token)
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun a401DuringAPasswordChangesSaveClearsAfterThatSave() {
         val io = MarkingIo()
         val fake = Fake(io)
         fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
@@ -294,15 +314,9 @@ class SaveOffMainTest {
         io.held = mutableListOf()
         m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
         m.sessionEnded(null); idle() // a 401 for T1 while T2 is being saved
-        io.release(); idle()
-        assertEquals("save:T2", fake.events.first(), "the clear waits for the save in progress")
-        assertTrue(fake.events.drop(1).all { it == "clear" }, "every clear after it, on the IO threads: ${fake.events}")
+        io.releaseNewestFirst(); idle()
+        // The save first; then the save's own removal (the person left) and the 401's clear, both on the IO threads.
+        assertEquals(listOf("save:T2", "clear", "clear"), fake.events)
         assertNull(fake.saved)
-        answers(fake)
-        m.signIn("someone", "secret"); idle()
-        m.submitCode("123456"); idle()
-        assertEquals("save:T-u1", fake.events.last(), "the next sign-in's save lands after the clear")
-        assertEquals("T-u1", fake.saved?.token)
-        assertIs<Screen.Signed>(m.screen.value)
     }
 }
