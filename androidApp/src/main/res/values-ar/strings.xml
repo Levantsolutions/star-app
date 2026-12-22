@@ -975,4 +975,6 @@
     <string name="signing_pad_full">امتلأ المربع. امسحه لترسم من جديد.</string>
     <string name="signing_pad_clear">مسح</string>
     <string name="signing_pad_use">استخدام الرسم</string>
+    <string name="pane_child_page">صفحة الطفل</string>
+    <string name="pane_conversation">المحادثة</string>
 </resources>

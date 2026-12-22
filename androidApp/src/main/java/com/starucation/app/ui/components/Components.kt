@@ -150,11 +150,11 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     ) { Text(text, style = actionLabel(), color = StarColors.ink, textAlign = TextAlign.Center) }
 }
 
-/** The quietest action: accent text, no box. */
+/** The quietest action: accent text, no box. When not [enabled], screen readers hear it as unavailable (A11Y-7). */
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = MinTouchTarget), shape = ControlShape) {
-        Text(text, style = actionLabel(), color = LocalStarPalette.current.accent.brand)
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = MinTouchTarget), enabled = enabled, shape = ControlShape) {
+        Text(text, style = actionLabel(), color = if (enabled) LocalStarPalette.current.accent.brand else StarColors.textMuted)
     }
 }
 

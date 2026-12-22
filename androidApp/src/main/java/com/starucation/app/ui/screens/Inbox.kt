@@ -43,6 +43,8 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.ownDirection
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -172,15 +174,16 @@ private fun MailCard(m: MailItem, sent: Boolean, zone: String?, onReply: (() -> 
             schoolDate(m.createdAt, zone)?.let { formatCalendarDate(it, months) },
         )
         if (marks.isNotEmpty()) FamilyMuted(marks.joinToString(" · "))
-        Text(isolate(if (sent) recipients(m) else m.sender.name), style = MaterialTheme.typography.bodyMedium)
+        // Each line stands alone, so it keeps its own direction (A11Y-4).
+        Text(if (sent) recipients(m) else standalone(m.sender.name), style = MaterialTheme.typography.bodyMedium.ownDirection())
         Text(
-            isolate(m.subject.ifBlank { stringResource(R.string.inbox_no_subject) }),
-            style = MaterialTheme.typography.titleMedium,
+            standalone(m.subject.ifBlank { stringResource(R.string.inbox_no_subject) }),
+            style = MaterialTheme.typography.titleMedium.ownDirection(),
             fontWeight = if (m.unread && !sent) FontWeight.Bold else null,
             color = StarColors.ink,
         )
         if (m.preview.isNotBlank()) {
-            Text(isolate(m.preview), style = MaterialTheme.typography.bodyMedium, maxLines = PREVIEW_LINES, overflow = TextOverflow.Ellipsis)
+            Text(standalone(m.preview), style = MaterialTheme.typography.bodyMedium.ownDirection(), maxLines = PREVIEW_LINES, overflow = TextOverflow.Ellipsis)
         }
         if (m.replyCount > 0) FamilyMuted(pluralStringResource(R.plurals.inbox_replies, m.replyCount, m.replyCount))
         onReply?.let { QuietButton(stringResource(R.string.inbox_reply), it) }

@@ -12,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.LocalDisplaySize
 import androidx.compose.foundation.background
@@ -140,7 +141,7 @@ private fun CompactDemoChip(label: String, onSwitch: () -> Unit, onEnd: () -> Un
     Box(Modifier.padding(start = StarSpace.md, bottom = StarSpace.xs)) {
         Row(
             Modifier.heightIn(min = MinTouchTarget).clip(RoundedCornerShape(StarRadius.pill))
-                .clickable(onClickLabel = stringResource(R.string.demo_controls)) { open = true }
+                .clickable(onClickLabel = stringResource(R.string.demo_controls), role = SemanticsRole.DropdownList) { open = true }
                 .padding(horizontal = StarSpace.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StarSpace.sm),

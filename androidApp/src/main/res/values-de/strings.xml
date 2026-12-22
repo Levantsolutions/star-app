@@ -932,4 +932,6 @@
     <string name="signing_pad_full">Das Feld ist voll. Leeren Sie es, um neu zu zeichnen.</string>
     <string name="signing_pad_clear">Leeren</string>
     <string name="signing_pad_use">Verwenden</string>
+    <string name="pane_child_page">Seite des Kindes</string>
+    <string name="pane_conversation">Unterhaltung</string>
 </resources>

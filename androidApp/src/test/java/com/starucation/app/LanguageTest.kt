@@ -4,6 +4,9 @@ import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
+import com.starucation.app.ui.standalone
+import com.starucation.core.format.TextDir
+import com.starucation.core.format.firstStrongDirection
 import com.starucation.app.ui.screens.greetingName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +25,17 @@ class LanguageTest {
         assertEquals(AppLanguage.EN, AppLanguage.of(Locale.forLanguageTag("es")))
         assertEquals(null, AppLanguage.fromTag(null))
         assertEquals(null, AppLanguage.fromTag("es"))
+    }
+
+    @Test
+    fun textStandingAloneKeepsItsOwnDirection() {
+        // A11Y-4: no isolate around it, so its first strong letter sets the line's direction, and nothing that could
+        // reorder it survives.
+        val title = standalone("\u2068Trip to the museum!\u2069")
+        assertEquals("Trip to the museum!", title)
+        assertEquals(TextDir.LTR, firstStrongDirection(title, TextDir.RTL))
+        assertEquals("abc", standalone("a\u202Eb\u202Cc"))
+        assertEquals(TextDir.RTL, firstStrongDirection(standalone("رحلة إلى المتحف"), TextDir.LTR))
     }
 
     @Test

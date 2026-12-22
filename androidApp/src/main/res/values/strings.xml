@@ -957,4 +957,6 @@
     <string name="signing_pad_full">The box is full. Clear it to draw again.</string>
     <string name="signing_pad_clear">Clear</string>
     <string name="signing_pad_use">Use this</string>
+    <string name="pane_child_page">Child’s page</string>
+    <string name="pane_conversation">Conversation</string>
 </resources>
