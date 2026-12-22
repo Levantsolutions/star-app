@@ -51,9 +51,8 @@ no platform change), ordered by value; the next session starts at 1, one PR each
    source check covers it (D-141); a Robolectric test of the shell itself would catch a runtime regression.
 5. **Tablet screenshots: done (D-159).** `TabletScreenshots` (EN, AR, light, dark); the shell and `FormScreen` centre
    content at `ReadableWidth` (640 dp) on wide screens; phones unchanged. Photo-screen wording checked: nothing to change.
-6. **German bottom-bar label at 200% (accessibility).** At API 36 "Nachrichten" fits at the smallest size instead of
-   hyphenating (D-148, Unverified on a device); check WordSafeText's fit rule so a label is never shrunk below the
-   readable minimum.
+6. **German bottom-bar label at 200%: done (D-160).** Labels never drawn below standard size once the phone's text is
+   larger (`readableFloor`); they hyphenate instead. 22 bottom-bar images at 200% change.
 Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed, output recorded
 (D-151). Building here: the Android SDK needs `platforms;android-36` now (D-148).
 
