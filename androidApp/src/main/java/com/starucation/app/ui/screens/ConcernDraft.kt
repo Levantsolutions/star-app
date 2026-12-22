@@ -106,14 +106,15 @@ object ConcernDraft {
         power = app.getSystemService(PowerManager::class.java)
         // Once per application (there is one in the app; tests make a new one each time, D-158).
         if (watching === app) return
-        watching = app
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == Intent.ACTION_SCREEN_OFF) clear()
             }
         }
         ContextCompat.registerReceiver(
-            context.applicationContext, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
+            app, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // Marked only once registered: a registration that threw is tried again on the next call, never skipped.
+        watching = app
     }
 }

@@ -104,10 +104,12 @@ class ShellSecureWindowTest {
         activity.waitFor("the signed-in shell") { it is Screen.Signed }
         assertTrue(activity.drawnUntil { activity.isSecure() }, "the signed-in shell sets FLAG_SECURE")
 
-        // Sign-out (its platform calls go to the unset Dev host and fail; the phone is wiped first), then the window
-        // closes: the shell lets go of its flag. Closing, not the screen change, so no transition's timing matters.
+        // Sign-out (its platform calls go to the unset Dev host and fail; the phone is wiped first): the same window
+        // shows Welcome and lets go of the flag, as on a phone; closing it then leaves no holder behind.
         activity.vm().signOut(session)
         activity.waitFor("Welcome after sign-out") { it == Screen.Welcome }
+        assertTrue(activity.drawnUntil { activity.drawn(R.string.welcome_title) }, "Welcome is drawn after sign-out")
+        assertTrue(activity.drawnUntil { !activity.isSecure() }, "the signed-out window is capturable again")
         signed.pause().stop().destroy()
         settle()
         assertEquals(0, com.starucation.app.ui.components.SecureFlag.holdersOf(activity), "released with the shell")
