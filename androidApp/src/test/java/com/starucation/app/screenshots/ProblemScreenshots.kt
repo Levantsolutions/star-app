@@ -75,6 +75,7 @@ abstract class ProblemScreenshots(lang: String) : ShotBase(lang) {
             }
         } finally {
             ConcernDraft.clear()
+            com.starucation.app.settleComposeState()
         }
     }
     @Test fun concernUnsure() = concernUnsureShot("concern_unsure")

@@ -93,7 +93,7 @@ class AppLockKeyFlowTest {
 
     private fun vm(fake: Fake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
 
-    @After fun clean() = ConcernDraft.clear()
+    @After fun clean() { ConcernDraft.clear(); settleComposeState() }
 
     @Test
     fun aSealedSessionStartsLockedWithOnlyItsRole() {

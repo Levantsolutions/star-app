@@ -126,7 +126,8 @@ class ShellSecureWindowTest {
 
     /**
      * Lets frames be drawn until [done] holds, for at most [MAX_WAITS] rounds: a screen change reaches the window on
-     * Compose's next frames, which can take longer when other tests in the same run changed the frame timing.
+     * Compose's next frames. If this never holds in a full run but does alone, an earlier test most likely wrote Compose
+     * state and ended without settleComposeState() (D-158).
      */
     private fun MainActivity.drawnUntil(done: () -> Boolean): Boolean {
         repeat(MAX_WAITS) {
