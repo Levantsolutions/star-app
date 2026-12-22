@@ -156,7 +156,8 @@ What the code shows for each Families requirement:
 
 ## 6. Owner actions, in order
 
-1. Approve `targetSdk` and `compileSdk` 36 (section 1), then have the change made and tested on Android 16.
+1. ~~Approve `targetSdk` and `compileSdk` 36~~: approved by the owner on 22 Dec 2026 and made in D-148 (API 36, AGP 8.13.2,
+   Robolectric 4.18.1). Left for the owner: the Android 16 device check in item 10.
 2. Decide GAP-9 (minimum Android version) and GAP-11 (dependency scanning), which are already pending.
 3. Make the repository private before any release key exists (HANDOFF).
 4. Create the release (upload) key and enrol in Play App Signing; set the upload secrets named in `ci.yml`.
@@ -166,6 +167,11 @@ What the code shows for each Families requirement:
    `POST_NOTIFICATIONS` (section 3).
 8. Fill the Data safety form from section 2, the content rating questionnaire from section 4, and the store listing.
 9. Native-language review of Arabic, French and German (docs/i18n), and counsel on typed-name consent (D-081).
-10. The device test round (docs/HANDOFF.md, Known issues).
+10. The device test round (docs/HANDOFF.md, Known issues), and the Android 16 device check (D-148): on a phone with
+    Android 16, install the build and check edge to edge on every main screen (nothing under the status or navigation
+    bar), system back at the root of the app (the back-to-home animation, no crash) and inside each screen (one step
+    back, kept text kept), Arabic screens at 200% text (line height and clipping, with and without the bundled font),
+    the app lock prompt (D-142), and, if a tablet is at hand, the app on a screen 600 dp or wider (it now always fills
+    the screen).
 11. Build the signed release bundle (`bundleRelease`, tag-only job in `ci.yml`), start with internal testing, then
     submit. Claude never submits.

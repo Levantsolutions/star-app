@@ -29,7 +29,7 @@ import kotlin.test.assertSame
 
 /** The demo opens in its school's language unless a language was chosen (owner device test). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class DemoLanguageTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
  * gone wipes the session and asks to sign in. The key itself is tested in LockLayerTest; the prompt on a phone.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class AppLockKeyFlowTest {
     private val future = 4_102_444_800_000L // 2100-01-01
     private val session = SchoolSession(ApiHost.production, "T", future, Me("u1", "Person", Role.TEACHER, "River School", null))

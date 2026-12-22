@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * the push values never starts Firebase.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class ConfigPushServiceTest {
     private fun intent(vararg data: Pair<String, String>, action: String = "com.google.android.c2dm.intent.RECEIVE") =
         Intent(action).apply {

@@ -294,20 +294,20 @@ private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-420dpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-420dpi")
 class EnglishWindowScreenshots : WindowScreenshots("en")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-420dpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-420dpi")
 class ArabicWindowScreenshots : WindowScreenshots("ar")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-420dpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "fr-w412dp-h915dp-420dpi")
 class FrenchWindowScreenshots : WindowScreenshots("fr")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-420dpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "de-w412dp-h915dp-420dpi")
 class GermanWindowScreenshots : WindowScreenshots("de")

@@ -206,20 +206,20 @@ private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-12-07T17:40:00Z"), Zo
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishNoClippedLabelsTest : NoClippedLabelsTest("en")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicNoClippedLabelsTest : NoClippedLabelsTest("ar")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
 class FrenchNoClippedLabelsTest : NoClippedLabelsTest("fr")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanNoClippedLabelsTest : NoClippedLabelsTest("de")

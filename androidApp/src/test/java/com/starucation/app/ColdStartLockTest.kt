@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  * session first shows. These pin the decision; the secure stores no longer unwrap their key when they are made.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [36], application = Application::class)
 class ColdStartLockTest {
     // Only the type of the source matters here; nothing is ever called on it.
     private val noSource = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SchoolDataSource::class.java)) { _, _, _ ->

@@ -772,22 +772,22 @@ private object NoConfig : ConfigStore {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishScreenshots : ScreenScreenshots("en")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicScreenshots : ScreenScreenshots("ar")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "fr-w412dp-h915dp-xhdpi")
 class FrenchScreenshots : ScreenScreenshots("fr")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "de-w412dp-h915dp-xhdpi")
 class GermanScreenshots : ScreenScreenshots("de")
 
 /** The demo's priced class trip, the event page with the most on it. */

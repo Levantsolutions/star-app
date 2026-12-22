@@ -47,7 +47,7 @@ import kotlin.test.assertTrue
  * was opened on and the child whose page is open stay out of it. The tab (a module name) may be kept.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class ShellSavedStateTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
