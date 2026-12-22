@@ -27,6 +27,35 @@ internal class KeptForAccount(val owner: String, val work: KeptWork, val at: Lon
     override fun toString() = "KeptForAccount(at=$at, work=$work)"
 }
 
+/**
+ * Holds kept work between a 401 and the next sign-in (D-131), in memory only. Main thread only, like the ViewModel
+ * that owns it.
+ */
+class KeptHolder(private val now: () -> Long = System::currentTimeMillis) {
+    private var kept: KeptForAccount? = null
+    private var toGiveBack: Pair<String, KeptWork>? = null
+
+    /** A 401 ended [session]: keep [work] for that same person. */
+    fun keepFor(session: SchoolSession, work: KeptWork?) {
+        kept = KeptForAccount(WorkKeeping.owner(session), work ?: KeptWork(), now())
+        toGiveBack = null
+    }
+
+    /** [session] has signed in: its kept work waits for [take]; anyone else's is dropped. */
+    fun signedIn(session: SchoolSession) {
+        toGiveBack = WorkKeeping.forSession(kept, session, now())?.let { session.token to it }
+        kept = null
+    }
+
+    /** The kept work for the session with [token], once: a shell made again (the lock, a language change) gets nothing. */
+    fun take(token: String): KeptWork? = toGiveBack?.takeIf { it.first == token }?.second.also { toGiveBack = null }
+
+    /** Everything kept goes. */
+    fun drop() { kept = null; toGiveBack = null }
+
+    override fun toString() = "KeptHolder(kept=${kept != null}, waiting=${toGiveBack != null})"
+}
+
 internal object WorkKeeping {
     /** Kept work older than this is dropped at the next sign-in. */
     const val LIMIT_MS = 15 * 60 * 1000L

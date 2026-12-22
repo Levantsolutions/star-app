@@ -1,6 +1,7 @@
 package com.starucation.app
 
 import com.starucation.app.ui.screens.KeptForAccount
+import com.starucation.app.ui.screens.KeptHolder
 import com.starucation.app.ui.screens.KeptWork
 import com.starucation.app.ui.screens.NewDraft
 import com.starucation.app.ui.screens.ShellModel
@@ -115,5 +116,43 @@ class KeptWorkTest {
         val kept = m.keep()
         assertNull(kept.chatThreadId)
         assertEquals("", kept.chatDraft)
+    }
+
+    @Test
+    fun keptWorkIsHandedOverOnceToTheSameSession() {
+        var clock = 1_000L
+        val holder = KeptHolder { clock }
+        holder.keepFor(session("p1"), work)
+        val again = session("p1")
+        holder.signedIn(again)
+        assertNull(holder.take("another-token"), "only the session it was kept for")
+        holder.keepFor(session("p1"), work)
+        holder.signedIn(again)
+        assertEquals(work, holder.take(again.token))
+        assertNull(holder.take(again.token), "a shell made again (the lock, a language change) gets nothing")
+    }
+
+    @Test
+    fun anotherPersonSigningInDropsIt() {
+        val holder = KeptHolder { 1_000L }
+        holder.keepFor(session("p1"), work)
+        val other = session("p2")
+        holder.signedIn(other)
+        assertNull(holder.take(other.token))
+        // And it is gone for good: the first person signing in afterwards gets nothing either.
+        val first = session("p1")
+        holder.signedIn(first)
+        assertNull(holder.take(first.token))
+    }
+
+    @Test
+    fun droppedWorkIsGone() {
+        val holder = KeptHolder { 1_000L }
+        holder.keepFor(session("p1"), work)
+        holder.drop()
+        val again = session("p1")
+        holder.signedIn(again)
+        assertNull(holder.take(again.token))
+        assertFalse("p1" in holder.toString())
     }
 }

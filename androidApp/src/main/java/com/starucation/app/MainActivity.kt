@@ -362,10 +362,11 @@ class MainActivity : FragmentActivity() {
                 onUpdateRequired = vm::updateRequired,
                 memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me),
             ).also { it.webOrigin = vm.webOrigin }
-            // Work kept from before a sign-in again comes back once, into this new session's models.
-            s.kept?.let(made::restore)
             made
         }
+        // Work kept from before a sign-in again comes back once, into this new session's models (D-131); a shell made
+        // again for the same session (the lock, a language change) gets nothing.
+        val restored = remember(s.session.token) { vm.kept.take(s.session.token)?.also(model::restore) }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()
         // Read off the main thread: the check opens the stored bundle (D-114).
@@ -382,7 +383,7 @@ class MainActivity : FragmentActivity() {
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
             // Back where the person was before a sign-in again (D-131), or Today.
-            initialTab = s.kept?.module?.let { Tab.Feature(it) } ?: Tab.Feature(Module.TODAY),
+            initialTab = restored?.module?.let { Tab.Feature(it) } ?: Tab.Feature(Module.TODAY),
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             settings = { padding ->

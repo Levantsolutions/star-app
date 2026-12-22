@@ -1,9 +1,8 @@
 package com.starucation.app.ui
 
 import com.starucation.core.demo.DemoDataset
-import com.starucation.app.ui.screens.WorkKeeping
 import com.starucation.app.ui.screens.KeptWork
-import com.starucation.app.ui.screens.KeptForAccount
+import com.starucation.app.ui.screens.KeptHolder
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.fees.CheckoutMemory
@@ -70,10 +69,8 @@ sealed interface Screen {
         val source: SchoolDataSource,
         /** This account's open card checkouts, kept across the app being closed (D-113). */
         val checkouts: CheckoutMemory = CheckoutMemory.None,
-        /** What this same person was doing before a sign-in again, given back once (D-131). */
-        val kept: KeptWork? = null,
     ) : Screen {
-        override fun toString() = "Signed(role=${session.me.role}, kept=$kept)"
+        override fun toString() = "Signed(role=${session.me.role})"
     }
     /** The demo picker: the school list, or the role step for [schoolId], which shows in that school's language. */
     data class DemoPicker(val schoolId: String? = null) : Screen
@@ -111,15 +108,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the shell shows for [recoveryHint]: the one-time prompt and the Settings notice. */
     val recoveryHintState: StateFlow<RecoveryHint.Hint?> get() = _recoveryHintState
-    /**
-     * What a person was doing when the platform asked them to sign in again (D-131): memory only, given back only to
-     * the same person within the limit, dropped for anyone else and on every other way out.
-     */
-    private var kept: KeptForAccount? = null
+    /** What a person was doing when the platform asked them to sign in again (D-131): memory only. */
+    val kept = KeptHolder()
 
     /** Kept work and the concern being written go: another person, the demo, Welcome or a sign-out comes next. */
     private fun dropKept() {
-        kept = null
+        kept.drop()
         ConcernDraft.clear()
     }
 
@@ -199,13 +193,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             SignInFlow.State.WrongCredentials -> Screen.SignIn(wrong = true)
             SignInFlow.State.CheckDetails -> Screen.SignIn(checkDetails = true)
             is SignInFlow.State.EnterCode -> Screen.TwoStep(state.attemptsLeft, state.wrongCode)
-            is SignInFlow.State.Refused -> Screen.Refused(state.refusal)
+            is SignInFlow.State.Refused -> { dropKept(); Screen.Refused(state.refusal) }
             SignInFlow.State.ChallengeEnded -> Screen.ChallengeEnded
             is SignInFlow.State.SetUpTwoStep -> Screen.SetUpTwoStep(state.key, state.wrongCode, state.attemptsLeft)
             is SignInFlow.State.KeepRecoveryCodes -> Screen.RecoveryCodes(state.codes, state.then)
             is SignInFlow.State.ChangeTemporaryPassword -> Screen.NewPassword(state.rejected)
             is SignInFlow.State.Problem ->
-                if (state.error == ApiError.UpdateRequired) Screen.UpdateRequired
+                if (state.error == ApiError.UpdateRequired) { dropKept(); Screen.UpdateRequired }
                 else when (val cur = screen.value) {
                     is Screen.TwoStep -> cur.copy(busy = false, problem = state.error)
                     is Screen.SetUpTwoStep -> cur.copy(busy = false, problem = state.error)
@@ -246,10 +240,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             graph.offlineStore(session), io = IoStoreThread, now = System::currentTimeMillis,
         )
         // Kept work goes back only to the same person, once; anyone else signing in drops it and the concern (D-131).
-        val back = WorkKeeping.forSession(kept, session, System.currentTimeMillis())
-        if (kept != null && back == null) ConcernDraft.clear()
-        kept = null
-        return Screen.Signed(session, source, graph.checkoutMemory(session), back)
+        kept.signedIn(session)
+        return Screen.Signed(session, source, graph.checkoutMemory(session))
     }
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
@@ -268,19 +260,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * own screen shows.
      */
     fun sessionEnded(work: KeptWork?, refusal: Refusal? = null) {
+        // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
+        if (refusal == null && _screen.value !is Screen.Signed) return
         account.reset()
         recoveryHint.clear()
+        // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
+        ConcernDraft.clear()
         if (refusal != null) {
             dropKept()
             graph.dropRefusedSession(signedPersonId)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
-            // The words stay in memory for this same person only; the concern keeps its own limits (D-065), and goes
-            // if anyone else signs in (D-131).
-            val signed = _screen.value as? Screen.Signed
-            kept = signed?.let { KeptForAccount(WorkKeeping.owner(it.session), work ?: KeptWork(), System.currentTimeMillis()) }
-            if (signed == null) ConcernDraft.clear()
+            // The words stay in memory for this same person only (D-131).
+            val signed = _screen.value as Screen.Signed
+            kept.keepFor(signed.session, work)
             graph.clearSession()
             flow = newFlow()
             _screen.value = Screen.SignIn(again = true)
