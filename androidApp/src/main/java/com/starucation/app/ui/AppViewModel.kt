@@ -5,6 +5,7 @@ import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineSource
+import com.starucation.core.offline.StoreThread
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -198,7 +199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 schoolDay = { iso, zone -> schoolDate(iso, zone) },
                 security = AccountSecurityApi(graph.api(), recoveryCodeUsedBy(session.token)),
             ),
-            graph.offlineStore(session), System::currentTimeMillis,
+            graph.offlineStore(session), io = IoStoreThread, now = System::currentTimeMillis,
         )
         return Screen.Signed(session, source, graph.checkoutMemory(session))
     }
@@ -343,4 +344,9 @@ fun Screen.demoSchool(data: DemoDataset): String? = when (this) {
     is Screen.DemoPicker -> schoolId
     is Screen.Demo -> data.personas.firstOrNull { it.id == personaId }?.schoolId
     else -> null
+}
+
+/** The offline store's encrypt, write, read and decrypt, on the IO threads (PERF-6). */
+private object IoStoreThread : StoreThread {
+    override suspend fun <T> run(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 }

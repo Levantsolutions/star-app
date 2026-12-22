@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -140,7 +141,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.childPage(
     notices()
     item { SectionTitle(stringResource(R.string.family_classes)) }
     if (page.enrollments.isEmpty()) item { FamilyMuted(stringResource(R.string.family_nothing_yet)) }
-    items(page.enrollments) { EnrollmentCard(it) }
+    // No id from the platform: position plus content, so a key is never repeated (PERF-10).
+    itemsIndexed(page.enrollments, key = { i, e -> "class:$i:${e.className}" }) { _, e -> EnrollmentCard(e) }
     childPageParts(page, zone, months)
     if (page.credentials.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.family_credentials)) }

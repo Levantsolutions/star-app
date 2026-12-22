@@ -163,4 +163,23 @@ class OfflineSourceTest {
         assertIs<ApiResult.Failed>(source.today("c2"))
         assertNull(source.savedAt, "STATE-13: no copy for c2, so no time")
     }
+
+    /** Runs at once but counts how often work was sent to it. */
+    private class Counting : StoreThread {
+        var sent = 0
+        override suspend fun <T> run(block: () -> T): T { sent++; return block() }
+    }
+
+    @Test
+    fun theStoresWorkRunsWhereItIsSent() = runSuspend {
+        // PERF-6: on the phone the encrypt, write, read and decrypt go to the IO threads, not the main thread.
+        val live = Live(); val io = Counting(); val source = OfflineSource(live, Memory(), io = io) { 1L }
+        live.today = ApiResult.Ok(snapshot)
+        source.today("c1")
+        val afterSave = io.sent
+        assertTrue(afterSave > 0, "saving went to the given thread")
+        live.today = ApiResult.Failed(ApiError.Offline)
+        assertEquals(snapshot, (source.today("c1") as ApiResult.Ok).value)
+        assertTrue(io.sent > afterSave, "reading the copy went there too")
+    }
 }

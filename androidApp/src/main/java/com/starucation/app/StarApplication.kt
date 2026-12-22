@@ -2,6 +2,8 @@ package com.starucation.app
 
 import android.app.Application
 import com.starucation.app.update.UpdateScheduling
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class StarApplication : Application() {
     lateinit var graph: AppGraph
@@ -17,9 +19,14 @@ class StarApplication : Application() {
         // A document to sign left by a stop mid-view (API 26 to 29 only) is deleted at the next start (D-097).
         com.starucation.app.platform.SignView.sweep(this)
         // Failed-start counting happens in MainActivity, so background wake-ups (WorkManager, push) never count.
-        graph.retryPendingSignOut()
-        UpdateScheduling.scheduleNightly(this)
-        graph.updateIfDue(this)
+        // The rest of the start-up work runs in order, off the main thread, so the first frame is not held back
+        // (PERF-9): the pending sign-out is decrypted, WorkManager is set up, then the config check. The sweeps above
+        // stay first and on this thread, so they finish before any screen can open a photo or a document to sign.
+        graph.scope.launch(Dispatchers.IO) {
+            graph.retryPendingSignOut()
+            UpdateScheduling.scheduleNightly(this@StarApplication)
+            graph.updateIfDue(this@StarApplication)
+        }
         // The silent config push (D-103); does nothing in a build without the push values.
         com.starucation.app.update.ConfigPushSetup.start(this)
     }

@@ -171,6 +171,8 @@ fun Shell(
     LaunchedEffect(model) { model.start() }
     val me = state.me
     val role = me?.role ?: Role.GUARDIAN
+    // Worked out once per role and capability answer, not on every pass and not twice (PERF-11).
+    val barItems = remember(role, state.engine) { RoleNavigation.bottomBar(role, state.engine) }
 
     // The top bar slides away while the person scrolls down and comes back as soon as they scroll up.
     val reduceMotion = LocalReduceMotion.current
@@ -199,7 +201,7 @@ fun Shell(
                                 onAppearance = { appearanceOpen = true },
                                 // The messages button only when Messages is not already in the bottom bar.
                                 showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
-                                    RoleNavigation.bottomBar(role, state.engine).none { it is BottomItem.Feature && it.module == Module.MESSAGES },
+                                    barItems.none { it is BottomItem.Feature && it.module == Module.MESSAGES },
                                 onMessages = { nav = nav.open(Tab.Feature(Module.MESSAGES)) },
                                 onNotifications = { nav = nav.open(Tab.Feature(Module.NOTIFICATIONS)) },
                                 onProfile = if (settings != null) ({ nav = nav.open(Tab.Settings) }) else null,
@@ -211,7 +213,7 @@ fun Shell(
             }
         },
         bottomBar = {
-            val items = RoleNavigation.bottomBar(role, state.engine)
+            val items = barItems
             // Labels grow with the phone's text size up to 130%, then stay even; the icons carry the rest.
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {

@@ -143,6 +143,7 @@ fun SettingsScreen(padding: PaddingValues, a: SettingsActions, updater: ConfigUp
             Text(versions, style = MaterialTheme.typography.bodyMedium)
         }
         item {
+            // A memory read: the store keeps the bundle after start-up has read it for the kill switches (PERF-8).
             val version = bundles.current()?.version?.toString() ?: stringResource(R.string.settings_config_builtin)
             val bundleLine = stringResource(R.string.settings_config_version, version)
             Text(bundleLine, style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)

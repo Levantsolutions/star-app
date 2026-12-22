@@ -1,5 +1,6 @@
 package com.starucation.core.offline
 
+
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
@@ -37,6 +38,18 @@ interface OfflineStore {
 }
 
 /**
+ * Where the offline store's work runs. The core has no thread library, so the phone supplies one that moves the work
+ * to its IO threads (PERF-6); [Here] runs it where the caller is (tests, and any platform without one).
+ */
+interface StoreThread {
+    suspend fun <T> run(block: () -> T): T
+
+    object Here : StoreThread {
+        override suspend fun <T> run(block: () -> T): T = block()
+    }
+}
+
+/**
  * Reading works offline: when the phone has no connection, Today and the notifications list come from the
  * last saved copy and [savedAt] tells the screen how old it is ("Last updated 09:40"). Only reading: signing,
  * paying, approving and every other action always go to [inner] and fail plainly when offline; nothing is
@@ -45,6 +58,8 @@ interface OfflineStore {
 class OfflineSource(
     private val inner: SchoolDataSource,
     private val store: OfflineStore,
+    /** Where the store's encrypt, write, read and decrypt run: off the main thread on the phone (PERF-6). */
+    private val io: StoreThread = StoreThread.Here,
     private val now: () -> Long,
 ) : SchoolDataSource by inner {
 
@@ -57,7 +72,7 @@ class OfflineSource(
         val live = inner.today(childId)
         // The last Today shown is also kept as the latest, so a cold start with no network (no child chosen yet, the
         // children list not read) still shows it (STATE-1).
-        if (live is ApiResult.Ok) store.write(LATEST_TODAY, OfflineCodec.stamp(now(), OfflineCodec.encodeToday(live.value)))
+        if (live is ApiResult.Ok) io.run { store.write(LATEST_TODAY, OfflineCodec.stamp(now(), OfflineCodec.encodeToday(live.value))) }
         val fallback = if (childId == null) LATEST_TODAY else name
         return readThrough(name, live, OfflineCodec::encodeToday, OfflineCodec::decodeToday, fallback)
     }
@@ -71,18 +86,20 @@ class OfflineSource(
         )
     }
 
-    private fun <T> readThrough(
+    private suspend fun <T> readThrough(
         name: String, live: ApiResult<T>, encode: (T) -> String, decode: (String) -> T, offlineName: String = name,
     ): ApiResult<T> =
         when {
             live is ApiResult.Ok -> {
-                store.write(name, OfflineCodec.stamp(now(), encode(live.value)))
+                io.run { store.write(name, OfflineCodec.stamp(now(), encode(live.value))) }
                 savedAt = null
                 live
             }
             live is ApiResult.Failed && live.error is ApiError.Offline -> {
-                val saved = store.read(offlineName)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
-                val value = saved?.let { runCatching { decode(it.second) }.getOrNull() }
+                val (saved, value) = io.run {
+                    val saved = store.read(offlineName)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
+                    saved to saved?.let { runCatching { decode(it.second) }.getOrNull() }
+                }
                 // No copy for this one: the time of another one shown before is not left behind (STATE-13).
                 if (saved == null || value == null) { savedAt = null; live } else { savedAt = saved.first; ApiResult.Ok(value) }
             }
