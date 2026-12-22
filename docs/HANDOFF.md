@@ -22,6 +22,11 @@ Next items (no owner approval needed), sent to the liaison:
    MainActivity (`ShellTestApp`); fix if the flag is lost or left behind.
 2. **Transport (security, tests).** MASVS NETWORK-1: no test drives `KtorTransport` itself (TLS only, redirects off).
 3. **Masked fields (privacy, tests).** MASVS: unverified that Compose blocks Copy and Cut on a masked password field.
+Later the same night: #138 (D-165), #139 (D-166) and #140 (D-167) did items 1 to 3; the liaison's next list is
+(1) accessibility sweep, **done in D-168** (`A11ySweepTest`; next: heading roles on screen titles and focus order),
+(2) error and offline sweep across list screens, (3) shared-module test gaps, (4) a child-safety check that no log call or
+exception message carries `Me`, `ChildPage` or `NotificationItem` fields. Owner items: pinning (GAP-4), GAP-14, the
+release merged-manifest CI step, AGP 9, the tablet welcome copy, X-App-Version (GAP-10), GAP-12 and 13, device TalkBack.
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
