@@ -418,7 +418,8 @@ private fun TopBar(
             // Wraps only between words and shrinks rather than ever splitting one ("Starucation" stays whole).
             WordSafeText(
                 schoolName, MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp), StarColors.ink,
-                modifier = Modifier.semantics { heading() }, maxLines = 2, minScale = SCHOOL_NAME_MIN_SCALE,
+                // Merged, so the heading is the node that holds the name: TalkBack's "next heading" can land on it (D-169).
+                modifier = Modifier.semantics(mergeDescendants = true) { heading() }, maxLines = 2, minScale = SCHOOL_NAME_MIN_SCALE,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

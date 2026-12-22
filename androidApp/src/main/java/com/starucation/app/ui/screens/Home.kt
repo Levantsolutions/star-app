@@ -22,6 +22,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,11 +35,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -132,6 +137,16 @@ val LocalTodayList = staticCompositionLocalOf<LazyListState?> { null }
 /** Runs one config update (pull to refresh, D-114). Null in previews and screenshots, so nothing is fetched there. */
 val LocalConfigSync = staticCompositionLocalOf<(suspend () -> Unit)?> { null }
 
+/** Material's refresh indicator, out of sight under the top bar until pulled or refreshing: TalkBack does not stop on it then (D-169). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietRefreshIndicator(pull: PullToRefreshState, refreshing: Boolean, modifier: Modifier) {
+    val quiet = !refreshing && pull.distanceFraction == 0f
+    PullToRefreshDefaults.Indicator(
+        state = pull, isRefreshing = refreshing, modifier = modifier.then(if (quiet) Modifier.clearAndSetSemantics { } else Modifier),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (Module, String?) -> Unit) {
@@ -156,7 +171,10 @@ fun HomeScreen(padding: PaddingValues, model: ShellModel, role: Role, onOpen: (M
         return
     }
     val syncConfig = LocalConfigSync.current
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pull,
+        indicator = { QuietRefreshIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
