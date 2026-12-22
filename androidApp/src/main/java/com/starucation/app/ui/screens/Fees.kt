@@ -23,7 +23,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -79,7 +78,8 @@ fun FeesScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
         return
     }
     val months = monthNames()
-    var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    // The invoice being confirmed stays in memory only, never in saved screen state (D-139, MASVS-GAP-18).
+    var confirm by remember { mutableStateOf<String?>(null) }
     val notice = payNotice(outcome)
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),

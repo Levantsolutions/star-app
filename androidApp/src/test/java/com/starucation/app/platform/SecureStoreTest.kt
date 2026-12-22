@@ -3,9 +3,13 @@ package com.starucation.app.platform
 import android.app.Application
 import android.content.Context
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.BinaryKeysetWriter
+import com.google.crypto.tink.CleartextKeysetHandle
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.subtle.Hex
+import java.io.ByteArrayOutputStream
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -110,5 +114,84 @@ class SecureStoreTest {
         val demo = EncryptedDemoProgressStore(SecureStore(app, "t-demo") { SecureStore.OpenedKeyset(null, usingKeystore = false) })
         demo.save("{}") // no crash
         assertNull(demo.load())
+    }
+
+    // ---- a key in the clear left in the preferences (D-139): told apart on Tink's own bytes ----
+
+    private val handle = run { AeadConfig.register(); KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")) }
+
+    private fun cleartextBytes() = ByteArrayOutputStream().also { CleartextKeysetHandle.write(handle, BinaryKeysetWriter.withOutputStream(it)) }.toByteArray()
+
+    private fun wrappedBytes(): ByteArray {
+        val master = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(Aead::class.java)
+        return ByteArrayOutputStream().also { handle.write(BinaryKeysetWriter.withOutputStream(it), master) }.toByteArray()
+    }
+
+    @Test
+    fun aKeysetInTheClearIsToldApartFromAWrappedOneOnRealBytes() {
+        assertTrue(isCleartextKeyset(cleartextBytes()), "a Keyset proto with key material")
+        assertFalse(isCleartextKeyset(wrappedBytes()), "an EncryptedKeyset proto")
+        assertFalse(isCleartextKeyset(ByteArray(0)))
+        assertFalse(isCleartextKeyset(byteArrayOf(1, 2, 3, 4, 5)))
+    }
+
+    @Test
+    fun aKeyInTheClearStoredByAnEarlierStartIsFoundBeforeTinkOpensIt() {
+        prefs.edit().putString("star_keyset_t-left", Hex.encode(cleartextBytes()))
+            .putString("star_keyset_t-wrapped", Hex.encode(wrappedBytes()))
+            .putString("star_keyset_t-bad", "zz").commit()
+        assertTrue(SecureStore.storedCleartextKeyset(app, "t-left") != null, "refused even if the Keystore works now")
+        assertNull(SecureStore.storedCleartextKeyset(app, "t-wrapped"), "a wrapped key is opened by Tink (D-129 if it fails)")
+        assertNull(SecureStore.storedCleartextKeyset(app, "t-bad"))
+        assertNull(SecureStore.storedCleartextKeyset(app, "t-none"))
+    }
+
+    // ---- an exposed token is ended, not trusted (D-139) ----
+
+    @Test
+    fun aRefusedStoreHandsOverOnlyItsTokensOnceAfterRemovingTheKeyAndEntries() {
+        wrapped("t-exposed").apply { write("sessions", """{"token":"tok-1","me":{"name":"Demo"}}"""); write("other", "x") }
+        prefs.edit().putString("star_keyset_t-exposed", "00aa").commit()
+        val seen = mutableListOf<String>()
+        val handedOver = mutableListOf<ExposedToken>()
+        var filesWhenHanded = -1
+        var keyWhenHanded = true
+        val entry = ExposedEntry(
+            name = "sessions",
+            tokensIn = { text -> seen += text; listOf(Regex("\"token\":\"([^\"]+)").find(text)!!.groupValues[1]) },
+            end = { tokens -> handedOver += tokens; filesWhenHanded = files("t-exposed").size; keyWhenHanded = prefs.contains("star_keyset_t-exposed") },
+        )
+        val store = SecureStore(app, "t-exposed", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) }
+
+        assertNull(store.read("sessions"), "the store itself still reads nothing")
+        assertNull(store.read("other"))
+        assertEquals(1, seen.size, "only the one token entry was decrypted, once")
+        assertEquals(1, handedOver.size)
+        assertEquals(0, filesWhenHanded, "the entries were gone before the token was handed over")
+        assertFalse(keyWhenHanded, "the key in the clear was gone before the token was handed over")
+        assertFalse(handedOver.single().toString().contains("tok-1"), "never printed")
+        assertEquals("tok-1", handedOver.single().take())
+        assertNull(handedOver.single().take(), "read once, then gone")
+        assertTrue(store.refused)
+        assertFailsWith<SecureStore.Unavailable> { store.write("sessions", "x") }
+    }
+
+    @Test
+    fun aRefusedStoreWithNoTokenEntryOrNoTokenHandsOverNothing() {
+        var calls = 0
+        val entry = ExposedEntry("sessions", { listOf("never") }, { calls++ })
+        SecureStore(app, "t-none-saved", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) }.read("sessions")
+        wrapped("t-no-key").write("sessions", "{}")
+        SecureStore(app, "t-no-key", entry) { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = null) }.read("sessions")
+        assertEquals(0, calls)
+        assertTrue(files("t-no-key").isEmpty())
+    }
+
+    @Test
+    fun theDemoStoreNeverDecryptsUnderAKeyInTheClear() {
+        wrapped("t-demo-clear").write("demo-progress", "{\"step\":3}")
+        val demo = EncryptedDemoProgressStore(SecureStore(app, "t-demo-clear") { SecureStore.OpenedKeyset(null, usingKeystore = false, cleartext = key) })
+        assertNull(demo.load(), "the demo's progress is dropped")
+        assertTrue(files("t-demo-clear").isEmpty())
     }
 }

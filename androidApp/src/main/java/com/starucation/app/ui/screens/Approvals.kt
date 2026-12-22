@@ -18,7 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,8 +103,9 @@ fun ApprovalsScreen(padding: PaddingValues, model: ShellModel) {
 private fun ApprovalsInbox(padding: PaddingValues, model: ShellModel) {
     val state by model.state.collectAsState()
     LaunchedEffect(Unit) { model.refreshApprovals() }
-    var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
-    var rejecting by rememberSaveable { mutableStateOf<String?>(null) }
+    // The request being reviewed or rejected stays in memory only, never in saved screen state (D-139, MASVS-GAP-18).
+    var reviewing by remember { mutableStateOf<String?>(null) }
+    var rejecting by remember { mutableStateOf<String?>(null) }
     val requests = (state.approvals as? Load.Ready)?.value.orEmpty()
     LazyColumn(
         Modifier.padding(padding).fillMaxSize(),

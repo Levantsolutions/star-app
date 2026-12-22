@@ -5,6 +5,8 @@ import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.stableHash
 import android.content.Context
 import com.starucation.app.platform.EncryptedDemoProgressStore
+import com.starucation.app.platform.ExposedEntry
+import com.starucation.app.platform.ExposedToken
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.parsePinnedKeys
 import com.starucation.app.update.FileConfigStore
@@ -68,9 +70,13 @@ class AppGraph(private val context: Context) : AppServices {
     val transport = KtorTransport(OkHttp)
     override val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
 
-    private val sessionStore = SecureStore(context, "session")
+    // The session and pending sign-out stores hold platform tokens: if their key is refused, the tokens in them are
+    // ended on the platform, not trusted (D-139).
+    private val sessionStore = SecureStore(context, "session", ExposedEntry(SESSIONS, ::sessionTokens, ::endExposed))
     private val demoStore = SecureStore(context, "demo")
-    private val pendingStore = SecureStore(context, "pending")
+    /** Replaced by a fresh store (a new Keystore-wrapped key) when it refused its key (D-139). */
+    private val pending = PendingStore { SecureStore(context, "pending", ExposedEntry(PENDING, PendingSignOuts::decode, ::endExposed)) }
+    private val pendingStore get() = pending.store
     private val offline = SecureStore(context, "offline")
     private val checkouts = SecureStore(context, "checkout")
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
@@ -215,28 +221,25 @@ class AppGraph(private val context: Context) : AppServices {
     // ---- sessions ---------------------------------------------------------------
 
     /**
+     * Tokens found under a refused key (D-139): ended on the platform with the sign-out call only, off the main thread
+     * and never blocking the start (the refusal runs inside whichever store read first found the key in the clear).
+     */
+    private fun endExposed(tokens: List<ExposedToken>) {
+        scope.launch(Dispatchers.IO) { exposedTokens.end(tokens) }
+    }
+
+    private val exposedTokens = ExposedTokens(
+        endSessions = { token -> api().signOut(token) },
+        keepForRetry = { token -> pending.keep(token) },
+    )
+
+    /**
      * One signed-in account, read at start. Stored encrypted; never logged. A session the store removed with a key the
      * Keystore did not protect (D-139) throws, so the start asks to sign in again instead of showing Welcome. With no
      * session that can be used (none, or expired), what a 401 left goes once too old, before anyone signs in (D-139).
      */
     override fun savedSession(): SchoolSession? {
-        val session = try {
-            sessionStore.read("sessions")?.let { text ->
-                val j = parseObject(text)
-                val me = j.obj("me")
-                Role.fromWire(me.str("role"))?.let { role ->
-                    SchoolSession(
-                        host = host,
-                        token = j.str("token"),
-                        expiresAtMillis = j.long("expiresAtMillis"),
-                        me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
-                    )
-                }
-            }
-        } catch (ignored: Exception) { null }
-        if (session == null && sessionStore.droppedEntries) throw SecureStore.Unavailable()
-        if (session == null || session.isExpired(System.currentTimeMillis())) sweepStaleAccountData()
-        return session
+        return savedSessionIn(sessionStore, SESSIONS, { parseSavedSession(it, host) }, System.currentTimeMillis()) { sweepStaleAccountData() }
     }
 
     override fun saveSession(s: SchoolSession) {
@@ -250,7 +253,7 @@ class AppGraph(private val context: Context) : AppServices {
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
         // and the next start asks to sign in again.
-        try { sessionStore.write("sessions", text) } catch (ignored: SecureStore.Unavailable) { }
+        try { sessionStore.write(SESSIONS, text) } catch (ignored: SecureStore.Unavailable) { }
     }
 
     /**
@@ -314,7 +317,7 @@ class AppGraph(private val context: Context) : AppServices {
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     override fun clearSession() {
-        sessionStore.delete("sessions")
+        sessionStore.delete(SESSIONS)
         com.starucation.app.platform.SignView.sweep(context)
     }
 
@@ -331,7 +334,8 @@ class AppGraph(private val context: Context) : AppServices {
     }
 
     private val signOutSteps = SignOut(
-        keepPending = { token -> pendingLock.withLock { pendingStore.write(PENDING, PendingSignOuts.add(pendingStore.read(PENDING), token)) } },
+        // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
+        keepPending = { token -> pending.keep(token) },
         dropPending = { token ->
             pendingLock.withLock {
                 PendingSignOuts.remove(pendingStore.read(PENDING), token)?.let { pendingStore.write(PENDING, it) } ?: pendingStore.delete(PENDING)
@@ -374,7 +378,7 @@ class AppGraph(private val context: Context) : AppServices {
         scope.launch { tokens.forEach { signOutSteps.retry(it) } }
     }
 
-    private val pendingLock = java.util.concurrent.locks.ReentrantLock()
+    private val pendingLock get() = pending.lock
 
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
@@ -384,12 +388,49 @@ class AppGraph(private val context: Context) : AppServices {
     // refresh when the app opens and on pull to refresh. The device registration call stays in the API client.
 
     companion object {
-        private const val PENDING = "pending-sign-out"
+        private const val PENDING = PendingStore.ENTRY
+        private const val SESSIONS = "sessions"
+
+        /** The token of a saved session, and nothing else of it; for a refused session store only (D-139). */
+        private fun sessionTokens(text: String): List<String> = listOfNotNull(parseObject(text).strOrNull("token"))
 
         /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
         private const val EXPIRED_TRY_KEY = "expiredTryAt"
     }
+}
+
+/** A saved session as [AppGraph.saveSession] wrote it, or null when it is not of that shape. */
+private fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try {
+    val j = parseObject(text)
+    val me = j.obj("me")
+    Role.fromWire(me.str("role"))?.let { role ->
+        SchoolSession(
+            host = host,
+            token = j.str("token"),
+            expiresAtMillis = j.long("expiresAtMillis"),
+            me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
+        )
+    }
+} catch (ignored: JsonShapeException) { null }
+
+/**
+ * The saved session in [store], or null (D-139). A store that cannot be read now (the Keystore failing, D-129) throws to
+ * the start, which asks to sign in again, and nothing is swept. A session removed with a refused key throws
+ * [SecureStore.Unavailable] (sign in again). Only none saved, one of the wrong shape ([parse] gives null) or an expired
+ * one runs [sweep]: what a 401 left goes once too old.
+ */
+internal fun savedSessionIn(
+    store: SecureStore,
+    entry: String,
+    parse: (String) -> SchoolSession?,
+    nowMillis: Long,
+    sweep: () -> Unit,
+): SchoolSession? {
+    val session = store.read(entry)?.let(parse)
+    if (session == null && store.droppedEntries) throw SecureStore.Unavailable()
+    if (session == null || session.isExpired(nowMillis)) sweep()
+    return session
 }
 
 /** The offline copy of a store that cannot be used (D-139): nothing is read or kept. */
