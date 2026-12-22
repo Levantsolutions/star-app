@@ -64,21 +64,27 @@ import java.security.MessageDigest
  * from build configuration, in Dev (debug) builds only. Nothing typed, linked or answered
  * can change it.
  */
-class AppGraph(private val context: Context) : AppServices {
+class AppGraph internal constructor(
+    private val context: Context,
+    /** Opens each secure store; tests give one with a software key, as Robolectric has no Keystore. */
+    storeFor: (name: String, exposed: ExposedEntry?) -> SecureStore,
+) : AppServices {
+    constructor(context: Context) : this(context, { name, exposed -> SecureStore(context, name, exposed) })
+
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val transport = KtorTransport(OkHttp)
     override val host: ApiHost = ApiHost.forBuild(devBuild = BuildConfig.DEBUG, devOrigin = BuildConfig.DEV_HOST)
 
     // The session and pending sign-out stores hold platform tokens: if their key is refused, the tokens in them are
     // ended on the platform, not trusted (D-139).
-    private val sessionStore = SecureStore(context, "session", ExposedEntry(SESSIONS, ::sessionTokens) { exposedEnding.keep(it, from = null) })
-    private val demoStore = SecureStore(context, "demo")
+    private val sessionStore = storeFor("session", ExposedEntry(SESSIONS, ::sessionTokens) { exposedEnding.keep(it, from = null) })
+    private val demoStore = storeFor("demo", null)
     /** Two slots; a slot that refused its key hands its tokens to the other and is made again when written (D-139). */
     private val pending: PendingStore = PendingStore { slot ->
-        SecureStore(context, slot, ExposedEntry(PENDING, PendingSignOuts::decode) { exposedEnding.keep(it, from = slot) })
+        storeFor(slot, ExposedEntry(PENDING, PendingSignOuts::decode) { exposedEnding.keep(it, from = slot) })
     }
-    private val offline = SecureStore(context, "offline")
-    private val checkouts = SecureStore(context, "checkout")
+    private val offline = storeFor("offline", null)
+    private val checkouts = storeFor("checkout", null)
 
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
@@ -87,7 +93,7 @@ class AppGraph(private val context: Context) : AppServices {
     private val saves = SessionSaves(accountLock)
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
-    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS)
+    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null))
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 

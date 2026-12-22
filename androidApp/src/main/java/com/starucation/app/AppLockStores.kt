@@ -26,8 +26,9 @@ class AppLockStores internal constructor(
     private val saves: SessionSaves,
     /** The saved session's entry name. */
     private val sessions: String,
+    /** Where the lock's wrapped data key is kept (the existing secure storage). */
+    private val lockStore: SecureStore = SecureStore(context, "lock"),
 ) : SessionLock {
-    private val lockStore = SecureStore(context, "lock")
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */

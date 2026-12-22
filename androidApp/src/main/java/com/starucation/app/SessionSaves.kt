@@ -14,6 +14,9 @@ import kotlin.concurrent.withLock
  * in an ended one is never saved again. A new sign-in has a new token, so it is counted in the new generation and saves.
  * Only a one-way hash of each token is kept, in memory, for this run; a new run starts with none ended, and whatever it
  * reads from disk is what the last run left, so nothing of an ended session can come back across a restart either.
+ * A session first saved after a wipe (a new sign-in, or a password change's new session still being saved) is not
+ * ended by that wipe: the ViewModel's own check after the save removes it when the person has left (D-143).
+ * The hashes of ended sessions stay until the process ends: a few per run, at most one per sign-in.
  */
 internal class SessionSaves(private val lock: ReentrantLock) {
     /** Hashes of the tokens of the current generation, and of every generation already ended. */
