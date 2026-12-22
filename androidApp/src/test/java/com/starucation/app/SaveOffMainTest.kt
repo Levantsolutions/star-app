@@ -369,6 +369,19 @@ class SaveOffMainTest {
     }
 
     @Test
+    fun anAccount401ForTheReplacedTokenEndsNothing() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedThenPasswordChange(fake, io, hold = true) // T2 is being saved; T1 still shows
+        fake.queue += HttpResponse(401, PLATFORM + JSON, """{"error":"unauthorized"}""")
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.RECOVERY_CODES)
+        m.account.newRecoveryCodes("123456"); idle() // sent with T1, which the change ended: a 401
+        io.release(); idle()
+        assertEquals("T2", (m.screen.value as? Screen.Signed)?.session?.token, "the new session is entered (D-156)")
+        assertEquals(listOf("save:T2"), fake.events)
+    }
+
+    @Test
     fun theSignedShellPassesItsOwnTokenWithA401() {
         // The wiring is in MainActivity's composable shell, which these tests do not draw (D-156).
         val shell = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")

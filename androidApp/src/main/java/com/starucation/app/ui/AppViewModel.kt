@@ -384,6 +384,7 @@ class AppViewModel @VisibleForTesting constructor(
     fun sessionEnded(work: KeptWork?, refusal: Refusal? = null, token: String? = null) {
         // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
         if (refusal == null && _screen.value !is Screen.Signed) return
+        // The second test covers the window while the new session is saved and the replaced token still shows.
         if (refusal == null && token != null && (token != signedToken || token == newSessions.replacingToken)) return
         account.reset()
         recoveryHint.clear()
@@ -492,7 +493,7 @@ class AppViewModel @VisibleForTesting constructor(
             AccountFlow(AccountSecurityApi(graph.api(), recoveryCodeUsedBy(signedToken))) { signedToken.orEmpty() }
         },
         signedToken = { this.signedToken },
-        onOutcome = { state ->
+        onOutcome = { state, sentWith ->
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.
                 is AccountFlow.State.PasswordChanged -> {
@@ -505,7 +506,7 @@ class AppViewModel @VisibleForTesting constructor(
                     graph.dropRefusedSession(signedPersonId)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
-                } ?: sessionEnded(null)
+                } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
                 else -> updateRequired()
             }
         },
