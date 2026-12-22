@@ -239,9 +239,11 @@ class ExpensesModelTest {
     }
 
     @Test
-    fun `a conflict or an uncertain failure reads again, a refusal does not`() {
+    fun `a conflict, a gone claim or an uncertain failure reads again, a refusal does not`() {
         val cases = listOf(
             ApiError.Conflict(null) to (DecideFlow.Problem.Changed to 1),
+            // The claim is gone (404): read again, so the queue stops showing it.
+            ApiError.NotFound to (DecideFlow.Problem.Gone to 1),
             ApiError.Server(500) to (DecideFlow.Problem.Error(ApiError.Server(500)) to 1),
             ApiError.Forbidden(null) to (DecideFlow.Problem.NotYours to 0),
             ApiError.SignInAgain to (DecideFlow.Problem.Error(ApiError.SignInAgain) to 0),

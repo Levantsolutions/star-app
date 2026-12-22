@@ -178,7 +178,9 @@ class ExpensesModel(
         when {
             result is DecideFlow.State.Decided -> { refreshDetail(id); refreshQueue() }
             // Another decision landed first, or the claim is gone: read again, so the page shows what the school holds.
-            result == DecideFlow.State.Refused(DecideFlow.Problem.Changed) -> { refreshDetail(id); refreshQueue() }
+            result == DecideFlow.State.Refused(DecideFlow.Problem.Changed) || result == DecideFlow.State.Refused(DecideFlow.Problem.Gone) -> {
+                refreshDetail(id); refreshQueue()
+            }
             error != null && ClaimFlow.uncertain(error) -> { refreshDetail(id); refreshQueue() }
         }
     }
