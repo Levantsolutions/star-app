@@ -80,8 +80,9 @@ manifest; CI checks the debug merged manifest, not the release one, D-141):
 | `USE_BIOMETRIC` | The app lock (D-023; the lock itself D-010, D-142). |
 | `USE_FINGERPRINT` (`maxSdkVersion` 27) | The app lock on Android 8.0 and 8.1, added by androidx.biometric (D-023). |
 
-Added by libraries to the merged manifest, for their own use, and shown by Play (`scripts/gates/privacy_gate.py`,
-accepted in D-023): `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and
+Added by libraries to the merged manifest, for their own use, and shown by Play (accepted by the privacy gate's list,
+`scripts/gates/privacy_gate.py`, citing D-023; D-103 covers `WAKE_LOCK` and c2dm `RECEIVE`; no decision names the
+other three, so the owner may want one before submitting): `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and
 `com.google.android.c2dm.permission.RECEIVE` (firebase-messaging and androidx), and the app's own
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx). Unverified: which library adds each one in the release build.
 
