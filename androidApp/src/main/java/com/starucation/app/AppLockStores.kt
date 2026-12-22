@@ -20,6 +20,8 @@ class AppLockStores internal constructor(
     private val context: Context,
     private val sessionStore: SecureStore,
     private val offline: SecureStore,
+    /** The account's open card checkouts (D-113): sealed like the offline copy while the lock is on (D-153). */
+    private val checkouts: SecureStore,
     /** The graph's account lock: held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock: ReentrantLock,
     /** The graph's session saves and wipes, under [accountLock] (D-152). */
@@ -29,18 +31,33 @@ class AppLockStores internal constructor(
     /** Where the lock's wrapped data key is kept (the existing secure storage). */
     private val lockStore: SecureStore = SecureStore(context, "lock"),
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
-    private val wipeAccountFiles: () -> Unit = {},
+    private val wipeAccountFiles: () -> Unit,
+    /** The app lock's Keystore key; tests give a software one with the same contract. */
+    lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
 ) : SessionLock {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
-    val lock = LockLayer(AndroidLockKeys(context), object : LockEntries {
+    val lock = LockLayer(lockKeys, object : LockEntries {
         override fun read(name: String) = lockStore.read(name)
         override fun write(name: String, value: String) = lockStore.write(name, value)
         override fun delete(name: String) = lockStore.delete(name)
     })
 
-    private val seal = SessionSeal(lock) { clearOfflineCopy() }
+    /** The open card checkouts, carried across a change of the lock's data key (D-153). */
+    private val heldCheckouts = object : SessionSeal.Carried {
+        override fun takeOut(): String? =
+            runCatching { checkouts.read(HELD)?.let { copyFromStore(CHECKOUT_HELD, it) } }.getOrNull()
+
+        override fun putBack(plain: String?) {
+            runCatching {
+                val stored = plain?.let { copyToStore(CHECKOUT_HELD, it) }
+                if (stored != null) checkouts.write(HELD, stored) else checkouts.delete(HELD)
+            }
+        }
+    }
+
+    private val seal = SessionSeal(lock, heldCheckouts) { clearOfflineCopy() }
 
     /** True when the phone has a screen lock: without one, the app lock cannot ask for anything and stays off. */
     fun deviceSecure(): Boolean =
@@ -91,6 +108,8 @@ class AppLockStores internal constructor(
         sessionStore.delete(sessions)
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
+        // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
+        runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
         lock.turnOff()
     }
 
@@ -149,9 +168,13 @@ class AppLockStores internal constructor(
         lock.turnOff()
     }
 
-    private companion object {
+    companion object {
+        /** The checkouts' entry, and the name a sealed one is bound to (D-153). */
+        const val HELD = "held"
+        const val CHECKOUT_HELD = "checkout:held"
+
         /** Beside a sealed session: its role and expiry only, so a locked start can draw the lock (D-142). */
-        const val LOCK_INFO = "lock-info"
-        const val APP_LOCK = "appLock"
+        private const val LOCK_INFO = "lock-info"
+        private const val APP_LOCK = "appLock"
     }
 }

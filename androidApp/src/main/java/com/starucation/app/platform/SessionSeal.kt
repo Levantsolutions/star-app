@@ -6,9 +6,30 @@ package com.starucation.app.platform
  * - the session is sealed when the lock is on for that person and the phone can hold the key; otherwise it is stored
  *   as before and any lock key goes;
  * - a new data key, or the layer turned off, wipes the offline copy (what was sealed under the old key cannot open);
- * - with the layer on, an offline copy is sealed too: not written while locked, and a copy in the clear is not read.
+ * - with the layer on, an offline copy is sealed too: not written while locked, and a copy in the clear is not read;
+ * - what [carry] holds (the open card checkouts, D-153) is carried across a change of data key: read with the key it
+ *   was stored under, while that still opens it, and stored again under the new one (or in the clear when the layer goes
+ *   off). What could not be read then is dropped.
  */
-internal class SessionSeal(private val lock: LockLayer, private val clearOffline: () -> Unit) {
+internal class SessionSeal(
+    private val lock: LockLayer,
+    private val carry: Carried = Carried.None,
+    private val clearOffline: () -> Unit,
+) {
+    /** A value kept across a change of the data key (D-153). */
+    interface Carried {
+        /** The value as it opens now, or null when there is none or it cannot be opened. */
+        fun takeOut(): String?
+
+        /** Stores [plain] as the layer now wants it; null drops whatever is left (it could not be read). */
+        fun putBack(plain: String?)
+
+        object None : Carried {
+            override fun takeOut(): String? = null
+            override fun putBack(plain: String?) = Unit
+        }
+    }
+
     /** The session text as it is stored for a person whose lock is [wanted]; [sealed] says whether it was sealed. */
     class Stored(val text: String, val sealed: Boolean) {
         override fun toString() = "Stored(sealed=$sealed)"
@@ -23,14 +44,25 @@ internal class SessionSeal(private val lock: LockLayer, private val clearOffline
         }
         // The lock key goes too when nothing was sealed yet (one made ahead at a sign-in for a person whose lock is off).
         val wasActive = lock.active()
+        val carried = if (wasActive) carry.takeOut() else null
         lock.turnOff()
-        if (wasActive) clearOffline()
+        if (wasActive) {
+            clearOffline()
+            carry.putBack(carried)
+        }
         return Stored(text, sealed = false)
     }
 
     @Suppress("TooGenericExceptionCaught")
     private fun turnOn(): Boolean = try {
-        lock.turnOn().also { on -> if (on) clearOffline() }
+        // Read before the new key: open under the old one only if that is still open, or in the clear if the layer was off.
+        val carried = carry.takeOut()
+        lock.turnOn().also { on ->
+            if (on) {
+                clearOffline()
+                carry.putBack(carried)
+            }
+        }
     } catch (ignored: Exception) {
         // The lock's own store refused its key, or the Keystore failed: no seal this time, nothing half made is kept.
         lock.turnOff()

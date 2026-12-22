@@ -22,7 +22,7 @@ internal object StaleAccountData {
      * in: the offline copy goes once it is too old, and checkouts past their own 24 hours (D-113) go. A copy written
      * before this check existed has no time beside it; its time starts now.
      */
-    fun sweep(offline: SecureStore, checkouts: SecureStore, nowMillis: Long) {
+    fun sweep(offline: SecureStore, checkouts: SecureStore, nowMillis: Long, isSealed: (String) -> Boolean = { false }) {
         if (offline.read("owner") != null) {
             val written = offline.read(WRITTEN)?.toLongOrNull()
             when {
@@ -30,7 +30,8 @@ internal object StaleAccountData {
                 offlineTooOld(written, nowMillis) -> offline.clear()
             }
         }
-        val held = checkouts.read("held") ?: return
+        // Sealed under the app lock (D-153): unreadable here; the lock's own wipe removes it when its key goes.
+        val held = checkouts.read("held")?.takeUnless(isSealed) ?: return
         val kept = HeldCheckout.decode(held, nowMillis)
         if (kept.isEmpty()) checkouts.delete("held") else checkouts.write("held", HeldCheckout.encode(kept))
     }
