@@ -11,12 +11,15 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
   4. puts anything but an id, a cursor, a fixed code (`.wire`), a date (`.iso()`) or a number into a URL query or
      path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin;
   5. puts a value into an exception's message: the first argument (or `message =`) of any ...Exception(...),
-     Throwable(...), Error(...), AssertionError(...) or NotImplementedError(...), thrown or not, of error(...) and
-     TODO(...), and the message lambda of require, check, requireNotNull and checkNotNull, read across lines. Only
-     fixed text may stand there, except that a JSON reader (JsonShapeException) may name the field or code it could not
-     read: $name, $wire, or $it inside `wire?.let { }`. The allowance goes by the variable's name, so it trusts those
-     names to hold a field or a code (D-170). A throwable class of the app's own must be named ...Exception, so this
-     rule sees it;
+     Throwable(...), Error(...), AssertionError(...) or NotImplementedError(...), thrown or not, any other argument
+     written as text, error(...) and TODO(...), and the message lambda of require, check, requireNotNull and
+     checkNotNull, read across lines. Only fixed text may stand there, except that a JSON reader (JsonShapeException)
+     may name the field or code it could not read: name or wire, or $it directly inside `wire?.let { }`. The
+     allowance goes by the variable's name, so it trusts those names to hold a field or a code. A throwable class of
+     the app's own that takes a string must be named ...Exception (so its calls are checked) and take one string at
+     most, and its supertype call may pass a parameter on but not build text from it. This reads source text, not
+     types: a throwable that extends another of the app's own, or a message from a function reference, is left to
+     review (D-170);
   6. declares a data class with a property (val or var; String, a list, set or map of strings) that holds a person's
      name or free text (name, childName, teacher, teachers, child, collector, note, body, reason, message, feedback,
      requestedBy, ...) without its own toString: Kotlin's would print it wherever the object is printed. An allowance
@@ -62,9 +65,6 @@ DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|
 EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|Throwable|Error|AssertionError|"
                             r"NotImplementedError|error|TODO)\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
-# A throwable of the app's own that takes a String (so could be handed a message) must be named ...Exception, so
-# rule 5 sees every call of it; one with none carries the fixed text it gives its supertype.
-OWN_THROWABLE = re.compile(r"\bclass\s+(\w+)\s*\(([^)]*)\)\s*:\s*(?:[\w.]*\.)?(\w*Exception|Throwable|Error|\w+Error)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
@@ -233,11 +233,18 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
 
 
 def inside_wire_let(code: str, pos: int) -> bool:
-    """True when [pos] lies in the braces of the nearest `.let {` before it, and that is `wire?.let {`."""
-    m = None
-    for m in re.finditer(r"(\w+)\??\.let\s*\{", code[:pos]):
-        pass
-    return bool(m) and m.group(1) == "wire" and balanced(code, m.end() - 1, "{", "}") > pos
+    """True when the innermost braces around [pos] are those of `wire?.let { }` (so `$it` is the wire code)."""
+    depth, i = 0, pos - 1
+    while i >= 0:
+        c = code[i]
+        if c == "}":
+            depth += 1
+        elif c == "{":
+            if depth == 0:
+                return bool(re.search(r"\bwire\?\.let\s*$", code[:i]))
+            depth -= 1
+        i -= 1
+    return False
 
 
 def message_of(args: list) -> str | None:
@@ -270,15 +277,28 @@ def exception_problems(text: str) -> list:
         before = code[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
         # the same with the supertype on the next line, `) : IllegalStateException(m)`.
-        if re.search(r"(\b(class|object)\b.*|^\s*\))\s*:\s*$|\bclass\s+$", before):
-            continue  # ... or the declaration of a class with that name
+        supertype = re.search(r"(\b(class|object)\b[^=?{]*|^\s*\))(?<!\?)\s*:\s*$", before)
+        if re.search(r"\bclass\s+$", before):
+            continue  # the declaration of a class with that name
+        end = balanced(code, m.end() - 1, "(", ")")
+        args = top_level_args(code[m.end():end - 1])
+        if supertype:
+            # A class's own supertype call: passing one parameter on as it is, `: IllegalStateException(m)`, is fine
+            # (its callers are checked); building the message from parameters, `: Exception("$code $detail")`, is not.
+            if len(args) >= 1 and not re.match(r"^\w+$", args[0].strip()):
+                report(m.start(), end, kind, message_values(kind, args[0], False))
+            continue
         opened = code.rfind("semantics", 0, m.start())
         if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
             continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
-        end = balanced(code, m.end() - 1, "(", ")")
-        message = message_of(top_level_args(code[m.end():end - 1]))
-        if message is not None:
-            report(m.start(), end, kind, message_values(kind, message, inside_wire_let(code, m.start())))
+        message = message_of(args)
+        values = message_values(kind, message, inside_wire_let(code, m.start())) if message is not None else []
+        # Any other argument written as text with a value in it carries that value too.
+        for arg in args:
+            text = re.sub(r"^\w+\s*=\s*", "", arg, count=1)
+            if text is not message and text != message and text.startswith('"'):
+                values += message_values(kind, text, False)
+        report(m.start(), end, kind, values)
     for m in LAZY_CHECK.finditer(code):
         end = balanced(code, m.end() - 1, "(", ")")
         bodies = []
@@ -294,11 +314,19 @@ def exception_problems(text: str) -> list:
             bodies.append(code[open_at + 1:stop - 1])
         for body in bodies:
             report(m.start(), stop, m.group(1), message_values(m.group(1), body, False))
-    for m in OWN_THROWABLE.finditer(code):
-        if re.search(r":\s*String", m.group(2)) and not m.group(1).endswith("Exception"):
-            n = code.count("\n", 0, m.start()) + 1
-            out.append((n, " ".join(code[m.start():m.end()].split()),
-                        f"a throwable of the app's own not named ...Exception: {m.group(1)}"))
+    for m in re.finditer(r"\bclass\s+(\w+)[^(:{\n]*\(", code):
+        params_end = balanced(code, m.end() - 1, "(", ")")
+        params = code[m.end():params_end - 1]
+        parent = re.match(r"\s*:\s*(?:[\w.]*\.)?(\w*Exception|Throwable|Error|\w+Error)\s*\(", code[params_end:])
+        if not parent:
+            continue
+        strings = len(re.findall(r":\s*String\??", params))
+        n = code.count("\n", 0, m.start()) + 1
+        key = " ".join(code[m.start():params_end].split())
+        if strings and not m.group(1).endswith("Exception"):
+            out.append((n, key, f"a throwable of the app's own not named ...Exception: {m.group(1)}"))
+        if strings > 1:
+            out.append((n, key, f"a throwable of the app's own with more than one string, so more than its message: {m.group(1)}"))
     return out
 
 

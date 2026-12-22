@@ -82,7 +82,13 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'wire?.let { x }; child.name.let { throw JsonShapeException("bad $it") }',
                        'require(ok, { "x $note" })', 'require (ok) { "x $note" }',
                        'check(ok, lazyMessage = { "x $note" })',
-                       "class Oops(message: String) : RuntimeException(message)"):
+                       "class Oops(message: String) : RuntimeException(message)",
+                       'class Foo { fun f() = a ?: error("x $note") }',
+                       'object Foo : Bar() { val x = a ?: IllegalStateException("$note") }',
+                       'class ApiException(code: String, detail: String) : Exception("$code $detail")',
+                       'throw ApiException("fixed", "x $note")',
+                       'wire?.let { notes.forEach { throw JsonShapeException("bad $it") } }',
+                       "class Oops(m: String = foo()) : RuntimeException(m)"):
             self.assertTrue(gate.exception_problems(source), source)
 
     def test_a_json_reader_may_name_its_field(self):
