@@ -22,6 +22,8 @@ class AppLockStores internal constructor(
     private val offline: SecureStore,
     /** The graph's account lock: held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock: ReentrantLock,
+    /** The graph's session saves and wipes, under [accountLock] (D-152). */
+    private val saves: SessionSaves,
     /** The saved session's entry name. */
     private val sessions: String,
 ) : SessionLock {
@@ -80,7 +82,8 @@ class AppLockStores internal constructor(
         return LockedSession(role, expires)
     }
 
-    override fun forgetLockedSession() = accountLock.withLock {
+    // A save on its way for the forgotten session writes nothing after this (D-152).
+    override fun forgetLockedSession() = saves.wipe {
         savedSealed = false
         sessionStore.delete(sessions)
         sessionStore.delete(LOCK_INFO)

@@ -83,8 +83,11 @@ class AppGraph(private val context: Context) : AppServices {
     /** Held by the wipe and by every offline-copy call (SEC-6). */
     private val accountLock = java.util.concurrent.locks.ReentrantLock()
 
+    /** Session saves and the wipes that end a session, under [accountLock]: nothing wiped is saved again (D-152). */
+    private val saves = SessionSaves(accountLock)
+
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
-    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, SESSIONS)
+    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS)
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
@@ -258,6 +261,8 @@ class AppGraph(private val context: Context) : AppServices {
             sessionLock.sessionFromStore(raw)?.let { parseSavedSession(it, host) }
         }
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
+        // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
+        session?.let { saves.note(it.token) }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
@@ -276,14 +281,18 @@ class AppGraph(private val context: Context) : AppServices {
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
         // and the next start asks to sign in again.
-        try {
-            val stored = sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text)
-            sessionStore.write(SESSIONS, stored)
-            // Only a sealed session that was really written can be dropped from memory at a lock (E2).
-            sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
-        } catch (ignored: SecureStore.Unavailable) {
-        } catch (ignored: java.security.GeneralSecurityException) {
-            // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
+        // Under the account lock with the wipes: a save for a session already wiped (the lock switch's save landing
+        // just after a sign-out, D-144) writes nothing (D-152).
+        saves.save(s.token) {
+            try {
+                val stored = sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text)
+                sessionStore.write(SESSIONS, stored)
+                // Only a sealed session that was really written can be dropped from memory at a lock (E2).
+                sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
+            } catch (ignored: SecureStore.Unavailable) {
+            } catch (ignored: java.security.GeneralSecurityException) {
+                // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
+            }
         }
     }
 
@@ -351,7 +360,8 @@ class AppGraph(private val context: Context) : AppServices {
     }
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
-    override fun clearSession() {
+    override fun clearSession() = saves.wipe {
+        // The cleared session is never saved again, not even by a save already on its way (D-152).
         sessionStore.delete(SESSIONS)
         // No session to lock: the lock's data key leaves memory with it (E2). The same person's next sign-in makes a new
         // one, and the offline copy sealed under this one goes then.
@@ -381,7 +391,8 @@ class AppGraph(private val context: Context) : AppServices {
     )
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
-    private fun wipeAccount(personId: String?) = accountLock.withLock {
+    // A save on its way for the wiped session writes nothing after this (D-152).
+    private fun wipeAccount(personId: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
