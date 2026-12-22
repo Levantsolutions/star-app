@@ -14,10 +14,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isRoot
 import androidx.test.core.app.ApplicationProvider
 import com.starucation.app.screenshots.AsTheAppDoes
@@ -99,8 +101,7 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
             val where = "${s.first.role}/${(s.second as? Tab.Feature)?.module ?: s.second}"
             val order = spokenOrder()
             check(order.size > 3) { "$where: TalkBack's order could not be read (${order.size} nodes)" }
-            headingsOffTheWay.forEach { problems += "$where: a heading TalkBack cannot land on ($it)" }
-            order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
+            problems += pageProblems(where, order)
             // The bars: the demo bar's last control is "End demo"; everything up to it belongs to the top and demo bars.
             val title = order.firstOrNull { it.heading && it.bounds.top >= barsBottom(order) }
             if (title == null) {
@@ -111,15 +112,42 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
                     problems += "$where: \"${it.words}\" (below the title) is read before the title \"${title.words}\""
                 }
             }
-            order.zipWithNext().forEach { (a, b) ->
-                // One row: one's middle lies within the other's height (not a list item half under the bottom bar).
-                val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom || a.bounds.centerY() in b.bounds.top..b.bounds.bottom
-                val forward = if (sameRow) (if (rtl) b.bounds.right <= a.bounds.right else b.bounds.left >= a.bounds.left) else b.bounds.top >= a.bounds.top
-                if (!forward) problems += "$where: \"${b.words}\" ${b.bounds.toShortString()} is read after \"${a.words}\" ${a.bounds.toShortString()}"
+            // A list composes only what is on screen: page down to its end and check each page the same way (the liaison's
+            // review of D-168: controls further down were never checked).
+            var page = 1
+            while (page < MAX_PAGES && scrollDownOnePage()) {
+                problems += pageProblems("$where (page ${++page})", spokenOrder())
             }
         }
         val distinct = problems.distinct()
         assertTrue(distinct.isEmpty(), "${distinct.size} problems:\n" + distinct.joinToString("\n"))
+    }
+
+    /** What every page of a screen must hold: headings on TalkBack's path, no silent stop, and the page's order. */
+    private fun pageProblems(where: String, order: List<Spoken>): List<String> {
+        val problems = mutableListOf<String>()
+        headingsOffTheWay.forEach { problems += "$where: a heading TalkBack cannot land on ($it)" }
+        // A control with no name is such a stop too, so this also checks every control further down a list is named.
+        order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
+        order.zipWithNext().forEach { (a, b) ->
+            // One row: one's middle lies within the other's height (not a list item half under the bottom bar).
+            val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom || a.bounds.centerY() in b.bounds.top..b.bounds.bottom
+            val forward = if (sameRow) (if (rtl) b.bounds.right <= a.bounds.right else b.bounds.left >= a.bounds.left) else b.bounds.top >= a.bounds.top
+            if (!forward) problems += "$where: \"${b.words}\" ${b.bounds.toShortString()} is read after \"${a.words}\" ${a.bounds.toShortString()}"
+        }
+        return problems
+    }
+
+    /** Scrolls the screen's main list (the tallest that scrolls up and down) one page down; false at its end. */
+    private fun scrollDownOnePage(): Boolean {
+        val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && !it.boundsInRoot.isEmpty }
+        val list = lists.maxByOrNull { it.boundsInRoot.height } ?: return false
+        val range = list.config[SemanticsProperties.VerticalScrollAxisRange]
+        if (range.value() >= range.maxValue() - 1f) return false
+        compose.runOnIdle { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, list.boundsInRoot.height * PAGE) }
+        compose.waitForIdle()
+        return true
     }
 
     /** The bottom of the top bar and demo bar: the lowest edge among the nodes TalkBack reads before the first heading
@@ -219,6 +247,8 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
     }
 
     private companion object {
+        const val MAX_PAGES = 40
+        const val PAGE = 0.8f
         const val BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
     }
 }
