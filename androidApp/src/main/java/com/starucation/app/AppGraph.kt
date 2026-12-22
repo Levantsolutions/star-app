@@ -273,7 +273,7 @@ class AppGraph internal constructor(
         }
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
-        session?.let { saves.note(it.token) }
+        session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
@@ -296,7 +296,7 @@ class AppGraph internal constructor(
         // just after a sign-out, D-144) writes nothing (D-152).
         saves.save(s.token) {
             try {
-                val stored = sessionLock.sessionForStore(s.me.role, s.expiresAtMillis, text)
+                val stored = sessionLock.sessionForStore(s, text)
                 sessionStore.write(SESSIONS, stored)
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
                 sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
