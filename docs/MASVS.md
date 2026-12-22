@@ -24,7 +24,7 @@ Legend:
 
 | Control | Status | Reason |
 |---|---|---|
-| MASVS-STORAGE-1 | Gap | Tink + Keystore for all personal data; if the Keystore fails, Tink keeps the keyset in cleartext and the app does not notice; no test of the wipe (GAP-5, GAP-6) |
+| MASVS-STORAGE-1 | Gap | Tink + Keystore for all personal data; if the Keystore fails, Tink keeps the keyset in cleartext and the app does not notice (GAP-5, fixed in D-139); the wipe is tested on a real context (`AccountWipeTest`, GAP-6, D-141) |
 | MASVS-STORAGE-2 | Gap | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, fixed in D-140); some ids in saved state and sealed data that outlives a 401 (GAP-8, GAP-18; see D-139) |
 | MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
 | MASVS-CRYPTO-2 | Gap | Data key meant to be wrapped by an Android Keystore key, but a Keystore failure silently leaves it in cleartext (GAP-5); only public verification keys in the app |
@@ -35,7 +35,7 @@ Legend:
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; a missing browser crashes Custom Tabs (GAP-20) |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Gap | Screenshots and Recents (GAP-1, GAP-2; see D-138); step-up codes masked (GAP-16, fixed in D-140); no FLAG_SECURE test (GAP-6) |
+| MASVS-PLATFORM-3 | Gap | Screenshots and Recents (GAP-1, GAP-2; see D-138); step-up codes masked (GAP-16, fixed in D-140); FLAG_SECURE tested on the real activity (GAP-6, D-158) |
 | MASVS-CODE-1 | Gap (accepted) | targetSdk 36 is current (D-148); minSdk 26, kept by the owner, allows Android versions without security updates (GAP-9, D-150) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Gap | Versions pinned and libraries allow-listed; no known-vulnerability scan (GAP-11) |
@@ -440,7 +440,7 @@ covers the screen after 5 minutes away, and is off by default for guardians and 
 Unverified: whether the holder count in `SecureFlag` stays right when the activity is made again (a language
 change). A device test that changes language on a secure screen would verify.
 
-Gaps: GAP-1 (high), GAP-2 (medium), GAP-6 (no test).
+Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowTest`).
 
 ### 2. Clipboard exposure
 
@@ -504,9 +504,9 @@ Status: no finding.
 - `noBackupFilesDir` holds the sealed stores (`A/platform/SecureStore.kt:20`) and a `downloads` folder that is
   only ever deleted (`A/AppGraph.kt:321`; nothing in app code writes there).
 - Where each store writes: see item 8.
-- No test or gate checks these manifest flags (GAP-6).
+- ~~No test or gate checks these manifest flags (GAP-6)~~: `scripts/gates/manifest_gate.py` checks them on every run (D-141).
 
-Status: in place; test missing.
+Status: in place; gated (D-141).
 
 ### 5. Exported components
 
@@ -603,7 +603,7 @@ Findings:
   only be read by signing in as the same person, but they stay on the phone. GAP-8.
 - The display-size key for a person stays after sign-out. It is a hash, but an id that can be guessed can be
   checked against it. GAP-8.
-- No test runs `wipeAccount` on a real context (GAP-6). The sign-out order is tested with fakes.
+- ~~No test runs `wipeAccount` on a real context (GAP-6)~~: `AccountWipeTest` does (D-141); `LockedAccountWipeTest` and `PhotosWipeTest` cover the other wipes (D-153, D-155).
 
 Tests: `CT/session/SessionAndSignOutTest.kt` (`thePhoneIsWipedBeforeAnyNetworkCallAndThePendingSignOutIsKeptFirst`,
 `aFailedSaveOfThePendingSignOutStillWipesThePhone`, `aSecondSignOutNeverOverwritesTheFirst`),
@@ -642,7 +642,7 @@ change to gradle files or `AndroidManifest.xml`.
 | MASVS-GAP-3 | medium | STORAGE-2 | Stop copy and cut to the system clipboard on fields with sensitive text: slip answers (`SlipQuestions.kt:113`), the slip signer's name (`Forms.kt:248`), absence and pickup notes (`NoticeForm.kt:155`), inbox and chat text, the recipient search (`InboxCompose.kt:133`) and expense claim fields (`Expenses.kt:342`). Wrap them in `PrivateTextInput`, or a variant that lets Copy through only with `ClipDescription.EXTRA_IS_SENSITIVE` set on API 33+. Also set `IME_FLAG_NO_PERSONALIZED_LEARNING` and turn autocorrect off on free-text fields that may hold health or child details: notice notes, inbox and chat composers, slip text answers. | **fixed in D-140** |
 | MASVS-GAP-4 | medium | NETWORK-2 | Pin the API and config hosts: a `pin-set` with the current and a backup public-key hash and an `expiration` date in `androidApp/src/main/res/xml/network_security_config.xml`, and fix its stale comment. Needs the platform's keys and its rotation plan. | owner/platform |
 | MASVS-GAP-5 | medium | STORAGE-1, CRYPTO-2 | In `SecureStore` (`SecureStore.kt:25-30`), after `build()`, check `isUsingKeystore()`. If it is false, refuse to use the store (treat it as unavailable), delete the cleartext keyset from `star_keyset_prefs` and the store's files, and never write a new value. Add a write, read, tamper and clear test. | **fixed in D-139** (C2 group A) |
-| MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | **partly fixed, see D-141** (C2 group D); the signed-in shell's `FLAG_SECURE` tested at runtime in D-158 |
+| MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | **fixed in D-141 and D-158**, except the release build's merged manifest: the gate reads the source manifest and CI the debug merge; checking the release merge needs a CI step (`.github`, owner approval) |
 | MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | **fixed in D-142** (default (a) kept; residuals: Android 8 to 10 without a strong biometric, and a token left to expire after the screen lock is removed) |
 | MASVS-GAP-8 | low | STORAGE-2 | After a 401 with no sign-in, wipe the offline copy and checkouts after a time limit (for example at the next start once the 15-minute kept-work window has passed). Remove the person's display-size key at sign-out. | **fixed in D-139** (C2 group A; the display-size key stays after sign-out by the owner's D-056, an owner point) |
 | MASVS-GAP-9 | low | CODE-1 | Raise the lowest Android version. Proposed: `androidApp/build.gradle.kts:51`, `minSdk = 26` to `minSdk = 28` or higher, as the owner decides how many older phones to drop. | **decided in D-150**: minSdk 26 kept by the owner (accepted risk) |
