@@ -102,6 +102,8 @@ class AppLockStores internal constructor(
 
     // A save on its way for the forgotten session writes nothing after this (D-152).
     override fun forgetLockedSession() = saves.wipe {
+        // Photos being taken go first, on every wipe (D-155); the checkouts' rule below does not apply to them.
+        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         savedSealed = false
         sessionStore.delete(SESSIONS)
         sessionStore.delete(LOCK_INFO)
@@ -109,8 +111,6 @@ class AppLockStores internal constructor(
         // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
         runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
         lock.turnOff()
-        // Photos being taken go on every wipe (D-155); the checkouts' rule above does not apply to them.
-        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
     }
 
     // The key gone, or "Sign in again instead": whoever signs in next may be someone else, so what sign-out wipes goes

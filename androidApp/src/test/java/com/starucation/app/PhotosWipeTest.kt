@@ -70,6 +70,15 @@ class PhotosWipeTest {
     }
 
     @Test
+    fun aPhotoScreenClosingAfterAWipeDoesNotMakeTheFolderAgain() {
+        graph().clearSession()
+        // The photo screen's close sweep: before, it made the folder again, so a camera app still open could write into it.
+        AndroidScratchFiles.scratch(app).sweep()
+        AndroidScratchFiles(app).delete("capture-1.jpg")
+        assertNoPhotos()
+    }
+
+    @Test
     fun theFolderIsMadeAgainForTheNextPhoto() {
         AndroidScratchFiles.wipe(app)
         assertTrue(AndroidScratchFiles(app).create().startsWith("capture-"))
