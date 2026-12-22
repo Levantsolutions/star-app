@@ -50,8 +50,8 @@ with them (`verifyRoborazziDebug`) and fails when a screen draws differently.
 
 To record new references for a branch (after an intended change), push its head commit to `record/<branch>`
 (`git push origin HEAD:record/<branch>`). The "Screenshots" workflow records the images and commits them to
-`<branch>`. CI does not start on that commit by itself (GitHub does not start workflows from a workflow's own
-push), so close and reopen the PR, or push again, to run CI on it. The images go into the PR description as
+`<branch>`. CI never starts by itself (manual only, D-124); start it by hand on the branch (Actions, CI, Run
+workflow) when a run on GitHub is wanted. The images go into the PR description as
 pictures, straight from the branch.
 
 ## Build settings
@@ -89,7 +89,7 @@ The platform sends `{ kind: "config", v: "1" }` as a data message (no notificati
 
 ## Build, test, release (Android)
 
-1. Every non-draft PR runs `.github/workflows/ci.yml`: gates, secret scan, detekt, unit and contract tests, Android lint, debug build, merged-manifest permissions.
+1. `.github/workflows/ci.yml` (gates, secret scan, detekt, unit and contract tests, Android lint, debug build, merged-manifest permissions) runs only when started by hand (Actions, CI, Run workflow) or by a `v*` release tag; never by itself on a pull request (owner, 2026-12-22, "Approve manual only"; D-124). The same checks are run locally before a PR (docs/HANDOFF.md).
 2. UI tests on a device or emulator (`:androidApp:connectedDebugAndroidTest`), once in English and once in Arabic, each at 100% and 200% font size. Not in CI yet.
 3. Run the platform's guardian device test script on real phones (owner action).
 4. Release: create a `v0.1.0` tag from the GitHub web UI (**Releases**, **Draft a new release**, **Choose a tag**, type `v0.1.0`, **Create new tag**, **Publish release**). CI builds a signed app bundle from the tag.
