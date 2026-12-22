@@ -75,7 +75,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
@@ -205,8 +209,7 @@ abstract class ScreenScreenshots(private val lang: String) {
     private fun demo(
         role: Role, tab: Tab, name: String, fontScale: Float = 1f, size: DisplaySize = DisplaySize.DEFAULT, dark: Boolean = false,
         offline: Boolean = false, focus: String? = null, schoolId: String = school,
-        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null,
-        act: () -> Unit = {},
+        wrap: (SchoolDataSource) -> SchoolDataSource = { it }, prepare: (ShellModel) -> Unit = {}, webOrigin: String? = null, act: () -> Unit = {},
     ) {
         val persona = data.personasOf(schoolId).first { it.role == role }
         val zone = data.school(persona.schoolId).timeZone
@@ -468,21 +471,6 @@ abstract class ScreenScreenshots(private val lang: String) {
         }
     }
 
-    /** The demo slip with a decision, both answers and a typed name, scrolled to the questions (D-120). */
-    private fun slipAnswers(name: String, dark: Boolean = false, fontScale: Float = 1f) = demo(
-        Role.GUARDIAN, Tab.Feature(Module.FORMS), name, fontScale = fontScale, dark = dark, focus = SLIP,
-        prepare = { m ->
-            m.forms.open(SLIP)
-            val child = (m.forms.state.value.detail as Load.Ready).value.slip!!.children.first().id
-            m.forms.choose(child, SlipDecision.GRANTED)
-            m.forms.answer("slip-contact", "0100 000 000")
-            m.forms.answer("slip-notes", if (arabic) "يحمل بخاخ الربو في حقيبته." else "Carries an asthma inhaler in the bag.")
-            m.forms.typeName(if (arabic) "ولي الأمر" else "A Guardian")
-            m.forms.agree(true)
-        },
-        act = { compose.onNode(hasScrollAction()).performScrollToIndex(SLIP_QUESTIONS_INDEX) },
-    )
-
     /** The end of the notice form (wiring step 3d-3b), scrolled to the bottom so the problem and the Send button show. */
     private fun noticeFormEnd(name: String, fontScale: Float = 1f, write: (NoticesModel, String) -> Unit) {
         val persona = data.personasOf(school).first { it.role == Role.GUARDIAN }
@@ -623,9 +611,9 @@ abstract class ScreenScreenshots(private val lang: String) {
     @Test fun guardianSlipDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_dark", dark = true, focus = SLIP)
     @Test fun guardianSlipLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_text200", fontScale = 2f, focus = SLIP)
     // The slip's questions answered in the app (D-120), scrolled to them: the required answer, the optional one, the name.
-    @Test fun guardianSlipAnswers() = slipAnswers("slip_answers")
-    @Test fun guardianSlipAnswersDark() = slipAnswers("slip_answers_dark", dark = true)
-    @Test fun guardianSlipAnswersLargeText() = slipAnswers("slip_answers_text200", fontScale = 2f)
+    @Test fun guardianSlipAnswers() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers", focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
+    @Test fun guardianSlipAnswersDark() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers_dark", dark = true, focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
+    @Test fun guardianSlipAnswersLargeText() = demo(Role.GUARDIAN, Tab.Feature(Module.FORMS), "slip_answers_text200", fontScale = 2f, focus = SLIP, prepare = { fillSlip(it, arabic) }, act = { scrollToSlipQuestions(compose) })
     @Test fun guardianChildPageDark() = childPage("child_page_dark", dark = true)
     @Test fun guardianChildPageLargeText() = childPage("child_page_text200", fontScale = 2f)
     @Test fun guardianNoticeCancel() = childPage("notice_cancel", askCancel = true)
@@ -1019,8 +1007,33 @@ private val LATIN_SET = setOf(
 private const val TRIP = "demo-event-trip"
 private const val SLIP = "demo-form-trip-slip"
 
+/** Opens the demo slip and fills it in as a person would: a decision, both answers, the name and the consent tick. */
+private fun fillSlip(m: ShellModel, arabic: Boolean) {
+    m.forms.open(SLIP)
+    val child = (m.forms.state.value.detail as Load.Ready).value.slip!!.children.first().id
+    m.forms.choose(child, SlipDecision.GRANTED)
+    m.forms.answer("slip-contact", "0100 000 000")
+    m.forms.answer("slip-notes", if (arabic) "يحمل بخاخ الربو في حقيبته." else "Carries an asthma inhaler in the bag.")
+    m.forms.typeName(if (arabic) "ولي الأمر" else "A Guardian")
+    m.forms.agree(true)
+}
+
+/**
+ * Scrolls the slip page to its "Questions" heading, then checks that both answers and the name field are on screen, so
+ * a new item above the questions fails the shot instead of silently moving what it shows.
+ */
+private fun scrollToSlipQuestions(compose: ComposeContentTestRule) {
+    compose.onNode(hasScrollAction()).performScrollToIndex(SLIP_QUESTIONS_INDEX)
+    val fields = compose.onAllNodes(hasSetTextAction())
+    fields.assertCountEquals(SLIP_TEXT_FIELDS)
+    repeat(SLIP_TEXT_FIELDS) { fields[it].assertIsDisplayed() }
+}
+
 /** The slip page's "Questions" heading: back, title, header, description, consent title and text, children title, child. */
 private const val SLIP_QUESTIONS_INDEX = 8
+
+/** The demo slip's two answers and the name. */
+private const val SLIP_TEXT_FIELDS = 3
 
 /** The demo's open absence notice, the one a guardian can still cancel. */
 private const val DEMO_ABSENCE = "demo-notice-absence"

@@ -38,7 +38,7 @@ class FormsModelTest {
         ),
     )
 
-    private class Fake(val detail: FormDetail) : FormsData {
+    private class Fake(var detail: FormDetail) : FormsData {
         val sent = mutableListOf<SlipSignature>()
         val codes = mutableListOf<String>()
         var answers = ArrayDeque<ApiResult<SlipResult>>()
@@ -290,5 +290,88 @@ class FormsModelTest {
         m.open("f1")
         m.answer("q1", "Peanut allergy")
         assertFalse(m.state.value.toString().contains("Peanut"))
+    }
+
+    @Test
+    fun aReadWithOtherWordingDropsEverythingHeld() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        fake.detail = slipForm(checksum = "c2", fields = questions)
+        m.open("f1")
+        assertTrue(m.state.value.answers.isEmpty())
+        assertTrue(m.state.value.decisions.isEmpty())
+        assertEquals("", m.state.value.typedName)
+        assertFalse(m.state.value.consent)
+    }
+
+    @Test
+    fun aReadWithTheSameSlipKeepsWhatWasTyped() = runBlocking {
+        val m = model(Fake(slipForm(fields = questions)), mutableListOf())
+        m.open("f1")
+        m.answer("q1", "0100")
+        m.open("f1")
+        assertEquals(mapOf("q1" to "0100"), m.state.value.answers)
+    }
+
+    @Test
+    fun aSlipForTheWebSendsNothingEvenWithAnswersTyped() = runBlocking {
+        val fake = Fake(slipForm(fields = questions.map { if (it.id == "q3") it.copy(required = true) else it }))
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        assertTrue(fake.sent.isEmpty())
+    }
+
+    @Test
+    fun aRefusedSlipKeepsTheAnswersToCorrect() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ApiResult.Failed(ApiError.Invalid(null))
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        assertTrue(m.state.value.sign is SlipFlow.State.Refused)
+        assertEquals(mapOf("q1" to "0100"), m.state.value.answers)
+    }
+
+    @Test
+    fun afterLeavingTheStepUpSignSendsAFreshRequest() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ApiResult.Failed(ApiError.StepUpRequired)
+        fake.answers += ApiResult.Failed(ApiError.StepUpRequired)
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        m.cancelStepUp()
+        m.answer("q1", "0200")
+        m.sign()
+        assertEquals(listOf("0100", "0200"), fake.sent.map { it.answers["q1"] })
+        assertTrue(fake.codes.isEmpty())
+    }
+
+    @Test
+    fun aReadWithOtherWordingDuringTheStepUpDropsTheHeldRequest() = runBlocking {
+        val fake = Fake(slipForm(fields = questions))
+        fake.answers += ApiResult.Failed(ApiError.StepUpRequired)
+        val m = model(fake, mutableListOf())
+        m.open("f1")
+        m.fillIn()
+        m.answer("q1", "0100")
+        m.sign()
+        assertTrue(m.state.value.sign is SlipFlow.State.StepUp)
+        fake.detail = slipForm(checksum = "c2", fields = questions)
+        m.open("f1")
+        assertEquals(SlipFlow.State.Idle, m.state.value.sign)
+        m.confirmStepUp("123456")
+        assertEquals("nothing held is re-sent", 1, fake.sent.size)
+        assertTrue(fake.codes.isEmpty())
     }
 }

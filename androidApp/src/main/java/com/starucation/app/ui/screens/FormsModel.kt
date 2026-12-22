@@ -75,7 +75,19 @@ class FormsModel(
     suspend fun refreshDetail(id: String) {
         val r = guarded { source.form(id) }
         if (_state.value.openId != id) return
-        _state.value = _state.value.copy(detail = r.toLoad(_state.value.detail))
+        val held = (_state.value.detail as? Load.Ready)?.value
+        val fresh = (r as? ApiResult.Ok)?.value
+        // Read again with other wording or other questions: nothing chosen or typed for the old slip is kept, so it can
+        // never be sent under the new checksum.
+        val changed = held != null && fresh != null && (held.slip?.formChecksum != fresh.slip?.formChecksum || held.fields != fresh.fields)
+        if (changed) {
+            // A request or step-up still on its way belongs to the old wording: it is dropped, and its answer can no
+            // longer land on this page.
+            flow.close()
+            page++
+        }
+        val base = if (changed) _state.value.cleared() else _state.value
+        _state.value = base.copy(detail = r.toLoad(_state.value.detail))
     }
 
     /** Chooses a decision for one child; choosing the same one again takes it back. */

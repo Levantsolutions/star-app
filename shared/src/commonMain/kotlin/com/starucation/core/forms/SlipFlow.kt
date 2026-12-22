@@ -118,8 +118,11 @@ class SlipFlow(private val source: FormsData) {
         ): SlipSignature? {
             val slip = detail.slip ?: return null
             val name = typedName.trim()
-            if (!consent || name.isEmpty() || !allows(slip, decisions)) return null
-            val given = answersToSend(detail, answers) ?: return null
+            // A slip that must be signed on the website is never signed here, whatever the page holds.
+            if (!consent || name.isEmpty() || detail.needsWeb || !allows(slip, decisions)) return null
+            // A withdrawal asks no questions and sends no answers, so it never overwrites answers given on the web
+            // and is never held up by them (D-120(3)).
+            val given = if (slip.withdrawOnly) emptyMap() else answersToSend(detail, answers) ?: return null
             val ordered = slip.children.mapNotNull { c -> decisions[c.id]?.let { c.id to it } }
             return SlipSignature(ordered, name, slip.formChecksum, given)
         }
@@ -137,9 +140,10 @@ class SlipFlow(private val source: FormsData) {
             return out
         }
 
-        /** The required questions the app answers that are still empty: the page names them before the button works. */
+        /** The required questions the app answers that are still empty (none on a withdrawal): the page marks them. */
         fun unanswered(detail: FormDetail, answers: Map<String, String>): List<String> =
-            detail.answerable.filter { it.required && answers[it.id]?.trim().isNullOrEmpty() }.map { it.id }
+            if (detail.slip?.withdrawOnly == true) emptyList()
+            else detail.answerable.filter { it.required && answers[it.id]?.trim().isNullOrEmpty() }.map { it.id }
 
         /** The decisions this slip accepts (contract: 409 for anything but a withdrawal on a closed slip). */
         fun allows(slip: SlipView, decisions: Map<String, SlipDecision>): Boolean {

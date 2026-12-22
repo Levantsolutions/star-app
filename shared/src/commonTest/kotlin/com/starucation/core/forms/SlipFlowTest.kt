@@ -141,10 +141,17 @@ class SlipFlowTest {
     }
 
     @Test
-    fun aWithdrawalStillNeedsTheRequiredAnswers() {
+    fun aWithdrawalAsksNoQuestionsAndSendsNoAnswers() {
         val d = detail(slip(withdrawOnly = true), fields = listOf(contact))
-        assertNull(SlipFlow.signature(d, mapOf("s2" to SlipDecision.DECLINED), "N", true))
-        assertNotNull(SlipFlow.signature(d, mapOf("s2" to SlipDecision.DECLINED), "N", true, mapOf("q1" to "a")))
+        assertEquals(emptyList(), SlipFlow.unanswered(d, emptyMap()))
+        val s = assertNotNull(SlipFlow.signature(d, mapOf("s2" to SlipDecision.DECLINED), "N", true, mapOf("q1" to "typed anyway")))
+        assertTrue(s.answers.isEmpty(), "a withdrawal never overwrites answers given on the web")
+    }
+
+    @Test
+    fun aSlipForTheWebIsNeverSignedHereWhateverThePageHolds() {
+        val d = detail(fields = listOf(contact, meal.copy(required = true)))
+        assertNull(SlipFlow.signature(d, both, "N", consent = true, answers = mapOf("q1" to "a", "q3" to "Halal")))
     }
 
     @Test
