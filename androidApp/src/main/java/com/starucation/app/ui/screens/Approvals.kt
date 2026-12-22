@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,7 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.capability.Module
@@ -145,7 +148,9 @@ private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
     val open = request.decision == null
     Column(
         Modifier.fillMaxWidth().starCard().clip(CardShape)
-            .then(if (open) Modifier.clickable(onClickLabel = stringResource(R.string.approvals_review), onClick = onReview) else Modifier)
+            .then(
+                if (open) Modifier.clickable(onClickLabel = stringResource(R.string.approvals_review), role = Role.Button, onClick = onReview) else Modifier,
+            )
             .padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
@@ -157,7 +162,8 @@ private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
                     NoticeTone.SUCCESS,
                 )
                 Decision.REJECTED -> StatusBadge(stringResource(R.string.approvals_rejected), NoticeTone.ERROR)
-                null -> QuietButton(stringResource(R.string.approvals_review), onReview, Modifier.padding(start = 0.dp))
+                // The card itself is the button for screen readers, so this one is not heard a second time (A11Y-3).
+                null -> QuietButton(stringResource(R.string.approvals_review), onReview, Modifier.padding(start = 0.dp).clearAndSetSemantics { })
             }
         }
     }
@@ -167,7 +173,7 @@ private fun ApprovalCard(request: ApprovalRequest, onReview: () -> Unit) {
 private fun RequestSummary(request: ApprovalRequest) {
     Text(kindName(request.kind), style = MaterialTheme.typography.labelMedium, color = StarColors.textMuted)
     Text(request.title, style = MaterialTheme.typography.titleMedium)
-    val details = listOfNotNull(stringResource(R.string.approvals_from, isolate(request.requestedBy)), request.amount?.let { formatMoney(it) })
+    val details = listOfNotNull(stringResource(R.string.approvals_from, isolate(request.requestedBy)), request.amount?.let { leftToRight(formatMoney(it)) })
     Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted)
 }
 

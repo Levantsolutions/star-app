@@ -39,6 +39,7 @@ import com.starucation.app.ui.components.StarIcons
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.CalendarItem
@@ -148,7 +149,7 @@ private fun ChildFilter(view: CalendarView) {
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         StarChip(stringResource(R.string.calendar_all_children), selected = chosen == null, onClick = { view.child.value = null })
         view.children.forEach { c ->
-            StarChip(isolate(c.name), selected = c.id == chosen, onClick = { view.child.value = c.id })
+            StarChip(standalone(c.name), selected = c.id == chosen, onClick = { view.child.value = c.id })
         }
     }
 }
@@ -185,7 +186,7 @@ private fun ItemCard(item: CalendarItem, view: CalendarView) = FamilyCard {
 @Composable
 private fun EventBody(e: CalendarItem.Event, zone: String?) {
     FamilyMuted(if (e.cancelled) stringResource(R.string.calendar_event_cancelled) else stringResource(R.string.calendar_event))
-    Text(isolate(e.title), style = MaterialTheme.typography.titleMedium, color = if (e.cancelled) StarColors.textMuted else StarColors.ink)
+    Text(standalone(e.title), style = MaterialTheme.typography.titleMedium, color = if (e.cancelled) StarColors.textMuted else StarColors.ink)
     val line = listOfNotNull(eventTimes(e.startsAt, e.endsAt, zone), e.place.takeIf { it.isNotBlank() }?.let { isolate(it) }, e.className?.let { isolate(it) })
     if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
 }
@@ -224,7 +225,7 @@ private fun schoolMoment(iso: String, zone: String?): Pair<CalendarDate, String>
 @Composable
 private fun HomeworkBody(h: CalendarItem.Homework, view: CalendarView) {
     FamilyMuted(stringResource(R.string.calendar_homework))
-    Text(isolate(h.title), style = MaterialTheme.typography.titleMedium)
+    Text(standalone(h.title), style = MaterialTheme.typography.titleMedium)
     val due = schoolClock(h.dueAt, view.zone)?.let { stringResource(R.string.today_due, leftToRight(it)) }
     val line = listOfNotNull(h.subjectName?.let { isolate(it) }, isolate(h.className), due)
     Text(line.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
@@ -255,7 +256,7 @@ private fun workState(s: WorkState): String = stringResource(
 @Composable
 private fun PaymentBody(p: CalendarItem.Payment) {
     FamilyMuted(stringResource(R.string.calendar_payment))
-    Text(isolate(p.description), style = MaterialTheme.typography.titleMedium)
+    Text(standalone(p.description), style = MaterialTheme.typography.titleMedium)
     Text(listOf(leftToRight(formatMoney(p.open)), leftToRight(p.invoiceNumber)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
 }
 
@@ -267,7 +268,7 @@ private fun AbsenceBody(a: CalendarItem.Absence) {
     val span = if (a.firstDay == a.lastDay) formatCalendarDate(a.firstDay, months)
     else stringResource(R.string.calendar_event_span, formatCalendarDate(a.firstDay, months), formatCalendarDate(a.lastDay, months))
     Text(span, style = MaterialTheme.typography.titleMedium)
-    a.reason?.takeIf { it.isNotBlank() }?.let { Text(isolate(it), style = MaterialTheme.typography.bodyMedium) }
+    a.reason?.takeIf { it.isNotBlank() }?.let { Text(standalone(it), style = MaterialTheme.typography.bodyMedium) }
 }
 
 @Composable

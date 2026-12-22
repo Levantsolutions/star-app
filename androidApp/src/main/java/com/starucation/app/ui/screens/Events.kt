@@ -33,6 +33,7 @@ import com.starucation.app.ui.components.chipGroup
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -110,7 +111,7 @@ private fun LazyListScope.eventList(list: EventList, window: EventWindow, zone: 
 @Composable
 private fun EventHeader(e: SchoolEvent, zone: String?) {
     FamilyMuted(stringResource(if (e.cancelled) R.string.calendar_event_cancelled else R.string.calendar_event))
-    Text(isolate(e.title), style = MaterialTheme.typography.titleMedium, color = if (e.cancelled) StarColors.textMuted else StarColors.ink)
+    Text(standalone(e.title), style = MaterialTheme.typography.titleMedium, color = if (e.cancelled) StarColors.textMuted else StarColors.ink)
     val line = listOfNotNull(eventTimes(e.startsAt, e.endsAt, zone, withDay = true), e.place.takeIf { it.isNotBlank() }?.let { isolate(it) })
     if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
 }
@@ -179,13 +180,13 @@ private fun open(e: SchoolEvent, now: Instant): Boolean {
 
 private fun LazyListScope.eventPage(e: SchoolEvent, state: EventsState, view: EventPageView) {
     item {
-        Text(isolate(e.title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Text(standalone(e.title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     }
     if (e.cancelled) item { Notice(stringResource(R.string.events_cancelled_notice), NoticeTone.WARNING) }
     item {
         FamilyCard {
             eventTimes(e.startsAt, e.endsAt, view.zone, withDay = true)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            e.place.takeIf { it.isNotBlank() }?.let { Text(isolate(it), style = MaterialTheme.typography.bodyMedium) }
+            e.place.takeIf { it.isNotBlank() }?.let { Text(standalone(it), style = MaterialTheme.typography.bodyMedium) }
             listOfNotNull(e.className, e.groupName).ifEmpty { null }?.let { FamilyMuted(it.joinToString(" · ") { n -> isolate(n) }) }
             e.capacity?.let { FamilyMuted(stringResource(R.string.events_capacity, it.toString())) }
             FamilyMuted(
@@ -194,7 +195,7 @@ private fun LazyListScope.eventPage(e: SchoolEvent, state: EventsState, view: Ev
         }
     }
     // The description is the school's text: plain text, never markup.
-    if (e.description.isNotBlank()) item { Text(isolate(e.description), style = MaterialTheme.typography.bodyLarge) }
+    if (e.description.isNotBlank()) item { Text(standalone(e.description), style = MaterialTheme.typography.bodyLarge) }
     e.fee?.let { fee -> item { FamilyCard { FeeLine(fee, view.zone) } } }
     item { SectionTitle(stringResource(R.string.events_replies)) }
     if (!view.canReply && !e.cancelled) item { FamilyMuted(stringResource(R.string.events_replies_closed)) }
@@ -210,7 +211,7 @@ private fun replyProblem(error: ApiError): String =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChildReply(c: EventChild, sending: String?, view: EventPageView) = FamilyCard {
-    Text(isolate(c.name), style = MaterialTheme.typography.titleMedium)
+    Text(standalone(c.name), style = MaterialTheme.typography.titleMedium)
     FamilyMuted(responseText(c.response))
     if (view.canReply) {
         FlowRow(Modifier.chipGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {

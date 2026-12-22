@@ -942,4 +942,6 @@
     <string name="signing_pad_full">Le cadre est plein. Effacez-le pour dessiner à nouveau.</string>
     <string name="signing_pad_clear">Effacer</string>
     <string name="signing_pad_use">Utiliser</string>
+    <string name="pane_child_page">Page de l’enfant</string>
+    <string name="pane_conversation">Conversation</string>
 </resources>

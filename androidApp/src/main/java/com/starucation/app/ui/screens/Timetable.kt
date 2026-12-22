@@ -32,6 +32,7 @@ import com.starucation.app.ui.components.Skeleton
 import com.starucation.app.ui.components.StarChip
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.leftToRight
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.data.Period
@@ -99,7 +100,7 @@ internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick, weekStar
         item { CenteredMessage(stringResource(R.string.timetable_none)) }
         return
     }
-    t.termName?.let { item { FamilyMuted(isolate(it)) } }
+    t.termName?.let { item { FamilyMuted(standalone(it)) } }
     val childId = pick.childIn(t)
     if (t.children.size > 1) item { ChildChips(t, childId) { pick.child.value = it } }
     val day = pick.dayIn(t) ?: run {
@@ -123,7 +124,7 @@ internal fun LazyListScope.timetable(t: Timetable, pick: TimetablePick, weekStar
 private fun ChildChips(t: Timetable, selected: String?, onPick: (String) -> Unit) {
     FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         t.children.forEach { c ->
-            StarChip(isolate(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
+            StarChip(standalone(c.name), selected = c.id == selected, onClick = { onPick(c.id) })
         }
     }
 }
@@ -147,7 +148,7 @@ private fun periodTimes(p: Period) = leftToRight(stringResource(R.string.timetab
 private fun PeriodCard(p: Period, entries: List<TimetableEntry>) = FamilyCard {
     FamilyMuted(listOf(isolate(p.label), periodTimes(p)).joinToString(" · "))
     entries.forEach { e ->
-        Text(isolate(e.className), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(e.className), style = MaterialTheme.typography.titleMedium)
         val line = listOfNotNull(
             // The platform's room name already says what it is ("Room 103", "Lab 2"), so it is shown as given.
             e.roomName?.let { isolate(it) },

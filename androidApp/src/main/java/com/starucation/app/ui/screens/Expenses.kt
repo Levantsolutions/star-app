@@ -66,6 +66,7 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.rememberConfirmHaptic
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.monthNames
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarRadius
@@ -433,7 +434,7 @@ internal fun ClaimCard(claim: ExpenseClaim, months: MonthNames, onOpen: () -> Un
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            Text(formatMoney(claim.amount), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(leftToRight(formatMoney(claim.amount)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             StatusBadge(statusText(claim.status), statusTone(claim.status))
         }
     }

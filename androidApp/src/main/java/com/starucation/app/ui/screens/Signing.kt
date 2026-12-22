@@ -43,6 +43,7 @@ import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
 import com.starucation.app.ui.monthNames
+import com.starucation.app.ui.standalone
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.approvals.StepUpFlow
@@ -150,7 +151,7 @@ private fun SigningRow(item: SigningItem, zone: String?, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().starCard().cardClick(onOpen).padding(cardPadding()),
         verticalArrangement = Arrangement.spacedBy(StarSpace.xs),
     ) {
-        Text(isolate(item.title), style = MaterialTheme.typography.titleMedium)
+        Text(standalone(item.title), style = MaterialTheme.typography.titleMedium)
         SigningMuted(stringResource(R.string.signing_from, isolate(item.senderName)))
         if (item.documentTitle.isNotBlank()) SigningMuted(isolate(item.documentTitle))
         signingDay(item.sentAt, zone)?.let { SigningMuted(stringResource(R.string.signing_sent, it)) }
@@ -259,7 +260,7 @@ private fun LazyListScope.envelopeHead(session: SigningSession, zone: String?) {
         item(key = "message") {
             Column(Modifier.fillMaxWidth().starCard().padding(cardPadding()), verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
                 Text(stringResource(R.string.signing_message), style = MaterialTheme.typography.titleSmall)
-                Text(isolate(message), style = MaterialTheme.typography.bodyMedium)
+                Text(standalone(message), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

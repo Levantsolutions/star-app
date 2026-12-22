@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.starucation.app.R
 import com.starucation.app.withLatinDigits
 import com.starucation.core.format.MonthNames
+import com.starucation.core.format.stripBidiControls
 import java.util.Locale
 
 /**
@@ -40,6 +41,14 @@ enum class AppLanguage(val tag: String, val label: Int) {
  * that order in English, and an English title stays whole inside an Arabic sentence.
  */
 fun isolate(text: String): String = "$FIRST_STRONG_ISOLATE$text$POP_DIRECTIONAL_ISOLATE"
+
+/**
+ * Text the app did not write standing alone (a title, a name, a message on its own line): it keeps its own direction,
+ * by its first strong character, so an English title in the Arabic app reads left to right with its punctuation in
+ * place. Isolating it instead would hide that character and give it the app's direction (A11Y-4). Bidi controls a
+ * sender could use to reorder what others see are removed.
+ */
+fun standalone(text: String): String = stripBidiControls(text)
 
 /** Text that is always left to right (a version number, an amount with its currency code), isolated (LRI ... PDI). */
 fun leftToRight(text: String): String = "$LEFT_TO_RIGHT_ISOLATE$text$POP_DIRECTIONAL_ISOLATE"

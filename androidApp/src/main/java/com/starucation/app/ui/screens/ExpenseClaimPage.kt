@@ -40,6 +40,7 @@ import com.starucation.app.ui.components.StatusBadge
 import com.starucation.app.ui.components.cardPadding
 import com.starucation.app.ui.components.starCard
 import com.starucation.app.ui.isolate
+import com.starucation.app.ui.leftToRight
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.core.api.ApiError
@@ -115,7 +116,7 @@ private fun ClaimSummary(claim: ExpenseClaim, months: MonthNames) {
         Text(claim.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         claim.claimant?.takeIf { !claim.mine }?.let { Text(stringResource(R.string.expenses_by, isolate(it)), style = MaterialTheme.typography.bodyMedium) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StarSpace.md)) {
-            Text(formatMoney(claim.amount), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(leftToRight(formatMoney(claim.amount)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             StatusBadge(statusText(claim.status), statusTone(claim.status))
         }
         val details = listOfNotNull(
@@ -137,7 +138,9 @@ private fun ClaimSummary(claim: ExpenseClaim, months: MonthNames) {
         }
         claim.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         Text(stringResource(R.string.expenses_receipts_count, claim.receipts.size), style = MaterialTheme.typography.bodyMedium)
-        claim.receiptsAmount?.let { Text(stringResource(R.string.expenses_receipts_total, formatMoney(it)), style = MaterialTheme.typography.bodyMedium) }
+        claim.receiptsAmount?.let {
+            Text(stringResource(R.string.expenses_receipts_total, leftToRight(formatMoney(it))), style = MaterialTheme.typography.bodyMedium)
+        }
         claim.adjustmentNote?.let { note ->
             Text(stringResource(R.string.expenses_adjustment_note), style = MaterialTheme.typography.titleSmall)
             Notice(note, NoticeTone.WARNING)
