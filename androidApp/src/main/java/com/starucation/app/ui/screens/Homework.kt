@@ -73,6 +73,8 @@ fun HomeworkScreen(padding: PaddingValues, model: ShellModel, focusId: String?) 
     ) {
         item { ScreenTitle(stringResource(R.string.module_homework)) }
         if (state.justHandedIn != null) item { Confirmation(stringResource(R.string.homework_handed_in)) }
+        state.actionProblem?.let { e -> item { Notice(stringResource(R.string.action_failed, problemText(e)), NoticeTone.ERROR) } }
+        keptNote(state.homework) { model.refreshHomework() }
         when (val h = state.homework) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(h.error) { model.refreshHomework() } }

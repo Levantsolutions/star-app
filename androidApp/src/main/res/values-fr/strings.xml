@@ -106,6 +106,8 @@
     <string name="problem_screen_unavailable">Ce contenu n\'est pas disponible ici pour le moment.</string>
     <string name="problem_not_open">Ce contenu n\'est pas ouvert à votre compte.</string>
     <string name="problem_screen_busy">Le service de l\'école est occupé. Réessayez dans une minute.</string>
+    <string name="kept_note">%1$s Ce que vous voyez a été chargé à %2$s.</string>
+    <string name="action_failed">Cela n\'a pas abouti. %1$s</string>
 
     <string name="home_greeting_morning">Bonjour, %1$s</string>
     <string name="home_greeting_afternoon">Bon après-midi, %1$s</string>

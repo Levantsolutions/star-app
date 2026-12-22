@@ -143,6 +143,7 @@ private fun ChatListPage(padding: PaddingValues, chat: ChatModel, state: ChatScr
         if (state.listStale) item { StaleLine(chat::refreshNow) }
         // A new conversation starts only from the contacts the platform lists; there is no typed recipient.
         if (view.canWrite && state.list is Load.Ready) item { PrimaryButton(stringResource(R.string.chat_new), chat.composer::pick) }
+        keptNote(state.list) { chat.refreshList() }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error) { chat.refreshList() } }
@@ -210,6 +211,7 @@ private fun ChatThreadPage(padding: PaddingValues, chat: ChatModel, state: ChatS
                 item { Notice(stringResource(R.string.staff_gone), NoticeTone.WARNING) }
                 return@LazyColumn
             }
+            keptNote(state.thread) { chat.refreshThread() }
             when (val t = state.thread) {
                 Load.Loading -> item { Skeleton(3) }
                 is Load.Failed -> item { LoadProblem(t.error) { chat.refreshThread() } }

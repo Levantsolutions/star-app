@@ -78,6 +78,7 @@ internal fun ClaimPage(
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { QuietButton(stringResource(R.string.cd_back), { expenses.close() }) }
+        keptNote(state.detail) { state.openId?.let { expenses.refreshDetail(it) } }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(d.error, claimLoadProblem(d.error)) { state.openId?.let { expenses.refreshDetail(it) } } }

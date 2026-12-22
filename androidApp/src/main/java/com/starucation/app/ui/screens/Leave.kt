@@ -168,6 +168,7 @@ private fun LazyListScope.mineItems(
 private fun LazyListScope.requestItems(
     list: Load<List<LeaveRequest>>, months: MonthNames, none: Int, names: Boolean, open: (String) -> Unit, retry: suspend () -> Unit,
 ) {
+    keptNote(list, retry)
     when (list) {
         Load.Loading -> item { Skeleton(3) }
         is Load.Failed -> item { LoadProblem(list.error, onRetry = retry) }
@@ -197,6 +198,7 @@ private fun LeaveCard(request: LeaveRequest, months: MonthNames, name: Boolean, 
 
 private fun LazyListScope.calendarItems(state: LeaveState, months: MonthNames, move: (Int) -> Unit, retry: suspend () -> Unit) {
     item { LeaveMonthBar(state.year, state.month, months, move) }
+    keptNote(state.calendar, retry)
     when (val c = state.calendar) {
         Load.Loading -> item { Skeleton(3) }
         is Load.Failed -> item { LoadProblem(c.error, onRetry = retry) }

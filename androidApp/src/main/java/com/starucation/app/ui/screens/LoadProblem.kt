@@ -60,3 +60,21 @@ fun isRetryable(error: ApiError): Boolean = when (error) {
     is ApiError.Server, is ApiError.TooManyRequests -> true
     else -> false
 }
+
+/**
+ * Data kept on screen after a refresh failed for a passing reason (STATE-5, STATE-7; D-121): the reason, when the data
+ * on screen was loaded, and "Try again". Nothing is shown while the data is fresh.
+ */
+fun androidx.compose.foundation.lazy.LazyListScope.keptNote(load: Load<*>?, onRetry: (suspend () -> Unit)?) {
+    val ready = load as? Load.Ready<*> ?: return
+    val problem = ready.problem ?: return
+    // No key: a screen can show two of these (Attendance: classes and register).
+    item { KeptNote(problem, ready.refreshedAtMillis, onRetry) }
+}
+
+@Composable
+private fun KeptNote(problem: ApiError, loadedAtMillis: Long, onRetry: (suspend () -> Unit)?) {
+    val saved = java.time.Instant.ofEpochMilli(loadedAtMillis).atZone(java.time.ZoneId.systemDefault())
+    val time = "%02d:%02d".format(java.util.Locale.ROOT, saved.hour, saved.minute)
+    LoadProblem(problem, stringResource(R.string.kept_note, problemText(problem), com.starucation.app.ui.leftToRight(time)), onRetry)
+}

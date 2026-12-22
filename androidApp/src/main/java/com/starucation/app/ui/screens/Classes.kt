@@ -73,6 +73,7 @@ fun ClassesScreen(padding: PaddingValues, model: ShellModel, onTakeRegister: (()
                 )
             }
             if (shown != null && take != null) item { SecondaryButton(stringResource(R.string.classes_take_register), { take(shown.id) }) }
+            keptNote(state.roster) { teaching.refresh(withRegister = false) }
             when (val r = state.roster) {
                 null, Load.Loading -> item { Skeleton(4) }
                 is Load.Failed -> item { LoadProblem(r.error, teachingProblem(r.error)) { teaching.refresh(withRegister = false) } }
@@ -90,6 +91,7 @@ fun ClassesScreen(padding: PaddingValues, model: ShellModel, onTakeRegister: (()
             item {
                 Text(stringResource(R.string.module_classes), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             }
+            keptNote(state.classes) { teaching.refresh(withRegister = false) }
             when (val c = state.classes) {
                 Load.Loading -> item { Skeleton(3) }
                 is Load.Failed -> item { LoadProblem(c.error, teachingProblem(c.error)) { teaching.refresh(withRegister = false) } }

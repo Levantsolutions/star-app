@@ -130,6 +130,7 @@ private fun SigningListPage(padding: PaddingValues, signing: SigningModel, state
     ) {
         item { SigningHeading(stringResource(R.string.module_signatures)) }
         item { Text(stringResource(R.string.signatures_sub), style = MaterialTheme.typography.bodySmall, color = StarColors.textMuted) }
+        keptNote(state.list) { signing.refreshList() }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error) { signing.refreshList() } }

@@ -57,7 +57,7 @@ class GradesModelTest {
         val m = model(Answers({ ApiResult.Ok(progress) }, { ApiResult.Failed(ApiError.Offline) }), errors)
         m.refresh()
         m.refresh()
-        assertEquals(Load.Ready(progress, 7L), m.state.value)
+        assertEquals(Load.Ready(progress, 7L, problem = ApiError.Offline), m.state.value)
         assertEquals(listOf<ApiError>(ApiError.Offline), errors)
     }
 }

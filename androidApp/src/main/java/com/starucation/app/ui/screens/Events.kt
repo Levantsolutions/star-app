@@ -72,6 +72,7 @@ fun EventsScreen(padding: PaddingValues, model: ShellModel, focusId: String?) {
     ) {
         item { Text(stringResource(R.string.module_events), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
         item { WindowChips(state.window) { model.events.showWindow(it) } }
+        keptNote(state.list) { model.events.refreshList() }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error, familyProblem(l.error)) { model.events.refreshList() } }
@@ -155,6 +156,7 @@ private fun EventPage(padding: PaddingValues, model: ShellModel, state: EventsSt
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { QuietButton(stringResource(R.string.cd_back), close) }
+        keptNote(state.detail) { state.openId?.let { model.events.refreshDetail(it) } }
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(d.error, familyProblem(d.error)) { state.openId?.let { model.events.refreshDetail(it) } } }

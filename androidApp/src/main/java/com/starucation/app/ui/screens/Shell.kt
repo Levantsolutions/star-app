@@ -463,6 +463,7 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, o
         }
         state.notificationsSavedAt?.let { at -> item { OfflineNote(at) } }
         state.readProblem?.let { e -> item { Notice(stringResource(R.string.notifications_read_failed, problemText(e)), NoticeTone.ERROR) } }
+        keptNote(state.notifications) { model.refreshNotifications() }
         when (val n = state.notifications) {
             Load.Loading -> item { Skeleton(4) }
             is Load.Failed -> item { LoadProblem(n.error) { model.refreshNotifications() } }
@@ -487,6 +488,7 @@ fun NotificationsScreen(padding: PaddingValues, model: ShellModel, role: Role, o
                             follow?.invoke()
                         }))
                 }
+                state.moreProblem?.let { e -> item { Notice(loadProblemText(e), NoticeTone.ERROR) } }
                 if (state.nextCursor != null) item { QuietButton(stringResource(R.string.load_more), model::loadMoreNotifications) }
             }
         }

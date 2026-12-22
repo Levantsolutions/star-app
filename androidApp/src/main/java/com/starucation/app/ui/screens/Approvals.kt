@@ -109,6 +109,8 @@ private fun ApprovalsInbox(padding: PaddingValues, model: ShellModel) {
         verticalArrangement = Arrangement.spacedBy(StarSpace.md),
     ) {
         item { ScreenTitle(stringResource(R.string.module_approvals)) }
+        state.actionProblem?.let { e -> item { Notice(stringResource(R.string.action_failed, problemText(e)), NoticeTone.ERROR) } }
+        keptNote(state.approvals) { model.refreshApprovals() }
         when (val a = state.approvals) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(a.error) { model.refreshApprovals() } }

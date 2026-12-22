@@ -120,7 +120,7 @@ class InboxModel(
             is ApiResult.Failed -> {
                 onError(r.error)
                 // Offline: keep what is on screen rather than blanking it.
-                s.copy(list = if (s.list is Load.Ready && r.error == ApiError.Offline) s.list else Load.Failed(r.error))
+                s.copy(list = (s.list as? Load.Ready)?.takeIf { keepsScreen(r.error) }?.copy(problem = r.error) ?: Load.Failed(r.error))
             }
         }
     }

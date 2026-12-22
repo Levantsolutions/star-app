@@ -106,6 +106,7 @@ fun InboxScreen(padding: PaddingValues, model: ShellModel, list: LazyListState =
                 }
             }
         }
+        keptNote(state.list) { model.inbox.refresh() }
         when (val l = state.list) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(l.error, familyProblem(l.error)) { model.inbox.refresh() } }

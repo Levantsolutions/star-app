@@ -110,6 +110,8 @@
     <string name="problem_screen_unavailable">This is not available here right now.</string>
     <string name="problem_not_open">This is not open for your account.</string>
     <string name="problem_screen_busy">The school service is busy. Try again in a minute.</string>
+    <string name="kept_note">%1$s What you see was loaded at %2$s.</string>
+    <string name="action_failed">That did not go through. %1$s</string>
 
     <!-- Today -->
     <string name="home_greeting_morning">Good morning, %1$s</string>

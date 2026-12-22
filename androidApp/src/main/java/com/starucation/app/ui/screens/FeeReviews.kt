@@ -100,6 +100,7 @@ fun RealApprovalsContent(padding: PaddingValues, notices: StaffNoticesModel, fee
 /** The fee reviews section: its heading, the rows, and a line when the platform cut the list. */
 internal fun LazyListScope.feeReviewItems(fees: FeeReviewsModel, state: FeeReviewsState, zone: String?) {
     item { Text(stringResource(R.string.fee_reviews_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
+    keptNote(state.list) { fees.refresh() }
     when (val l = state.list) {
         Load.Loading -> item { Skeleton(2) }
         is Load.Failed -> item { LoadProblem(l.error) { fees.refresh() } }

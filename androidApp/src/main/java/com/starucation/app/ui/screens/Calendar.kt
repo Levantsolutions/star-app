@@ -83,6 +83,7 @@ fun CalendarScreen(padding: PaddingValues, model: ShellModel, onOpenEvent: ((Str
                 onNext = { model.family.showMonth(shown.plus(1)) }.takeIf { current.monthsUntil(shown) < MonthId.MONTHS },
             )
         }
+        keptNote(state.calendar) { model.family.refreshCalendar() }
         when (val c = state.calendar) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(c.error, familyProblem(c.error)) { model.family.refreshCalendar() } }

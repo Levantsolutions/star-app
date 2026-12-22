@@ -45,9 +45,10 @@ internal fun LazyListScope.familyNotices(
 ) {
     when (val l = state.list) {
         Load.Loading -> Unit
-        is Load.Failed -> if (showEmpty && l.error != ApiError.NotOpenToApp) {
+        // On Home too (STATE-12): pending absence and pickup notices never vanish without a word.
+        is Load.Failed -> if (l.error != ApiError.NotOpenToApp) {
             item { SectionTitle(stringResource(R.string.notices_title)) }
-            item { Notice(problemText(l.error), NoticeTone.ERROR) }
+            item { LoadProblem(l.error) { model.refresh() } }
         }
         is Load.Ready -> {
             val mine = l.value.notices.filter { it.studentId == childId }
