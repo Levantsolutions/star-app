@@ -1,0 +1,144 @@
+package com.starucation.app
+
+import android.app.Application
+import android.os.Looper
+import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Screen
+import com.starucation.core.api.MobileApi
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.fees.CheckoutMemory
+import com.starucation.core.host.ApiHost
+import com.starucation.core.net.HttpRequest
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.net.HttpTransport
+import com.starucation.core.offline.OfflineStore
+import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * A new session is saved on the IO threads, not the main thread (E1): the sign-in's save runs inside the ViewModel's
+ * IO dispatcher, the session is entered after it, and a session saved after the person left is not kept.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SaveOffMainTest {
+    private companion object {
+        val PLATFORM = mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE)
+        val JSON = mapOf("Content-Type" to "application/json; charset=utf-8")
+    }
+
+    /** Runs its work in place, marking it as on the IO threads; [held] keeps it back until released. */
+    private class MarkingIo : CoroutineDispatcher() {
+        val onIo = ThreadLocal.withInitial { false }
+        var held: MutableList<Runnable>? = null
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            held?.let { it += block; return }
+            run(block)
+        }
+        fun run(block: Runnable) { onIo.set(true); try { block.run() } finally { onIo.set(false) } }
+        fun release() { val h = held.orEmpty().toList(); held = null; h.forEach(::run) }
+    }
+
+    private class Fake(val io: MarkingIo) : AppServices {
+        val queue = ArrayDeque<HttpResponse>()
+        var saved: SchoolSession? = null
+        val savedOnIo = mutableListOf<Boolean>()
+        var cleared = 0
+        override val host = ApiHost.production
+        override val demoProgress = DemoProgress(object : DemoProgressStore {
+            override fun load(): String? = null
+            override fun save(json: String) = Unit
+            override fun clear() = Unit
+        })
+        override fun api() = MobileApi(object : HttpTransport {
+            override suspend fun execute(request: HttpRequest) = queue.removeFirstOrNull() ?: HttpResponse(503, PLATFORM)
+        }, host, "0.1.0", delay = {})
+        override fun updateRequiredByConfig() = false
+        override fun demoDataset() =
+            DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+        override fun savedSession(): SchoolSession? = saved
+        override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s }
+        override fun clearSession() { cleared++; saved = null }
+        override fun signOut(s: SchoolSession) { saved = null }
+        override fun dropRefusedSession(personId: String?) { saved = null }
+        override fun offlineStore(s: SchoolSession) = object : OfflineStore {
+            override fun read(name: String): String? = null
+            override fun write(name: String, value: String) = Unit
+            override fun clear() = Unit
+        }
+        override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
+        override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun answers(fake: Fake) {
+        fake.queue += HttpResponse(401, PLATFORM + JSON, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T-u1","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"},"recoveryCodesLeft":5}""",
+        )
+    }
+
+    @Test
+    fun theSignInsSaveRunsOnTheIoThreadsThenTheSessionOpens() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        answers(fake)
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        m.submitCode("123456"); idle()
+        assertEquals(listOf(true), fake.savedOnIo)
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun theSessionShowsOnlyAfterItIsSaved() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        answers(fake)
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle()
+        assertNull(fake.saved)
+        assertIs<Screen.TwoStep>(m.screen.value)
+        io.release(); idle()
+        assertTrue(fake.saved != null)
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aSessionSavedAfterThePersonLeftIsNotKept() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        answers(fake)
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle()
+        m.backToWelcome()
+        io.release(); idle()
+        assertEquals(Screen.Welcome, m.screen.value)
+        assertNull(fake.saved)
+        assertEquals(1, fake.cleared)
+    }
+}
