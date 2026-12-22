@@ -93,7 +93,11 @@ class AppGraph internal constructor(
     private val saves = SessionSaves(accountLock)
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
+<<<<<<< HEAD
     override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null)) { wipeAccountFiles() }
+=======
+    override val sessionLock = AppLockStores(context, sessionStore, offline, accountLock, saves, SESSIONS, storeFor("lock", null))
+>>>>>>> origin/main
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
 
