@@ -1,6 +1,8 @@
 package com.starucation.app.ui
 
 import com.starucation.core.demo.DemoDataset
+import com.starucation.app.ui.screens.KeptWork
+import com.starucation.app.ui.screens.KeptHolder
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.fees.CheckoutMemory
@@ -24,7 +26,6 @@ import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.model.CalendarDate
-import com.starucation.core.session.ReturnPoint
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +69,9 @@ sealed interface Screen {
         val source: SchoolDataSource,
         /** This account's open card checkouts, kept across the app being closed (D-113). */
         val checkouts: CheckoutMemory = CheckoutMemory.None,
-    ) : Screen
+    ) : Screen {
+        override fun toString() = "Signed(role=${session.me.role})"
+    }
     /** The demo picker: the school list, or the role step for [schoolId], which shows in that school's language. */
     data class DemoPicker(val schoolId: String? = null) : Screen
     data class Demo(val personaId: String, val source: DemoSource) : Screen
@@ -105,7 +108,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the shell shows for [recoveryHint]: the one-time prompt and the Settings notice. */
     val recoveryHintState: StateFlow<RecoveryHint.Hint?> get() = _recoveryHintState
-    private var returnPoint: ReturnPoint? = null
+    /** What a person was doing when the platform asked them to sign in again (D-131): memory only. */
+    val kept = KeptHolder()
+
+    /** Kept work and the concern being written go: another person, the demo, Welcome or a sign-out comes next. */
+    private fun dropKept() {
+        kept.drop()
+        ConcernDraft.clear()
+    }
 
     /** The web address for steps the app sends to the browser (two-step set-up, password change, privacy). */
     val webOrigin: String get() = graph.host.origin
@@ -141,7 +151,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.SignIn()
     }
 
-    fun backToWelcome() { flow?.startAgain(); _screen.value = Screen.Welcome }
+    fun backToWelcome() { dropKept(); flow?.startAgain(); _screen.value = Screen.Welcome }
 
     // ---- sign-in -------------------------------------------------------------
 
@@ -183,13 +193,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             SignInFlow.State.WrongCredentials -> Screen.SignIn(wrong = true)
             SignInFlow.State.CheckDetails -> Screen.SignIn(checkDetails = true)
             is SignInFlow.State.EnterCode -> Screen.TwoStep(state.attemptsLeft, state.wrongCode)
-            is SignInFlow.State.Refused -> Screen.Refused(state.refusal)
+            is SignInFlow.State.Refused -> { dropKept(); Screen.Refused(state.refusal) }
             SignInFlow.State.ChallengeEnded -> Screen.ChallengeEnded
             is SignInFlow.State.SetUpTwoStep -> Screen.SetUpTwoStep(state.key, state.wrongCode, state.attemptsLeft)
             is SignInFlow.State.KeepRecoveryCodes -> Screen.RecoveryCodes(state.codes, state.then)
             is SignInFlow.State.ChangeTemporaryPassword -> Screen.NewPassword(state.rejected)
             is SignInFlow.State.Problem ->
-                if (state.error == ApiError.UpdateRequired) Screen.UpdateRequired
+                if (state.error == ApiError.UpdateRequired) { dropKept(); Screen.UpdateRequired }
                 else when (val cur = screen.value) {
                     is Screen.TwoStep -> cur.copy(busy = false, problem = state.error)
                     is Screen.SetUpTwoStep -> cur.copy(busy = false, problem = state.error)
@@ -229,6 +239,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ),
             graph.offlineStore(session), io = IoStoreThread, now = System::currentTimeMillis,
         )
+        // Kept work goes back only to the same person, once; anyone else signing in drops it and the concern (D-131).
+        kept.signedIn(session)
         return Screen.Signed(session, source, graph.checkoutMemory(session))
     }
 
@@ -247,17 +259,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * for good: nothing is retried, the token and offline copy are wiped without a network call, and the refusal's
      * own screen shows.
      */
-    fun sessionEnded(place: ReturnPoint?, refusal: Refusal? = null) {
+    fun sessionEnded(work: KeptWork?, refusal: Refusal? = null) {
+        // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
+        if (refusal == null && _screen.value !is Screen.Signed) return
         account.reset()
         recoveryHint.clear()
+        // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
         ConcernDraft.clear()
         if (refusal != null) {
-            returnPoint = null
+            dropKept()
             graph.dropRefusedSession(signedPersonId)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
-            returnPoint = place
+            // The words stay in memory for this same person only (D-131).
+            val signed = _screen.value as Screen.Signed
+            kept.keepFor(signed.session, work)
             graph.clearSession()
             flow = newFlow()
             _screen.value = Screen.SignIn(again = true)
@@ -267,16 +284,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateRequired() {
         account.close()
         recoveryHint.clear()
-        ConcernDraft.clear()
+        dropKept()
         _screen.value = Screen.UpdateRequired
     }
 
-    fun takeReturnPoint(): ReturnPoint? = returnPoint.also { returnPoint = null }
 
     fun signOut(session: SchoolSession) {
         account.reset()
         recoveryHint.clear()
-        ConcernDraft.clear()
+        dropKept()
         viewModelScope.launch {
             // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
             withContext(Dispatchers.IO) { graph.signOut(session) }
@@ -323,6 +339,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openDemo(schoolId: String? = null) { if (demoEnabled) _screen.value = Screen.DemoPicker(schoolId) }
 
     fun startDemo(personaId: String) {
+        // Nothing of a real account (a kept message, a concern being written) ever shows in the demo.
+        dropKept()
         val data = graph.demoDataset()
         val zone = data.personas.firstOrNull { it.id == personaId }?.let { p -> data.school(p.schoolId).timeZone }
         val source = DemoSource(
@@ -339,7 +357,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ConcernDraft.clear()
         _screen.value = Screen.DemoPicker(_screen.value.demoSchool(graph.demoDataset()))
     }
-    fun endDemo() { ConcernDraft.clear(); _screen.value = Screen.Welcome }
+    fun endDemo() { dropKept(); _screen.value = Screen.Welcome }
     /** "Reset demo" on the role picker: every demo role starts again from the beginning. */
     fun resetDemoProgress() = graph.demoProgress.reset()
 

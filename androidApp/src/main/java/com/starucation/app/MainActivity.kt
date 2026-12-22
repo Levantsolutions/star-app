@@ -60,6 +60,9 @@ import com.starucation.app.ui.screens.LocalConfigSync
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellMemory
 import com.starucation.app.ui.screens.ShellModel
+import com.starucation.app.ui.screens.Tab
+import com.starucation.app.ui.screens.keep
+import com.starucation.app.ui.screens.restore
 import com.starucation.app.ui.screens.SignInScreen
 import com.starucation.app.ui.screens.TwoStepScreen
 import com.starucation.app.ui.screens.SetUpTwoStepScreen
@@ -351,13 +354,19 @@ class MainActivity : FragmentActivity() {
     private fun SignedShell(s: Screen.Signed, look: AppearanceChoice) {
         val scope = rememberCoroutineScope()
         val model = remember(s.session.token) {
-            ShellModel(
+            lateinit var made: ShellModel
+            made = ShellModel(
                 s.source, scope, ::killSwitches,
-                onSignInAgain = { refusal -> vm.sessionEnded(null, refusal) },
+                // A 401 keeps the screen and the words being written for this same person (D-131); a refusal keeps nothing.
+                onSignInAgain = { refusal -> vm.sessionEnded(if (refusal == null) made.keep() else null, refusal) },
                 onUpdateRequired = vm::updateRequired,
                 memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me),
             ).also { it.webOrigin = vm.webOrigin }
+            made
         }
+        // Work kept from before a sign-in again comes back once, into this new session's models (D-131); a shell made
+        // again for the same session (the lock, a language change) gets nothing.
+        val restored = remember(s.session.token) { vm.kept.take(s.session.token)?.also(model::restore) }
         var lock by remember { mutableStateOf(appLockOn(s.session.me.role)) }
         val shell by model.state.collectAsState()
         // Read off the main thread: the check opens the stored bundle (D-114).
@@ -373,6 +382,8 @@ class MainActivity : FragmentActivity() {
         }
         Shell(
             model = model, theme = look.theme, onTheme = look.onTheme, demoBar = null,
+            // Back where the person was before a sign-in again (D-131), or Today.
+            initialTab = restored?.module?.let { Tab.Feature(it) } ?: Tab.Feature(Module.TODAY),
             displaySize = look.size, onDisplaySize = look.onSize, darkMode = look.mode, onDarkMode = look.onMode,
             haptics = look.haptics, onHaptics = look.onHaptics, language = languageChoice(),
             settings = { padding ->
