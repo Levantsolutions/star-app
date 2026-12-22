@@ -116,7 +116,7 @@ class AppViewModelStartAndSignInAgainTest {
     }
 
     @Before fun fresh() = ConcernDraft.clear()
-    @After fun clean() = ConcernDraft.clear()
+    @After fun clean() { ConcernDraft.clear(); settleComposeState() }
 
     // ---- start (D-129) ------------------------------------------------------------------------------
 
