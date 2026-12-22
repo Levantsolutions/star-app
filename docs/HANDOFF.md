@@ -24,7 +24,10 @@
   browser targets), with config/child-safety-allow.txt (each entry has a reason) and tests of the gate itself.
 - **Stopped here** until the liaison relays the owner's answers: API 36 (plus the optional AGP and Robolectric upgrade),
   GAP-9, GAP-11, and the manifest lines of D-145 if the owner wants them.
-- **Waiting on the owner (via the liaison):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
+- **Owner answers of 22 Dec (D-148):** API 36 done (#119, D-148); GAP-11 locks and OSV-Scanner (D-149); GAP-9 keeps
+  Android 8 (D-150). Not approved: the merged-manifest CI step (it runs locally) and the D-145 manifest removals (after
+  the first release). Later owner question: the Android Gradle plugin 9 with Gradle 9.6 and a Kotlin upgrade.
+- **Earlier list (now answered):** API 36 (above), GAP-9 (minSdk), GAP-11 (dependency locking, OSV-Scanner,
   the manifest gate's CI step); the owner and platform gaps GAP-4, 10, 12, 13, 14, 19, 21; option (b) of D-142 (lock on
   for everyone with a screen lock); the owner points of D-139.
 - **Owner only, never Claude:** store publishing and every Play Console form (RELEASE-READINESS.md section 6 lists them
