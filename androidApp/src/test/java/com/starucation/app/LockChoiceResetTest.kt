@@ -123,6 +123,7 @@ class LockChoiceResetTest {
         val staff = session("staff-1", Role.TEACHER, "token-a")
         graph.saveSession(staff)
         graph.sessionLock.setLockChoice(false)
+        graph.saveSession(staff) // the switch's own save: the session now in the clear, so the start's reseal saves nothing
         app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().remove("appLock.owner").commit() // as before D-157
         graph.savedSession() // the start reads the saved session
         assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "the role default: the old choice may have been someone else's")
