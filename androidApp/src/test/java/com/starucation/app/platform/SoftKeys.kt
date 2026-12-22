@@ -14,6 +14,8 @@ import javax.crypto.spec.PSource
 internal class SoftKeys(var canHold: Boolean = true) : LockKeys {
     var pair: KeyPair? = null
     var gone = false
+    /** Wrapping the data key fails, as a Keystore that refuses at turn-on would. */
+    var failWrap = false
     override fun supported() = canHold
     override fun ensure(): Boolean {
         if (!canHold) return false
@@ -21,7 +23,7 @@ internal class SoftKeys(var canHold: Boolean = true) : LockKeys {
         return true
     }
     override fun wrap(secret: ByteArray): ByteArray =
-        Cipher.getInstance(RSA).apply { init(Cipher.ENCRYPT_MODE, pair!!.public, OAEP) }.doFinal(secret)
+        if (failWrap) throw java.security.GeneralSecurityException("refused") else Cipher.getInstance(RSA).apply { init(Cipher.ENCRYPT_MODE, pair!!.public, OAEP) }.doFinal(secret)
     override fun unwrapCipher(): Cipher {
         val p = pair
         if (gone || p == null) throw LockKeys.Gone()

@@ -378,6 +378,8 @@ class AppGraph internal constructor(
 
     /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
     override fun clearSession() = saves.wipe {
+        // A photo being taken goes first (D-155): the person may not be the one who signs in next.
+        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         // The cleared session is never saved again, not even by a save already on its way (D-152).
         sessionStore.delete(SESSIONS)
         // No session to lock: the lock's data key leaves memory with it (E2). The same person's next sign-in makes a new
@@ -429,6 +431,7 @@ class AppGraph internal constructor(
             // Empties cache/sign-view/ (a document to sign, API 26 to 29) with the rest of the cache (D-097).
             context.cacheDir.deleteRecursively()
             java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
+            com.starucation.app.platform.AndroidScratchFiles.wipe(context) // photos being taken (D-155)
         }
     }
 

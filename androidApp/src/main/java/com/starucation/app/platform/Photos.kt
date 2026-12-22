@@ -31,9 +31,11 @@ import kotlin.math.roundToInt
  * rest of the app's files. Files live only until the photo is read.
  */
 class AndroidScratchFiles(private val context: Context) : ScratchFiles {
-    private val dir: File get() = File(context.filesDir, DIR).apply { mkdirs() }
+    private val dir: File get() = File(context.filesDir, DIR)
 
-    override fun create(): String = File.createTempFile("capture-", ".jpg", dir).name
+    // Only a new capture makes the folder: a sweep or a delete never does, so after a wipe a camera app still holding
+    // an old address finds no folder to write into (D-155).
+    override fun create(): String = File.createTempFile("capture-", ".jpg", dir.apply { mkdirs() }).name
     override fun delete(name: String): Boolean = File(dir, name).delete()
     override fun list(): List<String> = dir.list()?.toList().orEmpty()
 
@@ -45,6 +47,21 @@ class AndroidScratchFiles(private val context: Context) : ScratchFiles {
         const val AUTHORITY_SUFFIX = ".photos"
 
         fun scratch(context: Context) = PhotoScratch(AndroidScratchFiles(context.applicationContext))
+
+        /**
+         * Every photo still in the folder goes, with the folder (D-155): a photo can show a child or their work, so none
+         * outlives the session it was taken in. Run by every wipe; the folder is made again when a photo is next taken.
+         */
+        fun wipe(context: Context) {
+            // A camera app still open takes back nothing: its write grant to every capture address ends first.
+            runCatching {
+                context.revokeUriPermission(
+                    Uri.parse("content://" + context.packageName + AUTHORITY_SUFFIX + "/"),
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            File(context.filesDir, DIR).deleteRecursively()
+        }
     }
 }
 

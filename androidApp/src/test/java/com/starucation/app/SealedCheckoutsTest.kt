@@ -147,6 +147,30 @@ class SealedCheckoutsTest {
         assertEquals("{old}", memory.load())
     }
 
+    @Test
+    fun aTurnOnThatFailsKeepsACheckoutInTheClearReadable() {
+        app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).edit().putBoolean("appLock", false).commit()
+        graph.saveSession(session) // the lock off: the checkout is kept in the clear
+        graph.checkoutMemory(session).save("{held}")
+        graph.sessionLock.setLockChoice(true)
+        keys.failWrap = true // the Keystore refuses at turn-on
+        graph.saveSession(session)
+        assertFalse(graph.sessionLock.lock.active(), "nothing half made is kept")
+        assertEquals("{held}", onDisk(), "the checkout stays, in the clear, as the session does")
+        assertEquals("{held}", graph.checkoutMemory(session).load())
+    }
+
+    @Test
+    fun aTurnOnThatFailsAfterTheKeyClosedDropsTheSealedCheckoutItCanNeverOpen() {
+        signIn()
+        graph.checkoutMemory(session).save("{held}")
+        graph.sessionLock.closeLock() // a 401 closed the key
+        keys.failWrap = true
+        graph.saveSession(session) // the same person's next save tries a new key and fails
+        assertFalse(graph.sessionLock.lock.active())
+        assertNull(onDisk(), "sealed under a key that is now gone: dropped, not left unreadable")
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
     }
