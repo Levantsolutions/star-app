@@ -58,7 +58,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
@@ -118,6 +120,7 @@ import com.starucation.core.nav.NotificationTarget
 import com.starucation.core.nav.NotificationTargets
 import com.starucation.core.nav.RoleNavigation
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 /** Where the shell is. Settings and Notifications open from the top bar; modules from the bars or More. */
 sealed interface Tab {
@@ -149,7 +152,11 @@ fun Shell(
     /** More > Language; null hides the row (screenshot tests of other screens). */
     language: LanguageChoice? = null,
 ) {
-    val state by model.state.collectAsState()
+    // Only what the shell itself draws: who is signed in, what they may see, and the unread count. Each screen collects
+    // what it needs, so a change elsewhere in the state (a list loading) does not redraw the shell (PERF-11, D-136).
+    val me by model.state.select { it.me }
+    val engine by model.state.select { it.engine }
+    val unread by model.state.select { it.unread }
     // Where Back goes: a tile or a More row returns to the screen it was opened from, a bottom-bar tab returns to
     // Today, and only Today lets the system Back leave the app. A screen's own Back (a form, an event) comes first.
     var nav by rememberSaveable(stateSaver = ShellNavSaver) { mutableStateOf(ShellNav.startingAt(initialTab)) }
@@ -172,10 +179,9 @@ fun Shell(
         )
     }
     LaunchedEffect(model) { model.start() }
-    val me = state.me
     val role = me?.role ?: Role.GUARDIAN
     // Worked out once per role and capability answer, not on every pass and not twice (PERF-11).
-    val barItems = remember(role, state.engine) { RoleNavigation.bottomBar(role, state.engine) }
+    val barItems = remember(role, engine) { RoleNavigation.bottomBar(role, engine) }
 
     // The top bar slides away while the person scrolls down and comes back as soon as they scroll up.
     val reduceMotion = LocalReduceMotion.current
@@ -200,10 +206,10 @@ fun Shell(
                         val density = LocalDensity.current
                         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NAV_LABEL_MAX_SCALE))) {
                             TopBar(
-                                schoolName = me?.schoolName.orEmpty(), unread = state.unread,
+                                schoolName = me?.schoolName.orEmpty(), unread = unread,
                                 onAppearance = { appearanceOpen = true },
                                 // The messages button only when Messages is not already in the bottom bar.
-                                showMessages = state.engine.isVisibleFor(role, Module.MESSAGES) &&
+                                showMessages = engine.isVisibleFor(role, Module.MESSAGES) &&
                                     barItems.none { it is BottomItem.Feature && it.module == Module.MESSAGES },
                                 onMessages = { nav = nav.open(Tab.Feature(Module.MESSAGES)) },
                                 onNotifications = { nav = nav.open(Tab.Feature(Module.NOTIFICATIONS)) },
@@ -629,3 +635,11 @@ private val ShellNavSaver = androidx.compose.runtime.saveable.Saver<ShellNav, St
     save = { nav -> nav.restorable().stack.joinToString(",", transform = ::saveTab) },
     restore = { saved -> ShellNav.of(saved.split(",").map(::restoreTab)) },
 )
+
+/** One value of the shell's state, followed only when it changes (PERF-11, D-136). */
+@Composable
+internal fun <T> StateFlow<ShellState>.select(pick: (ShellState) -> T): State<T> {
+    val all = collectAsState()
+    // Read only inside derivedStateOf: the caller redraws when the picked value changes, not on every state change.
+    return remember(all) { derivedStateOf { pick(all.value) } }
+}

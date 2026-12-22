@@ -121,7 +121,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 2. **What remains on the app (22 Dec, after B7b):**
    - Startable now (Claude):
      - ~~own direction for all school-written text standing alone, beyond Chat and Inbox (A11Y-4 rest, D-127)~~: done in D-135;
-     - narrow what the shell collects (PERF-11 rest, D-128): touches every screen, no visible change;
+     - ~~narrow what the shell collects~~: done in D-136 (this PR);
      - ~~ViewModel-level tests of the start, the lock and the 401 paths~~: done in D-133 (#102);
      - ~~the three nits~~: recorded in D-134 (theme and font already follow the person while locked; a quick password change drops kept work, the safer side; the holder's thread note);
    - Blocked:
