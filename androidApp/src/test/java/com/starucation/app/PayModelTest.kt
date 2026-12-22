@@ -185,7 +185,8 @@ class PayModelTest {
         assertEquals(1, source.keys.size, "Pay does nothing while the prompt shows")
         pay.confirmStepUp("123456") { opened += it }
         assertEquals(listOf(URL), opened)
-        assertEquals(2, source.keys.toSet().size, "the request after a step-up has a new key")
+        assertEquals(2, source.keys.size)
+        assertEquals(1, source.keys.toSet().size, "the request after a step-up repeats the same key (D-122)")
     }
 
     @Test

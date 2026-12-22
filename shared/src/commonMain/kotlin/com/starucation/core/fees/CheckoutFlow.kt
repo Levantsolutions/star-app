@@ -18,8 +18,11 @@ import com.starucation.core.data.Receipt
  * answer came back (offline, unreachable, or a server error other than the contract's 502/503; after a server error the key is
  * sent once more at most), so a retry cannot start a second checkout. Only the person's tap resends it, for the same invoice,
  * and the key is dropped once the checkout starts and when the fees screen closes ([leave]). Every other answer ends the attempt and the next
- * tap sends a new key. A 403 `step_up_required` asks for a code; the request is then sent once more, and a second refusal
- * is shown, never looped.
+ * tap sends a new key. A 403 `step_up_required` asks for a code: the attempt and its key are held in memory while the
+ * prompt is open, and the confirmed request is sent once more with the same key (PLANNED-STEPS "Step-up", D-122); a second
+ * refusal is shown, never looped. Leaving the prompt, or paying another invoice meanwhile, drops that attempt. A key held
+ * after a server error and then refused for a step-up may so be sent three times in all; it is still the same attempt,
+ * and a second server error still ends it.
  *
  * At most one checkout per invoice is held. While one is open, "Pay" on that invoice reads its result first and opens the
  * same page again if it is still pending, rather than starting another. Keys and URLs live in memory only, never in
@@ -137,6 +140,9 @@ class CheckoutFlow(
 
     private suspend fun payNow(invoiceId: String): State {
         dropOld()
+        // A code prompt is open: Pay on the same invoice shows it again and sends nothing; Pay on another invoice leaves
+        // it, dropping its attempt and key, so no attempt is ever held without its prompt (D-122).
+        waiting?.let { open -> if (open == invoiceId) return State.StepUp(open) else cancelStepUp() }
         val held = attempts[invoiceId]
         if (held?.ref != null) return payAgain(invoiceId)
         val attempt = held ?: Attempt(newKey()).also { attempts[invoiceId] = it }
@@ -184,7 +190,14 @@ class CheckoutFlow(
     private suspend fun confirm(code: String): State {
         val invoiceId = waiting ?: return State.Idle
         val asked = generation
-        val a = stepUp(code.trim())
+        var answered = false
+        val a = try {
+            stepUp(code.trim()).also { answered = true }
+        } finally {
+            // The code check ended without an answer the flow can read (it threw or was cancelled): if this prompt is
+            // still the one open, it goes, and its held attempt with it; another invoice's prompt opened meanwhile stays.
+            if (!answered && asked == generation && waiting == invoiceId) cancelStepUp()
+        }
         // Any answer counts only if the person is still on that prompt; a prompt left meanwhile shows nothing.
         if (asked != generation || waiting != invoiceId) return State.Idle
         return when (a) {

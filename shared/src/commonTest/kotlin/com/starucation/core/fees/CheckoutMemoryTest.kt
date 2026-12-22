@@ -190,4 +190,25 @@ class CheckoutMemoryTest {
         const val OTHER_REF = "zzzzzzzzzzzzzzzzzzzzzz"
         const val URL = "https://checkout.stripe.com/c/pay/cs_test_a1B2c3"
     }
+
+    @Test
+    fun aKeyHeldForAStepUpIsNeverWrittenAndTheStartedOneHasNoKey() = runSuspend {
+        val box = Box()
+        val fees = Fees().apply {
+            checkouts += ApiResult.Failed(com.starucation.core.api.ApiError.StepUpRequired)
+            checkouts += ApiResult.Ok(CheckoutStep.Hosted(REF, URL))
+        }
+        val f = CheckoutFlow(
+            fees, stepUp = { StepUpAnswer.Confirmed(false, "2026-12-13T10:05:00Z") }, newKey = { "attempt-key-${++counter}-padding" },
+            memory = box, nowMillis = { now },
+        )
+        f.pay("p1")
+        assertEquals(0, box.writes, "nothing written while the prompt holds the key")
+        assertEquals(null, box.text)
+        f.confirmStepUp("123456")
+        val saved = box.text!!
+        assertEquals(listOf(HeldCheckout(REF, "p1", START)), HeldCheckout.decode(saved, now), "the started checkout is kept")
+        assertFalse("attempt-key" in saved, "the saved checkout carries no key")
+        assertFalse(URL in saved)
+    }
 }
