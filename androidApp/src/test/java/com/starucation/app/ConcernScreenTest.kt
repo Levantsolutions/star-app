@@ -213,6 +213,7 @@ class ConcernScreenTest {
 
     @After fun cleanDraft() {
         ConcernDraft.clear()
+        settleComposeState()
         // Put the real clocks and screen state back, so nothing leaks into other tests.
         ConcernDraft.clock = { android.os.SystemClock.elapsedRealtime() }
         ConcernDraft.awakeClock = { android.os.SystemClock.uptimeMillis() }
