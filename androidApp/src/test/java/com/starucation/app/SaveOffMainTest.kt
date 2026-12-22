@@ -87,11 +87,11 @@ class SaveOffMainTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun answers(fake: Fake) {
+    private fun answers(fake: Fake, id: String = "u1") {
         fake.queue += HttpResponse(401, PLATFORM + JSON, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
         fake.queue += HttpResponse(
             200, PLATFORM,
-            """{"token":"T-u1","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"},"recoveryCodesLeft":5}""",
+            """{"token":"T-$id","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"$id","name":"Person","role":"GUARDIAN","schoolName":"River School"},"recoveryCodesLeft":5}""",
         )
     }
 
@@ -140,5 +140,43 @@ class SaveOffMainTest {
         assertEquals(Screen.Welcome, m.screen.value)
         assertNull(fake.saved)
         assertEquals(1, fake.cleared)
+    }
+
+    @Test
+    fun aSecondTapWhileSavingSavesOnce() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        answers(fake)
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle()
+        m.codesKept() // nothing to do here: no codes step; never a second save
+        io.release(); idle()
+        assertEquals(listOf(true), fake.savedOnIo)
+    }
+
+    @Test
+    fun aLaterSignInIsNeverStuckBehindAnEarlierSaveItsPersonLeft() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        answers(fake, "u1")
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle() // u1's save held
+        m.backToWelcome()
+        answers(fake, "u2")
+        m.chooseSignIn()
+        m.signIn("other", "secret"); idle()
+        m.submitCode("654321"); idle()
+        io.release(); idle()
+        // u1's save was removed before u2's was made; u2 is in.
+        val shown = m.screen.value
+        assertIs<Screen.Signed>(shown)
+        assertEquals("u2", shown.session.me.id)
+        assertEquals("u2", fake.saved?.me?.id)
     }
 }

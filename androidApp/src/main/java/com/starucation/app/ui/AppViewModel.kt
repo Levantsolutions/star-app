@@ -37,6 +37,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -241,32 +243,45 @@ class AppViewModel @VisibleForTesting constructor(
                     else -> Screen.SignIn(problem = state.error)
                 }
             is SignInFlow.State.SignedIn -> {
-                enterSaved(toSession(state.session), state.recoveryHint)
+                newSessions.enter(toSession(state.session), state.recoveryHint)
                 return
             }
         }
     }
 
-    /** The save of a session in progress, so a second tap while it runs does not save or enter twice. */
-    private var saving: Job? = null
+    /** New sessions are saved off the main thread, one at a time and in order, then entered (D-143). */
+    private val newSessions = NewSessions()
 
-    /**
-     * A new session is saved off the main thread (Tink, and the app lock's seal, D-142), then entered. The screen it
-     * leaves stays until then (E1). [hint] is the sign-in's recovery-code hint; [replacing] is the session a password
-     * change replaces: the new one is entered only while that one is still shown (not after a lock or a sign-out).
-     */
-    private fun enterSaved(session: SchoolSession, hint: RecoveryHint.Reason? = null, replacing: String? = null) {
-        if (saving?.isActive == true) return
-        val from = _screen.value
-        if (replacing == null) recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
-        saving = viewModelScope.launch {
-            withContext(io) { graph.saveSession(session) }
-            val still = if (replacing == null) _screen.value === from else signedToken == replacing
-            if (still) {
-                _screen.value = enterSessionScreen(session, hint)
-            } else {
-                // The person left (back, a sign-out, the lock) while it was saved: what was saved does not outlive that.
-                withContext(io) { graph.clearSession() }
+    private inner class NewSessions {
+        /** The save in progress, and the screen it left: a second tap there does not save or enter twice. */
+        var saving: Job? = null
+        private var savingFrom: Screen? = null
+        /** Saves, and the removal of a save the person left, run one at a time and in order. */
+        private val saves = Mutex()
+
+        /**
+         * Saves [session] off the main thread (Tink, and the app lock's seal, D-142), then enters it. The screen it
+         * leaves stays until then. [hint] is the sign-in's recovery-code hint; [replacing] is the session a password
+         * change replaces: the new one is entered only while that one is still shown (not after a lock or a sign-out).
+         */
+        fun enter(session: SchoolSession, hint: RecoveryHint.Reason? = null, replacing: String? = null) {
+            val from = _screen.value
+            if (saving?.isActive == true && savingFrom === from) return
+            if (replacing == null) recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
+            savingFrom = from
+            // In order: a later sign-in waits for an earlier save to finish (and be removed, if its person left), so
+            // the earlier one's removal can never delete the later one's session.
+            saving = viewModelScope.launch {
+                saves.withLock {
+                    withContext(io) { graph.saveSession(session) }
+                    val still = if (replacing == null) _screen.value === from else signedToken == replacing
+                    if (still) {
+                        _screen.value = enterSessionScreen(session, hint)
+                    } else {
+                        // The person left (back, the lock) while it was saved: what was saved does not outlive that.
+                        withContext(io) { graph.clearSession() }
+                    }
+                }
             }
         }
     }
@@ -399,8 +414,11 @@ class AppViewModel @VisibleForTesting constructor(
         recoveryHint.clear()
         dropKept()
         viewModelScope.launch {
+            // A password change's new session still being saved is entered first, so the sign-out ends that one, not
+            // the token the change already ended (D-143).
+            val replaced = newSessions.saving?.takeIf { it.isActive }?.let { it.join(); (_screen.value as? Screen.Signed)?.session }
             // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
-            withContext(io) { graph.signOut(session) }
+            withContext(io) { graph.signOut(replaced ?: session) }
             _screen.value = Screen.Welcome
         }
     }
@@ -418,7 +436,7 @@ class AppViewModel @VisibleForTesting constructor(
             when (state) {
                 // Store the new token at once: the old one and every other session are already signed out.
                 is AccountFlow.State.PasswordChanged -> {
-                    enterSaved(toSession(state.session), replacing = signedToken)
+                    newSessions.enter(toSession(state.session), replacing = signedToken)
                 }
                 is AccountFlow.State.SignInAgain -> state.refusal?.let { refusal ->
                     recoveryHint.clear()
