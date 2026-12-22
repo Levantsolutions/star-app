@@ -42,6 +42,11 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
           git /repo --redact --no-banner --exit-code 1
+      - name: Known-vulnerability scan of what the release app ships (OSV-Scanner v2.7.1, pinned; offline database; MASVS-GAP-11, D-149)
+        run: |
+          python3 scripts/gates/osv_gate.py --write-shipped osv/gradle.lockfile
+          docker run --rm -v "$PWD/osv:/src" ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \
+            scan source --offline-vulnerabilities --download-offline-databases -L /src/gradle.lockfile
 
   build:
     needs: gates
