@@ -64,7 +64,7 @@ fun PhotoPicker(
     val scratch = remember { AndroidScratchFiles.scratch(context) }
     var capture by remember { mutableStateOf<String?>(null) }
     var photo by remember { mutableStateOf(initialPhoto) }
-    var preview by remember { mutableStateOf(initialPhoto?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }) }
+    var preview by remember { mutableStateOf(initialPhoto?.let { previewOf(it)?.asImageBitmap() }) }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
 
@@ -75,7 +75,8 @@ fun PhotoPicker(
             val clean = try { withContext(Dispatchers.Default) { PhotoPrep.prepare(context, uri) } } finally { afterRead() }
             failed = clean == null
             photo = clean
-            preview = clean?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+            // Decoded off the main thread and only as large as the preview needs (PERF-7).
+            preview = clean?.let { withContext(Dispatchers.Default) { previewOf(it) }?.asImageBitmap() }
         }
     }
 
@@ -121,4 +122,16 @@ fun PhotoPicker(
             QuietButton(stringResource(R.string.cancel), { clear(); onCancel() })
         }
     }
+}
+
+/** The longest side of the preview's decoded picture: about 320 dp on the densest phones, never the full photo. */
+private const val PREVIEW_MAX_PX = 1024
+
+/** Decodes [bytes] for the preview at a power-of-two reduction so its longest side is at most [PREVIEW_MAX_PX]. */
+internal fun previewOf(bytes: ByteArray): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PREVIEW_MAX_PX) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }

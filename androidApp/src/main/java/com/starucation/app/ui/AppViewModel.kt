@@ -198,7 +198,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 schoolDay = { iso, zone -> schoolDate(iso, zone) },
                 security = AccountSecurityApi(graph.api(), recoveryCodeUsedBy(session.token)),
             ),
-            graph.offlineStore(session), System::currentTimeMillis,
+            graph.offlineStore(session), io = Dispatchers.IO, now = System::currentTimeMillis,
         )
         return Screen.Signed(session, source, graph.checkoutMemory(session))
     }

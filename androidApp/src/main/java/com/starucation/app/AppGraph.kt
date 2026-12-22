@@ -38,8 +38,10 @@ import com.starucation.core.update.AppVersion
 import com.starucation.core.update.ConfigChecker
 import com.starucation.core.update.ConfigFetcher
 import com.starucation.core.update.ConfigUpdater
+import com.starucation.core.update.ConfigVersion
 import com.starucation.core.update.FetchResult
 import com.starucation.core.update.PinnedKeys
+import com.starucation.core.update.StoredConfig
 import com.starucation.core.update.TinkSignatureVerifier
 import com.starucation.core.update.UpdateSchedule
 import io.ktor.client.engine.okhttp.OkHttp
@@ -117,8 +119,29 @@ class AppGraph(private val context: Context) {
      * bundle is signed by a key this build no longer pins, or rolled back (ConfigUpdater.usable). A bundle
      * past its expiry stays in use, marked stale (D-114).
      */
-    fun appConfig(): AppConfig? =
-        try { updater?.usable(configStore.current())?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
+    fun appConfig(): AppConfig? = verified().config
+
+    /**
+     * The usable stored bundle and its parsed config and demo data, worked out once per stored bundle and blocked
+     * list (the store keeps both in memory and replaces them on commit or rollback), so screens and the kill
+     * switches never parse the same files again (PERF-3, PERF-4, PERF-5).
+     */
+    private class Verified(val stored: StoredConfig?, val blocked: Set<ConfigVersion>, val usable: StoredConfig?, val config: AppConfig?) {
+        @Volatile var demo: DemoDataset? = null
+    }
+
+    @Volatile private var verifiedKept: Verified? = null
+
+    private fun verified(): Verified {
+        val stored = configStore.current()
+        val blocked = configStore.state.blocked
+        verifiedKept?.takeIf { it.stored === stored && it.blocked === blocked }?.let { return it }
+        val usable = try { updater?.usable(stored) } catch (ignored: Exception) { null }
+        val config = try { usable?.let { AppConfig.parse(it.payloadText) } } catch (ignored: Exception) { null }
+        return Verified(stored, blocked, usable, config).also { verifiedKept = it }
+    }
+
+    private val bundledDemo by lazy { DemoDataset.parse(context.assets.open("demo-v1.json").bufferedReader().use { it.readText() }) }
 
     fun killSwitches(): KillSwitches = appConfig()?.killSwitches ?: KillSwitches.NONE
 
@@ -181,10 +204,12 @@ class AppGraph(private val context: Context) {
 
     /** Newest valid demo data: the verified update's copy if any, otherwise the copy bundled with this release. */
     fun demoDataset(): DemoDataset {
-        try {
-            updater?.usable(configStore.current())?.demoText?.let { return DemoDataset.parse(it) }
-        } catch (ignored: JsonShapeException) { /* fall back to the bundled copy */ }
-        return DemoDataset.parse(context.assets.open("demo-v1.json").bufferedReader().use { it.readText() })
+        val v = verified()
+        v.demo?.let { return it }
+        val parsed = try {
+            v.usable?.demoText?.let { DemoDataset.parse(it) }
+        } catch (ignored: JsonShapeException) { null } // fall back to the bundled copy
+        return (parsed ?: bundledDemo).also { v.demo = it }
     }
 
     // ---- sessions ---------------------------------------------------------------

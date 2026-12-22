@@ -40,8 +40,17 @@ class FileConfigStore(context: Context) : ConfigStore {
 
     private fun generation(p: File): File? = p.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let { File(root, it) }
 
+    // What the files hold, kept in memory after the first read: the screens ask for it on every change, and only
+    // this store writes the files (PERF-5). Commit, rollback and a state change replace what is kept.
+    private var currentRead = false
+    private var currentKept: StoredConfig? = null
+    private var stateKept: UpdaterState? = null
+
     @Synchronized
-    override fun current(): StoredConfig? = read(generation(pointer))
+    override fun current(): StoredConfig? {
+        if (!currentRead) { currentKept = read(generation(pointer)); currentRead = true }
+        return currentKept
+    }
 
     private fun read(gen: File?): StoredConfig? = try {
         if (gen == null) null else {
@@ -62,6 +71,7 @@ class FileConfigStore(context: Context) : ConfigStore {
         replace(pointer, next.name)
         val keep = setOf(next.name, old?.name)
         root.listFiles()?.filter { it.isDirectory && it.name !in keep }?.forEach { it.deleteRecursively() }
+        currentRead = false
     }
 
     @Synchronized
@@ -71,12 +81,15 @@ class FileConfigStore(context: Context) : ConfigStore {
         val prev = generation(previousPointer)
         if (prev == null) pointer.delete() else { replace(pointer, prev.name); previousPointer.delete() }
         cur.deleteRecursively()
+        currentRead = false
         return removed
     }
 
     /** Lines: last success, etag, awaiting clean start, failed starts, blocked versions (`epoch.seq,...`), highest. */
     override val state: UpdaterState
-        @Synchronized get() = try {
+        @Synchronized get() = stateKept ?: readState().also { stateKept = it }
+
+    private fun readState(): UpdaterState = try {
             val l = stateFile.readLines()
             UpdaterState(
                 lastSuccessMillis = l[0].toLongOrNull(),
@@ -92,6 +105,7 @@ class FileConfigStore(context: Context) : ConfigStore {
     @Synchronized
     override fun updateState(change: (UpdaterState) -> UpdaterState) {
         val value = change(state)
+        stateKept = null
         replace(
             stateFile,
             "${value.lastSuccessMillis ?: ""}\n${value.etag.orEmpty().replace("\n", "")}\n${value.awaitingCleanStart}\n" +

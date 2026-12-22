@@ -1,5 +1,6 @@
 package com.starucation.core.offline
 
+
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
@@ -25,6 +26,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.withContext
 
 /**
  * The limited offline cache (prompt section 18): the last Today snapshot and the first page of notifications
@@ -45,6 +49,8 @@ interface OfflineStore {
 class OfflineSource(
     private val inner: SchoolDataSource,
     private val store: OfflineStore,
+    /** Where the store's encrypt, write, read and decrypt run: off the main thread on the phone (PERF-6). */
+    private val io: CoroutineContext = EmptyCoroutineContext,
     private val now: () -> Long,
 ) : SchoolDataSource by inner {
 
@@ -57,7 +63,7 @@ class OfflineSource(
         val live = inner.today(childId)
         // The last Today shown is also kept as the latest, so a cold start with no network (no child chosen yet, the
         // children list not read) still shows it (STATE-1).
-        if (live is ApiResult.Ok) store.write(LATEST_TODAY, OfflineCodec.stamp(now(), OfflineCodec.encodeToday(live.value)))
+        if (live is ApiResult.Ok) withContext(io) { store.write(LATEST_TODAY, OfflineCodec.stamp(now(), OfflineCodec.encodeToday(live.value))) }
         val fallback = if (childId == null) LATEST_TODAY else name
         return readThrough(name, live, OfflineCodec::encodeToday, OfflineCodec::decodeToday, fallback)
     }
@@ -71,18 +77,20 @@ class OfflineSource(
         )
     }
 
-    private fun <T> readThrough(
+    private suspend fun <T> readThrough(
         name: String, live: ApiResult<T>, encode: (T) -> String, decode: (String) -> T, offlineName: String = name,
     ): ApiResult<T> =
         when {
             live is ApiResult.Ok -> {
-                store.write(name, OfflineCodec.stamp(now(), encode(live.value)))
+                withContext(io) { store.write(name, OfflineCodec.stamp(now(), encode(live.value))) }
                 savedAt = null
                 live
             }
             live is ApiResult.Failed && live.error is ApiError.Offline -> {
-                val saved = store.read(offlineName)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
-                val value = saved?.let { runCatching { decode(it.second) }.getOrNull() }
+                val (saved, value) = withContext(io) {
+                    val saved = store.read(offlineName)?.let { runCatching { OfflineCodec.unstamp(it) }.getOrNull() }
+                    saved to saved?.let { runCatching { decode(it.second) }.getOrNull() }
+                }
                 // No copy for this one: the time of another one shown before is not left behind (STATE-13).
                 if (saved == null || value == null) { savedAt = null; live } else { savedAt = saved.first; ApiResult.Ok(value) }
             }

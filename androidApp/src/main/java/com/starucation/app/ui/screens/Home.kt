@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -316,7 +317,8 @@ private fun LazyListScope.comingUp(
     }
     if (snap.lessons.isNotEmpty()) {
         item { SectionTitle(stringResource(R.string.today_lessons)) }
-        items(snap.lessons) { l ->
+        // No id from the platform: position plus content, so a key is never repeated (PERF-10).
+        itemsIndexed(snap.lessons, key = { i, l -> "lesson:$i:${l.start}:${l.subject}" }) { _, l ->
             ActionRow(
                 l.subject, listOfNotNull(l.room, l.teacher).joinToString(" · ").ifEmpty { null },
                 stringResource(R.string.today_lesson_time, l.start, l.end), onClick = { onOpen(Module.TIMETABLE, null) },
