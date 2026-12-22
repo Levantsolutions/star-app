@@ -55,7 +55,7 @@ object ConcernDraft {
     private var leftAtAwake = 0L
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { clear() }
-    private var watching = false
+    private var watching: Context? = null
 
     /** A send of these words had no clear answer, so they may have reached the school (STATE-8, D-126). */
     var unsure by mutableStateOf(false)
@@ -102,9 +102,11 @@ object ConcernDraft {
 
     /** Clears the draft whenever the screen turns off. Called once from the application; safe to call again. */
     fun watchScreenOff(context: Context) {
-        power = context.applicationContext.getSystemService(PowerManager::class.java)
-        if (watching) return
-        watching = true
+        val app = context.applicationContext
+        power = app.getSystemService(PowerManager::class.java)
+        // Once per application (there is one in the app; tests make a new one each time, D-158).
+        if (watching === app) return
+        watching = app
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == Intent.ACTION_SCREEN_OFF) clear()

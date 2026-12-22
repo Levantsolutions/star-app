@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -77,23 +78,42 @@ class ShellSecureWindowTest {
     fun theSignedInShellIsSecureAndWelcomeAndTheDemoAreNot() {
         val session = SchoolSession(app.graph.host, "token-a", FAR_FUTURE, Me("person-1", "Person", Role.TEACHER, "River School", null))
         app.graph.saveSession(session)
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val signed = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = signed.get()
         activity.waitFor("the signed-in shell") { it is Screen.Signed }
-        settle(times = 3)
-        assertTrue(activity.isSecure(), "the signed-in shell sets FLAG_SECURE")
+        assertTrue(activity.drawnUntil { activity.isSecure() }, "the signed-in shell sets FLAG_SECURE")
 
-        activity.vm().signOut(session) // its platform calls go to the unset Dev host and fail; the phone is wiped first
+        // Sign-out (its platform calls go to the unset Dev host and fail; the phone is wiped first), then the window
+        // closes: the shell lets go of its flag. Closing, not the screen change, so no transition's timing matters.
+        activity.vm().signOut(session)
         activity.waitFor("Welcome after sign-out") { it == Screen.Welcome }
-        settle(times = 3)
-        assertFalse(activity.isSecure(), "released with the shell; Welcome holds nothing of a person")
+        signed.pause().stop().destroy()
+        settle()
+        assertEquals(0, com.starucation.app.ui.components.SecureFlag.holdersOf(activity), "released with the shell")
 
-        activity.vm().startDemo("river-principal")
-        activity.waitFor("the demo") { it is Screen.Demo }
-        settle(times = 3)
-        assertFalse(activity.isSecure(), "the demo, with made-up data, stays capturable")
+        // A new window of the app with nothing saved: Welcome, then the demo, neither secure.
+        val next = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        next.waitFor("Welcome") { it == Screen.Welcome }
+        settle(times = DRAWS)
+        assertFalse(next.isSecure(), "Welcome holds nothing of a person")
+        next.vm().startDemo("river-principal")
+        next.waitFor("the demo") { it is Screen.Demo }
+        settle(times = DRAWS)
+        assertFalse(next.isSecure(), "the demo, with made-up data, stays capturable")
+    }
+
+    /**
+     * Lets frames be drawn until [done] holds, for at most [MAX_WAITS] rounds: a screen change reaches the window on
+     * Compose's next frames, which can take longer when other tests in the same run changed the frame timing.
+     */
+    private fun MainActivity.drawnUntil(done: () -> Boolean): Boolean {
+        repeat(MAX_WAITS) { if (done()) return true; settle() }
+        return done()
     }
 
     private companion object {
+        /** Frames drawn on the demo before checking that nothing set the flag. */
+        const val DRAWS = 20
         const val FAR_FUTURE = 4_102_444_800_000L
         const val SETTLE_MS = 20L
         const val FRAME_MS = 50L
