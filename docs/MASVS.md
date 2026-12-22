@@ -437,8 +437,9 @@ Recents: the system takes the thumbnail when the app leaves the screen. On any s
 shows the pupil data. `Activity.setRecentsScreenshotEnabled(false)` (API 33+) is not used. The app lock only
 covers the screen after 5 minutes away, and is off by default for guardians and pupils.
 
-Unverified: whether the holder count in `SecureFlag` stays right when the activity is made again (a language
-change). A device test that changes language on a secure screen would verify.
+~~Unverified: whether the holder count in `SecureFlag` stays right when the activity is made again (a language
+change)~~: verified in D-165 (`ShellSecureWindowTest` remakes the signed-in window: secure at once, one holder, none
+left on the old window).
 
 Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowTest`).
 
