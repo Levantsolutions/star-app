@@ -13,14 +13,20 @@ import com.starucation.core.model.Role
  */
 class SignOut(
     private val keepPending: (token: String) -> Unit,
-    private val dropPending: () -> Unit,
+    private val dropPending: (token: String) -> Unit,
     private val wipe: (personId: String) -> Unit,
     private val unregisterDevice: suspend (token: String) -> ApiResult<Unit>,
     private val endSessions: suspend (token: String) -> ApiResult<Unit>,
 ) {
     /** The phone part: quick, no network. */
     fun onPhone(session: SchoolSession) {
-        keepPending(session.token)
+        // The wipe matters more than the retry: if the pending sign-out cannot be saved, the phone is wiped all the
+        // same, and the platform part still runs with the token held in memory.
+        try {
+            keepPending(session.token)
+        } catch (ignored: Exception) {
+            // Nothing to retry at the next start; the platform part below is the one chance.
+        }
         wipe(session.me.id)
     }
 
@@ -33,6 +39,38 @@ class SignOut(
     /** Ends the sessions of a pending sign-out (at the next start, or after [onPlatform]'s device step). */
     suspend fun retry(token: String) {
         val r = endSessions(token)
-        if (r is ApiResult.Ok || (r as? ApiResult.Failed)?.error == ApiError.SignInAgain) dropPending()
+        if (r is ApiResult.Ok || (r as? ApiResult.Failed)?.error == ApiError.SignInAgain) dropPending(token)
     }
+}
+
+/**
+ * The sign-outs still to confirm with the platform, one token each, kept sealed (D-030). A list, so a second sign-out
+ * while the first is still on its way never overwrites it (one account's sessions would then never be ended). Reads
+ * the older one-token form too. Tokens are never printed.
+ */
+object PendingSignOuts {
+    /** At most this many are kept; the oldest is dropped first (a token that old has long expired on the platform). */
+    const val MAX = 10
+
+    fun decode(text: String?): List<String> {
+        if (text == null) return emptyList()
+        return try {
+            val o = com.starucation.core.json.parseObject(text)
+            val list = (o["tokens"] as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            list ?: listOfNotNull((o["token"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)
+        } catch (ignored: com.starucation.core.json.JsonShapeException) {
+            emptyList()
+        }
+    }
+
+    fun encode(tokens: List<String>): String =
+        kotlinx.serialization.json.buildJsonObject {
+            put("tokens", kotlinx.serialization.json.JsonArray(tokens.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }.toString()
+
+    fun add(text: String?, token: String): String = encode((decode(text) - token + token).takeLast(MAX))
+
+    /** Null when none is left, so the entry can be deleted. */
+    fun remove(text: String?, token: String): String? = (decode(text) - token).takeIf { it.isNotEmpty() }?.let(::encode)
 }

@@ -124,7 +124,10 @@ interface FeesData {
 }
 
 /** A guardian's linked child. [summary] is the overview's line for home, when the source has one. */
-data class Child(val id: String, val name: String, val className: String?, val summary: ChildSummary? = null)
+data class Child(val id: String, val name: String, val className: String?, val summary: ChildSummary? = null) {
+    /** A child's name and class stay out of logs and crash text (SEC-8). */
+    override fun toString(): String = "Child(id=$id)"
+}
 
 /**
  * One invoice. [amount] is what is still owed; [receipt] is set once it is paid. [due] is the school day it is due, or

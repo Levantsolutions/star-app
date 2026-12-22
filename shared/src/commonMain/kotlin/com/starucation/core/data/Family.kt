@@ -143,4 +143,7 @@ data class Announcement(
     val pinned: Boolean,
     val publishedAt: String?,
     val author: String?,
-)
+) {
+    /** The school's text and the author's name stay out of logs and crash text (SEC-8). */
+    override fun toString(): String = "Announcement(id=$id, pinned=$pinned, publishedAt=$publishedAt)"
+}

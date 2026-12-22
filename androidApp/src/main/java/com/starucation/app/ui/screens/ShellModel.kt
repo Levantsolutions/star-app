@@ -173,9 +173,10 @@ class ShellModel(
     fun start() {
         scope.launch {
             val me = source.me().orHandle() ?: return@launch
+            val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
+            // Read after the answer, so a newer config applied meanwhile (pull to refresh) is the one in use.
             val switches = killSwitches()
             source.useKillSwitches(switches)
-            val caps = source.capabilities().orHandle() ?: CapabilityAnswer.contractV1Only()
             val children = childrenOrHandle()
             _state.value = _state.value.copy(
                 me = me, engine = CapabilityEngine(caps, switches), children = children, schoolTimeZone = caps.schoolTimeZone,

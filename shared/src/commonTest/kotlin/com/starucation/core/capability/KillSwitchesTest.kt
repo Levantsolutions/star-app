@@ -95,4 +95,45 @@ class KillSwitchesTest {
             "issuedAt":"2026-12-01T00:00:00Z","expiresAt":"2026-12-31T00:00:00Z",
             "minAppVersion":{"android":"0.1.0","ios":"0.1.0"},"contractVersion":"1","strings":{},"kill":{KILL}}"""
     }
+
+    @Test
+    fun anAppAreaNameAlsoStopsTheDataCallsBehindIt() {
+        val holder = CapabilityHolder()
+        holder.value = guardian
+        holder.killSwitches = KillSwitches(setOf("signatures", "messages"))
+        assertFalse(holder.value.has(PlatformFeatures.SIGNING))
+        assertFalse(holder.value.has(PlatformFeatures.INBOX))
+        assertTrue(holder.value.has(PlatformFeatures.FORMS))
+    }
+
+    @Test
+    fun aSwitchNeverGivesBackWhatANarrowerAnswerLeftOut() {
+        val narrow = CapabilityAnswer.parse(
+            """{"contract":{"version":1,"steps":["1.1"]},"role":"GUARDIAN","features":{"signing":$rw,"forms":$rw},"school":{"name":"S"}}""",
+            wired = PlatformFeatures.WIRED - PlatformFeatures.SIGNING,
+        )
+        val e = CapabilityEngine(narrow, KillSwitches(setOf("forms")))
+        assertFalse(e.isVisible(Module.SIGNATURES), "not wired in this answer, so not shown under a switch either")
+        assertFalse(e.isVisible(Module.FORMS))
+    }
+
+    @Test
+    fun aSwitchedOffKeySendsNothingFromTheRealSource() = com.starucation.core.runSuspend {
+        val t = com.starucation.core.FakeTransport()
+        val source = com.starucation.core.data.PlatformSource(
+            com.starucation.core.api.MobileApi(t, com.starucation.core.host.ApiHost.production, "0.1.0", delay = {}),
+            { "tok" }, { com.starucation.core.model.CalendarDate(2026, 12, 7) },
+            capabilityFetcher = { com.starucation.core.api.ApiResult.Ok(guardian) },
+        )
+        val wrapped = com.starucation.core.offline.OfflineSource(source, object : com.starucation.core.offline.OfflineStore {
+            override fun read(name: String): String? = null
+            override fun write(name: String, value: String) = Unit
+            override fun clear() = Unit
+        }, now = { 0L })
+        wrapped.useKillSwitches(KillSwitches(setOf("signing", "notifications")))
+        val notOpen = com.starucation.core.api.ApiResult.Failed(com.starucation.core.api.ApiError.NotOpenToApp)
+        assertEquals(notOpen, wrapped.notifications(null, 20, false))
+        assertEquals(notOpen, wrapped.markAllRead())
+        assertTrue(t.sent.isEmpty(), "nothing sent before the answer either")
+    }
 }

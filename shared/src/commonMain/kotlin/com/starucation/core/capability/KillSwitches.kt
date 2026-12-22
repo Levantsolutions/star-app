@@ -17,17 +17,25 @@ class KillSwitches(keys: Set<String>, areas: Set<Module> = emptySet()) {
     fun apply(answer: CapabilityAnswer, wired: Set<String> = PlatformFeatures.WIRED): CapabilityAnswer {
         if (keys.isEmpty() && areas.isEmpty()) return answer
         // A platform key acts only as that key ("approvals" must not close fee reviews, which `events.fees` opens);
-        // any other word is read as an app area name, as before.
+        // any other word is read as an app area name, as before, and also takes out the keys that open that area, so
+        // the data calls obey it as the screens do.
         val direct = areas + keys.filter { it !in PlatformFeatures.KEYS }.mapNotNull { Module.fromKey(it) }
-        val remaining = answer.featureKeys - keys
-        val features = if (answer.featureKeys.isEmpty()) {
+        val dropped = keys + PlatformFeatures.MODULES.filterValues { opened -> opened.any { it in direct } }.keys
+        val remaining = answer.featureKeys - dropped
+        val rebuilt = if (answer.featureKeys.isEmpty()) {
             // The answer before the capability call (contract v1 only): no keys to recompute from.
-            val mapped = keys.flatMap { PlatformFeatures.MODULES[it].orEmpty() }.toSet()
-            answer.features - mapped - direct
+            val mapped = dropped.flatMap { PlatformFeatures.MODULES[it].orEmpty() }.toSet()
+            answer.features - mapped
         } else {
-            val today = answer.features[Module.TODAY]?.let { mapOf(Module.TODAY to it) }.orEmpty()
-            PlatformFeatures.modules(remaining, wired) + today - direct
+            PlatformFeatures.modules(remaining, wired)
         }
+        // Never more than the answer gave: each area keeps only what both the answer and the rebuilt view allow.
+        val features = answer.features.mapNotNull { (module, given) ->
+            if (module in direct) return@mapNotNull null
+            if (module == Module.TODAY) return@mapNotNull module to given
+            val now = rebuilt[module] ?: return@mapNotNull null
+            module to Access(given.read && now.read, given.write && now.write)
+        }.toMap()
         return answer.copy(features = features, featureKeys = remaining)
     }
 

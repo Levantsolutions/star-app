@@ -30,6 +30,8 @@ import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.ktor.KtorTransport
 import com.starucation.core.session.SchoolSession
+import com.starucation.core.session.PendingSignOuts
+import kotlin.concurrent.withLock
 import com.starucation.core.session.SignOut
 import com.starucation.core.update.AppConfig
 import com.starucation.core.update.AppVersion
@@ -225,10 +227,11 @@ class AppGraph(private val context: Context) {
         // Every read and write checks the owner again, as checkouts do (SEC-6): an answer that lands after sign-out
         // (owner gone) or after another account signed in writes nothing and reads nothing.
         return object : OfflineStore {
+            // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
             private fun mine() = offline.read("owner") == owner
-            override fun read(name: String) = if (mine()) offline.read("copy:$name") else null
-            override fun write(name: String, value: String) { if (mine()) offline.write("copy:$name", value) }
-            override fun clear() { if (mine()) offline.clear() }
+            override fun read(name: String) = accountLock.withLock { if (mine()) offline.read("copy:$name") else null }
+            override fun write(name: String, value: String) = accountLock.withLock { if (mine()) offline.write("copy:$name", value) }
+            override fun clear() = accountLock.withLock { if (mine()) offline.clear() }
         }
     }
 
@@ -272,15 +275,19 @@ class AppGraph(private val context: Context) {
     }
 
     private val signOutSteps = SignOut(
-        keepPending = { token -> pendingStore.write("pending-sign-out", buildJsonObject { put("token", token) }.toString()) },
-        dropPending = { pendingStore.delete("pending-sign-out") },
+        keepPending = { token -> pendingLock.withLock { pendingStore.write(PENDING, PendingSignOuts.add(pendingStore.read(PENDING), token)) } },
+        dropPending = { token ->
+            pendingLock.withLock {
+                PendingSignOuts.remove(pendingStore.read(PENDING), token)?.let { pendingStore.write(PENDING, it) } ?: pendingStore.delete(PENDING)
+            }
+        },
         wipe = { personId -> wipeAccount(personId) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
-    private fun wipeAccount(personId: String?) {
+    private fun wipeAccount(personId: String?) = accountLock.withLock {
         sessionStore.clear()
         offline.clear()
         checkouts.clear()
@@ -304,18 +311,25 @@ class AppGraph(private val context: Context) {
 
     /** Retries a sign-out that could not reach the platform. Called at app start. */
     fun retryPendingSignOut() {
-        val text = pendingStore.read("pending-sign-out") ?: return
-        scope.launch {
-            // Done when it worked or the token is already invalid.
-            try { signOutSteps.retry(parseObject(text).str("token")) } catch (ignored: JsonShapeException) { pendingStore.delete("pending-sign-out") }
-        }
+        val text = pendingStore.read(PENDING) ?: return
+        val tokens = PendingSignOuts.decode(text)
+        if (tokens.isEmpty()) { pendingStore.delete(PENDING); return }
+        // Each is dropped when it worked or the token is already invalid.
+        scope.launch { tokens.forEach { signOutSteps.retry(it) } }
     }
+
+    private val pendingLock = java.util.concurrent.locks.ReentrantLock()
+
+    /** Held by the wipe and by every offline-copy call (SEC-6). */
+    private val accountLock = java.util.concurrent.locks.ReentrantLock()
 
     // ---- push -------------------------------------------------------------------
     // None until the owner approves a push service near the store release (D-061). Notifications and Today
     // refresh when the app opens and on pull to refresh. The device registration call stays in the API client.
 
     companion object {
+        private const val PENDING = "pending-sign-out"
+
         /** The platform's signed app config. */
         const val CONFIG_PATH = "/api/public/app-config"
         private const val EXPIRED_TRY_KEY = "expiredTryAt"

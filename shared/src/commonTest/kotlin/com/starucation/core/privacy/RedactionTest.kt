@@ -29,4 +29,12 @@ class RedactionTest {
         val n = NotificationItem("n1", "message", "Ava was absent today", "/x", null, "2026-12-01T00:00:00Z")
         assertFalse("Ava" in n.toString())
     }
+
+    @Test
+    fun aChildAndAnAnnouncementNeverPrintNamesOrText() {
+        assertFalse("Ava" in com.starucation.core.data.Child("c1", "Ava Hughes", "4A").toString())
+        val a = com.starucation.core.data.Announcement("a1", "Trip", "Ava's class goes out", null, false, null, "Ms Teacher")
+        assertFalse("Ava" in a.toString())
+        assertFalse("Teacher" in a.toString())
+    }
 }
