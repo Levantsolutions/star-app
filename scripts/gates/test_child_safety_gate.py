@@ -66,21 +66,43 @@ class ChildSafetyGateTest(unittest.TestCase):
             self.assertTrue(problems)
 
     def test_a_value_in_an_exception_message_fails(self):
-        for line in ('throw IllegalStateException("no slip for ${child.name}")', 'error("bad note $note")',
-                     'require(ok) { "refused $reason" }', 'throw JsonShapeException("unknown pupil ${pupil.name}")'):
-            self.assertTrue(gate.exception_message_problems(line), line)
+        for source in ('throw IllegalStateException("no slip for ${child.name}")', 'error("bad note $note")',
+                       'require(ok) { "refused $reason" }', 'throw JsonShapeException("unknown pupil ${pupil.name}")',
+                       'error("bad note " + note)', "throw IllegalStateException(child.name)",
+                       'throw IllegalStateException("x" + child.name)', "require(ok) { child.name }",
+                       'require(ok) { "a" + reason }', 'check(ok) { "bad ${a}" + b }', 'TODO("x $note")',
+                       'Result.failure(IllegalStateException("$note"))',
+                       'throw IllegalStateException(\n    "no slip for $note"\n)',
+                       'child.name.let { throw JsonShapeException("bad $it") }'):
+            self.assertTrue(gate.exception_problems(source), source)
 
     def test_a_json_reader_may_name_its_field(self):
-        self.assertEqual([], gate.exception_message_problems('throw JsonShapeException("missing string \'$name\'")'))
+        for source in ('throw JsonShapeException("missing string \'$name\'")',
+                       'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
+                       'error("no store")', 'Modifier.semantics {\n    if (bad) error(tooShort)\n}',
+                       "class JsonShapeException(message: String) : IllegalArgumentException(message)",
+                       "} catch (e: IllegalStateException) {"):
+            self.assertEqual([], gate.exception_problems(source), source)
 
     def test_a_data_class_with_a_name_needs_its_own_to_string(self):
-        self.assertTrue(gate.data_class_problems("data class Pupil(val id: String, val note: String?)\n"))
+        for source in ("data class Pupil(val id: String, val note: String?)\n",
+                       "data class Pupil(var name: String)\n",
+                       "data class Pupil internal constructor(val name: String)\n",
+                       "data class Lesson(val teacher: String?)\n",
+                       "data class Class(val teachers: List<String>)\n",
+                       "data class Pupil(val id: String) // { not a body\ndata class Other(val name: String)\n"):
+            self.assertTrue(gate.data_class_problems(source), source)
         multi = "data class Pupil(\n    val id: String,\n    val childName: String,\n) : Thing\n"
         self.assertEqual(1, gate.data_class_problems(multi)[0][0])
-        fixed = 'data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil($id)"\n}\n'
-        self.assertEqual([], gate.data_class_problems(fixed))
-        self.assertEqual([], gate.data_class_problems("data class Range(val from: Int, val to: Int)\n"))
+        for source in ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil($id)"\n}\n',
+                       'data class Pupil(val name: String) : A,\n    B {\n    override fun toString() = "Pupil"\n}\n',
+                       "data class Range(val from: Int, val to: Int)\n"):
+            self.assertEqual([], gate.data_class_problems(source), source)
 
+    def test_an_allowance_ends_when_the_declaration_changes(self):
+        before = gate.data_class_problems("data class Timetable(\n    val name: String?,\n)\n")[0][1]
+        after = gate.data_class_problems("data class Timetable(\n    val name: String?,\n    val note: String?,\n)\n")[0][1]
+        self.assertNotEqual(before, after)
 
 if __name__ == "__main__":
     unittest.main()

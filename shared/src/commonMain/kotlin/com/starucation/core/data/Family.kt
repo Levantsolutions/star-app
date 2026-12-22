@@ -35,7 +35,10 @@ data class Enrollment(
     val teachers: List<String>,
     val progressPct: Int?,
     val attendancePct: Int?,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teachers' names. */
+    override fun toString() = "Enrollment(teachers=${teachers.size}, progressPct=$progressPct, attendancePct=$attendancePct)"
+}
 
 /** A credential the school issued to the child, by title; [revoked] ones stay listed and say so. */
 data class Credential(val id: String, val title: String, val issuedAt: String, val revoked: Boolean)

@@ -241,4 +241,7 @@ data class TodayItem(
 }
 
 /** Times are "HH:mm" wall-clock in the school's zone, as the platform's timetable gives them. */
-data class Lesson(val start: String, val end: String, val subject: String, val room: String?, val teacher: String?)
+data class Lesson(val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teacher's name. */
+    override fun toString() = "Lesson(start=$start, end=$end)"
+}

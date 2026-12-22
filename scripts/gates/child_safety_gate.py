@@ -1,4 +1,5 @@
-"""Child-safety gate (G1): no pupil's or person's data can leak through logs, notifications, file names or URLs.
+"""Child-safety gate (G1): no pupil's or person's data can leak through logs, notifications, file names, URLs,
+exception messages or a model's printed form.
 
 Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin). Fails when the code:
   1. logs: android.util.Log, Log.x(, println(, print(, printStackTrace(, System.out / System.err, Timber;
@@ -8,8 +9,18 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
      from anything but a fixed pattern: literals, UPPER_CASE constants, a random UUID, a stable hash, the clock, or
      the name of a file already built that way;
   4. puts anything but an id, a cursor, a fixed code (`.wire`), a date (`.iso()`) or a number into a URL query or
-     path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin.
-A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason`; every
+     path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin;
+  5. puts a value into an exception's message: the first argument of any ...Exception(...), AssertionError(...) or
+     NotImplementedError(...), thrown or not, of error(...) and TODO(...), and the message of require, check,
+     requireNotNull and checkNotNull, read across lines. Only fixed text may stand there, except that a JSON reader
+     (JsonShapeException) may name the field or code it could not read: $name, $wire, or $it inside `wire?.let`.
+     The allowance goes by the variable's name, so it trusts those names to hold a field or a code (D-170);
+  6. declares a data class with a property (val or var; String, a list, set or map of strings) that holds a person's
+     name or free text (name, childName, teacher, teachers, child, collector, note, body, reason, message, feedback,
+     requestedBy, ...) without its own toString: Kotlin's would print it wherever the object is printed. An allowance
+     is keyed on the whole declaration, so it ends when a property is added, renamed or retyped.
+A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason` (for
+rule 6, the whole declaration); every
 entry needs a reason and must still match a line, so a stale entry fails too. The gate tests its own rules on every
 run against planted violations (self_test), so a rule that stops catching them fails the build.
 Standard library only.
@@ -376,6 +387,8 @@ PLANTED = {
     'error("bad note $note")': "exception",
     'require(ok) { "refused $reason" }': "exception",
     'throw JsonShapeException("unknown pupil ${pupil.name}")': "exception",
+    'error("bad note " + note)': "exception",
+    "require(ok) { child.name }": "exception",
     "openInBrowser(context, o + target.path) } }": "browser",
 }
 

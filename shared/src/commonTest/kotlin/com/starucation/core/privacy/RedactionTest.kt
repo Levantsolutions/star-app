@@ -6,11 +6,13 @@ import com.starucation.core.data.AttendanceMark
 import com.starucation.core.data.CalendarItem
 import com.starucation.core.data.ChildDecision
 import com.starucation.core.data.ChildPage
+import com.starucation.core.data.Enrollment
 import com.starucation.core.data.EventChild
 import com.starucation.core.data.EventResponse
 import com.starucation.core.data.GradedWork
 import com.starucation.core.data.HomeworkTask
 import com.starucation.core.data.Horizon
+import com.starucation.core.data.Lesson
 import com.starucation.core.data.MarkStatus
 import com.starucation.core.data.PortfolioEntry
 import com.starucation.core.data.SignRequest
@@ -74,6 +76,8 @@ class RedactionTest {
             SignRequest("s1", "Trip consent", "Ava Hughes", day, signed = false),
             TimetableEntry("t1", "p1", 1, "k1", "4A", "Room 1", "Mr Ava"),
             TimetableChild("c1", "Ava Hughes", setOf("k1")),
+            Lesson("09:00", "09:45", "Maths", "Room 1", "Mr Ava"),
+            Enrollment("4A", "Maths", listOf("Mr Ava"), 50, 90),
         ).map { it.toString() }
         printed.forEach { assertFalse("Ava" in it, "printed a name or text: $it") }
         assertTrue(printed.all { it.isNotBlank() })
