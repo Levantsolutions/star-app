@@ -269,11 +269,11 @@ class SchoolScopedKeysTest {
         val childA = displaySizeKey("user:" + AccountScope.person(a)) + ".child"
         val childB = displaySizeKey("user:" + AccountScope.person(b)) + ".child"
         prefs.edit().putString(childA, "hash-a").putString(childB, "hash-b").commit()
-        graph.forgetLastChild(AccountKeys.account(AccountScope.person(a))) // A refused while B is in (D-208)
+        graph.accountRefusals.forgetChild(AccountKeys.account(AccountScope.person(a))) // A refused while B is in (D-208)
         assertFalse(prefs.contains(childA))
         assertTrue(prefs.contains(childB), "the account in keeps its own")
         graph.saveSession(b)
-        graph.dropRefusedAccount(AccountKeys.account(AccountScope.person(b))) // B refused: everything of B goes
+        graph.accountRefusals.drop(AccountKeys.account(AccountScope.person(b))) // B refused: everything of B goes
         assertFalse(prefs.contains(childB))
         assertNull(graph.savedSession())
     }

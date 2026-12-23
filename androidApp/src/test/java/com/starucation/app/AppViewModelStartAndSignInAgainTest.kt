@@ -84,8 +84,9 @@ class AppViewModelStartAndSignInAgainTest {
         override fun clearSession() { cleared++; saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { dropped += personId; saved = null }
-        override fun dropRefusedAccount(account: String?) {
-            dropRefusedSession(listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account)
+        override val accountRefusals = object : AccountRefusals {
+            override fun drop(account: String?) = dropRefusedSession(listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account)
+            override fun forgetChild(account: String) = Unit
         }
         val learnt = mutableListOf<Pair<String, String>>()
         override val schoolLearning = SchoolLearning { s, schoolId -> learnt += s.token to schoolId }

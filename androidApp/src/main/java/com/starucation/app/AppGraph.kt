@@ -487,11 +487,13 @@ class AppGraph internal constructor(
      */
     override fun dropRefusedSession(person: String?) = wipeAccount(person?.let(AccountKeys::account))
 
-    override fun dropRefusedAccount(account: String?) = wipeAccount(account)
+    override val accountRefusals = object : AccountRefusals {
+        override fun drop(account: String?) = wipeAccount(account)
 
-    /** Under the account lock with the wipes, as every last-child read and write (D-205). */
-    override fun forgetLastChild(account: String) = accountLock.withLock {
-        AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+        /** Under the account lock with the wipes, as every last-child read and write (D-205). */
+        override fun forgetChild(account: String) = accountLock.withLock {
+            AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+        }
     }
 
     /**

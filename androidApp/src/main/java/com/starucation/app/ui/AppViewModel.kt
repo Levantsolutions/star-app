@@ -301,9 +301,10 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         /**
-         * A refused session (SEC-5): everything of [person]'s account goes off the main thread (the wipe waits for the
+         * A refused session (SEC-5): everything of the [refused] account goes off the main thread (the wipe waits for the
          * account lock, which a save may hold while it seals, D-152), after any save in progress and before any later
          * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
+         * If an account is in by its turn, only the refused one's last child goes (D-208).
          */
         fun dropRefusedAfterSaves(refused: String?) {
             // ATOMIC: the body runs even if the scope is already cancelled (the screen gone); NonCancellable keeps it going.
@@ -315,8 +316,8 @@ class AppViewModel @VisibleForTesting constructor(
                         // properly); only the refused account's last child goes then (D-208).
                         val now = liveAccount
                         when {
-                            now == null -> withContext(io) { graph.dropRefusedAccount(refused) }
-                            refused != null -> withContext(io) { graph.forgetLastChild(refused) }
+                            now == null -> withContext(io) { graph.accountRefusals.drop(refused) }
+                            refused != null -> withContext(io) { graph.accountRefusals.forgetChild(refused) }
                         }
                     }
                 }
@@ -326,7 +327,7 @@ class AppViewModel @VisibleForTesting constructor(
         /** An earlier account's refusal while another is in: only its last child goes, in turn with the saves (D-208). */
         fun forgetChildAfterSaves(refused: String) {
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
-                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.forgetLastChild(refused) } } }
+                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.accountRefusals.forgetChild(refused) } } }
             }
         }
 
@@ -455,7 +456,7 @@ class AppViewModel @VisibleForTesting constructor(
      * new session is valid (D-156). A refusal is matched to the account its token was for (D-208, [refused]).
      */
     fun sessionEnded(work: KeptWork?, refusal: Refusal? = null, token: String? = null) {
-        if (refusal != null) return refused(refusal, token)
+        if (refusal != null) return refusalMatching.refused(refusal, token)
         // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
         if (_screen.value !is Screen.Signed) return
         // The second test covers the window while the new session is saved and the replaced token still shows.
@@ -474,36 +475,41 @@ class AppViewModel @VisibleForTesting constructor(
         _screen.value = Screen.SignIn(again = true)
     }
 
-    /**
-     * A refusal for good (403 `student_web_only`) for the session of [token], matched to its own account (D-208):
-     * - the account in (shown, or locked): it ends, everything of it goes with its last child, the refusal's screen shows;
-     * - an earlier account while another is in: only the earlier one's last child goes; the account in is untouched;
-     * - no account in: when the refused account is the last one shown, everything of it goes, its kept work too, and the
-     *   screen stays (a sign-in may be under way; the platform refuses that person's next sign-in itself); when another
-     *   account was shown after it, whose data may wait for it after a 401 (D-139), only the refused one's last child goes.
-     * A refusal whose token matches no account noted this run (or that came with none) wipes nothing and ends nothing:
-     * when unsure, the account in and the children's data are kept (fail closed). It is only counted, in memory.
-     */
-    private fun refused(refusal: Refusal, token: String?) {
-        val live = liveAccount
-        val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
-        when {
-            live != null && refusedAccount == live -> {
-                account.reset()
-                recoveryHint.clear()
-                // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
-                ConcernDraft.clear()
-                dropKept()
-                lockedAccount = null
-                flow = newFlow()
-                // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
-                _screen.value = Screen.Refused(refusal)
-                newSessions.dropRefusedAfterSaves(live)
-            }
-            live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
-            else -> {
-                dropKept() // the words kept at its 401 are the refused person's (D-131)
-                newSessions.dropRefusedAfterSaves(refusedAccount)
+    private val refusalMatching = RefusalMatching()
+
+    /** A refusal for good matched to its own account (D-208). */
+    private inner class RefusalMatching {
+        /**
+         * A refusal for good (403 `student_web_only`) for the session of [token], matched to its own account (D-208):
+         * - the account in (shown, or locked): it ends, everything of it goes with its last child, the refusal's screen shows;
+         * - an earlier account while another is in: only the earlier one's last child goes; the account in is untouched;
+         * - no account in: when the refused account is the last one shown, everything of it goes, its kept work too, and the
+         *   screen stays (a sign-in may be under way; the platform refuses that person's next sign-in itself); when another
+         *   account was shown after it, whose data may wait for it after a 401 (D-139), only the refused one's last child goes.
+         * A refusal whose token matches no account noted this run (or that came with none) wipes nothing and ends nothing:
+         * when unsure, the account in and the children's data are kept (fail closed). It is only counted, in memory.
+         */
+        fun refused(refusal: Refusal, token: String?) {
+            val live = liveAccount
+            val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
+            when {
+                live != null && refusedAccount == live -> {
+                    account.reset()
+                    recoveryHint.clear()
+                    // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
+                    ConcernDraft.clear()
+                    dropKept()
+                    lockedAccount = null
+                    flow = newFlow()
+                    // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
+                    _screen.value = Screen.Refused(refusal)
+                    newSessions.dropRefusedAfterSaves(live)
+                }
+                live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
+                else -> {
+                    dropKept() // the words kept at its 401 are the refused person's (D-131)
+                    newSessions.dropRefusedAfterSaves(refusedAccount)
+                }
             }
         }
     }

@@ -84,12 +84,14 @@ class SaveOffMainTest {
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
         /** The wipes and the lock key's preparations, in the order they ran (D-206). */
         val lockOrder = mutableListOf<String>()
-        override fun dropRefusedSession(personId: String?) = dropRefusedAccount(personId?.let(AccountKeys::account))
-        override fun dropRefusedAccount(account: String?) {
-            saved = null; lockOrder += "drop"
-            events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
+        override fun dropRefusedSession(personId: String?) = accountRefusals.drop(personId?.let(AccountKeys::account))
+        override val accountRefusals = object : AccountRefusals {
+            override fun drop(account: String?) {
+                saved = null; lockOrder += "drop"
+                events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
+            }
+            override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
         }
-        override fun forgetLastChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
         override fun offlineStore(s: SchoolSession): OfflineStore = also { entered++ }.let { object : OfflineStore {
