@@ -310,11 +310,12 @@ class AppViewModel @VisibleForTesting constructor(
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
                 withContext(NonCancellable) {
                     saves.withLock {
-                        // Checked again in turn: an account that came in meanwhile (a save that ran first) is never wiped
-                        // for another's refusal; only the refused account's last child goes then (D-208).
+                        // Checked again in turn: an account that came in meanwhile (a save that ran first) is never wiped,
+                        // even the refused person's own new session (its own next read meets the refusal and ends it
+                        // properly); only the refused account's last child goes then (D-208).
                         val now = liveAccount
                         when {
-                            now == null || now == refused -> withContext(io) { graph.dropRefusedAccount(refused) }
+                            now == null -> withContext(io) { graph.dropRefusedAccount(refused) }
                             refused != null -> withContext(io) { graph.forgetLastChild(refused) }
                         }
                     }
@@ -494,9 +495,10 @@ class AppViewModel @VisibleForTesting constructor(
                 ConcernDraft.clear()
                 dropKept()
                 lockedAccount = null
-                newSessions.dropRefusedAfterSaves(live)
                 flow = newFlow()
+                // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
                 _screen.value = Screen.Refused(refusal)
+                newSessions.dropRefusedAfterSaves(live)
             }
             live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
             else -> {
@@ -557,7 +559,10 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         private fun forget(): Screen {
-            // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153).
+            // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
+            // refusal is matched by (D-208).
+            refusals.clear()
+            lockedAccount = null
             graph.sessionLock.forgetLockedAccount()
             return Screen.SignIn(again = true)
         }
@@ -607,9 +612,11 @@ class AppViewModel @VisibleForTesting constructor(
                     recoveryHint.clear()
                     ConcernDraft.clear()
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
-                    newSessions.dropRefusedAfterSaves(liveAccount)
+                    // The account is read before the screen changes; the screen changes before the wipe's check (D-208).
+                    val refusedAccount = liveAccount
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
+                    newSessions.dropRefusedAfterSaves(refusedAccount)
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
                 else -> updateRequired()
             }

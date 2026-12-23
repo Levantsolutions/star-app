@@ -488,6 +488,23 @@ class SaveOffMainTest {
     }
 
     @Test
+    fun aWipeWaitingBehindTheSamePersonsNewSaveNeverHalfEndsIt() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io) // u1 with T1
+        m.sessionEnded(null, token = "T1"); idle() // a 401
+        answers(fake) // the same person signs in again, with a new token, T-u1
+        m.signIn("someone", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle() // the new session's save waits
+        m.sessionEnded(null, refused, token = "T1"); idle() // the old session's late refusal: its wipe waits behind
+        io.release(); idle()
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals("T-u1", fake.saved?.token, "the session shown is never wiped from under it")
+        assertEquals(listOf("clear", "save:T-u1", "child:u1"), fake.events)
+    }
+
+    @Test
     fun aRefusalMatchingNoAccountWipesNothingAndEndsNothing() {
         val io = MarkingIo()
         val fake = Fake(io)
