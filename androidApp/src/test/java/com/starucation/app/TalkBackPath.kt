@@ -74,6 +74,7 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
         }
         // A link to a node outside the tree: read it too, so the chain can be followed through it.
         val outside = mutableSetOf<Int>()
+        val reachable = mutableSetOf<Int>()
         val tried = mutableSetOf<Int>()
         var pending = next.values.filter { it !in infos }.toSet()
         while (pending.isNotEmpty()) {
@@ -83,6 +84,7 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
                 provider.addExtraDataToAccessibilityNodeInfo(id, info, BEFORE, null)
                 infos[id] = info
                 outside += id
+                if (listedByItsParent(provider, info, id)) reachable += id
                 info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
             }
             pending = next.values.filter { it !in infos && it !in tried }.toSet()
@@ -103,14 +105,38 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
             val stop = Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim(), onScreen)
             if (cur in outside) {
                 // Not in the tree: its words are only what the node itself says.
-                offTreeStops += Spoken(cur, r, info.isHeading, stop.focusable, listOfNotNull(info.text, info.contentDescription).joinToString(" ").trim(), false)
+                val said = listOfNotNull(info.text, info.contentDescription).joinToString(" ").trim()
+                // Listed among its parent's children, TalkBack's walk of the tree would reach it: mark it so a test fails.
+                offTreeStops += Spoken(cur, r, info.isHeading, stop.focusable, if (cur in reachable) "$said [reachable through the tree]".trim() else said, false)
             } else {
                 result += stop
             }
             cur = next[cur]
         }
     }
+    // The child-list reading works: a stop of the page whose parent is in the tree is found among its parent's children.
+    runOnIdle {
+        val inTree = result.firstOrNull { st -> nodes[st.id]?.parent?.let { it.id in nodes && it.id != nodes.keys.first() } == true }
+        if (inTree != null) {
+            val info = checkNotNull(provider.createAccessibilityNodeInfo(inTree.id))
+            check(listedByItsParent(provider, info, inTree.id)) { "the parent's child list could not be read for \"${inTree.words}\"" }
+        }
+    }
     return TalkBackPath(result, offTheWay, offTreeStops)
+}
+
+/**
+ * Whether the accessibility node [id] is among the children its parent lists, the tree TalkBack walks to find its
+ * stops (D-194). A list's item put aside for reuse is not, though the order's links can still name it (D-191). Read
+ * through AccessibilityNodeInfo's hidden child id list, as the platform keeps it; a failure to read it fails the test.
+ */
+private fun listedByItsParent(provider: android.view.accessibility.AccessibilityNodeProvider, info: AccessibilityNodeInfo, id: Int): Boolean {
+    val parentId = ((AccessibilityNodeInfo::class.java.getMethod("getParentNodeId").invoke(info) as Long) shr VIRTUAL_ID_SHIFT).toInt()
+    val parent = provider.createAccessibilityNodeInfo(parentId) ?: return false
+    val ids = AccessibilityNodeInfo::class.java.getMethod("getChildNodeIds").invoke(parent) ?: return false
+    val size = ids.javaClass.getMethod("size").invoke(ids) as Int
+    val get = ids.javaClass.getMethod("get", Int::class.java)
+    return (0 until size).any { ((get.invoke(ids, it) as Long) shr VIRTUAL_ID_SHIFT).toInt() == id }
 }
 
 /**
@@ -145,4 +171,7 @@ internal fun spokenWords(n: SemanticsNode?): String {
 }
 
 private const val SETTLE_MS = 500L
+
+/** A node id packs the virtual id in its high 32 bits. */
+private const val VIRTUAL_ID_SHIFT = 32
 private const val BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
