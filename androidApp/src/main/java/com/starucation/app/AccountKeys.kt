@@ -91,7 +91,7 @@ internal object RefusedMark {
      */
     fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
         // One-way keys of the same account, apart by a space; entries apart by ';' (no key holds either).
-        require(listOfNotNull(account, earlier).none { ' ' in it || ';' in it || it.isEmpty() }) { "not an account key" }
+        require(listOfNotNull(account, earlier).none { ' ' in it || ';' in it || it.isEmpty() || it == ALL }) { "not an account key" }
         val before = marks(prefs)
         // Marked again: its keys are merged, never dropped, and it moves to the newest (D-221 review).
         val prior = before.firstOrNull { it.first() == account }.orEmpty()
