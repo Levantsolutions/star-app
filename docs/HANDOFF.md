@@ -75,7 +75,7 @@ skips comments, **T3** (the liaison): reuse `code_only` from `child_safety_gate.
 comment (skipped) and in a string, a raw string and after a nested comment (all caught), a cold review and a re-verifier.
 Test notes: all TalkBack tests read the order through `TalkBackPath.kt` (settle 500 ms, links followed through nodes
 outside the tree, the D-194 guard); real-mode screens come from `RealScreens.kt` under a stand-in top bar; child names
-from `childNamePattern` (`ChildNames.kt`); amounts from `RealScreensTalkBackOrderTest.AMOUNT`. The palette gate skips Kotlin and Swift comments
+from `childNamePattern` (`ChildNames.kt`); amounts from `RealScreensTalkBackOrderTest.AMOUNT`. The palette gate skips Kotlin comments
 (D-202), so "#165" in a comment is fine.
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).

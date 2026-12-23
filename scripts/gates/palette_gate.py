@@ -4,9 +4,10 @@
 - The generated token code must match design/tokens/star-tokens.json.
 - No colour literal (hex, Color(0x...), Color(r, g, b), named Color.Red and friends) in app
   UI code or resources outside the generated files. Vector drawables must use @color/ tokens.
-  In Kotlin and Swift, comments are skipped (line, block and nested block comments, KDoc), read with the
+  In Kotlin, comments are skipped (line, block and nested block comments, KDoc), read with the
   child-safety gate's `code_only` (D-183, D-202): a colour in a string, a raw string or after a nested
-  comment is still caught, and a `//` inside a string no longer hides the rest of the line.
+  comment is still caught, and a `//` inside a string no longer hides the rest of the line. Swift keeps
+  the line rule (a line is cut at its first `//`) until a Swift-aware reading exists.
 - Every colour in the token file must be one of the brand kit's --star-* values
   (config/brand-palette.txt), so no new colour can be invented in the token file either.
 """
@@ -42,13 +43,20 @@ def token_colours(tokens: dict) -> list[str]:
 
 
 def literal_problems(r: str, suffix: str, text: str) -> list[str]:
-    """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin and Swift comments are skipped."""
+    """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin comments are skipped."""
     problems = []
-    code_text = code_only(text) if suffix in (".kt", ".swift") else text
+    # Swift keeps the line rule: `code_only` reads Kotlin, and Swift's raw strings (#"..."#) and regex literals could
+    # make it read code as text (the cold review of D-202). There is no Swift file yet.
+    if suffix == ".kt":
+        code_text = code_only(text)
+    elif suffix == ".swift":
+        code_text = "\n".join(line.split("//")[0] for line in text.splitlines())
+    else:
+        code_text = text
     if len(code_text.splitlines()) != len(text.splitlines()):
         code_text = text  # never skip anything when the reading cannot keep the lines (fail closed)
     for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
-        if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and "<!--" not in line:
+        if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and (suffix != ".xml" or "<!--" not in line):
             problems.append(f"{r}:{n}: colour literal; use a token")
         if suffix == ".kt" and KT_LITERAL.search(code):
             problems.append(f"{r}:{n}: colour literal; use StarColors or the theme")
