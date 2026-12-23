@@ -137,8 +137,47 @@ class PaletteGateTest(unittest.TestCase):
         self.assertEqual([2, 3], found("// Color.red in a comment\n/* UIColor(red: 1) */\nlet c = Color.red\n", ".swift"))
 
     def test_a_swift_raw_string_cannot_hide_the_code_after_it(self):
+        # Line 4 was missed by the line rule alone (cut at the `//` in the string); the Swift reading catches it (D-213).
         src = 'let a = #"He said "hi"#\nlet g = "/*"\nlet c = Color.red\nlet u = "https://x.org"; let d = Color.red\n'
-        self.assertEqual([3], found(src, ".swift"))
+        self.assertEqual([3, 4], found(src, ".swift"))
+
+    def test_the_swift_reading_catches_what_the_line_rule_cut(self):
+        cases = {
+            'let u = "a // b"; let c = Color.red\n': [1],
+            'let r = #"a"b // c"#; let c = Color.red\n': [1],
+            'let r = ##"a"#b // c"##; let c = Color.red\n': [1],
+            'let s = "\\(f("a // b")) x"; let c = Color.red\n': [1],
+            'let re = #/a//b/#; let c = Color.red\n': [1],
+            'let m = """\nsee https://x\n"""; let c = Color.red\n': [3],
+            'let c = Color(red: 1, green: 0, blue: 0) // Color.red\n': [1],
+        }
+        for src, lines in cases.items():
+            with self.subTest(src=src):
+                self.assertEqual(lines, found(src, ".swift"))
+
+    def test_swift_comments_are_blanked_by_the_reading(self):
+        src = "let a = 1 // Color.red\n/* x /* Color.red */ y */\nlet b = 2\n"
+        blanked = gate.swift_comments_blanked(src)
+        self.assertNotIn("Color", blanked)
+        self.assertEqual(src.count("\n"), blanked.count("\n"))
+
+    def test_the_swift_reading_never_takes_a_finding_away(self):
+        # D-213: a line is flagged when the line rule or the Swift reading finds a colour, so nothing the line rule
+        # finds is lost; over generated sources, every line-rule finding stays.
+        import random
+        rnd = random.Random(213)
+        parts = ['"a"', '#"', '"#', '"""', "\n", "//", "/*", "*/", "\\(", ")", "#/", "/#", "Color.red", "#2563EB",
+                 "UIColor(red: 1)", "let x = 1", '"\\""']
+        real = gate.swift_comments_blanked
+        for _ in range(2000):
+            src = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 8)))
+            with self.subTest(src=src):
+                gate.swift_comments_blanked = lambda text: "\n".join(line.split("//")[0] for line in text.splitlines())
+                try:
+                    before = found(src, ".swift")
+                finally:
+                    gate.swift_comments_blanked = real
+                self.assertTrue(set(before) <= set(found(src, ".swift")))
 
     def test_a_backtick_name_with_a_quote_does_not_open_a_string(self):
         src = 'fun `a"b`() {}\nval u = "http://x"; val c = Color.Red\n'
