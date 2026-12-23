@@ -26,18 +26,18 @@ Legend:
 
 | Control | Status | Reason |
 |---|---|---|
-| MASVS-STORAGE-1 | Met | Tink + Keystore for all personal data; a store whose key the Keystore does not wrap is refused and its key and entries deleted (GAP-5, D-139, `SecureStoreTest`); the wipes are tested on a real context (`AccountWipeTest` D-141, `LockedAccountWipeTest` D-153; GAP-6) |
+| MASVS-STORAGE-1 | Met | Tink + Keystore for all personal data; a store whose key the Keystore does not wrap is refused and its key and entries deleted (GAP-5, D-139, `SecureStoreTest`); the wipes are tested on a real context (`AccountWipeTest` D-141, `LockedAccountWipeTest` D-153; GAP-6); Unverified on a device: the Keystore path (Robolectric has no Keystore; the tests use software keys). |
 | MASVS-STORAGE-2 | Gap | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, D-140); nothing personal in saved state and an age limit on what a 401 leaves (GAP-8, GAP-18, D-139). Open: browser history after sign-out (GAP-19, owner); the display-size key stays by the owner's D-056 |
 | MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
-| MASVS-CRYPTO-2 | Met | Data key wrapped by a non-exportable Keystore key per store; a key the Keystore does not wrap is never used (GAP-5, D-139); only public verification keys in the app |
+| MASVS-CRYPTO-2 | Met | Data key wrapped by a non-exportable Keystore key per store; a key the Keystore does not wrap is never used (GAP-5, D-139); only public verification keys in the app; Unverified on a device: the Keystore refusal path, and whether the key is hardware-backed. |
 | MASVS-AUTH-1 | Met | Bearer token, no cookies, server-side sign-out, expiry, two-step, 401 ends the session |
-| MASVS-AUTH-2 | Gap (accepted) | App lock bound to a Keystore key opened only through `BiometricPrompt`'s `CryptoObject` (GAP-7, D-142); off by default for guardians and pupils (owner, D-010); residuals (D-142): Android 8 to 10 without a strong biometric keeps the event-bound lock; a token that cannot be ended lasts to its expiry in three cases |
+| MASVS-AUTH-2 | Gap (accepted) | App lock bound to a Keystore key opened only through `BiometricPrompt`'s `CryptoObject` (GAP-7, D-142); off by default for guardians and pupils (owner, D-010); residuals (D-142): Android 8 to 10 without a strong biometric keeps the event-bound lock; a token that cannot be ended lasts to its expiry in three cases; Unverified on a device: the prompt guarding the key on each Android version (HANDOFF device round). |
 | MASVS-AUTH-3 | Met | Platform's 403 `step_up_required` drives a code prompt before payments, slips, claims, leave and account changes |
 | MASVS-NETWORK-1 | Met | TLS only, cleartext off, system CAs only, no redirects, fixed hosts |
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; with no browser the app says so instead of crashing (GAP-20, D-141); library components on the release merge read (D-177), the CI step for it waits for the owner |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140); low residual: no tapjacking defence |
+| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140); low residual: no tapjacking defence; Unverified on a device: screenshots refused and Recents blank in a real session (HANDOFF device round, D-138). |
 | MASVS-CODE-1 | Gap (accepted) | targetSdk 36 is current (D-148); minSdk 26, kept by the owner, allows Android versions without security updates (GAP-9, D-150) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Met | Versions locked (dependency locking), libraries allow-listed, OSV-Scanner on the 199 shipped dependencies in the gates and CI (GAP-11, D-149) |
@@ -64,10 +64,11 @@ What is in place:
   `star_keyset_prefs`. Each value is bound to its entry name as associated data. Files
   live in `noBackupFilesDir/secure/`, named `<store>-<hash of entry name>`. Writes go through a
   temp file and a rename. A value that fails to decrypt is deleted.
-- Five sealed stores in `A/AppGraph.kt:71-75`: `session` (token, expiry, person id, name, role, school name;
-  lines 218-240), `pending` (tokens of sign-outs not yet confirmed), `offline` (offline copy, owner-checked on
-  every read and write, lines 246-261), `checkout` (open card checkout ref, invoice id and start time, lines
-  268-282), `demo` (demo progress only).
+- Seven sealed stores in `A/AppGraph.kt`: `session` (token, expiry, person id, name, role, school name), two
+  pending slots `pending` and `pending2` (tokens of sign-outs not yet confirmed; a slot whose key is refused hands its
+  tokens to the other, D-139), `offline` (offline copy, owner-checked on every read and write), `checkout` (open card
+  checkout ref, invoice id and start time), `demo` (demo progress only) and `lock` (the app lock's wrapped data key,
+  D-142). With the app lock on, the session and the offline copy are also sealed under the lock's key (D-142).
 - Plain shared preferences hold nothing personal: see Child safety 8.
 - Config files in `filesDir/config/` are public, signed data (`A/update/AndroidUpdate.kt:30-36`).
 
@@ -193,10 +194,10 @@ Tests: `CT/auth/SignInFlowTest.kt`, `CT/auth/AccountFlowTest.kt`, `CT/api/Accoun
 
 What is in place:
 
-- App lock with `BiometricPrompt`, strong biometrics or device credential (`A/MainActivity.kt:251-260`),
-  after 5 minutes away, saved as wall-clock time so it survives process death, and a clock set backwards
-  counts as away (`A/MainActivity.kt:124-158`, D-010, D-029). Nothing of the session is drawn while locked
-  (`A/MainActivity.kt:322-329`).
+- App lock with `BiometricPrompt` (`A/platform/AppLockPrompt.kt`, since D-142 with a `CryptoObject`), strong
+  biometrics or device credential, after 5 minutes away, saved as wall-clock time so it survives process death, and a
+  clock set backwards counts as away (D-010, D-029). Nothing of the session is drawn while locked. (22 Dec line
+  numbers in `MainActivity.kt` dropped: the prompt has moved.)
 
 What is missing:
 
@@ -210,7 +211,7 @@ What is missing:
 - See GAP-7 (fixed in D-142, with the residuals above).
 
 Tests: `AT/ColdStartLockTest.kt` (lock timing and cold start), `AT/AppLockKeyFlowTest.kt` (the key flow, D-142). The
-prompt itself is checked on a device by the owner (HANDOFF device round).
+prompt itself is unverified on a device: to be checked in the owner's device round (HANDOFF).
 
 ### MASVS-AUTH-3: The app secures sensitive operations with additional authentication. **Met**
 
@@ -280,7 +281,7 @@ gate checks the push manifest settings and that the messaging service is not exp
 ### MASVS-PLATFORM-2: The app uses WebViews securely. **N/A**
 
 No `WebView` class is used in `androidApp/src/main/` or `shared/src/`. Web steps open in a Custom Tab, https
-only (`A/ui/screens/Onboarding.kt:212-216`). See Child safety 6.
+only (`A/ui/screens/Onboarding.kt:220-227`). See Child safety 6.
 
 ### MASVS-PLATFORM-3: The app uses the user interface securely. **Met** (was Gap; D-138, D-140, D-158)
 
@@ -413,7 +414,7 @@ Tests: `CT/push/PushAndPrivacyTest.kt`, `AT/update/ConfigPushServiceTest.kt`
 
 ### 1. Pupil data kept out of screenshots and Recents
 
-**Since D-138 (23 Dec update):** the signed-in shell holds `SecureWindow()` for the whole session, so every screen of a
+**23 Dec update (D-138, of 22 Dec):** the signed-in shell holds `SecureWindow()` for the whole session, so every screen of a
 real account is covered, Recents is blank on Android 13+, and the demo stays capturable; `ShellSecureWindowTest` checks it
 on the real activity (D-158). The rest of this section is the 22 Dec state, kept for the record.
 
@@ -558,7 +559,7 @@ Status: no finding in the app's own manifest.
 - No app links or deep links: the manifest comment at lines 47-50 records the owner decision of 2026-12-03.
   Verified App Links for the fee checkout return are planned and would need the platform to publish its
   assetlinks file; nothing depends on it today.
-- External pages open in a Custom Tab, https only (`A/ui/screens/Onboarding.kt:212-216`). Callers: the
+- External pages open in a Custom Tab, https only (`A/ui/screens/Onboarding.kt:220-227`). Callers: the
   privacy notice and school site on the app's own origin (`Onboarding.kt:175, 197`, `Settings.kt:137`,
   `TeacherWork.kt:102`), the store page (`Onboarding.kt:188`), notification links checked as plain paths on the
   app's origin (`A/ui/screens/Shell.kt:491`, `C/nav/NotificationTargets.kt:53-63`), and the card checkout page
@@ -566,11 +567,12 @@ Status: no finding in the app's own manifest.
   token is never passed to the browser.
 - The Custom Tab runs in the person's browser. Its history keeps the notification web paths
   (`A/ui/screens/Shell.kt:491`) and any web sign-in. Sign-out does not and cannot clear it. GAP-19.
-- With no browser installed, `launchUrl` throws `ActivityNotFoundException` and the app crashes. GAP-20.
+- ~~With no browser installed, `launchUrl` throws `ActivityNotFoundException` and the app crashes~~: fixed in D-141
+  (GAP-20); the app says no browser is installed.
 
 Tests: `CT/api/FeesCheckoutTest.kt`, `CT/nav/NotificationTargetsTest.kt`.
 
-Status: two low findings (GAP-19, GAP-20).
+Status: one low finding open (GAP-19, owner); GAP-20 fixed in D-141.
 
 ### 7. Certificate trust
 
@@ -585,11 +587,12 @@ Status: two low findings (GAP-19, GAP-20).
 
 | Where | What | Protection |
 |---|---|---|
-| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name | Tink AES-256-GCM, Keystore-wrapped key |
-| `noBackupFilesDir/secure/pending-*` | tokens of unconfirmed sign-outs (at most 10) | same |
+| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
+| `noBackupFilesDir/secure/pending-*`, `pending2-*` | tokens of unconfirmed sign-outs (at most 10 a slot), two slots (D-139) | same |
 | `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
 | `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |
 | `noBackupFilesDir/secure/demo-*` | demo progress (demo data only) | same |
+| `noBackupFilesDir/secure/lock-*` | the app lock's data key, wrapped by the Keystore lock key (D-142) | same, and the wrap opens only after the person authenticates |
 | `shared_prefs/star_keyset_prefs.xml` | Tink keysets, one per store | wrapped by the Keystore key; a keyset the Keystore does not wrap is refused and removed (GAP-5, fixed in D-139) |
 | `shared_prefs/ui.xml` | language, theme, dark mode, haptics, app lock on/off, `backgroundedAt`, `lockedOpen`, display size under a hash of the person, last child as SHA-256 of the id | plain; nothing readable as personal |
 | `shared_prefs/update.xml` | install random fraction, last expired-config retry time | plain; nothing personal |
@@ -608,13 +611,14 @@ Gaps: GAP-5 and GAP-6, both fixed (D-139, D-141; D-153 for the locked wipe).
 ### 9. What is kept after sign-out
 
 **23 Dec update:** what a 401 leaves now has an age limit (D-139, `StaleAccountData.sweep`), sign in again, a lost key or an
-empty unlock wipe what sign-out wipes (D-153). The findings
+empty unlock wipe on the phone what sign-out wipes, without ending the token on the platform and keeping the remembered
+child's hash (D-153, `forgetLockedAccount`). The findings
 below are updated; line numbers are those of 22 Dec.
 
 | Path | What it removes | What stays |
 |---|---|---|
 | `signOut` (`A/ui/AppViewModel.kt:300-309` → `A/AppGraph.kt:297-323`) | In memory: account flow, recovery hint, kept work, concern. On disk: session store, offline copy, checkouts, all of `cacheDir`, `noBackupFilesDir/downloads`, last-child key. Then the platform unregisters the device and ends the sessions. | The token, sealed in `pending`, until the platform confirms (retried at each start). |
-| `clearSession` on a 401 (`A/AppGraph.kt:285-288`, `A/ui/AppViewModel.kt:272-292`) | Session token, `cache/sign-view/`, the concern. | Offline copy and checkouts (sealed; wiped if another account signs in); typed work in memory for the same person for 15 minutes (D-131). |
+| `clearSession` on a 401 (`A/AppGraph.kt:285-288`, `A/ui/AppViewModel.kt:272-292`) | Session token, `cache/sign-view/`, the concern. | Offline copy and checkouts (sealed; wiped if another account signs in, and removed at a start with no session once too old: 7 days for the offline copy, 24 hours for checkouts, D-139); typed work in memory for the same person for 15 minutes (D-131). |
 | `dropRefusedSession` (`A/AppGraph.kt:335`), used for a pupil refusal and a refused password change (`A/ui/AppViewModel.kt:281, 334`) | Same wipe as sign-out, with no network call. | Nothing of the account. |
 | `wipeAccount` (`A/AppGraph.kt:315-323`) | The shared wipe above, under one lock with offline-copy writes. | |
 | Browser (Custom Tabs, `A/ui/screens/Onboarding.kt:215`) | Nothing: the app has no way to clear another app's data. | Browser history of notification web paths (`A/ui/screens/Shell.kt:491`) and the privacy and school pages, and any web sign-in cookie. GAP-19. |
@@ -674,7 +678,7 @@ change to gradle files or `AndroidManifest.xml`.
 | MASVS-GAP-4 | medium | NETWORK-2 | Pin the API and config hosts: a `pin-set` with the current and a backup public-key hash and an `expiration` date in `androidApp/src/main/res/xml/network_security_config.xml`, and fix its stale comment. Needs the platform's keys and its rotation plan. | owner/platform |
 | MASVS-GAP-5 | medium | STORAGE-1, CRYPTO-2 | In `SecureStore` (`SecureStore.kt:25-30`), after `build()`, check `isUsingKeystore()`. If it is false, refuse to use the store (treat it as unavailable), delete the cleartext keyset from `star_keyset_prefs` and the store's files, and never write a new value. Add a write, read, tamper and clear test. | **fixed in D-139** (C2 group A) |
 | MASVS-GAP-6 | low | STORAGE-1, PLATFORM-1, PLATFORM-3 | Add tests and gate checks: a Robolectric test that `wipeAccount` and `dropRefusedSession` leave no file in `secure/`, `cache/` or `downloads/` and no child key; a test that each secure screen sets `FLAG_SECURE`; a privacy-gate check that the manifest keeps `allowBackup="false"`, `fullBackupContent="false"` and the extraction rules, that the network config keeps cleartext off with no `debug-overrides`, and (on the merged manifest it already reads) that no unexpected component is exported. That merged manifest is the debug one (`.github/workflows/ci.yml:71`), not the release one, so the check covers the debug build. | **fixed in D-141 and D-158**, except the release build's merged manifest: the gate reads the source manifest and CI the debug merge; checking the release merge needs a CI step (`.github`, owner approval) |
-| MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | **fixed in D-142** (default (a) kept; residuals: Android 8 to 10 without a strong biometric, and a token left to expire after the screen lock is removed) |
+| MASVS-GAP-7 | low | AUTH-2 | Bind the unlock to a key: a Keystore key with user authentication required, used through `BiometricPrompt.CryptoObject`, gating the session store. Whether the lock is on by default for guardians and pupils is the owner's call (D-010). | **fixed in D-142** (default (a) kept; residuals, D-142: Android 8 to 10 without a strong biometric; a token left to expire after the screen lock is removed, after "Sign in again instead" at the lock, or when a store's Tink key is refused) |
 | MASVS-GAP-8 | low | STORAGE-2 | After a 401 with no sign-in, wipe the offline copy and checkouts after a time limit (for example at the next start once the 15-minute kept-work window has passed). Remove the person's display-size key at sign-out. | **fixed in D-139** (C2 group A; the display-size key stays after sign-out by the owner's D-056, an owner point) |
 | MASVS-GAP-9 | low | CODE-1 | Raise the lowest Android version. Proposed: `androidApp/build.gradle.kts:51`, `minSdk = 26` to `minSdk = 28` or higher, as the owner decides how many older phones to drop. | **decided in D-150**: minSdk 26 kept by the owner (accepted risk) |
 | MASVS-GAP-10 | low | CODE-2 | Send `X-App-Version` as `android/x.y.z` (`C/api/MobileApi.kt:315`, `A/AppGraph.kt:106`) once the owner sets the version numbering (audit SEC-9, D-116). | owner/platform |
