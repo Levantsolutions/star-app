@@ -295,6 +295,9 @@ class AppViewModel @VisibleForTesting constructor(
             return try { saves.withLock { unlockWaiting = false; block() } } finally { unlockWaiting = false }
         }
 
+        /** Runs [block] after any save in progress and before any later one (D-214). */
+        suspend fun <T> inTurn(block: suspend () -> T): T = saves.withLock { block() }
+
         /** A 401: the saved session goes off the main thread, after any save in progress and before any later one. */
         fun clearAfterSaves() {
             viewModelScope.launch { saves.withLock { withContext(io) { graph.clearSession() } } }
@@ -561,7 +564,12 @@ class AppViewModel @VisibleForTesting constructor(
          * sealed session goes, unread; sign in again.
          */
         fun keyGone() {
-            viewModelScope.launch { _screen.value = withContext(io) { forget() } }
+            // The lock is left at once (D-214): an unlock already reading the session then finds the screen no longer
+            // locked and shows nothing. The wipe runs in turn with the saves, after that read, and is not cancelled.
+            _screen.value = Screen.SignIn(again = true)
+            viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+                withContext(NonCancellable) { newSessions.inTurn { withContext(io) { forget() } } }
+            }
         }
 
         private fun forget(): Screen {

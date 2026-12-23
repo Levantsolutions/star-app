@@ -20,6 +20,7 @@ import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +92,36 @@ class AppLockKeyFlowTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun vm(fake: Fake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
+
+    /** IO work that waits until [release] (D-214): the order of an unlock and "Sign in again instead" can be set. */
+    private class HeldIo : kotlinx.coroutines.CoroutineDispatcher() {
+        val held = mutableListOf<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { held += block }
+        fun release() { while (held.isNotEmpty()) held.removeAt(0).run() }
+    }
+
+    @Test
+    fun signInAgainInsteadDuringAnUnlockNeverShowsTheSession() {
+        // D-214: the prompt opened the key and its unlock is reading the session when the person taps "Sign in again
+        // instead" (or the key is found gone). The session never shows; it is wiped after the unlock's read.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        m.locking.unlocked(); idle() // its read of the session waits for the IO threads
+        m.locking.keyGone(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "at once: the lock is left for sign-in")
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertTrue(seen.none { it is Screen.Signed }, "the session was never shown: $seen")
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped, "what sign-out wipes went, once")
+        assertNull(fake.saved)
+    }
 
     @After fun clean() = ConcernDraft.clear()
 
