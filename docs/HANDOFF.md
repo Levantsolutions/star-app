@@ -23,7 +23,7 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
   - permission slips with questions (#88)
 - **Quality audit and its fixes:**
   - audit (#89)
-  - security, checkout key, load problems, kept work, concern sends (#90 to #95)
+  - security, checkout key, load problems, kept work, concern sends (#90 to #92, #94, #95)
   - accessibility (#96, #104)
   - performance and a start off the main thread (#97, #98, #105)
   - tests and the ViewModel seam (#99, #101 to #103)
@@ -37,11 +37,12 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
   - app lock bound to a Keystore key (#111)
   - TLS-only transport, tested (#139)
   - hostile-answer parsers (#117)
+  - platform adapters closed without their feature (#149)
 - **Sessions and wipes:**
   - saves never land after a wipe (#123)
   - lock wipes (#124, #125)
   - photos (#126)
-  - replaced tokens (#127, #193)
+  - replaced tokens (#127, #193), and each account action checked by the token it was sent with (#132)
   - lock choice per account (#128), and an "on" choice kept through a server rollback (#182)
   - keys by school and id (#172), and a sealed session learning its school at the unlock (#180)
   - last child (#177)

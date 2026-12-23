@@ -398,6 +398,26 @@ class AppLockKeyFlowTest {
     }
 
     @Test
+    fun aStayAfterAReadThatLearntTheSchoolMatchesARefusalToTheSessionAsRead() {
+        // D-223 re-verifier (M1): shown without its school, saved with it since (D-199); locked; the unlock reads it with
+        // its school and notes its token so; a lock comes during the read and it stays locked. A refusal is matched.
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        fake.saved = session.copy(me = session.me.copy(schoolId = "school-1")) // GET /me named the school
+        assertTrue(m.locking.lockNow())
+        fake.open = true
+        m.locking.unlocked(); idle() // its read waits for the IO threads
+        assertTrue(m.locking.lockNow(), "locked again during the read (D-217)")
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
+    }
+
+    @Test
     fun aRefusalAfterAnotherWindowsLockStillEndsTheLockedAccount() {
         // D-223 review (M2): staying on the lock keeps the lock's account, so a late refusal for it is matched (D-208).
         val fake = Fake(session, sealed = true, open = true)

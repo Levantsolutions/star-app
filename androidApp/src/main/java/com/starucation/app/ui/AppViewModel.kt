@@ -122,7 +122,8 @@ class AppViewModel @VisibleForTesting constructor(
      * one shown, or the one locked (noted at the lock, so nothing of the session itself stays while locked).
      */
     private val refusals = Refusals()
-    // Set on the IO threads at a start's lock (null) and on the main thread at a lock: read on the main thread.
+    // Set on the main thread at a lock, a refusal, a sign-out, a password change's save under the lock (D-220) and an
+    // unlock that read the session but stays locked (D-223); to null on the IO threads by forget. Read on the main thread.
     @Volatile private var lockedAccount: String? = null
     /** Refusals that matched no account noted this run: counted only, nothing else is kept of them (D-208). */
     internal var unmatchedRefusals = 0
@@ -180,8 +181,8 @@ class AppViewModel @VisibleForTesting constructor(
         graph.sessionLock.lockedSession()?.let { locked ->
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
             // Sealed at the start: whose it is cannot be read, and no screen of it has asked anything yet (D-208).
-            // The lock's account is left as it is: null at a start (a new ViewModel), the locked account at an unlock, so a
-            // refusal while still locked is matched (D-208, D-223 review).
+            // The lock's account is left as it is: null at a start (a new ViewModel), the lock's at an unlock (as the lock
+            // or a password change's save under it set it), so a refusal while still locked is matched (D-208, D-223).
             if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
@@ -627,6 +628,9 @@ class AppViewModel @VisibleForTesting constructor(
                     // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217).
                     dropKept()
                     if (unlocks == mine) graph.sessionLock.closeLock()
+                    // The read noted the token under the session as read (its school perhaps learnt since the lock): the
+                    // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).
+                    (opened as? Screen.Signed)?.let { lockedAccount = AccountKeys.account(AccountScope.person(it.session)) }
                     return@launch
                 }
                 if (opened is Screen.Locked && graph.sessionLock.closes != closedAt) {
