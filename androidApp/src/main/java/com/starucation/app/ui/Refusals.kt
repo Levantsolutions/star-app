@@ -24,6 +24,17 @@ internal class Refusals {
         accounts[key] = AccountKeys.account(AccountScope.person(s))
     }
 
+    /**
+     * A password change's new session [s] replaced the session of [old], the same person's (D-220): a late refusal for
+     * [old] is then [s]'s account's, even when the two sessions' keys differ (one saved before D-199, the other with
+     * its school). Only a token already noted, and kept in its place among the newest.
+     */
+    @Synchronized
+    fun alias(old: String, s: SchoolSession) {
+        val key = hash(old)
+        if (key in accounts) accounts[key] = AccountKeys.account(AccountScope.person(s))
+    }
+
     /** Sign-out: every noted key goes. */
     @Synchronized
     fun clear() = accounts.clear()

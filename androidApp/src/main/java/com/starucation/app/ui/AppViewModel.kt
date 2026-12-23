@@ -397,6 +397,15 @@ class AppViewModel @VisibleForTesting constructor(
             if (replacing == null) recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
             savingFrom = from
             replacingToken = replacing
+            // The session a password change replaces, the same person's (D-156): its token's late refusal is this one's.
+            // The same person: the same school's account when both carry their school, else the same id (D-220).
+            val replaced = (from as? Screen.Signed)?.session?.takeIf {
+                it.token == replacing && if (AccountScope.isScoped(it) && AccountScope.isScoped(session)) {
+                    AccountScope.person(it) == AccountScope.person(session)
+                } else {
+                    AccountScope.earlierPerson(it) == AccountScope.earlierPerson(session)
+                }
+            }?.token
             // In order: a later sign-in waits for an earlier save to finish (and be removed, if its person left), so
             // the earlier one's removal can never delete the later one's session.
             saving = viewModelScope.launch {
@@ -404,6 +413,8 @@ class AppViewModel @VisibleForTesting constructor(
                     withContext(io) { graph.saveSession(session) }
                     if (handOver) { handedOver = session; return@withLock }
                     val still = if (replacing == null) _screen.value === from else signedToken == replacing
+                    // Kept, shown now or after the unlock, it is the account's valid session (D-220).
+                    if (still || (replacing != null && _screen.value is Screen.Locked)) replaced?.let { refusals.alias(it, session) }
                     if (still) {
                         _screen.value = enterSessionScreen(session, hint)
                     } else if (replacing != null && _screen.value is Screen.Locked) {
@@ -411,12 +422,21 @@ class AppViewModel @VisibleForTesting constructor(
                         // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2),
                         // unless an unlock is already waiting to read it: then that unlock's key is the one to keep.
                         if (!unlockWaiting) graph.sessionLock.closeLock()
+                        // The sealed session is this one now, whoever's: a refusal while locked is matched to its account
+                        // (D-220), so a refusal for the replaced token of another person ends nothing of it.
+                        lockedAccount = AccountKeys.account(AccountScope.person(session))
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
                         withContext(io) { graph.clearSession() }
                     }
                 }
-            }.also { job -> job.invokeOnCompletion { if (replacingToken == replacing) replacingToken = null } }
+            }.also { job ->
+                job.invokeOnCompletion {
+                    if (replacingToken == replacing) replacingToken = null
+                    // The screen it left holds a session (its token, its offline source): not kept once saved (D-220).
+                    if (savingFrom === from) savingFrom = null
+                }
+            }
         }
 
         /** The token a password change's new session, still being saved, replaces: already ended by the change (D-156). */
