@@ -2,56 +2,13 @@ package com.starucation.app
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
-import com.starucation.app.screenshots.AsTheAppDoes
-import com.starucation.app.screenshots.NoNotices
-import com.starucation.app.screenshots.ShotChats
-import com.starucation.app.screenshots.ShotExpenses
-import com.starucation.app.screenshots.ShotFees
-import com.starucation.app.screenshots.ShotLeave
-import com.starucation.app.screenshots.ShotNotices
-import com.starucation.app.ui.screens.ChatContent
-import com.starucation.app.ui.screens.ChatModel
-import com.starucation.app.ui.screens.ChatView
-import com.starucation.app.ui.screens.ExpenseAccess
-import com.starucation.app.ui.screens.ExpensesContent
-import com.starucation.app.ui.screens.ExpensesModel
-import com.starucation.app.ui.screens.FeeAccess
-import com.starucation.app.ui.screens.FeeReviewsModel
-import com.starucation.app.ui.screens.LeaveAccess
-import com.starucation.app.ui.screens.LeaveContent
-import com.starucation.app.ui.screens.LeaveModel
-import com.starucation.app.ui.screens.LeaveTab
-import com.starucation.app.ui.screens.OfficeAccess
-import com.starucation.app.ui.screens.OfficeNoticesContent
-import com.starucation.app.ui.screens.RealApprovalsContent
-import com.starucation.app.ui.screens.RealApprovalsView
-import com.starucation.app.ui.screens.StaffNoticesModel
-import com.starucation.app.ui.theme.StarColors
-import com.starucation.app.ui.theme.StarTheme
-import com.starucation.app.ui.theme.StarThemeName
-import com.starucation.core.api.StepUpAnswer
-import com.starucation.core.model.CalendarDate
-import com.starucation.core.model.Role
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,71 +29,30 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    @Test fun chatList() = pages("chat list", RealScreens.chatList)
 
-    @Test fun chatList() = pages("chat list") { ChatContent(PaddingValues(0.dp), chat(), CHAT_VIEW) }
+    @Test fun chatContacts() = pages("chat contacts", RealScreens.chatContacts)
 
-    @Test fun chatContacts() = pages("chat contacts") { ChatContent(PaddingValues(0.dp), chat { it.composer.pick() }, CHAT_VIEW) }
+    @Test fun expenses() = pages("expenses", RealScreens.expenses)
 
-    @Test fun expenses() = pages("expenses") {
-        val model = remember { ExpensesModel(ShotExpenses(), scope, { 0L }) { } }
-        ExpensesContent(PaddingValues(0.dp), model, ExpenseAccess(Role.TEACHER, canWrite = true, camera = false), EXPENSES_DAY, null)
-    }
+    @Test fun myLeave() = pages("my leave", RealScreens.myLeave)
 
-    @Test fun myLeave() = pages("my leave") { leave(Role.TEACHER) { } }
+    @Test fun teamLeave() = pages("team leave", RealScreens.teamLeave)
 
-    @Test fun teamLeave() = pages("team leave") { leave(Role.PRINCIPAL) { it.enter(Role.PRINCIPAL); it.show(LeaveTab.TEAM) } }
+    @Test fun leaveCalendar() = pages("leave calendar", RealScreens.leaveCalendar)
 
-    @Test fun leaveCalendar() = pages("leave calendar") { leave(Role.PRINCIPAL) { it.enter(Role.PRINCIPAL); it.show(LeaveTab.CALENDAR) } }
+    @Test fun officeNotices() = pages("office notices", RealScreens.officeNotices)
 
-    @Test fun officeNotices() = pages("office notices") {
-        val model = remember { StaffNoticesModel(ShotNotices(), { StepUpAnswer.WrongCode }, scope, { 0L }) { } }
-        OfficeNoticesContent(PaddingValues(0.dp), model, OfficeAccess(Role.STAFF, listed = true, canWrite = true), DAY)
-    }
+    @Test fun feeReviews() = pages("fee reviews", RealScreens.feeReviews)
 
-    @Test fun feeReviews() = pages("fee reviews") { fees { } }
-
-    @Test fun feeReview() = pages("fee review") { fees { it.open(TRIP) } }
-
-    @Composable
-    private fun chat(prepare: (ChatModel) -> Unit = {}) = remember {
-        ChatModel(ShotChats(null), scope, { 0L }) { }.also { runBlocking { it.refreshList() }; prepare(it) }
-    }
-
-    @Composable
-    private fun leave(role: Role, prepare: (LeaveModel) -> Unit) {
-        val model = remember { LeaveModel(ShotLeave(), scope, { 0L }, { DAY }) { }.also(prepare) }
-        LeaveContent(PaddingValues(0.dp), model, LeaveAccess(role, canWrite = true), DAY, null)
-    }
-
-    @Composable
-    private fun fees(prepare: (FeeReviewsModel) -> Unit) {
-        val notices = remember { StaffNoticesModel(NoNotices, { StepUpAnswer.WrongCode }, scope, { 0L }) { } }
-        val fees = remember { FeeReviewsModel(ShotFees(), { StepUpAnswer.WrongCode }, scope, { 0L }) { }.also { runBlocking { it.refresh() }; prepare(it) } }
-        val view = RealApprovalsView(
-            notices = OfficeAccess(Role.PRINCIPAL, listed = false, canWrite = false), fees = FeeAccess(Role.PRINCIPAL, listed = true, canWrite = true),
-            today = DAY, zone = ZONE,
-        )
-        RealApprovalsContent(PaddingValues(0.dp), notices, fees, view)
-    }
+    @Test fun feeReview() = pages("fee review", RealScreens.feeReview)
 
     private val offTreeWithWords = mutableListOf<String>()
 
     /** Draws [screen] and checks its title and every page of its main list, down to the end and back up. */
     private fun pages(where: String, screen: @Composable () -> Unit) {
         talkBackOn()
-        compose.setContent {
-            AsTheAppDoes(fontScale) {
-                StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = rtl) {
-                    // Under a top bar, as the Shell's Scaffold draws every screen: the screen first, then the bar over its
-                    // top, a surface (D-189), so what scrolls up past the list's top is covered as in the app.
-                    Box(Modifier.fillMaxSize().background(StarColors.canvas)) {
-                        Box(Modifier.padding(top = if (underABar) TOP_BAR else 0.dp)) { screen() }
-                        if (underABar) Surface(color = StarColors.surface) { Box(Modifier.fillMaxWidth().height(TOP_BAR)) }
-                    }
-                }
-            }
-        }
+        compose.setContent { RealScreenFrame(rtl, fontScale, underABar, screen) }
         compose.waitForIdle()
         val first = spoken()
         val problems = (titleProblems(where, first) + contextProblems(where, first) + orderProblems(where, first, rtl)).toMutableList()
@@ -184,21 +100,19 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         return true
     }
 
-    private companion object {
-        val TOP_BAR = 64.dp
+    internal companion object {
         const val MAX_PAGES = 40
         const val PAGE = 0.8f
 
-        /** An amount as the app writes one (Western digits, two decimals), or a currency code. */
-        val AMOUNT = Regex("""\d[\d,]*\.\d{2}|\b(CAD|QAR|USD)\b""")
+        /**
+         * An amount as the app's money formatter writes one (`formatMoney`): an ISO 4217 code before or after a number, in
+         * Latin or Arabic-Indic digits, with any grouping and decimal mark. Built from the formatter's shape, not from a
+         * list of currencies, so a new fixture currency cannot slip past (the liaison, review of PR 165); RealScreensAmountTest checks it.
+         */
+        val AMOUNT = Regex("""\b[A-Z]{3}\s-?[0-9٠-٩][0-9٠-٩.,٫٬]*|-?[0-9٠-٩][0-9٠-٩.,٫٬]*\s[A-Z]{3}\b""")
 
         /** The made-up children of the screenshot fixtures. */
         val CHILD = Regex("""Child (One|Two|Three)""")
-        const val TRIP = "fee-1"
-        const val ZONE = "America/Toronto"
-        val DAY = CalendarDate(2026, 12, 14)
-        val EXPENSES_DAY = CalendarDate(2026, 12, 7)
-        val CHAT_VIEW = ChatView(reads = true, canWrite = true, zone = ZONE, polling = false)
     }
 }
 
