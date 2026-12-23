@@ -1,0 +1,58 @@
+package com.starucation.app.ui
+
+import com.starucation.app.AccountKeys
+import com.starucation.core.session.AccountScope
+import com.starucation.core.session.SchoolSession
+import java.security.MessageDigest
+
+/**
+ * The account of each session shown this run, so a refusal is matched to the account its token was for (D-208). Only
+ * one-way hashes are kept, in memory, never on disk: of the token, and the account's key ([AccountKeys.account]). The
+ * newest [KEPT] sessions, cleared at sign-out; a token older than that, or from before this run, is not known, and its
+ * refusal ends nothing. Noted on the IO threads at a start or unlock, read on the main thread: synchronized.
+ */
+internal class Refusals {
+    private val accounts = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > KEPT
+    }
+
+    /** [s] is shown: its token is noted with its account (again after a school is learnt, D-199). */
+    @Synchronized
+    fun note(s: SchoolSession) {
+        val key = hash(s.token)
+        accounts.remove(key)
+        accounts[key] = AccountKeys.account(AccountScope.person(s))
+    }
+
+    /** Sign-out: every noted key goes. */
+    @Synchronized
+    fun clear() = accounts.clear()
+
+    /** The account the session of [token] was for, or null when not shown this run. */
+    @Synchronized
+    fun accountOf(token: String): String? = accounts[hash(token)]
+
+    /** The account of the session shown last, or null. */
+    @Synchronized
+    fun newest(): String? = accounts.values.lastOrNull()
+
+    /** The token's SHA-256 as lower-case hex, in one pass (D-215; HexFormat needs API 34, the app runs from 26). */
+    private fun hash(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray())
+        val out = CharArray(digest.size * 2)
+        for ((k, b) in digest.withIndex()) {
+            val v = b.toInt() and BYTE_MASK
+            out[2 * k] = HEX[v ushr NIBBLE]
+            out[2 * k + 1] = HEX[v and NIBBLE_MASK]
+        }
+        return String(out)
+    }
+
+    companion object {
+        const val KEPT = 16
+        private const val HEX = "0123456789abcdef"
+        private const val BYTE_MASK = 0xFF
+        private const val NIBBLE = 4
+        private const val NIBBLE_MASK = 0x0F
+    }
+}

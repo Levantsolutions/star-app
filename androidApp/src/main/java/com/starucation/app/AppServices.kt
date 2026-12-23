@@ -26,6 +26,11 @@ interface AppServices : SignOutsSettling {
     fun signOut(s: SchoolSession)
     /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
     fun dropRefusedSession(person: String? = null)
+    /** A refusal's account by its one-way key (D-208); by default as [dropRefusedSession] with no person. */
+    val accountRefusals: AccountRefusals get() = object : AccountRefusals {
+        override fun drop(account: String?) = dropRefusedSession(null)
+        override fun forgetChild(account: String) = Unit
+    }
     /** `GET /me` named the school of a running session saved without one (D-199): saved with it for the next start. */
     val schoolLearning: SchoolLearning get() = SchoolLearning { _, _ -> }
     fun offlineStore(s: SchoolSession): OfflineStore
@@ -33,6 +38,27 @@ interface AppServices : SignOutsSettling {
 
     /** The app lock bound to a key (MASVS-GAP-7, D-142); none by default. */
     val sessionLock: SessionLock get() = SessionLock.None
+}
+
+/** What a refusal for good does to an account named by its one-way key ([AccountKeys.account], D-208). */
+interface AccountRefusals {
+    /** As [AppServices.dropRefusedSession], for [account]; null for none known (no last child goes, as whose is unknown). */
+    fun drop(account: String?)
+
+    /** Only [account]'s last child goes: a refusal for an earlier account while another is in. */
+    fun forgetChild(account: String)
+
+    /**
+     * On disk until [drop] or [forgetChild] for [account] has run, so a process end cannot skip the wipe (D-219).
+     * [earlier] is the shown session's key from before it learnt its school, when it has one apart: matched too.
+     */
+    fun mark(account: String, earlier: String? = null) = Unit
+
+    /** The account [mark] named and no wipe has settled yet; null for none. */
+    fun marked(): String? = null
+
+    /** Every key the mark holds, in order: [marked] first, then its earlier key when it has one (an ordered set). */
+    fun markedKeys(): Set<String> = linkedSetOf<String>().apply { marked()?.let(::add) }
 }
 
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
