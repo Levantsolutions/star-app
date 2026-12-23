@@ -529,8 +529,11 @@ class AppViewModel @VisibleForTesting constructor(
          * the session is not sealed (no key on this phone): the activity's lock then only covers the screen, as before.
          */
         fun lockNow(): Boolean {
-            val s = _screen.value as? Screen.Signed ?: return _screen.value is Screen.Locked
+            // Every lock counts, also one while already locked: an unlock still reading the session then shows nothing
+            // (D-217).
+            val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
+            locks++
             account.reset()
             recoveryHint.clear()
             dropKept()
@@ -543,6 +546,7 @@ class AppViewModel @VisibleForTesting constructor(
 
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
         fun unlocked() {
+            val lockedAt = locks
             viewModelScope.launch {
                 @Suppress("TooGenericExceptionCaught")
                 val opened = try { newSessions.afterSaves { withContext(io) { openAtStart() } } } catch (e: CancellationException) {
@@ -555,9 +559,20 @@ class AppViewModel @VisibleForTesting constructor(
                 // what sign-out wipes gone (D-153). A store that cannot be read now (the exception above) only asks to
                 // sign in again and sweeps nothing, as at a start (D-139): it may be a moment's failure.
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
-                if (_screen.value is Screen.Locked) _screen.value = if (openedNothing) withContext(io) { forget() } else opened
+                if (_screen.value !is Screen.Locked) return@launch
+                if (locks != lockedAt) {
+                    // Locked again while it was read (the app sent away at once): what it read is dropped and the key
+                    // closed, so nothing shows under the activity's lock and the next unlock asks for the key (D-217).
+                    dropKept()
+                    graph.sessionLock.closeLock()
+                    return@launch
+                }
+                _screen.value = if (openedNothing) withContext(io) { forget() } else opened
             }
         }
+
+        /** How many times the session was locked: an unlock's read applies only if none came while it ran (D-217). */
+        private var locks = 0
 
         /**
          * The key is gone for good (the screen lock removed), or the person chose to sign in again from the lock: the

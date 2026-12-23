@@ -169,6 +169,50 @@ class AppLockKeyFlowTest {
     }
 
     @Test
+    fun aLockWhileAnUnlockReadsNeverShowsTheSessionAndTheNextUnlockAsksForTheKey() {
+        // D-217: the prompt opened the key and its unlock is reading the session when the app is sent away and locked
+        // again. What it read never shows under the activity's lock, the key is closed again, nothing is wiped, and
+        // the next unlock reads the session afresh.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        m.locking.unlocked(); idle() // its read of the session waits for the IO threads
+        assertTrue(m.locking.lockNow(), "locked again: the activity keeps its lock")
+        repeat(3) { io.release(); idle() }
+        assertTrue(seen.none { it is Screen.Signed }, "the session was never shown: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value, "still on the lock, so the next unlock asks for the key")
+        assertFalse(fake.open, "the key the read used is closed again")
+        assertEquals(0, fake.accountFilesWiped, "nothing is wiped: the session is the same person's")
+        assertEquals(session, fake.saved)
+        fake.open = true // the next prompt opened the key
+        m.locking.unlocked()
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aLockWhileAnUnlockOpensNothingWipesNothing() {
+        // D-217: an unlock that opened nothing, locked again before it ended, leaves the lock as it is: the next unlock
+        // decides, rather than a wipe the person never saw the reason for.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        m.locking.unlocked(); idle() // the key stayed closed
+        assertTrue(m.locking.lockNow())
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals(session, fake.saved)
+    }
+
+    @Test
     fun theActivityLiftsItsLockOnlyWhenTheViewModelLeftItsOwn() {
         // D-214 (re-verifier's low): MainActivity lifts its lock only when keyGone acted.
         val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
