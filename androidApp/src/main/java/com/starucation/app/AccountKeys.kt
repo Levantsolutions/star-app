@@ -123,7 +123,11 @@ internal object RefusedMark {
             all.flatten().forEach { edit.remove(it + CHILD) }
             write(edit, emptyList())
         } else if (all.any { it.first() == account }) {
-            write(prefs.edit(), all.filterNot { it.first() == account })
+            // Every key of the entries it drops loses its last child in the same commit (D-226 review): only the first
+            // key's child was forgotten before, and the others would no longer be named by any mark.
+            val edit = prefs.edit()
+            all.filter { it.first() == account }.flatten().forEach { if (it != ALL) edit.remove(it + CHILD) }
+            write(edit, all.filterNot { it.first() == account })
         }
     }
 

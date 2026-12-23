@@ -559,7 +559,8 @@ class AppViewModel @VisibleForTesting constructor(
                 else -> null
             }
             val live = keys?.account
-            val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
+            // Both of the token's keys in one read (D-226 review): an IO re-note between two reads cannot split them.
+            val (refusedAccount, refusedEarlier) = token?.let(refusals::entryOf) ?: run { unmatchedRefusals++; return }
             // The locked session's own token (D-225): an unlock's read may have noted it since under the key with its school
             // learnt, so its key differs from the lock's; the same token is the same session, never another person's.
             val lockedToken = screen is Screen.Locked && keys?.isFor(token) == true
@@ -583,7 +584,7 @@ class AppViewModel @VisibleForTesting constructor(
                 live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
                 else -> {
                     // On disk first (D-219), with the account's key from before it learnt its school (D-226).
-                    graph.accountRefusals.mark(refusedAccount, refusals.earlierOf(token))
+                    graph.accountRefusals.mark(refusedAccount, refusedEarlier)
                     dropKept() // the words kept at its 401 are the refused person's (D-131)
                     newSessions.dropRefusedAfterSaves(refusedAccount)
                 }
@@ -869,7 +870,10 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
 internal fun earlierKeyOf(s: SchoolSession): String? =
     AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
-/** A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. */
+/**
+ * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
+ * reads a shown session's keys through it (D-226), where its token's hash goes unused.
+ */
 internal class LockedKeys private constructor(val account: String, val earlier: String?, private val token: String) {
     companion object {
         fun of(s: SchoolSession) =

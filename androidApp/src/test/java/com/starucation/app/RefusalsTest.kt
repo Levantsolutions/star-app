@@ -54,6 +54,9 @@ class RefusalsTest {
         assertNull(r.earlierOf("T9"))
         r.alias("T2", scoped)
         assertEquals(AccountKeys.account(AccountScope.earlierPerson(scoped)), r.earlierOf("T2"), "an alias takes both keys")
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.accountOf("T2"), "with its own key")
+        assertEquals<Pair<String, String?>?>(r.accountOf("T2")!! to r.earlierOf("T2"), r.entryOf("T2"), "one read gives both")
+        assertNull(r.entryOf("T9"))
     }
 
     @Test

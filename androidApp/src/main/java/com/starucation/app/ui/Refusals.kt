@@ -50,6 +50,10 @@ internal class Refusals {
     @Synchronized
     fun earlierOf(token: String): String? = accounts[hash(token)]?.second
 
+    /** Both of [token]'s keys in one read (D-226 review): its account's, and its earlier one or null; null when not noted. */
+    @Synchronized
+    fun entryOf(token: String): Pair<String, String?>? = accounts[hash(token)]
+
     /** The account of the session shown last, or null. */
     @Synchronized
     fun newest(): String? = accounts.values.lastOrNull()?.first

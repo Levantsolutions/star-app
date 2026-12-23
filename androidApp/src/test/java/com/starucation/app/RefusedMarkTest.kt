@@ -283,8 +283,11 @@ class RefusedMarkTest {
         assertEquals(listOf(listOf("b"), listOf("a", "a-earlier")), RefusedMark.marks(ui))
         RefusedMark.settle(ui, "a-earlier")
         assertEquals(2, RefusedMark.marks(ui).size, "only an account's own key settles its mark")
+        ui.edit().putString("a.child", "h").putString("a-earlier.child", "h").putString("b.child", "h").commit()
         RefusedMark.settle(ui, "a")
         assertEquals(listOf(listOf("b")), RefusedMark.marks(ui))
+        // D-226 review (low 2): the settled entry's every key loses its last child; another entry's keys keep theirs.
+        assertEquals(listOf("b.child"), ui.all.keys.filter { it.endsWith(".child") })
         ui.edit().putString("a.child", "h").putString("a-earlier.child", "h").putString("b.child", "h").commit()
         RefusedMark.mark(ui, "a", "a-earlier")
         RefusedMark.settle(ui)
