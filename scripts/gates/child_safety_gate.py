@@ -17,7 +17,8 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
      may name the field or code it could not read: name or wire, or $it directly inside `wire?.let { }`. The
      allowance goes by the variable's name, so it trusts those names to hold a field or a code. A throwable class of
      the app's own that takes a string must be named ...Exception (so its calls are checked) and take one string at
-     most, and its supertype call may pass a parameter on but not build text from it. This reads source text, not
+     most, and its supertype call (or a secondary constructor's super/this call) may pass a parameter on but not
+     build text from it. This reads source text, not
      types: a throwable that extends another of the app's own, or a message from a function reference, is left to
      review (D-170);
   6. declares a data class with a property (val or var; String, a list, set or map of strings) that holds a person's
@@ -232,16 +233,40 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
     return out
 
 
+def strings_blanked(code: str) -> str:
+    """[code] with the inside of every string literal blanked, so braces and words in text are not read as code."""
+    out, in_str, i = [], False, 0
+    while i < len(code):
+        c = code[i]
+        if in_str:
+            if c == "\\":
+                out.append("  ")
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+                out.append(c)
+            else:
+                out.append("\n" if c == "\n" else " ")
+        else:
+            if c == '"':
+                in_str = True
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def inside_wire_let(code: str, pos: int) -> bool:
     """True when the innermost braces around [pos] are those of `wire?.let { }` (so `$it` is the wire code)."""
-    depth, i = 0, pos - 1
+    plain = strings_blanked(code[:pos])
+    depth, i = 0, len(plain) - 1
     while i >= 0:
-        c = code[i]
+        c = plain[i]
         if c == "}":
             depth += 1
         elif c == "{":
             if depth == 0:
-                return bool(re.search(r"\bwire\?\.let\s*$", code[:i]))
+                return bool(re.search(r"\bwire\?\.let\s*$", plain[:i]))
             depth -= 1
         i -= 1
     return False
@@ -277,7 +302,9 @@ def exception_problems(text: str) -> list:
         before = code[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
         # the same with the supertype on the next line, `) : IllegalStateException(m)`.
-        supertype = re.search(r"(\b(class|object)\b[^=?{]*|^\s*\))(?<!\?)\s*:\s*$", before)
+        # A named class's or object's header (its parameters may hold `?` and `=`, but not a body's `{`), or the
+        # header's last line; an anonymous `object : X(...)` is a call like any other.
+        supertype = re.search(r"(\b(class|object)\s+\w+(\s*<[^>]*>)?([^{]*?\))?|^\s*\))\s*(?<!\?):\s*$", before)
         if re.search(r"\bclass\s+$", before):
             continue  # the declaration of a class with that name
         end = balanced(code, m.end() - 1, "(", ")")
@@ -299,6 +326,16 @@ def exception_problems(text: str) -> list:
             if text is not message and text != message and text.startswith('"'):
                 values += message_values(kind, text, False)
         report(m.start(), end, kind, values)
+    for m in re.finditer(r"\bconstructor\s*\(", code):
+        params_end = balanced(code, m.end() - 1, "(", ")")
+        call = re.match(r"\s*:\s*(super|this)\s*\(", code[params_end:])
+        if call:
+            start = params_end + call.start(1)
+            end = balanced(code, params_end + call.end() - 1, "(", ")")
+            # Text built here from the parameters ("$m", "x" + m) would become a throwable's message.
+            for arg in top_level_args(code[params_end + call.end():end - 1]):
+                if '"' in arg:
+                    report(start, end, call.group(1), message_values(call.group(1), arg, False))
     for m in LAZY_CHECK.finditer(code):
         end = balanced(code, m.end() - 1, "(", ")")
         bodies = []

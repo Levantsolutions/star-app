@@ -88,7 +88,11 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'class ApiException(code: String, detail: String) : Exception("$code $detail")',
                        'throw ApiException("fixed", "x $note")',
                        'wire?.let { notes.forEach { throw JsonShapeException("bad $it") } }',
-                       "class Oops(m: String = foo()) : RuntimeException(m)"):
+                       "class Oops(m: String = foo()) : RuntimeException(m)",
+                       'wire?.let { notes.forEach { val s = "}"; throw JsonShapeException("bad $it") } }',
+                       'x?.let { val s = "wire?.let {"; throw JsonShapeException("bad $it") }',
+                       "throw object : RuntimeException(note) {}",
+                       'constructor(m: String) : super("x $m")'):
             self.assertTrue(gate.exception_problems(source), source)
 
     def test_a_json_reader_may_name_its_field(self):
@@ -101,7 +105,10 @@ class ChildSafetyGateTest(unittest.TestCase):
                        "class JsonShapeException(message: String) : IllegalArgumentException(message)",
                        'class Gone : GeneralSecurityException("the app lock key can no longer be used")',
                        'class NetworkUnavailable(cause: Throwable? = null) : Exception("network unavailable", cause)',
-                       "catch (ignored: IllegalArgumentException) { throw JsonShapeException(name) }"):
+                       "catch (ignored: IllegalArgumentException) { throw JsonShapeException(name) }",
+                       "class FooException(m: String?) : RuntimeException(m)",
+                       'class FooException(m: String = "x") : RuntimeException(m)',
+                       "constructor(m: String) : super(m)", "constructor(a: Int) : this(a, 0)"):
             self.assertEqual([], gate.exception_problems(source), source)
 
     def test_a_data_class_with_a_name_needs_its_own_to_string(self):
