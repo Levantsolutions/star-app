@@ -9,7 +9,10 @@
 - No hard-coded user-facing text in Kotlin UI code: Text("..."), contentDescription = "...",
   label/title/text = "..." with letters in them.
 - Glossary rules that can be checked mechanically: never the misspelt Arabic product name,
-  never الأسرة for family.
+  never الأسرة for family; Western digits only in Arabic (no ٠-٩); "download" is تحميل (never تنزيل) and "export"
+  is تصدير wherever English says so.
+- A translation identical to English (with words in it) must be listed in config/strings-same-as-english.txt with a
+  reason (a cognate, the wordmark), so an untranslated copy cannot slip in; a stale entry fails too.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -33,6 +36,11 @@ INFORMAL = {
 }
 HARD_CODED = re.compile(r'''(?:\bText\(\s*|contentDescription\s*=\s*|\b(?:label|title|text|placeholder)\s*=\s*)"([^"]*\p{L}[^"]*)"'''
                         .replace(r"\p{L}", r"[^\W\d_]"))
+SAME_AS_ENGLISH = ROOT / "config/strings-same-as-english.txt"
+EASTERN_DIGITS = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
+WORDS = re.compile(r"[A-Za-z]{3}")
+# English word -> the Arabic glossary word it must be, and the words that must not stand for it.
+AR_GLOSSARY = {r"\bdownload": ("تحميل", ("تنزيل",)), r"\bexport": ("تصدير", ())}
 FORBIDDEN_AR = {"ستاريكيشن": "Arabic product name is ستاريوكيشن", "الأسرة": "use العائلة for family"}
 
 
@@ -78,8 +86,51 @@ def compare(en, tr, key: str, quantities: set[str]) -> list[str]:
     return out
 
 
+def texts_of(value) -> list[str]:
+    return list(value.values()) if isinstance(value, dict) else value if isinstance(value, list) else [value]
+
+
+def same_as_english(en: dict, tr: dict) -> set[str]:
+    """Keys whose translation repeats English word for word (with words in it, not only placeholders or numbers)."""
+    out = set()
+    for k in en.keys() & tr.keys():
+        a, b = en[k], tr[k]
+        if isinstance(a, dict):
+            pairs = [(a.get(q, a.get("other", "")), t) for q, t in b.items()]
+        elif isinstance(a, list):
+            pairs = list(zip(a, b))
+        else:
+            pairs = [(a, b)]
+        if any(x == y and WORDS.search(y) for x, y in pairs):
+            out.add(k.split(":", 1)[1])
+    return out
+
+
+def arabic_problems(en: dict, ar: dict) -> list[str]:
+    out = []
+    for k in sorted(en.keys() & ar.keys()):
+        english = " ".join(texts_of(en[k]))
+        arabic = " ".join(texts_of(ar[k]))
+        if EASTERN_DIGITS.search(arabic):
+            out.append(f"Arabic {k}: Eastern Arabic digits; the app writes Western digits")
+        for pattern, (word, never) in AR_GLOSSARY.items():
+            if re.search(pattern, english, re.IGNORECASE) and word not in arabic:
+                out.append(f"Arabic {k}: English says {pattern[2:]}; the glossary word is {word}")
+            out += [f"Arabic {k}: {bad} is not the glossary word; use {word}" for bad in never if bad in arabic]
+    return out
+
+
 def main() -> None:
     problems: list[str] = []
+    allowed_same = {}
+    for n, line in enumerate((read_text(SAME_AS_ENGLISH) or "").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("|")
+        if len(parts) != 3 or not parts[2].strip():
+            problems.append(f"config/strings-same-as-english.txt:{n}: needs `language|key|reason`, with a reason")
+            continue
+        allowed_same[(parts[0].strip(), parts[1].strip())] = n
     en = catalogue(EN)
     for k, v in en.items():
         if k.startswith("plurals:") and set(v) != ENGLISH_QUANTITIES:
@@ -89,6 +140,16 @@ def main() -> None:
             problems.append(f"missing catalogue: {rel(path)}")
             continue
         tr = catalogue(path)
+        same = same_as_english(en, tr)
+        for key in sorted(same):
+            if (language, key) not in allowed_same:
+                problems.append(f"{language} {key}: the same as English; translate it, or list it in "
+                                f"config/strings-same-as-english.txt with why")
+        for (lang, key), n in allowed_same.items():
+            if lang == language and key not in same:
+                problems.append(f"config/strings-same-as-english.txt:{n}: stale, {language} {key} is no longer the same")
+        if language == "Arabic":
+            problems += arabic_problems(en, tr)
         for k in sorted(en.keys() - tr.keys()):
             problems.append(f"missing in {language}: {k}")
         for k in sorted(tr.keys() - en.keys()):
