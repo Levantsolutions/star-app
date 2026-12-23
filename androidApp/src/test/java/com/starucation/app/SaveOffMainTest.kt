@@ -319,7 +319,7 @@ class SaveOffMainTest {
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
         assertIs<Screen.Signed>(m.screen.value)
         io.held = mutableListOf()
-        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T1"); idle()
         assertIs<Screen.Refused>(m.screen.value)
         assertEquals(emptyList(), fake.events, "the wipe waits for the IO threads (D-206)")
         io.release(); idle()
@@ -334,7 +334,7 @@ class SaveOffMainTest {
         fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
         io.held = mutableListOf()
-        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T1"); idle()
         m.startAgain()
         answers(fake, id = "u2")
         m.signIn("someone else", "secret"); idle()
@@ -354,7 +354,7 @@ class SaveOffMainTest {
         fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
         io.held = mutableListOf()
-        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T1"); idle()
         m.viewModelScope.cancel() // the activity finished while the wipe waited
         io.release(); idle()
         assertEquals(listOf("drop:u1"), fake.events)
@@ -367,7 +367,7 @@ class SaveOffMainTest {
         fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
         m.viewModelScope.cancel()
-        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T1"); idle()
         assertEquals(listOf("drop:u1"), fake.events)
     }
 
@@ -454,6 +454,61 @@ class SaveOffMainTest {
         assertEquals("T-u2", (m.screen.value as? Screen.Signed)?.session?.token)
         assertEquals("T-u2", fake.saved?.token, "the save that ran first is never wiped for another's refusal")
         assertEquals(listOf("clear", "save:T-u2", "child:u1"), fake.events)
+    }
+
+    @Test
+    fun aRefusalBeforeTheNextSignInsSaveWipesFirstAndTheSaveStands() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, token = "T1"); idle() // a 401; nobody is in now
+        io.held = mutableListOf()
+        m.sessionEnded(null, refused, token = "T1"); idle() // the earlier account refused first: its wipe waits
+        answers(fake, id = "u2")
+        m.signIn("someone else", "secret"); idle()
+        m.submitCode("123456"); idle() // the next person's save queues behind the wipe
+        io.releaseNewestFirst(); idle()
+        assertEquals(listOf("clear", "drop:u1", "save:T-u2"), fake.events, "the wipe, then the save, whatever the IO order")
+        assertEquals("T-u2", fake.saved?.token)
+        assertEquals("T-u2", (m.screen.value as? Screen.Signed)?.session?.token)
+    }
+
+    @Test
+    fun aRefusalForAnEarlierAccountAfterTheNextOnes401KeepsWhatWaitsForTheNextOne() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, token = "T1"); idle() // u1's 401
+        answers(fake, id = "u2")
+        m.signIn("someone else", "secret"); idle()
+        m.submitCode("123456"); idle()
+        m.sessionEnded(null, token = "T-u2"); idle() // u2's 401: u2's offline copy and checkouts wait for u2 (D-139)
+        m.sessionEnded(null, refused, token = "T1"); idle() // u1's late refusal, nobody in
+        assertEquals(listOf("clear", "save:T-u2", "clear", "child:u1"), fake.events, "nothing of u2's is wiped")
+    }
+
+    @Test
+    fun aRefusalMatchingNoAccountWipesNothingAndEndsNothing() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, refused); idle() // no token: unsure, so the account in is kept
+        m.sessionEnded(null, token = "T1"); idle() // a 401; nobody is in now
+        m.sessionEnded(null, refused, token = "T-never-shown"); idle()
+        assertEquals(listOf("clear"), fake.events, "only the 401's clear: the refusals wiped nothing")
+        assertIs<Screen.SignIn>(m.screen.value)
+        assertEquals(2, m.unmatchedRefusals, "they are only counted")
+    }
+
+    @Test
+    fun signOutForgetsTheKeysARefusalIsMatchedBy() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.signOut((m.screen.value as Screen.Signed).session); idle() // sign-out wipes everything of the account itself
+        m.sessionEnded(null, refused, token = "T1"); idle() // a read of the signed-out session, refused late
+        assertEquals(emptyList(), fake.events.filter { it.startsWith("drop") || it.startsWith("child") })
+        assertEquals(1, m.unmatchedRefusals)
     }
 
     @Test

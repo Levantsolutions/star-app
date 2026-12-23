@@ -122,7 +122,11 @@ class AppViewModel @VisibleForTesting constructor(
      * one shown, or the one locked (noted at the lock, so nothing of the session itself stays while locked).
      */
     private val refusals = Refusals()
-    private var lockedAccount: String? = null
+    // Set on the IO threads at a start's lock (null) and on the main thread at a lock: read on the main thread.
+    @Volatile private var lockedAccount: String? = null
+    /** Refusals that matched no account noted this run: counted only, nothing else is kept of them (D-208). */
+    internal var unmatchedRefusals = 0
+        private set
 
     private var flow: SignInFlow? = null
 
@@ -473,13 +477,15 @@ class AppViewModel @VisibleForTesting constructor(
      * A refusal for good (403 `student_web_only`) for the session of [token], matched to its own account (D-208):
      * - the account in (shown, or locked): it ends, everything of it goes with its last child, the refusal's screen shows;
      * - an earlier account while another is in: only the earlier one's last child goes; the account in is untouched;
-     * - no account in: everything of the refused account goes, and the screen stays (a sign-in may be under way; the
-     *   platform refuses that person's next sign-in itself).
-     * A token not seen this run, while an account is in, is not that account's and ends nothing.
+     * - no account in: when the refused account is the last one shown, everything of it goes, its kept work too, and the
+     *   screen stays (a sign-in may be under way; the platform refuses that person's next sign-in itself); when another
+     *   account was shown after it, whose data may wait for it after a 401 (D-139), only the refused one's last child goes.
+     * A refusal whose token matches no account noted this run (or that came with none) wipes nothing and ends nothing:
+     * when unsure, the account in and the children's data are kept (fail closed). It is only counted, in memory.
      */
     private fun refused(refusal: Refusal, token: String?) {
         val live = liveAccount
-        val refusedAccount = if (token == null) live else refusals.accountOf(token)
+        val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
         when {
             live != null && refusedAccount == live -> {
                 account.reset()
@@ -492,8 +498,11 @@ class AppViewModel @VisibleForTesting constructor(
                 flow = newFlow()
                 _screen.value = Screen.Refused(refusal)
             }
-            live != null -> refusedAccount?.let(newSessions::forgetChildAfterSaves)
-            else -> newSessions.dropRefusedAfterSaves(refusedAccount)
+            live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
+            else -> {
+                dropKept() // the words kept at its 401 are the refused person's (D-131)
+                newSessions.dropRefusedAfterSaves(refusedAccount)
+            }
         }
     }
 
@@ -563,6 +572,9 @@ class AppViewModel @VisibleForTesting constructor(
 
 
     fun signOut(session: SchoolSession) {
+        // Everything of the account goes at sign-out; so do the one-way keys a refusal is matched by (D-208).
+        refusals.clear()
+        lockedAccount = null
         account.reset()
         recoveryHint.clear()
         dropKept()

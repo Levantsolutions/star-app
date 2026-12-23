@@ -189,6 +189,16 @@ class AppViewModelStartAndSignInAgainTest {
     }
 
     @Test
+    fun aRefusalAfterThe401DropsThatPersonsKeptWork() {
+        val fake = Fake()
+        val m = signedThen401(fake)
+        m.sessionEnded(null, Refusal.STUDENT_WEB_ONLY, token = "T"); idle() // that session, refused for good (D-208)
+        assertEquals(listOf<String?>("u1"), fake.dropped)
+        m.signInAs(fake, "u1")
+        assertNull(m.kept.take(assertIs<Screen.Signed>(m.screen.value).session.token), "the words went with the account")
+    }
+
+    @Test
     fun theSamePersonSigningInAgainGetsTheirWorkBackOnce() {
         val fake = Fake()
         val m = signedThen401(fake)
@@ -215,7 +225,7 @@ class AppViewModelStartAndSignInAgainTest {
     fun aRefusalEndsTheSessionForGoodAndKeepsNothing() {
         val fake = Fake(saved = SchoolSession(ApiHost.production, "T", future, me()))
         val m = vm(fake)
-        m.sessionEnded(work, Refusal.STUDENT_WEB_ONLY)
+        m.sessionEnded(work, Refusal.STUDENT_WEB_ONLY, token = "T")
         idle()
         assertEquals(Screen.Refused(Refusal.STUDENT_WEB_ONLY), m.screen.value)
         assertEquals(listOf<String?>("u1"), fake.dropped)
