@@ -628,7 +628,10 @@ Tests: `CT/session/SessionAndSignOutTest.kt` (`thePhoneIsWipedBeforeAnyNetworkCa
   from invented placeholder names such as "Child One" and "Teacher One" (`AT/screenshots/*.kt`). Two files do
   not: `AT/screenshots/ExpenseScreenshots.kt` and `AT/screenshots/LeaveScreenshots.kt` use realistic invented
   names (Jordan Lee, Riley Chen, Morgan Avery, Casey Brook, Alex Morgan, Sam Taylor) that are not in the demo
-  dataset. D-061 requires demo data only. GAP-17. Unverified: the images themselves were not opened one by one.
+  dataset. D-061 requires demo data only. GAP-17 (fixed in D-141). D-178 found one more, "Ms Laila Hassan" (and its
+  Arabic) in the approval review shots, replaced it with the demo school's staff member, and the demo gate now refuses a
+  titled name in the screenshot tests that is not in the demo dataset or a placeholder. Unverified: the images themselves
+  were not opened one by one.
 
 ## Gaps
 
