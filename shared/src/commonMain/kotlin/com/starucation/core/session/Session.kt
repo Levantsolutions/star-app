@@ -17,7 +17,7 @@ data class SchoolSession(
     fun isExpired(nowMillis: Long): Boolean = nowMillis >= expiresAtMillis
 
     /** Stable, non-personal key for per-school storage (cache, drafts). Never contains names or IDs. */
-    val storageKey: String get() = "school-" + stableHash(host.origin + "|" + me.id)
+    val storageKey: String get() = "school-" + stableHash(AccountScope.storage(this))
 
     override fun toString(): String = "SchoolSession(role=${me.role}, token=<redacted>)"
 }

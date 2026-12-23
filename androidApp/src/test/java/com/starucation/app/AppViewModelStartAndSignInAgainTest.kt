@@ -84,6 +84,8 @@ class AppViewModelStartAndSignInAgainTest {
         override fun clearSession() { cleared++; saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { dropped += personId; saved = null }
+        val learnt = mutableListOf<Pair<String, String>>()
+        override val schoolLearning = SchoolLearning { s, schoolId -> learnt += s.token to schoolId }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
@@ -123,6 +125,21 @@ class AppViewModelStartAndSignInAgainTest {
     fun aSavedSessionOpensSigned() {
         val m = vm(Fake(saved = SchoolSession(ApiHost.production, "T", future, me())))
         assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aMeAnswerWithTheSchoolIsLearntOnlyForTheSamePersonsSessionStillShown() {
+        // D-199: a session saved without its school learns it from GET /me; keys move at the next start.
+        val fake = Fake(saved = SchoolSession(ApiHost.production, "T", future, me()))
+        val m = vm(fake)
+        val shown = (m.screen.value as Screen.Signed).session
+        m.learnSchool(shown, me().copy(schoolId = "school-a")); idle()
+        assertEquals(listOf("T" to "school-a"), fake.learnt)
+        m.learnSchool(shown, me(id = "u2").copy(schoolId = "school-b")); idle()
+        m.learnSchool(shown, me()); idle() // no school in the answer
+        m.learnSchool(shown.copy(token = "other"), me().copy(schoolId = "school-c")); idle() // not the session shown
+        m.learnSchool(shown.copy(me = shown.me.copy(schoolId = "school-a")), me().copy(schoolId = "school-d")); idle() // knows it
+        assertEquals(listOf("T" to "school-a"), fake.learnt, "nothing else is learnt")
     }
 
     @Test
