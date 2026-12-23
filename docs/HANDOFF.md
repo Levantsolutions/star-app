@@ -71,6 +71,12 @@ money-and-names check over the demo screens; (3) signing in RealScreens; (4) inb
 `claude/school-scoped-keys` (draft PR); next are signing in `RealScreens.kt`, inbox in `RealScreens.kt`, and the
 palette gate skipping comments, as listed below. The display size kept before an answer carried `schoolId` is reset
 once (D-199); the owner may want to know.
+**Update (23 Dec, morning):** #172 (D-199) merged. Open: #173 (D-200) and #174 (D-201) **Blocked**, for the owner under
+the Compose and AGP 9 upgrade question (D-194): TalkBack's links name a list item put aside past the viewport's end, with
+its words; checks unchanged, no allowance. #175 (D-202) and #176 (D-203, on #175) ready. This branch: D-205 (last child
+never written after a wipe). Done locally on `claude/palette-gate-float-colours`, not yet a PR: D-204 (on #176). Next, in
+the liaison's order: D-204's PR, then a sealed-session test for D-199's learn path, the D-199 "on" carry-back, and a
+Swift-aware palette reading; D-203's line checks that count quotes, and D-204's not-caught forms, are on the list.
 **Session handover (23 Dec, early morning):** this session stopped near its context limit after D-198. Merged this session:
 #163 to #169 (D-190 to D-196). Open: #170 (D-197, announcements) and the D-198 PR (this text). Next, in order, all accepted
 by the liaison and needing no owner approval: **first, inserted by the liaison (23 Dec), tier T3, child safety and tenancy:** move every on-phone key onto (schoolId, id) per the platform contract's final User shape (train 61, MOBILE-USER-ID-SCOPE; contract `User = { id, name, role, schoolName, schoolId }`). `schoolId` is opaque: compare for equality only, never parse, show, log or send it to scope a request. User ids are unique only within a school. This covers the held checkouts, the offline copy, the pending sign-outs, the display-size key and anything else keyed by user id. Keep the earlier key while a server's answer has no `schoolId`. Tests: two accounts with the same id in different schools never see each other's data; an answer without `schoolId` keeps the earlier key. Needs an independent review and a re-verifier. No new library or permission. Then (3) signing's list, page and fill in `RealScreens.kt` (then D-192 and D-193
