@@ -180,7 +180,9 @@ class AppViewModel @VisibleForTesting constructor(
         graph.sessionLock.lockedSession()?.let { locked ->
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
             // Sealed at the start: whose it is cannot be read, and no screen of it has asked anything yet (D-208).
-            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role).also { lockedAccount = null }
+            // The lock's account is left as it is: null at a start (a new ViewModel), the locked account at an unlock, so a
+            // refusal while still locked is matched (D-208, D-223 review).
+            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
             // A refusal's mark left by a process end: that account goes whole, its files too (D-219, review round 1).
@@ -600,8 +602,6 @@ class AppViewModel @VisibleForTesting constructor(
             val mine = ++unlocks
             // The key is every window's: another window's lock may close it under this read (D-223).
             val closedAt = graph.sessionLock.closes
-            // A read that ends on the lock keeps the lock's account, so a refusal while still locked is matched (D-223).
-            val lockedAccountAt = lockedAccount
             viewModelScope.launch {
                 // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
                 unlocking++
@@ -627,14 +627,12 @@ class AppViewModel @VisibleForTesting constructor(
                     // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217).
                     dropKept()
                     if (unlocks == mine) graph.sessionLock.closeLock()
-                    lockedAccount = lockedAccountAt
                     return@launch
                 }
                 if (opened is Screen.Locked && graph.sessionLock.closes != closedAt) {
                     // The key was closed since this unlock began (another window's lock): not a key that failed to
                     // open, so nothing is wiped; this window stays on its lock, with its account, and its button asks
                     // for the key again (D-223). Nothing kept to drop: it was locked already.
-                    lockedAccount = lockedAccountAt
                     return@launch
                 }
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome

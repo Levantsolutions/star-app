@@ -379,6 +379,25 @@ class AppLockKeyFlowTest {
     }
 
     @Test
+    fun anotherWindowsLockBetweenTheReadsTwoLooksSettlesNoRefusalMark() {
+        // D-223 re-verifier (L-b): with a refusal's mark waiting, the stay settles nothing; the next unlock reads the
+        // session and settles it whole, never showing it (D-219).
+        val fake = Fake(session, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        val m = vm(fake)
+        fake.open = true
+        fake.closeAtRead = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.refusedDrops, "nothing settled while the key was closed")
+        assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)), fake.mark)
+        fake.open = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "never shown")
+        assertEquals(1, fake.refusedDrops)
+    }
+
+    @Test
     fun aRefusalAfterAnotherWindowsLockStillEndsTheLockedAccount() {
         // D-223 review (M2): staying on the lock keeps the lock's account, so a late refusal for it is matched (D-208).
         val fake = Fake(session, sealed = true, open = true)

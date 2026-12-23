@@ -1,7 +1,7 @@
 # Handoff (current state, 2026-12-22)
 
 
-## Handover to the owner (27 Dec 2026), star-app
+## Handover to the owner, star-app (written 23 Dec 2026 for the 27 Dec handover)
 
 What the app does now, by area. Everything below is merged on main since 15 Dec (PRs #70 to #194).
 
@@ -42,18 +42,18 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
   - lock wipes (#124, #125)
   - photos (#126)
   - replaced tokens (#127, #193)
-  - lock choice per account (#128)
-  - keys by school and id (#172)
+  - lock choice per account (#128), and an "on" choice kept through a server rollback (#182)
+  - keys by school and id (#172), and a sealed session learning its school at the unlock (#180)
   - last child (#177)
-  - refusal wipes off the main thread, matched by token, surviving a process end (#179 to #182, #192, #194)
+  - refusal wipes off the main thread, matched by token, surviving a process end (#179, #181, #192, #194)
   - unlock races (#187, #189, #190)
 - **Child safety:**
   - regression gate (#118), its readings (#156, #176, #184, #188) and data flow (#144)
   - demo-only names in screenshots (#151)
   - TalkBack carries no child's name or amount (#170, #171)
   - the end-to-end wipe audit (#191)
-- **Accessibility and TalkBack:** names and 48 dp (#141), Arabic right to left and headings (#143), the sweeps and orders (#153 to #155, #160 to #169).
-- **Layout:** tablets (#130, #135), 200% text (#131), the navigation rail (#136), windows follow the display size (#163).
+- **Accessibility and TalkBack:** names and 48 dp (#141), Arabic right to left and headings (#143), the sweeps and orders (#153 to #155, #160 to #162, #164 to #168).
+- **Layout:** tablets (#130, #135), 200% text (#131), the navigation rail (#136), windows follow the display size (#163, #169).
 - **Offline and forms:**
   - offline sweep (#146)
   - nothing typed reaches saved state (#148, #152)
@@ -87,7 +87,7 @@ Owner items (only the owner can do these):
 - Run the device test round in HANDOFF's known issues (app lock on Android 9/10 and 14, TalkBack, Android 16 rendering), on a Dev build when you ask for one.
 - Add the Firebase secrets `STARUCATION_FCM_*` and `STARUCATION_DEV_FCM_*`. Provide the app-config signing keys and a Dev address the app can reach.
 - On the Control Plane, set the native sign-in and pupil switches.
-- Publish assetlinks and apple-app-site-association on starucation.com.
+- Publish assetlinks and apple-app-site-association on the app's own website.
 - Get the native language review of Arabic, French and German.
 - Get counsel on a typed name as consent for permission slips (D-081).
 - Decide GAP-4 (pinning), GAP-10 (X-App-Version and version numbering), GAP-12, GAP-13 and GAP-14.

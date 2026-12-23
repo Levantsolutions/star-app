@@ -93,6 +93,9 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         keys.delete()
     }
 
+    /** Every [close], whoever made it: a lock, a 401's or expiry's session gone, a turn-off (D-223). */
+    private val closeCount = java.util.concurrent.atomic.AtomicInteger()
+
     /** Drops the data key from memory: the layer's values cannot be read until [open] again. */
     @Synchronized
     fun close() {
@@ -100,9 +103,6 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         dataKey?.fill(0)
         dataKey = null
     }
-
-    /** Every [close], whoever made it: a lock, a 401's or expiry's session gone, a turn-off (D-223). */
-    private val closeCount = java.util.concurrent.atomic.AtomicInteger()
 
     /** How many times the key was closed (D-223). */
     val closes: Int get() = closeCount.get()
