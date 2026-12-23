@@ -64,7 +64,7 @@ never stops on an empty spot between messages (Compose 1.8.1 can link a list ite
 Next-items list (sent with #164): (1) D-192, TalkBack order on nine real-mode screens the demo never draws, six setups
 (no fault; tests only); (2) the A11ySweep checks on the same screens; (3) an app-side way to keep reused list items off
 TalkBack's path (D-191); (4) WindowTitleFocusTest onto the shared reader; (5) windows over the real Shell with the rail
-drawn. Signing's screens can join D-192's test later. Done: (2) D-193, the sweep on the same nine screens (no fault). Follow-up (no approval needed): add signing's list, page and fill to `RealScreens.kt`, so both D-192 and D-193 check them.
+drawn. Signing's screens can join D-192's test later. Done: (2) D-193, the sweep on the same nine screens (no fault). Follow-up (no approval needed): add signing's list, page and fill to `RealScreens.kt`, so both D-192 and D-193 check them. Done: (3) D-194, reused list items are off TalkBack's tree; no app fix without the upgrade (guard added).
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
@@ -157,7 +157,8 @@ Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with O
   GAP-9, GAP-11, and the manifest lines of D-145 if the owner wants them.
 - **Owner answers of 22 Dec (D-148):** API 36 done (#119, D-148); GAP-11 locks and OSV-Scanner (D-149); GAP-9 keeps
   Android 8 (D-150). Not approved: the merged-manifest CI step (it runs locally) and the D-145 manifest removals (after
-  the first release). Later owner question: the Android Gradle plugin 9 with Gradle 9.6 and a Kotlin upgrade.
+  the first release). Later owner question: the Android Gradle plugin 9 with Gradle 9.6 and a Kotlin upgrade (with it, re-check
+  D-194: a list item Compose UI 1.8.1 puts aside for reuse can still be named in TalkBack's order links).
 - **Everything approved is done** once #121 merges: API 36 (#119), locks and OSV-Scanner (#120, D-149, strict mode
   D-151), Android 8 kept (#121, D-150). Before any release or test build: `OSV_STRICT=1 scripts/gates/run_all.sh` with
   OSV-Scanner installed, output recorded (RELEASE-READINESS.md owner action 11). Then stop until the liaison relays new
