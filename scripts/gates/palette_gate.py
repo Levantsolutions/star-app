@@ -31,7 +31,7 @@ KT_LITERAL = re.compile(
     _C + r"\(\s*0[xX][0-9A-Fa-f]+"
     # Components by position (Int or Float: Color(255, 0, 0), Color(0.5f, .2f, 1e0f)) or by name, in any order (D-204).
     + r"|" + _C + r"\(\s*" + _NUM + r"\s*,"
-    + r"|" + _C + r"\([^)]*\b(?:red|green|blue|alpha)\s*=\s*" + _NUM
+    + r"|" + _C + r"\([^()]{0,200}\b(?:red|green|blue)\s*=\s*" + _NUM
     + r"|" + _C + r"\(\s*(?:value\s*=\s*)?(?:0[xX][0-9A-Fa-f]+|-?\d+)[uU]?[lL]?\s*\)"
     + r"|" + _C + r"\.(?:hsv|hsl)\s*\(\s*" + _NUM
     + r"|" + _C + r"\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b"

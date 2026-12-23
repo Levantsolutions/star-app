@@ -72,7 +72,7 @@ class PaletteGateTest(unittest.TestCase):
             "val a = Color(argb)\nval b = Color.Unspecified\nval c = Color.Transparent\nval d = StarColors.surface\n"
             "val e = c.copy(alpha = 0.5f)\nval f = TextColor.WHITE\nval g = MyColor.rgb(1, 2, 3)\n"
             "val h = BrandColor(0.5f, 0f, 0f)\nval i = Color(alpha = a, red = r, green = g, blue = b)\n"
-            "val j = Color.hsv(h, s, v)\nval k = Color.argb(a, r, g, b)\n"
+            "val j = Color.hsv(h, s, v)\nval k = Color.argb(a, r, g, b)\nval l = Color(alpha = 0.5f, red = r, green = g, blue = b)\n"
         )
         self.assertEqual([], found(src))
 
