@@ -16,7 +16,9 @@ import re
 import subprocess
 import sys
 
-from child_safety_gate import code_only
+import bisect
+
+from child_safety_gate import code_only, strings_blanked
 from common import ROOT, finish, read_text, rel, tracked_files
 
 GENERATED = {
@@ -25,14 +27,14 @@ GENERATED = {
 }
 UI_ROOTS = ("androidApp/src/", "iosApp/")
 HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|#[0-9A-Fa-f]{3}\b")
-_NUM = r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?"
+_NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?"  # one way to read each number (no backtracking)
 _C = r"(?<!\w)Color(?:\.Companion)?"
 KT_LITERAL = re.compile(
     _C + r"\(\s*0[xX][0-9A-Fa-f]+"
     # Components by position (Int or Float: Color(255, 0, 0), Color(0.5f, .2f, 1e0f)) or by name, in any order (D-204).
     + r"|" + _C + r"\(\s*" + _NUM + r"\s*,"
     + r"|" + _C + r"\([^()]{0,200}\b(?:red|green|blue)\s*=\s*" + _NUM
-    + r"|" + _C + r"\(\s*(?:value\s*=\s*)?(?:0[xX][0-9A-Fa-f]+|-?\d+)[uU]?[lL]?\s*\)"
+    + r"|" + _C + r"\(\s*(?:(?:value|color)\s*=\s*)?(?:0[xX][0-9A-Fa-f]+|-?\d+)[uU]?[lL]?\s*\)"
     + r"|" + _C + r"\.(?:hsv|hsl)\s*\(\s*" + _NUM
     + r"|" + _C + r"\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b"
     # android.graphics.Color by its short name (D-204).
@@ -40,6 +42,11 @@ KT_LITERAL = re.compile(
     + r"|" + _C + r"\.(?:rgb|argb)\s*\(\s*" + _NUM + r"|" + _C + r"\.parseColor\s*\("
     + r"|android\.graphics\.Color\."
 )
+# D-211: a colour call read whole (across lines, by its top-level arguments), under its own name or an import alias.
+_NUM_FULL = re.compile(r"^[(\s]*[-+]?[(\s]*(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)"
+                       r"(?:[eE][+-]?\d+)?)[fFdD]?[uU]?[lL]?[)\s]*$")
+COLOR_IMPORT = re.compile(r"^\s*import\s+(?:androidx\.compose\.ui\.graphics|android\.graphics)\.Color\s+as\s+(\w+)", re.M)
+BARE_ARGB = re.compile(r"(?<![\w.])0[xX][fF]_*[fF](?:_*[0-9A-Fa-f]){6}[uU]?[lL]?\s*\.\s*toInt\s*\(")
 SWIFT_LITERAL = re.compile(r"Color\(\s*red:|UIColor\(\s*red:|Color\.(red|green|blue|black|white|gray|yellow|orange|pink|purple)\b")
 
 
@@ -56,6 +63,88 @@ def token_colours(tokens: dict) -> list[str]:
     return [c.upper() for c in out]
 
 
+def _args(code: str, start: int) -> list | None:
+    """The top-level arguments of the call whose `(` is at [start] in [code] (strings blanked, so a bracket in text,
+    a template or a raw string never ends a call), or None when it does not close within 2,000 characters (a call
+    that long is read line by line only)."""
+    depth, cur, args = 0, "", []
+    for c in code[start + 1:start + 2001]:
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth == 0:
+                args.append(cur.strip())
+                return [a for a in args if a]
+            depth -= 1
+        elif c == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+            continue
+        cur += c
+    return None
+
+
+def _is_number(arg: str) -> bool:
+    """A number literal, signed or in brackets, also as `.toInt()` or `.toLong()` of one (`0x80FF0000.toInt()`)."""
+    arg = re.sub(r"\s*\.\s*to(?:Int|Long|ULong|UInt)\s*\(\s*\)\s*$", "", " ".join(arg.split()))
+    return bool(_NUM_FULL.match(arg))
+
+
+def fixed_text_to_color(code: str, plain: str) -> list:
+    """The offsets of `.toColorInt()` on a string literal with no template (`"red".toColorInt()`, D-211). The string's
+    bounds come from the blanked text, so a raw string's quotes or another string in a template never pass for one."""
+    out = []
+    for m in re.finditer(r'"\s*\.\s*toColorInt\s*\(', plain):
+        end = m.start()
+        if plain.endswith('"""', 0, end + 1):
+            start = plain.rfind('"""', 0, end - 2)
+            body = code[start + 3:end - 2] if start >= 0 else "$"
+        else:
+            # Back to the opening quote, past any template's braces (a string inside a template is not this one).
+            start, depth = end - 1, 0
+            while start >= 0 and (plain[start] != '"' or depth):
+                depth += plain[start] == "}"
+                depth -= plain[start] == "{" and depth > 0
+                start -= 1
+            body = code[start + 1:end] if start >= 0 else "$"
+        if "$" not in body and "\n" not in body:
+            out.append(start)
+    return out
+
+
+def colour_calls(code: str) -> list:
+    """The offsets in Kotlin [code] (comments blanked) of colour calls that name a colour (D-211): `Color(...)` or an
+    import alias of it, read whole across lines, with a number first by position, a number by name for red, green or
+    blue (in any order, in brackets too), or a single number (hex, binary, decimal, with `_`, a sign); and
+    `Color.valueOf` with a number first."""
+    names = ["Color"] + COLOR_IMPORT.findall(code)
+    plain = strings_blanked(code)
+    out = []
+    for name in names:
+        # Qualified by its own package too (`androidx.compose.ui.graphics.Color(`), never another object's `Color`.
+        own = r"(?:(?<![\w.])|(?<=androidx\.compose\.ui\.graphics\.)|(?<=android\.graphics\.))" if name == "Color" else r"(?<![\w.])"
+        for m in re.finditer(own + re.escape(name) + r"(?:\.Companion)?(\.valueOf)?\s*\(", plain):
+            args = _args(plain, m.end() - 1)
+            if not args:
+                continue
+            named = [a.split("=", 1) for a in args if re.match(r"^\w+\s*=(?!=)", a)]
+            if any(k.strip() in ("red", "green", "blue") and _is_number(v) for k, v in named):
+                out.append(m.start())
+            elif "=" not in args[0].split("(")[0] and _is_number(args[0]):
+                out.append(m.start())  # by position, or a single number (`valueOf(0x7F00FF00)` too)
+            elif len(args) == 1 and re.match(r"^(?:value|color)\s*=", args[0]) and _is_number(args[0].split("=", 1)[1]):
+                out.append(m.start())
+        if name != "Color":
+            # An alias's named colours and android.graphics constants and helpers, as for Color itself.
+            alias = re.compile(r"(?<![\w.])" + re.escape(name) + r"\.(?:Red|Green|Blue|Black|White|Gray|Grey|DarkGray|"
+                               r"LightGray|Yellow|Cyan|Magenta|WHITE|BLACK|RED|GREEN|BLUE|GRAY|DKGRAY|LTGRAY|YELLOW|"
+                               r"CYAN|MAGENTA|parseColor|rgb|argb|hsv|hsl)\b")
+            out += [m.start() for m in alias.finditer(plain)]
+    out += fixed_text_to_color(code, plain)
+    out += [m.start() for m in BARE_ARGB.finditer(code)]
+    return out
+
+
 def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin comments are skipped."""
     problems = []
@@ -69,10 +158,15 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
         code_text = text
     if len(code_text.splitlines()) != len(text.splitlines()):
         code_text = text  # never skip anything when the reading cannot keep the lines (fail closed)
+    kt_lines = set()
+    if suffix == ".kt":
+        joined = "\n".join(code_text.splitlines())
+        breaks = [k for k, ch in enumerate(joined) if ch == "\n"]
+        kt_lines = {bisect.bisect_left(breaks, pos) + 1 for pos in colour_calls(joined)}
     for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
         if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and (suffix != ".xml" or "<!--" not in line):
             problems.append(f"{r}:{n}: colour literal; use a token")
-        if suffix == ".kt" and KT_LITERAL.search(code):
+        if suffix == ".kt" and (KT_LITERAL.search(code) or n in kt_lines):
             problems.append(f"{r}:{n}: colour literal; use StarColors or the theme")
         if suffix == ".swift" and SWIFT_LITERAL.search(code):
             problems.append(f"{r}:{n}: colour literal; use the token colours")
