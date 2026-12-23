@@ -139,15 +139,9 @@ class AppLockStores internal constructor(
 
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
-    override fun closeLock() {
-        closeCount.incrementAndGet()
-        lock.close()
-    }
+    override fun closeLock() = lock.close()
 
-    /** Every window's [closeLock] (D-223). */
-    private val closeCount = java.util.concurrent.atomic.AtomicInteger()
-
-    override val closes: Int get() = closeCount.get()
+    override val closes: Int get() = lock.closes
 
     override fun lockedSession(): LockedSession? {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null

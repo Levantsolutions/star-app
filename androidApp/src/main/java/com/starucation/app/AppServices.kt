@@ -76,8 +76,8 @@ interface SessionLock {
     fun closeLock()
 
     /**
-     * How many times [closeLock] ran: the key is one for every window, so an unlock in one window can see that another
-     * closed it under its read (D-223).
+     * How many times the key was closed, by [closeLock] or otherwise (a 401's session gone, a turn-off): the key is one
+     * for every window, so an unlock in one window can see that it was closed under its read (D-223).
      */
     val closes: Int get() = 0
 
