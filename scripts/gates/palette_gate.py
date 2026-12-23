@@ -158,28 +158,27 @@ def swift_comments_blanked(text: str) -> str:
     regex is read as code, so a `//` or `/*` in one blanks as a comment would: the line rule beside this still reads
     such a line, as before."""
     out, i, n = [], 0, len(text)
-    stack: list = []  # ["str", hashes, multi] for text; ["interp", depth] for an interpolation's code; ["re", hashes]
+    # ["str", hashes, close, interp, escape] for text; ["interp", depth] for an interpolation's code; ["re", hashes, close].
+    # The closing, interpolation and escape texts are built once, when the string opens, so each character costs the same.
+    stack: list = []
     while i < n:
         top = stack[-1] if stack else None
         c = text[i]
         if top and top[0] in ("str", "re"):
-            hashes = top[1]
+            hashes, close = top[1], top[2]
             if top[0] == "str":
-                close = ('"""' if top[2] else '"') + "#" * hashes
-                if text.startswith("\\" + "#" * hashes + "(", i):
+                if text.startswith(top[3], i):
                     k = 2 + hashes
                     out.append(text[i:i + k])
                     stack.append(["interp", 0])
                     i += k
                     continue
-                if text.startswith("\\" + "#" * hashes, i):
+                if text.startswith(top[4], i):
                     # An escape: `\\x` in a string, `\\#x` in a `#` raw string (so `\\#"` never closes it).
                     k = 1 + hashes + 1
                     out.append(text[i:i + k])
                     i += k
                     continue
-            else:
-                close = "/" + "#" * hashes
             if text.startswith(close, i):
                 stack.pop()
                 out.append(close)
@@ -191,12 +190,13 @@ def swift_comments_blanked(text: str) -> str:
         # code, at the top or in an interpolation
         m = _SWIFT_OPEN.match(text, i) if c in "#\"" else None
         if m and (m.group(1) or c == '"'):
-            stack.append(["str", len(m.group(1)), m.group(2) == '"""'])
+            h = len(m.group(1))
+            stack.append(["str", h, m.group(2) + "#" * h, "\\" + "#" * h + "(", "\\" + "#" * h])
             out.append(m.group(0))
             i += len(m.group(0))
         elif c == "#" and _SWIFT_REGEX_OPEN.match(text, i):
             k = len(_SWIFT_REGEX_OPEN.match(text, i).group(1))
-            stack.append(["re", k])
+            stack.append(["re", k, "/" + "#" * k])
             out.append(text[i:i + k + 1])
             i += k + 1
         elif c == "#":

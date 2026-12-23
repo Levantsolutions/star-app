@@ -160,6 +160,8 @@ class PaletteGateTest(unittest.TestCase):
         import time
         start = time.time()
         gate.swift_comments_blanked("#" * 40000 + "\n")
+        gate.swift_comments_blanked("#" * 40000 + '"' + "x" * 40000 + "\n")  # a raw string with many #: built once
+        gate.swift_comments_blanked("#" * 40000 + "/" + "x" * 40000 + "\n")  # and a regex literal
         self.assertLess(time.time() - start, 1.0, "a run of # is taken whole (D-213 re-verifier)")
 
     def test_swift_comments_are_blanked_by_the_reading(self):
