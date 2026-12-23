@@ -42,6 +42,40 @@ class PaletteGateTest(unittest.TestCase):
         src = "val a = Color(0xFF2563EB)\nval b = Color(1, 2, 3)\nval c = android.graphics.Color.RED\n"
         self.assertEqual([1, 2, 3], found(src))
 
+    def test_float_named_and_hsv_colours_are_caught(self):
+        # D-204: components as Floats, by name, or as hue, and android.graphics.Color by its short name.
+        src = (
+            "val a = Color(0.5f, 0.2f, 0.1f)\n"
+            "val b = Color(.5f, .2f, 1f)\n"
+            "val c = Color(red = 1f, green = 0f, blue = 0f)\n"
+            "val d = Color(alpha = 0.5f, red = 1f, green = 0f, blue = 0f)\n"
+            "val e = Color(value = 0xFF00FF00UL)\n"
+            "val f = Color.hsv(10f, 0.5f, 0.5f)\n"
+            "val g = Color.hsl(1f, 1f, 1f)\n"
+            "canvas.drawColor(Color.WHITE)\n"
+            "val h = Color.rgb(1, 2, 3)\n"
+            'val i = Color.parseColor("red")\n'
+            "val j = Color(0XFF0000FF)\n"
+            "val k = Color(1.0e0f, 0f, 0f)\n"
+            "val l = Color.Companion.Red\n"
+            "val m = Color.hsv (10f, 1f, 1f)\n"
+            "val n = Color(4278190335L)\n"
+            "val o = Color(value = 4278190335UL)\n"
+            "val p = Color(colorSpace = cs, red = 1f, green = 0f, blue = 0f)\n"
+            "val q = androidx.compose.ui.graphics.Color.Red\n"
+        )
+        self.assertEqual(list(range(1, 19)), found(src))
+
+    def test_colours_that_name_no_colour_pass(self):
+        # Not a colour of their own: a colour passed on, no colour, and the theme's tokens.
+        src = (
+            "val a = Color(argb)\nval b = Color.Unspecified\nval c = Color.Transparent\nval d = StarColors.surface\n"
+            "val e = c.copy(alpha = 0.5f)\nval f = TextColor.WHITE\nval g = MyColor.rgb(1, 2, 3)\n"
+            "val h = BrandColor(0.5f, 0f, 0f)\nval i = Color(alpha = a, red = r, green = g, blue = b)\n"
+            "val j = Color.hsv(h, s, v)\nval k = Color.argb(a, r, g, b)\nval l = Color(alpha = 0.5f, red = r, green = g, blue = b)\n"
+        )
+        self.assertEqual([], found(src))
+
     def test_line_numbers_hold_after_a_block_comment(self):
         self.assertEqual([4], found("/*\n two\n three */\nval c = Color.Blue\n"))
 

@@ -5,14 +5,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
+import com.starucation.app.ui.theme.StarLightColors
 import com.starucation.core.expenses.ReceiptType
 import com.starucation.core.photo.ImageMetadata
 import com.starucation.core.photo.JpegMetadata
@@ -160,7 +161,8 @@ object PhotoPrep {
     private fun onWhite(bitmap: Bitmap): Bitmap {
         val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
         Canvas(out).apply {
-            drawColor(Color.WHITE)
+            // The light surface token is white (#FFFFFF): the same pixels as before, from the token file (D-204).
+            drawColor(StarLightColors.surface.toArgb())
             drawBitmap(bitmap, 0f, 0f, null)
         }
         return out

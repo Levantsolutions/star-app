@@ -3,7 +3,8 @@ package com.starucation.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.starucation.app.ui.theme.StarLightColors
 import android.media.ExifInterface
 import com.starucation.app.platform.PhotoPrep
 import com.starucation.core.expenses.ReceiptType
@@ -117,10 +118,16 @@ class UploadPrepTest {
         assertEquals(2048, maxOf(bounds.outWidth, bounds.outHeight))
     }
 
+    @Test
+    fun theLightSurfaceTokenPhotosAreFlattenedOntoIsPureWhite() {
+        // D-204: Photos flattens onto the light surface token; it must stay opaque white (ARGB -1), the colour used before.
+        assertEquals(-1, StarLightColors.surface.toArgb())
+    }
+
     /** A made-up 3,000 by 1,500 picture: two flat areas, nothing personal. */
     private fun picture(): Bitmap = Bitmap.createBitmap(3000, 1500, Bitmap.Config.ARGB_8888).apply {
-        eraseColor(Color.BLUE)
-        for (x in 0 until 1500) for (y in 0 until 50) setPixel(x, y, Color.YELLOW)
+        eraseColor(StarLightColors.ink.toArgb())
+        for (x in 0 until 1500) for (y in 0 until 50) setPixel(x, y, StarLightColors.surface.toArgb())
         setHasAlpha(false)
     }
 
