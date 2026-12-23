@@ -146,9 +146,14 @@ data class DemoLesson(
 ) {
     companion object {
         fun from(o: JsonObject) = DemoLesson(
-            o.str("for"), o.int("weekday"), o.str("start"), o.str("end"), o.str("subject"), o.strOrNull("room"), o.strOrNull("teacher"),
-            o.strOrNull("classId"),
+            o.str("for"), o.int("weekday"), clock(o.str("start")), clock(o.str("end")), o.str("subject"), o.strOrNull("room"),
+            o.strOrNull("teacher"), o.strOrNull("classId"),
         )
+
+        private val CLOCK = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+        /** A lesson's time as the timetable reads it ("09:25"); anything else is refused here, never later (D-186). */
+        private fun clock(value: String): String = value.takeIf(CLOCK::matches) ?: throw JsonShapeException("not a lesson time")
     }
 }
 
