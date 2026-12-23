@@ -58,7 +58,8 @@ object PendingSignOuts {
             val o = com.starucation.core.json.parseObject(text)
             val list = (o["tokens"] as? kotlinx.serialization.json.JsonArray)
                 ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-            list ?: listOfNotNull((o["token"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)
+            // Never more than are kept (MAX): a damaged or tampered entry cannot send thousands of sign-outs (D-184).
+            (list ?: listOfNotNull((o["token"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)).takeLast(MAX)
         } catch (ignored: com.starucation.core.json.JsonShapeException) {
             emptyList()
         }
