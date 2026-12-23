@@ -45,9 +45,10 @@ class WipeAuditTest {
         KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(Aead::class.java)
     }
 
-    private val name = "Audit Person"
-    private val school = "Audit School"
-    private val child = "audit-child-41"
+    // Made-up, in Arabic as a school here would write them (the liaison's low on D-218): found by their bytes.
+    private val name = "سارة التدقيق"
+    private val school = "مدرسة التدقيق"
+    private val child = "طفل-التدقيق-41"
     private val token = "audit-token-7c2f"
     private val text = "audit-text-9b1d"
 
@@ -98,11 +99,29 @@ class WipeAuditTest {
         assertEquals(emptyList(), folders.filterNot(allowedFolders::contains).toList(), "no other folder stays (photos, downloads, sign-view)")
         assertEquals(mapOf<String, Any?>("language" to "ar"), app.getSharedPreferences("ui", Context.MODE_PRIVATE).all, "only the language stays")
         for (path in left) {
-            val bytes = File(app.dataDir, path).readBytes().toString(Charsets.ISO_8859_1)
-            for (mark in listOf(name, school, child, token, text, "audit-person")) {
-                assertTrue(mark !in bytes, "\"$mark\" is still readable in $path")
-            }
+            val found = readable(File(app.dataDir, path).readBytes())
+            assertTrue(found.isEmpty(), "still readable in $path: $found")
         }
+    }
+
+    /** Each made-up mark found in [bytes], in UTF-8 or in UTF-16 either way round: the encodings a store could write. */
+    private fun readable(bytes: ByteArray): List<String> =
+        listOf(name, school, child, token, text, "audit-person").filter { mark ->
+            listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE).any { bytes.has(mark.toByteArray(it)) }
+        }
+
+    private fun ByteArray.has(part: ByteArray): Boolean =
+        (0..size - part.size).any { at -> part.indices.all { this[at + it] == part[it] } }
+
+    @Test
+    fun theScanFindsEachMarkInEveryEncodingAStoreCouldWrite() {
+        // The scan itself (D-218's low): an Arabic name is found by its UTF-8 and UTF-16 bytes, which a scan of
+        // ASCII text alone would never meet.
+        for (charset in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val bytes = byteArrayOf(1, 2) + name.toByteArray(charset) + byteArrayOf(3)
+            assertEquals(listOf(name), readable(bytes), charset.name())
+        }
+        assertEquals(emptyList(), readable("nothing of the account".toByteArray()))
     }
 
     @Test

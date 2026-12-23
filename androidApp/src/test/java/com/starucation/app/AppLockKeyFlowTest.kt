@@ -71,11 +71,26 @@ class AppLockKeyFlowTest {
         // As the real graph: a sealed session reads as nothing while the key is closed.
         /** Times the saved session was read. */
         var reads = 0
-        override fun savedSession(): SchoolSession? { reads++; return if (sealed && !open) null else saved }
+        /** The session store cannot be read (the Keystore failing). */
+        var unreadable = false
+        override fun savedSession(): SchoolSession? {
+            reads++
+            if (unreadable) error("store unavailable")
+            return if (sealed && !open) null else saved
+        }
         override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
         override fun clearSession() { saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { saved = null }
+        /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
+        var mark: String? = null
+        var refusedDrops = 0
+        override val accountRefusals = object : AccountRefusals {
+            override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
+            override fun forgetChild(account: String) { if (mark == account) mark = null }
+            override fun mark(account: String, earlier: String?) { mark = account }
+            override fun marked() = mark
+        }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
@@ -279,6 +294,47 @@ class AppLockKeyFlowTest {
         assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
         assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
         assertTrue("noteLock()\n        if (locked.value) askToUnlock()" in activity, "a return asks for the key after it")
+    }
+
+    @Test
+    fun aRefusalMarkForASealedSessionWaitsForTheUnlockThenWipesIt() {
+        // D-219: whose a sealed session is cannot be read at the start, so its mark waits; the unlock reads it, and the
+        // refused account's session is wiped whole, never shown.
+        val fake = Fake(session, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        val m = vm(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.refusedDrops, "nothing is wiped while whose it is cannot be read")
+        assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)), fake.mark)
+        fake.open = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "never shown")
+        assertEquals(1, fake.refusedDrops)
+        assertNull(fake.mark)
+    }
+
+    @Test
+    fun aRefusalMarkWithAnExpiredSealedSessionWipesTheAccountWhole() {
+        // D-219 review round 1: expired and sealed, its checkouts would wait for the same person (D-139); refused, the
+        // account goes whole at once, with its files, so nothing of it waits for whoever signs in next.
+        val expired = session.copy(expiresAtMillis = 1L)
+        val fake = Fake(expired, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(expired))
+        val m = vm(fake)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped, "wiped whole, as at sign-out")
+    }
+
+    @Test
+    fun aRefusalMarkWithAStoreThatCannotBeReadWipesTheAccount() {
+        // D-219 review round 1: whose the session is cannot be read, but a refusal for good waits: wiped, as none left.
+        val fake = Fake(session, sealed = false, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        fake.unreadable = true
+        val m = vm(fake)
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "unreadable: sign in again, as without a mark (D-139)")
+        assertEquals(1, fake.refusedDrops)
+        assertNull(fake.mark)
     }
 
     @Test

@@ -183,12 +183,44 @@ class AppViewModel @VisibleForTesting constructor(
             if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role).also { lockedAccount = null }
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
-            if (locked.role == null) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
+            // A refusal's mark left by a process end: that account goes whole, its files too (D-219, review round 1).
+            val wholly = locked.role == null || graph.accountRefusals.marked() != null
+            if (wholly) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
             // What a 401 left goes once too old, as for any start with no usable session (D-139; E2).
             runCatching { graph.savedSession() }
             return Screen.SignIn(again = true)
         }
-        val saved = graph.savedSession() ?: return Screen.Welcome
+        // A refusal whose wipe a process end cut short is settled at this first read of the session (D-219): the
+        // refused account's session (or none left, or none readable) is wiped whole; another account's stays, and only
+        // the refused account's last child goes, as the wipe's own check in turn does (D-208). The mark may hold the key
+        // from before the session learnt its school (the screen's session keeps the earlier one until the next start),
+        // so either key matches. A sealed session waits for the unlock.
+        // Read once: a refusal while locked may mark anew on the main thread meanwhile (review round 3).
+        val markedKeys = graph.accountRefusals.markedKeys()
+        val refused = markedKeys.firstOrNull()
+        var unread = false
+        @Suppress("TooGenericExceptionCaught")
+        val saved = if (refused == null) graph.savedSession() else try { graph.savedSession() } catch (e: CancellationException) {
+            throw e
+        } catch (ignored: Exception) {
+            unread = true
+            null
+        }
+        if (refused != null) {
+            // The saved session's own key against every key of the mark (its replacement saved without a school), and
+            // the mark's own key against the saved session's earlier one (it learnt its school after the mark). Never
+            // two earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
+            val mine = saved?.let {
+                AccountKeys.account(AccountScope.person(it)) in markedKeys || refused == AccountKeys.account(AccountScope.earlierPerson(it))
+            }
+            if (mine == null || mine) {
+                graph.accountRefusals.drop(refused)
+                // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
+                return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
+            }
+            graph.accountRefusals.forgetChild(refused)
+        }
+        saved ?: return Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
             // An expired session is of no use: it goes, and the lock's data key with it (E2).
             graph.clearSession()
@@ -443,6 +475,12 @@ class AppViewModel @VisibleForTesting constructor(
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
 
+    /** The shown session's key from before it learnt its school (D-199), when it differs: a refusal's mark holds it too. */
+    private val shownEarlierAccount: String?
+        get() = (_screen.value as? Screen.Signed)?.session?.let { s ->
+            AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
+        }
+
     private val liveAccount: String?
         get() = when (val s = _screen.value) {
             is Screen.Signed -> AccountKeys.account(AccountScope.person(s.session))
@@ -517,6 +555,9 @@ class AppViewModel @VisibleForTesting constructor(
             val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
             when {
                 live != null && refusedAccount == live -> {
+                    // On disk before the wipe is queued: a process end before the wipe still wipes at the next read (D-219).
+                    // A commit on the main thread, as the lock's own flag: a few bytes (a StrictMode disk write, accepted).
+                    graph.accountRefusals.mark(live, shownEarlierAccount)
                     account.reset()
                     recoveryHint.clear()
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
@@ -530,6 +571,7 @@ class AppViewModel @VisibleForTesting constructor(
                 }
                 live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
                 else -> {
+                    graph.accountRefusals.mark(refusedAccount) // on disk first (D-219)
                     dropKept() // the words kept at its 401 are the refused person's (D-131)
                     newSessions.dropRefusedAfterSaves(refusedAccount)
                 }
@@ -681,6 +723,8 @@ class AppViewModel @VisibleForTesting constructor(
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
                     // The account is read before the screen changes; the screen changes before the wipe's check (D-208).
                     val refusedAccount = liveAccount
+                    // On disk before the wipe is queued (D-219). Never null here: a refusal's outcome needs a shown session.
+                    refusedAccount?.let { graph.accountRefusals.mark(it, shownEarlierAccount) }
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                     newSessions.dropRefusedAfterSaves(refusedAccount)

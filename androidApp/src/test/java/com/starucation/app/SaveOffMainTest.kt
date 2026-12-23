@@ -79,6 +79,8 @@ class SaveOffMainTest {
         override fun savedSession(): SchoolSession? = saved
         /** The saves and clears in the order they ran, each marked when it ran on the IO threads. */
         val events = mutableListOf<String>()
+        /** Each refusal mark (D-219), with the events seen when it was written. */
+        val marks = mutableListOf<Pair<String?, List<String>>>()
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
         override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
@@ -91,6 +93,7 @@ class SaveOffMainTest {
                 events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
             }
             override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
+            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList() }
         }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
@@ -326,6 +329,7 @@ class SaveOffMainTest {
         assertEquals(emptyList(), fake.events, "the wipe waits for the IO threads (D-206)")
         io.release(); idle()
         assertEquals(listOf("drop:u1"), fake.events, "the account read before the screen changed is the one wiped")
+        assertEquals(listOf<Pair<String?, List<String>>>("u1" to listOf()), fake.marks, "marked on disk before any wipe (D-219)")
         assertNull(fake.saved)
     }
 
@@ -384,6 +388,7 @@ class SaveOffMainTest {
         m.account.changePassword("old-secret", "new-secret-long-enough"); idle() // the new password stands, the app may not
         assertIs<Screen.Refused>(m.screen.value)
         assertEquals(listOf("drop:u1"), fake.events, "wiped once, on the IO threads, not \"drop-on-main\" (D-206)")
+        assertEquals(listOf<Pair<String?, List<String>>>("u1" to listOf()), fake.marks, "the account path marks too, before its wipe (D-219)")
     }
 
     private fun signedAs(fake: Fake, io: MarkingIo, token: String = "T1", id: String = "u1"): AppViewModel {
@@ -521,6 +526,7 @@ class SaveOffMainTest {
         m.sessionEnded(null, token = "T1"); idle() // a 401: sign in again
         m.sessionEnded(null, refused, token = "T1"); idle() // another read of that session, refused for good
         assertEquals(listOf("clear", "drop:u1"), fake.events, "everything of that person goes, with their last child")
+        assertEquals(listOf<Pair<String?, List<String>>>("u1" to listOf("clear")), fake.marks, "marked before its wipe (D-219)")
         assertIs<Screen.SignIn>(m.screen.value, "a sign-in may be under way: the screen stays")
     }
 

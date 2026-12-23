@@ -80,3 +80,39 @@ internal class SessionChildMemory(
 
     override fun remember(childId: String) = lock.withLock { if (live()) prefs.edit().putString(key, hash(childId)).apply() }
 }
+
+/** A refusal's mark (D-219): kept apart from [AccountKeys], under the same preferences. */
+internal object RefusedMark {
+    /**
+     * A refusal for good whose wipe has not run yet (D-219): [account]'s one-way key, on disk before the wipe is queued,
+     * so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept.
+     */
+    fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
+        // Two one-way keys of the same account at most, apart by a space (neither holds one).
+        val keys = listOfNotNull(account, earlier?.takeIf { it != account }).joinToString(" ")
+        prefs.edit().putString(REFUSED, keys).commit()
+        Unit
+    }
+
+    /** The account a refusal marked and no wipe has settled yet; null for none (D-219). */
+    fun marked(prefs: SharedPreferences): String? = keys(prefs).firstOrNull()
+
+    /** Every key of the marked account: [marked], and the shown session's earlier key when it had one apart. */
+    fun keys(prefs: SharedPreferences): List<String> =
+        prefs.getString(REFUSED, null)?.split(' ')?.filter(String::isNotEmpty).orEmpty()
+
+    /**
+     * The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account, which then also
+     * takes the marked account's last child, as its own wipe would have). One lock with [mark], so a mark written
+     * between the check and the removal is never removed with it (review round 1).
+     */
+    fun settle(prefs: SharedPreferences, account: String? = null) = synchronized(this) {
+        val marked = marked(prefs) ?: return@synchronized
+        if (account != null && marked != account) return@synchronized
+        if (account == null) AccountKeys.forgetChildOf(prefs, marked)
+        prefs.edit().remove(REFUSED).commit()
+        Unit
+    }
+
+    private const val REFUSED = "refused.account"
+}
