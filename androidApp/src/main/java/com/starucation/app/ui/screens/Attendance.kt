@@ -1,6 +1,5 @@
 package com.starucation.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -231,15 +232,19 @@ private fun saveProblemText(problem: SaveProblem): String = stringResource(
     }
 )
 
-/** "Save register", fixed above the bottom bar. */
+/**
+ * "Save register", fixed above the bottom bar. A surface, so its whole area is one TalkBack knows covers the list: a
+ * pupil row scrolled under its padding is left off TalkBack's path, not read first (D-187).
+ */
 @Composable
 private fun SaveBar(label: String, enabled: Boolean, onSave: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(StarColors.surface)
-            .drawBehind { drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-            .padding(horizontal = StarSpace.lg, vertical = StarSpace.md),
-    ) {
-        PrimaryButton(label, onSave, enabled = enabled)
+    // The hairline is drawn over the surface from outside it: a surface clips what it holds, which would cut the line.
+    Box(Modifier.fillMaxWidth().drawWithContent { drawContent(); drawLine(StarColors.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }) {
+        Surface(Modifier.fillMaxWidth(), color = StarColors.surface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = StarSpace.lg, vertical = StarSpace.md)) {
+                PrimaryButton(label, onSave, enabled = enabled)
+            }
+        }
     }
 }
 
