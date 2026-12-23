@@ -6,8 +6,9 @@
   UI code or resources outside the generated files. Vector drawables must use @color/ tokens.
   In Kotlin, comments are skipped (line, block and nested block comments, KDoc), read with the
   child-safety gate's `code_only` (D-183, D-202): a colour in a string, a raw string or after a nested
-  comment is still caught, and a `//` inside a string no longer hides the rest of the line. Swift keeps
-  the line rule (a line is cut at its first `//`) until a Swift-aware reading exists.
+  comment is still caught, and a `//` inside a string no longer hides the rest of the line. Swift is
+  read two ways, the line rule (a line cut at its first `//`) and `swift_comments_blanked` (D-213), and
+  a line is flagged when either finds a colour.
 - Every colour in the token file must be one of the brand kit's --star-* values
   (config/brand-palette.txt), so no new colour can be invented in the token file either.
 """
@@ -145,11 +146,104 @@ def colour_calls(code: str) -> list:
     return out
 
 
+_SWIFT_OPEN = re.compile(r'(#*)("""|")')
+_SWIFT_REGEX_OPEN = re.compile(r"(#+)/")
+_SWIFT_HASHES = re.compile(r"#+")
+
+
+def swift_comments_blanked(text: str) -> str:
+    """[text] (Swift) with its comments blanked, newlines kept (D-213): line comments, nested block comments; strings,
+    multi-line strings, raw strings (`#"..."#`, any number of `#`), their interpolations `\\(...)` (code again, so a
+    comment or string inside one is read as such) and regex literals `#/.../#` are kept as written. A bare `/.../`
+    regex is read as code, so a `//` or `/*` in one blanks as a comment would: the line rule beside this still reads
+    such a line, as before."""
+    out, i, n = [], 0, len(text)
+    # ["str", hashes, close, interp, escape] for text; ["interp", depth] for an interpolation's code; ["re", hashes, close].
+    # The closing, interpolation and escape texts are built once, when the string opens, so each character costs the same.
+    stack: list = []
+    while i < n:
+        top = stack[-1] if stack else None
+        c = text[i]
+        if top and top[0] in ("str", "re"):
+            hashes, close = top[1], top[2]
+            if top[0] == "str":
+                if text.startswith(top[3], i):
+                    k = 2 + hashes
+                    out.append(text[i:i + k])
+                    stack.append(["interp", 0])
+                    i += k
+                    continue
+                if text.startswith(top[4], i):
+                    # An escape: `\\x` in a string, `\\#x` in a `#` raw string (so `\\#"` never closes it).
+                    k = 1 + hashes + 1
+                    out.append(text[i:i + k])
+                    i += k
+                    continue
+            if text.startswith(close, i):
+                stack.pop()
+                out.append(close)
+                i += len(close)
+            else:
+                out.append(c)
+                i += 1
+            continue
+        # code, at the top or in an interpolation
+        m = _SWIFT_OPEN.match(text, i) if c in "#\"" else None
+        if m and (m.group(1) or c == '"'):
+            h = len(m.group(1))
+            stack.append(["str", h, m.group(2) + "#" * h, "\\" + "#" * h + "(", "\\" + "#" * h])
+            out.append(m.group(0))
+            i += len(m.group(0))
+        elif c == "#" and _SWIFT_REGEX_OPEN.match(text, i):
+            k = len(_SWIFT_REGEX_OPEN.match(text, i).group(1))
+            stack.append(["re", k, "/" + "#" * k])
+            out.append(text[i:i + k + 1])
+            i += k + 1
+        elif c == "#":
+            # A run of `#` that opens neither a raw string nor a regex: taken whole, so each `#` is looked at once.
+            k = len(_SWIFT_HASHES.match(text, i).group(0))
+            out.append(text[i:i + k])
+            i += k
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j, depth = i + 2, 1
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            i = j
+        else:
+            if top and top[0] == "interp":
+                if c == "(":
+                    top[1] += 1
+                elif c == ")":
+                    if top[1] == 0:
+                        stack.pop()
+                    else:
+                        top[1] -= 1
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin comments are skipped."""
     problems = []
-    # Swift keeps the line rule: `code_only` reads Kotlin, and Swift's raw strings (#"..."#) and regex literals could
-    # make it read code as text (the cold review of D-202). There is no Swift file yet.
+    # Swift keeps the line rule (a line cut at its first `//`), and beside it reads `swift_comments_blanked`; a line is
+    # flagged when either finds a colour, so the Swift reading can only add findings (D-213). There is no Swift file yet.
+    swift_text = None
+    if suffix == ".swift":
+        swift_text = swift_comments_blanked(text)
+        if len(swift_text.splitlines()) != len(text.splitlines()):
+            swift_text = text
     if suffix == ".kt":
         code_text = code_only(text)
     elif suffix == ".swift":
@@ -163,7 +257,10 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
         joined = "\n".join(code_text.splitlines())
         breaks = [k for k, ch in enumerate(joined) if ch == "\n"]
         kt_lines = {bisect.bisect_left(breaks, pos) + 1 for pos in colour_calls(joined)}
+    swift_lines = swift_text.splitlines() if swift_text is not None else []
     for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
+        if swift_lines:
+            code = code + "\n" + swift_lines[n - 1]  # both readings of the line (D-213)
         if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and (suffix != ".xml" or "<!--" not in line):
             problems.append(f"{r}:{n}: colour literal; use a token")
         if suffix == ".kt" and (KT_LITERAL.search(code) or n in kt_lines):
