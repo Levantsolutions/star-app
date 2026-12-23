@@ -1,7 +1,8 @@
 package com.starucation.core.fees
 
 import com.starucation.core.api.FeesApi
-import kotlinx.serialization.json.Json
+import com.starucation.core.json.JsonShapeException
+import com.starucation.core.json.parseObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -64,8 +65,9 @@ class HeldCheckout(val ref: String, val invoiceId: String, val startedAtMillis: 
          */
         fun decode(text: String?, nowMillis: Long): List<HeldCheckout> {
             if (text.isNullOrEmpty()) return emptyList()
-            val root = try { Json.parseToJsonElement(text) as? JsonObject } catch (ignored: IllegalArgumentException) { null }
-                ?: return emptyList()
+            // Through the guarded reader (D-146): text nested too deep is refused before parsing, so it cannot overflow the
+            // stack at every start (D-184).
+            val root = try { parseObject(text) } catch (ignored: JsonShapeException) { return emptyList() }
             if (root.number("v") != VERSION) return emptyList()
             val items = root["held"] as? JsonArray ?: return emptyList()
             val held = items.map { item -> (item as? JsonObject)?.let(::entry) ?: return emptyList() }
