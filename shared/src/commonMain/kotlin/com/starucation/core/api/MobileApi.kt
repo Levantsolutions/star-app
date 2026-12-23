@@ -426,10 +426,15 @@ class MobileApi(
         fun retryAfterSeconds(response: HttpResponse): Long =
             response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1, 3600) ?: DEFAULT_RETRY_AFTER_SECONDS
 
-        /** `User` of contract v1. A role outside the six native roles fails the parse. */
+        /** `User` of contract v1. A role outside the six native roles fails the parse; `schoolId` is optional (D-199). */
         internal fun parseUser(user: JsonObject, expiresAt: String?): Me {
             val role = Role.fromWire(user.str("role"))?.takeIf { it in Role.NATIVE } ?: throw JsonShapeException("role not on the app")
-            return Me(id = user.str("id"), name = user.str("name"), role = role, schoolName = user.str("schoolName"), expiresAt = expiresAt)
+            // An empty schoolId is no school: the earlier key stays, as for an answer without the field (D-199).
+            val schoolId = user.strOrNull("schoolId")?.takeIf { it.isNotEmpty() }
+            return Me(
+                id = user.str("id"), name = user.str("name"), role = role, schoolName = user.str("schoolName"),
+                expiresAt = expiresAt, schoolId = schoolId,
+            )
         }
 
         /** `Notification` of contract v1: `{ id, type, body, link, readAt, createdAt, route }`. */

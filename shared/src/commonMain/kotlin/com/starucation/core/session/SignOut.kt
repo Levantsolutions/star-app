@@ -14,7 +14,8 @@ import com.starucation.core.model.Role
 class SignOut(
     private val keepPending: (token: String) -> Unit,
     private val dropPending: (token: String) -> Unit,
-    private val wipe: (personId: String) -> Unit,
+    /** Gets [AccountScope.person]: the account on this phone, by school and id once the answer carries the school (D-199). */
+    private val wipe: (person: String) -> Unit,
     private val unregisterDevice: suspend (token: String) -> ApiResult<Unit>,
     private val endSessions: suspend (token: String) -> ApiResult<Unit>,
 ) {
@@ -27,7 +28,7 @@ class SignOut(
         } catch (ignored: Exception) {
             // Nothing to retry at the next start; the platform part below is the one chance.
         }
-        wipe(session.me.id)
+        wipe(AccountScope.person(session))
     }
 
     /** The platform part, after [onPhone]. */

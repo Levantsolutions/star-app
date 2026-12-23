@@ -64,7 +64,7 @@ What is in place:
   `star_keyset_prefs`. Each value is bound to its entry name as associated data. Files
   live in `noBackupFilesDir/secure/`, named `<store>-<hash of entry name>`. Writes go through a
   temp file and a rename. A value that fails to decrypt is deleted.
-- Seven sealed stores in `A/AppGraph.kt`: `session` (token, expiry, person id, name, role, school name), two
+- Seven sealed stores in `A/AppGraph.kt`: `session` (token, expiry, person id, name, role, school name, school id when sent, D-199), two
   pending slots `pending` and `pending2` (tokens of sign-outs not yet confirmed; a slot whose key is refused hands its
   tokens to the other, D-139), `offline` (offline copy, owner-checked on every read and write), `checkout` (open card
   checkout ref, invoice id and start time), `demo` (demo progress only) and `lock` (the app lock's wrapped data key,
@@ -587,7 +587,7 @@ Status: one low finding open (GAP-19, owner); GAP-20 fixed in D-141.
 
 | Where | What | Protection |
 |---|---|---|
-| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
+| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name, school id when sent (D-199) | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
 | `noBackupFilesDir/secure/pending-*`, `pending2-*` | tokens of unconfirmed sign-outs (at most 10 a slot), two slots (D-139) | same |
 | `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
 | `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |
@@ -624,7 +624,7 @@ below are updated; line numbers are those of 22 Dec.
 | Browser (Custom Tabs, `A/ui/screens/Onboarding.kt:215`) | Nothing: the app has no way to clear another app's data. | Browser history of notification web paths (`A/ui/screens/Shell.kt:491`) and the privacy and school pages, and any web sign-in cookie. GAP-19. |
 
 Kept after every sign-out: demo progress (demo data only), `ui` and `update` preferences (no personal values;
-the display-size key is a 12-byte hash of `user:<id>`), Tink keysets, config files, the WorkManager job, and,
+the display-size key is a 12-byte hash of `user:` and the account: its school and id once the answer carries `schoolId`, else the id, D-199), Tink keysets, config files, the WorkManager job, and,
 in builds with the push values, the push installation and topic. A camera photo left by a crash is removed at
 the next start, not at sign-out.
 
