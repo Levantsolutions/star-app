@@ -48,6 +48,7 @@ class StarColorSet(
     val sun: Color,
     val sunSurface: Color,
     val sunBorder: Color,
+    val photoFlatten: Color,
 )
 
 val StarLightColors = StarColorSet(
@@ -89,6 +90,7 @@ val StarLightColors = StarColorSet(
     sun = Color(0xFFFACC15),
     sunSurface = Color(0xFFFEF9C3),
     sunBorder = Color(0xFFEAB308),
+    photoFlatten = Color(0xFFFFFFFF),
 )
 
 val StarDarkColors = StarColorSet(
@@ -130,6 +132,7 @@ val StarDarkColors = StarColorSet(
     sun = Color(0xFFFACC15),
     sunSurface = Color(0xFF713F12),
     sunBorder = Color(0xFFEAB308),
+    photoFlatten = Color(0xFFFFFFFF),
 )
 
 /**
@@ -177,6 +180,7 @@ object StarColors {
     val sun: Color get() = set.sun
     val sunSurface: Color get() = set.sunSurface
     val sunBorder: Color get() = set.sunBorder
+    val photoFlatten: Color get() = set.photoFlatten
 }
 
 data class TagColors(val text: Color, val soft: Color)

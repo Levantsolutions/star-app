@@ -99,6 +99,148 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'x?.let { val r = """a"wire?.let {"""; throw JsonShapeException("bad $it") }'):
             self.assertTrue(gate.exception_problems(source), source)
 
+    def test_a_backtick_name_with_a_quote_keeps_the_same_finding_and_key(self):
+        # D-203: a quote in a test's backtick name never opens a string, so the finding and its allow-list key are the
+        # same as without the name.
+        plain = 'fun f() { throw IllegalStateException("id=$id") }'
+        named = 'fun `a"b`() { throw IllegalStateException("id=$id") }'
+        self.assertEqual(gate.exception_problems(plain), gate.exception_problems(named))
+        self.assertTrue(gate.exception_problems(named))
+        # A bracket inside a backtick name does not end the message early: the whole message and its value are reported.
+        cut = gate.exception_problems('throw IllegalStateException("a" + `n)x` + "$id")')
+        self.assertEqual('IllegalStateException("a" + `n)x` + "$id")', cut[0][1])
+
+    def test_the_line_checks_read_backtick_names_char_literals_and_strings_rightly(self):
+        # D-210: each of these hid the call from the old quote counting or cut the line short; all are caught now.
+        for line in (
+            'fun `a"b`() { val f = File(dir, child.name) }',  # a quote in a backtick name
+            "if (c == '\"') File(dir, child.name)",  # a quote char literal
+            'val u = "see //here"; val f = File(dir, child.name)',  # a // inside a string
+            'val u = "a /* b"; val f = File(dir, child.name)',  # a /* inside a string
+            'val f = File(dir, "`${child.name}`")',  # backticks inside a string stay as written
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line + "\n")), line)
+
+    def test_the_quote_count_follows_the_reading_of_strings(self):
+        # D-210, from the cold review: an escaped backslash, a raw string's own quotes, and a line that starts inside a
+        # raw string each hid a call from the quote counting, before and after the first version of this change.
+        for line in (
+            'val s = "\\\\"; val f = File(dir, child.name)',
+            '"\\\\" \'"\' "a" File(dir, child.name)',
+            'val s = """a"b"""; File(dir, child.name)',
+            'val s = """a\n""".trim(); File(dir, child.name)',
+            'val s = """a\nb""" \'"\' File(dir, child.name)',
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line)), line)
+
+    def test_a_line_inside_a_template_counts_every_open_string(self):
+        # D-210, from the re-verifier: a template's code spanning lines, with or without a raw string in it.
+        for src in (
+            'val s = "${\n a } \\\\" ; File(dir, child.name)',
+            'val s = "${ """a\nb""" }" ; File(dir, child.name)',
+            'val s = """${\n a }""" ; File(dir, child.name)',
+        ):
+            with self.subTest(src=src):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
+
+    def test_code_on_a_line_that_starts_inside_a_template_is_read_as_code(self):
+        # D-210, from the third re-verifier: such a line is read both ways, and every finding kept.
+        for src in ('val s = "${\n  File(dir, child.name)\n}"', 'val s = """${\n  openInBrowser(c, url)\n}"""',
+                    'val s = "${ f(\n  File(dir, child.name)) }"'):
+            with self.subTest(src=src):
+                self.assertTrue(gate.check_source(src), src)
+
+    def test_a_comment_spanning_lines_inside_a_template_keeps_the_count(self):
+        src = 'val s = """${ /* a\n b */ x }\nmore\n""" ; File(dir, child.name)'
+        self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
+
+    def test_a_raw_string_ending_in_extra_quotes_closes_once(self):
+        for src in ('val s = """a"""" ; File(dir, child.name)', 'val s = """a""""" ; File(dir, child.name)'):
+            with self.subTest(src=src):
+                self.assertTrue(gate.check_source(src), src)
+
+    def test_lines_after_a_newline_in_a_char_literal_or_comment_keep_their_count(self):
+        for src in ("val c = \'\n\'\nval s = \"\"\"x\ny\"\"\" ; File(dir, child.name)",
+                    'val a = /* x\n */ 1\nval s = """x\ny""" ; File(dir, child.name)'):
+            with self.subTest(src=src):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
+
+    def test_the_second_reading_takes_text_inside_a_raw_string_for_text(self):
+        src = 'val s = """a\nFile(dir, child.name)\n"""\n'
+        self.assertEqual([], gate.view_line_checks(src))
+        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
+
+    def test_the_reading_before_is_kept_exactly(self):
+        # D-210 (fresh cold review): the never-weaker rule rests on `main_line_checks` being the reading before, as it
+        # was on main before D-210 (96fa61d7, `check_source`). Its body is pinned; a change to it fails here first.
+        import hashlib
+        import inspect
+        src = inspect.getsource(gate.main_line_checks)
+        body = src[src.index("    out = []"):]
+        self.assertEqual("7625b81e92ff50b6197eb845d8efe621e1d67519378fce1a6818de1a5c46b864",
+                         hashlib.sha256(body.encode()).hexdigest())
+
+    def test_the_reader_splits_a_calls_arguments_on_code_only(self):
+        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments.
+        src = 'val f = File(dir, "${f("a,b")}" + child.name)'
+        two = set(gate.main_line_checks(src)) | set(gate.view_line_checks(src))
+        self.assertFalse(any("file name" in p for _, _, p in two), "the two readings miss it (the comma in the string)")
+        self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
+        for src in ('openInBrowser(c, "${f("a, b")}" + url)', 'n.setContentText("${f(")")}" + name)'):
+            with self.subTest(src=src):
+                found = [p for _, _, p in gate.reader_line_checks(src)]
+                self.assertEqual(1, len(found), found)
+                self.assertTrue(found[0].endswith('"${f("a, b")}" + url') or found[0].endswith('"${f(")")}" + name'), found)
+
+    def test_the_reader_never_takes_text_for_a_call(self):
+        self.assertEqual([], gate.reader_line_checks('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
+
+    def test_the_reader_adds_nothing_when_it_loses_a_line(self):
+        real = gate.code_only
+        gate.code_only = lambda text: real(text).replace("\n", "", 1)
+        try:
+            self.assertEqual([], gate.reader_line_checks("val a = 1\nval f = File(dir, child.name)\n"))
+        finally:
+            gate.code_only = real
+
+    def test_never_weaker_than_the_reading_before(self):
+        # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
+        # that only the reading before catches (a call in a template's code on the line that opens it):
+        src = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'
+        self.assertTrue(gate.main_line_checks(src))
+        self.assertFalse(gate.view_line_checks(src))
+        self.assertTrue(set(gate.main_line_checks(src)) <= set(gate.check_source(src)))
+        # And over generated sources: strings, raw strings, templates over lines, comments, char literals, names.
+        import random
+        rnd = random.Random(210)
+        parts = ['"a"', '"${', '}"', '"""', '"\\\\"', "'\"'", '`a"b`', "/* c */", "// c\n", "\n", "${ x }", '"//"',
+                 "File(dir, child.name)", "n.setContentText(name)", "openInBrowser(c, url)", "Log.d(TAG, x)"]
+        for _ in range(3000):
+            text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 8)))
+            with self.subTest(text=text):
+                self.assertTrue(set(gate.main_line_checks(text)) <= set(gate.check_source(text)))
+
+    def test_the_second_reading_skips_a_call_in_a_comment_after_code(self):
+        # The gate keeps the first reading's findings too, so main's false positive here stays (the liaison, D-210).
+        src = "foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"
+        self.assertEqual([], gate.view_line_checks(src))
+        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
+
+    def test_line_numbers_and_keys_are_the_lines_as_written(self):
+        src = "/* a\n   b */\nfun `x\"`() {\n    val f = File(dir, child.name)\n}\n"
+        self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
+
+    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
+        real = gate.line_views
+        gate.line_views = lambda text: tuple(v[1:] for v in real(text))
+        try:
+            found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
+        finally:
+            gate.line_views = real
+        self.assertTrue(found, "every line is checked as written, the comment too")
+
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',

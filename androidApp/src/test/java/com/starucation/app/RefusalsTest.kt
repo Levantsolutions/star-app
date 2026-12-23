@@ -1,0 +1,50 @@
+package com.starucation.app
+
+import com.starucation.app.ui.Refusals
+import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Me
+import com.starucation.core.model.Role
+import com.starucation.core.session.AccountScope
+import com.starucation.core.session.SchoolSession
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** D-208, D-215: a refusal's token is matched to the account noted for it; the token is kept only as its hash. */
+class RefusalsTest {
+    private fun session(token: String, id: String) =
+        SchoolSession(ApiHost.production, token, 4_102_444_800_000L, Me(id, "Person", Role.GUARDIAN, "River School", null))
+
+    @Test
+    fun aNotedTokenIsMatchedToItsAccountAndNothingElse() {
+        val r = Refusals()
+        r.note(session("T1", "u1"))
+        r.note(session("T2", "u2"))
+        assertEquals(AccountKeys.account(AccountScope.person(session("T1", "u1"))), r.accountOf("T1"))
+        assertEquals(AccountKeys.account(AccountScope.person(session("T2", "u2"))), r.accountOf("T2"))
+        assertNull(r.accountOf("T3"))
+        assertEquals(AccountKeys.account("u2"), r.newest())
+        r.clear()
+        assertNull(r.accountOf("T1"))
+    }
+
+    @Test
+    fun theTokenIsKeptAsItsSha256InLowerCaseHex() {
+        // The one-pass hex (D-215) gives the same text as the formatted one it replaced.
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest("T1".encodeToByteArray())
+        val expected = digest.joinToString("") { "%02x".format(it) }
+        val field = Refusals::class.java.getDeclaredField("accounts").apply { isAccessible = true }
+        val r = Refusals()
+        r.note(session("T1", "u1"))
+        @Suppress("UNCHECKED_CAST")
+        assertEquals(setOf(expected), (field.get(r) as Map<String, String>).keys)
+    }
+
+    @Test
+    fun onlyTheNewestSixteenAreKept() {
+        val r = Refusals()
+        for (k in 1..17) r.note(session("T$k", "u$k"))
+        assertNull(r.accountOf("T1"))
+        assertEquals(AccountKeys.account("u17"), r.accountOf("T17"))
+    }
+}

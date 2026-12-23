@@ -41,7 +41,8 @@
     "coralBorder": "#E0533D",
     "sun": "#FACC15",
     "sunSurface": "#FEF9C3",
-    "sunBorder": "#EAB308"
+    "sunBorder": "#EAB308",
+    "photoFlatten": "#FFFFFF"
   },
   "darkColor": {
     "canvas": "#0B1220",
@@ -81,7 +82,8 @@
     "coralBorder": "#E0533D",
     "sun": "#FACC15",
     "sunSurface": "#713F12",
-    "sunBorder": "#EAB308"
+    "sunBorder": "#EAB308",
+    "photoFlatten": "#FFFFFF"
   },
   "surfaceOnly": [
     "line",
@@ -90,7 +92,8 @@
     "coralBorder",
     "sun",
     "sunSurface",
-    "sunBorder"
+    "sunBorder",
+    "photoFlatten"
   ],
   "tags": {
     "blue": {

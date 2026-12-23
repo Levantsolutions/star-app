@@ -263,6 +263,90 @@ class SchoolScopedKeysTest {
     }
 
     @Test
+    fun aServerRolledBackToAnswersWithoutTheSchoolGivesTheGuardiansOnBack() {
+        graph.saveSession(session("token-a", "school-a"))
+        graph.sessionLock.setLockChoice(true) // a guardian who turned the lock on (default off)
+        graph.clearSession() // a 401; the server now answers without the school (rolled back)
+        graph.saveSession(session("token-b", null))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN), "on comes back with the earlier key (D-209)")
+        graph.clearSession() // and forward again: still on
+        graph.saveSession(session("token-c", "school-a"))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
+    }
+
+    @Test
+    fun aRollbackNeverCarriesAStaffOffBack() {
+        graph.saveSession(session("token-a", "school-a", role = Role.TEACHER))
+        graph.sessionLock.setLockChoice(false)
+        graph.clearSession()
+        graph.saveSession(session("token-b", null, role = Role.TEACHER))
+        assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "off is never carried: the staff default, on")
+    }
+
+    @Test
+    fun aRollbackForAnotherAccountNeverInheritsTheOn() {
+        graph.saveSession(session("token-a", "school-a"))
+        graph.sessionLock.setLockChoice(true)
+        graph.clearSession()
+        graph.saveSession(session("token-b", null, id = "person-2")) // someone else, without the school
+        assertFalse(graph.sessionLock.lockOn(Role.GUARDIAN), "another account gets its role's default")
+    }
+
+    @Test
+    fun aChoiceClaimedBeforeTheEarlierKeyWasKeptStillGoesBack() {
+        val scoped = session("token-a", "school-a")
+        graph.saveSession(scoped)
+        graph.sessionLock.setLockChoice(true)
+        prefs.edit().remove("appLock.earlierOwner").commit() // as a build before D-209 left it
+        graph.saveSession(scoped) // the same account saved again writes the earlier key's hash
+        graph.clearSession()
+        graph.saveSession(session("token-b", null))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
+    }
+
+    @Test
+    fun aChoiceClaimedBeforeTheEarlierKeyWasKeptGoesBackFromTheNextStart() {
+        val scoped = session("token-a", "school-a")
+        graph.sessionLock.prepareLock()
+        graph.saveSession(scoped)
+        graph.sessionLock.setLockChoice(true)
+        graph.saveSession(scoped) // sealed now, so the start's reseal has nothing to save
+        assertTrue(graph.sessionLock.sealsSession())
+        prefs.edit().remove("appLock.earlierOwner").commit() // as a build before D-209 left it
+        graph.savedSession() // the session read again at a start (or an unlock), with no save of it
+        graph.clearSession() // a 401, then the server answers without the school
+        graph.saveSession(session("token-b", null))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
+    }
+
+    @Test
+    fun anotherPersonBetweenTheRollbackLeavesTheDefault() {
+        graph.saveSession(session("token-a", "school-a"))
+        graph.sessionLock.setLockChoice(true)
+        graph.clearSession()
+        graph.saveSession(session("token-b", null, id = "person-2")) // someone else takes the phone
+        graph.clearSession()
+        graph.saveSession(session("token-c", null)) // the first person, rolled back
+        assertFalse(graph.sessionLock.lockOn(Role.GUARDIAN), "the choice went with the other person's claim (D-157)")
+    }
+
+    @Test
+    fun aRefusalByAccountKeyForgetsOnlyThatAccountsLastChild() {
+        val a = session("token-a", "school-a")
+        val b = session("token-b", "school-b")
+        val childA = displaySizeKey("user:" + AccountScope.person(a)) + ".child"
+        val childB = displaySizeKey("user:" + AccountScope.person(b)) + ".child"
+        prefs.edit().putString(childA, "hash-a").putString(childB, "hash-b").commit()
+        graph.accountRefusals.forgetChild(AccountKeys.account(AccountScope.person(a))) // A refused while B is in (D-208)
+        assertFalse(prefs.contains(childA))
+        assertTrue(prefs.contains(childB), "the account in keeps its own")
+        graph.saveSession(b)
+        graph.accountRefusals.drop(AccountKeys.account(AccountScope.person(b))) // B refused: everything of B goes
+        assertFalse(prefs.contains(childB))
+        assertNull(graph.savedSession())
+    }
+
+    @Test
     fun signInAgainInsteadForgetsEveryLastChildAsWhoseIsUnknown() {
         val scoped = session("token-a", "school-a")
         graph.saveSession(scoped)

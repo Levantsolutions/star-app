@@ -39,5 +39,6 @@
     <color name="star_sun">#FACC15</color>
     <color name="star_sun_surface">#FEF9C3</color>
     <color name="star_sun_border">#EAB308</color>
+    <color name="star_photo_flatten">#FFFFFF</color>
     <color name="star_brand">#1E3A8A</color>
 </resources>

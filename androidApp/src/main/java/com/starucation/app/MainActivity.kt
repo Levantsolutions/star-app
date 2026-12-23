@@ -167,6 +167,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun noteLock() {
+        // An unlock still on its way after long enough away (the background timer not run, the phone asleep) is locked
+        // again: what it reads never shows, and the prompt asks for the key (D-217). Only on the lock: a shown session
+        // is lockAtStart's, with the person's lock choice.
+        if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {
+            setLocked(true); vm.locking.lockNow(); return
+        }
         // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
         // again (a language change), never opens it unlocked.
         when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
@@ -221,7 +227,7 @@ class MainActivity : FragmentActivity() {
         return com.starucation.app.ui.displaySizeKey(who)
     }
 
-    /** The last child chosen, kept as a hash of their id under this person's hashed key. */
+    /** The demo's last child chosen (demo data only), kept as a hash of their id under the persona's hashed key. */
     private inner class PrefsChildMemory(private val key: String) : ChildMemory {
         private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
             .joinToString("") { "%02x".format(it) }
@@ -290,8 +296,9 @@ class MainActivity : FragmentActivity() {
 
     /** The sealed session goes, unread, and the person signs in again (D-142): a key gone, or their choice at the lock. */
     private fun signInFromLock() {
-        setLocked(false)
-        vm.locking.keyGone()
+        // The activity's lock is lifted only when the ViewModel left its lock: a stale tap after the session was shown
+        // again (and locked again) never lifts the activity's lock over it (D-214).
+        if (vm.locking.keyGone()) setLocked(false)
     }
 
     private fun killSwitches(): KillSwitches = graph.killSwitches()
@@ -414,7 +421,7 @@ class MainActivity : FragmentActivity() {
                 },
                 onUpdateRequired = vm::updateRequired,
                 memory = ShellMemory(
-                    PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me,
+                    graph.childMemory(s.session), s.checkouts, knownMe = s.session.me,
                     onMe = { me -> vm.learnSchool(s.session, me) },
                 ),
             ).also { it.webOrigin = vm.webOrigin }
@@ -544,6 +551,13 @@ internal fun holdForColdLock(screen: Screen, pending: Boolean, lockOn: (Role) ->
     pending && screen is Screen.Signed && lockOn(screen.session.me.role)
 
 internal enum class LockNow { LOCK, PENDING, NONE }
+
+/**
+ * At a start or a return: an unlock still on its way locks again when the app was away long enough, as the background
+ * timer would have done had it run (the phone asleep), so what it reads never shows without a new prompt (D-217).
+ */
+internal fun lockUnlockOnItsWay(screen: Screen, unlockPending: Boolean, awayLongEnough: Boolean): Boolean =
+    screen is Screen.Locked && unlockPending && awayLongEnough
 
 /**
  * At a start or a return: a shown session locks when the app was away long enough (or was left locked) and the lock is

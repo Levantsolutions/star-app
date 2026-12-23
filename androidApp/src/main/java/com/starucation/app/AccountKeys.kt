@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import com.starucation.app.ui.displaySizeKey
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
+import kotlin.concurrent.withLock
 
 /**
  * The app's settings kept under an account's key (D-199). When an account's answer first carries its school, what was
@@ -22,9 +23,18 @@ internal object AccountKeys {
     }
 
     /** The account's last child goes (sign-out, a refused session); [person] is [AccountScope.person]. */
-    fun forgetChild(prefs: SharedPreferences, person: String) {
-        prefs.edit().remove(displaySizeKey("user:$person") + CHILD).apply()
+    fun forgetChild(prefs: SharedPreferences, person: String) = forgetChildOf(prefs, account(person))
+
+    /** The account's last child goes; [account] is [account] of the person (D-208). */
+    fun forgetChildOf(prefs: SharedPreferences, account: String) {
+        prefs.edit().remove(account + CHILD).commit() // on disk before the wipe ends (D-205)
     }
+
+    /**
+     * A one-way key for the account of [person] ([AccountScope.person]): its display size's key, which its last child's
+     * key extends. Held in memory to match a refusal to its account without keeping an id (D-208).
+     */
+    fun account(person: String): String = displaySizeKey("user:$person")
 
     /**
      * Every last-child entry goes: when nothing can tell whose they are (the lock's key gone, "Sign in again instead",
@@ -33,7 +43,7 @@ internal object AccountKeys {
     fun forgetChildren(prefs: SharedPreferences) {
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith(DISPLAY) && it.endsWith(CHILD) }.forEach(edit::remove)
-        edit.apply()
+        edit.commit() // on disk before the wipe ends (D-205)
     }
 
     /** The lock choice's owner (D-157): a one-way hash of the account, by school and id once the answer carries it. */
@@ -50,4 +60,59 @@ internal object AccountKeys {
     /** [displaySizeKey]'s prefix. */
     private const val DISPLAY = "displaySize."
     private const val OWNER_BYTES = 16
+}
+
+/**
+ * The last child chosen for a real session (D-058), a one-way hash under the account's key (D-199). Every read and write
+ * is under the account lock with the wipes and only while [live] says the session was not wiped (D-152), so a choice
+ * that lands after sign-out, a refused session or a 401 writes nothing, and the wipe's removal cannot be undone (D-205).
+ */
+internal class SessionChildMemory(
+    private val prefs: SharedPreferences,
+    private val lock: java.util.concurrent.locks.ReentrantLock,
+    private val live: () -> Boolean,
+    private val key: String,
+) : com.starucation.app.ui.screens.ChildMemory {
+    private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+    override fun isLast(childId: String): Boolean = lock.withLock { live() && prefs.getString(key, null) == hash(childId) }
+
+    override fun remember(childId: String) = lock.withLock { if (live()) prefs.edit().putString(key, hash(childId)).apply() }
+}
+
+/** A refusal's mark (D-219): kept apart from [AccountKeys], under the same preferences. */
+internal object RefusedMark {
+    /**
+     * A refusal for good whose wipe has not run yet (D-219): [account]'s one-way key, on disk before the wipe is queued,
+     * so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept.
+     */
+    fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
+        // Two one-way keys of the same account at most, apart by a space (neither holds one).
+        val keys = listOfNotNull(account, earlier?.takeIf { it != account }).joinToString(" ")
+        prefs.edit().putString(REFUSED, keys).commit()
+        Unit
+    }
+
+    /** The account a refusal marked and no wipe has settled yet; null for none (D-219). */
+    fun marked(prefs: SharedPreferences): String? = keys(prefs).firstOrNull()
+
+    /** Every key of the marked account: [marked], and the shown session's earlier key when it had one apart. */
+    fun keys(prefs: SharedPreferences): List<String> =
+        prefs.getString(REFUSED, null)?.split(' ')?.filter(String::isNotEmpty).orEmpty()
+
+    /**
+     * The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account, which then also
+     * takes the marked account's last child, as its own wipe would have). One lock with [mark], so a mark written
+     * between the check and the removal is never removed with it (review round 1).
+     */
+    fun settle(prefs: SharedPreferences, account: String? = null) = synchronized(this) {
+        val marked = marked(prefs) ?: return@synchronized
+        if (account != null && marked != account) return@synchronized
+        if (account == null) AccountKeys.forgetChildOf(prefs, marked)
+        prefs.edit().remove(REFUSED).commit()
+        Unit
+    }
+
+    private const val REFUSED = "refused.account"
 }
