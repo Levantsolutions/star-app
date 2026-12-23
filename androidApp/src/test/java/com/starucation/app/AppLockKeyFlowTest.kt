@@ -417,6 +417,13 @@ class AppLockKeyFlowTest {
         assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
         m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
+        // D-224: the stay took both keys from the session as read, so the mark holds both.
+        val read = session.copy(me = session.me.copy(schoolId = "school-1"))
+        assertEquals(
+            AccountKeys.account(com.starucation.core.session.AccountScope.person(read)) to
+                AccountKeys.account(com.starucation.core.session.AccountScope.earlierPerson(read)),
+            fake.lastMark,
+        )
     }
 
     @Test
