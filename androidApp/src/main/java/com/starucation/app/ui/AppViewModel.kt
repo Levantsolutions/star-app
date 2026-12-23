@@ -34,6 +34,7 @@ import com.starucation.core.model.Role
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -607,15 +608,33 @@ class AppViewModel @VisibleForTesting constructor(
             // Every lock counts, also one while already locked: an unlock still on its way then shows nothing (D-217).
             val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
+            lock(s)
+            graph.sessionLock.closeLock()
+            // The other windows showing the session lock too (D-227): after this one's screen, so its own count is a lock.
+            graph.sessionLock.noteWindowLock()
+            return true
+        }
+
+        private fun lock(s: Screen.Signed) {
             locks++
             account.reset()
             recoveryHint.clear()
             dropKept()
-            graph.sessionLock.closeLock()
             // Only the account's one-way key stays, so a refusal arriving while locked is matched to it (D-208).
             locked = LockedKeys.of(s.session)
             _screen.value = Screen.Locked(s.session.me.role)
-            return true
+        }
+
+        init {
+            // Another window locked (D-227): the key is every window's and was closed there, so a sealed session still
+            // shown here leaves memory too, and this window's lock asks for the key. The key is not closed again: an
+            // unlock another window made since keeps its key. Only counts after this window began (not the one before).
+            viewModelScope.launch {
+                graph.sessionLock.windowLocks.drop(1).collect {
+                    val s = _screen.value as? Screen.Signed ?: return@collect
+                    if (graph.sessionLock.sealsSession()) lock(s)
+                }
+            }
         }
 
         /** The unlock opened the key: the sealed session is read again, off the main thread. */

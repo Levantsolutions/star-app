@@ -124,6 +124,8 @@ class AppLockKeyFlowTest {
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
             override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
             override fun prepareLock() { prepared++ }
+            override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
+            override fun noteWindowLock() { windowLocks.value++ }
         }
         var prepared = 0
         var closeCount = 0
@@ -647,5 +649,57 @@ class AppLockKeyFlowTest {
         m.signIn("someone", "secret")
         idle()
         assertEquals(1, fake.prepared)
+    }
+
+    @Test
+    fun aLockInOneWindowLocksTheOtherWindowShowingTheSession() {
+        // D-227 (D-223's low): the key is every window's. Two windows show the sealed session; one locks. The other
+        // leaves it too, on its own lock, and the key is closed once: that window's lock never closes it again.
+        val fake = Fake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertIs<Screen.Signed>(a.screen.value)
+        assertIs<Screen.Signed>(b.screen.value)
+        assertTrue(a.locking.lockNow()); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), a.screen.value)
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value, "the other window locks too")
+        assertEquals(1, fake.closeCount, "the key closed once")
+        assertEquals(1, fake.sessionLock.windowLocks.value, "one lock told")
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals(session, fake.saved, "the sealed session stays for the unlock")
+    }
+
+    @Test
+    fun aWindowLockedByAnotherNeverClosesTheKeyItself() {
+        // D-227: window C unlocked after A's lock, and B opened since. A later lock elsewhere (told after its own close)
+        // locks both, but neither closes the key again: only the window that locked closes it.
+        val fake = Fake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val c = vm(fake)
+        assertTrue(a.locking.lockNow()); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), c.screen.value)
+        fake.open = true
+        c.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(c.screen.value)
+        val b = vm(fake)
+        assertIs<Screen.Signed>(b.screen.value, "a window opened after a lock is not locked by it")
+        fake.sessionLock.noteWindowLock(); idle() // a lock elsewhere, told after its own close
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        assertEquals(Screen.Locked(Role.TEACHER), c.screen.value)
+        assertEquals(1, fake.closeCount, "no window closed the key for another's lock")
+        assertTrue(fake.open)
+    }
+
+    @Test
+    fun aLockOfASessionThatIsNotSealedTellsNoOtherWindow() {
+        // D-227: no key on this phone: the screen-only lock is its window's alone, as before, and nothing leaves memory.
+        val fake = Fake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertFalse(a.locking.lockNow()); idle()
+        assertEquals(0, fake.sessionLock.windowLocks.value)
+        assertIs<Screen.Signed>(b.screen.value)
+        fake.sessionLock.noteWindowLock(); idle()
+        assertIs<Screen.Signed>(b.screen.value, "a session that is not sealed is not locked by a count")
     }
 }

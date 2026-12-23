@@ -79,6 +79,15 @@ interface SessionLock {
      */
     val closes: Int get() = 0
 
+    /**
+     * Every lock made in any window, counted (D-227): the key is every window's, so a window still showing the sealed
+     * session locks too when another window locks. A count only, nothing of the session.
+     */
+    val windowLocks: kotlinx.coroutines.flow.StateFlow<Int> get() = NoWindowLocks
+
+    /** A window locked the sealed session ([windowLocks]). */
+    fun noteWindowLock() = Unit
+
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
 
@@ -121,3 +130,6 @@ interface SignOutsSettling {
 fun interface SchoolLearning {
     fun learn(s: SchoolSession, schoolId: String)
 }
+
+/** The [SessionLock.windowLocks] of a lock with no windows to tell: it never changes. */
+private val NoWindowLocks: kotlinx.coroutines.flow.StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
