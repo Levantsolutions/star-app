@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 status=0
 python3 name_gate.py ${1:+--commits "$1"} || status=1
 python3 palette_gate.py || status=1
+python3 -m unittest -q test_palette_gate 2>&1 | tail -n 1 || status=1
 python3 strings_gate.py || status=1
 python3 no_ai_gate.py || status=1
 python3 privacy_gate.py || status=1
