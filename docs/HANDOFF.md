@@ -40,8 +40,7 @@ Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9
 X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
 State (new session, 22 Dec late): #140, #141 merged; #142 (local core script) open; item 1's rest (headings,
 focus order) done in D-169 (#143, merged). Item 2, the child-safety data flow, is D-170 (T3; gate rules 5 and 6,
-16 models redacted; #144, merged). Item 3, contrast, is D-171 (tests only). Next: item 4, the error and offline sweep. Note: `scripts/local-core/run-core-tests.sh` fails on main since #139, because it compiles
-`KtorTransportTest` (Gradle-only, needs OkHttp); excluding `net/ktor` tests there gives 691 passed. Fix as its own PR.
+16 models redacted; #144, merged). Item 3, contrast, is D-171 (tests only). Next: item 4, the error and offline sweep. The local core script's `net/ktor` exclusion is fixed (#142).
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
