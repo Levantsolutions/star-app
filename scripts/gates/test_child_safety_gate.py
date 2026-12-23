@@ -172,6 +172,16 @@ class ChildSafetyGateTest(unittest.TestCase):
         self.assertEqual([], gate.view_line_checks(src))
         self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
 
+    def test_the_reading_before_is_kept_exactly(self):
+        # D-210 (fresh cold review): the never-weaker rule rests on `main_line_checks` being the reading before, as it
+        # was on main before D-210 (96fa61d7, `check_source`). Its body is pinned; a change to it fails here first.
+        import hashlib
+        import inspect
+        src = inspect.getsource(gate.main_line_checks)
+        body = src[src.index("    out = []"):]
+        self.assertEqual("7625b81e92ff50b6197eb845d8efe621e1d67519378fce1a6818de1a5c46b864",
+                         hashlib.sha256(body.encode()).hexdigest())
+
     def test_never_weaker_than_the_reading_before(self):
         # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
         # that only the reading before catches (a call in a template's code on the line that opens it):
