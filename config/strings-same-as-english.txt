@@ -1,0 +1,37 @@
+# Translations that are the same as English on purpose (scripts/gates/strings_gate.py): language|key|reason.
+# A translation identical to English that is not listed fails, so an untranslated copy cannot slip in. Native review
+# (an owner item) may change any of these.
+French|app_version|"Version" is the same word in French
+French|approvals_kind_signature|"Signature" is the same word in French
+French|attendance_absent|"Absent" is the same word in French
+French|brand_wordmark|the product's wordmark, never translated
+French|calendar_absence|"Absence" is the same word in French
+French|cd_messages|"Messages" is the same word in French
+French|cd_notifications|"Notifications" is the same word in French
+French|chat_message|"Message" is the same word in French
+French|family_classes|"Classes" is the same word in French
+French|family_mark_absent|"Absent" is the same word in French
+French|family_portfolio_title|"Portfolio" is the word French schools use
+French|family_work_quiz|"Quiz" is the word French schools use
+French|forms_questions|"Questions" is the same word in French
+French|module_documents|"Documents" is the same word in French
+French|module_messages|"Messages" is the same word in French
+French|module_notifications|"Notifications" is the same word in French
+French|notices_relation_parent|"Parent" is the same word in French
+French|office_notice_kind_absence|"Absence" is the same word in French
+French|pane_conversation|"Conversation" is the same word in French
+French|settings_notifications|"Notifications" is the same word in French
+French|signing_field_date|"Date" is the same word in French
+French|signing_field_on_page|"page" is the same word in French; the rest are placeholders
+French|signing_field_signature|"Signature" is the same word in French
+French|step_up_code_label|"Code" is the same word in French
+French|theme_graphite|"Graphite" is the same word in French
+German|app_version|"Version" is the same word in German
+German|brand_wordmark|the product's wordmark, never translated
+German|demo_badge|"Demo" is the same word in German
+German|family_portfolio_title|"Portfolio" is the word German schools use
+German|family_work_quiz|"Quiz" is the word German schools use
+German|forms_optional|"Optional" is the same word in German
+German|module_chat|"Messenger" is the module's name in German too
+German|signing_field_text|"Text" is the same word in German
+German|step_up_code_label|"Code" is the same word in German
