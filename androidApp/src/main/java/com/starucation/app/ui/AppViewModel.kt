@@ -13,6 +13,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.starucation.app.BuildConfig
+import com.starucation.app.AccountKeys
 import com.starucation.app.AppServices
 import com.starucation.app.StarApplication
 import com.starucation.core.api.ApiError
@@ -115,6 +116,18 @@ class AppViewModel @VisibleForTesting constructor(
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen
 
+    /**
+     * Which account a refusal is for (D-208): each session shown this run is noted under one-way hashes of its token
+     * and of its account ([AccountKeys.account]), in memory only, the newest [Refusals.KEPT]. The account in is the
+     * one shown, or the one locked (noted at the lock, so nothing of the session itself stays while locked).
+     */
+    private val refusals = Refusals()
+    // Set on the IO threads at a start's lock (null) and on the main thread at a lock: read on the main thread.
+    @Volatile private var lockedAccount: String? = null
+    /** Refusals that matched no account noted this run: counted only, nothing else is kept of them (D-208). */
+    internal var unmatchedRefusals = 0
+        private set
+
     private var flow: SignInFlow? = null
 
     /**
@@ -166,7 +179,8 @@ class AppViewModel @VisibleForTesting constructor(
         if (graph.updateRequiredByConfig()) return Screen.UpdateRequired
         graph.sessionLock.lockedSession()?.let { locked ->
             // A sealed session that has expired is of no use: it goes, with its key, and the person signs in again.
-            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
+            // Sealed at the start: whose it is cannot be read, and no screen of it has asked anything yet (D-208).
+            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role).also { lockedAccount = null }
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
             if (locked.role == null) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
@@ -287,14 +301,33 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         /**
-         * A refused session (SEC-5): everything of [person]'s account goes off the main thread (the wipe waits for the
+         * A refused session (SEC-5): everything of the [refused] account goes off the main thread (the wipe waits for the
          * account lock, which a save may hold while it seals, D-152), after any save in progress and before any later
          * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
+         * If an account is in by its turn, only the refused one's last child goes (D-208).
          */
-        fun dropRefusedAfterSaves(person: String?) {
+        fun dropRefusedAfterSaves(refused: String?) {
             // ATOMIC: the body runs even if the scope is already cancelled (the screen gone); NonCancellable keeps it going.
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
-                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.dropRefusedSession(person) } } }
+                withContext(NonCancellable) {
+                    saves.withLock {
+                        // Checked again in turn: an account that came in meanwhile (a save that ran first) is never wiped,
+                        // even the refused person's own new session (its own next read meets the refusal and ends it
+                        // properly); only the refused account's last child goes then (D-208).
+                        val now = liveAccount
+                        when {
+                            now == null -> withContext(io) { graph.accountRefusals.drop(refused) }
+                            refused != null -> withContext(io) { graph.accountRefusals.forgetChild(refused) }
+                        }
+                    }
+                }
+            }
+        }
+
+        /** An earlier account's refusal while another is in: only its last child goes, in turn with the saves (D-208). */
+        fun forgetChildAfterSaves(refused: String) {
+            viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.accountRefusals.forgetChild(refused) } } }
             }
         }
 
@@ -381,12 +414,18 @@ class AppViewModel @VisibleForTesting constructor(
         )
         // Kept work goes back only to the same person, once; anyone else signing in drops it and the concern (D-131).
         kept.signedIn(session)
+        refusals.note(session)
         return Screen.Signed(session, source, graph.checkoutMemory(session))
     }
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
-    /** The signed-in account on this phone (D-199): school and id once the answer carried the school. */
-    private val signedPerson: String? get() = (_screen.value as? Screen.Signed)?.session?.let(AccountScope::person)
+
+    private val liveAccount: String?
+        get() = when (val s = _screen.value) {
+            is Screen.Signed -> AccountKeys.account(AccountScope.person(s.session))
+            is Screen.Locked -> lockedAccount
+            else -> null
+        }
 
     /**
      * `GET /me` answered for [session] (D-199). When the session was saved without its school and the answer names it
@@ -414,31 +453,64 @@ class AppViewModel @VisibleForTesting constructor(
      *
      * [token] is the session the answer was for. A 401 for a token that is no longer the session's ends nothing: a
      * request made before a password change, answered after it, was for the token the change already ended, and the
-     * new session is valid (D-156). A refusal is for the account, whichever token it came with.
+     * new session is valid (D-156). A refusal is matched to the account its token was for (D-208, [refused]).
      */
     fun sessionEnded(work: KeptWork?, refusal: Refusal? = null, token: String? = null) {
+        if (refusal != null) return refusalMatching.refused(refusal, token)
         // Several reads can each get the 401; only the first ends the session, so its kept work is not thrown away.
-        if (refusal == null && _screen.value !is Screen.Signed) return
+        if (_screen.value !is Screen.Signed) return
         // The second test covers the window while the new session is saved and the replaced token still shows.
-        if (refusal == null && token != null && (token != signedToken || token == newSessions.replacingToken)) return
+        if (token != null && (token != signedToken || token == newSessions.replacingToken)) return
         account.reset()
         recoveryHint.clear()
         // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
         ConcernDraft.clear()
-        if (refusal != null) {
-            dropKept()
-            newSessions.dropRefusedAfterSaves(signedPerson)
-            flow = newFlow()
-            _screen.value = Screen.Refused(refusal)
-        } else {
-            // The words stay in memory for this same person only (D-131).
-            val signed = _screen.value as Screen.Signed
-            kept.keepFor(signed.session, work)
-            // Off the main thread (it waits for the account lock, which a save may hold while it seals, D-152), and after
-            // any save in progress, so the next sign-in's save always lands after it.
-            newSessions.clearAfterSaves()
-            flow = newFlow()
-            _screen.value = Screen.SignIn(again = true)
+        // The words stay in memory for this same person only (D-131).
+        val signed = _screen.value as Screen.Signed
+        kept.keepFor(signed.session, work)
+        // Off the main thread (it waits for the account lock, which a save may hold while it seals, D-152), and after
+        // any save in progress, so the next sign-in's save always lands after it.
+        newSessions.clearAfterSaves()
+        flow = newFlow()
+        _screen.value = Screen.SignIn(again = true)
+    }
+
+    private val refusalMatching = RefusalMatching()
+
+    /** A refusal for good matched to its own account (D-208). */
+    private inner class RefusalMatching {
+        /**
+         * A refusal for good (403 `student_web_only`) for the session of [token], matched to its own account (D-208):
+         * - the account in (shown, or locked): it ends, everything of it goes with its last child, the refusal's screen shows;
+         * - an earlier account while another is in: only the earlier one's last child goes; the account in is untouched;
+         * - no account in: when the refused account is the last one shown, everything of it goes, its kept work too, and the
+         *   screen stays (a sign-in may be under way; the platform refuses that person's next sign-in itself); when another
+         *   account was shown after it, whose data may wait for it after a 401 (D-139), only the refused one's last child goes.
+         * A refusal whose token matches no account noted this run (or that came with none) wipes nothing and ends nothing:
+         * when unsure, the account in and the children's data are kept (fail closed). It is only counted, in memory.
+         */
+        fun refused(refusal: Refusal, token: String?) {
+            val live = liveAccount
+            val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
+            when {
+                live != null && refusedAccount == live -> {
+                    account.reset()
+                    recoveryHint.clear()
+                    // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
+                    ConcernDraft.clear()
+                    dropKept()
+                    lockedAccount = null
+                    flow = newFlow()
+                    // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
+                    _screen.value = Screen.Refused(refusal)
+                    newSessions.dropRefusedAfterSaves(live)
+                }
+                live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
+                else -> {
+                    dropKept() // the words kept at its 401 are the refused person's (D-131)
+                    newSessions.dropRefusedAfterSaves(refusedAccount)
+                }
+            }
         }
     }
 
@@ -460,6 +532,8 @@ class AppViewModel @VisibleForTesting constructor(
             recoveryHint.clear()
             dropKept()
             graph.sessionLock.closeLock()
+            // Only the account's one-way key stays, so a refusal arriving while locked is matched to it (D-208).
+            lockedAccount = AccountKeys.account(AccountScope.person(s.session))
             _screen.value = Screen.Locked(s.session.me.role)
             return true
         }
@@ -491,7 +565,10 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         private fun forget(): Screen {
-            // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153).
+            // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
+            // refusal is matched by (D-208).
+            refusals.clear()
+            lockedAccount = null
             graph.sessionLock.forgetLockedAccount()
             return Screen.SignIn(again = true)
         }
@@ -506,6 +583,9 @@ class AppViewModel @VisibleForTesting constructor(
 
 
     fun signOut(session: SchoolSession) {
+        // Everything of the account goes at sign-out; so do the one-way keys a refusal is matched by (D-208).
+        refusals.clear()
+        lockedAccount = null
         account.reset()
         recoveryHint.clear()
         dropKept()
@@ -538,9 +618,11 @@ class AppViewModel @VisibleForTesting constructor(
                     recoveryHint.clear()
                     ConcernDraft.clear()
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
-                    newSessions.dropRefusedAfterSaves(signedPerson)
+                    // The account is read before the screen changes; the screen changes before the wipe's check (D-208).
+                    val refusedAccount = liveAccount
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
+                    newSessions.dropRefusedAfterSaves(refusedAccount)
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
                 else -> updateRequired()
             }

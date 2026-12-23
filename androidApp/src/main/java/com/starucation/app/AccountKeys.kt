@@ -23,9 +23,18 @@ internal object AccountKeys {
     }
 
     /** The account's last child goes (sign-out, a refused session); [person] is [AccountScope.person]. */
-    fun forgetChild(prefs: SharedPreferences, person: String) {
-        prefs.edit().remove(displaySizeKey("user:$person") + CHILD).commit() // on disk before the wipe ends (D-205)
+    fun forgetChild(prefs: SharedPreferences, person: String) = forgetChildOf(prefs, account(person))
+
+    /** The account's last child goes; [account] is [account] of the person (D-208). */
+    fun forgetChildOf(prefs: SharedPreferences, account: String) {
+        prefs.edit().remove(account + CHILD).commit() // on disk before the wipe ends (D-205)
     }
+
+    /**
+     * A one-way key for the account of [person] ([AccountScope.person]): its display size's key, which its last child's
+     * key extends. Held in memory to match a refusal to its account without keeping an id (D-208).
+     */
+    fun account(person: String): String = displaySizeKey("user:$person")
 
     /**
      * Every last-child entry goes: when nothing can tell whose they are (the lock's key gone, "Sign in again instead",
