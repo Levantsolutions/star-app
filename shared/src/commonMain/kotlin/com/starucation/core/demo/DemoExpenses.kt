@@ -1,5 +1,6 @@
 package com.starucation.core.demo
 
+import com.starucation.core.json.JsonShapeException
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.Module
@@ -54,11 +55,19 @@ internal class DemoExpenses(
                 ExpenseStatus.fromWire(it.status) ?: ExpenseStatus.SUBMITTED,
             )
         }
-        val made = progress.madeClaims().filter { it.str("for") == persona.id }.map {
-            ExpenseClaim(
-                it.str("id"), it.str("title"), Money(it.long("amountMinor"), it.str("currency")),
-                it.strOrNull("category")?.let(names::get), CalendarDate.parse(it.str("incurred")), ExpenseStatus.SUBMITTED,
-            )
+        // A claim kept from earlier that cannot be read back (a damaged store) is left out, never thrown (D-186).
+        val made = progress.madeClaims().mapNotNull { c ->
+            try {
+                if (c.str("for") != persona.id) return@mapNotNull null
+                ExpenseClaim(
+                    c.str("id"), c.str("title"), Money(c.long("amountMinor"), c.str("currency")),
+                    c.strOrNull("category")?.let(names::get), CalendarDate.parse(c.str("incurred")), ExpenseStatus.SUBMITTED,
+                )
+            } catch (ignored: JsonShapeException) {
+                null
+            } catch (ignored: IllegalArgumentException) {
+                null
+            }
         }
         val madeIds = made.map { it.id }.toSet()
         val all = (given + made).sortedWith(compareByDescending<ExpenseClaim> { it.incurred }.thenByDescending { it.id in madeIds })
