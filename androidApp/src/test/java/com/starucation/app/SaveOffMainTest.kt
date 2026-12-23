@@ -84,10 +84,14 @@ class SaveOffMainTest {
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
         /** The wipes and the lock key's preparations, in the order they ran (D-206). */
         val lockOrder = mutableListOf<String>()
-        override fun dropRefusedSession(personId: String?) {
+        override fun dropRefusedSession(personId: String?) = dropRefusedAccount(personId?.let(AccountKeys::account))
+        override fun dropRefusedAccount(account: String?) {
             saved = null; lockOrder += "drop"
-            events += if (io.onIo.get()) "drop:$personId" else "drop-on-main:$personId"
+            events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
         }
+        override fun forgetLastChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
+        /** The person an account key is for, among this test's people; the key itself otherwise. */
+        private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
         override fun offlineStore(s: SchoolSession): OfflineStore = also { entered++ }.let { object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
@@ -378,6 +382,78 @@ class SaveOffMainTest {
         m.account.changePassword("old-secret", "new-secret-long-enough"); idle() // the new password stands, the app may not
         assertIs<Screen.Refused>(m.screen.value)
         assertEquals(listOf("drop:u1"), fake.events, "wiped once, on the IO threads, not \"drop-on-main\" (D-206)")
+    }
+
+    private fun signedAs(fake: Fake, io: MarkingIo, token: String = "T1", id: String = "u1"): AppViewModel {
+        fake.saved = SchoolSession(ApiHost.production, token, 4_102_444_800_000L, com.starucation.core.model.Me(id, "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        return AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle(); assertIs<Screen.Signed>(it.screen.value) }
+    }
+
+    private val refused = com.starucation.core.api.Refusal.STUDENT_WEB_ONLY
+
+    @Test
+    fun aRefusalWhileLockedEndsThatAccountWithItsLastChild() {
+        val io = MarkingIo()
+        val fake = Fake(io).apply { sealed = true }
+        val m = signedAs(fake, io)
+        assertTrue(m.locking.lockNow())
+        m.sessionEnded(null, refused, token = "T1"); idle() // a read of the locked session answered late
+        assertIs<Screen.Refused>(m.screen.value)
+        assertEquals(listOf("drop:u1"), fake.events, "the locked account is known: its last child goes too (D-208)")
+    }
+
+    @Test
+    fun aRefusalAfterA401WipesThatPersonAndLeavesTheScreen() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, token = "T1"); idle() // a 401: sign in again
+        m.sessionEnded(null, refused, token = "T1"); idle() // another read of that session, refused for good
+        assertEquals(listOf("clear", "drop:u1"), fake.events, "everything of that person goes, with their last child")
+        assertIs<Screen.SignIn>(m.screen.value, "a sign-in may be under way: the screen stays")
+    }
+
+    @Test
+    fun aLateRefusalForAnEarlierAccountNeverWipesTheNext() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, token = "T1"); idle()
+        answers(fake, id = "u2")
+        m.signIn("someone else", "secret"); idle()
+        m.submitCode("123456"); idle()
+        assertEquals("T-u2", (m.screen.value as? Screen.Signed)?.session?.token)
+        m.sessionEnded(null, refused, token = "T1"); idle() // the earlier account's read, answered now
+        assertEquals("T-u2", (m.screen.value as? Screen.Signed)?.session?.token, "the next account stays in")
+        assertEquals("T-u2", fake.saved?.token, "and saved")
+        assertEquals(listOf("clear", "save:T-u2", "child:u1"), fake.events, "only the earlier person's last child goes")
+    }
+
+    @Test
+    fun aRefusedTokenNotSeenThisRunEndsNothingWhileAnAccountIsIn() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, refused, token = "T-other"); idle()
+        assertEquals("T1", (m.screen.value as? Screen.Signed)?.session?.token)
+        assertEquals(emptyList(), fake.events)
+    }
+
+    @Test
+    fun aWipeWaitingBehindTheNextSignInsSaveNeverWipesIt() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        m.sessionEnded(null, token = "T1"); idle() // a 401; nobody is in now
+        answers(fake, id = "u2")
+        m.signIn("someone else", "secret"); idle()
+        io.held = mutableListOf()
+        m.submitCode("123456"); idle() // the next person's save is waiting for the IO threads
+        m.sessionEnded(null, refused, token = "T1"); idle() // the earlier account refused: its wipe waits behind the save
+        io.release(); idle()
+        assertEquals("T-u2", (m.screen.value as? Screen.Signed)?.session?.token)
+        assertEquals("T-u2", fake.saved?.token, "the save that ran first is never wiped for another's refusal")
+        assertEquals(listOf("clear", "save:T-u2", "child:u1"), fake.events)
     }
 
     @Test

@@ -26,6 +26,13 @@ interface AppServices : SignOutsSettling {
     fun signOut(s: SchoolSession)
     /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
     fun dropRefusedSession(person: String? = null)
+    /**
+     * As [dropRefusedSession], for the account whose one-way key is [account] ([AccountKeys.account], D-208), or for
+     * no known account (null: its last child stays, as whose it is is unknown).
+     */
+    fun dropRefusedAccount(account: String?) = dropRefusedSession(null)
+    /** Only the last child kept under the account [account] goes: a refusal for an earlier account while another is in (D-208). */
+    fun forgetLastChild(account: String) = Unit
     /** `GET /me` named the school of a running session saved without one (D-199): saved with it for the next start. */
     val schoolLearning: SchoolLearning get() = SchoolLearning { _, _ -> }
     fun offlineStore(s: SchoolSession): OfflineStore

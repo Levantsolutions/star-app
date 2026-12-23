@@ -450,20 +450,20 @@ class AppGraph internal constructor(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
         dropPending = { token -> pending.drop(token) },
-        wipe = { person -> wipeAccount(person) },
+        wipe = { person -> wipeAccount(person?.let(AccountKeys::account)) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    private fun wipeAccount(person: String?) = saves.wipe {
+    private fun wipeAccount(account: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
         wipeAccountFiles()
-        if (person != null) AccountKeys.forgetChild(context.getSharedPreferences("ui", Context.MODE_PRIVATE), person)
+        if (account != null) AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
     }
 
     /**
@@ -485,7 +485,14 @@ class AppGraph internal constructor(
      * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
      * and the offline copy are wiped here and the token is not sent again, not even to sign out.
      */
-    override fun dropRefusedSession(person: String?) = wipeAccount(person)
+    override fun dropRefusedSession(person: String?) = wipeAccount(person?.let(AccountKeys::account))
+
+    override fun dropRefusedAccount(account: String?) = wipeAccount(account)
+
+    /** Under the account lock with the wipes, as every last-child read and write (D-205). */
+    override fun forgetLastChild(account: String) = accountLock.withLock {
+        AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+    }
 
     /**
      * Retries a sign-out that could not reach the platform. Called once, at app start; a sign-in waits for it (D-139):
