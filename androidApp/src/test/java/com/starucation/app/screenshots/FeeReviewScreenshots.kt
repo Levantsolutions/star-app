@@ -143,7 +143,7 @@ abstract class FeeReviewScreenshots(private val lang: String) {
 }
 
 /** Made-up events waiting for a fee review: a class trip with a raised fee, and a new club still held. Reviews ask for step-up. */
-private class ShotFees : FeeReviewsData {
+internal class ShotFees : FeeReviewsData {
     private val trip = FeeReviewEvent(
         id = TRIP, title = "Science museum trip", place = "City science museum", startsAt = "2027-01-15T14:00:00Z",
         endsAt = "2027-01-15T19:00:00Z", audience = "CLASS", className = "Grade 5A", groupName = null, capacity = 30,
@@ -161,7 +161,7 @@ private class ShotFees : FeeReviewsData {
 }
 
 /** This principal has no family notices section; the model is never asked. */
-private object NoNotices : StaffNoticesData {
+internal object NoNotices : StaffNoticesData {
     override suspend fun staffNotices(from: CalendarDate, to: CalendarDate): ApiResult<StaffNotices> = ApiResult.Failed(ApiError.Forbidden(null))
     override suspend fun actOnStaffNotice(kind: NoticeKind, id: String, action: StaffNoticeAction): ApiResult<Unit> =
         ApiResult.Failed(ApiError.Forbidden(null))

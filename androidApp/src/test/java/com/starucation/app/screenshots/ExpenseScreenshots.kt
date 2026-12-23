@@ -125,7 +125,7 @@ abstract class ExpenseScreenshots(private val lang: String) {
 }
 
 /** Made-up claims for the shots. Writes are never reached, except a decision, which asks for step-up. */
-private class ShotExpenses : ExpensesData {
+internal class ShotExpenses : ExpensesData {
     private val materials = ExpenseCategory("k-mat", "Materials")
     private val travel = ExpenseCategory("k-trv", "Travel")
 

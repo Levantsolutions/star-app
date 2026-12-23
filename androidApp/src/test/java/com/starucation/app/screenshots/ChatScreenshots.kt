@@ -193,7 +193,7 @@ abstract class ChatScreenshots(private val lang: String) {
  * Made-up conversations: a teacher about Child One, the office about no child (blocked by the guardian), and a closed
  * one. A send answers [sendError] when given, else lands.
  */
-private class ShotChats(private val sendError: ApiError?, private val unreadable: Boolean = false) : ChatData {
+internal class ShotChats(private val sendError: ApiError?, private val unreadable: Boolean = false) : ChatData {
     // After a send, with [unreadable], every read of a conversation fails (the check after an uncertain answer).
     private var tried = false
     private val teacher = ChatPerson("staff-1", "Teacher One", "Class teacher")
