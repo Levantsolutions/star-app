@@ -76,7 +76,7 @@ class AppLockStores internal constructor(
      * The choice goes with the account (D-157): whoever signs in next gets their role's default (D-010), not the last
      * person's choice. A 401 keeps it, for the same person signing in again.
      */
-    private fun forgetChoice() = uiPrefs.edit().remove(APP_LOCK).remove(APP_LOCK_OWNER).commit()
+    private fun forgetChoice() = uiPrefs.edit().remove(APP_LOCK).remove(APP_LOCK_OWNER).remove(APP_LOCK_EARLIER).commit()
 
     /**
      * The choice belongs to the person whose session was last saved (D-157): another person's save removes it first, so
@@ -86,13 +86,27 @@ class AppLockStores internal constructor(
     private fun claimChoice(session: SchoolSession) {
         val owner = AccountKeys.lockOwner(session)
         val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
-        if (stored == owner) return
+        val scoped = AccountScope.isScoped(session)
+        // A scoped owner keeps its earlier key's hash beside it (D-209), for a server that later answers without the
+        // school; written here too for a choice claimed before that.
+        val earlier = if (scoped) AccountKeys.earlierLockOwner(session) else null
+        if (stored == owner) {
+            if (earlier != null && uiPrefs.getString(APP_LOCK_EARLIER, null) != earlier) {
+                uiPrefs.edit().putString(APP_LOCK_EARLIER, earlier).commit()
+            }
+            return
+        }
         // A choice kept under the account's earlier key (host, id, school name) moves to its (school, id) key only when
         // it is "on" (D-199): the earlier key may have been another school's account with the same id and school name,
         // and inheriting their "off" would weaken this account's lock. Anything else gives the role's default.
-        val carried = AccountScope.isScoped(session) && stored == AccountKeys.earlierLockOwner(session) &&
-            uiPrefs.getBoolean(APP_LOCK, false)
-        uiPrefs.edit().apply { if (!carried) remove(APP_LOCK) }.putString(APP_LOCK_OWNER, owner).commit()
+        // Back the other way too (D-209): a server rolled back to answers without the school gives the account its
+        // earlier key again, and an "on" kept under the (school, id) key whose earlier key that is comes back with it.
+        val on = uiPrefs.getBoolean(APP_LOCK, false)
+        val carried = on && if (scoped) stored == earlier else stored != null && uiPrefs.getString(APP_LOCK_EARLIER, null) == owner
+        uiPrefs.edit().apply {
+            if (!carried) remove(APP_LOCK)
+            if (earlier != null) putString(APP_LOCK_EARLIER, earlier) else remove(APP_LOCK_EARLIER)
+        }.putString(APP_LOCK_OWNER, owner).commit()
     }
 
     /**
@@ -103,6 +117,9 @@ class AppLockStores internal constructor(
         val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
         // A session that learnt its school in the last run moves its choice now (D-199).
         if (stored == null || (AccountScope.isScoped(session) && stored == AccountKeys.earlierLockOwner(session))) claimChoice(session)
+        // A (school, id) owner claimed before D-209 keeps its earlier key's hash from this start on, not only from its
+        // next save, so a rollback before any save still finds it.
+        else if (stored == AccountKeys.lockOwner(session)) claimChoice(session)
     }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
@@ -236,5 +253,7 @@ class AppLockStores internal constructor(
         private const val LOCK_INFO = "lock-info"
         private const val APP_LOCK = "appLock"
         private const val APP_LOCK_OWNER = "appLock.owner"
+        /** Beside a (school, id) owner: the one-way hash of its earlier key, so an "on" goes back with it (D-209). */
+        private const val APP_LOCK_EARLIER = "appLock.earlierOwner"
     }
 }
