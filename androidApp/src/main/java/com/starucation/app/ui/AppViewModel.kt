@@ -563,15 +563,17 @@ class AppViewModel @VisibleForTesting constructor(
          * The key is gone for good (the screen lock removed), or the person chose to sign in again from the lock: the
          * sealed session goes, unread; sign in again.
          */
-        fun keyGone() {
+        fun keyGone(): Boolean {
             // Only from the lock: a stale tap, or a late "key gone" after an unlock finished, never wipes a live session.
-            if (_screen.value !is Screen.Locked) return
+            // False then, so the activity keeps its own lock as it is (D-214).
+            if (_screen.value !is Screen.Locked) return false
             // The lock is left at once (D-214): an unlock already reading the session then finds the screen no longer
             // locked and shows nothing. The wipe runs in turn with the saves, after that read, and is not cancelled.
             _screen.value = Screen.SignIn(again = true)
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
                 withContext(NonCancellable) { newSessions.inTurn { withContext(io) { forget() } } }
             }
+            return true
         }
 
         private fun forget(): Screen {

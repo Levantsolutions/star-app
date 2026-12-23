@@ -162,10 +162,20 @@ class AppLockKeyFlowTest {
         val fake = Fake(session, sealed = true, open = true)
         val m = vm(fake)
         assertIs<Screen.Signed>(m.screen.value)
-        m.locking.keyGone(); idle()
+        assertFalse(m.locking.keyGone(), "it did nothing, so the activity keeps its own lock"); idle()
         assertIs<Screen.Signed>(m.screen.value)
         assertEquals(0, fake.accountFilesWiped)
         assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun theActivityLiftsItsLockOnlyWhenTheViewModelLeftItsOwn() {
+        // D-214 (re-verifier's low): MainActivity lifts its lock only when keyGone acted.
+        val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+            .map(::File).first { it.exists() }.readText()
+        assertTrue("if (vm.locking.keyGone()) setLocked(false)" in activity)
+        val fake = Fake(session, sealed = true, open = false)
+        assertTrue(vm(fake).locking.keyGone(), "from the lock it acts")
     }
 
     @Test
