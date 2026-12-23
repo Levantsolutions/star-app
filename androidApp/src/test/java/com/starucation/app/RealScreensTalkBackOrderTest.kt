@@ -107,7 +107,7 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         /**
          * An amount as the app's money formatter writes one (`formatMoney`): an ISO 4217 code before or after a number, in
          * Latin or Arabic-Indic digits, with any grouping and decimal mark. Built from the formatter's shape, not from a
-         * list of currencies, so a new fixture currency cannot slip past (the liaison, #165); RealScreensAmountTest checks it.
+         * list of currencies, so a new fixture currency cannot slip past (the liaison, review of PR 165); RealScreensAmountTest checks it.
          */
         val AMOUNT = Regex("""\b[A-Z]{3}\s-?[0-9٠-٩][0-9٠-٩.,٫٬]*|-?[0-9٠-٩][0-9٠-٩.,٫٬]*\s[A-Z]{3}\b""")
 

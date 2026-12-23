@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 /**
  * The money-in-context check of RealScreensTalkBackOrderTest (D-192) knows every amount the app can write: its pattern
  * matches what `formatMoney` writes for every ISO 4217 currency, in Latin and Arabic-Indic digits, with the code before
- * or after, and matches each amount in the fixtures the real-mode screens are drawn from (the liaison, #165).
+ * or after, and matches each amount in the fixtures the real-mode screens are drawn from (the liaison, review of PR 165).
  */
 class RealScreensAmountTest {
     private val amount = RealScreensTalkBackOrderTest.AMOUNT
