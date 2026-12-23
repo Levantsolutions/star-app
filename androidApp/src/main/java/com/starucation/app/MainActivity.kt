@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
@@ -97,15 +98,32 @@ class MainActivity : FragmentActivity() {
     /** Locks a sealed session after 5 minutes in the background, so its data leaves memory then, not at the return. */
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val lockInBackground = Runnable {
+        // Another window of the app is in use (started) since: the app is not away, so nothing locks (D-227).
+        if (WindowsInUse.any) return@Runnable
         if (vm.locking.lockNow()) {
             setLocked(true)
-            // The app is in the background, so the screen would not change until the return: the composition goes now,
-            // and with it the session's screens, their models and their work (D-142). It is made again at the return.
-            (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
-                ?.disposeComposition()
-            uiDropped = true
+            dropUi()
         }
     }
+
+    /**
+     * The app is in the background, so the screen would not change until the return: the composition goes now, and with
+     * it the session's screens, their models and their work (D-142). It is made again at the return.
+     */
+    private val dropUi = {
+        (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
+            ?.disposeComposition()
+        uiDropped = true
+    }
+
+    /** Watches this window's screen while the activity lives (D-227). */
+    private val windowScope = kotlinx.coroutines.MainScope()
+
+    /** True from [onStart] to [onStop]. */
+    private var started = false
+
+    /** Another window of the app was in use when this one started (D-227): the app was not away meanwhile. */
+    private var othersInUse = false
     /** True once the composition was dropped by [lockInBackground]: the return makes it again. */
     private var uiDropped = false
 
@@ -129,6 +147,9 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
         liveWindows.incrementAndGet()
+        // Locked by another window's lock while this one is in the background (D-227): its composition goes too, as at
+        // its own lock in the background, so the session's screens leave memory now, not at the return.
+        windowScope.launch { vm.screen.collect { if (it is Screen.Locked && !started && !uiDropped) dropUi() } }
         enableEdgeToEdge()
         // Cold start with a restored session: lock if the app was away long enough (also after process death). The
         // session may still be opening (Starting): then the lock is decided as it first shows.
@@ -138,6 +159,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        started = false
+        // The app is away only once its last window stops (D-227): a window left while another is in use never locks it.
+        if (!WindowsInUse.stopped()) return
         // Wall-clock time, saved, so the lock also works after the process is killed in the background.
         prefs.edit().putLong("backgroundedAt", System.currentTimeMillis()).apply()
         // Best effort: a phone may pause the app before this runs; the return checks again (D-142).
@@ -148,6 +172,7 @@ class MainActivity : FragmentActivity() {
         // A timer left by this activity never fires on the shared ViewModel after it is made again (a language change
         // while away): the new activity posts its own at its next stop (D-142).
         handler.removeCallbacks(lockInBackground)
+        windowScope.cancel()
         // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
         // next start finds the session sealed and opens on the lock.
         // Only when it was the last open window: another (a second task, a new window) may still show the session. Not
@@ -159,6 +184,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
+        othersInUse = WindowsInUse.started()
         handler.removeCallbacks(lockInBackground)
         if (uiDropped) { uiDropped = false; setContent { Root() } }
         graph.updateIfDue(this)
@@ -170,12 +197,14 @@ class MainActivity : FragmentActivity() {
         // An unlock still on its way after long enough away (the background timer not run, the phone asleep) is locked
         // again: what it reads never shows, and the prompt asks for the key (D-217). Only on the lock: a shown session
         // is lockAtStart's, with the person's lock choice.
-        if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {
+        // Away only when no other window of the app was in use meanwhile (D-227).
+        val away = !othersInUse && awayLongEnough()
+        if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, away)) {
             setLocked(true); vm.locking.lockNow(); return
         }
         // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
         // again (a language change), never opens it unlocked.
-        when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
+        when (lockAtStart(vm.screen.value, away || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
             // A sealed session also leaves memory (D-142); one that is not sealed keeps the screen-only lock.
             LockNow.LOCK -> { setLocked(true); vm.locking.lockNow() }
             LockNow.PENDING -> vm.coldLockPending.value = true
@@ -568,4 +597,18 @@ internal fun lockAtStart(screen: Screen, awayOrLeftLocked: Boolean, lockOn: (Rol
     screen is Screen.Signed -> if (lockOn(screen.session.me.role)) LockNow.LOCK else LockNow.NONE
     screen == Screen.Starting -> LockNow.PENDING
     else -> LockNow.NONE
+}
+
+/** The app's started (in use) windows in this process (D-227): the app is away only when none is. Only a count. */
+internal object WindowsInUse {
+    private val count = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** A window started: true when another was already in use. */
+    fun started(): Boolean = count.getAndIncrement() > 0
+
+    /** A window stopped: true when it was the last in use, so the app is now away. */
+    fun stopped(): Boolean = count.updateAndGet { (it - 1).coerceAtLeast(0) } == 0
+
+    /** True while any window is in use. */
+    val any: Boolean get() = count.get() > 0
 }

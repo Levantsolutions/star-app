@@ -77,11 +77,12 @@ Open or blocked, and why:
   - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
   - But three URL checks still need the older line views, so main keeps all three readings.
   - Retiring them needs: the three URL checks finding string text through the reader; a new proof against a stronger reference (a multiset of findings, with URL text in multi-line strings); the pins in the gate's suite kept (`test_url_text_on_a_line_inside_a_string_is_still_read`).
-- **Recorded lows, each failing safe or unreachable today:**
-  - a refusal while locked marks one key (D-219 low 2);
-  - after 17+ refusals in one run, the next start may wipe an account never refused (D-221);
-  - a session shown in one window while another window locks stays shown there (D-223).
-  - a refusal arriving during an unlock's own read, for a session whose school was learnt after the lock, can miss the account (D-223; as on main before).
+- **Recorded lows, each failing safe or unreachable today** (D-219 low 2, D-223's two lows: fixed by D-224, D-227 and D-225):
+  - accepted fail-safe: after 17+ refusals in one run, the next start may wipe an account never refused (D-221). Not fixed on purpose: clearing the "every account" entry early cannot be made fail-safe, as nothing knows that no displaced refused account still waits.
+  - accepted fail-safe: a refusal's mark now holds an account's id-only key, so another school's account with the same id, saved without its school, is wiped whole at the next start (D-226).
+  - the screen-only lock (no key on the phone) covers its own window only (D-227).
+  - a key closed other than by a lock (a 401, an unlock locked again on its way, a password change saved under the lock) does not tell the other windows; their next sealed read finds the key closed (D-227).
+  - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
 
 Owner items (only the owner can do these):
 

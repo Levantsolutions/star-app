@@ -310,7 +310,9 @@ class AppLockKeyFlowTest {
         val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
             .map(::File).first { it.exists() }.readText()
         val noteLock = activity.substringAfter("private fun noteLock() {").substringBefore("\n    }\n")
-        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {\n" +
+        // Away only when no other window was in use meanwhile (D-227).
+        assertTrue("val away = !othersInUse && awayLongEnough()" in noteLock, "away is the app's, not one window's")
+        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, away)) {\n" +
             "            setLocked(true); vm.locking.lockNow(); return\n        }"
         assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
         assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
@@ -701,5 +703,57 @@ class AppLockKeyFlowTest {
         assertIs<Screen.Signed>(b.screen.value)
         fake.sessionLock.noteWindowLock(); idle()
         assertIs<Screen.Signed>(b.screen.value, "a session that is not sealed is not locked by a count")
+    }
+
+    @Test
+    fun anotherWindowsLockDuringThisWindowsUnlockShowsNothingOfItsRead() {
+        // D-227 review (M1): this window's unlock has read the session with the key open, and its turn back has not
+        // come, when another window locks and closes the key. The told lock counts here too: what was read never shows.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        // The other window's lock, once the session was read with the key open and before this window's turn back.
+        fake.duringRead = { fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock() }
+        val readsBefore = fake.reads
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        assertTrue(fake.reads > readsBefore, "the session was read")
+        assertNull(fake.duringRead, "the lock came during the read")
+        watch.cancel()
+        assertTrue(seen.none { it is Screen.Signed }, "the session read never shows")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(1, fake.closeCount, "closed once, by the other window")
+    }
+
+    @Test
+    fun aRefusalAfterAToldLockEndsTheLockedAccount() {
+        // D-227 review (low 7): a window locked by another's lock keeps its session's keys, so a refusal is matched.
+        val fake = Fake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(a.locking.lockNow()); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        b.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(b.screen.value, "the locked account ends in the told window")
+    }
+
+    @Test
+    fun theAppIsAwayOnlyOnceItsLastWindowStops() {
+        // D-227 review (M2): a window left while another is in use never locks the app; the last one's stop does.
+        assertFalse(WindowsInUse.any)
+        assertFalse(WindowsInUse.started(), "the first window: none in use before")
+        assertTrue(WindowsInUse.started(), "a second window: one in use")
+        assertFalse(WindowsInUse.stopped(), "one left, the other in use: not away")
+        assertTrue(WindowsInUse.any)
+        assertTrue(WindowsInUse.stopped(), "the last one left: away")
+        assertFalse(WindowsInUse.any)
+        assertTrue(WindowsInUse.stopped(), "never below none")
+        assertFalse(WindowsInUse.any)
     }
 }

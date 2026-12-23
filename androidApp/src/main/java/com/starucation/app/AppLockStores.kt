@@ -9,6 +9,8 @@ import com.starucation.app.platform.SessionSeal
 import com.starucation.core.model.Role
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -144,9 +146,9 @@ class AppLockStores internal constructor(
 
     override val closes: Int get() = lock.closes
 
-    private val windowLockCount = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val windowLockCount = MutableStateFlow(0)
 
-    override val windowLocks: kotlinx.coroutines.flow.StateFlow<Int> = windowLockCount
+    override val windowLocks: StateFlow<Int> = windowLockCount
 
     override fun noteWindowLock() = windowLockCount.update { it + 1 }
 
