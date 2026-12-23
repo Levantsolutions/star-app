@@ -98,6 +98,10 @@ class PaletteGateTest(unittest.TestCase):
             'val c = Color(\n g("""a")b"""), red = 1f, green = 0f, blue = 0f)\n': [1],
             "val c = Color(+1f, 0f, 0f)\nval d = Color(\n-(1f), 0f, 0f)\n": [1, 2],
             "val c = 0xFF_00_FF_00.toInt()\n": [1],
+            # From the re-verifier (D-211):
+            "val c = Color(color = 0xFFFF0000)\nval d = Color(\n color = 0xFFFF0000\n)\n": [1, 2],
+            "val c = Color(\n 0x80FF0000.toInt())\n": [1],
+            'val c = """red""".toColorInt()\nval d = f("a") + "red".toColorInt()\n': [1, 2],
         }
         for src, lines in cases.items():
             with self.subTest(src=src):
@@ -114,6 +118,7 @@ class PaletteGateTest(unittest.TestCase):
             "import android.graphics.Color as AColor\nval g = AColor.valueOf(packed)\nval h = AColor(argb)\n"
             'val i = Color(\n    "(1f, 0f, 0f)".length,\n)\n'
             'val j = "$hex".toColorInt()\nval k = "#${hex}".toColorInt()\n'
+            'val l = """$x""".toColorInt()\nval m = "#${a}${"ff"}".toColorInt()\nval n = theme.Color(\n 1)\n'
         )
         self.assertEqual([], found(src))
 
