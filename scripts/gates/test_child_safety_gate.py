@@ -182,6 +182,29 @@ class ChildSafetyGateTest(unittest.TestCase):
         self.assertEqual("7625b81e92ff50b6197eb845d8efe621e1d67519378fce1a6818de1a5c46b864",
                          hashlib.sha256(body.encode()).hexdigest())
 
+    def test_the_reader_splits_a_calls_arguments_on_code_only(self):
+        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments.
+        src = 'val f = File(dir, "${f("a,b")}" + child.name)'
+        two = set(gate.main_line_checks(src)) | set(gate.view_line_checks(src))
+        self.assertFalse(any("file name" in p for _, _, p in two), "the two readings miss it (the comma in the string)")
+        self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
+        for src in ('openInBrowser(c, "${f("a, b")}" + url)', 'n.setContentText("${f(")")}" + name)'):
+            with self.subTest(src=src):
+                found = [p for _, _, p in gate.reader_line_checks(src)]
+                self.assertEqual(1, len(found), found)
+                self.assertTrue(found[0].endswith('"${f("a, b")}" + url') or found[0].endswith('"${f(")")}" + name'), found)
+
+    def test_the_reader_never_takes_text_for_a_call(self):
+        self.assertEqual([], gate.reader_line_checks('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
+
+    def test_the_reader_adds_nothing_when_it_loses_a_line(self):
+        real = gate.code_only
+        gate.code_only = lambda text: real(text).replace("\n", "", 1)
+        try:
+            self.assertEqual([], gate.reader_line_checks("val a = 1\nval f = File(dir, child.name)\n"))
+        finally:
+            gate.code_only = real
+
     def test_never_weaker_than_the_reading_before(self):
         # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
         # that only the reading before catches (a call in a template's code on the line that opens it):
