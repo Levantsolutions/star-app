@@ -139,7 +139,7 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         }
         compose.waitForIdle()
         val first = spoken()
-        val problems = (titleProblems(where, first) + orderProblems(where, first, rtl)).toMutableList()
+        val problems = (titleProblems(where, first) + contextProblems(where, first) + orderProblems(where, first, rtl)).toMutableList()
         var down = 0
         while (down < MAX_PAGES && scroll(down = true)) problems += orderProblems("$where (page ${++down + 1})", spoken(), rtl)
         var up = 0
@@ -164,6 +164,14 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         return early + listOfNotNull("$where: the title has no words".takeIf { title.words.isBlank() })
     }
 
+    /**
+     * Money and children in context (the liaison, D-192): before the screen's title, TalkBack reads no amount and no
+     * child's name, so neither is heard before the person knows which screen, and which item, it belongs to.
+     */
+    private fun contextProblems(where: String, order: List<Spoken>): List<String> =
+        order.takeWhile { !it.heading }.filter { AMOUNT.containsMatchIn(it.words) || CHILD.containsMatchIn(it.words) }
+            .map { "$where: \"${it.words}\" (an amount or a child's name) is read before the screen's title" }
+
     /** Scrolls the screen's main list (the tallest that scrolls up and down) one page; false at that end. */
     private fun scroll(down: Boolean): Boolean {
         val list = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
@@ -180,6 +188,12 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         val TOP_BAR = 64.dp
         const val MAX_PAGES = 40
         const val PAGE = 0.8f
+
+        /** An amount as the app writes one (Western digits, two decimals), or a currency code. */
+        val AMOUNT = Regex("""\d[\d,]*\.\d{2}|\b(CAD|QAR|USD)\b""")
+
+        /** The made-up children of the screenshot fixtures. */
+        val CHILD = Regex("""Child (One|Two|Three)""")
         const val TRIP = "fee-1"
         const val ZONE = "America/Toronto"
         val DAY = CalendarDate(2026, 12, 14)
