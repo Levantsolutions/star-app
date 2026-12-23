@@ -38,9 +38,21 @@ order (one PR each, a decision number and mutation checks where they apply; skip
 7. **Shared-module test gaps.**
 Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9, the tablet welcome copy,
 X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
-State (new session, 22 Dec late): #140, #141 merged; #142 (local core script) open; item 1's rest (headings,
-focus order) done in D-169 (#143, merged). Item 2, the child-safety data flow, is D-170 (T3; gate rules 5 and 6,
-16 models redacted; #144, merged). Item 3, contrast, is D-171 (tests only). Item 4, the offline sweep, is D-172. Item 5, forms in progress, is D-173 (D-175 records the offline-start fallback). Item 6, strings, is D-174 (#147). Next: the shared-module test gaps (the platform adapters' gating). The local core script's `net/ktor` exclusion is fixed (#142).
+State (session of 22 to 23 Dec, handover): merged #140 to #150 (D-167 to D-177): TalkBack order and headings (D-169,
+Arabic read right to left), child-safety data flow with gate rules 5 and 6 (D-170, T3, five review rounds), contrast and
+Material roles (D-171), offline sweep (D-172), forms in progress (D-173, D-175 offline-start fallback kept), strings gate
+(D-174), platform adapters' gates (D-176), the release merge read on nonMinifiedRelease (D-177). Open when this was
+written: #151 (D-178, screenshot names; proof branch `claude/test-names-proof`, not for merge), #152 (D-179, notice forms
+in the typing sweep), #153 (D-180, a11y sweep pages every list; empty names no longer count). They append to DECISIONS,
+so each later merge has a DECISIONS-only conflict: keep numeric order.
+Next startable items (no approval needed), suggested: (1) TalkBack: the item Compose lays out past a list's end is sorted
+first (D-169 known issue) - look for an app-side fix; (2) a test that each dialog and sheet title is a heading and the
+focus starts on it; (3) the gate nit from the liaison: replace the 64-character window before `{` in
+`inside_wire_let` with a bounded whitespace scan; (4) shared fuzz for the newer parsers if any were added after D-146.
+Owner items unchanged (see below), plus: the real release build's merged manifest where the config keys are (D-177).
+Setup on a fresh machine: SDK command-line tools into `$HOME/android-sdk` (platforms 35 and 36, build-tools 35),
+`local.properties` with `sdk.dir`, the Maven mirror init script in `~/.gradle/init.d/` (see Quality audit notes), and
+OSV-Scanner v2.7.1 into `$HOME/tools`. Run Gradle one build at a time (two at once ran the machine out of memory).
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
