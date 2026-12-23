@@ -87,6 +87,9 @@ nothing reaches the clipboard, but a refused Cut deletes the text); it moves 506
 branch), the refused-session wipe off the main thread; (2) a sealed-session test for D-199's learn path; (3) the D-199
 "on" lock carry-back after a server rollback; (4) D-203's quote-counting line checks; (5) D-204's not-caught forms;
 (6) a named flatten-white token for `Photos.kt` (the liaison's note); (7) a Swift-aware palette reading.
+**Update (23 Dec, later):** #179 (D-206) merged. The liaison put two older refusal paths first (both T3): a refusal on a
+screen other than the signed one still wipes that person's last child; a late refusal meant for an earlier account never
+wipes the next one. (2) is done as D-207 (`claude/sealed-learn-path`, tests only, no fault).
 **Session handover (23 Dec, early morning):** this session stopped near its context limit after D-198. Merged this session:
 #163 to #169 (D-190 to D-196). Open: #170 (D-197, announcements) and the D-198 PR (this text). Next, in order, all accepted
 by the liaison and needing no owner approval: **first, inserted by the liaison (23 Dec), tier T3, child safety and tenancy:** move every on-phone key onto (schoolId, id) per the platform contract's final User shape (train 61, MOBILE-USER-ID-SCOPE; contract `User = { id, name, role, schoolName, schoolId }`). `schoolId` is opaque: compare for equality only, never parse, show, log or send it to scope a request. User ids are unique only within a school. This covers the held checkouts, the offline copy, the pending sign-outs, the display-size key and anything else keyed by user id. Keep the earlier key while a server's answer has no `schoolId`. Tests: two accounts with the same id in different schools never see each other's data; an answer without `schoolId` keeps the earlier key. Needs an independent review and a re-verifier. No new library or permission. Then (3) signing's list, page and fill in `RealScreens.kt` (then D-192 and D-193
