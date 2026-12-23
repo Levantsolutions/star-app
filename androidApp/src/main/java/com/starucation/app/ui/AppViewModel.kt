@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -283,6 +284,17 @@ class AppViewModel @VisibleForTesting constructor(
             viewModelScope.launch { saves.withLock { withContext(io) { graph.clearSession() } } }
         }
 
+        /**
+         * A refused session (SEC-5): everything of [person]'s account goes off the main thread (the wipe waits for the
+         * account lock, which a save may hold while it seals, D-152), after any save in progress and before any later
+         * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
+         */
+        fun dropRefusedAfterSaves(person: String?) {
+            viewModelScope.launch {
+                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.dropRefusedSession(person) } } }
+            }
+        }
+
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
         private var handOver = false
         private var handedOver: SchoolSession? = null
@@ -407,7 +419,7 @@ class AppViewModel @VisibleForTesting constructor(
         ConcernDraft.clear()
         if (refusal != null) {
             dropKept()
-            graph.dropRefusedSession(signedPerson)
+            newSessions.dropRefusedAfterSaves(signedPerson)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
@@ -518,7 +530,7 @@ class AppViewModel @VisibleForTesting constructor(
                     recoveryHint.clear()
                     ConcernDraft.clear()
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
-                    graph.dropRefusedSession(signedPerson)
+                    newSessions.dropRefusedAfterSaves(signedPerson)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
