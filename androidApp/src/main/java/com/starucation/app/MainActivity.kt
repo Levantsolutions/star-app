@@ -221,7 +221,7 @@ class MainActivity : FragmentActivity() {
         return com.starucation.app.ui.displaySizeKey(who)
     }
 
-    /** The last child chosen, kept as a hash of their id under this person's hashed key. */
+    /** The demo's last child chosen (demo data only), kept as a hash of their id under the persona's hashed key. */
     private inner class PrefsChildMemory(private val key: String) : ChildMemory {
         private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
             .joinToString("") { "%02x".format(it) }
@@ -414,7 +414,7 @@ class MainActivity : FragmentActivity() {
                 },
                 onUpdateRequired = vm::updateRequired,
                 memory = ShellMemory(
-                    PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me,
+                    graph.childMemory(s.session), s.checkouts, knownMe = s.session.me,
                     onMe = { me -> vm.learnSchool(s.session, me) },
                 ),
             ).also { it.webOrigin = vm.webOrigin }
