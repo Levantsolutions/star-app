@@ -65,6 +65,8 @@ Next-items list (sent with #164): (1) D-192, TalkBack order on nine real-mode sc
 (no fault; tests only); (2) the A11ySweep checks on the same screens; (3) an app-side way to keep reused list items off
 TalkBack's path (D-191); (4) WindowTitleFocusTest onto the shared reader; (5) windows over the real Shell with the rail
 drawn. Signing's screens can join D-192's test later. Done: (2) D-193, the sweep on the same nine screens (no fault). Follow-up (no approval needed): add signing's list, page and fill to `RealScreens.kt`, so both D-192 and D-193 check them. Done: (3) D-194, reused list items are off TalkBack's tree; no app fix without the upgrade (guard added). Done: (4) D-195, WindowTitleFocusTest on the shared reader. Done: (5) D-196, windows over the real Shell with the rail drawn. The 23 Dec next-items list is complete.
+Next list (sent with #169): (1) D-197, no child's name or amount in live regions or pane titles (no fault); (2) the D-192
+money-and-names check over the demo screens; (3) signing in RealScreens; (4) inbox in RealScreens; (5) palette gate skips comments.
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
