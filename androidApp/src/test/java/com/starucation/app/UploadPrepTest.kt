@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.toArgb
+import com.starucation.app.ui.theme.StarDarkColors
 import com.starucation.app.ui.theme.StarLightColors
 import android.media.ExifInterface
 import com.starucation.app.platform.PhotoPrep
@@ -119,9 +120,11 @@ class UploadPrepTest {
     }
 
     @Test
-    fun theLightSurfaceTokenPhotosAreFlattenedOntoIsPureWhite() {
-        // D-204: Photos flattens onto the light surface token; it must stay opaque white (ARGB -1), the colour used before.
-        assertEquals(-1, StarLightColors.surface.toArgb())
+    fun thePhotoFlattenTokenIsPureWhiteInBothThemes() {
+        // D-212: Photos flattens onto its own token; it must stay opaque white (ARGB -1), the colour used before D-204,
+        // and the same in the dark set, so uploaded pixels never follow the theme or the screens' surface.
+        assertEquals(-1, StarLightColors.photoFlatten.toArgb())
+        assertEquals(-1, StarDarkColors.photoFlatten.toArgb())
     }
 
     /** A made-up 3,000 by 1,500 picture: two flat areas, nothing personal. */
