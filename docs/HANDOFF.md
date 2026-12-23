@@ -83,6 +83,9 @@ from `childNamePattern` (`ChildNames.kt`); amounts from `RealScreensTalkBackOrde
 in a Kotlin comment trips the palette gate today (write "PR 165").
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
+Device round (D-200, the liaison): swipe through signing's page and fill with TalkBack, English and Arabic, at 200% text
+and on a phone on its side; it must never stop on words below the screen's end, and must read "You've viewed every page"
+in order before the consent tick.
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
 touches on its padding); after a TalkBack scroll back to the top of Today the refresh arrow does not stay half pulled
 (D-189); the top bar's buttons answer as before (D-189).
