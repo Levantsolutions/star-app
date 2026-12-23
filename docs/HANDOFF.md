@@ -56,8 +56,9 @@ Then (23 Dec, next-items list, no approval needed): D-185 MASVS.md brought up to
 or left out where the timetable or claims could not read it (#159), D-187 TalkBack order at 200% text and beside the rail,
 the register's save bar made a Surface (#160), D-188 the accessibility sweep at 200% and beside the rail (#161), D-189 TalkBack order while paging back up, the top bar a
 surface and the refresh indicator silent unless refreshing (#162).
-Suggested next (no approval needed): the same 200% and rail runs for `WindowsFollowDisplaySizeTest`; then look for any
-other plain coloured bar over a list (a `Column` with a background, not a `Surface`) and run the TalkBack test on it.
+Work order (23 Dec, later): (1) D-190, `WindowsFollowDisplaySizeTest` at 200% text and beside the rail, EN and AR (tests
+only; windows now also must keep the screen's text size); (2) next: look for any other plain coloured bar over a list
+(a `Column` or `Row` with a background, not a `Surface`) and run the TalkBack test on it, paging down and back up.
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
