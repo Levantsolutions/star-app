@@ -57,8 +57,10 @@ or left out where the timetable or claims could not read it (#159), D-187 TalkBa
 the register's save bar made a Surface (#160), D-188 the accessibility sweep at 200% and beside the rail (#161), D-189 TalkBack order while paging back up, the top bar a
 surface and the refresh indicator silent unless refreshing (#162).
 Work order (23 Dec, later): (1) D-190, `WindowsFollowDisplaySizeTest` at 200% text and beside the rail, EN and AR (tests
-only; windows now also must keep the screen's text size); (2) next: look for any other plain coloured bar over a list
-(a `Column` or `Row` with a background, not a `Surface`) and run the TalkBack test on it, paging down and back up.
+only; windows now also must keep the screen's text size); (2) D-191, the chat's composer and neutral line are the only
+plain coloured bars by a list; `ChatTalkBackOrderTest` pages a conversation down and back up in the same six setups (no
+fault; tests only). Device round addition (D-191): with TalkBack, swipe through a long chat conversation and check it
+never stops on an empty spot between messages (Compose 1.8.1 can link a list item put aside for reuse).
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
