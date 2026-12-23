@@ -32,6 +32,7 @@ entry needs a reason and must still match a line, so a stale entry fails too. Th
 run against planted violations (self_test), so a rule that stops catching them fails the build.
 Standard library only.
 """
+import functools
 import re
 import sys
 
@@ -226,6 +227,10 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
     return out
 
 
+CHAR_LITERAL = re.compile(r"'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'")
+
+
+@functools.lru_cache(maxsize=8)
 def strings_blanked(code: str) -> str:
     """[code] with the text of every string, raw string and char literal blanked (same length, newlines kept), so
     braces, parentheses and words in text are not read as code. Code inside a template, "${...}", stays code."""
@@ -272,11 +277,11 @@ def strings_blanked(code: str) -> str:
             i += 1
             continue
         if c == "'":
-            m = re.match(r"'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'", code[i:])
+            m = CHAR_LITERAL.match(code, i)
             if m:
-                for j in range(i + 1, i + m.end() - 1):
+                for j in range(i + 1, m.end() - 1):
                     blank(j)
-                i += m.end()
+                i = m.end()
                 continue
         if ctx == "tpl":
             if c == "{":
@@ -293,15 +298,15 @@ def strings_blanked(code: str) -> str:
 
 def inside_wire_let(code: str, pos: int) -> bool:
     """True when the innermost braces around [pos] are those of `wire?.let { }` (so `$it` is the wire code)."""
-    plain = strings_blanked(code[:pos])
-    depth, i = 0, len(plain) - 1
+    plain = strings_blanked(code)  # cached; read left to right, so its first [pos] characters are the prefix's
+    depth, i = 0, pos - 1
     while i >= 0:
         c = plain[i]
         if c == "}":
             depth += 1
         elif c == "{":
             if depth == 0:
-                return bool(re.search(r"\bwire\?\.let\s*$", plain[:i]))
+                return bool(re.search(r"\bwire\?\.let\s*$", plain[max(0, i - 64):i]))
             depth -= 1
         i -= 1
     return False
