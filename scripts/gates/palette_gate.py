@@ -148,6 +148,7 @@ def colour_calls(code: str) -> list:
 
 _SWIFT_OPEN = re.compile(r'(#*)("""|")')
 _SWIFT_REGEX_OPEN = re.compile(r"(#+)/")
+_SWIFT_HASHES = re.compile(r"#+")
 
 
 def swift_comments_blanked(text: str) -> str:
@@ -198,6 +199,11 @@ def swift_comments_blanked(text: str) -> str:
             stack.append(["re", k])
             out.append(text[i:i + k + 1])
             i += k + 1
+        elif c == "#":
+            # A run of `#` that opens neither a raw string nor a regex: taken whole, so each `#` is looked at once.
+            k = len(_SWIFT_HASHES.match(text, i).group(0))
+            out.append(text[i:i + k])
+            i += k
         elif text.startswith("//", i):
             j = text.find("\n", i)
             j = n if j < 0 else j

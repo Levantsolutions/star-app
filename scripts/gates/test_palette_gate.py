@@ -156,6 +156,12 @@ class PaletteGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual(lines, found(src, ".swift"))
 
+    def test_the_swift_reading_is_linear_in_runs_of_hashes(self):
+        import time
+        start = time.time()
+        gate.swift_comments_blanked("#" * 40000 + "\n")
+        self.assertLess(time.time() - start, 1.0, "a run of # is taken whole (D-213 re-verifier)")
+
     def test_swift_comments_are_blanked_by_the_reading(self):
         src = "let a = 1 // Color.red\n/* x /* Color.red */ y */\nlet b = 2\n"
         blanked = gate.swift_comments_blanked(src)
