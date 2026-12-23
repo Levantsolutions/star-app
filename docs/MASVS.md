@@ -253,8 +253,12 @@ interceptor in place of the server: `http://` refused before sending, redirects 
   `shared/src/`).
 - `openInBrowser` (`A/ui/screens/Onboarding.kt:213-216`) calls `launchUrl` without a guard. With no browser
   installed it throws `ActivityNotFoundException` and the app crashes. See GAP-20.
-- Unverified: components that libraries add to the merged manifest (WorkManager, profile installer, Firebase).
-  Reading the merged release manifest would verify. See GAP-6.
+- Components that libraries add, read on the release merge (D-177; the `nonMinifiedRelease` variant, which is the
+  release build type without the config keys): every exported one is behind a system or signature permission:
+  WorkManager's `SystemJobService` (`BIND_JOB_SERVICE`), Firebase's `FirebaseInstanceIdReceiver` (`c2dm.SEND`, held only
+  by Google Play services), and WorkManager's `DiagnosticsReceiver` and the profile installer's `ProfileInstallReceiver`
+  (`DUMP`, held only by the shell and the system). Everything else is `exported=false`; no `debuggable`; the manifest
+  gate passes on it.
 
 Tests: `AT/update/ConfigPushServiceTest.kt` (`theConfigMessageIsAPush`, `anythingElseIsNot`); the privacy
 gate checks the push manifest settings and that the messaging service is not exported
@@ -523,9 +527,8 @@ From `androidApp/src/main/AndroidManifest.xml`:
 
 The app's own manifest defines no custom permissions. The merged manifest has one from androidx, the
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` signature permission (see MASVS-PRIVACY-1). No `PendingIntent` and no
-exported receiver in app code. Unverified: library components in the merged manifest (for example
-WorkManager's receivers and the profile installer's receiver). Reading
-`androidApp/build/intermediates/merged_manifests/release/` after a release build would verify. See GAP-6.
+exported receiver in app code. Library components in the release merge: see MASVS-PLATFORM-1 above (D-177); each
+exported one needs `BIND_JOB_SERVICE`, `c2dm.SEND` or `DUMP`.
 
 Status: no finding in the app's own manifest.
 
