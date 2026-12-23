@@ -85,6 +85,8 @@ class ShellMemory(
     val checkouts: CheckoutMemory = CheckoutMemory.None,
     /** The person as the saved session knows them: used when a start finds no network (STATE-1). */
     val knownMe: Me? = null,
+    /** Each live `GET /me` answer at the start, so a session saved without its school learns it (D-199). */
+    val onMe: (Me) -> Unit = {},
 )
 
 /**
@@ -198,7 +200,7 @@ class ShellModel(
     fun start() {
         scope.launch {
             val me = when (val r = source.me()) {
-                is ApiResult.Ok -> r.value.also { startedLive = true }
+                is ApiResult.Ok -> r.value.also { startedLive = true; memory.onMe(it) }
                 is ApiResult.Failed -> {
                     handle(r.error)
                     // No network or a passing failure at start: carry on as the saved session knows the person, so
