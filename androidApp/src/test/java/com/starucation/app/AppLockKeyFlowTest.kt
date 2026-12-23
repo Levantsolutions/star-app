@@ -310,9 +310,7 @@ class AppLockKeyFlowTest {
         val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
             .map(::File).first { it.exists() }.readText()
         val noteLock = activity.substringAfter("private fun noteLock() {").substringBefore("\n    }\n")
-        // Away only when no other window was in use meanwhile (D-227).
-        assertTrue("val away = !othersInUse && awayLongEnough()" in noteLock, "away is the app's, not one window's")
-        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, away)) {\n" +
+        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {\n" +
             "            setLocked(true); vm.locking.lockNow(); return\n        }"
         assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
         assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
@@ -741,19 +739,5 @@ class AppLockKeyFlowTest {
         assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
         b.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertIs<Screen.Refused>(b.screen.value, "the locked account ends in the told window")
-    }
-
-    @Test
-    fun theAppIsAwayOnlyOnceItsLastWindowStops() {
-        // D-227 review (M2): a window left while another is in use never locks the app; the last one's stop does.
-        assertFalse(WindowsInUse.any)
-        assertFalse(WindowsInUse.started(), "the first window: none in use before")
-        assertTrue(WindowsInUse.started(), "a second window: one in use")
-        assertFalse(WindowsInUse.stopped(), "one left, the other in use: not away")
-        assertTrue(WindowsInUse.any)
-        assertTrue(WindowsInUse.stopped(), "the last one left: away")
-        assertFalse(WindowsInUse.any)
-        assertTrue(WindowsInUse.stopped(), "never below none")
-        assertFalse(WindowsInUse.any)
     }
 }

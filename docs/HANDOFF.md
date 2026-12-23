@@ -80,6 +80,7 @@ Open or blocked, and why:
 - **Recorded lows, each failing safe or unreachable today** (D-219 low 2, D-223's two lows: fixed by D-224, D-227 and D-225):
   - accepted fail-safe: after 17+ refusals in one run, the next start may wipe an account never refused (D-221). Not fixed on purpose: clearing the "every account" entry early cannot be made fail-safe, as nothing knows that no displaced refused account still waits.
   - accepted fail-safe: a refusal's mark now holds an account's id-only key, so another school's account with the same id, saved without its school, is wiped whole at the next start (D-226).
+  - accepted fail-safe: with two windows open, one left in the background for 5 minutes locks the other one in use too, as the key is every window's (D-227).
   - the screen-only lock (no key on the phone) covers its own window only (D-227).
   - a key closed other than by a lock (a 401, an unlock locked again on its way, a password change saved under the lock) does not tell the other windows; their next sealed read finds the key closed (D-227).
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
