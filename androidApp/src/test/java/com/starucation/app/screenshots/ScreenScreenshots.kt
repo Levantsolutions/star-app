@@ -680,7 +680,7 @@ abstract class ScreenScreenshots(lang: String) : ShotBase(lang) {
 
     private fun sampleRequest() = ApprovalRequest(
         "x", ApprovalKind.EXPENSE, if (arabic) "مستلزمات نادي العلوم" else "Science club supplies",
-        if (arabic) "أ. ليلى حسن" else "Ms Laila Hassan", Money(35750, "QAR"), null,
+        if (arabic) "أ. باسل العطار" else "Mr Daniel Price", Money(35750, "QAR"), null,
     )
 
     @Test fun teacherAttendanceLargeText() = demo(Role.TEACHER, Tab.Feature(Module.ATTENDANCE), "attendance_text200", fontScale = 2f)
