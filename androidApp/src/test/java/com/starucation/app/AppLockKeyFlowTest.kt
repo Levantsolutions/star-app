@@ -263,10 +263,22 @@ class AppLockKeyFlowTest {
 
     @Test
     fun aReturnAfterLongEnoughAwayLocksAnUnlockStillOnItsWay() {
-        // D-217: the background timer may not run (the phone asleep); the return locks the unlock still on its way.
-        assertTrue(lockUnlockOnItsWay(unlockPending = true, awayLongEnough = true))
-        assertFalse(lockUnlockOnItsWay(unlockPending = true, awayLongEnough = false))
-        assertFalse(lockUnlockOnItsWay(unlockPending = false, awayLongEnough = true))
+        // D-217: the background timer may not run (the phone asleep); the return locks the unlock still on its way,
+        // only on the lock (a shown session is lockAtStart's, with the person's lock choice).
+        val locked = Screen.Locked(Role.TEACHER)
+        assertTrue(lockUnlockOnItsWay(locked, unlockPending = true, awayLongEnough = true))
+        assertFalse(lockUnlockOnItsWay(locked, unlockPending = true, awayLongEnough = false))
+        assertFalse(lockUnlockOnItsWay(locked, unlockPending = false, awayLongEnough = true))
+        assertFalse(lockUnlockOnItsWay(Screen.SignIn(again = true), unlockPending = true, awayLongEnough = true))
+        // Re-verifier's low: the activity takes it at every start and return, before lockAtStart, and locks the session.
+        val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+            .map(::File).first { it.exists() }.readText()
+        val noteLock = activity.substringAfter("private fun noteLock() {").substringBefore("\n    }\n")
+        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {\n" +
+            "            setLocked(true); vm.locking.lockNow(); return\n        }"
+        assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
+        assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
+        assertTrue("noteLock()\n        if (locked.value) askToUnlock()" in activity, "a return asks for the key after it")
     }
 
     @Test

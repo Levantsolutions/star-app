@@ -96,6 +96,7 @@ Both refusal paths are done as D-208 (`claude/refusal-by-token`, T3): a refusal 
 For the list (from D-208's reviews, low): a session saved before D-199 and replaced by one with its school has another
 account key, so a late refusal for the old token ends nothing; "Sign in again instead" racing an unlock (`keyGone` does
 not wait for the saves' lock).
+**Update (23 Dec, D-217):** item (11)'s top five, accepted in the order 1, 3, 2, 5, 4: (1) the lock overrun is D-217 (`claude/unlock-generation`, T3). Lows left from before it, for the list: `NewSessions.unlockWaiting` is one flag, not a count, so with two unlocks queued a password change's save could close the second's key (no realistic order found); each window has its own ViewModel but they share one `LockLayer`, so one window's lock can close the key under another window's unlock.
 Also on the list (the liaison, T3): carry each character's code or text state from the reader into the child-safety gate's
 `calls()` instead of counting quotes (D-210 (b)).
 Also from the liaison (low): `unmatchedRefusals` is read only by tests (it is asserted in two); the token hash in

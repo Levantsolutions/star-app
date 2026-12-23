@@ -547,8 +547,9 @@ class AppViewModel @VisibleForTesting constructor(
         fun unlocked() {
             val lockedAt = locks
             val mine = ++unlocks
-            unlocking++
             viewModelScope.launch {
+                // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
+                unlocking++
                 @Suppress("TooGenericExceptionCaught")
                 val opened = try {
                     // Locked again while it waited its turn: nothing is read.
