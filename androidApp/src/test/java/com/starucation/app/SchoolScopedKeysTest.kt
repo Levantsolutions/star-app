@@ -177,7 +177,7 @@ class SchoolScopedKeysTest {
         val scoped = session("token-b", "school-a")
         graph.saveSession(scoped)
         val sizeNow = displaySizeKey("user:" + AccountScope.person(scoped))
-        assertEquals("LARGE", prefs.getString(sizeNow, null), "the display size moved")
+        assertFalse(prefs.contains(sizeNow), "the display size is not carried: the earlier key may be another school's")
         assertFalse(prefs.contains(sizeEarlier), "and is not left under the earlier key")
         assertFalse(prefs.contains("$sizeEarlier.child"), "the last child under the earlier key went")
         assertFalse(prefs.contains("$sizeNow.child"), "and was not carried")
@@ -243,7 +243,7 @@ class SchoolScopedKeysTest {
         val started = next.savedSession()
         assertEquals("school-a", started?.me?.schoolId, "saved with its school")
         val sizeNow = displaySizeKey("user:" + AccountScope.person(started!!))
-        assertEquals("LARGE", prefs.getString(sizeNow, null), "the display size moved at the start")
+        assertFalse(prefs.contains(sizeNow), "the earlier display size is not carried")
         assertFalse(prefs.contains(sizeEarlier))
         assertFalse(prefs.contains("$sizeEarlier.child"))
         assertNull(onDisk("offline", "copy:today"), "the earlier copy went at the start, before anything opened it")
@@ -276,10 +276,10 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun anotherSchoolsAccountArrivingFirstNeverInheritsTheEarlierDisplaySize() {
+    fun anotherSchoolsAccountArrivingAfterA401NeverInheritsTheEarlierDisplaySize() {
         graph.saveSession(session("token-a", null)) // account A, before the server sent the school
         prefs.edit().putString(displaySizeKey("user:person-1"), "LARGE").commit()
-        graph.dropRefusedSession("person-1") // A signs out: the phone no longer knows whose the earlier size was
+        graph.clearSession() // a 401: the phone keeps A's settings for A signing in again
         val b = session("token-b", "school-b") // B: same id and school name, another school
         graph.saveSession(b)
         assertFalse(prefs.contains(displaySizeKey("user:" + AccountScope.person(b))), "B starts at the default size")
