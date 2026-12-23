@@ -47,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import kotlin.test.assertEquals
@@ -58,7 +59,11 @@ import kotlin.test.assertTrue
  * accessibility service switched on), not the order of the semantics tree. Checked for each screen:
  * - every heading can take TalkBack's focus and has words to read, so "next heading" lands on it;
  * - the screen has a heading below the top bar and demo bar, and nothing below that heading is read before it;
- * - the order follows the page: top to bottom, and within one row in the reading direction (right to left in Arabic).
+ * - the order follows the page: top to bottom, and within one row in the reading direction (right to left in Arabic);
+ * - every stop is on screen: nothing a list lays out past its end, under the bottom bar, is read (D-181).
+ * Graphics run natively: Compose leaves out of TalkBack's path what the bars cover, by working out screen areas with
+ * android.graphics.Region, and Robolectric's legacy graphics do no such sums (each area stays whole), which kept a list's
+ * item past its end, under the bottom bar, on the path and sorted first (the D-169 known issue, not seen on a phone).
  */
 abstract class TalkBackOrderTest(private val school: String, private val rtl: Boolean) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -72,7 +77,7 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
         override fun clear() { saved = null }
     }
 
-    private class Spoken(val id: Int, val bounds: Rect, val heading: Boolean, val focusable: Boolean, val words: String)
+    private class Spoken(val id: Int, val bounds: Rect, val heading: Boolean, val focusable: Boolean, val words: String, val onScreen: Boolean)
 
     @Test
     fun headingsAndOrderFollowThePage() {
@@ -128,6 +133,9 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
         headingsOffTheWay.forEach { problems += "$where: a heading TalkBack cannot land on ($it)" }
         // A control with no name is such a stop too, so this also checks every control further down a list is named.
         order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
+        // A stop clipped away entirely (a list's item laid out past its end, under the bottom bar) would be read where it
+        // cannot be seen, and Compose sorts it as if at the top (D-181).
+        order.filter { !it.onScreen }.forEach { problems += "$where: \"${it.words}\" is read but not on screen (${it.bounds.toShortString()})" }
         order.zipWithNext().forEach { (a, b) ->
             // One row: each one's middle lies within the other's height (not a list item mostly under the bottom bar).
             val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom && a.bounds.centerY() in b.bounds.top..b.bounds.bottom
@@ -223,11 +231,8 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
                 val info = infos.getValue(cur)
                 val r = Rect().also(info::getBoundsInScreen)
                 val words = spokenWords(merged[cur])
-                // Known (D-169): a list lays out an item just past its end; clipped away entirely, Compose sorts it as if at the
-                // top. Left out here and listed for the device round, as no app code places it.
-                if (nodes[cur]?.boundsInRoot?.isEmpty != true) {
-                    result += Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim())
-                }
+                val onScreen = nodes[cur]?.boundsInRoot?.isEmpty != true
+                result += Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim(), onScreen)
                 cur = next[cur]
             }
         }
@@ -253,9 +258,11 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
 }
 
 @RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class EnglishTalkBackOrderTest : TalkBackOrderTest("river", rtl = false)
 
 @RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicTalkBackOrderTest : TalkBackOrderTest("arabic", rtl = true)
