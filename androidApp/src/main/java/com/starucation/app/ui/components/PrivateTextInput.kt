@@ -30,8 +30,9 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *   field sees takes nothing in (so TalkBack's Copy and Ctrl+C or Ctrl+X do nothing) while Paste still works, and the
  *   keyboard's own Copy and Cut buttons are refused at the input connection.
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
- *   over, and the field ignores a deletion that arrives while it is armed; a deletion that came just before its copy, in
- *   the same event, is put back ([CutGuard.pass]).
+ *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
+ *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). Every cut (TalkBack's action,
+ *   Ctrl+X, Shift+Delete, the Cut key) is one call that deletes, then copies through [LocalClipboard].
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -106,30 +107,37 @@ internal class NoCopyConnection(inner: InputConnection) : InputConnectionWrapper
  * A cut is a copy and a delete, in either order: the copy is refused, so the delete must be too, or the words would
  * simply vanish. A refused copy arms the guard until the current event has been handled, and a shorter text arriving
  * meanwhile is the cut's delete and is ignored. Since Compose 1.11 a cut deletes first and copies straight after, in
- * the same event: so a refused copy also puts back the text a deletion took earlier in that event. Typing is never
- * held up. A copy without a delete (Copy, Ctrl+C) leaves the text alone, and the guard disarms.
+ * the same event: so a deletion is held until that event is over (ahead of any input or frame still queued, so typing
+ * is never reordered), and a refused copy meanwhile cancels it. The app never sees a refused cut's deleted text. A copy
+ * without a delete (Copy) leaves the text alone, and the guard disarms.
  */
 class CutGuard {
     private val main = Handler(Looper.getMainLooper())
     private var armed = false
-    // The text before a deletion made in the current event, and where to put it back: until that event is over.
-    private var undo: (() -> Unit)? = null
+    private var held: Runnable? = null
 
     fun arm() {
         armed = true
-        // A deletion in this event is the first half of this refused cut: the text goes back as it was.
-        undo?.invoke()
-        undo = null
-        main.post { armed = false }
+        // A deletion held in this event is the first half of this refused cut: it never reaches the app.
+        drop()
+        main.postAtFrontOfQueue { armed = false }
     }
 
-    /** Gives [new] to [apply], except the deletion of a refused cut (which is ignored, or put back by [arm]). */
+    /**
+     * Gives [new] to [apply], except a refused cut's deletion. A deletion is held to the end of the current event; a
+     * later change in the same event replaces it, as it was made on the field's text with that deletion in it.
+     */
     fun pass(old: String, new: String, apply: (String) -> Unit) {
-        if (new.length < old.length) {
-            if (armed) return
-            undo = { apply(old) }
-            main.post { undo = null }
+        drop()
+        when {
+            new.length >= old.length -> apply(new)
+            armed -> Unit
+            else -> Runnable { held = null; apply(new) }.also { held = it; main.postAtFrontOfQueue(it) }
         }
-        apply(new)
+    }
+
+    private fun drop() {
+        held?.let(main::removeCallbacks)
+        held = null
     }
 }

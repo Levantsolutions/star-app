@@ -17,18 +17,20 @@ class CutGuardTest {
     private var text = words
     private val guard = CutGuard()
 
-    private fun change(new: String) = guard.pass(text, new) { text = it }
-
     private fun endOfEvent() = shadowOf(Looper.getMainLooper()).idle()
+
+    private val seen = mutableListOf<String>()
+
+    private fun change(new: String) = guard.pass(text, new) { text = it; seen += it }
 
     @Test
     fun aCutThatDeletesFirstAndCopiesAfterDeletesNothing() {
-        // Compose 1.11: the delete, then the copy, in one event.
+        // Compose 1.11: the delete, then the copy, in one event. The app never sees the deleted text.
         change("")
         guard.arm()
-        assertEquals(words, text)
         endOfEvent()
         assertEquals(words, text)
+        assertEquals(emptyList(), seen, "the deleted text never reached the app")
     }
 
     @Test
@@ -36,21 +38,39 @@ class CutGuardTest {
         // Compose 1.8: the copy, then the delete, in one event.
         guard.arm()
         change("")
+        endOfEvent()
         assertEquals(words, text)
+        assertEquals(emptyList(), seen)
     }
 
     @Test
-    fun typingAndDeletingAreNeverHeldUp() {
-        change("$words!")
-        assertEquals("$words!", text)
-        change(words)
-        assertEquals(words, text, "a deletion is applied at once")
-        endOfEvent()
-        guard.arm() // a Copy in a later event
-        assertEquals(words, text, "an earlier event's deletion stays")
-        endOfEvent()
+    fun aDeletionReachesTheAppAtTheEndOfItsEventAheadOfAnyQueuedInput() {
         change("words")
-        assertEquals("words", text, "once disarmed, deleting works again")
+        assertEquals(words, text, "held to the end of its event")
+        var queued: String? = null
+        android.os.Handler(Looper.getMainLooper()).post { queued = text } // input already waiting in the queue
+        endOfEvent()
+        assertEquals("words", text)
+        assertEquals("words", queued, "the deletion came first")
+        guard.arm() // a Copy in a later event
+        endOfEvent()
+        assertEquals("words", text, "an earlier event's deletion stays")
+        change("words!")
+        assertEquals("words!", text, "typing goes through at once")
+    }
+
+    @Test
+    fun aLaterChangeInTheSameEventReplacesAHeldDeletion() {
+        // A keyboard's replace (delete, then type), or two deletions, in one event: the last change is the field's text.
+        change("words")
+        change("words?")
+        endOfEvent()
+        assertEquals("words?", text)
+        assertEquals(listOf("words?"), seen)
+        change("word")
+        change("wor")
+        endOfEvent()
+        assertEquals(listOf("words?", "wor"), seen)
     }
 
     @Test
