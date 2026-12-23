@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import com.starucation.app.ui.displaySizeKey
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
+import kotlin.concurrent.withLock
 
 /**
  * The app's settings kept under an account's key (D-199). When an account's answer first carries its school, what was
@@ -50,4 +51,23 @@ internal object AccountKeys {
     /** [displaySizeKey]'s prefix. */
     private const val DISPLAY = "displaySize."
     private const val OWNER_BYTES = 16
+}
+
+/**
+ * The last child chosen for a real session (D-058), a one-way hash under the account's key (D-199). Every read and write
+ * is under the account lock with the wipes and only while [live] says the session was not wiped (D-152), so a choice
+ * that lands after sign-out, a refused session or a 401 writes nothing, and the wipe's removal cannot be undone (D-205).
+ */
+internal class SessionChildMemory(
+    private val prefs: SharedPreferences,
+    private val lock: java.util.concurrent.locks.ReentrantLock,
+    private val live: () -> Boolean,
+    private val key: String,
+) : com.starucation.app.ui.screens.ChildMemory {
+    private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+    override fun isLast(childId: String): Boolean = lock.withLock { live() && prefs.getString(key, null) == hash(childId) }
+
+    override fun remember(childId: String) = lock.withLock { if (live()) prefs.edit().putString(key, hash(childId)).apply() }
 }
