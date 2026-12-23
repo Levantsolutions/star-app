@@ -78,7 +78,13 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
         }
         // A link to a node outside the tree: read it too, so the chain can be followed through it.
         val (outside, reachable) = followOutside(provider, infos, next)
-        val firsts = next.keys - next.values.toSet()
+        // Compose links stops only when there are two or more: a page that shows one stop (a tall document page side-on)
+        // has no links, and that stop is the whole chain (D-200). Only when exactly one node could be it.
+        val alone = if (next.isNotEmpty()) emptyList() else infos.filter { (_, i) ->
+            i.isVisibleToUser && (i.isFocusable || i.isScreenReaderFocusable || !i.text.isNullOrBlank() || !i.contentDescription.isNullOrBlank())
+        }.keys.toList()
+        check(next.isNotEmpty() || alone.size == 1) { "TalkBack's order has no links and ${alone.size} stops could start it" }
+        val firsts = if (next.isEmpty()) alone.toSet() else next.keys - next.values.toSet()
         check(firsts.size == 1) { "TalkBack's order is not one chain: starts at $firsts" }
         val chain = generateSequence(firsts.single()) { next[it] }.toSet()
         // A heading off the chain (marked on a wrapper that cannot take focus) is skipped by "next heading".

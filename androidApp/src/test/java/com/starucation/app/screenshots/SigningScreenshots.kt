@@ -137,8 +137,8 @@ abstract class SigningScreenshots(private val lang: String) {
     @Test fun stepUpText200() = stepUpShot(fontScale = 2f)
 }
 
-/** Two blank A4-shaped pages with grey lines in place of text. Nothing real is drawn. */
-private object FakePages : SignPages {
+/** Two blank A4-shaped pages with grey lines in place of text. Nothing real is drawn. Also drawn by RealScreens. */
+internal object FakePages : SignPages {
     override val count = 2
     override fun aspect(index: Int) = 1.414f
     override suspend fun render(index: Int, widthPx: Int): Bitmap {

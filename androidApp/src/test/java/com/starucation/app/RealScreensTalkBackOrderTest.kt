@@ -47,6 +47,12 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
 
     @Test fun feeReview() = pages("fee review", RealScreens.feeReview)
 
+    @Test fun signingList() = pages("signing list", RealScreens.signingList)
+
+    @Test fun signingPage() = pages("signing page", RealScreens.signingPage)
+
+    @Test fun signingFill() = pages("signing fill", RealScreens.signingFill)
+
     private val offTreeWithWords = mutableListOf<String>()
 
     /** Draws [screen] and checks its title and every page of its main list, down to the end and back up. */

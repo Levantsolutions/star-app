@@ -87,6 +87,7 @@ abstract class AnnouncementsTest(private val school: String) {
             "chat list" to RealScreens.chatList, "chat contacts" to RealScreens.chatContacts, "expenses" to RealScreens.expenses,
             "my leave" to RealScreens.myLeave, "team leave" to RealScreens.teamLeave, "leave calendar" to RealScreens.leaveCalendar,
             "office notices" to RealScreens.officeNotices, "fee reviews" to RealScreens.feeReviews, "fee review" to RealScreens.feeReview,
+            "signing list" to RealScreens.signingList, "signing page" to RealScreens.signingPage, "signing fill" to RealScreens.signingFill,
         )
         var at by mutableStateOf(screens.first())
         compose.setContent { key(at) { RealScreenFrame(rtl = school == "arabic", fontScale = 1f, screen = at.second) } }
