@@ -172,7 +172,8 @@ class ContrastTest {
         assertNone()
     }
 
-    /** The four themes' secondary roles: Material's secondary text on its container, and on the secondary fill. */
+    /** The four themes' secondary roles: Material's secondary text on its container (onSecondary on the secondary fill
+     * is theFourThemes' "text on a brand fill"). */
     @Test
     fun materialSecondaryRoles() = bothThemes {
         val c = StarColors
