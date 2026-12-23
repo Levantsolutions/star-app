@@ -114,7 +114,9 @@ Added by libraries to the merged manifest, for their own use, and shown by Play 
 `scripts/gates/privacy_gate.py`, citing D-023; D-103 covers `WAKE_LOCK` and c2dm `RECEIVE`; the other three are recorded in
 D-145, with their source and what removing each would take): `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and
 `com.google.android.c2dm.permission.RECEIVE` (firebase-messaging and androidx), and the app's own
-`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx). Unverified: which library adds each one in the release build.
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx). Checked on the release merge (D-177): the `nonMinifiedRelease`
+merged manifest (the release build type, its dependencies, no config keys needed) holds exactly these, plus the app's own
+`INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `USE_BIOMETRIC` and androidx.biometric's `USE_FINGERPRINT`.
 
 Removed on purpose: `AD_ID` (no advertising ID), `CAMERA` (photos come from the camera app by intent, D-141). No
 location, contacts, storage, microphone or phone permissions.
