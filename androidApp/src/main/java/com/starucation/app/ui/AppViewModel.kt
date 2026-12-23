@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -196,8 +197,9 @@ class AppViewModel @VisibleForTesting constructor(
     fun signIn(id: String, password: String) {
         val f = flow ?: newFlow().also { flow = it }
         _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, checkDetails = false, problem = null) ?: return
-        // The app lock's key is made now, off the main thread, so the sign-in's seal needs no slow key generation (D-142).
-        viewModelScope.launch(io) { graph.sessionLock.prepareLock() }
+        // The app lock's key is made now, off the main thread, so the sign-in's seal needs no slow key generation (D-142),
+        // after any wipe still waiting (a refused session's, D-206), which would otherwise delete the key just made.
+        newSessions.prepareLockAfterSaves()
         viewModelScope.launch {
             graph.signOutsSettled()
             render(f.submitCredentials(id, password))
@@ -290,9 +292,15 @@ class AppViewModel @VisibleForTesting constructor(
          * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
          */
         fun dropRefusedAfterSaves(person: String?) {
-            viewModelScope.launch {
+            // ATOMIC: the body runs even if the scope is already cancelled (the screen gone); NonCancellable keeps it going.
+            viewModelScope.launch(start = CoroutineStart.ATOMIC) {
                 withContext(NonCancellable) { saves.withLock { withContext(io) { graph.dropRefusedSession(person) } } }
             }
+        }
+
+        /** The app lock's key, made off the main thread after any save or wipe in progress (D-142, D-206). */
+        fun prepareLockAfterSaves() {
+            viewModelScope.launch { saves.withLock { withContext(io) { graph.sessionLock.prepareLock() } } }
         }
 
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
