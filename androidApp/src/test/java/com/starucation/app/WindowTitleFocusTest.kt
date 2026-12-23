@@ -48,7 +48,7 @@ import kotlin.test.assertTrue
  * heading" finds it. Read from the order Compose gives TalkBack (as TalkBackOrderTest does), in English and Arabic.
  * The sheets are the app's two (Appearance, an approval to review); the calendar is the one each date field opens.
  */
-abstract class WindowTitleFocusTest(private val arabic: Boolean) {
+abstract class WindowTitleFocusTest(private val arabic: Boolean, private val fontScale: Float = 1f) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private class Stop(val words: String, val heading: Boolean, val closes: Boolean)
@@ -82,7 +82,7 @@ abstract class WindowTitleFocusTest(private val arabic: Boolean) {
      * [sheet]'s handle stays on the path after the title, and can still close the sheet. */
     private fun opens(title: String?, sheet: Boolean = false, window: @Composable () -> Unit) {
         talkBackOn()
-        compose.setContent { AsTheAppDoes(1f) { StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = arabic) { window() } } }
+        compose.setContent { AsTheAppDoes(fontScale) { StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = arabic) { window() } } }
         compose.waitForIdle()
         val order = spokenOrder(checkNotNull(ShadowDialog.getLatestDialog()).window!!.decorView)
         val first = order.firstOrNull()
@@ -160,3 +160,13 @@ class EnglishWindowTitleFocusTest : WindowTitleFocusTest(arabic = false)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicWindowTitleFocusTest : WindowTitleFocusTest(arabic = true)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class EnglishLargeTextWindowTitleFocusTest : WindowTitleFocusTest(arabic = false, fontScale = 2f)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+class ArabicLargeTextWindowTitleFocusTest : WindowTitleFocusTest(arabic = true, fontScale = 2f)

@@ -54,7 +54,7 @@ D-146 (the shared changes since were `AccountFlow` and the models' `toString`), 
 data (D-184): held checkouts now read through the depth guard, pending sign-outs capped at the newest 10.
 Then (23 Dec, next-items list, no approval needed): D-185 MASVS.md brought up to date (#158), D-186 demo data refused
 or left out where the timetable or claims could not read it (#159), D-187 TalkBack order at 200% text and beside the rail,
-the register's save bar made a Surface (#160, open), D-188 the accessibility sweep at 200% and beside the rail (this PR).
+the register's save bar made a Surface (#160), D-188 the accessibility sweep at 200% and beside the rail (this PR).
 Suggested next (no approval needed): TalkBack order when paging back up a list (rows under the top bar; the top bar is a
 plain coloured column like the save bar was), and the same 200% and rail runs for `WindowsFollowDisplaySizeTest`.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).

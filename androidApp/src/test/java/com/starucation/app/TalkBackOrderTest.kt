@@ -65,7 +65,9 @@ import kotlin.test.assertTrue
  * android.graphics.Region, and Robolectric's legacy graphics do no such sums (each area stays whole), which kept a list's
  * item past its end, under the bottom bar, on the path and sorted first (the D-169 known issue, not seen on a phone).
  */
-abstract class TalkBackOrderTest(private val school: String, private val rtl: Boolean) {
+abstract class TalkBackOrderTest(
+    private val school: String, private val rtl: Boolean, private val fontScale: Float = 1f, private val railed: Boolean = false,
+) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
@@ -86,7 +88,7 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
         val screens = data.personasOf(school).flatMap { p -> (listOf(Tab.More) + Module.entries.map { Tab.Feature(it) }).map { p to it } }
         var at by mutableStateOf(screens.first())
         compose.setContent {
-            AsTheAppDoes(1f) {
+            AsTheAppDoes(fontScale) {
                 key(at) {
                     val (persona, tab) = at
                     StarTheme(StarThemeName.CLASSIC, familyFace = persona.role.usesFamilyFace, arabic = rtl) {
@@ -106,8 +108,9 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
             val where = "${s.first.role}/${(s.second as? Tab.Feature)?.module ?: s.second}"
             val order = spokenOrder()
             check(order.size > 3) { "$where: TalkBack's order could not be read (${order.size} nodes)" }
+            check((railNow != null) == railed) { "$where: a rail was ${if (railed) "expected" else "not expected"}" }
             problems += pageProblems(where, order)
-            problems += titleProblems(where, order)
+            problems += titleProblems(where, order.filterNot(::inRail))
             // A list composes only what is on screen: page down to its end and check each page the same way (the liaison's
             // review of D-168: controls further down were never checked).
             var page = 1
@@ -127,9 +130,30 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
             .map { "$where: \"${it.words}\" (below the title) is read before the title \"${title.words}\"" }
     }
 
-    /** What every page of a screen must hold: headings on TalkBack's path, no silent stop, and the page's order. */
-    private fun pageProblems(where: String, order: List<Spoken>): List<String> {
+    /** The navigation rail's area, when the window is wider than tall (D-164); null with a bottom bar. */
+    private fun rail(): Rect? = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup), useUnmergedTree = true)
+        .fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { it.height > it.width * 2 }
+        ?.let { Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+
+    private var railNow: Rect? = null
+
+    private fun inRail(s: Spoken) = railNow?.contains(s.bounds.centerX(), s.bounds.centerY()) == true
+
+    /** What every page of a screen must hold: headings on TalkBack's path, no silent stop, and the page's order. Beside a
+     * rail, the rail is read as one block, top to bottom, before the screen (D-164); the screen's order is then checked
+     * on its own. */
+    private fun pageProblems(where: String, all: List<Spoken>): List<String> {
         val problems = mutableListOf<String>()
+        val railStops = all.filter(::inRail)
+        if (railStops.isNotEmpty()) {
+            val at = all.indices.filter { inRail(all[it]) }
+            if (at.last() - at.first() + 1 != at.size) problems += "$where: the rail is not read as one block"
+            // Only the top and demo bars come before the rail.
+            all.take(at.first()).filter { it.bounds.top >= barsBottom(all) }
+                .forEach { problems += "$where: \"${it.words}\" on the screen is read before the rail" }
+            railStops.zipWithNext().forEach { (a, b) -> if (b.bounds.top < a.bounds.top) problems += "$where: rail \"${b.words}\" is read after \"${a.words}\"" }
+        }
+        val order = all.filterNot(::inRail)
         headingsOffTheWay.forEach { problems += "$where: a heading TalkBack cannot land on ($it)" }
         // A control with no name is such a stop too, so this also checks every control further down a list is named.
         order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
@@ -198,6 +222,7 @@ abstract class TalkBackOrderTest(private val school: String, private val rtl: Bo
 
     /** TalkBack's order in the window [window] shows, whose semantics root is the [root]th of the test's roots. */
     private fun spokenOrder(window: View = compose.activity.window.decorView, root: Int = 0): List<Spoken> {
+        railNow = if (root == 0) rail() else null
         fun find(v: View): View? = if (v.javaClass.simpleName == "AndroidComposeView") v
         else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
         val view = checkNotNull(find(window))
@@ -266,3 +291,23 @@ class EnglishTalkBackOrderTest : TalkBackOrderTest("river", rtl = false)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicTalkBackOrderTest : TalkBackOrderTest("arabic", rtl = true)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class EnglishLargeTextTalkBackOrderTest : TalkBackOrderTest("river", rtl = false, fontScale = 2f)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+class ArabicLargeTextTalkBackOrderTest : TalkBackOrderTest("arabic", rtl = true, fontScale = 2f)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w915dp-h412dp-land-xhdpi")
+class EnglishRailTalkBackOrderTest : TalkBackOrderTest("river", rtl = false, railed = true)
+
+@RunWith(StarTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w915dp-h412dp-land-xhdpi")
+class ArabicRailTalkBackOrderTest : TalkBackOrderTest("arabic", rtl = true, railed = true)
