@@ -42,6 +42,27 @@ class PaletteGateTest(unittest.TestCase):
         src = "val a = Color(0xFF2563EB)\nval b = Color(1, 2, 3)\nval c = android.graphics.Color.RED\n"
         self.assertEqual([1, 2, 3], found(src))
 
+    def test_float_named_and_hsv_colours_are_caught(self):
+        # D-204: components as Floats, by name, or as hue, and android.graphics.Color by its short name.
+        src = (
+            "val a = Color(0.5f, 0.2f, 0.1f)\n"
+            "val b = Color(.5f, .2f, 1f)\n"
+            "val c = Color(red = 1f, green = 0f, blue = 0f)\n"
+            "val d = Color(alpha = 0.5f, red = 1f, green = 0f, blue = 0f)\n"
+            "val e = Color(value = 0xFF00FF00UL)\n"
+            "val f = Color.hsv(10f, 0.5f, 0.5f)\n"
+            "val g = Color.hsl(1f, 1f, 1f)\n"
+            "canvas.drawColor(Color.WHITE)\n"
+            "val h = Color.rgb(1, 2, 3)\n"
+            'val i = Color.parseColor("red")\n'
+        )
+        self.assertEqual(list(range(1, 11)), found(src))
+
+    def test_colours_that_name_no_colour_pass(self):
+        # Not a colour of their own: a colour passed on, no colour, and the theme's tokens.
+        src = "val a = Color(argb)\nval b = Color.Unspecified\nval c = Color.Transparent\nval d = StarColors.surface\nval e = c.copy(alpha = 0.5f)\n"
+        self.assertEqual([], found(src))
+
     def test_line_numbers_hold_after_a_block_comment(self):
         self.assertEqual([4], found("/*\n two\n three */\nval c = Color.Blue\n"))
 

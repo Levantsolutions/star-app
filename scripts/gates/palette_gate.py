@@ -25,7 +25,17 @@ GENERATED = {
 }
 UI_ROOTS = ("androidApp/src/", "iosApp/")
 HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|#[0-9A-Fa-f]{3}\b")
-KT_LITERAL = re.compile(r"Color\(\s*0x[0-9A-Fa-f]+|Color\(\s*\d+\s*,|Color\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b|android\.graphics\.Color\.")
+KT_LITERAL = re.compile(
+    r"Color\(\s*0x[0-9A-Fa-f]+"
+    # Components by position (Int or Float: Color(255, 0, 0), Color(0.5f, .2f, 1f)) or by name (D-204).
+    r"|Color\(\s*-?(?:\d+\.?\d*|\.\d+)[fF]?\s*,"
+    r"|Color\(\s*(?:red|green|blue|alpha)\s*=|Color\(\s*value\s*=\s*0x"
+    r"|Color\.(?:hsv|hsl)\("
+    r"|Color\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b"
+    # android.graphics.Color by its short name (D-204).
+    r"|\bColor\.(?:WHITE|BLACK|RED|GREEN|BLUE|GRAY|DKGRAY|LTGRAY|YELLOW|CYAN|MAGENTA)\b"
+    r"|\bColor\.(?:rgb|argb|parseColor|valueOf)\("
+    r"|android\.graphics\.Color\.")
 SWIFT_LITERAL = re.compile(r"Color\(\s*red:|UIColor\(\s*red:|Color\.(red|green|blue|black|white|gray|yellow|orange|pink|purple)\b")
 
 
