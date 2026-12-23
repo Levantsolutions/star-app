@@ -47,6 +47,12 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
 
     @Test fun feeReview() = pages("fee review", RealScreens.feeReview)
 
+    @Test fun inboxList() = pages("inbox list", RealScreens.inboxList)
+
+    @Test fun inboxThread() = pages("inbox thread", RealScreens.inboxThread)
+
+    @Test fun inboxCompose() = pages("inbox compose", RealScreens.inboxCompose)
+
     private val offTreeWithWords = mutableListOf<String>()
 
     /** Draws [screen] and checks its title and every page of its main list, down to the end and back up. */

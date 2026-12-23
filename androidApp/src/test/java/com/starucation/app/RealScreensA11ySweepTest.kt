@@ -43,6 +43,12 @@ abstract class RealScreensA11ySweepTest(private val rtl: Boolean, private val fo
 
     @Test fun feeReview() = sweep("fee review", RealScreens.feeReview)
 
+    @Test fun inboxList() = sweep("inbox list", RealScreens.inboxList)
+
+    @Test fun inboxThread() = sweep("inbox thread", RealScreens.inboxThread)
+
+    @Test fun inboxCompose() = sweep("inbox compose", RealScreens.inboxCompose)
+
     private fun sweep(where: String, screen: @Composable () -> Unit) {
         compose.setContent { RealScreenFrame(rtl, fontScale, screen = screen) }
         compose.waitForIdle()

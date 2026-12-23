@@ -895,7 +895,7 @@ internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSo
     }
 
 /** Opens a new message: with one teacher, a subject and a line written, or [tried] with nothing so the checks show. */
-private fun startNew(shell: ShellModel, arabic: Boolean, tried: Boolean) {
+internal fun startNew(shell: ShellModel, arabic: Boolean, tried: Boolean) {
     val compose = shell.inbox.compose
     shell.inbox.open(MailFolder.INBOX)
     compose.start()
