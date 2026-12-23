@@ -29,6 +29,20 @@ class RefusalsTest {
     }
 
     @Test
+    fun aReplacedTokenIsMatchedToTheNewSessionsAccountOnlyWhenItWasNoted() {
+        // D-220: a password change's old token takes the new session's account; a token never noted gains none.
+        val r = Refusals()
+        r.note(session("T1", "u1"))
+        val scoped = session("T2", "u1").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
+        r.alias("T1", scoped)
+        r.note(scoped)
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.accountOf("T1"))
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.newest())
+        r.alias("T9", scoped)
+        assertNull(r.accountOf("T9"))
+    }
+
+    @Test
     fun theTokenIsKeptAsItsSha256InLowerCaseHex() {
         // The one-pass hex (D-215) gives the same text as the formatted one it replaced.
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest("T1".encodeToByteArray())

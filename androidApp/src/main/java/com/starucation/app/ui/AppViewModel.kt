@@ -365,6 +365,9 @@ class AppViewModel @VisibleForTesting constructor(
             if (replacing == null) recoveryHint.clear() // a fresh sign-in, perhaps by someone else, never inherits a hint
             savingFrom = from
             replacingToken = replacing
+            // The session a password change replaces, the same person's (D-156): its token's late refusal is this one's.
+            val replaced = (from as? Screen.Signed)?.session
+                ?.takeIf { it.token == replacing && AccountScope.earlierPerson(it) == AccountScope.earlierPerson(session) }
             // In order: a later sign-in waits for an earlier save to finish (and be removed, if its person left), so
             // the earlier one's removal can never delete the later one's session.
             saving = viewModelScope.launch {
@@ -372,6 +375,8 @@ class AppViewModel @VisibleForTesting constructor(
                     withContext(io) { graph.saveSession(session) }
                     if (handOver) { handedOver = session; return@withLock }
                     val still = if (replacing == null) _screen.value === from else signedToken == replacing
+                    // Kept, shown now or after the unlock, it is the account's valid session (D-220).
+                    if (still || (replacing != null && _screen.value is Screen.Locked)) replaced?.let { refusals.alias(it.token, session) }
                     if (still) {
                         _screen.value = enterSessionScreen(session, hint)
                     } else if (replacing != null && _screen.value is Screen.Locked) {
@@ -379,6 +384,8 @@ class AppViewModel @VisibleForTesting constructor(
                         // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2),
                         // unless an unlock is already waiting to read it: then that unlock's key is the one to keep.
                         if (!unlockWaiting) graph.sessionLock.closeLock()
+                        // The sealed session is this one now: a refusal while locked is matched to its account (D-220).
+                        if (replaced != null) lockedAccount = AccountKeys.account(AccountScope.person(session))
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
                         withContext(io) { graph.clearSession() }

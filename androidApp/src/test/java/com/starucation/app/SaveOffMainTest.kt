@@ -404,6 +404,54 @@ class SaveOffMainTest {
         assertEquals(listOf("drop:u1"), fake.events, "the locked account is known: its last child goes too (D-208)")
     }
 
+    /** A password change whose new session, T2, carries its school while T1 was saved before D-199 (D-220). */
+    private fun passwordChangeWithSchool(fake: Fake, m: AppViewModel, io: MarkingIo, hold: Boolean) {
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School","schoolId":"school-1"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        if (hold) io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+    }
+
+    private val scopedU1 get() = AccountKeys.account(
+        com.starucation.core.session.AccountScope.person(
+            SchoolSession(ApiHost.production, "T2", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1")),
+        ),
+    )
+
+    @Test
+    fun aLateRefusalForTheTokenAPasswordChangeReplacedEndsThatAccount() {
+        // D-220 (D-208's low): T1 was saved before D-199, T2 has its school, so their keys differ; T1's late refusal is
+        // still the shown account's: it ends, wiped under T2's key.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = false)
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle() // a read made before the change, refused after it
+        assertIs<Screen.Refused>(m.screen.value, "the account ends")
+        assertEquals(listOf("drop:$scopedU1"), fake.events, "wiped as the shown account")
+    }
+
+    @Test
+    fun aLateRefusalForTheReplacedTokenWhileTheNewSessionIsSavedUnderTheLockEndsThatAccount() {
+        // D-220: the lock falls while T2 is saved; the sealed session is T2's, so the lock's account moves to T2's key.
+        val io = MarkingIo()
+        val fake = Fake(io).apply { sealed = true }
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = true)
+        assertTrue(m.locking.lockNow())
+        io.release(); idle()
+        assertIs<Screen.Locked>(m.screen.value)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
+        assertEquals(listOf("drop:$scopedU1"), fake.events)
+    }
+
     @Test
     fun aRefusalAfterA401WipesThatPersonAndLeavesTheScreen() {
         val io = MarkingIo()
