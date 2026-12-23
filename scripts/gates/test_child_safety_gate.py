@@ -135,6 +135,27 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line)), line)
 
+    def test_a_line_inside_a_template_counts_every_open_string(self):
+        # D-210, from the re-verifier: a template's code spanning lines, with or without a raw string in it.
+        for src in (
+            'val s = "${\n a } \\\\" ; File(dir, child.name)',
+            'val s = "${ """a\nb""" }" ; File(dir, child.name)',
+            'val s = """${\n a }""" ; File(dir, child.name)',
+        ):
+            with self.subTest(src=src):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
+
+    def test_a_raw_string_ending_in_extra_quotes_closes_once(self):
+        for src in ('val s = """a"""" ; File(dir, child.name)', 'val s = """a""""" ; File(dir, child.name)'):
+            with self.subTest(src=src):
+                self.assertTrue(gate.check_source(src), src)
+
+    def test_lines_after_a_newline_in_a_char_literal_or_comment_keep_their_count(self):
+        for src in ("val c = \'\n\'\nval s = \"\"\"x\ny\"\"\" ; File(dir, child.name)",
+                    'val a = /* x\n */ 1\nval s = """x\ny""" ; File(dir, child.name)'):
+            with self.subTest(src=src):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
+
     def test_text_inside_a_raw_string_is_not_code(self):
         self.assertEqual([], gate.check_source('val s = """a\nFile(dir, child.name)\n"""\n'))
 

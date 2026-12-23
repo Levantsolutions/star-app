@@ -148,19 +148,29 @@ def line_view(text: str) -> list:
     """The lines the line checks read (D-210): `code_only`'s reading, with every quote that does not open or close an
     ordinary string turned into `_`, so counting quotes on a line tells code from text as the reading does. In code: a
     backtick name's inside and a char literal's quote. In strings: an escaped backslash (so the quote after it closes
-    the string), a raw string's own quotes (it opens with one quote and closes with one), and a line that starts inside
-    a raw string begins with a quote. String text is otherwise kept as written, templates too."""
+    the string), a raw string's own quotes (it opens with one quote and closes with one). A line that starts inside
+    strings (a raw string, or a template's code inside a string) begins with one quote for each string still open. String text is otherwise kept as written, templates too."""
     view, starts_inside = _read(text, True)
     lines = view.split("\n")
-    return ['"' + line if k in starts_inside else line for k, line in enumerate(lines)]
+    return ['"' * starts_inside.get(k, 0) + line for k, line in enumerate(lines)]
 
 
 def _read(text: str, blank_names: bool) -> tuple:
-    """The reading behind `code_only` and `line_view`: the text, and the lines (from 0) that start inside a string."""
-    starts_inside = set()
+    """The reading behind `code_only` and `line_view`: the text, and for each line (from 0) that starts inside strings,
+    how many are open there."""
+    starts_inside: dict = {}
     line_no = 0
     out, i, n = [], 0, len(text)
-    stack = []  # open contexts: "str" | "raw" for text, ["tpl", depth] for a template's code
+    stack: list = []
+
+    def newlines(count: int) -> None:
+        nonlocal line_no
+        for _ in range(count):
+            line_no += 1
+            open_strings = sum(x in ("str", "raw") for x in stack)
+            if open_strings:
+                starts_inside[line_no] = open_strings
+    # stack: the open contexts, "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
         ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
         c = text[i]
@@ -168,6 +178,7 @@ def _read(text: str, blank_names: bool) -> tuple:
             if ctx == "str" and c == "\\" and i + 1 < n:
                 pair = text[i:i + 2]
                 out.append("__" if blank_names and pair == "\\\\" else pair)
+                newlines(pair.count("\n"))
                 i += 2
             elif text.startswith("${", i):
                 stack.append(["tpl", 0])
@@ -185,9 +196,7 @@ def _read(text: str, blank_names: bool) -> tuple:
                 out.append(c)
                 i += 1
             else:
-                if c == "\n":
-                    line_no += 1
-                    starts_inside.add(line_no)
+                newlines(c == "\n")
                 out.append("_" if blank_names and c == '"' else c)
                 i += 1
             continue
@@ -203,7 +212,7 @@ def _read(text: str, blank_names: bool) -> tuple:
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
             out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
-            line_no += m.group(0).count("\n")
+            newlines(m.group(0).count("\n"))
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
@@ -226,7 +235,7 @@ def _read(text: str, blank_names: bool) -> tuple:
                 else:
                     j += 1
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
-            line_no += text.count("\n", i, j)
+            newlines(text.count("\n", i, j))
             i = j
         else:
             if stack and stack[-1] not in ("str", "raw"):
@@ -237,8 +246,7 @@ def _read(text: str, blank_names: bool) -> tuple:
                         stack.pop()
                     else:
                         stack[-1][1] -= 1
-            if c == "\n":
-                line_no += 1
+            newlines(c == "\n")
             out.append(c)
             i += 1
     return "".join(out), starts_inside
