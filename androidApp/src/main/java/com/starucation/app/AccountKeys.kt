@@ -98,7 +98,8 @@ internal object RefusedMark {
     fun marked(prefs: SharedPreferences): String? = keys(prefs).firstOrNull()
 
     /** Every key of the marked account: [marked], and the shown session's earlier key when it had one apart. */
-    fun keys(prefs: SharedPreferences): List<String> = prefs.getString(REFUSED, null)?.split(' ').orEmpty()
+    fun keys(prefs: SharedPreferences): List<String> =
+        prefs.getString(REFUSED, null)?.split(' ')?.filter(String::isNotEmpty).orEmpty()
 
     /**
      * The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account, which then also

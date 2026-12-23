@@ -172,6 +172,22 @@ class RefusedMarkTest {
     }
 
     @Test
+    fun anotherSchoolsAccountWithTheSameIdIsNeverTakenForTheRefusedOne() {
+        // Review round 3 (low 1): the mark holds a scoped account's two keys; another school's account with the same id
+        // shares only the id-only key, which never matches another id-only key: it opens.
+        val g = graph()
+        val a = session(g, "1234", "token-a").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
+        val b = session(g, "1234", "token-b").let { it.copy(me = it.me.copy(schoolId = "school-2")) }
+        g.saveSession(b)
+        g.accountRefusals.mark(accountOf(a), AccountKeys.account(AccountScope.earlierPerson(a)))
+
+        val (next, m) = nextStart()
+        assertIs<Screen.Signed>(m.screen.value, "the other school's account opens")
+        assertEquals("token-b", next.savedSession()?.token)
+        assertNull(next.accountRefusals.marked())
+    }
+
+    @Test
     fun aWipeOfEveryAccountAlsoTakesTheMarkedAccountsLastChild() {
         // Review round 1 (low): a sign-out while a refusal's wipe waits settles the mark; the refused account's last
         // child goes with it, as its own wipe would have taken it.

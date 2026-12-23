@@ -195,7 +195,9 @@ class AppViewModel @VisibleForTesting constructor(
         // the refused account's last child goes, as the wipe's own check in turn does (D-208). The mark may hold the key
         // from before the session learnt its school (the screen's session keeps the earlier one until the next start),
         // so either key matches. A sealed session waits for the unlock.
-        val refused = graph.accountRefusals.marked()
+        // Read once: a refusal while locked may mark anew on the main thread meanwhile (review round 3).
+        val markedKeys = graph.accountRefusals.markedKeys()
+        val refused = markedKeys.firstOrNull()
         var unread = false
         @Suppress("TooGenericExceptionCaught")
         val saved = if (refused == null) graph.savedSession() else try { graph.savedSession() } catch (e: CancellationException) {
@@ -205,9 +207,13 @@ class AppViewModel @VisibleForTesting constructor(
             null
         }
         if (refused != null) {
-            // Any key of the mark against either key of the saved session: a refused account is never taken for another.
-            val keys = saved?.let { setOf(AccountScope.person(it), AccountScope.earlierPerson(it)).map(AccountKeys::account) }
-            if (keys == null || keys.any(graph.accountRefusals.markedKeys()::contains)) {
+            // The saved session's own key against every key of the mark (its replacement saved without a school), and
+            // the mark's own key against the saved session's earlier one (it learnt its school after the mark). Never
+            // two earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
+            val mine = saved?.let {
+                AccountKeys.account(AccountScope.person(it)) in markedKeys || refused == AccountKeys.account(AccountScope.earlierPerson(it))
+            }
+            if (mine == null || mine) {
                 graph.accountRefusals.drop(refused)
                 // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
                 return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
