@@ -24,7 +24,7 @@ internal object AccountKeys {
 
     /** The account's last child goes (sign-out, a refused session); [person] is [AccountScope.person]. */
     fun forgetChild(prefs: SharedPreferences, person: String) {
-        prefs.edit().remove(displaySizeKey("user:$person") + CHILD).apply()
+        prefs.edit().remove(displaySizeKey("user:$person") + CHILD).commit() // on disk before the wipe ends (D-205)
     }
 
     /**
@@ -34,7 +34,7 @@ internal object AccountKeys {
     fun forgetChildren(prefs: SharedPreferences) {
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith(DISPLAY) && it.endsWith(CHILD) }.forEach(edit::remove)
-        edit.apply()
+        edit.commit() // on disk before the wipe ends (D-205)
     }
 
     /** The lock choice's owner (D-157): a one-way hash of the account, by school and id once the answer carries it. */
