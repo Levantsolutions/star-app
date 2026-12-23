@@ -117,6 +117,11 @@ abstract class TalkBackOrderTest(
             while (page < MAX_PAGES && scrollDownOnePage()) {
                 problems += pageProblems("$where (page ${++page})", spokenOrder())
             }
+            // And back up: rows then sit under the top bar, half hidden by it (D-189).
+            var up = 0
+            while (up < MAX_PAGES && scrollOnePage(down = false)) {
+                problems += pageProblems("$where (back up ${++up})", spokenOrder())
+            }
         }
         val distinct = problems.distinct()
         assertTrue(distinct.isEmpty(), "${distinct.size} problems:\n" + distinct.joinToString("\n"))
@@ -170,13 +175,16 @@ abstract class TalkBackOrderTest(
     }
 
     /** Scrolls the screen's main list (the tallest that scrolls up and down) one page down; false at its end. */
-    private fun scrollDownOnePage(): Boolean {
+    private fun scrollDownOnePage(): Boolean = scrollOnePage(down = true)
+
+    /** Scrolls the screen's main list one page down or up; false when it is already at that end. */
+    private fun scrollOnePage(down: Boolean): Boolean {
         val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
             .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && !it.boundsInRoot.isEmpty }
         val list = lists.maxByOrNull { it.boundsInRoot.height } ?: return false
         val range = list.config[SemanticsProperties.VerticalScrollAxisRange]
-        if (range.value() >= range.maxValue() - 1f) return false
-        compose.runOnIdle { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, list.boundsInRoot.height * PAGE) }
+        if (if (down) range.value() >= range.maxValue() - 1f else range.value() <= 1f) return false
+        compose.runOnIdle { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, list.boundsInRoot.height * PAGE * if (down) 1 else -1) }
         compose.waitForIdle()
         return true
     }
