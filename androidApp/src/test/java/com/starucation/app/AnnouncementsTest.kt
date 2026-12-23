@@ -124,15 +124,38 @@ abstract class AnnouncementsTest(private val school: String) {
         }
         assertTrue(toastIds.isNotEmpty(), "the app's toast was found (no_browser)")
         val strings = root.resolve("res").listFiles().orEmpty().filter { it.name.startsWith("values") }.map { it.resolve("strings.xml") }.filter { it.exists() }
-        for (id in toastIds) for (file in strings) {
-            val value = Regex("""<string name="$id"[^>]*>(.*?)</string>""").find(file.readText())?.groupValues?.get(1) ?: continue
-            val where = "${file.parentFile.name}/$id"
-            if (PLACEHOLDER.containsMatchIn(value)) problems += "$where: a toast takes a value: \"$value\""
-            names.find(value)?.let { problems += "$where: a toast names a child (${it.value})" }
-            if (RealScreensTalkBackOrderTest.AMOUNT.containsMatchIn(value)) problems += "$where: a toast holds an amount"
-        }
+        for (id in toastIds) for (file in strings) problems += stringProblems(file, id)
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
+
+    /** The fail-closed reading of a toast's string works on a value written over several lines (D-198). */
+    @Test
+    fun aToastStringOverSeveralLinesIsReadWhole() {
+        val xml = "<resources>\n    <string name=\"probe\">No web browser\n        is installed, %1${'$'}s.</string>\n</resources>"
+        val value = checkNotNull(toastValue(xml, "probe")) { "a value over several lines is found" }
+        assertTrue(toastProblems("probe", value).any { "takes a value" in it }, "the placeholder on its second line is seen: $value")
+        assertTrue(toastValue(xml, "missing") == null, "a missing id reads as missing")
+    }
+
+    /**
+     * Fail closed (the liaison, review of PR 170): a value over several lines is read whole, and the default strings must
+     * hold every toast's id; a translation without it falls back to the default, which is checked.
+     */
+    private fun stringProblems(file: File, id: String): List<String> {
+        val where = "${file.parentFile.name}/$id"
+        val value = toastValue(file.readText(), id)
+            ?: return listOfNotNull("$where: the toast's string is missing from the default strings".takeIf { file.parentFile.name == "values" })
+        return toastProblems(where, value)
+    }
+
+    private fun toastValue(xml: String, id: String): String? =
+        Regex("""<string name="${Regex.escape(id)}"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
+
+    private fun toastProblems(where: String, value: String): List<String> = listOfNotNull(
+        "$where: a toast takes a value: \"$value\"".takeIf { PLACEHOLDER.containsMatchIn(value) },
+        names.find(value)?.let { "$where: a toast names a child (${it.value})" },
+        "$where: a toast holds an amount".takeIf { RealScreensTalkBackOrderTest.AMOUNT.containsMatchIn(value) },
+    )
 
     private fun finish(problems: List<String>) {
         // The check looked at something: the screens hold notices, and chat sets a pane title; and it knows the demo's names.
