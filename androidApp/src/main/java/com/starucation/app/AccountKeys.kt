@@ -85,34 +85,56 @@ internal class SessionChildMemory(
 internal object RefusedMark {
     /**
      * A refusal for good whose wipe has not run yet (D-219): [account]'s one-way key, on disk before the wipe is queued,
-     * so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept.
+     * so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept. Each
+     * refused account has its own entry, oldest first, the newest [KEPT] (D-221): a second refusal before the first
+     * one's wipe never overwrites it.
      */
     fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
-        // Two one-way keys of the same account at most, apart by a space (neither holds one).
-        val keys = listOfNotNull(account, earlier?.takeIf { it != account }).joinToString(" ")
-        prefs.edit().putString(REFUSED, keys).commit()
-        Unit
+        // One-way keys of the same account, apart by a space; entries apart by ';' (no key holds either).
+        require(listOfNotNull(account, earlier).none { ' ' in it || ';' in it || it.isEmpty() || it == ALL }) { "not an account key" }
+        val before = marks(prefs)
+        // Marked again: its keys are merged, never dropped, and it moves to the newest (D-221 review).
+        val prior = before.firstOrNull { it.first() == account }.orEmpty()
+        val entry = (listOfNotNull(account, earlier) + prior.drop(1)).distinct()
+        var all = before.filterNot { it.first() == account } + listOf(entry)
+        // Past the newest [KEPT], the oldest are not dropped: one entry asks the next start to wipe every account
+        // (the safe way), as a refusal whose mark is gone would otherwise open (D-221 review).
+        if (all.size > KEPT) all = listOf(listOf(ALL)) + all.filterNot { it.first() == ALL }.takeLast(KEPT - 1)
+        write(prefs.edit(), all)
     }
 
-    /** The account a refusal marked and no wipe has settled yet; null for none (D-219). */
-    fun marked(prefs: SharedPreferences): String? = keys(prefs).firstOrNull()
-
-    /** Every key of the marked account: [marked], and the shown session's earlier key when it had one apart. */
-    fun keys(prefs: SharedPreferences): List<String> =
-        prefs.getString(REFUSED, null)?.split(' ')?.filter(String::isNotEmpty).orEmpty()
+    /** Every refused account no wipe has settled yet, oldest first: each its keys, its own first (D-221). */
+    fun marks(prefs: SharedPreferences): List<List<String>> =
+        prefs.getString(REFUSED, null).orEmpty().split(';')
+            .map { entry -> entry.split(' ').filter(String::isNotEmpty) }.filter { it.isNotEmpty() }
 
     /**
-     * The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account, which then also
-     * takes the marked account's last child, as its own wipe would have). One lock with [mark], so a mark written
-     * between the check and the removal is never removed with it (review round 1).
+     * A mark goes once its wipe has run: [account]'s own, or every one when null (a wipe of every account, which then
+     * also takes each marked account's last child under each of its keys, as its own wipe would have). One lock with
+     * [mark], so a mark written between the read and the write is never removed with it (D-219 review round 1).
      */
     fun settle(prefs: SharedPreferences, account: String? = null) = synchronized(this) {
-        val marked = marked(prefs) ?: return@synchronized
-        if (account != null && marked != account) return@synchronized
-        if (account == null) AccountKeys.forgetChildOf(prefs, marked)
-        prefs.edit().remove(REFUSED).commit()
-        Unit
+        val all = marks(prefs)
+        if (all.isEmpty()) return@synchronized
+        if (account == null) {
+            // In one commit with the marks' removal (D-221 review): every marked key's last child.
+            val edit = prefs.edit()
+            all.flatten().forEach { edit.remove(it + CHILD) }
+            write(edit, emptyList())
+        } else if (all.any { it.first() == account }) {
+            write(prefs.edit(), all.filterNot { it.first() == account })
+        }
+    }
+
+    private fun write(edit: SharedPreferences.Editor, all: List<List<String>>) {
+        if (all.isEmpty()) edit.remove(REFUSED) else edit.putString(REFUSED, all.joinToString(";") { it.joinToString(" ") })
+        edit.commit()
     }
 
     private const val REFUSED = "refused.account"
+    private const val KEPT = 16
+    private const val CHILD = ".child"
+
+    /** The entry that asks the next start to wipe every account: no key is it (keys are hex after a dot). */
+    const val ALL = "*"
 }
