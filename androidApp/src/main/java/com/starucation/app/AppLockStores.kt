@@ -84,17 +84,15 @@ class AppLockStores internal constructor(
      * Only a one-way hash of the school and person is kept beside it, as for the display size (D-056).
      */
     private fun claimChoice(session: SchoolSession) {
-        val owner = choiceOwner(session)
+        val owner = AccountKeys.lockOwner(session)
         val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
-        if (stored != owner) {
-            // The same account's choice, kept under its earlier key, moves to its (school, id) key (D-199). The lock is
-            // a setting, not the account's data; the earlier key leaves nothing behind.
-            if (AccountScope.isScoped(session) && stored == earlierChoiceOwner(session)) {
-                uiPrefs.edit().putString(APP_LOCK_OWNER, owner).commit()
-            } else {
-                uiPrefs.edit().remove(APP_LOCK).putString(APP_LOCK_OWNER, owner).commit()
-            }
-        }
+        if (stored == owner) return
+        // A choice kept under the account's earlier key (host, id, school name) moves to its (school, id) key only when
+        // it is "on" (D-199): the earlier key may have been another school's account with the same id and school name,
+        // and inheriting their "off" would weaken this account's lock. Anything else gives the role's default.
+        val carried = AccountScope.isScoped(session) && stored == AccountKeys.earlierLockOwner(session) &&
+            uiPrefs.getBoolean(APP_LOCK, false)
+        uiPrefs.edit().apply { if (!carried) remove(APP_LOCK) }.putString(APP_LOCK_OWNER, owner).commit()
     }
 
     /**
@@ -102,21 +100,10 @@ class AppLockStores internal constructor(
      * the person whose session is read gets their role's default (the start's reseal then matches it).
      */
     fun claimChoiceAtStart(session: SchoolSession) {
-        if (uiPrefs.getString(APP_LOCK_OWNER, null) == null) claimChoice(session)
+        val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
+        // A session that learnt its school in the last run moves its choice now (D-199).
+        if (stored == null || (AccountScope.isScoped(session) && stored == AccountKeys.earlierLockOwner(session))) claimChoice(session)
     }
-
-    /** The choice's owner before D-199: the same text as [choiceOwner] while the answer had no school. */
-    private fun earlierChoiceOwner(s: SchoolSession): String = ownerHash("lock:" + AccountScope.earlierOwner(s))
-
-    private fun ownerHash(text: String): String =
-        java.security.MessageDigest.getInstance("SHA-256")
-            .digest(text.encodeToByteArray())
-            .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
-
-    private fun choiceOwner(s: SchoolSession): String =
-        java.security.MessageDigest.getInstance("SHA-256")
-            .digest(("lock:" + AccountScope.owner(s)).encodeToByteArray())
-            .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
     @Volatile private var savedSealed = false
@@ -248,6 +235,5 @@ class AppLockStores internal constructor(
         private const val LOCK_INFO = "lock-info"
         private const val APP_LOCK = "appLock"
         private const val APP_LOCK_OWNER = "appLock.owner"
-        private const val OWNER_BYTES = 16
     }
 }

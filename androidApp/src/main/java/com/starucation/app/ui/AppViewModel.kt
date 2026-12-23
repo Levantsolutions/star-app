@@ -28,6 +28,7 @@ import com.starucation.core.data.PlatformSource
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.model.CalendarDate
+import com.starucation.core.model.Me
 import com.starucation.core.model.Role
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
@@ -366,6 +367,18 @@ class AppViewModel @VisibleForTesting constructor(
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
     /** The signed-in account on this phone (D-199): school and id once the answer carried the school. */
     private val signedPerson: String? get() = (_screen.value as? Screen.Signed)?.session?.let(AccountScope::person)
+
+    /**
+     * `GET /me` answered for [session] (D-199). When the session was saved without its school and the answer names it
+     * for the same person, it is saved with it, off the main thread; the keys move at the next start. Only while that
+     * session is still the one shown.
+     */
+    val learnSchool: (session: SchoolSession, me: Me) -> Unit = learn@{ session, me ->
+        val school = me.schoolId ?: return@learn
+        if (session.me.schoolId != null || me.id != session.me.id || signedToken != session.token) return@learn
+        // The graph's save writes nothing for a session already wiped (D-152), nor over a newer one.
+        viewModelScope.launch(io) { graph.schoolLearning.learn(session, school) }
+    }
 
     /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
     private fun recoveryCodeUsedBy(token: String?): () -> Unit = {

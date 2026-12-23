@@ -26,6 +26,8 @@ interface AppServices : SignOutsSettling {
     fun signOut(s: SchoolSession)
     /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
     fun dropRefusedSession(person: String? = null)
+    /** `GET /me` named the school of a running session saved without one (D-199): saved with it for the next start. */
+    val schoolLearning: SchoolLearning get() = SchoolLearning { _, _ -> }
     fun offlineStore(s: SchoolSession): OfflineStore
     fun checkoutMemory(s: SchoolSession): CheckoutMemory
 
@@ -83,4 +85,9 @@ interface SignOutsSettling {
      * this first (the ViewModel bounds the wait), or the new session would be ended with the old one.
      */
     suspend fun awaitSignOutsSettled()
+}
+
+/** Saves a running session with the school `GET /me` named for it (D-199). */
+fun interface SchoolLearning {
+    fun learn(s: SchoolSession, schoolId: String)
 }

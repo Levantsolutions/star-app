@@ -30,8 +30,9 @@ import kotlin.test.assertTrue
 /**
  * D-199 (contract MOBILE-USER-ID-SCOPE): what the phone keeps for an account is keyed by (schoolId, id). Two accounts
  * with the same id in different schools, even schools with the same name, never see each other's offline copy, held
- * checkouts, lock choice, display size or last child. An answer without schoolId keeps the earlier key. When the
- * school first comes, what was kept under the earlier key moves (settings) or goes (data). The real graph, with
+ * checkouts, lock choice or last child. An answer without schoolId keeps the earlier key. When the school first comes
+ * (at a sign-in, or from GET /me and then at the next start), what was kept under the earlier key moves or goes: the
+ * display size moves, a lock choice moves only when it is "on", and the data goes, also from disk. The real graph, with
  * software keys, on a phone with a screen lock.
  */
 @RunWith(StarTestRunner::class)
@@ -115,16 +116,13 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun signOutForgetsTheLastChildUnderTheScopedKeyOnly() {
+    fun theLastChildOfOneSchoolsAccountIsNotTheOthers() {
         val a = session("token-a", "school-a")
         val b = session("token-b", "school-b")
-        val childA = displaySizeKey("user:" + AccountScope.person(a)) + ".child"
-        val childB = displaySizeKey("user:" + AccountScope.person(b)) + ".child"
-        prefs.edit().putString(childA, "hash-a").putString(childB, "hash-b").commit()
+        prefs.edit().putString(displaySizeKey("user:" + AccountScope.person(a)) + ".child", "hash-a").commit()
         graph.saveSession(a)
-        graph.dropRefusedSession(AccountScope.person(a)) // the wipe sign-out shares, given what SignOut gives it
-        assertFalse(prefs.contains(childA), "A's last child goes with A's sign-out")
-        assertEquals("hash-b", prefs.getString(childB, null), "B's is not A's")
+        graph.saveSession(b)
+        assertFalse(prefs.contains(displaySizeKey("user:" + AccountScope.person(b)) + ".child"), "B starts with no last child")
     }
 
     // ---- an answer without the school ------------------------------------------------------------------------------
@@ -194,18 +192,82 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun withoutTheSchoolAStaffLockChoiceStaysAndWhenItComesTheChoiceMoves() {
+    fun withoutTheSchoolAStaffLockChoiceStaysAndWhenItComesAnOffIsNotCarried() {
         graph.saveSession(session("token-a", null, role = Role.TEACHER))
         graph.sessionLock.setLockChoice(false)
         graph.clearSession()
         graph.saveSession(session("token-b", null, role = Role.TEACHER))
         assertFalse(graph.sessionLock.lockOn(Role.TEACHER), "the earlier key: kept")
         graph.clearSession()
+        // The earlier key may have been another school's account with this id and school name: its "off" never passes.
         graph.saveSession(session("token-c", "school-a", role = Role.TEACHER))
-        assertFalse(graph.sessionLock.lockOn(Role.TEACHER), "the school came: the same account's choice moved")
+        assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "the staff default: on")
+    }
+
+    @Test
+    fun anotherSchoolsAccountArrivingFirstNeverInheritsTheEarlierOff() {
+        graph.saveSession(session("token-a", null, role = Role.TEACHER)) // teacher A, before the server sent the school
+        graph.sessionLock.setLockChoice(false)
         graph.clearSession()
-        graph.saveSession(session("token-d", "school-b", role = Role.TEACHER))
-        assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "another school's account with the same id: the default")
+        graph.saveSession(session("token-b", "school-b", role = Role.TEACHER)) // teacher B, same id and school name
+        assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "B gets the staff default, not A's off")
+    }
+
+    @Test
+    fun anEarlierOnIsCarriedAsTheStricterChoice() {
+        graph.saveSession(session("token-a", null))
+        graph.sessionLock.setLockChoice(true) // a guardian who turned the lock on (default off)
+        graph.clearSession()
+        graph.saveSession(session("token-b", "school-a"))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN), "on stays on")
+    }
+
+    @Test
+    fun aRunningSessionLearnsItsSchoolAndMovesAtTheNextStart() {
+        val earlier = session("token-a", null)
+        graph.saveSession(earlier)
+        val copy = graph.offlineStore(earlier)
+        copy.write("today", "earlier copy")
+        graph.checkoutMemory(earlier).save("""{"held":"a"}""")
+        val sizeEarlier = displaySizeKey("user:person-1")
+        prefs.edit().putString(sizeEarlier, "LARGE").putString("$sizeEarlier.child", "hash").commit()
+
+        graph.schoolLearning.learn(earlier, "school-a") // GET /me named the school
+        assertEquals("earlier copy", copy.read("today"), "this run keeps the keys its screens opened with")
+        graph.saveSession(earlier) // a later save of the same session (the lock switch) keeps what was learnt
+
+        val next = AppGraph(app, SoftKeys()) { name, exposed -> SecureStore(app, name, exposed) { SecureStore.OpenedKeyset(key, usingKeystore = true) } }
+        val started = next.savedSession()
+        assertEquals("school-a", started?.me?.schoolId, "saved with its school")
+        val sizeNow = displaySizeKey("user:" + AccountScope.person(started!!))
+        assertEquals("LARGE", prefs.getString(sizeNow, null), "the display size moved at the start")
+        assertFalse(prefs.contains(sizeEarlier))
+        assertFalse(prefs.contains("$sizeEarlier.child"))
+        assertNull(onDisk("offline", "copy:today"), "the earlier copy went at the start, before anything opened it")
+        assertNull(onDisk("checkout", "held"), "and the earlier checkouts")
+    }
+
+    @Test
+    fun aLearntSchoolIsNeverSavedOverANewerSession() {
+        val first = session("token-a", null)
+        graph.saveSession(first)
+        graph.saveSession(session("token-b", null)) // a password change saved its new session meanwhile
+        graph.schoolLearning.learn(first, "school-a") // the late answer for the replaced session
+        val read = AppGraph(app, SoftKeys()) { name, exposed -> SecureStore(app, name, exposed) { SecureStore.OpenedKeyset(key, usingKeystore = true) } }
+            .savedSession()
+        assertEquals("token-b", read?.token)
+        assertNull(read?.me?.schoolId)
+    }
+
+    @Test
+    fun signOutForgetsALastChildWrittenLateUnderTheEarlierKey() {
+        val scoped = session("token-a", "school-a")
+        graph.saveSession(scoped)
+        val lateEarlier = displaySizeKey("user:person-1") + ".child" // a screen still drawn under the earlier key
+        prefs.edit().putString(lateEarlier, "hash").putString(displaySizeKey("user:person-1"), "LARGE").commit()
+        graph.dropRefusedSession(AccountScope.person(scoped))
+        assertFalse(prefs.contains(lateEarlier))
+        assertEquals("LARGE", prefs.getString(displaySizeKey("user:person-1"), null), "display sizes are settings and stay")
     }
 
     @Test
@@ -219,7 +281,7 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun anotherSchoolsLockChoiceUnderTheEarlierKeyOfAnotherPersonIsNotMoved() {
+    fun anotherPersonsLockChoiceUnderTheEarlierKeyIsNotMoved() {
         graph.saveSession(session("token-a", null, id = "person-2", role = Role.TEACHER))
         graph.sessionLock.setLockChoice(false)
         graph.clearSession()

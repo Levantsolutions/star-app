@@ -121,6 +121,25 @@ class ShellReadAndKillTest {
         assertEquals("river-guardian", m.state.value.me?.id, "pull to refresh starts again once the network is back")
     }
 
+    @Test
+    fun everyLiveMeAnswerAtTheStartIsHandedOnAndAnOfflineStartHandsNone() {
+        // D-199: so a session saved without its school can learn it.
+        val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
+        var online = false
+        val source = object : SchoolDataSource by demo {
+            override suspend fun me() = if (online) demo.me() else ApiResult.Failed(ApiError.Offline)
+        }
+        val heard = mutableListOf<String>()
+        val saved = com.starucation.core.model.Me("u1", "Saved Name", com.starucation.core.model.Role.GUARDIAN, "River", null)
+        val memory = com.starucation.app.ui.screens.ShellMemory(knownMe = saved, onMe = { heard += it.id })
+        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {}, memory = memory)
+        m.start()
+        assertEquals(emptyList(), heard, "the saved person is not an answer")
+        online = true
+        m.refreshAll()
+        assertEquals(listOf("river-guardian"), heard)
+    }
+
     private fun withFees(vararg answers: ApiResult<List<com.starucation.core.data.Invoice>>): ShellModel {
         val demo = DemoSource(data, DemoProgress(Memory), "river-guardian", today = { CalendarDate(2026, 12, 7) }, nowIso = { "" })
         val queue = ArrayDeque(answers.toList())

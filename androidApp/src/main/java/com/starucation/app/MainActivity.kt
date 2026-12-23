@@ -413,7 +413,10 @@ class MainActivity : FragmentActivity() {
                     vm.sessionEnded(if (refusal == null) made.keep() else null, refusal, token = s.session.token)
                 },
                 onUpdateRequired = vm::updateRequired,
-                memory = ShellMemory(PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me),
+                memory = ShellMemory(
+                    PrefsChildMemory(displaySizeKey(s) + ".child"), s.checkouts, knownMe = s.session.me,
+                    onMe = { me -> vm.learnSchool(s.session, me) },
+                ),
             ).also { it.webOrigin = vm.webOrigin }
             made
         }

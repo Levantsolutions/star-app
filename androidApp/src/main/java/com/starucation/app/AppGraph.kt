@@ -275,6 +275,8 @@ class AppGraph internal constructor(
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
         session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
+        // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start.
+        session?.let(::claimAccount)
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
@@ -289,7 +291,7 @@ class AppGraph internal constructor(
             put("me", buildJsonObject {
                 put("id", s.me.id); put("name", s.me.name); put("role", s.me.role.wire)
                 put("schoolName", s.me.schoolName); s.me.expiresAt?.let { put("expiresAt", it) }
-                s.me.schoolId?.let { put("schoolId", it) }
+                (s.me.schoolId ?: learnt?.takeIf { it.first == s.token }?.second)?.let { put("schoolId", it) }
             })
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
@@ -297,8 +299,7 @@ class AppGraph internal constructor(
         // Under the account lock with the wipes: a save for a session already wiped (the lock switch's save landing
         // just after a sign-out, D-144) writes nothing (D-152).
         saves.save(s.token) {
-            // What the phone kept for this account under its earlier key moves to (school, id), or goes (D-199).
-            AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s)
+            claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
                 sessionStore.write(SESSIONS, stored)
@@ -309,6 +310,37 @@ class AppGraph internal constructor(
                 // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
             }
         }
+    }
+
+    /**
+     * The school a running session learnt from `GET /me` (D-199): the token and the school's id. Saved with that session
+     * from then on, so the next start uses the (school, id) keys; this run keeps the keys its screens opened with.
+     */
+    @Volatile private var learnt: Pair<String, String>? = null
+
+    override val schoolLearning = SchoolLearning { s, schoolId ->
+        if (s.me.schoolId != null || schoolId.isEmpty()) return@SchoolLearning
+        accountLock.withLock {
+            // Only over this same session as stored: never over a newer one (a password change's) saved meanwhile, nor
+            // while it is sealed and locked (the next start's answer tries again).
+            val stored = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host) } }.getOrNull()
+            if (stored?.token != s.token || stored.me.id != s.me.id) return@withLock
+            learnt = s.token to schoolId
+            saveSession(s)
+        }
+    }
+
+    /**
+     * What the phone kept for this account under its earlier key moves to (school, id) or goes, at once (D-199): the
+     * settings in [AccountKeys], and the offline copy and checkouts the earlier key owns, which are removed (never
+     * moved: the earlier key may have been another school's account). Under the account lock with the wipes.
+     */
+    private fun claimAccount(s: SchoolSession) = accountLock.withLock {
+        if (!AccountScope.isScoped(s)) return@withLock
+        runCatching { AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s) }
+        val earlier = stableHash(AccountScope.earlierOwner(s))
+        runCatching { if (offline.read("owner") == earlier) offline.clear() }
+        runCatching { if (checkouts.read("owner") == earlier) checkouts.clear() }
     }
 
     /**
@@ -415,13 +447,15 @@ class AppGraph internal constructor(
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
+    @Suppress("UnusedParameter") // whose wipe it is; the wipe takes everything of the one account on the phone
     private fun wipeAccount(person: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
         wipeAccountFiles()
-        if (person != null) forgetChild(person)
+        // Every last child goes, the account's own and any written under its earlier key (D-199).
+        AccountKeys.forgetChildren(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }
 
     /**
@@ -437,12 +471,6 @@ class AppGraph internal constructor(
             java.io.File(context.noBackupFilesDir, "downloads").deleteRecursively()
             com.starucation.app.platform.AndroidScratchFiles.wipe(context) // photos being taken (D-155)
         }
-    }
-
-    /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
-    private fun forgetChild(person: String) {
-        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
-            .remove(com.starucation.app.ui.displaySizeKey("user:$person") + ".child").apply()
     }
 
     /**
