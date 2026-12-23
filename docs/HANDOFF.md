@@ -67,6 +67,16 @@ TalkBack's path (D-191); (4) WindowTitleFocusTest onto the shared reader; (5) wi
 drawn. Signing's screens can join D-192's test later. Done: (2) D-193, the sweep on the same nine screens (no fault). Follow-up (no approval needed): add signing's list, page and fill to `RealScreens.kt`, so both D-192 and D-193 check them. Done: (3) D-194, reused list items are off TalkBack's tree; no app fix without the upgrade (guard added). Done: (4) D-195, WindowTitleFocusTest on the shared reader. Done: (5) D-196, windows over the real Shell with the rail drawn. The 23 Dec next-items list is complete.
 Next list (sent with #169): (1) D-197, no child's name or amount in live regions or pane titles (no fault); (2) the D-192
 money-and-names check over the demo screens; (3) signing in RealScreens; (4) inbox in RealScreens; (5) palette gate skips comments.
+**Session handover (23 Dec, early morning):** this session stopped near its context limit after D-198. Merged this session:
+#163 to #169 (D-190 to D-196). Open: #170 (D-197, announcements) and the D-198 PR (this text). Next, in order, all accepted
+by the liaison and needing no owner approval: **first, inserted by the liaison (23 Dec), tier T3, child safety and tenancy:** move every on-phone key onto (schoolId, id) per the platform contract's final User shape (train 61, MOBILE-USER-ID-SCOPE; contract `User = { id, name, role, schoolName, schoolId }`). `schoolId` is opaque: compare for equality only, never parse, show, log or send it to scope a request. User ids are unique only within a school. This covers the held checkouts, the offline copy, the pending sign-outs, the display-size key and anything else keyed by user id. Keep the earlier key while a server's answer has no `schoolId`. Tests: two accounts with the same id in different schools never see each other's data; an answer without `schoolId` keeps the earlier key. Needs an independent review and a re-verifier. No new library or permission. Then (3) signing's list, page and fill in `RealScreens.kt` (then D-192 and D-193
+check them); (4) inbox (list, thread, compose) in `RealScreens.kt` from the inbox screenshot fakes; (5) the palette gate
+skips comments, **T3** (the liaison): reuse `code_only` from `child_safety_gate.py` (D-183), self-tests for a colour in a
+comment (skipped) and in a string, a raw string and after a nested comment (all caught), a cold review and a re-verifier.
+Test notes: all TalkBack tests read the order through `TalkBackPath.kt` (settle 500 ms, links followed through nodes
+outside the tree, the D-194 guard); real-mode screens come from `RealScreens.kt` under a stand-in top bar; child names
+from `childNamePattern` (`ChildNames.kt`); amounts from `RealScreensTalkBackOrderTest.AMOUNT`. A `#` and three hex digits
+in a Kotlin comment trips the palette gate today (write "PR 165").
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
