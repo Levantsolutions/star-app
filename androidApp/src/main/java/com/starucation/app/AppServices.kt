@@ -50,9 +50,10 @@ interface AccountRefusals {
 
     /**
      * On disk until [drop] or [forgetChild] for [account] has run, so a process end cannot skip the wipe (D-219).
-     * [earlier] is the shown session's key from before it learnt its school, when it has one apart: matched too.
+     * [others] are the same account's other keys (its key from before it learnt its school, the key its token was noted
+     * under since): matched too. Null ones are left out; one write for all (D-226).
      */
-    fun mark(account: String, earlier: String? = null) = Unit
+    fun mark(account: String, vararg others: String?) = Unit
 
     /** Every account [mark] named and no wipe has settled yet, oldest first: each its keys, its own first (D-221). */
     fun marks(): List<List<String>> = emptyList()

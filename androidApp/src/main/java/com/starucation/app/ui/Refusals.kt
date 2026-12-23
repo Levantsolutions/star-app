@@ -12,16 +12,19 @@ import java.security.MessageDigest
  * refusal ends nothing. Noted on the IO threads at a start or unlock, read on the main thread: synchronized.
  */
 internal class Refusals {
-    private val accounts = object : LinkedHashMap<String, String>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > KEPT
+    // Each token's account: its key, and its key from before it learnt its school when that differs (D-226).
+    private val accounts = object : LinkedHashMap<String, Pair<String, String?>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String?>>?) = size > KEPT
     }
+
+    private fun keysOf(s: SchoolSession) = AccountKeys.account(AccountScope.person(s)) to earlierKeyOf(s)
 
     /** [s] is shown: its token is noted with its account (again after a school is learnt, D-199). */
     @Synchronized
     fun note(s: SchoolSession) {
         val key = hash(s.token)
         accounts.remove(key)
-        accounts[key] = AccountKeys.account(AccountScope.person(s))
+        accounts[key] = keysOf(s)
     }
 
     /**
@@ -32,7 +35,7 @@ internal class Refusals {
     @Synchronized
     fun alias(old: String, s: SchoolSession) {
         val key = hash(old)
-        if (key in accounts) accounts[key] = AccountKeys.account(AccountScope.person(s))
+        if (key in accounts) accounts[key] = keysOf(s)
     }
 
     /** Sign-out: every noted key goes. */
@@ -41,11 +44,19 @@ internal class Refusals {
 
     /** The account the session of [token] was for, or null when not shown this run. */
     @Synchronized
-    fun accountOf(token: String): String? = accounts[hash(token)]
+    fun accountOf(token: String): String? = accounts[hash(token)]?.first
+
+    /** The account's key from before it learnt its school, when it differs, for [token]'s session; null otherwise (D-226). */
+    @Synchronized
+    fun earlierOf(token: String): String? = accounts[hash(token)]?.second
+
+    /** Both of [token]'s keys in one read (D-226 review): its account's, and its earlier one or null; null when not noted. */
+    @Synchronized
+    fun entryOf(token: String): Pair<String, String?>? = accounts[hash(token)]
 
     /** The account of the session shown last, or null. */
     @Synchronized
-    fun newest(): String? = accounts.values.lastOrNull()
+    fun newest(): String? = accounts.values.lastOrNull()?.first
 
     private fun hash(token: String): String = tokenKey(token)
 

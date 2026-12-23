@@ -551,18 +551,25 @@ class AppViewModel @VisibleForTesting constructor(
          * when unsure, the account in and the children's data are kept (fail closed). It is only counted, in memory.
          */
         fun refused(refusal: Refusal, token: String?) {
-            val live = liveAccount
-            val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
+            // One read of the screen and of the lock's holder (D-226): the account in, its keys, and whose token is locked.
+            val screen = _screen.value
+            val keys = when (screen) {
+                is Screen.Signed -> LockedKeys.of(screen.session)
+                is Screen.Locked -> locked
+                else -> null
+            }
+            val live = keys?.account
+            // Both of the token's keys in one read (D-226 review): an IO re-note between two reads cannot split them.
+            val (refusedAccount, refusedEarlier) = token?.let(refusals::entryOf) ?: run { unmatchedRefusals++; return }
             // The locked session's own token (D-225): an unlock's read may have noted it since under the key with its school
             // learnt, so its key differs from the lock's; the same token is the same session, never another person's.
-            val lockedToken = (_screen.value as? Screen.Locked)?.let { locked }?.isFor(token) == true
+            val lockedToken = screen is Screen.Locked && keys?.isFor(token) == true
             when {
                 live != null && (refusedAccount == live || lockedToken) -> {
                     // On disk before the wipe is queued: a process end before the wipe still wipes at the next read (D-219).
                     // A commit on the main thread, as the lock's own flag: a few bytes (a StrictMode disk write, accepted).
-                    graph.accountRefusals.mark(live, liveEarlierAccount)
-                    // The token's key now too, so its last child goes with the wipe (D-225).
-                    if (refusedAccount != live) graph.accountRefusals.mark(live, refusedAccount)
+                    // Every key of the account in one write: its earlier one, and the one its token has now (D-225, D-226).
+                    graph.accountRefusals.mark(live, keys.earlier, refusedAccount)
                     account.reset()
                     recoveryHint.clear()
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
@@ -576,7 +583,8 @@ class AppViewModel @VisibleForTesting constructor(
                 }
                 live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
                 else -> {
-                    graph.accountRefusals.mark(refusedAccount) // on disk first (D-219)
+                    // On disk first (D-219), with the account's key from before it learnt its school (D-226).
+                    graph.accountRefusals.mark(refusedAccount, refusedEarlier)
                     dropKept() // the words kept at its 401 are the refused person's (D-131)
                     newSessions.dropRefusedAfterSaves(refusedAccount)
                 }
@@ -862,7 +870,10 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
 internal fun earlierKeyOf(s: SchoolSession): String? =
     AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
-/** A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. */
+/**
+ * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
+ * reads a shown session's keys through it (D-226), where its token's hash goes unused.
+ */
 internal class LockedKeys private constructor(val account: String, val earlier: String?, private val token: String) {
     companion object {
         fun of(s: SchoolSession) =
