@@ -99,6 +99,14 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'x?.let { val r = """a"wire?.let {"""; throw JsonShapeException("bad $it") }'):
             self.assertTrue(gate.exception_problems(source), source)
 
+    def test_a_backtick_name_with_a_quote_keeps_the_same_finding_and_key(self):
+        # D-203: a quote in a test's backtick name never opens a string, so the finding and its allow-list key are the
+        # same as without the name.
+        plain = 'fun f() { throw IllegalStateException("id=$id") }'
+        named = 'fun `a"b`() { throw IllegalStateException("id=$id") }'
+        self.assertEqual(gate.exception_problems(plain), gate.exception_problems(named))
+        self.assertTrue(gate.exception_problems(named))
+
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
