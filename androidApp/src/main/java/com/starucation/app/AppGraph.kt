@@ -466,6 +466,8 @@ class AppGraph internal constructor(
         offline.clear()
         wipeAccountFiles()
         if (account != null) AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+        // Every account's data is gone: no refusal waits for a wipe now (D-219). Last, so a failing step keeps the mark.
+        RefusedMark.settle(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }
 
     /**
@@ -495,7 +497,13 @@ class AppGraph internal constructor(
         /** Under the account lock with the wipes, as every last-child read and write (D-205). */
         override fun forgetChild(account: String) = accountLock.withLock {
             AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+            RefusedMark.settle(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
         }
+
+        // Written on the main thread before the refusal's screen, as the lock's own flag is (D-219): a few bytes.
+        override fun mark(account: String) = RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+
+        override fun marked(): String? = RefusedMark.marked(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }
 
     /**

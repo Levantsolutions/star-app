@@ -76,6 +76,15 @@ class AppLockKeyFlowTest {
         override fun clearSession() { saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { saved = null }
+        /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
+        var mark: String? = null
+        var refusedDrops = 0
+        override val accountRefusals = object : AccountRefusals {
+            override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
+            override fun forgetChild(account: String) { if (mark == account) mark = null }
+            override fun mark(account: String) { mark = account }
+            override fun marked() = mark
+        }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
@@ -279,6 +288,23 @@ class AppLockKeyFlowTest {
         assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
         assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
         assertTrue("noteLock()\n        if (locked.value) askToUnlock()" in activity, "a return asks for the key after it")
+    }
+
+    @Test
+    fun aRefusalMarkForASealedSessionWaitsForTheUnlockThenWipesIt() {
+        // D-219: whose a sealed session is cannot be read at the start, so its mark waits; the unlock reads it, and the
+        // refused account's session is wiped whole, never shown.
+        val fake = Fake(session, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        val m = vm(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.refusedDrops, "nothing is wiped while whose it is cannot be read")
+        assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)), fake.mark)
+        fake.open = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "never shown")
+        assertEquals(1, fake.refusedDrops)
+        assertNull(fake.mark)
     }
 
     @Test

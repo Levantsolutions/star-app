@@ -80,3 +80,24 @@ internal class SessionChildMemory(
 
     override fun remember(childId: String) = lock.withLock { if (live()) prefs.edit().putString(key, hash(childId)).apply() }
 }
+
+/** A refusal's mark (D-219): kept apart from [AccountKeys], under the same preferences. */
+internal object RefusedMark {
+    /**
+     * A refusal for good whose wipe has not run yet (D-219): [account]'s one-way key, on disk before the refusal's screen
+     * shows, so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept.
+     */
+    fun mark(prefs: SharedPreferences, account: String) {
+        prefs.edit().putString(REFUSED, account).commit()
+    }
+
+    /** The account a refusal marked and no wipe has settled yet; null for none (D-219). */
+    fun marked(prefs: SharedPreferences): String? = prefs.getString(REFUSED, null)
+
+    /** The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account). */
+    fun settle(prefs: SharedPreferences, account: String? = null) {
+        if (account == null || marked(prefs) == account) prefs.edit().remove(REFUSED).commit()
+    }
+
+    private const val REFUSED = "refused.account"
+}

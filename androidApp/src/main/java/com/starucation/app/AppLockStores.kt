@@ -177,6 +177,8 @@ class AppLockStores internal constructor(
                 try { sessionStore.clear() } finally { offline.clear() }
             }
         }
+        // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
+        RefusedMark.settle(uiPrefs)
     }
 
     /** The offline copy's entries go; its owner stays, so the account's open offline store keeps working (D-142). */

@@ -188,7 +188,18 @@ class AppViewModel @VisibleForTesting constructor(
             runCatching { graph.savedSession() }
             return Screen.SignIn(again = true)
         }
-        val saved = graph.savedSession() ?: return Screen.Welcome
+        val saved = graph.savedSession()
+        // A refusal whose wipe a process end cut short is settled at this first read of the session (D-219): the
+        // refused account's session (or none left) is wiped whole; another account's stays, and only the refused
+        // account's last child goes, as the wipe's own check in turn does (D-208). A sealed session waits for the unlock.
+        graph.accountRefusals.marked()?.let { refused ->
+            if (saved == null || AccountKeys.account(AccountScope.person(saved)) == refused) {
+                graph.accountRefusals.drop(refused)
+                return if (saved == null) Screen.Welcome else Screen.SignIn(again = true)
+            }
+            graph.accountRefusals.forgetChild(refused)
+        }
+        saved ?: return Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
             // An expired session is of no use: it goes, and the lock's data key with it (E2).
             graph.clearSession()
@@ -497,6 +508,8 @@ class AppViewModel @VisibleForTesting constructor(
             val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
             when {
                 live != null && refusedAccount == live -> {
+                    // On disk first: a process end before the wipe still wipes at the next read (D-219).
+                    graph.accountRefusals.mark(live)
                     account.reset()
                     recoveryHint.clear()
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
@@ -510,6 +523,7 @@ class AppViewModel @VisibleForTesting constructor(
                 }
                 live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
                 else -> {
+                    graph.accountRefusals.mark(refusedAccount) // on disk first (D-219)
                     dropKept() // the words kept at its 401 are the refused person's (D-131)
                     newSessions.dropRefusedAfterSaves(refusedAccount)
                 }
@@ -661,6 +675,7 @@ class AppViewModel @VisibleForTesting constructor(
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
                     // The account is read before the screen changes; the screen changes before the wipe's check (D-208).
                     val refusedAccount = liveAccount
+                    refusedAccount?.let(graph.accountRefusals::mark) // on disk first (D-219)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                     newSessions.dropRefusedAfterSaves(refusedAccount)
