@@ -119,7 +119,7 @@ class UploadPrepTest {
     }
 
     @Test
-    fun aPhotoWithClearPartsIsStillFlattenedOntoPureWhite() {
+    fun theLightSurfaceTokenPhotosAreFlattenedOntoIsPureWhite() {
         // D-204: Photos flattens onto the light surface token; it must stay opaque white (ARGB -1), the colour used before.
         assertEquals(-1, StarLightColors.surface.toArgb())
     }

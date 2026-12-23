@@ -25,17 +25,21 @@ GENERATED = {
 }
 UI_ROOTS = ("androidApp/src/", "iosApp/")
 HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|#[0-9A-Fa-f]{3}\b")
+_NUM = r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?"
+_C = r"(?<!\w)Color(?:\.Companion)?"
 KT_LITERAL = re.compile(
-    r"Color\(\s*0x[0-9A-Fa-f]+"
-    # Components by position (Int or Float: Color(255, 0, 0), Color(0.5f, .2f, 1f)) or by name (D-204).
-    r"|Color\(\s*-?(?:\d+\.?\d*|\.\d+)[fF]?\s*,"
-    r"|Color\(\s*(?:red|green|blue|alpha)\s*=|Color\(\s*value\s*=\s*0x"
-    r"|Color\.(?:hsv|hsl)\("
-    r"|Color\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b"
+    _C + r"\(\s*0[xX][0-9A-Fa-f]+"
+    # Components by position (Int or Float: Color(255, 0, 0), Color(0.5f, .2f, 1e0f)) or by name, in any order (D-204).
+    + r"|" + _C + r"\(\s*" + _NUM + r"\s*,"
+    + r"|" + _C + r"\([^)]*\b(?:red|green|blue|alpha)\s*=\s*" + _NUM
+    + r"|" + _C + r"\(\s*(?:value\s*=\s*)?(?:0[xX][0-9A-Fa-f]+|-?\d+)[uU]?[lL]?\s*\)"
+    + r"|" + _C + r"\.(?:hsv|hsl)\s*\(\s*" + _NUM
+    + r"|" + _C + r"\.(Red|Green|Blue|Black|White|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b"
     # android.graphics.Color by its short name (D-204).
-    r"|\bColor\.(?:WHITE|BLACK|RED|GREEN|BLUE|GRAY|DKGRAY|LTGRAY|YELLOW|CYAN|MAGENTA)\b"
-    r"|\bColor\.(?:rgb|argb|parseColor|valueOf)\("
-    r"|android\.graphics\.Color\.")
+    + r"|" + _C + r"\.(?:WHITE|BLACK|RED|GREEN|BLUE|GRAY|DKGRAY|LTGRAY|YELLOW|CYAN|MAGENTA)\b"
+    + r"|" + _C + r"\.(?:rgb|argb)\s*\(\s*" + _NUM + r"|" + _C + r"\.parseColor\s*\("
+    + r"|android\.graphics\.Color\."
+)
 SWIFT_LITERAL = re.compile(r"Color\(\s*red:|UIColor\(\s*red:|Color\.(red|green|blue|black|white|gray|yellow|orange|pink|purple)\b")
 
 

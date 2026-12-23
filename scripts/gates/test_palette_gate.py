@@ -55,12 +55,25 @@ class PaletteGateTest(unittest.TestCase):
             "canvas.drawColor(Color.WHITE)\n"
             "val h = Color.rgb(1, 2, 3)\n"
             'val i = Color.parseColor("red")\n'
+            "val j = Color(0XFF0000FF)\n"
+            "val k = Color(1.0e0f, 0f, 0f)\n"
+            "val l = Color.Companion.Red\n"
+            "val m = Color.hsv (10f, 1f, 1f)\n"
+            "val n = Color(4278190335L)\n"
+            "val o = Color(value = 4278190335UL)\n"
+            "val p = Color(colorSpace = cs, red = 1f, green = 0f, blue = 0f)\n"
+            "val q = androidx.compose.ui.graphics.Color.Red\n"
         )
-        self.assertEqual(list(range(1, 11)), found(src))
+        self.assertEqual(list(range(1, 19)), found(src))
 
     def test_colours_that_name_no_colour_pass(self):
         # Not a colour of their own: a colour passed on, no colour, and the theme's tokens.
-        src = "val a = Color(argb)\nval b = Color.Unspecified\nval c = Color.Transparent\nval d = StarColors.surface\nval e = c.copy(alpha = 0.5f)\n"
+        src = (
+            "val a = Color(argb)\nval b = Color.Unspecified\nval c = Color.Transparent\nval d = StarColors.surface\n"
+            "val e = c.copy(alpha = 0.5f)\nval f = TextColor.WHITE\nval g = MyColor.rgb(1, 2, 3)\n"
+            "val h = BrandColor(0.5f, 0f, 0f)\nval i = Color(alpha = a, red = r, green = g, blue = b)\n"
+            "val j = Color.hsv(h, s, v)\nval k = Color.argb(a, r, g, b)\n"
+        )
         self.assertEqual([], found(src))
 
     def test_line_numbers_hold_after_a_block_comment(self):
