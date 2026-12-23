@@ -44,6 +44,12 @@ class StoredDataFuzzTest {
     }
 
     @Test
+    fun anOverfullPendingEntryKeepsTheNewestTen() {
+        val twelve = """{"tokens":[${(1..12).joinToString(",") { "\"t$it\"" }}]}"""
+        kotlin.test.assertEquals((3..12).map { "t$it" }, PendingSignOuts.decode(twelve))
+    }
+
+    @Test
     fun heldCheckoutsNeverThrowAndKeepOnlyWellFormedOnes() {
         val ref = "a".repeat(22)
         val valid = HeldCheckout.encode(listOf(HeldCheckout(ref, "inv-1", now), HeldCheckout(ref.replace('a', 'b'), "inv-2", now)))
