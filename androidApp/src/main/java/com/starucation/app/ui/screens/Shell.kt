@@ -63,6 +63,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -224,7 +225,9 @@ fun Shell(
         modifier = Modifier.nestedScroll(topScroll.nestedScrollConnection),
         containerColor = StarColors.canvas,
         topBar = {
-            Column(Modifier.background(StarColors.surface)) {
+            // A surface, so its whole area counts as covering the screen: a row scrolled under it is left off TalkBack's
+            // path, not read first (D-189, as the register's save bar in D-187).
+            Surface(color = StarColors.surface) { Column {
                 // The status bar area (and a camera cutout taller than it) stays; only the bar below it slides.
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.safeDrawing))
                 CollapsingTop(topScroll) {
@@ -253,7 +256,7 @@ fun Shell(
                         }
                     }
                 }
-            }
+            } }
         },
         bottomBar = { if (!rail) NavBottomBar(navEntries) },
     ) { scaffoldPadding ->

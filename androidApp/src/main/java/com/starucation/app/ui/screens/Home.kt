@@ -137,11 +137,14 @@ val LocalTodayList = staticCompositionLocalOf<LazyListState?> { null }
 /** Runs one config update (pull to refresh, D-114). Null in previews and screenshots, so nothing is fetched there. */
 val LocalConfigSync = staticCompositionLocalOf<(suspend () -> Unit)?> { null }
 
-/** Material's refresh indicator, out of sight under the top bar until pulled or refreshing: TalkBack does not stop on it then (D-169). */
+/**
+ * Material's refresh indicator. TalkBack does not stop on it unless it is refreshing (D-169): pulled, it has nothing to
+ * say, and a list scrolled back up past its top (TalkBack's own scroll included) leaves it pulled (D-189).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuietRefreshIndicator(pull: PullToRefreshState, refreshing: Boolean, modifier: Modifier) {
-    val quiet = !refreshing && pull.distanceFraction == 0f
+    val quiet = !refreshing
     PullToRefreshDefaults.Indicator(
         state = pull, isRefreshing = refreshing, modifier = modifier.then(if (quiet) Modifier.clearAndSetSemantics { } else Modifier),
     )
