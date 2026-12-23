@@ -76,6 +76,39 @@ class PaletteGateTest(unittest.TestCase):
         )
         self.assertEqual([], found(src))
 
+    def test_the_forms_d204_recorded_are_caught(self):
+        # D-211: each form D-204 listed as not caught; the line reported is where the call starts.
+        cases = {
+            "val c = Color(\n    1f,\n    0f,\n    0f,\n)\n": [1],
+            "val c = Color(\n    alpha = a,\n    red = 1f, green = g, blue = b,\n)\n": [1],
+            "val c = Color.valueOf(1f, 0f, 0f)\n": [1],
+            "val c = Color(red = f(x), green = 1f, blue = b)\n": [1],
+            "val c = Color(red = (1f), green = g, blue = b)\n": [1],
+            "val c = Color(colorSpace = cs, alpha = a, " + "x = y, " * 40 + "red = 1f, green = g, blue = b)\n": [1],
+            "val c = Color(1_000)\nval d = Color(0b1111)\n": [1, 2],
+            "import android.graphics.Color as AColor\nval c = AColor.RED\nval d = AColor(1f, 0f, 0f)\n": [2, 3],
+            "import androidx.compose.ui.graphics.Color as C\nval c = C.Red\nval d = C(\n 0xFF00FF00\n)\n": [2, 3],
+            'val c = "red".toColorInt()\n': [1],
+            "val c = 0xFF00FF00.toInt()\n": [1],
+            'val c = Color(red = f(")"), green = 1f, blue = b)\n': [1],  # a bracket in a string never ends the call
+        }
+        for src, lines in cases.items():
+            with self.subTest(src=src):
+                self.assertEqual(lines, found(src))
+
+    def test_calls_that_name_no_colour_still_pass(self):
+        src = (
+            "val a = Color(\n    argb,\n)\n"
+            "val b = Color(\n    alpha = 0.5f,\n    red = r, green = g, blue = b,\n)\n"
+            "val c = Color.valueOf(packed)\n"
+            "val d = name.toColorInt()\n"
+            "val e = 0xFFFF.toInt()\n"
+            "val f = BrandColor(1f, 0f, 0f)\n"
+            "import android.graphics.Color as AColor\nval g = AColor.valueOf(packed)\nval h = AColor(argb)\n"
+            'val i = Color(\n    "(1f, 0f, 0f)".length,\n)\n'
+        )
+        self.assertEqual([], found(src))
+
     def test_line_numbers_hold_after_a_block_comment(self):
         self.assertEqual([4], found("/*\n two\n three */\nval c = Color.Blue\n"))
 
