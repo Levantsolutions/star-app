@@ -9,7 +9,7 @@
   below is made only when the code was read. Anything that could not be checked by reading is marked
   "Unverified:" with what would verify it.
 - Review: Independently reviewed on 2026-12-22 by reading the code; corrections applied.
-- Updated 2026-12-23 (D-185) against main e0fdfd4: statuses and texts now take in the fixes since (D-138 to D-158, D-184).
+- Updated 2026-12-23 (D-185) against main b06acc8: statuses and texts now take in the fixes since (D-138 to D-158).
   A fixed gap keeps its old text struck through with where it was fixed. Owner items are unchanged.
 - Paths are relative to the repository root. `A/` means `androidApp/src/main/java/com/starucation/app/`,
   `C/` means `shared/src/commonMain/kotlin/com/starucation/core/`, `AT/` means
@@ -26,18 +26,18 @@ Legend:
 
 | Control | Status | Reason |
 |---|---|---|
-| MASVS-STORAGE-1 | Met | Tink + Keystore for all personal data; a store whose key the Keystore does not wrap is refused and its key and entries deleted (GAP-5, D-139, `SecureStoreTest`); the wipe is tested on a real context (`AccountWipeTest`, `LockedAccountWipeTest`, GAP-6, D-141); stored text is read through the depth-guarded parser (D-184) |
+| MASVS-STORAGE-1 | Met | Tink + Keystore for all personal data; a store whose key the Keystore does not wrap is refused and its key and entries deleted (GAP-5, D-139, `SecureStoreTest`); the wipes are tested on a real context (`AccountWipeTest` D-141, `LockedAccountWipeTest` D-153; GAP-6) |
 | MASVS-STORAGE-2 | Gap | No logs, no backup; private fields keep text off the clipboard and out of keyboard learning (GAP-3, D-140); nothing personal in saved state and an age limit on what a 401 leaves (GAP-8, GAP-18, D-139). Open: browser history after sign-out (GAP-19, owner); the display-size key stays by the owner's D-056 |
 | MASVS-CRYPTO-1 | Met | AES-256-GCM (Tink), Ed25519, SHA-256, SecureRandom; no home-made crypto |
 | MASVS-CRYPTO-2 | Met | Data key wrapped by a non-exportable Keystore key per store; a key the Keystore does not wrap is never used (GAP-5, D-139); only public verification keys in the app |
 | MASVS-AUTH-1 | Met | Bearer token, no cookies, server-side sign-out, expiry, two-step, 401 ends the session |
-| MASVS-AUTH-2 | Gap (accepted) | App lock bound to a Keystore key opened only through `BiometricPrompt`'s `CryptoObject` (GAP-7, D-142); off by default for guardians and pupils (owner, D-010); residual: Android 8 to 10 without a strong biometric keeps the event-bound lock |
+| MASVS-AUTH-2 | Gap (accepted) | App lock bound to a Keystore key opened only through `BiometricPrompt`'s `CryptoObject` (GAP-7, D-142); off by default for guardians and pupils (owner, D-010); residuals (D-142): Android 8 to 10 without a strong biometric keeps the event-bound lock; a token that cannot be ended lasts to its expiry in three cases |
 | MASVS-AUTH-3 | Met | Platform's 403 `step_up_required` drives a code prompt before payments, slips, claims, leave and account changes |
 | MASVS-NETWORK-1 | Met | TLS only, cleartext off, system CAs only, no redirects, fixed hosts |
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; with no browser the app says so instead of crashing (GAP-20, D-141); library components on the release merge read (D-177), the CI step for it waits for the owner |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140) |
+| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140); low residual: no tapjacking defence |
 | MASVS-CODE-1 | Gap (accepted) | targetSdk 36 is current (D-148); minSdk 26, kept by the owner, allows Android versions without security updates (GAP-9, D-150) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Met | Versions locked (dependency locking), libraries allow-listed, OSV-Scanner on the 199 shipped dependencies in the gates and CI (GAP-11, D-149) |
@@ -59,11 +59,11 @@ Counts: Met 12, Gap 5, Gap (accepted) 2, N/A 1, Gap (info) 4. Total 24 (22 Dec: 
 
 What is in place:
 
-- `A/platform/SecureStore.kt:19-60`. Each value is sealed with Tink AES-256-GCM (line 27). The Tink keyset is
-  wrapped by an Android Keystore key `star_master_<store>` (line 28) and kept in the shared preferences file
-  `star_keyset_prefs` (line 26). Each value is bound to its entry name as associated data (lines 43, 51). Files
-  live in `noBackupFilesDir/secure/`, named `<store>-<hash of entry name>` (lines 20, 34). Writes go through a
-  temp file and a rename (lines 49-53). A value that fails to decrypt is deleted (line 45).
+- `A/platform/SecureStore.kt` (22 Dec line numbers dropped; the file has grown). Each value is sealed with Tink AES-256-GCM. The Tink keyset is
+  wrapped by an Android Keystore key `star_master_<store>` and kept in the shared preferences file
+  `star_keyset_prefs`. Each value is bound to its entry name as associated data. Files
+  live in `noBackupFilesDir/secure/`, named `<store>-<hash of entry name>`. Writes go through a
+  temp file and a rename. A value that fails to decrypt is deleted.
 - Five sealed stores in `A/AppGraph.kt:71-75`: `session` (token, expiry, person id, name, role, school name;
   lines 218-240), `pending` (tokens of sign-outs not yet confirmed), `offline` (offline copy, owner-checked on
   every read and write, lines 246-261), `checkout` (open card checkout ref, invoice id and start time, lines
@@ -82,9 +82,8 @@ What is missing:
   `A/platform/SecureStore.kt:25-30` does not check for this, so every sealed store can end up with its key
   beside it in plain form. Verified by disassembling the cached tink-android-1.15.0.jar
   (`AndroidKeysetManager$Builder`). See GAP-5.
-- ~~No test writes, reads and clears a `SecureStore`, and no test runs `AppGraph.wipeAccount`~~: fixed in D-141 and
-  D-158 (GAP-6): `AT/AccountWipeTest.kt`, `AT/LockedAccountWipeTest.kt`, `AT/platform/SecureStoreTest.kt`. Stored text
-  that is damaged or tampered with never crashes a read (D-184, `CT/storage/StoredDataFuzzTest.kt`). 22 Dec text: The only
+- ~~No test writes, reads and clears a `SecureStore`, and no test runs `AppGraph.wipeAccount`~~: fixed (GAP-6):
+  `AT/platform/SecureStoreTest.kt` (D-139), `AT/AccountWipeTest.kt` (D-141), `AT/LockedAccountWipeTest.kt` (D-153). 22 Dec text: The only
   `SecureStore` test checks that the key is unwrapped lazily (`AT/ColdStartLockTest.kt`,
   `aSecureStoreUnwrapsItsKeyOnlyAtFirstUse`). See GAP-6.
 
@@ -158,7 +157,7 @@ Tests: `shared/src/androidUnitTest/kotlin/com/starucation/core/update/ConfigUpda
 ### MASVS-CRYPTO-2: The app performs key management according to industry best practices. **Met** (was Gap; D-139)
 
 - The data keyset is generated on the phone and meant to be wrapped by a non-exportable Android Keystore key,
-  one per store (`A/platform/SecureStore.kt:25-30`).
+  one per store (`A/platform/SecureStore.kt`).
 - ~~Gap: a keyset in the clear is used~~: fixed in D-139 (GAP-5, see MASVS-STORAGE-1). 22 Dec text: if the Keystore fails, Tink's `AndroidKeysetManager` (tink-android 1.15.0) logs "cannot use Android
   Keystore, it'll be disabled" and stores the AES keyset in cleartext in the `star_keyset_prefs` shared
   preferences. Later starts read it as cleartext. `SecureStore.kt:25-30` does not check `isUsingKeystore()`, so
@@ -202,8 +201,11 @@ What is in place:
 What is missing:
 
 - ~~The unlock is event-bound~~: since D-142 the session and offline copy are sealed under a key only the unlock's
-  `CryptoObject` opens, wherever the lock is on and the phone can hold the key. Residual: Android 8 to 10 without a
-  strong biometric keeps the event-bound lock.
+  `CryptoObject` opens, wherever the lock is on and the phone can hold the key. Residuals (D-142, accepted by the
+  liaison): (i) Android 8 to 10 without a strong biometric keeps the event-bound lock; (ii) after the screen lock is
+  removed, the old token cannot be ended and lasts until its platform expiry (at most 8 or 12 hours); (iii) "Sign in
+  again instead" at the lock leaves the token in the same state; (iv) a store whose Tink key is refused cannot hand on
+  a sealed session's token to be ended, which also ends at expiry.
 - The lock is off by default for guardians and pupils (owner decision D-010, kept in D-142: accepted).
 - See GAP-7 (fixed in D-142, with the residuals above).
 
@@ -284,7 +286,7 @@ only (`A/ui/screens/Onboarding.kt:212-216`). See Child safety 6.
 
 What is in place:
 
-- `SecureWindow()` sets `FLAG_SECURE` while a screen is shown (`A/ui/components/SecureWindow.kt:15-35`).
+- `SecureWindow()` sets `FLAG_SECURE` while a screen is shown (`A/ui/components/SecureWindow.kt`).
 - Passwords are masked with a show toggle (`A/ui/screens/AccountSetup.kt:124-133`). Recovery codes and the
   set-up key are plain text with no copy button.
 - The app lock hides everything while locked.
@@ -298,15 +300,15 @@ What is missing:
 - ~~Step-up code fields shown in plain text~~: masked with `PasswordVisualTransformation` on Fees, Forms,
   expense claims, leave (and the staff step-up it shares) and the account pages, fixed in D-140 (GAP-16).
 - ~~`docs/SECURITY.md` says FLAG_SECURE is used "on screens that show photos"~~: it now states the D-138 rule.
-- No overlay or tapjacking defence (`filterTouchesWhenObscured`, `setHideOverlayWindows`). Low risk here:
-  no permission grants or payments are confirmed in the app's own window.
+- Residual, low (does not change the status): no overlay or tapjacking defence (`filterTouchesWhenObscured`,
+  `setHideOverlayWindows`). No permission grants or payments are confirmed in the app's own window.
 
 ## MASVS-CODE
 
-### MASVS-CODE-1: The app requires an up-to-date platform version. **Gap**
+### MASVS-CODE-1: The app requires an up-to-date platform version. **Gap (accepted)** (D-148, D-150)
 
-- `androidApp/build.gradle.kts:51-52`: `minSdk = 26`, `targetSdk = 35`. targetSdk is current. minSdk 26 is
-  Android 8.0, which no longer gets security updates. See GAP-9.
+- `minSdk = 26`, `targetSdk = 36` (D-148). targetSdk is current. minSdk 26 is Android 8.0, which no longer gets
+  security updates; the owner kept it (D-150, accepted risk). See GAP-9.
 
 ### MASVS-CODE-2: The app has a mechanism for enforcing app updates. **Gap**
 
@@ -325,8 +327,9 @@ Tests: `CT/update/AppVersionTest.kt`, `AT/AppViewModelStartAndSignInAgainTest.kt
   with gitleaks and Android lint in `.github/workflows/ci.yml`.
 - ~~Missing: no known-vulnerability scan of dependencies~~: fixed in D-149 (GAP-11). Dependency locking for every
   project, and `scripts/gates/osv_gate.py` runs OSV-Scanner v2.7.1 on the 199 dependencies the release app ships
-  (in `run_all.sh` and CI); any known vulnerability in them fails it. On 23 Dec: none in what ships; 263 in build and
-  test tooling only, counted as a note.
+  (in `run_all.sh` and CI); any known vulnerability in them fails it where the scanner is installed (skipped with a
+  note otherwise; `OSV_STRICT=1` makes a missing scanner fail, D-151). In D-149 (22 Dec): none in what ships; 263 in
+  build and test tooling only, counted as a note.
 
 ### MASVS-CODE-4: The app validates and sanitizes all untrusted inputs. **Met**
 
@@ -587,7 +590,7 @@ Status: two low findings (GAP-19, GAP-20).
 | `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
 | `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |
 | `noBackupFilesDir/secure/demo-*` | demo progress (demo data only) | same |
-| `shared_prefs/star_keyset_prefs.xml` | Tink keysets, one per store | wrapped by the Keystore key, but cleartext if the Keystore failed (GAP-5) |
+| `shared_prefs/star_keyset_prefs.xml` | Tink keysets, one per store | wrapped by the Keystore key; a keyset the Keystore does not wrap is refused and removed (GAP-5, fixed in D-139) |
 | `shared_prefs/ui.xml` | language, theme, dark mode, haptics, app lock on/off, `backgroundedAt`, `lockedOpen`, display size under a hash of the person, last child as SHA-256 of the id | plain; nothing readable as personal |
 | `shared_prefs/update.xml` | install random fraction, last expired-config retry time | plain; nothing personal |
 | `files/config/` | signed public config and demo data | signature and hash checked |
@@ -600,13 +603,13 @@ Sources: `A/AppGraph.kt:71-82`, `A/MainActivity.kt:94-211`, `A/ui/DisplaySizeMem
 The app does not use DataStore at runtime (a search found no `dataStore` use), though the library is a
 dependency. Family pages, announcements, recipients, slip answers, kept work and the concern are memory only.
 
-Gaps: GAP-5, GAP-6.
+Gaps: GAP-5 and GAP-6, both fixed (D-139, D-141; D-153 for the locked wipe).
 
 ### 9. What is kept after sign-out
 
 **23 Dec update:** what a 401 leaves now has an age limit (D-139, `StaleAccountData.sweep`), sign in again, a lost key or an
-empty unlock wipe what sign-out wipes (D-153), and pending sign-outs are capped at the newest 10 when read (D-184). Line
-numbers below are those of 22 Dec.
+empty unlock wipe what sign-out wipes (D-153). The findings
+below are updated; line numbers are those of 22 Dec.
 
 | Path | What it removes | What stays |
 |---|---|---|
@@ -623,10 +626,11 @@ the next start, not at sign-out.
 
 Findings:
 
-- After a 401 with no later sign-in, the sealed offline copy and checkouts stay with no time limit. They can
-  only be read by signing in as the same person, but they stay on the phone. GAP-8.
+- ~~After a 401 with no later sign-in, the sealed offline copy and checkouts stay with no time limit~~: fixed in
+  D-139 (GAP-8). At a start with no session `StaleAccountData.sweep` removes the offline copy once too old and
+  checkouts past their own 24 hours.
 - The display-size key for a person stays after sign-out. It is a hash, but an id that can be guessed can be
-  checked against it. GAP-8.
+  checked against it. Kept by the owner's D-056 (an owner point, not a gap).
 - ~~No test runs `wipeAccount` on a real context (GAP-6)~~: `AccountWipeTest` does (D-141); `LockedAccountWipeTest` and `PhotosWipeTest` cover the other wipes (D-153, D-155).
 
 Tests: `CT/session/SessionAndSignOutTest.kt` (`thePhoneIsWipedBeforeAnyNetworkCallAndThePendingSignOutIsKeptFirst`,
