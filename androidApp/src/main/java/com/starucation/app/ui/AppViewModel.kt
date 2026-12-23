@@ -574,7 +574,8 @@ class AppViewModel @VisibleForTesting constructor(
                     return@launch
                 }
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
-                _screen.value = if (openedNothing) withContext(io) { forget() } else opened
+                if (openedNothing) withContext(io) { forget() }
+                _screen.value = if (openedNothing) Screen.SignIn(again = true) else opened
             }
         }
 
@@ -603,13 +604,13 @@ class AppViewModel @VisibleForTesting constructor(
             return true
         }
 
-        private fun forget(): Screen {
+        /** Off the main thread; sets no screen (D-215: only the main thread's callers do). */
+        private fun forget() {
             // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
             // refusal is matched by (D-208).
             refusals.clear()
             lockedAccount = null
             graph.sessionLock.forgetLockedAccount()
-            return Screen.SignIn(again = true)
         }
     }
 

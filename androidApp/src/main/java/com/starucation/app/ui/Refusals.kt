@@ -36,10 +36,23 @@ internal class Refusals {
     @Synchronized
     fun newest(): String? = accounts.values.lastOrNull()
 
-    private fun hash(token: String): String =
-        MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+    /** The token's SHA-256 as lower-case hex, in one pass (D-215; HexFormat needs API 34, the app runs from 26). */
+    private fun hash(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray())
+        val out = CharArray(digest.size * 2)
+        for ((k, b) in digest.withIndex()) {
+            val v = b.toInt() and BYTE_MASK
+            out[2 * k] = HEX[v ushr NIBBLE]
+            out[2 * k + 1] = HEX[v and NIBBLE_MASK]
+        }
+        return String(out)
+    }
 
     companion object {
         const val KEPT = 16
+        private const val HEX = "0123456789abcdef"
+        private const val BYTE_MASK = 0xFF
+        private const val NIBBLE = 4
+        private const val NIBBLE_MASK = 0x0F
     }
 }
