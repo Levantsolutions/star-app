@@ -13,6 +13,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -86,8 +89,12 @@ class FormsInProgressTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
         // The buttons that open a form on a screen (a new claim, a notice, a message): pressed in turn, so each form's
         // fields are typed into too, not only those a screen shows at once.
-        val openers = listOf(R.string.expenses_new, R.string.notices_write_absence, R.string.notices_write_pickup, R.string.inbox_new)
-            .map(app::getString)
+        // A notice is written on the child page, which opens from Today's child card.
+        val openers = listOf(
+            listOf(R.string.expenses_new), listOf(R.string.inbox_new),
+            listOf(R.string.family_open_page, R.string.notices_write_absence),
+            listOf(R.string.family_open_page, R.string.notices_write_pickup),
+        ).map { path -> path.map(app::getString) }
         var typedInto = 0
         val formsOpened = mutableSetOf<String>()
         val leaks = mutableListOf<String>()
@@ -106,14 +113,14 @@ class FormsInProgressTest {
             val where = "${s.first.role}/${(s.second as? Tab.Feature)?.module ?: s.second}"
             // More's only field, its search box, is the one kept in saved state (KNOWN: it finds modules by name).
             if (s.second == Tab.More) continue
-            for (opener in listOf<String?>(null) + openers) {
+            for (opener in listOf<List<String>?>(null) + openers) {
                 registry = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
                 at = s
                 round++
                 compose.waitForIdle()
-                if (opener != null && !open(opener)) continue
-                if (opener != null) formsOpened += "$where: $opener"
-                typeAndCheck(if (opener == null) where else "$where > $opener")
+                if (opener != null && !opener.all(::open)) continue
+                if (opener != null) formsOpened += "$where: ${opener.joinToString(" > ")}"
+                typeAndCheck(if (opener == null) where else "$where > ${opener.joinToString(" > ")}")
             }
         }
         assertTrue(formsOpened.size >= MIN_FORMS, "the sweep opened ${formsOpened.size} forms; expected at least $MIN_FORMS")
@@ -123,6 +130,9 @@ class FormsInProgressTest {
 
     /** Presses the button that opens a form, if this screen has it. */
     private fun open(label: String): Boolean {
+        // A list composes only what is on screen: scroll it to the button first (the guardian's notices sit lower on Today).
+        runCatching { compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label)) }
+        compose.waitForIdle()
         val button = compose.onAllNodes(hasText(label) and hasClickAction())
         if (button.fetchSemanticsNodes().isEmpty()) return false
         runCatching { button[0].performScrollTo() }
@@ -149,7 +159,7 @@ class FormsInProgressTest {
     private companion object {
         const val MARKER = "zqxMarker"
         const val MIN_FIELDS = 20
-        const val MIN_FORMS = 4
+        const val MIN_FORMS = 11
         val KNOWN = mapOf(
             "Onboarding.kt: show" to "whether the password is shown: a yes or no, never the password",
             "Onboarding.kt: recovery" to "whether the sign-in asks for a recovery code instead: a yes or no",
