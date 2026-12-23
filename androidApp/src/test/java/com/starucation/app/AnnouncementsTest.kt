@@ -100,6 +100,41 @@ abstract class AnnouncementsTest(private val school: String) {
         finish(problems)
     }
 
+    /**
+     * A toast or a snackbar is read out by itself too (the liaison, review of PR 169). Every toast in the app shows a
+     * fixed string resource, with no value put into it, whose words in every language hold no name and no amount; and
+     * the app has no snackbar (one added fails here until this check reads its words too).
+     */
+    @Test
+    fun toastsAreFixedWordsAndThereIsNoSnackbar() {
+        val root = listOf("src/main", "androidApp/src/main").map(::File).first { it.isDirectory }
+        val code = root.resolve("java").walk().filter { it.isFile && it.extension == "kt" }.toList()
+        val problems = mutableListOf<String>()
+        val toastIds = mutableListOf<String>()
+        for (file in code) {
+            file.readLines().forEachIndexed { i, line ->
+                val at = "${file.name}:${i + 1}"
+                val text = line.substringBefore("//")
+                if (SNACKBAR.containsMatchIn(text)) problems += "$at: a snackbar; read its words in AnnouncementsTest first"
+                // Every call on the line, each with one fixed string resource as its words (a call split over lines fails: safe side).
+                val calls = Regex("""Toast\.makeText\(""").findAll(text).count()
+                val fixed = TOAST.findAll(text).map { it.groupValues[1] }.toList()
+                if (fixed.size != calls) problems += "$at: a toast whose words are not one fixed string resource: ${line.trim()}"
+                toastIds += fixed
+            }
+        }
+        assertTrue(toastIds.isNotEmpty(), "the app's toast was found (no_browser)")
+        val strings = root.resolve("res").listFiles().orEmpty().filter { it.name.startsWith("values") }.map { it.resolve("strings.xml") }.filter { it.exists() }
+        for (id in toastIds) for (file in strings) {
+            val value = Regex("""<string name="$id"[^>]*>(.*?)</string>""").find(file.readText())?.groupValues?.get(1) ?: continue
+            val where = "${file.parentFile.name}/$id"
+            if (PLACEHOLDER.containsMatchIn(value)) problems += "$where: a toast takes a value: \"$value\""
+            names.firstOrNull { value.contains(it) }?.let { problems += "$where: a toast names a child ($it)" }
+            if (RealScreensTalkBackOrderTest.AMOUNT.containsMatchIn(value)) problems += "$where: a toast holds an amount"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
     private fun finish(problems: List<String>) {
         // The check looked at something: the screens hold notices, and chat sets a pane title; and it knows the demo's names.
         assertTrue(seen > 0, "no live region or pane title was found to check")
@@ -147,6 +182,10 @@ abstract class AnnouncementsTest(private val school: String) {
     private companion object {
         const val MAX_PAGES = 40
         const val PAGE = 0.8f
+
+        val SNACKBAR = Regex("""\b(Snackbar|SnackbarHost|showSnackbar)\b""")
+        val TOAST = Regex("""Toast\.makeText\([^,]+,\s*R\.string\.(\w+)\s*,""")
+        val PLACEHOLDER = Regex("""%(\d+\$)?[sdf]""")
 
         /** The screenshot fixtures' made-up children, used by the real-mode screens. */
         val FIXTURE_CHILDREN = listOf("Child One", "Child Two", "Child Three")
