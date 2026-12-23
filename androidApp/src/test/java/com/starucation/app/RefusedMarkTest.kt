@@ -76,14 +76,14 @@ class RefusedMarkTest {
         g.checkoutMemory(r).save("made-up")
         ui.edit().putString(accountOf(r) + ".child", "hash").commit()
         g.accountRefusals.mark(accountOf(r)) // the refusal came; the process ended before its wipe
-        assertEquals(accountOf(r), g.accountRefusals.marked())
+        assertEquals(accountOf(r), g.accountRefusals.marks().firstOrNull()?.first())
 
         val (next, m) = nextStart()
         assertEquals(Screen.SignIn(again = true), m.screen.value, "nothing of the refused account shows")
         assertNull(next.savedSession())
         assertTrue(secure().none { it.startsWith("session-") || it.startsWith("offline-") || it.startsWith("checkout-") }, "wiped: ${secure()}")
         assertNull(ui.getString(accountOf(r) + ".child", null), "its last child goes")
-        assertNull(next.accountRefusals.marked(), "the mark goes with its wipe")
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first(), "the mark goes with its wipe")
     }
 
     @Test
@@ -101,7 +101,7 @@ class RefusedMarkTest {
         assertEquals("token-s", next.savedSession()?.token)
         assertNull(ui.getString(accountOf(r) + ".child", null), "the refused account's last child goes")
         assertEquals("hash", ui.getString(accountOf(s) + ".child", null), "the other account's stays")
-        assertNull(next.accountRefusals.marked())
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first())
     }
 
     @Test
@@ -119,7 +119,7 @@ class RefusedMarkTest {
         val (next, m) = nextStart()
         assertEquals(Screen.Welcome, m.screen.value)
         assertTrue(secure().none { it.startsWith("offline-") || it.startsWith("checkout-") }, "wiped: ${secure()}")
-        assertNull(next.accountRefusals.marked())
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first())
     }
 
     @Test
@@ -138,7 +138,7 @@ class RefusedMarkTest {
         assertEquals(Screen.SignIn(again = true), m.screen.value, "the refused account never opens")
         assertNull(next.savedSession())
         assertTrue(secure().none { it.startsWith("offline-") }, "wiped: ${secure()}")
-        assertNull(next.accountRefusals.marked())
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first())
     }
 
     /** IO work held until [release]: what is never released never ran, as when the process ends. */
@@ -162,13 +162,13 @@ class RefusedMarkTest {
         assertIs<Screen.Signed>(shown.screen.value)
         shown.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "token-r")
         shadowOf(Looper.getMainLooper()).idle() // the wipe waits on the IO threads, never released: the process ends
-        assertEquals(listOf(accountOf(scoped), accountOf(earlier)), g.accountRefusals.markedKeys().toList(), "the primary key first")
+        assertEquals(listOf(accountOf(scoped), accountOf(earlier)), g.accountRefusals.marks().single(), "the primary key first")
         g.saveSession(earlier.copy(token = "token-r2")) // the password change's new session, saved without its school
 
         val (next, m) = nextStart()
         assertEquals(Screen.SignIn(again = true), m.screen.value, "the refused account's replacement never opens")
         assertNull(next.savedSession())
-        assertNull(next.accountRefusals.marked())
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first())
     }
 
     @Test
@@ -185,7 +185,7 @@ class RefusedMarkTest {
         val (next, m) = nextStart()
         assertIs<Screen.Signed>(m.screen.value, "the other school's account opens")
         assertEquals("token-b", next.savedSession()?.token)
-        assertNull(next.accountRefusals.marked())
+        assertNull(next.accountRefusals.marks().firstOrNull()?.first())
     }
 
     @Test
@@ -198,7 +198,94 @@ class RefusedMarkTest {
         g.accountRefusals.mark(accountOf(r))
         g.signOut(session(g, "person-s", "token-s"))
         assertNull(ui.getString(accountOf(r) + ".child", null))
-        assertNull(g.accountRefusals.marked())
+        assertNull(g.accountRefusals.marks().firstOrNull()?.first())
+    }
+
+    @Test
+    fun twoRefusalsBeforeEitherWipeAreBothSettledAtTheNextStart() {
+        // D-221 (the liaison's low on D-219): X is refused and marked, then Y, and the process ends before either wipe.
+        val g = graph()
+        val x = session(g, "person-x", "token-x")
+        val y = session(g, "person-y", "token-y")
+        g.saveSession(x)
+        g.offlineStore(x).write("inbox", "made-up")
+        ui.edit().putString(accountOf(x) + ".child", "hash").putString(accountOf(y) + ".child", "hash").commit()
+        g.accountRefusals.mark(accountOf(x))
+        g.accountRefusals.mark(accountOf(y))
+        assertEquals(listOf(listOf(accountOf(x)), listOf(accountOf(y))), g.accountRefusals.marks(), "the second keeps the first")
+
+        val (next, m) = nextStart()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "X's session never opens")
+        assertNull(next.savedSession())
+        assertTrue(secure().none { it.startsWith("offline-") }, "wiped: ${secure()}")
+        assertNull(ui.getString(accountOf(x) + ".child", null))
+        assertNull(ui.getString(accountOf(y) + ".child", null), "Y's last child goes too")
+        assertEquals(emptyList(), next.accountRefusals.marks())
+    }
+
+    @Test
+    fun twoRefusalsWithAThirdAccountSavedTakeOnlyTheirLastChildren() {
+        val g = graph()
+        val x = session(g, "person-x", "token-x")
+        val y = session(g, "person-y", "token-y")
+        val z = session(g, "person-z", "token-z")
+        g.saveSession(z)
+        ui.edit().putString(accountOf(x) + ".child", "hash").putString(accountOf(y) + ".child", "hash")
+            .putString(accountOf(z) + ".child", "hash").commit()
+        g.accountRefusals.mark(accountOf(x))
+        g.accountRefusals.mark(accountOf(y))
+
+        val (next, m) = nextStart()
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals("token-z", next.savedSession()?.token)
+        assertNull(ui.getString(accountOf(x) + ".child", null))
+        assertNull(ui.getString(accountOf(y) + ".child", null))
+        assertEquals("hash", ui.getString(accountOf(z) + ".child", null))
+        assertEquals(emptyList(), next.accountRefusals.marks())
+    }
+
+    @Test
+    fun eachRefusedAccountHasItsOwnMarkTheNewestSixteenKept() {
+        RefusedMark.mark(ui, "a", "a-earlier")
+        RefusedMark.mark(ui, "b")
+        RefusedMark.mark(ui, "a", "a-earlier") // marked again: one entry, now the newest
+        assertEquals(listOf(listOf("b"), listOf("a", "a-earlier")), RefusedMark.marks(ui))
+        RefusedMark.settle(ui, "a-earlier")
+        assertEquals(2, RefusedMark.marks(ui).size, "only an account's own key settles its mark")
+        RefusedMark.settle(ui, "a")
+        assertEquals(listOf(listOf("b")), RefusedMark.marks(ui))
+        ui.edit().putString("a.child", "h").putString("a-earlier.child", "h").putString("b.child", "h").commit()
+        RefusedMark.mark(ui, "a", "a-earlier")
+        RefusedMark.settle(ui)
+        assertEquals(emptyList(), RefusedMark.marks(ui))
+        assertEquals(listOf<String>(), ui.all.keys.filter { it.endsWith(".child") }, "every marked key's last child goes")
+        for (n in 1..17) RefusedMark.mark(ui, "k$n")
+        assertEquals((2..17).map { listOf("k$it") }, RefusedMark.marks(ui), "the oldest goes past sixteen")
+    }
+
+    /** Preferences that pause one read, after it read, so a write can be tried between a read and its write. */
+    private class PausingPrefs(private val real: android.content.SharedPreferences) : android.content.SharedPreferences by real {
+        @Volatile var pause: (() -> Unit)? = null
+        override fun getString(key: String?, defValue: String?): String? =
+            real.getString(key, defValue).also { pause?.let { p -> pause = null; p() } }
+    }
+
+    @Test
+    fun aMarkWrittenWhileASettleRunsIsNeverRemovedWithIt() {
+        // D-219's lock, which the liaison asked to see tested: the settle of A has read the marks and not written yet.
+        val prefs = PausingPrefs(ui)
+        RefusedMark.mark(prefs, "a")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        prefs.pause = { entered.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val settler = kotlin.concurrent.thread { RefusedMark.settle(prefs, "a") }
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val marker = kotlin.concurrent.thread { RefusedMark.mark(prefs, "b") }
+        marker.join(300)
+        assertTrue(marker.isAlive, "B's mark waits for A's settle")
+        release.countDown()
+        settler.join(5_000); marker.join(5_000)
+        assertEquals(listOf(listOf("b")), RefusedMark.marks(ui), "B's mark stays")
     }
 
     @Test
@@ -206,18 +293,18 @@ class RefusedMarkTest {
         val g = graph()
         g.accountRefusals.mark("a")
         g.accountRefusals.forgetChild("b")
-        assertEquals("a", g.accountRefusals.marked(), "another account's last child is not this mark's wipe")
+        assertEquals("a", g.accountRefusals.marks().firstOrNull()?.first(), "another account's last child is not this mark's wipe")
         g.accountRefusals.forgetChild("a")
-        assertNull(g.accountRefusals.marked(), "the wipe's check in turn found another account in: settled")
+        assertNull(g.accountRefusals.marks().firstOrNull()?.first(), "the wipe's check in turn found another account in: settled")
         g.accountRefusals.mark("a")
         g.accountRefusals.drop("a")
-        assertNull(g.accountRefusals.marked(), "the refused account's wipe")
+        assertNull(g.accountRefusals.marks().firstOrNull()?.first(), "the refused account's wipe")
         g.accountRefusals.mark("a")
         g.sessionLock.forgetLockedAccount()
-        assertNull(g.accountRefusals.marked(), "\"Sign in again instead\": every account's data goes")
+        assertNull(g.accountRefusals.marks().firstOrNull()?.first(), "\"Sign in again instead\": every account's data goes")
         g.accountRefusals.mark("a")
         g.signOut(session(g, "person-s", "token-s"))
-        assertNull(g.accountRefusals.marked(), "a sign-out wipes every account's data too")
+        assertNull(g.accountRefusals.marks().firstOrNull()?.first(), "a sign-out wipes every account's data too")
     }
 
     private companion object {

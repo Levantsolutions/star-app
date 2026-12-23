@@ -89,7 +89,7 @@ class AppLockKeyFlowTest {
             override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
             override fun forgetChild(account: String) { if (mark == account) mark = null }
             override fun mark(account: String, earlier: String?) { mark = account }
-            override fun marked() = mark
+            override fun marks() = listOfNotNull(mark).map { listOf(it) }
         }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
             override fun read(name: String): String? = null

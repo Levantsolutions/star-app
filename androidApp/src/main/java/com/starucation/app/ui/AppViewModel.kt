@@ -184,7 +184,7 @@ class AppViewModel @VisibleForTesting constructor(
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
             // A refusal's mark left by a process end: that account goes whole, its files too (D-219, review round 1).
-            val wholly = locked.role == null || graph.accountRefusals.marked() != null
+            val wholly = locked.role == null || graph.accountRefusals.marks().isNotEmpty()
             if (wholly) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
             // What a 401 left goes once too old, as for any start with no usable session (D-139; E2).
             runCatching { graph.savedSession() }
@@ -195,30 +195,33 @@ class AppViewModel @VisibleForTesting constructor(
         // the refused account's last child goes, as the wipe's own check in turn does (D-208). The mark may hold the key
         // from before the session learnt its school (the screen's session keeps the earlier one until the next start),
         // so either key matches. A sealed session waits for the unlock.
-        // Read once: a refusal while locked may mark anew on the main thread meanwhile (review round 3).
-        val markedKeys = graph.accountRefusals.markedKeys()
-        val refused = markedKeys.firstOrNull()
+        // Read once: a refusal while locked may mark anew on the main thread meanwhile (review round 3). Every refused
+        // account waiting for its wipe is settled, not only the newest (D-221).
+        val marks = graph.accountRefusals.marks()
         var unread = false
         @Suppress("TooGenericExceptionCaught")
-        val saved = if (refused == null) graph.savedSession() else try { graph.savedSession() } catch (e: CancellationException) {
+        val saved = if (marks.isEmpty()) graph.savedSession() else try { graph.savedSession() } catch (e: CancellationException) {
             throw e
         } catch (ignored: Exception) {
             unread = true
             null
         }
-        if (refused != null) {
-            // The saved session's own key against every key of the mark (its replacement saved without a school), and
-            // the mark's own key against the saved session's earlier one (it learnt its school after the mark). Never
-            // two earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
-            val mine = saved?.let {
-                AccountKeys.account(AccountScope.person(it)) in markedKeys || refused == AccountKeys.account(AccountScope.earlierPerson(it))
+        if (marks.isNotEmpty()) {
+            // The saved session's own key against every key of a mark (its replacement saved without a school), and a
+            // mark's own key against the saved session's earlier one (it learnt its school after the mark). Never two
+            // earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
+            val mine = saved?.let { s ->
+                val own = AccountKeys.account(AccountScope.person(s))
+                val earlier = AccountKeys.account(AccountScope.earlierPerson(s))
+                marks.firstOrNull { keys -> own in keys || keys.first() == earlier }
             }
-            if (mine == null || mine) {
-                graph.accountRefusals.drop(refused)
+            if (saved == null || mine != null) {
+                // Wiped whole: every account's data goes, and with it every mark, each with its last child.
+                graph.accountRefusals.drop((mine ?: marks.last()).first())
                 // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
                 return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
             }
-            graph.accountRefusals.forgetChild(refused)
+            marks.forEach { graph.accountRefusals.forgetChild(it.first()) }
         }
         saved ?: return Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
