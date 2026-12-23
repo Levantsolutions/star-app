@@ -81,6 +81,8 @@ class SaveOffMainTest {
         val events = mutableListOf<String>()
         /** Each refusal mark (D-219), with the events seen when it was written. */
         val marks = mutableListOf<Pair<String?, List<String>>>()
+        /** The last mark's earlier key (D-224). */
+        var lastEarlier: String? = null
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
         override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
@@ -93,7 +95,7 @@ class SaveOffMainTest {
                 events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
             }
             override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
-            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList() }
+            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList(); lastEarlier = earlier }
         }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
@@ -456,6 +458,7 @@ class SaveOffMainTest {
         m.sessionEnded(null, refused, token = "T1"); idle()
         assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
         assertEquals(listOf("drop:$scopedU1"), fake.events)
+        assertEquals(AccountKeys.account("u1"), fake.lastEarlier, "D-224: the lock moved to T2 with both its keys")
     }
 
     @Test
