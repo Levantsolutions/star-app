@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
  * read for each control a person can press, and its touch area is at least 48 x 48 dp. Compose already widens a smaller
  * clickable's touch area to 48 dp, so the size check records that guarantee; the name check is the one that bites.
  */
-abstract class A11ySweepTest(private val school: String) {
+abstract class A11ySweepTest(private val school: String, private val fontScale: Float = 1f) {
     @get:Rule val compose = createComposeRule()
 
     private val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
@@ -68,7 +68,7 @@ abstract class A11ySweepTest(private val school: String) {
         val screens = data.personasOf(school).flatMap { p -> (listOf(Tab.More) + Module.entries.map { Tab.Feature(it) }).map { p to it } }
         var at by mutableStateOf(screens.first())
         compose.setContent {
-            AsTheAppDoes(1f) {
+            AsTheAppDoes(fontScale) {
                 key(at) {
                     val (persona, tab) = at
                     StarTheme(StarThemeName.CLASSIC, familyFace = persona.role.usesFamilyFace, arabic = school == "arabic") {
@@ -141,3 +141,19 @@ class EnglishA11ySweepTest : A11ySweepTest("river")
 @RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
 class ArabicA11ySweepTest : A11ySweepTest("arabic")
+
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class EnglishLargeTextA11ySweepTest : A11ySweepTest("river", fontScale = 2f)
+
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w412dp-h915dp-xhdpi")
+class ArabicLargeTextA11ySweepTest : A11ySweepTest("arabic", fontScale = 2f)
+
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w915dp-h412dp-land-xhdpi")
+class EnglishRailA11ySweepTest : A11ySweepTest("river")
+
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "ar-w915dp-h412dp-land-xhdpi")
+class ArabicRailA11ySweepTest : A11ySweepTest("arabic")

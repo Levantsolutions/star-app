@@ -52,6 +52,12 @@ focus starts on it; (3) the gate nit from the liaison: replace the 64-character 
 Work order of 23 Dec: (1) D-181 (#154), (2) D-182 (#155), (3) D-183 (#156) merged; (4) closed: no parser was added after
 D-146 (the shared changes since were `AccountFlow` and the models' `toString`), so the fuzz moved to the app's own stored
 data (D-184): held checkouts now read through the depth guard, pending sign-outs capped at the newest 10.
+Then (23 Dec, next-items list, no approval needed): D-185 MASVS.md brought up to date (#158), D-186 demo data refused
+or left out where the timetable or claims could not read it (#159), D-187 TalkBack order at 200% text and beside the rail,
+the register's save bar made a Surface (#160), D-188 the accessibility sweep at 200% and beside the rail (this PR).
+Suggested next (no approval needed): TalkBack order when paging back up a list (rows under the top bar; the top bar is a
+plain coloured column like the save bar was), and the same 200% and rail runs for `WindowsFollowDisplaySizeTest`.
+Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
 Owner items unchanged (see below), plus: the real release build's merged manifest where the config keys are (D-177).
 Setup on a fresh machine: SDK command-line tools into `$HOME/android-sdk` (platforms 35 and 36, build-tools 35),
 `local.properties` with `sdk.dir`, the Maven mirror init script in `~/.gradle/init.d/` (see Quality audit notes), and
