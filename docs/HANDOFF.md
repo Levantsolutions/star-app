@@ -84,6 +84,8 @@ Open or blocked, and why:
   - the screen-only lock (no key on the phone) covers its own window only (D-227).
   - a key closed other than by a lock (a 401, an unlock locked again on its way, a password change saved under the lock) does not tell the other windows; their next sealed read finds the key closed (D-227).
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
+  - a window still opening (Starting) when another locks is not told, so it can show the session with the key closed, as on main before (D-227).
+  - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped and its button asks again (D-217, D-227; fails safe).
 
 Owner items (only the owner can do these):
 

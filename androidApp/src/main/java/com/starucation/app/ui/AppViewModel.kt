@@ -667,8 +667,9 @@ class AppViewModel @VisibleForTesting constructor(
                 if (_screen.value !is Screen.Locked) return@launch
                 // The session was read, but the key was closed since this unlock began (another window's lock, D-227
                 // review): what was read never shows with the key closed. Its turn back can come before that lock's
-                // word reaches this window, so the close itself is what counts.
-                val closedUnder = opened is Screen.Signed && graph.sessionLock.closes != closedAt
+                // word reaches this window, so the close itself is what counts. Only while the session is still sealed:
+                // the read's own reseal may turn the lock off (a lock choice reset), which closes the key too (re-verifier).
+                val closedUnder = opened is Screen.Signed && graph.sessionLock.closes != closedAt && graph.sessionLock.sealsSession()
                 if (opened == null || locks != lockedAt || closedUnder) {
                     // Locked again on its way (five minutes in the background, or the return after them): what it read
                     // is dropped, so nothing shows under the activity's lock, and the next unlock asks for the key. The

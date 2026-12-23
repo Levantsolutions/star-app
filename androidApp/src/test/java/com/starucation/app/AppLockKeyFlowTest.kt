@@ -740,4 +740,21 @@ class AppLockKeyFlowTest {
         b.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertIs<Screen.Refused>(b.screen.value, "the locked account ends in the told window")
     }
+
+    @Test
+    fun anUnlocksOwnResealThatTurnsTheLockOffStillShowsTheSession() {
+        // D-227 re-verifier (round 2, M): the read's own reseal turns the lock off (a lock choice reset) and so closes
+        // the key: the session is no longer sealed, so that close is not another window's lock, and it shows.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        fake.open = true
+        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead, "the reseal came during the read")
+        assertIs<Screen.Signed>(m.screen.value, "the unlock shows the session")
+        assertEquals(0, fake.accountFilesWiped)
+    }
 }

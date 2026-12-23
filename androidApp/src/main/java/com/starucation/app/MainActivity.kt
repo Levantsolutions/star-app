@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,8 +107,8 @@ class MainActivity : FragmentActivity() {
 
     /**
      * The app is in the background, so the screen would not change until the return: the composition goes now, and with
-     * it the session's screens, their models and their work (D-142). It is made again at the return. A value, not a
-     * function: also run by the watch of another window's lock (D-227).
+     * it the session's screens, their models and their work (D-142). It is made again at the return. Also run by the
+     * watch of another window's lock (D-227); a value, which keeps the class within its function count.
      */
     private val dropUi = {
         (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
@@ -116,7 +117,7 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Watches this window's screen while the activity lives (D-227). */
-    private val windowScope = kotlinx.coroutines.MainScope()
+    private val windowScope = MainScope()
 
     /** True from [onStart] to [onStop]. */
     private var started = false
