@@ -100,6 +100,7 @@ abstract class TalkBackOrderTest(
             check((railNow != null) == railed) { "$where: a rail was ${if (railed) "expected" else "not expected"}" }
             problems += pageProblems(where, order)
             problems += titleProblems(where, order.filterNot(::inRail))
+            problems += contextProblems(where, order.filterNot(::inRail))
             // A list composes only what is on screen: page down to its end and check each page the same way (the liaison's
             // review of D-168: controls further down were never checked).
             var page = 1
@@ -123,6 +124,20 @@ abstract class TalkBackOrderTest(
         val title = order.firstOrNull { it.heading && it.bounds.top >= barsBottom(order) } ?: return listOf("$where: no heading below the bars")
         return order.takeWhile { it !== title }.filter { it.bounds.top >= title.bounds.bottom }
             .map { "$where: \"${it.words}\" (below the title) is read before the title \"${title.words}\"" }
+    }
+
+    private val childNames = childNamePattern(data)
+
+    /**
+     * Money and children in context on the demo's screens (D-198, as D-192 on the real-mode ones): below the bars and
+     * before the screen's title, TalkBack reads no amount and no child's or pupil's name.
+     */
+    private fun contextProblems(where: String, order: List<Spoken>): List<String> {
+        val bars = barsBottom(order)
+        val title = order.firstOrNull { it.heading && it.bounds.top >= bars } ?: return emptyList()
+        return order.takeWhile { it !== title }.filter { it.bounds.top >= bars }
+            .filter { RealScreensTalkBackOrderTest.AMOUNT.containsMatchIn(it.words) || childNames.containsMatchIn(it.words) }
+            .map { "$where: \"${it.words}\" (an amount or a child's name) is read before the screen's title \"${title.words}\"" }
     }
 
     /** The navigation rail's area, when the window is wider than tall (D-164); null with a bottom bar. */

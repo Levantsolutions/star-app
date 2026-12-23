@@ -49,9 +49,8 @@ abstract class AnnouncementsTest(private val school: String) {
 
     private val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
 
-    /** The names of the demo's children and pupils, and the given name of each (at least three letters). */
-    private val names: List<String> = (data.children.map { it.name } + data.pupils.map { it.name } + FIXTURE_CHILDREN)
-        .flatMap { listOf(it) + listOfNotNull(it.split(' ').first().takeIf { g -> g.length >= 3 }) }.distinct()
+    /** The demo's children and pupils, and the fixtures' made-up children (D-198: built from the bundled data). */
+    private val names = childNamePattern(data, FIXTURE_CHILDREN)
 
     private var seen = 0
 
@@ -129,7 +128,7 @@ abstract class AnnouncementsTest(private val school: String) {
             val value = Regex("""<string name="$id"[^>]*>(.*?)</string>""").find(file.readText())?.groupValues?.get(1) ?: continue
             val where = "${file.parentFile.name}/$id"
             if (PLACEHOLDER.containsMatchIn(value)) problems += "$where: a toast takes a value: \"$value\""
-            names.firstOrNull { value.contains(it) }?.let { problems += "$where: a toast names a child ($it)" }
+            names.find(value)?.let { problems += "$where: a toast names a child (${it.value})" }
             if (RealScreensTalkBackOrderTest.AMOUNT.containsMatchIn(value)) problems += "$where: a toast holds an amount"
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
@@ -158,7 +157,7 @@ abstract class AnnouncementsTest(private val school: String) {
         seen += announced.size
         return announced.mapNotNull { n ->
             val words = listOfNotNull(n.config.getOrNull(SemanticsProperties.PaneTitle), spokenWords(n)).joinToString(" ")
-            val child = names.firstOrNull { Regex("""(?<!\p{L})${Regex.escape(it)}(?!\p{L})""").containsMatchIn(words) }
+            val child = names.find(words)?.value
             val amount = RealScreensTalkBackOrderTest.AMOUNT.find(words)?.value
             when {
                 child != null -> "$where: announced by itself, with a child's name ($child): \"$words\""
