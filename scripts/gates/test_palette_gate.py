@@ -64,7 +64,7 @@ class PaletteGateTest(unittest.TestCase):
         # A form feed inside a comment splits lines for splitlines() but not for the reading: the line count differs,
         # so the whole text is read as it is and the code below is still caught.
         src = "/* a \x0c b */\n// #2563EB\nval c = Color.Red\n"
-        self.assertIn(3, found(src))
+        self.assertEqual([3, 4], found(src), "read as it is: the commented hex counts too")
 
     def test_xml_keeps_its_own_rule(self):
         self.assertEqual([1], found('<color name="x">#2563EB</color>\n', ".xml"))
