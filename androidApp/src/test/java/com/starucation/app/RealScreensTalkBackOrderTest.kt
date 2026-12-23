@@ -100,12 +100,16 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
         return true
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_PAGES = 40
         const val PAGE = 0.8f
 
-        /** An amount as the app writes one (Western digits, two decimals), or a currency code. */
-        val AMOUNT = Regex("""\d[\d,]*\.\d{2}|\b(CAD|QAR|USD)\b""")
+        /**
+         * An amount as the app's money formatter writes one (`formatMoney`): an ISO 4217 code before or after a number, in
+         * Latin or Arabic-Indic digits, with any grouping and decimal mark. Built from the formatter's shape, not from a
+         * list of currencies, so a new fixture currency cannot slip past (the liaison, #165); RealScreensAmountTest checks it.
+         */
+        val AMOUNT = Regex("""\b[A-Z]{3}\s-?[0-9٠-٩][0-9٠-٩.,٫٬]*|-?[0-9٠-٩][0-9٠-٩.,٫٬]*\s[A-Z]{3}\b""")
 
         /** The made-up children of the screenshot fixtures. */
         val CHILD = Regex("""Child (One|Two|Three)""")
