@@ -73,22 +73,7 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
             info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
         }
         // A link to a node outside the tree: read it too, so the chain can be followed through it.
-        val outside = mutableSetOf<Int>()
-        val reachable = mutableSetOf<Int>()
-        val tried = mutableSetOf<Int>()
-        var pending = next.values.filter { it !in infos }.toSet()
-        while (pending.isNotEmpty()) {
-            for (id in pending) {
-                tried += id
-                val info = provider.createAccessibilityNodeInfo(id) ?: continue
-                provider.addExtraDataToAccessibilityNodeInfo(id, info, BEFORE, null)
-                infos[id] = info
-                outside += id
-                if (listedByItsParent(provider, info, id)) reachable += id
-                info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
-            }
-            pending = next.values.filter { it !in infos && it !in tried }.toSet()
-        }
+        val (outside, reachable) = followOutside(provider, infos, next)
         val firsts = next.keys - next.values.toSet()
         check(firsts.size == 1) { "TalkBack's order is not one chain: starts at $firsts" }
         val chain = generateSequence(firsts.single()) { next[it] }.toSet()
@@ -123,6 +108,32 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
         }
     }
     return TalkBackPath(result, offTheWay, offTreeStops)
+}
+
+/**
+ * Reads the nodes the order links to that are not in the tree yet ([infos] has only the tree's), adding them and their
+ * own links to [infos] and [next]. Returns their ids, and those of them their parent lists as a child (D-194).
+ */
+private fun followOutside(
+    provider: android.view.accessibility.AccessibilityNodeProvider, infos: MutableMap<Int, AccessibilityNodeInfo>, next: MutableMap<Int, Int>,
+): Pair<Set<Int>, Set<Int>> {
+    val outside = mutableSetOf<Int>()
+    val reachable = mutableSetOf<Int>()
+    val tried = mutableSetOf<Int>()
+    var pending = next.values.filter { it !in infos }.toSet()
+    while (pending.isNotEmpty()) {
+        for (id in pending) {
+            tried += id
+            val info = provider.createAccessibilityNodeInfo(id) ?: continue
+            provider.addExtraDataToAccessibilityNodeInfo(id, info, BEFORE, null)
+            infos[id] = info
+            outside += id
+            if (listedByItsParent(provider, info, id)) reachable += id
+            info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
+        }
+        pending = next.values.filter { it !in infos && it !in tried }.toSet()
+    }
+    return outside to reachable
 }
 
 /**
