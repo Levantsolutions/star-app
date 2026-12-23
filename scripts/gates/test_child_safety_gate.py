@@ -110,6 +110,34 @@ class ChildSafetyGateTest(unittest.TestCase):
         cut = gate.exception_problems('throw IllegalStateException("a" + `n)x` + "$id")')
         self.assertEqual('IllegalStateException("a" + `n)x` + "$id")', cut[0][1])
 
+    def test_the_line_checks_read_backtick_names_char_literals_and_strings_rightly(self):
+        # D-210: each of these hid the call from the old quote counting or cut the line short; all are caught now.
+        for line in (
+            'fun `a"b`() { val f = File(dir, child.name) }',  # a quote in a backtick name
+            "if (c == '\"') File(dir, child.name)",  # a quote char literal
+            'val u = "see //here"; val f = File(dir, child.name)',  # a // inside a string
+            'val u = "a /* b"; val f = File(dir, child.name)',  # a /* inside a string
+            'val f = File(dir, "`${child.name}`")',  # backticks inside a string stay as written
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line + "\n")), line)
+
+    def test_a_call_in_a_comment_after_code_is_skipped(self):
+        self.assertEqual([], gate.check_source("foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"))
+
+    def test_line_numbers_and_keys_are_the_lines_as_written(self):
+        src = "/* a\n   b */\nfun `x\"`() {\n    val f = File(dir, child.name)\n}\n"
+        self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
+
+    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
+        real = gate.code_only
+        gate.code_only = lambda text, blank_names=False: real(text, blank_names).replace("\n", "", 1)
+        try:
+            found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
+        finally:
+            gate.code_only = real
+        self.assertTrue(found, "every line is checked as written, the comment too")
+
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',

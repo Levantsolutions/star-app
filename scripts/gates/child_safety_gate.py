@@ -137,10 +137,12 @@ def unsafe_url_values(expr: str) -> list:
     return bad
 
 
-def code_only(text: str) -> str:
+def code_only(text: str, blank_names: bool = False) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
-    taken for the start of a string or a comment (D-183)."""
+    taken for the start of a string or a comment (D-183). With [blank_names], the inside of each backtick name and a
+    quote in a char literal, in code only, become `_` of the same length, so the line checks' quote counting never
+    takes them for a string (D-210)."""
     out, i, n = [], 0, len(text)
     stack = []  # open contexts: "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
@@ -180,12 +182,12 @@ def code_only(text: str) -> str:
             i += 1
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
-            out.append(m.group(0))
+            out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
             m = BACKTICK_NAME.match(text, i)
-            out.append(m.group(0))
+            out.append("`" + "_" * (len(m.group(0)) - 2) + "`" if blank_names else m.group(0))
             i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
@@ -568,20 +570,17 @@ def check_line(line: str) -> list:
 
 
 def check_source(text: str) -> list:
+    """The line checks over [text], read through `code_only` (D-210): every comment is skipped, whatever starts the line,
+    and nothing after a `//` or `/*` inside a string is; backtick names and quote char literals never count as quotes.
+    If the reading ever cannot keep the line count, every line is checked as written (fail closed: nothing skipped)."""
+    raw_lines = text.split("\n")
+    code_lines = code_only(text, blank_names=True).split("\n")
+    if len(code_lines) != len(raw_lines):
+        code_lines = raw_lines
     out = []
-    in_block = False
-    for n, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if in_block:
-            if "*/" in line:
-                in_block = False
+    for n, (raw, code) in enumerate(zip(raw_lines, code_lines), 1):
+        if not code.strip() or raw.strip().startswith(("import ", "package ")):
             continue
-        if line.startswith("/*"):
-            in_block = "*/" not in line
-            continue
-        if line.startswith(("//", "*", "import ", "package ")):
-            continue
-        code = re.sub(r"\s//.*$", "", raw)
         out += [(n, raw.strip(), p) for p in check_line(code)]
     return out
 
