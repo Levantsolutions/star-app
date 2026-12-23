@@ -555,7 +555,10 @@ class AppViewModel @VisibleForTesting constructor(
                 // what sign-out wipes gone (D-153). A store that cannot be read now (the exception above) only asks to
                 // sign in again and sweeps nothing, as at a start (D-139): it may be a moment's failure.
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
-                if (_screen.value is Screen.Locked) _screen.value = if (openedNothing) withContext(io) { forget() } else opened
+                if (_screen.value is Screen.Locked) {
+                    if (openedNothing) withContext(io) { forget() }
+                    _screen.value = if (openedNothing) Screen.SignIn(again = true) else opened
+                }
             }
         }
 
@@ -576,13 +579,13 @@ class AppViewModel @VisibleForTesting constructor(
             return true
         }
 
-        private fun forget(): Screen {
+        /** Off the main thread; sets no screen (D-215: only the main thread's callers do). */
+        private fun forget() {
             // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
             // refusal is matched by (D-208).
             refusals.clear()
             lockedAccount = null
             graph.sessionLock.forgetLockedAccount()
-            return Screen.SignIn(again = true)
         }
     }
 
