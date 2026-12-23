@@ -305,6 +305,43 @@ class SchoolScopedKeysTest {
     }
 
     @Test
+    fun aChoiceClaimedBeforeTheEarlierKeyWasKeptGoesBackFromTheNextStart() {
+        val scoped = session("token-a", "school-a")
+        graph.sessionLock.prepareLock()
+        graph.saveSession(scoped)
+        graph.sessionLock.setLockChoice(true)
+        graph.saveSession(scoped) // sealed now, so the start's reseal has nothing to save
+        assertTrue(graph.sessionLock.sealsSession())
+        prefs.edit().remove("appLock.earlierOwner").commit() // as a build before D-209 left it
+        graph.savedSession() // the session read again at a start (or an unlock), with no save of it
+        graph.clearSession() // a 401, then the server answers without the school
+        graph.saveSession(session("token-b", null))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
+    }
+
+    @Test
+    fun anotherPersonBetweenTheRollbackLeavesTheDefault() {
+        graph.saveSession(session("token-a", "school-a"))
+        graph.sessionLock.setLockChoice(true)
+        graph.clearSession()
+        graph.saveSession(session("token-b", null, id = "person-2")) // someone else takes the phone
+        graph.clearSession()
+        graph.saveSession(session("token-c", null)) // the first person, rolled back
+        assertFalse(graph.sessionLock.lockOn(Role.GUARDIAN), "the choice went with the other person's claim (D-157)")
+    }
+
+    @Test
+    fun anotherSchoolsAccountWithTheSameIdAndSchoolNameCanOnlyInheritOn() {
+        graph.saveSession(session("token-a", "school-a"))
+        graph.sessionLock.setLockChoice(true)
+        graph.clearSession()
+        // A school-b account with the same host, id and school name, answered without the school: the earlier key cannot
+        // tell it apart, so it gets the "on" (the stricter lock), never an "off".
+        graph.saveSession(session("token-b", null))
+        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
+    }
+
+    @Test
     fun signInAgainInsteadForgetsEveryLastChildAsWhoseIsUnknown() {
         val scoped = session("token-a", "school-a")
         graph.saveSession(scoped)

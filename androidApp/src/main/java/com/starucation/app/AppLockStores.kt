@@ -117,6 +117,9 @@ class AppLockStores internal constructor(
         val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
         // A session that learnt its school in the last run moves its choice now (D-199).
         if (stored == null || (AccountScope.isScoped(session) && stored == AccountKeys.earlierLockOwner(session))) claimChoice(session)
+        // A (school, id) owner claimed before D-209 keeps its earlier key's hash from this start on, not only from its
+        // next save, so a rollback before any save still finds it.
+        else if (stored == AccountKeys.lockOwner(session)) claimChoice(session)
     }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
