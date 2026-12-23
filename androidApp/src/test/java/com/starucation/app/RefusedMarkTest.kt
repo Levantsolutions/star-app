@@ -162,7 +162,7 @@ class RefusedMarkTest {
         assertIs<Screen.Signed>(shown.screen.value)
         shown.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "token-r")
         shadowOf(Looper.getMainLooper()).idle() // the wipe waits on the IO threads, never released: the process ends
-        assertEquals(setOf(accountOf(scoped), accountOf(earlier)), g.accountRefusals.markedKeys())
+        assertEquals(listOf(accountOf(scoped), accountOf(earlier)), g.accountRefusals.markedKeys().toList(), "the primary key first")
         g.saveSession(earlier.copy(token = "token-r2")) // the password change's new session, saved without its school
 
         val (next, m) = nextStart()
@@ -172,9 +172,10 @@ class RefusedMarkTest {
     }
 
     @Test
-    fun anotherSchoolsAccountWithTheSameIdIsNeverTakenForTheRefusedOne() {
+    fun aScopedMarkNeverTakesAnotherSchoolsAccountWithTheSameId() {
         // Review round 3 (low 1): the mark holds a scoped account's two keys; another school's account with the same id
-        // shares only the id-only key, which never matches another id-only key: it opens.
+        // shares only the id-only key, which never matches another id-only key: it opens. (A mark of the id-only key
+        // alone cannot tell that account from the same one with its school learnt, so it wipes it: safe, recorded.)
         val g = graph()
         val a = session(g, "1234", "token-a").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
         val b = session(g, "1234", "token-b").let { it.copy(me = it.me.copy(schoolId = "school-2")) }

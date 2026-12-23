@@ -57,8 +57,8 @@ interface AccountRefusals {
     /** The account [mark] named and no wipe has settled yet; null for none. */
     fun marked(): String? = null
 
-    /** Every key the mark holds: [marked], and its earlier key when it has one. */
-    fun markedKeys(): Set<String> = setOfNotNull(marked())
+    /** Every key the mark holds, in order: [marked] first, then its earlier key when it has one (an ordered set). */
+    fun markedKeys(): Set<String> = linkedSetOf<String>().apply { marked()?.let(::add) }
 }
 
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
