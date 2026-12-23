@@ -106,6 +106,9 @@ class ChildSafetyGateTest(unittest.TestCase):
         named = 'fun `a"b`() { throw IllegalStateException("id=$id") }'
         self.assertEqual(gate.exception_problems(plain), gate.exception_problems(named))
         self.assertTrue(gate.exception_problems(named))
+        # A bracket inside a backtick name does not end the message early: the whole message and its value are reported.
+        cut = gate.exception_problems('throw IllegalStateException("a" + `n)x` + "$id")')
+        self.assertEqual('IllegalStateException("a" + `n)x` + "$id")', cut[0][1])
 
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
