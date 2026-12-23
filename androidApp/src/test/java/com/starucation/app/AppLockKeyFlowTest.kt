@@ -69,7 +69,9 @@ class AppLockKeyFlowTest {
         override fun demoDataset() =
             DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
         // As the real graph: a sealed session reads as nothing while the key is closed.
-        override fun savedSession(): SchoolSession? = if (sealed && !open) null else saved
+        /** Times the saved session was read. */
+        var reads = 0
+        override fun savedSession(): SchoolSession? { reads++; return if (sealed && !open) null else saved }
         override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
         override fun clearSession() { saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
@@ -166,6 +168,117 @@ class AppLockKeyFlowTest {
         assertIs<Screen.Signed>(m.screen.value)
         assertEquals(0, fake.accountFilesWiped)
         assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun aLockWhileAnUnlockReadsNeverShowsTheSessionAndTheNextUnlockAsksForTheKey() {
+        // D-217: the prompt opened the key and its unlock is reading the session when the app is sent away and locked
+        // again. What it read never shows under the activity's lock, the key is closed again, nothing is wiped, and
+        // the next unlock reads the session afresh.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        m.locking.unlocked(); idle() // its read of the session waits for the IO threads
+        assertTrue(m.locking.lockNow(), "locked again: the activity keeps its lock")
+        repeat(3) { io.release(); idle() }
+        assertTrue(seen.none { it is Screen.Signed }, "the session was never shown: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value, "still on the lock, so the next unlock asks for the key")
+        assertFalse(fake.open, "the key the read used is closed again")
+        assertEquals(0, fake.accountFilesWiped, "nothing is wiped: the session is the same person's")
+        assertEquals(session, fake.saved)
+        fake.open = true // the next prompt opened the key
+        m.locking.unlocked()
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aLockWhileAnUnlockOpensNothingWipesNothing() {
+        // D-217: an unlock that opened nothing, locked again before it ended, leaves the lock as it is: the next unlock
+        // decides, rather than a wipe the person never saw the reason for.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        m.locking.unlocked(); idle() // the key stayed closed
+        assertTrue(m.locking.lockNow())
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun aSecondUnlockAfterTheLockReadsAndShowsTheSession() {
+        // D-217: unlock A is still reading when the lock comes; the person returns and prompt B opens the key. A's read
+        // is dropped but never closes B's key; B reads and shows the session, and nothing is wiped.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        fake.open = true
+        m.locking.unlocked(); idle() // A reads
+        assertTrue(m.locking.lockNow())
+        assertTrue(fake.open, "a read is running: its key is not closed under it")
+        fake.open = true // prompt B opened the key
+        m.locking.unlocked(); idle() // B waits its turn
+        repeat(4) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        assertTrue(fake.open)
+        assertEquals(0, fake.accountFilesWiped)
+        assertFalse(m.locking.unlockPending)
+    }
+
+    @Test
+    fun anUnlockWaitingItsTurnWhenTheLockComesReadsNothing() {
+        // D-217: two unlocks on their way when the lock comes: the one reading ends and is dropped; the one waiting its
+        // turn reads nothing at all; the key closes at the end; nothing shows and nothing is wiped.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        m.locking.unlocked(); idle()
+        m.locking.unlocked(); idle()
+        assertTrue(m.locking.unlockPending)
+        val readsBefore = fake.reads
+        assertTrue(m.locking.lockNow())
+        repeat(4) { io.release(); idle() }
+        watch.cancel()
+        assertEquals(readsBefore + 1, fake.reads, "only the read already running read the session")
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertFalse(fake.open, "the key closes once the last unlock ends")
+        assertEquals(0, fake.accountFilesWiped)
+        assertFalse(m.locking.unlockPending)
+    }
+
+    @Test
+    fun aReturnAfterLongEnoughAwayLocksAnUnlockStillOnItsWay() {
+        // D-217: the background timer may not run (the phone asleep); the return locks the unlock still on its way,
+        // only on the lock (a shown session is lockAtStart's, with the person's lock choice).
+        val locked = Screen.Locked(Role.TEACHER)
+        assertTrue(lockUnlockOnItsWay(locked, unlockPending = true, awayLongEnough = true))
+        assertFalse(lockUnlockOnItsWay(locked, unlockPending = true, awayLongEnough = false))
+        assertFalse(lockUnlockOnItsWay(locked, unlockPending = false, awayLongEnough = true))
+        assertFalse(lockUnlockOnItsWay(Screen.SignIn(again = true), unlockPending = true, awayLongEnough = true))
+        // Re-verifier's low: the activity takes it at every start and return, before lockAtStart, and locks the session.
+        val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+            .map(::File).first { it.exists() }.readText()
+        val noteLock = activity.substringAfter("private fun noteLock() {").substringBefore("\n    }\n")
+        val taken = "if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {\n" +
+            "            setLocked(true); vm.locking.lockNow(); return\n        }"
+        assertTrue(taken in noteLock, "noteLock locks an unlock on its way")
+        assertTrue(noteLock.indexOf(taken) < noteLock.indexOf("lockAtStart("), "before lockAtStart")
+        assertTrue("noteLock()\n        if (locked.value) askToUnlock()" in activity, "a return asks for the key after it")
     }
 
     @Test

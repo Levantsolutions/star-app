@@ -167,6 +167,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun noteLock() {
+        // An unlock still on its way after long enough away (the background timer not run, the phone asleep) is locked
+        // again: what it reads never shows, and the prompt asks for the key (D-217). Only on the lock: a shown session
+        // is lockAtStart's, with the person's lock choice.
+        if (lockUnlockOnItsWay(vm.screen.value, vm.locking.unlockPending, awayLongEnough())) {
+            setLocked(true); vm.locking.lockNow(); return
+        }
         // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
         // again (a language change), never opens it unlocked.
         when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
@@ -545,6 +551,13 @@ internal fun holdForColdLock(screen: Screen, pending: Boolean, lockOn: (Role) ->
     pending && screen is Screen.Signed && lockOn(screen.session.me.role)
 
 internal enum class LockNow { LOCK, PENDING, NONE }
+
+/**
+ * At a start or a return: an unlock still on its way locks again when the app was away long enough, as the background
+ * timer would have done had it run (the phone asleep), so what it reads never shows without a new prompt (D-217).
+ */
+internal fun lockUnlockOnItsWay(screen: Screen, unlockPending: Boolean, awayLongEnough: Boolean): Boolean =
+    screen is Screen.Locked && unlockPending && awayLongEnough
 
 /**
  * At a start or a return: a shown session locks when the app was away long enough (or was left locked) and the lock is
