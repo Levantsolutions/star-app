@@ -145,6 +145,44 @@ class ContrastTest {
         assertNone()
     }
 
+    /**
+     * Material's own colour roles (StarTheme's colour scheme): the text and icons Material components draw on each
+     * container, the snackbar's inverse pair, and the field edge and focus colour against the surfaces (D-171).
+     */
+    @Test
+    fun materialRoles() = bothThemes {
+        val c = StarColors
+        aa("onPrimary on primary (a filled Material button, a chosen switch's thumb)", c.onActionText, c.actionText)
+        aa("onPrimaryContainer on primaryContainer", c.actionInk, c.actionSoft)
+        aa("onTertiary on tertiary", c.surface, c.emerald)
+        aa("onTertiaryContainer on tertiaryContainer", c.emerald, c.emeraldSurface)
+        aa("onBackground on background", c.ink, c.canvas)
+        aa("onSurfaceVariant on surfaceVariant (field labels, helper text)", c.textMuted, c.surfaceMuted)
+        aa("onError on error", c.surface, c.error)
+        aa("onErrorContainer on errorContainer", c.error, c.errorSurface)
+        aa("inverseOnSurface on inverseSurface (snackbars)", c.canvas, c.ink)
+        for ((name, bg) in listOf("surface" to c.surface, "canvas" to c.canvas, "surfaceMuted" to c.surfaceMuted)) {
+            shape("outline (a field's edge) on $name", c.textFaint, bg)
+            shape("primary (a focused field's edge, a switch, progress) on $name", c.actionText, bg)
+        }
+        aa("the wordmark's Powered by line (emerald) on canvas", c.emerald, c.canvas)
+        // BrandLockup(onBlue = true): no screen uses it today; checked so it can be used safely.
+        aa("the wordmark on the action blue", c.onDark, c.action)
+        aa("the wordmark's Powered by line on the action blue", c.ldsOnBlue, c.action)
+        assertNone()
+    }
+
+    /** The four themes' secondary roles: Material's secondary text on its container, and on the secondary fill. */
+    @Test
+    fun materialSecondaryRoles() = bothThemes {
+        val c = StarColors
+        for ((name, light) in StarThemes.accents) {
+            val accent = if (c.dark) light.forDark() else light
+            aa("$name: onSecondaryContainer on secondaryContainer", c.ink, accent.brandSoft)
+        }
+        assertNone()
+    }
+
     /** The icon disc on a bright tile: white at [alpha] over the tile's colour (Kit.kt, DISC_ON_SOLID). */
     private fun Color.blendTowardsWhite(alpha: Float) =
         Color(red + (1f - red) * alpha, green + (1f - green) * alpha, blue + (1f - blue) * alpha)
