@@ -141,14 +141,57 @@ def code_only(text: str) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
     taken for the start of a string or a comment (D-183)."""
+    return _read(text, False)[0]
+
+
+def line_view(text: str) -> list:
+    """The lines the line checks read (D-210): `code_only`'s reading, with every quote that does not open or close an
+    ordinary string turned into `_`, so counting quotes on a line tells code from text as the reading does. In code: a
+    backtick name's inside and a char literal's quote. In strings: an escaped backslash (so the quote after it closes
+    the string), a raw string's own quotes (it opens with one quote and closes with one). A line that starts inside
+    strings (a raw string, or a template's code inside a string) begins with one quote for each string still open. String text is otherwise kept as written, templates too."""
+    return line_views(text)[0]
+
+
+def line_views(text: str) -> tuple:
+    """`line_view`, and a second view that differs only on a line that starts inside a template's code (`"${` then a
+    newline): there the first view reads the line's start as text, the second as code. Counting quotes cannot read
+    such a line both ways at once (the template's code is code, the text after its `}` is text), so the line checks
+    read it both ways and keep every finding (fail closed)."""
+    view, starts_inside, in_template = _read(text, True)
+    lines = view.split("\n")
+    first = ['"' * starts_inside.get(k, 0) + line for k, line in enumerate(lines)]
+    second = [line if k in in_template else first[k] for k, line in enumerate(lines)]
+    return first, second
+
+
+def _read(text: str, blank_names: bool) -> tuple:
+    """The reading behind `code_only` and `line_view`: the text, and for each line (from 0) that starts inside strings,
+    how many are open there."""
+    starts_inside: dict = {}
+    in_template: set = set()
+    line_no = 0
     out, i, n = [], 0, len(text)
-    stack = []  # open contexts: "str" | "raw" for text, ["tpl", depth] for a template's code
+    stack: list = []
+
+    def newlines(count: int) -> None:
+        nonlocal line_no
+        for _ in range(count):
+            line_no += 1
+            open_strings = sum(x in ("str", "raw") for x in stack)
+            if open_strings:
+                starts_inside[line_no] = open_strings
+                if stack[-1] not in ("str", "raw"):
+                    in_template.add(line_no)
+    # stack: the open contexts, "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
         ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
         c = text[i]
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
-                out.append(text[i:i + 2])
+                pair = text[i:i + 2]
+                out.append("__" if blank_names and pair == "\\\\" else pair)
+                newlines(pair.count("\n"))
                 i += 2
             elif text.startswith("${", i):
                 stack.append(["tpl", 0])
@@ -159,20 +202,21 @@ def code_only(text: str) -> str:
                 while j < n and text[j] == '"':
                     j += 1  # a raw string may end in extra quotes: the last three close it
                 stack.pop()
-                out.append(text[i:j])
+                out.append("_" * (j - i - 1) + '"' if blank_names else text[i:j])
                 i = j
             elif ctx == "str" and c == '"':
                 stack.pop()
                 out.append(c)
                 i += 1
             else:
-                out.append(c)
+                newlines(c == "\n")
+                out.append("_" if blank_names and c == '"' else c)
                 i += 1
             continue
         # code (top level or inside a template)
         if text.startswith('"""', i):
             stack.append("raw")
-            out.append('"""')
+            out.append('"__' if blank_names else '"""')
             i += 3
         elif c == '"':
             stack.append("str")
@@ -180,12 +224,13 @@ def code_only(text: str) -> str:
             i += 1
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
-            out.append(m.group(0))
+            out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
+            newlines(m.group(0).count("\n"))
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
             m = BACKTICK_NAME.match(text, i)
-            out.append(m.group(0))
+            out.append("`" + "_" * (len(m.group(0)) - 2) + "`" if blank_names else m.group(0))
             i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
@@ -203,6 +248,7 @@ def code_only(text: str) -> str:
                 else:
                     j += 1
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            newlines(text.count("\n", i, j))
             i = j
         else:
             if stack and stack[-1] not in ("str", "raw"):
@@ -213,9 +259,10 @@ def code_only(text: str) -> str:
                         stack.pop()
                     else:
                         stack[-1][1] -= 1
+            newlines(c == "\n")
             out.append(c)
             i += 1
-    return "".join(out)
+    return "".join(out), starts_inside, in_template
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
@@ -568,6 +615,18 @@ def check_line(line: str) -> list:
 
 
 def check_source(text: str) -> list:
+    """The line checks over [text] (D-210): every line is checked in two readings and every finding is kept, so the gate
+    is never weaker than before by construction. The first is the reading before D-210 (`main_line_checks`, unchanged);
+    the second reads through `line_views`, where comments are skipped wherever they start and quotes that do not open
+    or close a string never count, so it finds calls the first reads as text. The first reading's false positives (a
+    call in a comment after code, text in a raw string) stay as they were. Findings keep the line as written, so the
+    allow-list's keys are unchanged."""
+    return sorted(set(main_line_checks(text)) | set(view_line_checks(text)), key=lambda f: (f[0], f[2]))
+
+
+def main_line_checks(text: str) -> list:
+    """The line checks as they read before D-210, kept as they were: a comment line is skipped by its first characters,
+    a line is cut at its first ` //`, and quotes are counted on the line."""
     out = []
     in_block = False
     for n, raw in enumerate(text.splitlines(), 1):
@@ -583,6 +642,24 @@ def check_source(text: str) -> list:
             continue
         code = re.sub(r"\s//.*$", "", raw)
         out += [(n, raw.strip(), p) for p in check_line(code)]
+    return out
+
+
+def view_line_checks(text: str) -> list:
+    """The line checks over `line_views` (D-210). If the reading ever cannot keep the line count, every line is checked
+    as written (fail closed: nothing skipped)."""
+    raw_lines = text.split("\n")
+    first, second = line_views(text)
+    if len(first) != len(raw_lines):
+        first = second = raw_lines
+    out = []
+    for n, (raw, code, other) in enumerate(zip(raw_lines, first, second), 1):
+        if not code.strip() or raw.strip().startswith(("import ", "package ")):
+            continue
+        found = check_line(code)
+        if other != code:
+            found = sorted(set(found) | set(check_line(other)))
+        out += [(n, raw.strip(), p) for p in found]
     return out
 
 
