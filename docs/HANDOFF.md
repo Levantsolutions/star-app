@@ -72,7 +72,7 @@ Open or blocked, and why:
 - **#173 (D-200, signing) and #174 (D-201, inbox): Blocked under the owner's upgrade question.**
   - Their TalkBack cases need a newer Compose. BOM 2026.06.01 builds on AGP 8.13.2, but it breaks 3 private-field Cut tests and moves 506 screenshots. Newer BOMs need AGP 9.1 and compileSdk 37.
   - No upgrade work until the owner answers.
-- **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): in review as this PR (cold review fixed; re-verifier and full build next).
+- **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): this PR: four review rounds, the last clean; gates and the full build passed.
 - **D-222, parked:** the gate's reader as its only reading.
   - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
   - But three URL checks still need the older line views, so main keeps all three readings.
@@ -81,6 +81,7 @@ Open or blocked, and why:
   - a refusal while locked marks one key (D-219 low 2);
   - after 17+ refusals in one run, the next start may wipe an account never refused (D-221);
   - a session shown in one window while another window locks stays shown there (D-223).
+  - a refusal arriving during an unlock's own read, for a session whose school was learnt after the lock, can miss the account (D-223; as on main before).
 
 Owner items (only the owner can do these):
 
