@@ -34,8 +34,14 @@ data class Me(
     val schoolName: String,
     /** ISO-8601 instant, or null when the platform sends none. */
     val expiresAt: String?,
+    /**
+     * Contract `User.schoolId` (MOBILE-USER-ID-SCOPE): the account's school, opaque. Compared for equality only, inside
+     * [com.starucation.core.session.AccountScope]'s keys; never parsed, shown, logged or sent. Null while a server's
+     * answer has none (D-199). User ids are unique only within a school.
+     */
+    val schoolId: String? = null,
 ) {
-    /** The person's and the school's names stay out of logs and crash text (SEC-8). */
+    /** The person's and the school's names, and the school's id, stay out of logs and crash text (SEC-8). */
     override fun toString(): String = "Me(id=$id, role=$role, expiresAt=$expiresAt)"
 }
 

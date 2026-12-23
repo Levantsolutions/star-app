@@ -30,6 +30,7 @@ import com.starucation.core.model.Role
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.ktor.KtorTransport
+import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.PendingSignOuts
 import kotlin.concurrent.withLock
@@ -273,6 +274,9 @@ class AppGraph internal constructor(
         }
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
+        // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start:
+        // the settings first, while the lock choice's owner still says whose the earlier ones were.
+        session?.let(::claimAccount)
         session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
@@ -288,6 +292,7 @@ class AppGraph internal constructor(
             put("me", buildJsonObject {
                 put("id", s.me.id); put("name", s.me.name); put("role", s.me.role.wire)
                 put("schoolName", s.me.schoolName); s.me.expiresAt?.let { put("expiresAt", it) }
+                (s.me.schoolId ?: learnt?.takeIf { it.first == s.token }?.second)?.let { put("schoolId", it) }
             })
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
@@ -295,6 +300,7 @@ class AppGraph internal constructor(
         // Under the account lock with the wipes: a save for a session already wiped (the lock switch's save landing
         // just after a sign-out, D-144) writes nothing (D-152).
         saves.save(s.token) {
+            claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
                 sessionStore.write(SESSIONS, stored)
@@ -308,11 +314,43 @@ class AppGraph internal constructor(
     }
 
     /**
+     * The school a running session learnt from `GET /me` (D-199): the token and the school's id. Saved with that session
+     * from then on, so the next start (or the next unlock, which reads the saved session again and rebuilds the shell)
+     * uses the (school, id) keys; until then the open screens keep the keys they opened with.
+     */
+    @Volatile private var learnt: Pair<String, String>? = null
+
+    override val schoolLearning = SchoolLearning { s, schoolId ->
+        if (s.me.schoolId != null || schoolId.isEmpty()) return@SchoolLearning
+        accountLock.withLock {
+            // Only over this same session as stored: never over a newer one (a password change's) saved meanwhile, nor
+            // while it is sealed and locked (the next start's answer tries again).
+            val stored = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host) } }.getOrNull()
+            if (stored?.token != s.token || stored.me.id != s.me.id) return@withLock
+            learnt = s.token to schoolId
+            saveSession(s)
+        }
+    }
+
+    /**
+     * What the phone kept for this account under its earlier key moves to (school, id) or goes, at once (D-199): the
+     * settings in [AccountKeys], and the offline copy and checkouts the earlier key owns, which are removed (never
+     * moved: the earlier key may have been another school's account). Under the account lock with the wipes.
+     */
+    private fun claimAccount(s: SchoolSession) = accountLock.withLock {
+        if (!AccountScope.isScoped(s)) return@withLock
+        runCatching { AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s) }
+        val earlier = stableHash(AccountScope.earlierOwner(s))
+        runCatching { if (offline.read("owner") == earlier) offline.clear() }
+        runCatching { if (checkouts.read("owner") == earlier) checkouts.clear() }
+    }
+
+    /**
      * The offline copy for this account (prompt section 18): encrypted, one account at a time. Signing in as
      * someone else, or to another school, wipes the copy left by the previous account first.
      */
     override fun offlineStore(s: SchoolSession): OfflineStore {
-        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        val owner = stableHash(AccountScope.owner(s))
         try {
             if (offline.read("owner") != owner) {
                 offline.clear()
@@ -349,7 +387,7 @@ class AppGraph internal constructor(
      * (the same person signs in again), wiped at sign-out.
      */
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
-        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        val owner = stableHash(AccountScope.owner(s))
         accountLock.withLock {
             if (checkouts.read("owner") != owner) {
                 checkouts.clear()
@@ -404,20 +442,20 @@ class AppGraph internal constructor(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
         dropPending = { token -> pending.drop(token) },
-        wipe = { personId -> wipeAccount(personId) },
+        wipe = { person -> wipeAccount(person) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    private fun wipeAccount(personId: String?) = saves.wipe {
+    private fun wipeAccount(person: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
         wipeAccountFiles()
-        if (personId != null) forgetChild(personId)
+        if (person != null) AccountKeys.forgetChild(context.getSharedPreferences("ui", Context.MODE_PRIVATE), person)
     }
 
     /**
@@ -435,17 +473,11 @@ class AppGraph internal constructor(
         }
     }
 
-    /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
-    private fun forgetChild(personId: String) {
-        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
-            .remove(com.starucation.app.ui.displaySizeKey("user:$personId") + ".child").apply()
-    }
-
     /**
      * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
      * and the offline copy are wiped here and the token is not sent again, not even to sign out.
      */
-    override fun dropRefusedSession(personId: String?) = wipeAccount(personId)
+    override fun dropRefusedSession(person: String?) = wipeAccount(person)
 
     /**
      * Retries a sign-out that could not reach the platform. Called once, at app start; a sign-in waits for it (D-139):
@@ -492,7 +524,11 @@ private fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try
             host = host,
             token = j.str("token"),
             expiresAtMillis = j.long("expiresAtMillis"),
-            me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
+            me = Me(
+                me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt"),
+                // A session saved before D-199, or from an answer without it, has none: the earlier keys stay.
+                schoolId = me.strOrNull("schoolId")?.takeIf { it.isNotEmpty() },
+            ),
         )
     }
 } catch (ignored: JsonShapeException) { null }
