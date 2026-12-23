@@ -553,11 +553,16 @@ class AppViewModel @VisibleForTesting constructor(
         fun refused(refusal: Refusal, token: String?) {
             val live = liveAccount
             val refusedAccount = token?.let(refusals::accountOf) ?: run { unmatchedRefusals++; return }
+            // The locked session's own token (D-225): an unlock's read may have noted it since under the key with its school
+            // learnt, so its key differs from the lock's; the same token is the same session, never another person's.
+            val lockedToken = (_screen.value as? Screen.Locked)?.let { locked }?.isFor(token) == true
             when {
-                live != null && refusedAccount == live -> {
+                live != null && (refusedAccount == live || lockedToken) -> {
                     // On disk before the wipe is queued: a process end before the wipe still wipes at the next read (D-219).
                     // A commit on the main thread, as the lock's own flag: a few bytes (a StrictMode disk write, accepted).
                     graph.accountRefusals.mark(live, liveEarlierAccount)
+                    // The token's key now too, so its last child goes with the wipe (D-225).
+                    if (refusedAccount != live) graph.accountRefusals.mark(live, refusedAccount)
                     account.reset()
                     recoveryHint.clear()
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
@@ -858,10 +863,14 @@ internal fun earlierKeyOf(s: SchoolSession): String? =
     AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
 /** A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. */
-internal class LockedKeys private constructor(val account: String, val earlier: String?) {
+internal class LockedKeys private constructor(val account: String, val earlier: String?, private val token: String) {
     companion object {
-        fun of(s: SchoolSession) = LockedKeys(AccountKeys.account(AccountScope.person(s)), earlierKeyOf(s))
+        fun of(s: SchoolSession) =
+            LockedKeys(AccountKeys.account(AccountScope.person(s)), earlierKeyOf(s), Refusals.tokenKey(s.token))
     }
+
+    /** True when [token] is the locked session's own: the same session, whatever key it was noted under since (D-225). */
+    fun isFor(token: String): Boolean = Refusals.tokenKey(token) == this.token
 
     /** One-way keys only, but kept out of any text all the same. */
     override fun toString() = "LockedKeys"
