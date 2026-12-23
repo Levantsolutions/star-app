@@ -335,6 +335,14 @@ def strings_blanked(code: str) -> str:
                     blank(j)
                 i = m.end()
                 continue
+        if c == "`":
+            # A backtick name (a test's name) may hold a quote: skipped whole, as `code_only` does (D-202, D-203).
+            m = BACKTICK_NAME.match(code, i)
+            if m:
+                for j in range(i + 1, m.end() - 1):
+                    blank(j)  # its brackets are a name's, not code's: they never close a call early
+                i = m.end()
+                continue
         if ctx == "tpl":
             if c == "{":
                 stack[-1][1] += 1
