@@ -209,26 +209,7 @@ class AppViewModel @VisibleForTesting constructor(
         // Nothing read, and the session is sealed again: the key was closed between the two reads (another window's lock,
         // D-223 review). Still locked, and no refusal's mark is settled: the unlock decides, as for a closed key.
         val sealedAgain = if (saved == null && !unread) graph.sessionLock.lockedSession() else null
-        if (marks.isNotEmpty() && sealedAgain == null) {
-            // The saved session's own key against every key of a mark (its replacement saved without a school), and a
-            // mark's own key against the saved session's earlier one (it learnt its school after the mark). Never two
-            // earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
-            val mine = saved?.let { s ->
-                val own = AccountKeys.account(AccountScope.person(s))
-                val earlier = AccountKeys.account(AccountScope.earlierPerson(s))
-                marks.firstOrNull { keys -> own in keys || keys.first() == earlier }
-            }
-            // Past the kept marks, one asks for every account to go (D-221 review): wiped whole, as for a match.
-            val everyAccount = marks.any { it.first() == com.starucation.app.RefusedMark.ALL }
-            if (saved == null || mine != null || everyAccount) {
-                // Wiped whole: every account's data goes, and with it every mark, each with its last child.
-                graph.accountRefusals.drop((mine ?: marks.last()).first())
-                // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
-                return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
-            }
-            // Each refused account's last child, under each of its keys (D-221 review); each mark goes by its own.
-            marks.flatten().forEach(graph.accountRefusals::forgetChild)
-        }
+        if (sealedAgain == null) settleMarks(graph, marks, saved, unread)?.let { return it }
         saved ?: return sealedAgain?.let { Screen.Locked(it.role) } ?: Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
             // An expired session is of no use: it goes, and the lock's data key with it (E2).
@@ -833,4 +814,31 @@ fun Screen.demoSchool(data: DemoDataset): String? = when (this) {
 /** The offline store's encrypt, write, read and decrypt, on the IO threads (PERF-6). */
 private object IoStoreThread : StoreThread {
     override suspend fun <T> run(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+}
+
+/**
+ * Every refused account waiting for its wipe, settled at a read of the session (D-219, D-221): the screen to open
+ * on when the session goes, or null to go on with [saved].
+ */
+private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: SchoolSession?, unread: Boolean): Screen? {
+    if (marks.isEmpty()) return null
+    // The saved session's own key against every key of a mark (its replacement saved without a school), and a
+    // mark's own key against the saved session's earlier one (it learnt its school after the mark). Never two
+    // earlier keys: a scoped key is unique, an id alone may be another school's (review round 3).
+    val mine = saved?.let { s ->
+        val own = AccountKeys.account(AccountScope.person(s))
+        val earlier = AccountKeys.account(AccountScope.earlierPerson(s))
+        marks.firstOrNull { keys -> own in keys || keys.first() == earlier }
+    }
+    // Past the kept marks, one asks for every account to go (D-221 review): wiped whole, as for a match.
+    val everyAccount = marks.any { it.first() == com.starucation.app.RefusedMark.ALL }
+    if (saved == null || mine != null || everyAccount) {
+        // Wiped whole: every account's data goes, and with it every mark, each with its last child.
+        graph.accountRefusals.drop((mine ?: marks.last()).first())
+        // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
+        return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
+    }
+    // Each refused account's last child, under each of its keys (D-221 review); each mark goes by its own.
+    marks.flatten().forEach(graph.accountRefusals::forgetChild)
+    return null
 }
