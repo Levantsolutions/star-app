@@ -182,6 +182,11 @@ def code_only(text: str) -> str:
             m = CHAR_LITERAL.match(text, i)
             out.append(m.group(0))
             i = m.end()
+        elif c == "`" and BACKTICK_NAME.match(text, i):
+            # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
+            m = BACKTICK_NAME.match(text, i)
+            out.append(m.group(0))
+            i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
             j = n if j < 0 else j
@@ -269,6 +274,7 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
 
 
 CHAR_LITERAL = re.compile(r"'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'")
+BACKTICK_NAME = re.compile(r"`[^`\n]+`")
 
 
 @functools.lru_cache(maxsize=8)
