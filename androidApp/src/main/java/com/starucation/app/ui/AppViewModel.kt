@@ -36,8 +36,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -195,8 +197,9 @@ class AppViewModel @VisibleForTesting constructor(
     fun signIn(id: String, password: String) {
         val f = flow ?: newFlow().also { flow = it }
         _screen.value = (screen.value as? Screen.SignIn)?.copy(busy = true, wrong = false, checkDetails = false, problem = null) ?: return
-        // The app lock's key is made now, off the main thread, so the sign-in's seal needs no slow key generation (D-142).
-        viewModelScope.launch(io) { graph.sessionLock.prepareLock() }
+        // The app lock's key is made now, off the main thread, so the sign-in's seal needs no slow key generation (D-142),
+        // after any wipe still waiting (a refused session's, D-206), which would otherwise delete the key just made.
+        newSessions.prepareLockAfterSaves()
         viewModelScope.launch {
             graph.signOutsSettled()
             render(f.submitCredentials(id, password))
@@ -281,6 +284,23 @@ class AppViewModel @VisibleForTesting constructor(
         /** A 401: the saved session goes off the main thread, after any save in progress and before any later one. */
         fun clearAfterSaves() {
             viewModelScope.launch { saves.withLock { withContext(io) { graph.clearSession() } } }
+        }
+
+        /**
+         * A refused session (SEC-5): everything of [person]'s account goes off the main thread (the wipe waits for the
+         * account lock, which a save may hold while it seals, D-152), after any save in progress and before any later
+         * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
+         */
+        fun dropRefusedAfterSaves(person: String?) {
+            // ATOMIC: the body runs even if the scope is already cancelled (the screen gone); NonCancellable keeps it going.
+            viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+                withContext(NonCancellable) { saves.withLock { withContext(io) { graph.dropRefusedSession(person) } } }
+            }
+        }
+
+        /** The app lock's key, made off the main thread after any save or wipe in progress (D-142, D-206). */
+        fun prepareLockAfterSaves() {
+            viewModelScope.launch { saves.withLock { withContext(io) { graph.sessionLock.prepareLock() } } }
         }
 
         /** Set by a sign-out: the session being saved is handed to it, never entered. */
@@ -407,7 +427,7 @@ class AppViewModel @VisibleForTesting constructor(
         ConcernDraft.clear()
         if (refusal != null) {
             dropKept()
-            graph.dropRefusedSession(signedPerson)
+            newSessions.dropRefusedAfterSaves(signedPerson)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
@@ -518,7 +538,7 @@ class AppViewModel @VisibleForTesting constructor(
                     recoveryHint.clear()
                     ConcernDraft.clear()
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
-                    graph.dropRefusedSession(signedPerson)
+                    newSessions.dropRefusedAfterSaves(signedPerson)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
