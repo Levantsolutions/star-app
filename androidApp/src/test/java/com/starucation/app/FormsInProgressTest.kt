@@ -111,20 +111,24 @@ class FormsInProgressTest {
                 at = s
                 round++
                 compose.waitForIdle()
-                if (opener != null) {
-                    val button = compose.onAllNodes(hasText(opener) and hasClickAction())
-                    if (button.fetchSemanticsNodes().isEmpty()) continue
-                    runCatching { button[0].performScrollTo() }
-                    button[0].performClick()
-                    compose.waitForIdle()
-                    formsOpened += "$where: $opener"
-                }
+                if (opener != null && !open(opener)) continue
+                if (opener != null) formsOpened += "$where: $opener"
                 typeAndCheck(if (opener == null) where else "$where > $opener")
             }
         }
         assertTrue(formsOpened.size >= MIN_FORMS, "the sweep opened ${formsOpened.size} forms; expected at least $MIN_FORMS")
         assertTrue(typedInto >= MIN_FIELDS, "the sweep typed into $typedInto fields; expected at least $MIN_FIELDS")
         assertTrue(leaks.isEmpty(), leaks.joinToString("\n"))
+    }
+
+    /** Presses the button that opens a form, if this screen has it. */
+    private fun open(label: String): Boolean {
+        val button = compose.onAllNodes(hasText(label) and hasClickAction())
+        if (button.fetchSemanticsNodes().isEmpty()) return false
+        runCatching { button[0].performScrollTo() }
+        button[0].performClick()
+        compose.waitForIdle()
+        return true
     }
 
     /**

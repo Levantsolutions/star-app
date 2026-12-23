@@ -40,7 +40,7 @@ Owner items: pinning (GAP-4), GAP-14, the release merged-manifest CI step, AGP 9
 X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a device.
 State (new session, 22 Dec late): #140, #141 merged; #142 (local core script) open; item 1's rest (headings,
 focus order) done in D-169 (#143, merged). Item 2, the child-safety data flow, is D-170 (T3; gate rules 5 and 6,
-16 models redacted; #144, merged). Item 3, contrast, is D-171 (tests only). Item 4, the offline sweep, is D-172. Item 5, forms in progress, is D-173. Next: item 6, string completeness. The local core script's `net/ktor` exclusion is fixed (#142).
+16 models redacted; #144, merged). Item 3, contrast, is D-171 (tests only). Item 4, the offline sweep, is D-172. Item 5, forms in progress, is D-173 (D-175 records the offline-start fallback). Item 6, strings, is D-174 (#147). Next: the shared-module test gaps (the platform adapters' gating). The local core script's `net/ktor` exclusion is fixed (#142).
 Setup notes: the SDK needs `platforms;android-36`; OSV-Scanner v2.7.1 in `$HOME/tools`; Maven Central may answer 429 on
 a fresh machine (retry with `--max-workers=1`); compare `--rerun` test runs, as Gradle skips an unchanged test task.
 
