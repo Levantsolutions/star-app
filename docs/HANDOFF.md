@@ -1,5 +1,110 @@
 # Handoff (current state, 2026-12-22)
 
+
+## Handover to the owner, star-app (written 23 Dec 2026 for the 27 Dec handover)
+
+What the app does now, by area. Everything below is merged on main since 15 Dec (PRs #70 to #194).
+
+- **Owner device findings (dev.10):**
+  - System Back (#70)
+  - sign-in errors in plain words (#71)
+  - demo in its school's language (#72, #79)
+  - Today tile (#73)
+  - lighter tiles (#74)
+- **Real-mode features:**
+  - notification routes (#77)
+  - upload re-encoding (#78)
+  - payment return across process death (#80)
+  - stale config marked, pull to refresh (#81)
+  - recovery-code hints (#82, #84)
+  - contract gaps (#83)
+  - two-step set-up text (#85)
+  - new inbox message (#86)
+  - permission slips with questions (#88)
+- **Quality audit and its fixes:**
+  - audit (#89)
+  - security, checkout key, load problems, kept work, concern sends (#90 to #92, #94, #95)
+  - accessibility (#96, #104)
+  - performance and a start off the main thread (#97, #98, #105)
+  - tests and the ViewModel seam (#99, #101 to #103)
+  - a 401 keeps place and words (#100)
+- **Security (OWASP MASVS v2 L2):**
+  - self-assessment (#106, #134, #158)
+  - secure window and Recents (#107, #129, #138)
+  - storage (#108, #157)
+  - inputs and clipboard (#109, #140)
+  - manifest and backup checks (#110)
+  - app lock bound to a Keystore key (#111)
+  - TLS-only transport, tested (#139)
+  - hostile-answer parsers (#117)
+  - platform adapters closed without their feature (#149)
+- **Sessions and wipes:**
+  - saves never land after a wipe (#123)
+  - lock wipes (#124, #125)
+  - photos (#126)
+  - replaced tokens (#127, #193), and each account action checked by the token it was sent with (#132)
+  - lock choice per account (#128), and an "on" choice kept through a server rollback (#182)
+  - keys by school and id (#172), and a sealed session learning its school at the unlock (#180)
+  - last child (#177)
+  - refusal wipes off the main thread, matched by token, surviving a process end (#179, #181, #192, #194)
+  - unlock races (#187, #189, #190)
+- **Child safety:**
+  - regression gate (#118), its readings (#156, #176, #184, #188) and data flow (#144)
+  - demo-only names in screenshots (#151)
+  - TalkBack carries no child's name or amount (#170, #171)
+  - the end-to-end wipe audit (#191)
+- **Accessibility and TalkBack:** names and 48 dp (#141), Arabic right to left and headings (#143), the sweeps and orders (#153 to #155, #160 to #162, #164 to #168).
+- **Layout:** tablets (#130, #135), 200% text (#131), the navigation rail (#136), windows follow the display size (#163, #169).
+- **Offline and forms:**
+  - offline sweep (#146)
+  - nothing typed reaches saved state (#148, #152)
+  - demo data validated (#159)
+- **Build and supply chain:**
+  - API 36 (#115, #119)
+  - dependency locking and OSV-Scanner (#120, #121)
+  - CI manual only (#93)
+  - permissions recorded (#116, #150)
+- **Design and strings gates:** contrast (#145), strings and glossary (#147), the palette gate (#175, #178, #183, #185, #186).
+- **Docs:** release readiness for the store step (#114), audits and handovers (#75, #76, #87, #122, #137).
+
+Open or blocked, and why:
+
+- **#173 (D-200, signing) and #174 (D-201, inbox): Blocked under the owner's upgrade question.**
+  - Their TalkBack cases need a newer Compose. BOM 2026.06.01 builds on AGP 8.13.2, but it breaks 3 private-field Cut tests and moves 506 screenshots. Newer BOMs need AGP 9.1 and compileSdk 37.
+  - No upgrade work until the owner answers.
+- **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): this PR: four review rounds, the last clean; gates and the full build passed.
+- **D-222, parked:** the gate's reader as its only reading.
+  - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
+  - But three URL checks still need the older line views, so main keeps all three readings.
+  - Retiring them needs: the three URL checks finding string text through the reader; a new proof against a stronger reference (a multiset of findings, with URL text in multi-line strings); the pins in the gate's suite kept (`test_url_text_on_a_line_inside_a_string_is_still_read`).
+- **Recorded lows, each failing safe or unreachable today:**
+  - a refusal while locked marks one key (D-219 low 2);
+  - after 17+ refusals in one run, the next start may wipe an account never refused (D-221);
+  - a session shown in one window while another window locks stays shown there (D-223).
+  - a refusal arriving during an unlock's own read, for a session whose school was learnt after the lock, can miss the account (D-223; as on main before).
+
+Owner items (only the owner can do these):
+
+- Answer the upgrade question: AGP 9, Gradle 9.6, Kotlin, Compose. This unblocks #173 and #174.
+- Run the device test round in HANDOFF's known issues (app lock on Android 9/10 and 14, TalkBack, Android 16 rendering), on a Dev build when you ask for one.
+- Add the Firebase secrets `STARUCATION_FCM_*` and `STARUCATION_DEV_FCM_*`. Provide the app-config signing keys and a Dev address the app can reach.
+- On the Control Plane, set the native sign-in and pupil switches.
+- Publish assetlinks and apple-app-site-association on the app's own website.
+- Get the native language review of Arabic, French and German.
+- Get counsel on a typed name as consent for permission slips (D-081).
+- Decide GAP-4 (pinning), GAP-10 (X-App-Version and version numbering), GAP-12, GAP-13 and GAP-14.
+- Approve the release merged-manifest CI step and the D-145 manifest removals (after the first release).
+- Approve the tablet welcome copy.
+- Make the repo private before any release key exists. Then create the release key, and do store publishing and every Play Console form.
+- Delete the stray refs `record/inbox-new-message`, `claude/tile-diag-old` and `claude/test-names-proof`.
+
+Cautions:
+
+- The repo is public: no secrets, keys, hosts or the platform's earlier name in any file.
+- CI is manual only (#93); never start it for a PR by habit.
+- Merge only the head that was tested, squash-pinned.
+- Child safety comes first: demo data only, and nothing personal in logs, notifications, file names or URLs.
+
 ## Where things stand
 - **main:** 1a97418 (#136 merged; see the latest session handover below). Earlier: 6153e3f (#86, step 10b, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
 - **Owner device test of dev.10:** findings 2 to 6 fixed and merged. System Back (finding 4, #70, D-105); sign-in errors in plain words (finding 6, #71, D-106); demo opens in its school's language (finding 2, #72, D-107, with D-109 on the demo data source); Today tile jump (finding 3, #73, D-108); lighter tiles with hues spread apart (finding 5, #74, D-110: nine tile solids added as an app extension of Brand Book v2.1, reversible by the owner). The before/after tile images in #74 link to the proof branch `claude/tile-diag-old` (not for merge): keep it until the liaison says the owner has seen them.

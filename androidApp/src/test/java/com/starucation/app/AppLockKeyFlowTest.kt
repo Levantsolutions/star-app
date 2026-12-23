@@ -73,8 +73,11 @@ class AppLockKeyFlowTest {
         var reads = 0
         /** The session store cannot be read (the Keystore failing). */
         var unreadable = false
+        /** Another window locks between the read's two looks at the key (D-223 review). */
+        var closeAtRead = false
         override fun savedSession(): SchoolSession? {
             reads++
+            if (closeAtRead) { closeAtRead = false; sessionLock.closeLock() }
             if (unreadable) error("store unavailable")
             return if (sealed && !open) null else saved
         }
@@ -102,12 +105,14 @@ class AppLockKeyFlowTest {
             override fun lockedSession(): LockedSession? =
                 saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis) }
             override fun sealsSession() = sealed
-            override fun closeLock() { open = false }
+            override fun closeLock() { open = false; closeCount++ }
+            override val closes get() = closeCount
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
             override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
             override fun prepareLock() { prepared++ }
         }
         var prepared = 0
+        var closeCount = 0
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -335,6 +340,99 @@ class AppLockKeyFlowTest {
         assertEquals(Screen.SignIn(again = true), m.screen.value, "unreadable: sign in again, as without a mark (D-139)")
         assertEquals(1, fake.refusedDrops)
         assertNull(fake.mark)
+    }
+
+    @Test
+    fun anotherWindowsLockDuringAnUnlockWipesNothing() {
+        // D-223 (D-217's low): the key is every window's. This window's unlock is reading when another window, signed
+        // in beside it, locks and closes the key: the read finds the session sealed. That is not a key that failed to
+        // open: nothing is wiped, and this window stays on its lock.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        fake.open = true
+        m.locking.unlocked(); idle() // its read waits for the IO threads
+        fake.sessionLock.closeLock() // the other window's lock
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value, "still on the lock")
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(session, fake.saved)
+        fake.open = true // the button asks again; the key opens
+        m.locking.unlocked()
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun anotherWindowsLockBetweenTheReadsTwoLooksWipesNothing() {
+        // D-223 review (M1): the key is open when the read checks it, and closed when it unseals the session.
+        val fake = Fake(session, sealed = true, open = false)
+        val m = vm(fake)
+        fake.open = true
+        fake.closeAtRead = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value, "still on the lock")
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun anotherWindowsLockBetweenTheReadsTwoLooksSettlesNoRefusalMark() {
+        // D-223 re-verifier (L-b): with a refusal's mark waiting, the stay settles nothing; the next unlock reads the
+        // session and settles it whole, never showing it (D-219).
+        val fake = Fake(session, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        val m = vm(fake)
+        fake.open = true
+        fake.closeAtRead = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.refusedDrops, "nothing settled while the key was closed")
+        assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)), fake.mark)
+        fake.open = true
+        m.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "never shown")
+        assertEquals(1, fake.refusedDrops)
+    }
+
+    @Test
+    fun aStayAfterAReadThatLearntTheSchoolMatchesARefusalToTheSessionAsRead() {
+        // D-223 re-verifier (M1): shown without its school, saved with it since (D-199); locked; the unlock reads it with
+        // its school and notes its token so; a lock comes during the read and it stays locked. A refusal is matched.
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        fake.saved = session.copy(me = session.me.copy(schoolId = "school-1")) // GET /me named the school
+        assertTrue(m.locking.lockNow())
+        fake.open = true
+        m.locking.unlocked(); idle() // its read waits for the IO threads
+        assertTrue(m.locking.lockNow(), "locked again during the read (D-217)")
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
+    }
+
+    @Test
+    fun aRefusalAfterAnotherWindowsLockStillEndsTheLockedAccount() {
+        // D-223 review (M2): staying on the lock keeps the lock's account, so a late refusal for it is matched (D-208).
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        assertTrue(m.locking.lockNow())
+        fake.open = true
+        m.locking.unlocked(); idle()
+        fake.sessionLock.closeLock() // the other window's lock
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(m.screen.value, "the locked account ends, with its own screen")
     }
 
     @Test

@@ -141,6 +141,8 @@ class AppLockStores internal constructor(
 
     override fun closeLock() = lock.close()
 
+    override val closes: Int get() = lock.closes
+
     override fun lockedSession(): LockedSession? {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
         if (!lock.isSealed(raw) || lock.isOpen()) return null
