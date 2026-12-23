@@ -125,6 +125,9 @@ class AppViewModel @VisibleForTesting constructor(
     // Set on the main thread at a lock, a refusal, a sign-out, a password change's save under the lock (D-220) and an
     // unlock that read the session but stays locked (D-223); to null on the IO threads by forget. Read on the main thread.
     @Volatile private var lockedAccount: String? = null
+    // The locked session's key from before it learnt its school, when it differs: set and cleared with [lockedAccount],
+    // so a refusal while locked marks both, as one while shown does (D-224, D-219's low 2).
+    @Volatile private var lockedEarlier: String? = null
     /** Refusals that matched no account noted this run: counted only, nothing else is kept of them (D-208). */
     internal var unmatchedRefusals = 0
         private set
@@ -417,6 +420,7 @@ class AppViewModel @VisibleForTesting constructor(
                         // The sealed session is this one now, whoever's: a refusal while locked is matched to its account
                         // (D-220), so a refusal for the replaced token of another person ends nothing of it.
                         lockedAccount = AccountKeys.account(AccountScope.person(session))
+                        lockedEarlier = earlierKeyOf(session)
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
                         withContext(io) { graph.clearSession() }
@@ -467,10 +471,15 @@ class AppViewModel @VisibleForTesting constructor(
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
 
-    /** The shown session's key from before it learnt its school (D-199), when it differs: a refusal's mark holds it too. */
+    /**
+     * The key from before the account learnt its school (D-199), when it differs: the shown session's, or the locked
+     * one's (D-224). A refusal's mark holds it too.
+     */
     private val shownEarlierAccount: String?
-        get() = (_screen.value as? Screen.Signed)?.session?.let { s ->
-            AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
+        get() = when (val s = _screen.value) {
+            is Screen.Signed -> earlierKeyOf(s.session)
+            is Screen.Locked -> lockedEarlier
+            else -> null
         }
 
     private val liveAccount: String?
@@ -555,7 +564,7 @@ class AppViewModel @VisibleForTesting constructor(
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
                     ConcernDraft.clear()
                     dropKept()
-                    lockedAccount = null
+                    lockedAccount = null; lockedEarlier = null
                     flow = newFlow()
                     // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
                     _screen.value = Screen.Refused(refusal)
@@ -593,6 +602,7 @@ class AppViewModel @VisibleForTesting constructor(
             graph.sessionLock.closeLock()
             // Only the account's one-way key stays, so a refusal arriving while locked is matched to it (D-208).
             lockedAccount = AccountKeys.account(AccountScope.person(s.session))
+            lockedEarlier = earlierKeyOf(s.session)
             _screen.value = Screen.Locked(s.session.me.role)
             return true
         }
@@ -630,7 +640,10 @@ class AppViewModel @VisibleForTesting constructor(
                     if (unlocks == mine) graph.sessionLock.closeLock()
                     // The read noted the token under the session as read (its school perhaps learnt since the lock): the
                     // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).
-                    (opened as? Screen.Signed)?.let { lockedAccount = AccountKeys.account(AccountScope.person(it.session)) }
+                    (opened as? Screen.Signed)?.let {
+                        lockedAccount = AccountKeys.account(AccountScope.person(it.session))
+                        lockedEarlier = earlierKeyOf(it.session)
+                    }
                     return@launch
                 }
                 if (opened is Screen.Locked && graph.sessionLock.closes != closedAt) {
@@ -675,7 +688,7 @@ class AppViewModel @VisibleForTesting constructor(
             // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
             // refusal is matched by (D-208).
             refusals.clear()
-            lockedAccount = null
+            lockedAccount = null; lockedEarlier = null
             graph.sessionLock.forgetLockedAccount()
         }
     }
@@ -691,7 +704,7 @@ class AppViewModel @VisibleForTesting constructor(
     fun signOut(session: SchoolSession) {
         // Everything of the account goes at sign-out; so do the one-way keys a refusal is matched by (D-208).
         refusals.clear()
-        lockedAccount = null
+        lockedAccount = null; lockedEarlier = null
         account.reset()
         recoveryHint.clear()
         dropKept()
@@ -844,3 +857,7 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
     marks.flatten().forEach(graph.accountRefusals::forgetChild)
     return null
 }
+
+/** [s]'s key from before it learnt its school (D-199), or null when it is the same as its own key. */
+internal fun earlierKeyOf(s: SchoolSession): String? =
+    AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }

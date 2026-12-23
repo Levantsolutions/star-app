@@ -87,11 +87,13 @@ class AppLockKeyFlowTest {
         override fun dropRefusedSession(personId: String?) { saved = null }
         /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
         var mark: String? = null
+        /** The last mark written, with its earlier key (D-224); kept after its wipe. */
+        var lastMark: Pair<String, String?>? = null
         var refusedDrops = 0
         override val accountRefusals = object : AccountRefusals {
             override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
             override fun forgetChild(account: String) { if (mark == account) mark = null }
-            override fun mark(account: String, earlier: String?) { mark = account }
+            override fun mark(account: String, earlier: String?) { mark = account; lastMark = account to earlier }
             override fun marks() = listOfNotNull(mark).map { listOf(it) }
         }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
@@ -433,6 +435,33 @@ class AppLockKeyFlowTest {
         assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
         m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertIs<Screen.Refused>(m.screen.value, "the locked account ends, with its own screen")
+    }
+
+    @Test
+    fun aRefusalWhileLockedMarksBothKeysOfAnAccountWithItsSchool() {
+        // D-224 (D-219's low 2): a scoped account, locked, refused: the mark holds its id-only key too, so a password
+        // change's new session saved without its school is still matched at the next start, as when it was shown.
+        val scoped = session.copy(me = session.me.copy(schoolId = "school-1"))
+        val fake = Fake(scoped, sealed = true, open = true)
+        val m = vm(fake)
+        assertIs<Screen.Signed>(m.screen.value)
+        assertTrue(m.locking.lockNow())
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(m.screen.value)
+        assertEquals(
+            AccountKeys.account(com.starucation.core.session.AccountScope.person(scoped)) to
+                AccountKeys.account(com.starucation.core.session.AccountScope.earlierPerson(scoped)),
+            fake.lastMark,
+        )
+    }
+
+    @Test
+    fun aRefusalWhileLockedMarksOneKeyForAnAccountWithoutItsSchool() {
+        val fake = Fake(session, sealed = true, open = true)
+        val m = vm(fake)
+        assertTrue(m.locking.lockNow())
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)) to null, fake.lastMark, "one key")
     }
 
     @Test
