@@ -129,7 +129,10 @@ sealed interface CalendarItem {
         val lastDay: CalendarDate,
         val reason: String?,
         val status: String,
-    ) : CalendarItem
+    ) : CalendarItem {
+        /** Kept out of logs and crash text (SEC-8, D-170): the reason a family gave. */
+        override fun toString() = "Absence(id=$id, days=${days.size}, children=${childIds.size}, status=$status)"
+    }
 
     /** A pickup notice. [status] is the platform's word for where it stands; the contract does not list its values. */
     data class Pickup(
@@ -141,7 +144,10 @@ sealed interface CalendarItem {
         val collectorName: String?,
         val collectorRelation: String?,
         val status: String,
-    ) : CalendarItem
+    ) : CalendarItem {
+        /** Kept out of logs and crash text (SEC-8, D-170): the collector's name. */
+        override fun toString() = "Pickup(id=$id, day=${day.iso()}, children=${childIds.size}, status=$status)"
+    }
 }
 
 data class HomeworkState(val childId: String?, val state: WorkState)

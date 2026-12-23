@@ -474,7 +474,10 @@ private fun SegmentBox(seg: Segment, on: Boolean, onClick: () -> Unit, modifier:
 }
 
 /** One line in "Needs you today": opens the screen where it is done. */
-data class NeedItem(val icon: ImageVector, val text: String, val detail: String?, val onClick: () -> Unit)
+data class NeedItem(val icon: ImageVector, val text: String, val detail: String?, val onClick: () -> Unit) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the line can name a child. */
+    override fun toString() = "NeedItem"
+}
 
 /**
  * "Needs you today": what is waiting for this person, each line one tap from home, and the screen's single blue
