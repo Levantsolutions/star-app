@@ -20,6 +20,7 @@ import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,15 +58,19 @@ class AppLockKeyFlowTest {
             override fun save(json: String) = Unit
             override fun clear() = Unit
         })
+        /** Answers the platform gives, in order; then 503. */
+        val queue = ArrayDeque<HttpResponse>()
+        /** The saves and wipes in the order they ran (D-214). */
+        val events = mutableListOf<String>()
         override fun api() = MobileApi(object : HttpTransport {
-            override suspend fun execute(request: HttpRequest) = HttpResponse(503, emptyMap())
+            override suspend fun execute(request: HttpRequest) = queue.removeFirstOrNull() ?: HttpResponse(503, emptyMap())
         }, host, "0.1.0", delay = {})
         override fun updateRequiredByConfig() = false
         override fun demoDataset() =
             DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
         // As the real graph: a sealed session reads as nothing while the key is closed.
         override fun savedSession(): SchoolSession? = if (sealed && !open) null else saved
-        override fun saveSession(s: SchoolSession) { saved = s }
+        override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
         override fun clearSession() { saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { saved = null }
@@ -82,7 +87,7 @@ class AppLockKeyFlowTest {
             override fun sealsSession() = sealed
             override fun closeLock() { open = false }
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
-            override fun forgetLockedAccount() { accountFilesWiped++; forgetLockedSession() }
+            override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
             override fun prepareLock() { prepared++ }
         }
         var prepared = 0
@@ -91,6 +96,95 @@ class AppLockKeyFlowTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun vm(fake: Fake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
+
+    /** IO work that waits until [release] (D-214): the order of an unlock and "Sign in again instead" can be set. */
+    private class HeldIo : kotlinx.coroutines.CoroutineDispatcher() {
+        val held = mutableListOf<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { held += block }
+        fun release() { while (held.isNotEmpty()) held.removeAt(0).run() }
+    }
+
+    @Test
+    fun signInAgainInsteadDuringAnUnlockNeverShowsTheSession() {
+        // D-214: the prompt opened the key and its unlock is reading the session when the person taps "Sign in again
+        // instead" (or the key is found gone). The session never shows; it is wiped after the unlock's read.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.open = true
+        m.locking.unlocked(); idle() // its read of the session waits for the IO threads
+        m.locking.keyGone(); idle()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "at once: the lock is left for sign-in")
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertTrue(seen.none { it is Screen.Signed }, "the session was never shown: $seen")
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped, "what sign-out wipes went, once")
+        assertNull(fake.saved)
+    }
+
+    @Test
+    fun aSignInRightAfterSignInAgainInsteadIsNeverWipedByIt() {
+        // D-214: the wipe runs in turn with the saves, so the next person's save always lands after it.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        m.locking.keyGone(); idle() // the wipe waits for the IO threads
+        val platform = mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE)
+        val json = mapOf("Content-Type" to "application/json; charset=utf-8")
+        fake.queue += HttpResponse(401, platform + json, """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.queue += HttpResponse(
+            200, platform,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u2","name":"Other","role":"GUARDIAN","schoolName":"River School"},"recoveryCodesLeft":5}""",
+        )
+        m.signIn("someone else", "secret"); idle()
+        m.submitCode("123456"); idle()
+        // The newest IO work first, one at a time: out of order unless the saves' lock orders them.
+        repeat(12) {
+            if (io.held.isNotEmpty()) {
+                io.held.removeAt(io.held.size - 1).run()
+            }
+            idle()
+        }
+        assertEquals(listOf("wipe", "save:T2"), fake.events, "screen ${m.screen.value}")
+        assertEquals("T2", fake.saved?.token)
+        assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aLateSignInAgainInsteadOverASignedSessionDoesNothing() {
+        // D-214 (cold review): a stale tap or a late "key gone" after the unlock finished never wipes a live session.
+        val fake = Fake(session, sealed = true, open = true)
+        val m = vm(fake)
+        assertIs<Screen.Signed>(m.screen.value)
+        assertFalse(m.locking.keyGone(), "it did nothing, so the activity keeps its own lock"); idle()
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun theActivityLiftsItsLockOnlyWhenTheViewModelLeftItsOwn() {
+        // D-214 (re-verifier's low): MainActivity lifts its lock only when keyGone acted.
+        val activity = listOf("src/main/java/com/starucation/app/MainActivity.kt", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")
+            .map(::File).first { it.exists() }.readText()
+        assertTrue("if (vm.locking.keyGone()) setLocked(false)" in activity)
+        val fake = Fake(session, sealed = true, open = false)
+        assertTrue(vm(fake).locking.keyGone(), "from the lock it acts")
+    }
+
+    @Test
+    fun theStartsLockChoiceIsClaimedUnderTheAccountLock() {
+        // D-214 (the D-209 re-verifier's low): a wipe never runs half way through the start's claim.
+        val graph = listOf("src/main/java/com/starucation/app/AppGraph.kt", "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
+            .map(::File).first { it.exists() }.readText()
+        assertTrue("accountLock.withLock { sessionLock.claimChoiceAtStart(it) }" in graph)
+    }
 
     @After fun clean() = ConcernDraft.clear()
 

@@ -277,7 +277,9 @@ class AppGraph internal constructor(
         // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start:
         // the settings first, while the lock choice's owner still says whose the earlier ones were.
         session?.let(::claimAccount)
-        session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
+        // The lock choice is claimed under the account lock, as every save's claim is, so a wipe never runs half way
+        // through it (D-214, the D-209 re-verifier's low).
+        session?.let { saves.note(it.token); accountLock.withLock { sessionLock.claimChoiceAtStart(it) } }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)

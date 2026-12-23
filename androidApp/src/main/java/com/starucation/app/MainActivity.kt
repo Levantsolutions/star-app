@@ -290,8 +290,9 @@ class MainActivity : FragmentActivity() {
 
     /** The sealed session goes, unread, and the person signs in again (D-142): a key gone, or their choice at the lock. */
     private fun signInFromLock() {
-        setLocked(false)
-        vm.locking.keyGone()
+        // The activity's lock is lifted only when the ViewModel left its lock: a stale tap after the session was shown
+        // again (and locked again) never lifts the activity's lock over it (D-214).
+        if (vm.locking.keyGone()) setLocked(false)
     }
 
     private fun killSwitches(): KillSwitches = graph.killSwitches()
