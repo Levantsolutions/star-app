@@ -123,6 +123,38 @@ class RefusedMarkTest {
     }
 
     @Test
+    fun aMarkFromBeforeTheSessionLearntItsSchoolStillWipesIt() {
+        // Review round 1 (high): the shown session keeps the id-only key until the next start, while GET /me saved it
+        // with its school (D-199); the mark holds the earlier key, the next start reads the scoped one.
+        val g = graph()
+        val earlier = session(g, "person-r", "token-r")
+        val scoped = earlier.copy(me = earlier.me.copy(schoolId = "school-1"))
+        g.saveSession(scoped)
+        g.offlineStore(scoped).write("inbox", "made-up")
+        g.accountRefusals.mark(accountOf(earlier))
+        assertTrue(accountOf(earlier) != accountOf(scoped), "two keys for one account")
+
+        val (next, m) = nextStart()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "the refused account never opens")
+        assertNull(next.savedSession())
+        assertTrue(secure().none { it.startsWith("offline-") }, "wiped: ${secure()}")
+        assertNull(next.accountRefusals.marked())
+    }
+
+    @Test
+    fun aWipeOfEveryAccountAlsoTakesTheMarkedAccountsLastChild() {
+        // Review round 1 (low): a sign-out while a refusal's wipe waits settles the mark; the refused account's last
+        // child goes with it, as its own wipe would have taken it.
+        val g = graph()
+        val r = session(g, "person-r", "token-r")
+        ui.edit().putString(accountOf(r) + ".child", "hash").commit()
+        g.accountRefusals.mark(accountOf(r))
+        g.signOut(session(g, "person-s", "token-s"))
+        assertNull(ui.getString(accountOf(r) + ".child", null))
+        assertNull(g.accountRefusals.marked())
+    }
+
+    @Test
     fun theMarkGoesOnlyWithAWipeThatCoversItsAccount() {
         val g = graph()
         g.accountRefusals.mark("a")

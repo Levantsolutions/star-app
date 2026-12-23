@@ -71,7 +71,13 @@ class AppLockKeyFlowTest {
         // As the real graph: a sealed session reads as nothing while the key is closed.
         /** Times the saved session was read. */
         var reads = 0
-        override fun savedSession(): SchoolSession? { reads++; return if (sealed && !open) null else saved }
+        /** The session store cannot be read (the Keystore failing). */
+        var unreadable = false
+        override fun savedSession(): SchoolSession? {
+            reads++
+            if (unreadable) error("store unavailable")
+            return if (sealed && !open) null else saved
+        }
         override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
         override fun clearSession() { saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
@@ -303,6 +309,30 @@ class AppLockKeyFlowTest {
         fake.open = true
         m.locking.unlocked(); idle()
         assertEquals(Screen.SignIn(again = true), m.screen.value, "never shown")
+        assertEquals(1, fake.refusedDrops)
+        assertNull(fake.mark)
+    }
+
+    @Test
+    fun aRefusalMarkWithAnExpiredSealedSessionWipesTheAccountWhole() {
+        // D-219 review round 1: expired and sealed, its checkouts would wait for the same person (D-139); refused, the
+        // account goes whole at once, with its files, so nothing of it waits for whoever signs in next.
+        val expired = session.copy(expiresAtMillis = 1L)
+        val fake = Fake(expired, sealed = true, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(expired))
+        val m = vm(fake)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(1, fake.accountFilesWiped, "wiped whole, as at sign-out")
+    }
+
+    @Test
+    fun aRefusalMarkWithAStoreThatCannotBeReadWipesTheAccount() {
+        // D-219 review round 1: whose the session is cannot be read, but a refusal for good waits: wiped, as none left.
+        val fake = Fake(session, sealed = false, open = false)
+        fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
+        fake.unreadable = true
+        val m = vm(fake)
+        assertEquals(Screen.Welcome, m.screen.value)
         assertEquals(1, fake.refusedDrops)
         assertNull(fake.mark)
     }
