@@ -4,6 +4,9 @@
 - The generated token code must match design/tokens/star-tokens.json.
 - No colour literal (hex, Color(0x...), Color(r, g, b), named Color.Red and friends) in app
   UI code or resources outside the generated files. Vector drawables must use @color/ tokens.
+  In Kotlin and Swift, comments are skipped (line, block and nested block comments, KDoc), read with the
+  child-safety gate's `code_only` (D-183, D-202): a colour in a string, a raw string or after a nested
+  comment is still caught, and a `//` inside a string no longer hides the rest of the line.
 - Every colour in the token file must be one of the brand kit's --star-* values
   (config/brand-palette.txt), so no new colour can be invented in the token file either.
 """
@@ -12,6 +15,7 @@ import re
 import subprocess
 import sys
 
+from child_safety_gate import code_only
 from common import ROOT, finish, read_text, rel, tracked_files
 
 GENERATED = {
@@ -37,6 +41,22 @@ def token_colours(tokens: dict) -> list[str]:
     return [c.upper() for c in out]
 
 
+def literal_problems(r: str, suffix: str, text: str) -> list[str]:
+    """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin and Swift comments are skipped."""
+    problems = []
+    code_text = code_only(text) if suffix in (".kt", ".swift") else text
+    if len(code_text.splitlines()) != len(text.splitlines()):
+        code_text = text  # never skip anything when the reading cannot keep the lines (fail closed)
+    for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
+        if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and "<!--" not in line:
+            problems.append(f"{r}:{n}: colour literal; use a token")
+        if suffix == ".kt" and KT_LITERAL.search(code):
+            problems.append(f"{r}:{n}: colour literal; use StarColors or the theme")
+        if suffix == ".swift" and SWIFT_LITERAL.search(code):
+            problems.append(f"{r}:{n}: colour literal; use the token colours")
+    return problems
+
+
 def main() -> None:
     problems: list[str] = []
     check = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/tokens/generate_tokens.py"), "--check"],
@@ -57,14 +77,7 @@ def main() -> None:
         text = read_text(path)
         if text is None:
             continue
-        for n, line in enumerate(text.splitlines(), 1):
-            code = line.split("//")[0] if path.suffix in (".kt", ".swift") else line
-            if path.suffix in (".kt", ".swift", ".xml") and HEX.search(code) and "<!--" not in line:
-                problems.append(f"{r}:{n}: colour literal; use a token")
-            if path.suffix == ".kt" and KT_LITERAL.search(code):
-                problems.append(f"{r}:{n}: colour literal; use StarColors or the theme")
-            if path.suffix == ".swift" and SWIFT_LITERAL.search(code):
-                problems.append(f"{r}:{n}: colour literal; use the token colours")
+        problems += literal_problems(r, path.suffix, text)
 
     finish("Palette gate", problems)
 
