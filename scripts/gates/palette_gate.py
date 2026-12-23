@@ -6,8 +6,9 @@
   UI code or resources outside the generated files. Vector drawables must use @color/ tokens.
   In Kotlin, comments are skipped (line, block and nested block comments, KDoc), read with the
   child-safety gate's `code_only` (D-183, D-202): a colour in a string, a raw string or after a nested
-  comment is still caught, and a `//` inside a string no longer hides the rest of the line. Swift keeps
-  the line rule (a line is cut at its first `//`) until a Swift-aware reading exists.
+  comment is still caught, and a `//` inside a string no longer hides the rest of the line. Swift is
+  read two ways, the line rule (a line cut at its first `//`) and `swift_comments_blanked` (D-213), and
+  a line is flagged when either finds a colour.
 - Every colour in the token file must be one of the brand kit's --star-* values
   (config/brand-palette.txt), so no new colour can be invented in the token file either.
 """
@@ -145,6 +146,10 @@ def colour_calls(code: str) -> list:
     return out
 
 
+_SWIFT_OPEN = re.compile(r'(#*)("""|")')
+_SWIFT_REGEX_OPEN = re.compile(r"(#+)/")
+
+
 def swift_comments_blanked(text: str) -> str:
     """[text] (Swift) with its comments blanked, newlines kept (D-213): line comments, nested block comments; strings,
     multi-line strings, raw strings (`#"..."#`, any number of `#`), their interpolations `\\(...)` (code again, so a
@@ -166,9 +171,11 @@ def swift_comments_blanked(text: str) -> str:
                     stack.append(["interp", 0])
                     i += k
                     continue
-                if text.startswith("\\" + "#" * hashes, i) and hashes == 0:
-                    out.append(text[i:i + 2])
-                    i += 2
+                if text.startswith("\\" + "#" * hashes, i):
+                    # An escape: `\\x` in a string, `\\#x` in a `#` raw string (so `\\#"` never closes it).
+                    k = 1 + hashes + 1
+                    out.append(text[i:i + k])
+                    i += k
                     continue
             else:
                 close = "/" + "#" * hashes
@@ -181,13 +188,13 @@ def swift_comments_blanked(text: str) -> str:
                 i += 1
             continue
         # code, at the top or in an interpolation
-        m = re.match(r'(#*)("""|")', text[i:i + 64]) if c in "#\"" else None
+        m = _SWIFT_OPEN.match(text, i) if c in "#\"" else None
         if m and (m.group(1) or c == '"'):
             stack.append(["str", len(m.group(1)), m.group(2) == '"""'])
             out.append(m.group(0))
             i += len(m.group(0))
-        elif c == "#" and re.match(r"#+/", text[i:i + 64]):
-            k = len(re.match(r"#+", text[i:]).group(0))
+        elif c == "#" and _SWIFT_REGEX_OPEN.match(text, i):
+            k = len(_SWIFT_REGEX_OPEN.match(text, i).group(1))
             stack.append(["re", k])
             out.append(text[i:i + k + 1])
             i += k + 1

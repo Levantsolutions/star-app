@@ -148,7 +148,8 @@ class PaletteGateTest(unittest.TestCase):
             'let r = ##"a"#b // c"##; let c = Color.red\n': [1],
             'let s = "\\(f("a // b")) x"; let c = Color.red\n': [1],
             'let re = #/a//b/#; let c = Color.red\n': [1],
-            'let m = """\nsee https://x\n"""; let c = Color.red\n': [3],
+            'let m = """\nx "a // b" Color.red\n"""\n': [2],  # text in a multi-line string: a // there is text
+            'let r = #"a\\#"# b // c"#; let c = Color.red\n': [1],  # an escaped quote in a raw string
             'let c = Color(red: 1, green: 0, blue: 0) // Color.red\n': [1],
         }
         for src, lines in cases.items():
