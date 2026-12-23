@@ -1,13 +1,8 @@
 package com.starucation.app
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Application
-import android.content.Context
 import android.graphics.Rect
 import android.view.View
-import android.view.ViewGroup
-import android.view.accessibility.AccessibilityManager
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -15,13 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.isRoot
-import androidx.test.core.app.ApplicationProvider
 import com.starucation.app.screenshots.AsTheAppDoes
 import com.starucation.app.ui.components.QuietButton
 import com.starucation.app.ui.components.StarAlertDialog
@@ -45,7 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
@@ -78,8 +69,6 @@ abstract class TalkBackOrderTest(
         override fun save(json: String) { saved = json }
         override fun clear() { saved = null }
     }
-
-    private class Spoken(val id: Int, val bounds: Rect, val heading: Boolean, val focusable: Boolean, val words: String, val onScreen: Boolean)
 
     @Test
     fun headingsAndOrderFollowThePage() {
@@ -123,6 +112,7 @@ abstract class TalkBackOrderTest(
                 problems += pageProblems("$where (back up ${++up})", spokenOrder())
             }
         }
+        problems += offTreeWithWords.map { "TalkBack is led to words outside the screen's tree: $it" }
         val distinct = problems.distinct()
         assertTrue(distinct.isEmpty(), "${distinct.size} problems:\n" + distinct.joinToString("\n"))
     }
@@ -160,17 +150,7 @@ abstract class TalkBackOrderTest(
         }
         val order = all.filterNot(::inRail)
         headingsOffTheWay.forEach { problems += "$where: a heading TalkBack cannot land on ($it)" }
-        // A control with no name is such a stop too, so this also checks every control further down a list is named.
-        order.filter { it.words.isBlank() }.forEach { problems += "$where: a stop with nothing to say at ${it.bounds.toShortString()}" }
-        // A stop clipped away entirely (a list's item laid out past its end, under the bottom bar) would be read where it
-        // cannot be seen, and Compose sorts it as if at the top (D-181).
-        order.filter { !it.onScreen }.forEach { problems += "$where: \"${it.words}\" is read but not on screen (${it.bounds.toShortString()})" }
-        order.zipWithNext().forEach { (a, b) ->
-            // One row: each one's middle lies within the other's height (not a list item mostly under the bottom bar).
-            val sameRow = b.bounds.centerY() in a.bounds.top..a.bounds.bottom && a.bounds.centerY() in b.bounds.top..b.bounds.bottom
-            val forward = if (sameRow) (if (rtl) b.bounds.right <= a.bounds.right else b.bounds.left >= a.bounds.left) else b.bounds.top >= a.bounds.top
-            if (!forward) problems += "$where: \"${b.words}\" ${b.bounds.toShortString()} is read after \"${a.words}\" ${a.bounds.toShortString()}"
-        }
+        problems += orderProblems(where, order, rtl)
         return problems
     }
 
@@ -198,14 +178,6 @@ abstract class TalkBackOrderTest(
 
     private val endDemo: String get() = compose.activity.resources.getString(R.string.demo_end)
 
-    /** A screen reader is on: Compose then works out TalkBack's order (it skips the work otherwise). */
-    private fun talkBackOn() {
-        val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)
-        shadowOf(manager).setEnabled(true)
-        shadowOf(manager).setTouchExplorationEnabled(true)
-        shadowOf(manager).setEnabledAccessibilityServiceList(listOf(AccessibilityServiceInfo()))
-    }
-
     /** A dialog is a window of its own, with its own root: its title first, then its answers in the reading direction.
      * Material's Surface makes the dialog a traversal group, so it already follows the layout's direction; this keeps it so. */
     @Test
@@ -227,66 +199,21 @@ abstract class TalkBackOrderTest(
     }
 
     private var headingsOffTheWay: List<String> = emptyList()
+    private val offTreeWithWords = mutableListOf<String>()
 
     /** TalkBack's order in the window [window] shows, whose semantics root is the [root]th of the test's roots. */
     private fun spokenOrder(window: View = compose.activity.window.decorView, root: Int = 0): List<Spoken> {
         railNow = if (root == 0) rail() else null
-        fun find(v: View): View? = if (v.javaClass.simpleName == "AndroidComposeView") v
-        else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        val view = checkNotNull(find(window))
-        val provider = checkNotNull(view.accessibilityNodeProvider)
-        val ids = mutableListOf<Int>()
-        val nodes = mutableMapOf<Int, SemanticsNode>()
-        fun walk(n: SemanticsNode) { ids += n.id; nodes[n.id] = n; n.children.forEach(::walk) }
-        walk(compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()[root])
-        val merged = mutableMapOf<Int, SemanticsNode>()
-        fun walkMerged(n: SemanticsNode) { merged[n.id] = n; n.children.forEach(::walkMerged) }
-        walkMerged(compose.onAllNodes(isRoot()).fetchSemanticsNodes()[root])
-        val result = mutableListOf<Spoken>()
-        compose.runOnIdle {
-            val next = mutableMapOf<Int, Int>()
-            val infos = mutableMapOf<Int, AccessibilityNodeInfo>()
-            for (id in ids) {
-                val info = provider.createAccessibilityNodeInfo(id) ?: continue
-                provider.addExtraDataToAccessibilityNodeInfo(id, info, BEFORE, null)
-                infos[id] = info
-                info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
-            }
-            val firsts = next.keys - next.values.toSet()
-            check(firsts.size == 1) { "TalkBack's order is not one chain: starts at $firsts" }
-            val chain = generateSequence(firsts.single()) { next[it] }.toSet()
-            // A heading off the chain (marked on a wrapper that cannot take focus) is skipped by "next heading".
-            headingsOffTheWay = infos.filter { (id, i) -> i.isHeading && id !in chain && nodes[id]?.boundsInRoot?.isEmpty != true }
-                .map { (id, i) -> "\"${spokenWords(merged[id] ?: nodes[id])}\" at ${Rect().also(i::getBoundsInScreen).toShortString()}" }
-            var cur: Int? = firsts.single()
-            val seen = mutableSetOf<Int>()
-            while (cur != null && seen.add(cur)) {
-                val info = infos.getValue(cur)
-                val r = Rect().also(info::getBoundsInScreen)
-                val words = spokenWords(merged[cur])
-                val onScreen = nodes[cur]?.boundsInRoot?.isEmpty != true
-                result += Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim(), onScreen)
-                cur = next[cur]
-            }
-        }
-        return result
-    }
-
-    /** The words TalkBack reads for a node: its own and those merged into it (an icon's description inside a button). */
-    private fun spokenWords(n: SemanticsNode?): String {
-        val c = n?.config ?: return ""
-        return listOfNotNull(
-            c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "),
-            c.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text },
-            c.getOrNull(SemanticsProperties.EditableText)?.text,
-            c.getOrNull(SemanticsProperties.StateDescription),
-        ).joinToString(" ").trim()
+        val path = compose.talkBackPath(window, root)
+        headingsOffTheWay = path.headingsOffTheWay
+        // A link to a list item put aside for reuse (D-191) is followed; it must have nothing to read.
+        offTreeWithWords += path.offTree.filter { it.words.isNotBlank() }.map { "\"${it.words}\" at ${it.bounds.toShortString()}" }
+        return path.order
     }
 
     private companion object {
         const val MAX_PAGES = 40
         const val PAGE = 0.8f
-        const val BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
     }
 }
 
