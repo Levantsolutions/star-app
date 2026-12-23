@@ -529,8 +529,10 @@ class AppViewModel @VisibleForTesting constructor(
          * the session is not sealed (no key on this phone): the activity's lock then only covers the screen, as before.
          */
         fun lockNow(): Boolean {
-            val s = _screen.value as? Screen.Signed ?: return _screen.value is Screen.Locked
+            // Every lock counts, also one while already locked: an unlock still on its way then shows nothing (D-217).
+            val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
+            locks++
             account.reset()
             recoveryHint.clear()
             dropKept()
@@ -543,24 +545,48 @@ class AppViewModel @VisibleForTesting constructor(
 
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
         fun unlocked() {
+            val lockedAt = locks
+            val mine = ++unlocks
             viewModelScope.launch {
+                // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
+                unlocking++
                 @Suppress("TooGenericExceptionCaught")
-                val opened = try { newSessions.afterSaves { withContext(io) { openAtStart() } } } catch (e: CancellationException) {
+                val opened = try {
+                    // Locked again while it waited its turn: nothing is read.
+                    newSessions.afterSaves { if (locks != lockedAt) null else withContext(io) { openAtStart() } }
+                } catch (e: CancellationException) {
                     throw e
                 } catch (ignored: Exception) {
                     Screen.SignIn(again = true)
+                } finally {
+                    unlocking--
                 }
                 // Still locked after the unlock means the key did not open; Welcome means the key opened but the sealed
                 // session could not be read: either way it opened nothing, so never show anything; sign in again, with
                 // what sign-out wipes gone (D-153). A store that cannot be read now (the exception above) only asks to
                 // sign in again and sweeps nothing, as at a start (D-139): it may be a moment's failure.
-                val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
-                if (_screen.value is Screen.Locked) {
-                    if (openedNothing) withContext(io) { forget() }
-                    _screen.value = if (openedNothing) Screen.SignIn(again = true) else opened
+                if (_screen.value !is Screen.Locked) return@launch
+                if (opened == null || locks != lockedAt) {
+                    // Locked again on its way (five minutes in the background, or the return after them): what it read
+                    // is dropped, so nothing shows under the activity's lock, and the next unlock asks for the key. The
+                    // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217).
+                    dropKept()
+                    if (unlocks == mine) graph.sessionLock.closeLock()
+                    return@launch
                 }
+                val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
+                if (openedNothing) withContext(io) { forget() }
+                _screen.value = if (openedNothing) Screen.SignIn(again = true) else opened
             }
         }
+
+        /** True while an unlock is on its way: a return after long enough away locks it again (D-217). */
+        val unlockPending: Boolean get() = unlocking > 0
+
+        // Main thread only, as the rest of SessionLocking (D-217): locks taken, unlocks started, unlocks on their way.
+        private var locks = 0
+        private var unlocks = 0
+        private var unlocking = 0
 
         /**
          * The key is gone for good (the screen lock removed), or the person chose to sign in again from the lock: the
