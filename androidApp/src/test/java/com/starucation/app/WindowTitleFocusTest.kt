@@ -1,19 +1,12 @@
 package com.starucation.app
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Application
 import android.content.Context
 import android.view.View
-import android.view.ViewGroup
-import android.view.accessibility.AccessibilityManager
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -35,7 +28,6 @@ import com.starucation.core.model.Money
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
@@ -94,60 +86,13 @@ abstract class WindowTitleFocusTest(private val arabic: Boolean, private val fon
 
     private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().resources.getString(id)
 
-    private fun talkBackOn() {
-        val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)
-        shadowOf(manager).setEnabled(true)
-        shadowOf(manager).setTouchExplorationEnabled(true)
-        shadowOf(manager).setEnabledAccessibilityServiceList(listOf(AccessibilityServiceInfo()))
-    }
-
-    /** TalkBack's order in the window [window] shows (the test's second root), with each stop's words. */
+    /** TalkBack's order in the window [window] shows (the test's second root), read with the shared reader (D-195). */
     private fun spokenOrder(window: View): List<Stop> {
-        fun find(v: View): View? = if (v.javaClass.simpleName == "AndroidComposeView") v
-        else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        val provider = checkNotNull(checkNotNull(find(window)).accessibilityNodeProvider)
         val roots = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
         check(roots.size == 2) { "expected the screen and one window, found ${roots.size} roots" }
-        val ids = mutableListOf<Int>()
-        fun walk(n: SemanticsNode) { ids += n.id; n.children.forEach(::walk) }
-        walk(roots[1])
-        val merged = mutableMapOf<Int, SemanticsNode>()
-        fun walkMerged(n: SemanticsNode) { merged[n.id] = n; n.children.forEach(::walkMerged) }
-        walkMerged(compose.onAllNodes(isRoot()).fetchSemanticsNodes()[1])
-        val result = mutableListOf<Stop>()
-        compose.runOnIdle {
-            val next = mutableMapOf<Int, Int>()
-            val infos = mutableMapOf<Int, AccessibilityNodeInfo>()
-            for (id in ids) {
-                val info = provider.createAccessibilityNodeInfo(id) ?: continue
-                provider.addExtraDataToAccessibilityNodeInfo(id, info, BEFORE, null)
-                infos[id] = info
-                info.extras.getInt(BEFORE, -1).takeIf { it != -1 }?.let { next[id] = it }
-            }
-            val firsts = next.keys - next.values.toSet()
-            check(firsts.size == 1) { "TalkBack's order is not one chain: starts at $firsts" }
-            var cur: Int? = firsts.single()
-            val seen = mutableSetOf<Int>()
-            while (cur != null && seen.add(cur)) {
-                val info = infos.getValue(cur)
-                result += Stop(spokenWords(merged[cur]), info.isHeading, info.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS })
-                cur = next[cur]
-            }
-        }
-        return result
-    }
-
-    private fun spokenWords(n: SemanticsNode?): String {
-        val c = n?.config ?: return ""
-        return listOfNotNull(
-            c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "),
-            c.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text },
-            c.getOrNull(SemanticsProperties.StateDescription),
-        ).joinToString(" ").trim()
-    }
-
-    private companion object {
-        const val BEFORE = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
+        val path = compose.talkBackPath(window, root = 1)
+        check(path.offTree.none { it.words.isNotBlank() }) { "TalkBack is led to words outside the window's tree: ${path.offTree.map { it.words }}" }
+        return path.order.map { Stop(it.words, it.heading, it.closes) }
     }
 }
 

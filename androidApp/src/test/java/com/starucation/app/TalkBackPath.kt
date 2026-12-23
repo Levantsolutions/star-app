@@ -20,13 +20,17 @@ import java.time.Duration
 
 /*
  * TalkBack's path as Compose gives it to TalkBack itself (its traversal links, read through the view's accessibility
- * node provider with an accessibility service switched on), shared by TalkBackOrderTest (D-169) and
- * ChatTalkBackOrderTest (D-191).
+ * node provider with an accessibility service switched on), shared by TalkBackOrderTest (D-169),
+ * ChatTalkBackOrderTest (D-191), RealScreensTalkBackOrderTest (D-192) and WindowTitleFocusTest (D-195).
  */
 
 /** One stop on TalkBack's path: where it is, whether it is a heading or can take focus, what it reads, and whether any
  * of it is on screen (a node clipped away entirely has empty bounds). */
-internal class Spoken(val id: Int, val bounds: Rect, val heading: Boolean, val focusable: Boolean, val words: String, val onScreen: Boolean)
+internal class Spoken(
+    val id: Int, val bounds: Rect, val heading: Boolean, val focusable: Boolean, val words: String, val onScreen: Boolean,
+    /** It offers to close what it is in (a sheet's handle, D-182). */
+    val closes: Boolean = false,
+)
 
 /**
  * The path, the headings off it ("next heading" cannot land on them), and the stops the path links to that are not in
@@ -87,7 +91,8 @@ internal fun <T> T.talkBackPath(window: View, root: Int = 0): TalkBackPath where
             val r = Rect().also(info::getBoundsInScreen)
             val words = spokenWords(merged[cur])
             val onScreen = nodes[cur]?.boundsInRoot?.isEmpty != true
-            val stop = Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim(), onScreen)
+            val closes = info.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS }
+            val stop = Spoken(cur, r, info.isHeading, info.isScreenReaderFocusable || info.isFocusable || info.isClickable, words.trim(), onScreen, closes)
             if (cur in outside) {
                 // Not in the tree: its words are only what the node itself says.
                 val said = listOfNotNull(info.text, info.contentDescription).joinToString(" ").trim()
