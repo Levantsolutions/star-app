@@ -1,6 +1,8 @@
 package com.starucation.core.offline
 
 import com.starucation.core.FakeTransport
+import com.starucation.core.api.ParserFuzz
+import com.starucation.core.json.parseObject
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.MobileApi
@@ -22,6 +24,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 class OfflineSourceTest {
     private class Memory : OfflineStore {
@@ -53,6 +58,44 @@ class OfflineSourceTest {
     )
 
     private fun note(i: Int) = NotificationItem("n$i", "general", "Note $i", null, null, "2026-12-0${1 + i % 9}T10:00:00Z")
+
+    /**
+     * A damaged saved copy (D-184): every D-146 hostile variant of the stamp and of the copy inside it. Offline, the
+     * reader answers (the copy, or the offline failure as if there were none), never throws.
+     */
+    @Test
+    fun aDamagedCopyIsNeverThrownBack() = runSuspend {
+        val live = Live(); val store = Memory(); val source = OfflineSource(live, store) { 1L }
+        live.today = ApiResult.Ok(snapshot)
+        live.notes = ApiResult.Ok(NotificationPage(listOf(note(1).copy(link = "/x")), unread = 1, next = null))
+        source.today("c1"); source.notifications(null, 50, false)
+        live.today = ApiResult.Failed(ApiError.Offline); live.notes = ApiResult.Failed(ApiError.Offline)
+        // Each entry the reader keeps, and the read that reads it back.
+        val reads: Map<String, suspend () -> ApiResult<*>> = mapOf(
+            "today:c1" to { source.today("c1") },
+            "today:latest" to { source.today(null) },
+            "notifications" to { source.notifications(null, 50, false) },
+        )
+        assertEquals(reads.keys, store.saved.keys, "the entries the reader keeps")
+        val saved = store.saved.toMap()
+        for ((name, read) in reads) {
+            // The undamaged copy reads back, so the variants below reach the decoder.
+            store.saved.clear(); store.saved[name] = saved.getValue(name)
+            assertIs<ApiResult.Ok<*>>(read(), "$name: the undamaged copy")
+            val stamped = saved.getValue(name)
+            val inner = parseObject(stamped)
+            val body = (inner["body"] as JsonPrimitive).content
+            val variants = ParserFuzz.variants(stamped) + ParserFuzz.variants(body).map { JsonObject(inner + ("body" to JsonPrimitive(it))).toString() }
+            for ((i, text) in variants.withIndex()) {
+                store.saved.clear(); store.saved[name] = text
+                try {
+                    read()
+                } catch (e: Throwable) {
+                    fail("$name: variant $i threw ${e::class.simpleName}: ${text.take(200)}")
+                }
+            }
+        }
+    }
 
     @Test
     fun savesTodayAndShowsItOfflineWithItsTime() = runSuspend {

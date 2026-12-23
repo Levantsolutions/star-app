@@ -49,6 +49,9 @@ Next startable items (no approval needed), suggested: (1) TalkBack: the item Com
 first (D-169 known issue) - look for an app-side fix; (2) a test that each dialog and sheet title is a heading and the
 focus starts on it; (3) the gate nit from the liaison: replace the 64-character window before `{` in
 `inside_wire_let` with a bounded whitespace scan; (4) shared fuzz for the newer parsers if any were added after D-146.
+Work order of 23 Dec: (1) D-181 (#154), (2) D-182 (#155), (3) D-183 (#156) merged; (4) closed: no parser was added after
+D-146 (the shared changes since were `AccountFlow` and the models' `toString`), so the fuzz moved to the app's own stored
+data (D-184): held checkouts now read through the depth guard, pending sign-outs capped at the newest 10.
 Owner items unchanged (see below), plus: the real release build's merged manifest where the config keys are (D-177).
 Setup on a fresh machine: SDK command-line tools into `$HOME/android-sdk` (platforms 35 and 36, build-tools 35),
 `local.properties` with `sdk.dir`, the Maven mirror init script in `~/.gradle/init.d/` (see Quality audit notes), and
