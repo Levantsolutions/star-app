@@ -145,10 +145,27 @@ class AppLockKeyFlowTest {
         m.signIn("someone else", "secret"); idle()
         m.submitCode("123456"); idle()
         // The newest IO work first, one at a time: out of order unless the saves' lock orders them.
-        repeat(12) { if (io.held.isNotEmpty()) io.held.removeAt(io.held.size - 1).run(); idle() }
+        repeat(12) {
+            if (io.held.isNotEmpty()) {
+                io.held.removeAt(io.held.size - 1).run()
+            }
+            idle()
+        }
         assertEquals(listOf("wipe", "save:T2"), fake.events, "screen ${m.screen.value}")
         assertEquals("T2", fake.saved?.token)
         assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aLateSignInAgainInsteadOverASignedSessionDoesNothing() {
+        // D-214 (cold review): a stale tap or a late "key gone" after the unlock finished never wipes a live session.
+        val fake = Fake(session, sealed = true, open = true)
+        val m = vm(fake)
+        assertIs<Screen.Signed>(m.screen.value)
+        m.locking.keyGone(); idle()
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals(session, fake.saved)
     }
 
     @Test

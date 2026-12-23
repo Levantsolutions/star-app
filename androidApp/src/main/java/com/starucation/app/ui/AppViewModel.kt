@@ -564,6 +564,8 @@ class AppViewModel @VisibleForTesting constructor(
          * sealed session goes, unread; sign in again.
          */
         fun keyGone() {
+            // Only from the lock: a stale tap, or a late "key gone" after an unlock finished, never wipes a live session.
+            if (_screen.value !is Screen.Locked) return
             // The lock is left at once (D-214): an unlock already reading the session then finds the screen no longer
             // locked and shows nothing. The wipe runs in turn with the saves, after that read, and is not cancelled.
             _screen.value = Screen.SignIn(again = true)
