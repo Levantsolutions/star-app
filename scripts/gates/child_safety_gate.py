@@ -615,9 +615,39 @@ def check_line(line: str) -> list:
 
 
 def check_source(text: str) -> list:
-    """The line checks over [text], read through `code_only` (D-210): every comment is skipped, whatever starts the line,
-    and nothing after a `//` or `/*` inside a string is; backtick names and quote char literals never count as quotes.
-    If the reading ever cannot keep the line count, every line is checked as written (fail closed: nothing skipped)."""
+    """The line checks over [text] (D-210): every line is checked in two readings and every finding is kept, so the gate
+    is never weaker than before by construction. The first is the reading before D-210 (`main_line_checks`, unchanged);
+    the second reads through `line_views`, where comments are skipped wherever they start and quotes that do not open
+    or close a string never count, so it finds calls the first reads as text. The first reading's false positives (a
+    call in a comment after code, text in a raw string) stay as they were. Findings keep the line as written, so the
+    allow-list's keys are unchanged."""
+    return sorted(set(main_line_checks(text)) | set(view_line_checks(text)), key=lambda f: (f[0], f[2]))
+
+
+def main_line_checks(text: str) -> list:
+    """The line checks as they read before D-210, kept as they were: a comment line is skipped by its first characters,
+    a line is cut at its first ` //`, and quotes are counted on the line."""
+    out = []
+    in_block = False
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if in_block:
+            if "*/" in line:
+                in_block = False
+            continue
+        if line.startswith("/*"):
+            in_block = "*/" not in line
+            continue
+        if line.startswith(("//", "*", "import ", "package ")):
+            continue
+        code = re.sub(r"\s//.*$", "", raw)
+        out += [(n, raw.strip(), p) for p in check_line(code)]
+    return out
+
+
+def view_line_checks(text: str) -> list:
+    """The line checks over `line_views` (D-210). If the reading ever cannot keep the line count, every line is checked
+    as written (fail closed: nothing skipped)."""
     raw_lines = text.split("\n")
     first, second = line_views(text)
     if len(first) != len(raw_lines):

@@ -96,6 +96,8 @@ Both refusal paths are done as D-208 (`claude/refusal-by-token`, T3): a refusal 
 For the list (from D-208's reviews, low): a session saved before D-199 and replaced by one with its school has another
 account key, so a late refusal for the old token ends nothing; "Sign in again instead" racing an unlock (`keyGone` does
 not wait for the saves' lock).
+Also on the list (the liaison, T3): carry each character's code or text state from the reader into the child-safety gate's
+`calls()` instead of counting quotes (D-210 (b)).
 Also from the liaison (low): `unmatchedRefusals` is read only by tests (it is asserted in two); the token hash in
 `Refusals` builds a String per byte (use one loop or `HexFormat`).
 **Session handover (23 Dec, early morning):** this session stopped near its context limit after D-198. Merged this session:

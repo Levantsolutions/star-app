@@ -167,11 +167,33 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
 
-    def test_text_inside_a_raw_string_is_not_code(self):
-        self.assertEqual([], gate.check_source('val s = """a\nFile(dir, child.name)\n"""\n'))
+    def test_the_second_reading_takes_text_inside_a_raw_string_for_text(self):
+        src = 'val s = """a\nFile(dir, child.name)\n"""\n'
+        self.assertEqual([], gate.view_line_checks(src))
+        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
 
-    def test_a_call_in_a_comment_after_code_is_skipped(self):
-        self.assertEqual([], gate.check_source("foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"))
+    def test_never_weaker_than_the_reading_before(self):
+        # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
+        # that only the reading before catches (a call in a template's code on the line that opens it):
+        src = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'
+        self.assertTrue(gate.main_line_checks(src))
+        self.assertFalse(gate.view_line_checks(src))
+        self.assertTrue(set(gate.main_line_checks(src)) <= set(gate.check_source(src)))
+        # And over generated sources: strings, raw strings, templates over lines, comments, char literals, names.
+        import random
+        rnd = random.Random(210)
+        parts = ['"a"', '"${', '}"', '"""', '"\\\\"', "'\"'", '`a"b`', "/* c */", "// c\n", "\n", "${ x }", '"//"',
+                 "File(dir, child.name)", "n.setContentText(name)", "openInBrowser(c, url)", "Log.d(TAG, x)"]
+        for _ in range(3000):
+            text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 8)))
+            with self.subTest(text=text):
+                self.assertTrue(set(gate.main_line_checks(text)) <= set(gate.check_source(text)))
+
+    def test_the_second_reading_skips_a_call_in_a_comment_after_code(self):
+        # The gate keeps the first reading's findings too, so main's false positive here stays (the liaison, D-210).
+        src = "foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"
+        self.assertEqual([], gate.view_line_checks(src))
+        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
 
     def test_line_numbers_and_keys_are_the_lines_as_written(self):
         src = "/* a\n   b */\nfun `x\"`() {\n    val f = File(dir, child.name)\n}\n"
