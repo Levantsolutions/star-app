@@ -84,6 +84,10 @@ class AppViewModelStartAndSignInAgainTest {
         override fun clearSession() { cleared++; saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { dropped += personId; saved = null }
+        override val accountRefusals = object : AccountRefusals {
+            override fun drop(account: String?) = dropRefusedSession(listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account)
+            override fun forgetChild(account: String) = Unit
+        }
         val learnt = mutableListOf<Pair<String, String>>()
         override val schoolLearning = SchoolLearning { s, schoolId -> learnt += s.token to schoolId }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
@@ -186,6 +190,16 @@ class AppViewModelStartAndSignInAgainTest {
     }
 
     @Test
+    fun aRefusalAfterThe401DropsThatPersonsKeptWork() {
+        val fake = Fake()
+        val m = signedThen401(fake)
+        m.sessionEnded(null, Refusal.STUDENT_WEB_ONLY, token = "T"); idle() // that session, refused for good (D-208)
+        assertEquals(listOf<String?>("u1"), fake.dropped)
+        m.signInAs(fake, "u1")
+        assertNull(m.kept.take(assertIs<Screen.Signed>(m.screen.value).session.token), "the words went with the account")
+    }
+
+    @Test
     fun theSamePersonSigningInAgainGetsTheirWorkBackOnce() {
         val fake = Fake()
         val m = signedThen401(fake)
@@ -212,7 +226,7 @@ class AppViewModelStartAndSignInAgainTest {
     fun aRefusalEndsTheSessionForGoodAndKeepsNothing() {
         val fake = Fake(saved = SchoolSession(ApiHost.production, "T", future, me()))
         val m = vm(fake)
-        m.sessionEnded(work, Refusal.STUDENT_WEB_ONLY)
+        m.sessionEnded(work, Refusal.STUDENT_WEB_ONLY, token = "T")
         idle()
         assertEquals(Screen.Refused(Refusal.STUDENT_WEB_ONLY), m.screen.value)
         assertEquals(listOf<String?>("u1"), fake.dropped)

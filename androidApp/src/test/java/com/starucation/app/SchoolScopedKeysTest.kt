@@ -263,6 +263,22 @@ class SchoolScopedKeysTest {
     }
 
     @Test
+    fun aRefusalByAccountKeyForgetsOnlyThatAccountsLastChild() {
+        val a = session("token-a", "school-a")
+        val b = session("token-b", "school-b")
+        val childA = displaySizeKey("user:" + AccountScope.person(a)) + ".child"
+        val childB = displaySizeKey("user:" + AccountScope.person(b)) + ".child"
+        prefs.edit().putString(childA, "hash-a").putString(childB, "hash-b").commit()
+        graph.accountRefusals.forgetChild(AccountKeys.account(AccountScope.person(a))) // A refused while B is in (D-208)
+        assertFalse(prefs.contains(childA))
+        assertTrue(prefs.contains(childB), "the account in keeps its own")
+        graph.saveSession(b)
+        graph.accountRefusals.drop(AccountKeys.account(AccountScope.person(b))) // B refused: everything of B goes
+        assertFalse(prefs.contains(childB))
+        assertNull(graph.savedSession())
+    }
+
+    @Test
     fun signInAgainInsteadForgetsEveryLastChildAsWhoseIsUnknown() {
         val scoped = session("token-a", "school-a")
         graph.saveSession(scoped)
