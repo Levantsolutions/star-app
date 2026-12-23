@@ -71,8 +71,13 @@ FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
 
-def calls(line: str, name: str):
-    """Each call of [name] in [line] (not a method of another object, not a class declaration): its top-level args."""
+def calls(line: str, name: str, plain: str | None = None):
+    """Each call of [name] in [line] (not a method of another object, not a class declaration): its top-level args.
+    With [plain] (the same line with string text blanked, D-216), code and text are told apart by the reader: a call is
+    found only in code, and the arguments are split on code only, their text taken from [line]."""
+    if plain is not None:
+        yield from _calls_by_reader(line, name, plain)
+        return
     for m in re.finditer(r"(?<![\w.])" + name + r"\(", line):
         before = line[:m.start()]
         if len(re.findall(r'(?<!\\)"', before)) % 2:
@@ -100,9 +105,35 @@ def calls(line: str, name: str):
         yield [a.strip() for a in args]
 
 
-def methods(line: str, name: str):
+def _calls_by_reader(line: str, name: str, plain: str):
+    for m in re.finditer(r"(?<![\w.])" + name + r"\(", plain):
+        if re.search(r"\b(class|fun|interface|object)\s+$", plain[:m.start()]):
+            continue
+        args, depth, cur = [], 0, ""
+        for k in range(m.end(), len(plain)):
+            c = plain[k]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    args.append(cur)
+                    break
+                depth -= 1
+            elif c == "," and depth == 0:
+                args.append(cur)
+                cur = ""
+                continue
+            cur += line[k]
+        else:
+            args.append(cur)  # the call goes on past this line: what is here
+        yield [a.strip() for a in args]
+
+
+def methods(line: str, name: str, plain: str | None = None):
     """Each call of the method [name] (after a dot): its top-level args."""
-    for args in calls(line.replace("." + name + "(", " " + name + "("), name):
+    dotted, spaced = "." + name + "(", " " + name + "("
+    plain = plain.replace(dotted, spaced) if plain is not None else None
+    for args in calls(line.replace(dotted, spaced), name, plain):
         yield args
 
 
@@ -570,30 +601,30 @@ def data_class_problems(text: str) -> list:
     return out
 
 
-def check_line(line: str) -> list:
+def check_line(line: str, plain: str | None = None) -> list:
     """Problems on one source line (comments are skipped by the caller)."""
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
     for setter in NOTIFY_SETTERS:
-        for args in methods(line, setter):
+        for args in methods(line, setter, plain):
             if args and not FIXED_TEXT.match(args[0]):
                 out.append(f"notification {setter} with text that is not a fixed string resource or a count: {args[0]}")
     for name in ("NotificationChannel", "NotificationChannelCompat.Builder"):
-        for args in calls(line, re.escape(name)):
+        for args in calls(line, re.escape(name), plain):
             if len(args) > 1 and not FIXED_TEXT.match(args[1]):
                 out.append(f"notification channel name that is not a fixed string resource: {args[1]}")
     for name in ("File", r"java\.io\.File"):
-        for args in calls(line, name):
+        for args in calls(line, name, plain):
             if len(args) == 2 and not safe_name(args[1]):
                 out.append(f"file name not from a fixed pattern: {args[1]}")
-    for args in calls(line, r"File\.createTempFile"):
+    for args in calls(line, r"File\.createTempFile", plain):
         if args and not safe_name(args[0]):
             out.append(f"temporary file prefix not fixed: {args[0]}")
-    for args in calls(line, r"Multipart\.singleFile"):
+    for args in calls(line, r"Multipart\.singleFile", plain):
         if len(args) > 1 and not safe_name(args[1]):
             out.append(f"upload file name not fixed: {args[1]}")
-    for args in calls(line, "FilePart"):
+    for args in calls(line, "FilePart", plain):
         if args and not safe_name(args[0]):
             out.append(f"upload file name not fixed: {args[0]}")
     for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line):
@@ -608,7 +639,7 @@ def check_line(line: str) -> list:
     for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
         if bad_url_value(m.group(1).strip()):
             out.append(f"URL path value that is not an id: {m.group(1).strip()}")
-    for args in calls(line, "openInBrowser"):
+    for args in calls(line, "openInBrowser", plain):
         if len(args) > 1 and not FIXED_WEB.match(args[1]):
             out.append(f"browser opened at a URL that is not a fixed path on the school's origin: {args[1]}")
     return sorted(set(out))
@@ -621,7 +652,26 @@ def check_source(text: str) -> list:
     or close a string never count, so it finds calls the first reads as text. The first reading's false positives (a
     call in a comment after code, text in a raw string) stay as they were. Findings keep the line as written, so the
     allow-list's keys are unchanged."""
-    return sorted(set(main_line_checks(text)) | set(view_line_checks(text)), key=lambda f: (f[0], f[2]))
+    found = set(main_line_checks(text)) | set(view_line_checks(text)) | set(reader_line_checks(text))
+    return sorted(found, key=lambda f: (f[0], f[2]))
+
+
+def reader_line_checks(text: str) -> list:
+    """The line checks with the calls found and split by the reader (D-216): over `code_only` (comments blanked), with
+    `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
+    a comma in text never ends or splits one. If the readings ever lose a line, this one adds nothing (the other two
+    still read every line)."""
+    raw_lines = text.split("\n")
+    code = code_only(text)
+    code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
+    if not (len(raw_lines) == len(code_lines) == len(plain_lines)):
+        return []
+    out = []
+    for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
+        if not line.strip() or raw.strip().startswith(("import ", "package ")):
+            continue
+        out += [(n, raw.strip(), p) for p in check_line(line, plain)]
+    return out
 
 
 def main_line_checks(text: str) -> list:
