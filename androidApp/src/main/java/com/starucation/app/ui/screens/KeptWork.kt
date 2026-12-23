@@ -63,7 +63,7 @@ internal object WorkKeeping {
     const val LIMIT_MS = 15 * 60 * 1000L
 
     /** The same key the offline copy and checkouts use for an account: the platform, the person and the school. */
-    fun owner(s: SchoolSession): String = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+    fun owner(s: SchoolSession): String = stableHash(com.starucation.core.session.AccountScope.owner(s))
 
     /** The work kept for [session], or null when there is none, it is someone else's, or it is too old. */
     fun forSession(kept: KeptForAccount?, session: SchoolSession, now: Long): KeptWork? =

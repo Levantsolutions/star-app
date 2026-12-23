@@ -54,6 +54,15 @@ class SessionAndSignOutTest {
     }
 
     @Test
+    fun theWipeIsGivenTheAccountBySchoolAndIdOnceTheAnswerCarriesTheSchool() {
+        val r = Recorder()
+        val scoped = session().let { it.copy(me = it.me.copy(schoolId = "school-a")) }
+        r.steps.onPhone(scoped)
+        assertEquals("wipe:" + AccountScope.person(scoped), r.log[1], "D-199: not the bare id")
+        assertTrue(r.log[1] != "wipe:u1")
+    }
+
+    @Test
     fun thePlatformPartUnregistersThenEndsAndDropsThePending() = runSuspend {
         val r = Recorder()
         r.steps.onPlatform("t", Role.GUARDIAN)
