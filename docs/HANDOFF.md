@@ -41,10 +41,10 @@ X-App-Version (GAP-10), GAP-12 and 13, TalkBack and Android 16 rendering on a de
 State (session of 22 to 23 Dec, handover): merged #140 to #150 (D-167 to D-177): TalkBack order and headings (D-169,
 Arabic read right to left), child-safety data flow with gate rules 5 and 6 (D-170, T3, five review rounds), contrast and
 Material roles (D-171), offline sweep (D-172), forms in progress (D-173, D-175 offline-start fallback kept), strings gate
-(D-174), platform adapters' gates (D-176), the release merge read on nonMinifiedRelease (D-177). Open when this was
-written: #151 (D-178, screenshot names; proof branch `claude/test-names-proof`, not for merge), #152 (D-179, notice forms
-in the typing sweep), #153 (D-180, a11y sweep pages every list; empty names no longer count). They append to DECISIONS,
-so each later merge has a DECISIONS-only conflict: keep numeric order.
+(D-174), platform adapters' gates (D-176), the release merge read on nonMinifiedRelease (D-177). Also merged: #151 (D-178, screenshot names;
+the proof branch `claude/test-names-proof` is left for the owner to delete), #152 (D-179, notice forms in the typing sweep).
+Open: #153 (D-180, a11y sweep pages every list; empty names no longer count; this HANDOFF). PRs append to DECISIONS, so a
+later merge has a DECISIONS-only conflict: keep numeric order.
 Next startable items (no approval needed), suggested: (1) TalkBack: the item Compose lays out past a list's end is sorted
 first (D-169 known issue) - look for an app-side fix; (2) a test that each dialog and sheet title is a heading and the
 focus starts on it; (3) the gate nit from the liaison: replace the 64-character window before `{` in
