@@ -274,9 +274,10 @@ class AppGraph internal constructor(
         }
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
-        session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
-        // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start.
+        // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start:
+        // the settings first, while the lock choice's owner still says whose the earlier ones were.
         session?.let(::claimAccount)
+        session?.let { saves.note(it.token); sessionLock.claimChoiceAtStart(it) }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
@@ -314,7 +315,8 @@ class AppGraph internal constructor(
 
     /**
      * The school a running session learnt from `GET /me` (D-199): the token and the school's id. Saved with that session
-     * from then on, so the next start uses the (school, id) keys; this run keeps the keys its screens opened with.
+     * from then on, so the next start (or the next unlock, which reads the saved session again and rebuilds the shell)
+     * uses the (school, id) keys; until then the open screens keep the keys they opened with.
      */
     @Volatile private var learnt: Pair<String, String>? = null
 
@@ -447,15 +449,13 @@ class AppGraph internal constructor(
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    @Suppress("UnusedParameter") // whose wipe it is; the wipe takes everything of the one account on the phone
     private fun wipeAccount(person: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
         wipeAccountFiles()
-        // Every last child goes, the account's own and any written under its earlier key (D-199).
-        AccountKeys.forgetChildren(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+        if (person != null) AccountKeys.forgetChild(context.getSharedPreferences("ui", Context.MODE_PRIVATE), person)
     }
 
     /**

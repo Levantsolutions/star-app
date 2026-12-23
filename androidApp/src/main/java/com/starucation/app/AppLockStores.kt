@@ -152,6 +152,7 @@ class AppLockStores internal constructor(
     // failing store below cannot leave them.
     override fun forgetLockedAccount() = saves.wipe {
         forgetChoice()
+        runCatching { AccountKeys.forgetChildren(uiPrefs) } // whose is unknown: every last child goes (D-199)
         try { wipeAccountFiles() } finally {
             try { forgetLockedSession() } finally {
                 // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the

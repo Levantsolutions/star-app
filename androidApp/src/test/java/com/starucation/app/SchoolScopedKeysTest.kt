@@ -116,13 +116,16 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun theLastChildOfOneSchoolsAccountIsNotTheOthers() {
+    fun signOutForgetsOnlyItsOwnSchoolsAccountsLastChild() {
         val a = session("token-a", "school-a")
         val b = session("token-b", "school-b")
-        prefs.edit().putString(displaySizeKey("user:" + AccountScope.person(a)) + ".child", "hash-a").commit()
+        val childA = displaySizeKey("user:" + AccountScope.person(a)) + ".child"
+        val childB = displaySizeKey("user:" + AccountScope.person(b)) + ".child"
+        prefs.edit().putString(childA, "hash-a").putString(childB, "hash-b").commit()
         graph.saveSession(a)
-        graph.saveSession(b)
-        assertFalse(prefs.contains(displaySizeKey("user:" + AccountScope.person(b)) + ".child"), "B starts with no last child")
+        graph.dropRefusedSession(AccountScope.person(a)) // the wipe sign-out shares, given what SignOut gives it
+        assertFalse(prefs.contains(childA), "A's last child goes with A")
+        assertEquals("hash-b", prefs.getString(childB, null), "B's, under B's own key, is not A's to take")
     }
 
     // ---- an answer without the school ------------------------------------------------------------------------------
@@ -260,14 +263,27 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun signOutForgetsALastChildWrittenLateUnderTheEarlierKey() {
+    fun signInAgainInsteadForgetsEveryLastChildAsWhoseIsUnknown() {
         val scoped = session("token-a", "school-a")
         graph.saveSession(scoped)
-        val lateEarlier = displaySizeKey("user:person-1") + ".child" // a screen still drawn under the earlier key
-        prefs.edit().putString(lateEarlier, "hash").putString(displaySizeKey("user:person-1"), "LARGE").commit()
-        graph.dropRefusedSession(AccountScope.person(scoped))
-        assertFalse(prefs.contains(lateEarlier))
+        val mine = displaySizeKey("user:" + AccountScope.person(scoped)) + ".child"
+        val earlier = displaySizeKey("user:person-1") + ".child"
+        prefs.edit().putString(mine, "hash").putString(earlier, "hash").putString(displaySizeKey("user:person-1"), "LARGE").commit()
+        graph.sessionLock.forgetLockedAccount()
+        assertFalse(prefs.contains(mine))
+        assertFalse(prefs.contains(earlier))
         assertEquals("LARGE", prefs.getString(displaySizeKey("user:person-1"), null), "display sizes are settings and stay")
+    }
+
+    @Test
+    fun anotherSchoolsAccountArrivingFirstNeverInheritsTheEarlierDisplaySize() {
+        graph.saveSession(session("token-a", null)) // account A, before the server sent the school
+        prefs.edit().putString(displaySizeKey("user:person-1"), "LARGE").commit()
+        graph.dropRefusedSession("person-1") // A signs out: the phone no longer knows whose the earlier size was
+        val b = session("token-b", "school-b") // B: same id and school name, another school
+        graph.saveSession(b)
+        assertFalse(prefs.contains(displaySizeKey("user:" + AccountScope.person(b))), "B starts at the default size")
+        assertFalse(prefs.contains(displaySizeKey("user:person-1")), "and the earlier entry is gone")
     }
 
     @Test
