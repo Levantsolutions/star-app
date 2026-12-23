@@ -93,7 +93,7 @@ class SaveOffMainTest {
                 events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
             }
             override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
-            override fun mark(account: String) { marks += idOf(account) to events.toList() }
+            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList() }
         }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account

@@ -87,13 +87,18 @@ internal object RefusedMark {
      * A refusal for good whose wipe has not run yet (D-219): [account]'s one-way key, on disk before the wipe is queued,
      * so a process that ends before the wipe still wipes at the next read of the session. Nothing else is kept.
      */
-    fun mark(prefs: SharedPreferences, account: String) = synchronized(this) {
-        prefs.edit().putString(REFUSED, account).commit()
+    fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
+        // Two one-way keys of the same account at most, apart by a space (neither holds one).
+        val keys = listOfNotNull(account, earlier?.takeIf { it != account }).joinToString(" ")
+        prefs.edit().putString(REFUSED, keys).commit()
         Unit
     }
 
     /** The account a refusal marked and no wipe has settled yet; null for none (D-219). */
-    fun marked(prefs: SharedPreferences): String? = prefs.getString(REFUSED, null)
+    fun marked(prefs: SharedPreferences): String? = keys(prefs).firstOrNull()
+
+    /** Every key of the marked account: [marked], and the shown session's earlier key when it had one apart. */
+    fun keys(prefs: SharedPreferences): List<String> = prefs.getString(REFUSED, null)?.split(' ').orEmpty()
 
     /**
      * The mark goes once its wipe has run: [account]'s, or any when null (a wipe of every account, which then also

@@ -88,7 +88,7 @@ class AppLockKeyFlowTest {
         override val accountRefusals = object : AccountRefusals {
             override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
             override fun forgetChild(account: String) { if (mark == account) mark = null }
-            override fun mark(account: String) { mark = account }
+            override fun mark(account: String, earlier: String?) { mark = account }
             override fun marked() = mark
         }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
@@ -332,7 +332,7 @@ class AppLockKeyFlowTest {
         fake.mark = AccountKeys.account(com.starucation.core.session.AccountScope.person(session))
         fake.unreadable = true
         val m = vm(fake)
-        assertEquals(Screen.Welcome, m.screen.value)
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "unreadable: sign in again, as without a mark (D-139)")
         assertEquals(1, fake.refusedDrops)
         assertNull(fake.mark)
     }

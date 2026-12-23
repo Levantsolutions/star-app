@@ -460,13 +460,18 @@ class AppGraph internal constructor(
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
     private fun wipeAccount(account: String?) = saves.wipe {
-        sessionStore.clear()
-        // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
-        sessionLock.forget()
-        offline.clear()
-        wipeAccountFiles()
-        if (account != null) AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
-        // Every account's data is gone: no refusal waits for a wipe now (D-219). Last, so a failing step keeps the mark.
+        // Each step is tried even when one before it fails, as at the lock's own wipe (D-219, review round 2).
+        try { sessionStore.clear() } finally {
+            // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
+            try { sessionLock.forget() } finally {
+                try { offline.clear() } finally {
+                    try { wipeAccountFiles() } finally {
+                        if (account != null) AccountKeys.forgetChildOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+                    }
+                }
+            }
+        }
+        // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
         RefusedMark.settle(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }
 
@@ -501,9 +506,12 @@ class AppGraph internal constructor(
         }
 
         // Written on the main thread before the refusal's screen, as the lock's own flag is (D-219): a few bytes.
-        override fun mark(account: String) = RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account)
+        override fun mark(account: String, earlier: String?) =
+            RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account, earlier)
 
         override fun marked(): String? = RefusedMark.marked(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+
+        override fun markedKeys(): Set<String> = RefusedMark.keys(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).toSet()
     }
 
     /**

@@ -141,6 +141,36 @@ class RefusedMarkTest {
         assertNull(next.accountRefusals.marked())
     }
 
+    /** IO work held until [release]: what is never released never ran, as when the process ends. */
+    private class HeldIo : kotlinx.coroutines.CoroutineDispatcher() {
+        val held = mutableListOf<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { held += block }
+        fun release() { while (held.isNotEmpty()) held.removeAt(0).run() }
+    }
+
+    @Test
+    fun aMarkTakenFromAScopedShownSessionStillMatchesItsReplacementWithoutASchool() {
+        // Review round 2 (low 4): the shown session has its school; a password change's new session is saved without
+        // one (an answer that leaves it out), and the process ends before the refusal's wipe. The mark holds both keys.
+        val g = graph()
+        val earlier = session(g, "person-r", "token-r")
+        val scoped = earlier.copy(me = earlier.me.copy(schoolId = "school-1"))
+        g.saveSession(scoped)
+        val io = HeldIo()
+        val shown = AppViewModel(app, g, io)
+        repeat(3) { io.release(); shadowOf(Looper.getMainLooper()).idle() } // the start's open
+        assertIs<Screen.Signed>(shown.screen.value)
+        shown.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "token-r")
+        shadowOf(Looper.getMainLooper()).idle() // the wipe waits on the IO threads, never released: the process ends
+        assertEquals(setOf(accountOf(scoped), accountOf(earlier)), g.accountRefusals.markedKeys())
+        g.saveSession(earlier.copy(token = "token-r2")) // the password change's new session, saved without its school
+
+        val (next, m) = nextStart()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "the refused account's replacement never opens")
+        assertNull(next.savedSession())
+        assertNull(next.accountRefusals.marked())
+    }
+
     @Test
     fun aWipeOfEveryAccountAlsoTakesTheMarkedAccountsLastChild() {
         // Review round 1 (low): a sign-out while a refusal's wipe waits settles the mark; the refused account's last

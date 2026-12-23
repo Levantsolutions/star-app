@@ -196,17 +196,21 @@ class AppViewModel @VisibleForTesting constructor(
         // from before the session learnt its school (the screen's session keeps the earlier one until the next start),
         // so either key matches. A sealed session waits for the unlock.
         val refused = graph.accountRefusals.marked()
+        var unread = false
         @Suppress("TooGenericExceptionCaught")
         val saved = if (refused == null) graph.savedSession() else try { graph.savedSession() } catch (e: CancellationException) {
             throw e
         } catch (ignored: Exception) {
+            unread = true
             null
         }
         if (refused != null) {
+            // Any key of the mark against either key of the saved session: a refused account is never taken for another.
             val keys = saved?.let { setOf(AccountScope.person(it), AccountScope.earlierPerson(it)).map(AccountKeys::account) }
-            if (keys == null || refused in keys) {
+            if (keys == null || keys.any(graph.accountRefusals.markedKeys()::contains)) {
                 graph.accountRefusals.drop(refused)
-                return if (saved == null) Screen.Welcome else Screen.SignIn(again = true)
+                // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
+                return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
             }
             graph.accountRefusals.forgetChild(refused)
         }
@@ -445,6 +449,12 @@ class AppViewModel @VisibleForTesting constructor(
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
 
+    /** The shown session's key from before it learnt its school (D-199), when it differs: a refusal's mark holds it too. */
+    private val shownEarlierAccount: String?
+        get() = (_screen.value as? Screen.Signed)?.session?.let { s ->
+            AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
+        }
+
     private val liveAccount: String?
         get() = when (val s = _screen.value) {
             is Screen.Signed -> AccountKeys.account(AccountScope.person(s.session))
@@ -521,7 +531,7 @@ class AppViewModel @VisibleForTesting constructor(
                 live != null && refusedAccount == live -> {
                     // On disk before the wipe is queued: a process end before the wipe still wipes at the next read (D-219).
                     // A commit on the main thread, as the lock's own flag: a few bytes (a StrictMode disk write, accepted).
-                    graph.accountRefusals.mark(live)
+                    graph.accountRefusals.mark(live, shownEarlierAccount)
                     account.reset()
                     recoveryHint.clear()
                     // The concern never waits for a sign-in again: the account key cannot rule out two people matching (D-131).
@@ -688,7 +698,7 @@ class AppViewModel @VisibleForTesting constructor(
                     // The account is read before the screen changes; the screen changes before the wipe's check (D-208).
                     val refusedAccount = liveAccount
                     // On disk before the wipe is queued (D-219). Never null here: a refusal's outcome needs a shown session.
-                    refusedAccount?.let(graph.accountRefusals::mark)
+                    refusedAccount?.let { graph.accountRefusals.mark(it, shownEarlierAccount) }
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                     newSessions.dropRefusedAfterSaves(refusedAccount)

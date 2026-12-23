@@ -48,11 +48,17 @@ interface AccountRefusals {
     /** Only [account]'s last child goes: a refusal for an earlier account while another is in. */
     fun forgetChild(account: String)
 
-    /** On disk until [drop] or [forgetChild] for [account] has run, so a process end cannot skip the wipe (D-219). */
-    fun mark(account: String) = Unit
+    /**
+     * On disk until [drop] or [forgetChild] for [account] has run, so a process end cannot skip the wipe (D-219).
+     * [earlier] is the shown session's key from before it learnt its school, when it has one apart: matched too.
+     */
+    fun mark(account: String, earlier: String? = null) = Unit
 
     /** The account [mark] named and no wipe has settled yet; null for none. */
     fun marked(): String? = null
+
+    /** Every key the mark holds: [marked], and its earlier key when it has one. */
+    fun markedKeys(): Set<String> = setOfNotNull(marked())
 }
 
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
