@@ -245,10 +245,41 @@ class RefusedMarkTest {
     }
 
     @Test
+    fun marksPastTheKeptOnesWipeEveryAccountAtTheNextStart() {
+        // D-221 review (low 3): a refused account whose mark gave way must not open: the next start wipes whole.
+        val g = graph()
+        val x = session(g, "person-x", "token-x")
+        g.saveSession(x)
+        g.accountRefusals.mark(accountOf(x))
+        for (n in 1..16) g.accountRefusals.mark(AccountKeys.account("person-$n"))
+        assertTrue(g.accountRefusals.marks().none { it.first() == accountOf(x) }, "X's own mark gave way")
+
+        val (next, m) = nextStart()
+        assertEquals(Screen.SignIn(again = true), m.screen.value, "X's session never opens")
+        assertNull(next.savedSession())
+        assertEquals(emptyList(), next.accountRefusals.marks())
+    }
+
+    @Test
+    fun withAnotherAccountSavedEachRefusedAccountsChildGoesUnderEveryKey() {
+        // D-221 review (low 2): a mark of two keys, another account's session saved: both keys' last children go.
+        val g = graph()
+        val z = session(g, "person-z", "token-z")
+        g.saveSession(z)
+        ui.edit().putString("displaySize.aaaaaaaaaaaaaaaaaaaaaaaa.child", "h").putString("displaySize.bbbbbbbbbbbbbbbbbbbbbbbb.child", "h").commit()
+        g.accountRefusals.mark("displaySize.aaaaaaaaaaaaaaaaaaaaaaaa", "displaySize.bbbbbbbbbbbbbbbbbbbbbbbb")
+
+        val (next, m) = nextStart()
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals(listOf<String>(), ui.all.keys.filter { it.endsWith(".child") })
+        assertEquals(emptyList(), next.accountRefusals.marks())
+    }
+
+    @Test
     fun eachRefusedAccountHasItsOwnMarkTheNewestSixteenKept() {
         RefusedMark.mark(ui, "a", "a-earlier")
         RefusedMark.mark(ui, "b")
-        RefusedMark.mark(ui, "a", "a-earlier") // marked again: one entry, now the newest
+        RefusedMark.mark(ui, "a") // marked again, by its own key alone: one entry, now the newest, its keys kept
         assertEquals(listOf(listOf("b"), listOf("a", "a-earlier")), RefusedMark.marks(ui))
         RefusedMark.settle(ui, "a-earlier")
         assertEquals(2, RefusedMark.marks(ui).size, "only an account's own key settles its mark")
@@ -260,7 +291,11 @@ class RefusedMarkTest {
         assertEquals(emptyList(), RefusedMark.marks(ui))
         assertEquals(listOf<String>(), ui.all.keys.filter { it.endsWith(".child") }, "every marked key's last child goes")
         for (n in 1..17) RefusedMark.mark(ui, "k$n")
-        assertEquals((2..17).map { listOf("k$it") }, RefusedMark.marks(ui), "the oldest goes past sixteen")
+        assertEquals(listOf(listOf(RefusedMark.ALL)) + (3..17).map { listOf("k$it") }, RefusedMark.marks(ui),
+            "past sixteen the oldest give way to one asking for every account to go")
+        RefusedMark.mark(ui, "k18")
+        assertEquals(16, RefusedMark.marks(ui).size)
+        assertEquals(RefusedMark.ALL, RefusedMark.marks(ui).first().first(), "one such entry")
     }
 
     /** Preferences that pause one read, after it read, so a write can be tried between a read and its write. */
@@ -285,6 +320,7 @@ class RefusedMarkTest {
         assertTrue(marker.isAlive, "B's mark waits for A's settle")
         release.countDown()
         settler.join(5_000); marker.join(5_000)
+        assertTrue(!settler.isAlive && !marker.isAlive, "both ended")
         assertEquals(listOf(listOf("b")), RefusedMark.marks(ui), "B's mark stays")
     }
 

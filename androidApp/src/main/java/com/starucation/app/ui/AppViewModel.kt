@@ -215,13 +215,16 @@ class AppViewModel @VisibleForTesting constructor(
                 val earlier = AccountKeys.account(AccountScope.earlierPerson(s))
                 marks.firstOrNull { keys -> own in keys || keys.first() == earlier }
             }
-            if (saved == null || mine != null) {
+            // Past the kept marks, one asks for every account to go (D-221 review): wiped whole, as for a match.
+            val everyAccount = marks.any { it.first() == com.starucation.app.RefusedMark.ALL }
+            if (saved == null || mine != null || everyAccount) {
                 // Wiped whole: every account's data goes, and with it every mark, each with its last child.
                 graph.accountRefusals.drop((mine ?: marks.last()).first())
                 // A store that could not be read asks to sign in again, as without a mark (D-139); nothing saved, Welcome.
                 return if (saved == null && !unread) Screen.Welcome else Screen.SignIn(again = true)
             }
-            marks.forEach { graph.accountRefusals.forgetChild(it.first()) }
+            // Each refused account's last child, under each of its keys (D-221 review); each mark goes by its own.
+            marks.flatten().forEach(graph.accountRefusals::forgetChild)
         }
         saved ?: return Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
