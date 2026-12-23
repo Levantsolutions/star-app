@@ -192,7 +192,10 @@ data class HomeworkTask(
     val canSubmit: Boolean,
     /** Marked by the teacher (a pupil's task in real mode); the marks are on Grades. */
     val marked: Boolean = false,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's name. */
+    override fun toString() = "HomeworkTask(id=$id, due=${due?.iso()}, submitted=$submitted, marked=$marked)"
+}
 
 data class ApprovalRequest(
     val id: String,
@@ -201,14 +204,20 @@ data class ApprovalRequest(
     val requestedBy: String,
     val amount: Money?,
     val decision: Decision?,
-)
+) {
+    /** Kept out of logs and crash text (SEC-8, D-170): who asked. */
+    override fun toString() = "ApprovalRequest(id=$id, kind=$kind, decision=$decision)"
+}
 
 enum class ApprovalKind { EXPENSE, LEAVE, SIGNATURE, OTHER }
 
 enum class Decision { APPROVED, REJECTED }
 
 /** A document to sign. [childName] is set when a guardian signs for a child. */
-data class SignRequest(val id: String, val title: String, val childName: String?, val due: CalendarDate?, val signed: Boolean)
+data class SignRequest(val id: String, val title: String, val childName: String?, val due: CalendarDate?, val signed: Boolean) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's name. */
+    override fun toString() = "SignRequest(id=$id, due=${due?.iso()}, signed=$signed)"
+}
 
 /** "What needs me now?" for one person (or one child, for guardians). */
 data class TodaySnapshot(
@@ -232,4 +241,7 @@ data class TodayItem(
 }
 
 /** Times are "HH:mm" wall-clock in the school's zone, as the platform's timetable gives them. */
-data class Lesson(val start: String, val end: String, val subject: String, val room: String?, val teacher: String?)
+data class Lesson(val start: String, val end: String, val subject: String, val room: String?, val teacher: String?) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the teacher's name. */
+    override fun toString() = "Lesson(start=$start, end=$end)"
+}

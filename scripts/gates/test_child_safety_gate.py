@@ -65,6 +65,78 @@ class ChildSafetyGateTest(unittest.TestCase):
                 gate.ALLOW_FILE = saved
             self.assertTrue(problems)
 
+    def test_a_value_in_an_exception_message_fails(self):
+        for source in ('throw IllegalStateException("no slip for ${child.name}")', 'error("bad note $note")',
+                       'require(ok) { "refused $reason" }', 'throw JsonShapeException("unknown pupil ${pupil.name}")',
+                       'error("bad note " + note)', "throw IllegalStateException(child.name)",
+                       'throw IllegalStateException("x" + child.name)', "require(ok) { child.name }",
+                       'require(ok) { "a" + reason }', 'check(ok) { "bad ${a}" + b }', 'TODO("x $note")',
+                       'Result.failure(IllegalStateException("$note"))',
+                       'throw IllegalStateException(\n    "no slip for $note"\n)',
+                       'child.name.let { throw JsonShapeException("bad $it") }',
+                       'private fun bad(n: String): Nothing = error("x $n")',
+                       'catch (e: X) { throw IllegalStateException("x $note") }',
+                       'if (e::class == X::class) error("x $note")',
+                       "throw IllegalArgumentException(message = note)", 'throw Error("x $note")',
+                       'throw Throwable("x $note")',
+                       'wire?.let { x }; child.name.let { throw JsonShapeException("bad $it") }',
+                       'require(ok, { "x $note" })', 'require (ok) { "x $note" }',
+                       'check(ok, lazyMessage = { "x $note" })',
+                       "class Oops(message: String) : RuntimeException(message)",
+                       'class Foo { fun f() = a ?: error("x $note") }',
+                       'object Foo : Bar() { val x = a ?: IllegalStateException("$note") }',
+                       'class ApiException(code: String, detail: String) : Exception("$code $detail")',
+                       'throw ApiException("fixed", "x $note")',
+                       'wire?.let { notes.forEach { throw JsonShapeException("bad $it") } }',
+                       "class Oops(m: String = foo()) : RuntimeException(m)",
+                       'wire?.let { notes.forEach { val s = "}"; throw JsonShapeException("bad $it") } }',
+                       'x?.let { val s = "wire?.let {"; throw JsonShapeException("bad $it") }',
+                       "throw object : RuntimeException(note) {}",
+                       'constructor(m: String) : super("x $m")',
+                       "constructor(m: String) : super(m + note)", "constructor(m: String) : super(m.toString())",
+                       'x?.let { val s = "${"wire?.let {"}"; throw JsonShapeException("bad $it") }',
+                       "x?.let { val c = '\"'; val d = \"wire?.let {\"; throw JsonShapeException(\"bad $it\") }",
+                       'x?.let { val r = """a"wire?.let {"""; throw JsonShapeException("bad $it") }'):
+            self.assertTrue(gate.exception_problems(source), source)
+
+    def test_a_json_reader_may_name_its_field(self):
+        for source in ('throw JsonShapeException("missing string \'$name\'")',
+                       'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
+                       'error("no store")', 'Modifier.semantics {\n    if (bad) error(tooShort)\n}',
+                       "class JsonShapeException(message: String) : IllegalArgumentException(message)",
+                       "} catch (e: IllegalStateException) {",
+                       "data class Error(val error: ApiError) : ApiResult<Nothing>",
+                       "class JsonShapeException(message: String) : IllegalArgumentException(message)",
+                       'class Gone : GeneralSecurityException("the app lock key can no longer be used")',
+                       'class NetworkUnavailable(cause: Throwable? = null) : Exception("network unavailable", cause)',
+                       "catch (ignored: IllegalArgumentException) { throw JsonShapeException(name) }",
+                       "class FooException(m: String?) : RuntimeException(m)",
+                       'class FooException(m: String = "x") : RuntimeException(m)',
+                       "constructor(m: String) : super(m)", "constructor(a: Int) : this(a, 0)",
+                       "val c = '}'; throw IllegalStateException(\"fixed\")",
+                       'val s = "${"}"}"; throw IllegalStateException("fixed")',
+                       'class FooException(m: String = "{") : RuntimeException(m)'):
+            self.assertEqual([], gate.exception_problems(source), source)
+
+    def test_a_data_class_with_a_name_needs_its_own_to_string(self):
+        for source in ("data class Pupil(val id: String, val note: String?)\n",
+                       "data class Pupil(var name: String)\n",
+                       "data class Pupil internal constructor(val name: String)\n",
+                       "data class Lesson(val teacher: String?)\n",
+                       "data class Class(val teachers: List<String>)\n",
+                       "data class Pupil(val id: String) // { not a body\ndata class Other(val name: String)\n"):
+            self.assertTrue(gate.data_class_problems(source), source)
+        multi = "data class Pupil(\n    val id: String,\n    val childName: String,\n) : Thing\n"
+        self.assertEqual(1, gate.data_class_problems(multi)[0][0])
+        for source in ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil($id)"\n}\n',
+                       'data class Pupil(val name: String) : A,\n    B {\n    override fun toString() = "Pupil"\n}\n',
+                       "data class Range(val from: Int, val to: Int)\n"):
+            self.assertEqual([], gate.data_class_problems(source), source)
+
+    def test_an_allowance_ends_when_the_declaration_changes(self):
+        before = gate.data_class_problems("data class Timetable(\n    val name: String?,\n)\n")[0][1]
+        after = gate.data_class_problems("data class Timetable(\n    val name: String?,\n    val note: String?,\n)\n")[0][1]
+        self.assertNotEqual(before, after)
 
 if __name__ == "__main__":
     unittest.main()

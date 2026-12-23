@@ -39,7 +39,10 @@ data class EventCounts(val going: Int, val maybe: Int, val notGoing: Int)
 data class EventCharge(val invoiceNumber: String, val status: String)
 
 /** One linked child who sees the event, with the guardian's reply for them. */
-data class EventChild(val studentId: String, val name: String, val response: EventResponse?, val charge: EventCharge?)
+data class EventChild(val studentId: String, val name: String, val response: EventResponse?, val charge: EventCharge?) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's name. */
+    override fun toString() = "EventChild(studentId=$studentId, response=$response)"
+}
 
 /** The event's price. `amount` is null when the platform gives no amount or currency. */
 data class EventFee(val amount: Money?, val dueOn: String?, val awaitingApproval: Boolean)

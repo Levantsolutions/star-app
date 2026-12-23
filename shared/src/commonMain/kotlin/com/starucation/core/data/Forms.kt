@@ -130,7 +130,10 @@ enum class SlipDecision(val wire: String) {
 data class SlipMine(val decision: SlipDecision, val signedAt: String)
 
 /** One of the guardian's linked children on the slip. */
-data class SlipChild(val id: String, val name: String, val mine: SlipMine?)
+data class SlipChild(val id: String, val name: String, val mine: SlipMine?) {
+    /** Kept out of logs and crash text (SEC-8, D-170): the child's name. */
+    override fun toString() = "SlipChild(id=$id, mine=$mine)"
+}
 
 /** The guardian's view of a permission slip (openapi `SlipView`). */
 data class SlipView(

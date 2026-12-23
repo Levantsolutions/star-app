@@ -1,4 +1,5 @@
-"""Child-safety gate (G1): no pupil's or person's data can leak through logs, notifications, file names or URLs.
+"""Child-safety gate (G1): no pupil's or person's data can leak through logs, notifications, file names, URLs,
+exception messages or a model's printed form.
 
 Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin). Fails when the code:
   1. logs: android.util.Log, Log.x(, println(, print(, printStackTrace(, System.out / System.err, Timber;
@@ -8,12 +9,30 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
      from anything but a fixed pattern: literals, UPPER_CASE constants, a random UUID, a stable hash, the clock, or
      the name of a file already built that way;
   4. puts anything but an id, a cursor, a fixed code (`.wire`), a date (`.iso()`) or a number into a URL query or
-     path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin.
-A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason`; every
+     path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin;
+  5. puts a value into an exception's message: the first argument (or `message =`) of any ...Exception(...),
+     Throwable(...), Error(...), AssertionError(...) or NotImplementedError(...), thrown or not, any other argument
+     written as text, error(...) and TODO(...), and the message lambda of require, check, requireNotNull and
+     checkNotNull, read across lines. Only fixed text may stand there, except that a JSON reader (JsonShapeException)
+     may name the field or code it could not read: name or wire, or $it directly inside `wire?.let { }`. The
+     allowance goes by the variable's name, so it trusts those names to hold a field or a code. A throwable class of
+     the app's own that takes a string must be named ...Exception (so its calls are checked) and take one string at
+     most, and its supertype call (or a secondary constructor's super/this call) may pass a parameter on but not
+     build text from it. This reads source text, not
+     types: a throwable that extends another of the app's own, or a message from a function reference, is left to
+     review (D-170);
+  6. declares a data class with a property (val or var; String, a list, set or map of strings) that holds a person's
+     name or free text (name, childName, teacher, teachers, child, collector, note, body, reason, message, feedback,
+     requestedBy, ...) without its own toString: Kotlin's would print it wherever the object is printed. An allowance
+     is keyed on the whole declaration, so it ends when a property is added, renamed or retyped. The rule sees that a
+     toString exists, not what it prints: a reviewer checks that (D-170).
+A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason` (for
+rule 5 the whole call and for rule 6 the whole declaration, whitespace collapsed); every
 entry needs a reason and must still match a line, so a stale entry fails too. The gate tests its own rules on every
 run against planted violations (self_test), so a rule that stops catching them fails the build.
 Standard library only.
 """
+import functools
 import re
 import sys
 
@@ -38,6 +57,16 @@ SAFE_URL_VALUE = re.compile(
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
+PERSON_PROPERTY = (r"name|childName|studentName|pupilName|teacher|teachers|teacherName|requestedBy|decidedBy|child|"
+                   r"collector|collectorName|author|authorName|sender|senderName|from|message|note|notes|body|reason|comment|"
+                   r"feedback|answer|text|email|phone|displayName|fullName|firstName|lastName")
+PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
+                         r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
+DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
+                        r"(?:constructor\s*)?\(")
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|Throwable|Error|AssertionError|"
+                            r"NotImplementedError|error|TODO)\s*\(")
+LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
@@ -106,6 +135,308 @@ def unsafe_url_values(expr: str) -> list:
         if bad_url_value(rest):
             bad.append(rest)
     return bad
+
+
+def code_only(text: str) -> str:
+    """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are."""
+    out, i, n = [], 0, len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+        elif c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
+    """The index just past the [close_c] that closes the [open_c] at [start] (text in strings skipped), or len(text)."""
+    plain = strings_blanked(text)
+    depth = 0
+    for i in range(start, len(plain)):
+        c = plain[i]
+        if c == open_c:
+            depth += 1
+        elif c == close_c:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(plain)
+
+
+def top_level_args(inner: str) -> list:
+    args, depth, cur, in_str = [], 0, "", False
+    for i, c in enumerate(inner):
+        if in_str:
+            if c == '"' and inner[i - 1] != "\\":
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+            continue
+        cur += c
+    if cur.strip():
+        args.append(cur.strip())
+    return args
+
+
+def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
+    """What [expr], an exception's message, puts in beyond fixed text: each value, or the expression if it is not text."""
+    out = []
+    for part in re.split(r"\s\+\s", expr.strip()):
+        part = part.strip()
+        if not (part.startswith('"') and part.endswith('"')):
+            if not (kind == "JsonShapeException" and part in ("name", "wire")):
+                out.append(part)
+            continue
+        for a, b in TEMPLATE.findall(part):
+            value = (a or b).strip()
+            safe = kind == "JsonShapeException" and (
+                value in ("name", "wire") or (value == "it" and in_wire_let))
+            if not safe:
+                out.append(value)
+    return out
+
+
+CHAR_LITERAL = re.compile(r"'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'")
+
+
+@functools.lru_cache(maxsize=8)
+def strings_blanked(code: str) -> str:
+    """[code] with the text of every string, raw string and char literal blanked (same length, newlines kept), so
+    braces, parentheses and words in text are not read as code. Code inside a template, "${...}", stays code."""
+    out = list(code)
+    n, i = len(code), 0
+    stack = []  # open contexts: ("str"|"raw", None) for text, ("tpl", depth) for a template's code
+
+    def blank(j):
+        if out[j] != "\n":
+            out[j] = " "
+
+    while i < n:
+        ctx = stack[-1][0] if stack else "code"
+        c = code[i]
+        if ctx in ("str", "raw"):
+            if ctx == "str" and c == "\\":
+                blank(i)
+                if i + 1 < n:
+                    blank(i + 1)
+                i += 2
+                continue
+            if code.startswith("${", i):
+                stack.append(["tpl", 0])
+                i += 2
+                continue
+            if ctx == "raw" and code.startswith('"""', i):
+                stack.pop()
+                i += 3
+                continue
+            if ctx == "str" and c == '"':
+                stack.pop()
+                i += 1
+                continue
+            blank(i)
+            i += 1
+            continue
+        # code (top level or inside a template)
+        if code.startswith('"""', i):
+            stack.append(["raw", None])
+            i += 3
+            continue
+        if c == '"':
+            stack.append(["str", None])
+            i += 1
+            continue
+        if c == "'":
+            m = CHAR_LITERAL.match(code, i)
+            if m:
+                for j in range(i + 1, m.end() - 1):
+                    blank(j)
+                i = m.end()
+                continue
+        if ctx == "tpl":
+            if c == "{":
+                stack[-1][1] += 1
+            elif c == "}":
+                if stack[-1][1] == 0:
+                    stack.pop()
+                    i += 1
+                    continue
+                stack[-1][1] -= 1
+        i += 1
+    return "".join(out)
+
+
+def inside_wire_let(code: str, pos: int) -> bool:
+    """True when the innermost braces around [pos] are those of `wire?.let { }` (so `$it` is the wire code)."""
+    plain = strings_blanked(code)  # cached; read left to right, so its first [pos] characters are the prefix's
+    depth, i = 0, pos - 1
+    while i >= 0:
+        c = plain[i]
+        if c == "}":
+            depth += 1
+        elif c == "{":
+            if depth == 0:
+                return bool(re.search(r"\bwire\?\.let\s*$", plain[max(0, i - 64):i]))
+            depth -= 1
+        i -= 1
+    return False
+
+
+def message_of(args: list) -> str | None:
+    """The message among a throwable's arguments: the first one, or the one named message."""
+    for arg in args:
+        named = re.match(r"^message\s*=\s*(.*)$", arg, re.S)
+        if named:
+            return named.group(1)
+    if args and not re.match(r"^\w+\s*=", args[0]):
+        return args[0]
+    return None
+
+
+def exception_problems(text: str) -> list:
+    """Values put into an exception's message anywhere in [text] (rule 5), and throwables of the app's own not named
+    ...Exception: (line, key, problem). The key is the whole call, whitespace collapsed, so an allowance ends when the
+    message changes."""
+    code = code_only(text)
+    plain = strings_blanked(code)
+    out = []
+
+    def report(start: int, end: int, kind: str, values: list) -> None:
+        n = code.count("\n", 0, start) + 1
+        key = " ".join(code[start:end].split())
+        for value in values:
+            out.append((n, key, f"exception message with a value in it ({kind}): {value}"))
+
+    for m in EXCEPTION_CALL.finditer(code):
+        kind = m.group(1)
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        before = plain[line_start:m.start()]
+        # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
+        # the same with the supertype on the next line, `) : IllegalStateException(m)`.
+        # A named class's or object's header (its parameters may hold `?` and `=`, but not a body's `{`), or the
+        # header's last line; an anonymous `object : X(...)` is a call like any other.
+        supertype = re.search(r"(\b(class|object)\s+\w+(\s*<[^>]*>)?([^{]*?\))?|^\s*\))\s*(?<!\?):\s*$", before)
+        if re.search(r"\bclass\s+$", before):
+            continue  # the declaration of a class with that name
+        end = balanced(code, m.end() - 1, "(", ")")
+        args = top_level_args(code[m.end():end - 1])
+        if supertype:
+            # A class's own supertype call: passing one parameter on as it is, `: IllegalStateException(m)`, is fine
+            # (its callers are checked); building the message from parameters, `: Exception("$code $detail")`, is not.
+            if len(args) >= 1 and not re.match(r"^\w+$", args[0].strip()):
+                report(m.start(), end, kind, message_values(kind, args[0], False))
+            continue
+        opened = code.rfind("semantics", 0, m.start())
+        if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
+            continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
+        message = message_of(args)
+        values = message_values(kind, message, inside_wire_let(code, m.start())) if message is not None else []
+        # Any other argument written as text with a value in it carries that value too.
+        for arg in args:
+            text = re.sub(r"^\w+\s*=\s*", "", arg, count=1)
+            if text is not message and text != message and text.startswith('"'):
+                values += message_values(kind, text, False)
+        report(m.start(), end, kind, values)
+    for m in re.finditer(r"\bconstructor\s*\(", code):
+        params_end = balanced(code, m.end() - 1, "(", ")")
+        call = re.match(r"\s*:\s*(super|this)\s*\(", code[params_end:])
+        if call:
+            start = params_end + call.start(1)
+            end = balanced(code, params_end + call.end() - 1, "(", ")")
+            # A value built here from the parameters ("$m", m + note, m.toString()) would become a throwable's message
+            # (super) or reach the primary constructor (this); a parameter passed on as it is, or a number, is fine.
+            for arg in top_level_args(code[params_end + call.end():end - 1]):
+                arg = re.sub(r"^\w+\s*=\s*", "", arg.strip(), count=1)
+                if re.match(r"^(\w+|-?\d[\w.]*)$", arg):
+                    continue
+                if call.group(1) == "super" or '"' in arg:
+                    report(start, end, call.group(1), message_values(call.group(1), arg, False))
+    for m in LAZY_CHECK.finditer(code):
+        end = balanced(code, m.end() - 1, "(", ")")
+        bodies = []
+        for arg in top_level_args(code[m.end():end - 1])[1:]:
+            lam = re.match(r"^(?:lazyMessage\s*=\s*)?\{(.*)\}$", arg, re.S)
+            if lam:
+                bodies.append(lam.group(1))
+        rest = re.match(r"\s*\{", code[end:])
+        stop = end
+        if rest:
+            open_at = end + rest.end() - 1
+            stop = balanced(code, open_at, "{", "}")
+            bodies.append(code[open_at + 1:stop - 1])
+        for body in bodies:
+            report(m.start(), stop, m.group(1), message_values(m.group(1), body, False))
+    for m in re.finditer(r"\bclass\s+(\w+)[^(:{\n]*\(", code):
+        params_end = balanced(code, m.end() - 1, "(", ")")
+        params = code[m.end():params_end - 1]
+        parent = re.match(r"\s*:\s*(?:[\w.]*\.)?(\w*Exception|Throwable|Error|\w+Error)\s*\(", code[params_end:])
+        if not parent:
+            continue
+        strings = len(re.findall(r":\s*String\??", params))
+        n = code.count("\n", 0, m.start()) + 1
+        key = " ".join(code[m.start():params_end].split())
+        if strings and not m.group(1).endswith("Exception"):
+            out.append((n, key, f"a throwable of the app's own not named ...Exception: {m.group(1)}"))
+        if strings > 1:
+            out.append((n, key, f"a throwable of the app's own with more than one string, so more than its message: {m.group(1)}"))
+    return out
+
+
+def declaration(text: str, m) -> tuple:
+    """The whole parameter list of the data class at [m], whitespace collapsed (its allow-list key), and its end."""
+    end = balanced(text, m.end() - 1, "(", ")")
+    return " ".join(text[m.start():end].split()), end
+
+
+def data_class_problems(text: str) -> list:
+    """Data classes holding a person's name or free text with no toString of their own (rule 6): (line, key, problem).
+    The key is the whole declaration, so an allowance ends when a parameter is added, renamed or retyped."""
+    code = code_only(text)
+    out = []
+    for m in DATA_CLASS.finditer(code):
+        key, end = declaration(code, m)
+        held = sorted(set(x.group(1) for x in PERSON_TEXT.finditer(code[m.end():end - 1])))
+        if not held:
+            continue
+        body = ""
+        header = re.match(r"[^{}]*?\{", code[end:])
+        if header and not re.search(r"\n\s*\n|\b(class|fun|val|var|object|interface)\b", header.group(0)):
+            open_at = end + header.end() - 1
+            body = code[open_at:balanced(code, open_at, "{", "}")]
+        if not re.search(r"\boverride\s+fun\s+toString\(", body):
+            n = code.count("\n", 0, m.start()) + 1
+            out.append((n, key, f"data class {m.group(1)} holds {', '.join(held)} but has no toString of its own"))
+    return out
 
 
 def check_line(line: str) -> list:
@@ -205,6 +536,15 @@ PLANTED = {
     'api.call(X, token, query = "search=" + typed)': "URL query",
     "api.call(X, token, pathId = pupil.email)": "URL path",
     'openInBrowser(context, origin + "/pupil/" + child.name)': "browser",
+    'throw IllegalStateException("no slip for ${child.name}")': "exception",
+    'error("bad note $note")': "exception",
+    'require(ok) { "refused $reason" }': "exception",
+    'throw JsonShapeException("unknown pupil ${pupil.name}")': "exception",
+    'error("bad note " + note)': "exception",
+    "require(ok) { child.name }": "exception",
+    'private fun bad(n: String): Nothing = error("x $n")': "exception",
+    "throw IllegalArgumentException(message = note)": "exception",
+    'throw Error("x $note")': "exception",
     "openInBrowser(context, o + target.path) } }": "browser",
 }
 
@@ -229,19 +569,31 @@ SAFE = [
     "FilePart(it.type.attachmentName, it.type.mime, it.bytes)",
     "require(pathId == null || isPathId(pathId))",
     'openInBrowser(context, "https://play.google.com/store/apps/details?id=com.starucation.app")',
+    'this[name] as? JsonObject ?: throw JsonShapeException("missing object \'$name\'")',
+    'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
+    'require(Regex("^[A-Z]{3}$").matches(currency)) { "not an ISO 4217 code" }',
+    'error("no store")',
 ]
+
+PLANTED_MODEL = "data class Pupil(val id: String, val name: String)\n"
+SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil(id=$id)"\n}\n'
+              "data class Range(val from: Int, val to: Int)\n")
 
 
 def self_test() -> list:
     problems = []
     for line, kind in PLANTED.items():
-        found = check_line(line)
+        found = check_line(line) + [p for _, _, p in exception_problems(line)]
         if not any(kind.split()[0].lower() in p.lower() for p in found):
             problems.append(f"self-test: the planted {kind} violation was not caught: {line}")
     for line in SAFE:
-        found = check_line(line)
+        found = check_line(line) + [p for _, _, p in exception_problems(line)]
         if found:
             problems.append(f"self-test: a safe line was refused: {line} ({found})")
+    if not data_class_problems(PLANTED_MODEL):
+        problems.append("self-test: the planted data class without its own toString was not caught")
+    if data_class_problems(SAFE_MODEL):
+        problems.append(f"self-test: a safe data class was refused: {data_class_problems(SAFE_MODEL)}")
     return problems
 
 
@@ -254,7 +606,8 @@ def main() -> None:
         r = rel(path)
         if not (r.startswith(SCOPE) and path.suffix == ".kt"):
             continue
-        for n, line, problem in check_source(read_text(path) or ""):
+        text = read_text(path) or ""
+        for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
             if key in allowed:
                 used.add(key)
