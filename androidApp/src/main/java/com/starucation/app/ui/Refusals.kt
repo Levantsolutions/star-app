@@ -47,19 +47,24 @@ internal class Refusals {
     @Synchronized
     fun newest(): String? = accounts.values.lastOrNull()
 
-    /** The token's SHA-256 as lower-case hex, in one pass (D-215; HexFormat needs API 34, the app runs from 26). */
-    private fun hash(token: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray())
-        val out = CharArray(digest.size * 2)
-        for ((k, b) in digest.withIndex()) {
-            val v = b.toInt() and BYTE_MASK
-            out[2 * k] = HEX[v ushr NIBBLE]
-            out[2 * k + 1] = HEX[v and NIBBLE_MASK]
-        }
-        return String(out)
-    }
+    private fun hash(token: String): String = tokenKey(token)
 
     companion object {
+        /**
+         * The token's SHA-256 as lower-case hex, in one pass (D-215; HexFormat needs API 34, the app runs from 26): the
+         * one-way form a token is matched by, also the locked session's (D-225).
+         */
+        fun tokenKey(token: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray())
+            val out = CharArray(digest.size * 2)
+            for ((k, b) in digest.withIndex()) {
+                val v = b.toInt() and BYTE_MASK
+                out[2 * k] = HEX[v ushr NIBBLE]
+                out[2 * k + 1] = HEX[v and NIBBLE_MASK]
+            }
+            return String(out)
+        }
+
         const val KEPT = 16
         private const val HEX = "0123456789abcdef"
         private const val BYTE_MASK = 0xFF

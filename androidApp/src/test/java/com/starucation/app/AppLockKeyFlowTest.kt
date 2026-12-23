@@ -101,7 +101,12 @@ class AppLockKeyFlowTest {
             override fun write(name: String, value: String) = Unit
             override fun clear() = Unit
         }
-        override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
+        /** Runs inside a read's entering of the session, just after its token was noted (D-225). */
+        var duringRead: (() -> Unit)? = null
+        override fun checkoutMemory(s: SchoolSession): CheckoutMemory {
+            duringRead?.let { duringRead = null; it() }
+            return CheckoutMemory.None
+        }
         override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
         override val sessionLock = object : SessionLock {
             override fun lockedSession(): LockedSession? =
@@ -469,6 +474,36 @@ class AppLockKeyFlowTest {
         assertTrue(m.locking.lockNow())
         m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertEquals(AccountKeys.account(com.starucation.core.session.AccountScope.person(session)) to null, fake.lastMark, "one key")
+    }
+
+    @Test
+    fun aRefusalDuringAnUnlocksReadThatLearntTheSchoolEndsTheAccount() {
+        // D-225 (D-223's low): shown without its school, saved with it since (D-199), locked under its earlier key; the
+        // unlock's read notes the token under the key with the school; a refusal for that token answers inside the read.
+        // The locked session's own token: it ends, never shown, its mark holding both keys.
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        val read = session.copy(me = session.me.copy(schoolId = "school-1"))
+        fake.saved = read
+        assertTrue(m.locking.lockNow())
+        fake.open = true
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        fake.duringRead = { m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T") }
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertIs<Screen.Refused>(m.screen.value, "the account ends")
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(
+            AccountKeys.account(com.starucation.core.session.AccountScope.person(session)) to
+                AccountKeys.account(com.starucation.core.session.AccountScope.person(read)),
+            fake.lastMark,
+            "the mark holds the key the token has now too, so its last child goes",
+        )
     }
 
     @Test
