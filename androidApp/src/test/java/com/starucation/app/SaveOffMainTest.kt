@@ -15,7 +15,9 @@ import com.starucation.core.net.HttpResponse
 import com.starucation.core.net.HttpTransport
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,7 +82,12 @@ class SaveOffMainTest {
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
         override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
-        override fun dropRefusedSession(personId: String?) { saved = null }
+        /** The wipes and the lock key's preparations, in the order they ran (D-206). */
+        val lockOrder = mutableListOf<String>()
+        override fun dropRefusedSession(personId: String?) {
+            saved = null; lockOrder += "drop"
+            events += if (io.onIo.get()) "drop:$personId" else "drop-on-main:$personId"
+        }
         override fun offlineStore(s: SchoolSession): OfflineStore = also { entered++ }.let { object : OfflineStore {
             override fun read(name: String): String? = null
             override fun write(name: String, value: String) = Unit
@@ -96,7 +103,7 @@ class SaveOffMainTest {
             override fun closeLock() { closed++ }
             override fun forgetLockedSession() = Unit
             override fun forgetLockedAccount() = Unit
-            override fun prepareLock() = Unit
+            override fun prepareLock() { lockOrder += "prepare" }
         }
     }
 
@@ -298,6 +305,79 @@ class SaveOffMainTest {
         assertEquals(listOf("clear", "save:T-u1"), fake.events)
         assertEquals("T-u1", fake.saved?.token)
         assertIs<Screen.Signed>(m.screen.value)
+    }
+
+    @Test
+    fun aRefusalWipesTheAccountOnTheIoThreadsNotTheMainThread() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        assertIs<Screen.Signed>(m.screen.value)
+        io.held = mutableListOf()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        assertIs<Screen.Refused>(m.screen.value)
+        assertEquals(emptyList(), fake.events, "the wipe waits for the IO threads (D-206)")
+        io.release(); idle()
+        assertEquals(listOf("drop:u1"), fake.events, "the account read before the screen changed is the one wiped")
+        assertNull(fake.saved)
+    }
+
+    @Test
+    fun aRefusalsWipeRunsBeforeTheNextSignInsSaveEvenWhenTheIoThreadsAreLate() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        io.held = mutableListOf()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.startAgain()
+        answers(fake, id = "u2")
+        m.signIn("someone else", "secret"); idle()
+        m.submitCode("123456"); idle()
+        // Without the saves' lock both would be waiting here, and the wipe, run last, would remove the new session.
+        io.releaseNewestFirst(); idle()
+        assertEquals(listOf("drop:u1", "save:T-u2"), fake.events)
+        assertEquals("T-u2", fake.saved?.token)
+        assertIs<Screen.Signed>(m.screen.value)
+        assertEquals(listOf("drop", "prepare"), fake.lockOrder, "the new sign-in's lock key is made after the wipe, never deleted by it")
+    }
+
+    @Test
+    fun aRefusalsWipeStillRunsWhenTheScreenGoesWhileItWaits() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        io.held = mutableListOf()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        m.viewModelScope.cancel() // the activity finished while the wipe waited
+        io.release(); idle()
+        assertEquals(listOf("drop:u1"), fake.events)
+    }
+
+    @Test
+    fun aRefusalAfterTheScreenWentStillWipes() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        m.viewModelScope.cancel()
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY); idle()
+        assertEquals(listOf("drop:u1"), fake.events)
+    }
+
+    @Test
+    fun anAccountRefusalWipesOnTheIoThreadsToo() {
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        fake.queue += HttpResponse(403, PLATFORM + JSON, """{"error":"forbidden","code":"student_web_only"}""")
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle() // the new password stands, the app may not
+        assertIs<Screen.Refused>(m.screen.value)
+        assertEquals(listOf("drop:u1"), fake.events, "wiped once, on the IO threads, not \"drop-on-main\" (D-206)")
     }
 
     @Test
