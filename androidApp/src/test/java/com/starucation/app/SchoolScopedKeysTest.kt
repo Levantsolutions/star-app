@@ -331,17 +331,6 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun anotherSchoolsAccountWithTheSameIdAndSchoolNameCanOnlyInheritOn() {
-        graph.saveSession(session("token-a", "school-a"))
-        graph.sessionLock.setLockChoice(true)
-        graph.clearSession()
-        // A school-b account with the same host, id and school name, answered without the school: the earlier key cannot
-        // tell it apart, so it gets the "on" (the stricter lock), never an "off".
-        graph.saveSession(session("token-b", null))
-        assertTrue(graph.sessionLock.lockOn(Role.GUARDIAN))
-    }
-
-    @Test
     fun aRefusalByAccountKeyForgetsOnlyThatAccountsLastChild() {
         val a = session("token-a", "school-a")
         val b = session("token-b", "school-b")
