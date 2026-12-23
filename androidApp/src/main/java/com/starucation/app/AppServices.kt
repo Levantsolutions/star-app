@@ -8,6 +8,8 @@ import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What the app's ViewModel needs from the app graph: the platform, the saved session, the account's stores and the
@@ -79,6 +81,15 @@ interface SessionLock {
      */
     val closes: Int get() = 0
 
+    /**
+     * Every lock made in any window, counted (D-227): the key is every window's, so a window still showing the sealed
+     * session locks too when another window locks. A count only, nothing of the session.
+     */
+    val windowLocks: StateFlow<Int> get() = NoWindowLocks
+
+    /** A window locked the sealed session ([windowLocks]). */
+    fun noteWindowLock() = Unit
+
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
 
@@ -121,3 +132,6 @@ interface SignOutsSettling {
 fun interface SchoolLearning {
     fun learn(s: SchoolSession, schoolId: String)
 }
+
+/** The [SessionLock.windowLocks] of a lock with no windows to tell: it never changes. */
+private val NoWindowLocks: StateFlow<Int> = MutableStateFlow(0)

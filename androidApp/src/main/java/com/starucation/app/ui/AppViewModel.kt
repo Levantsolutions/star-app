@@ -35,6 +35,7 @@ import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -607,15 +608,36 @@ class AppViewModel @VisibleForTesting constructor(
             // Every lock counts, also one while already locked: an unlock still on its way then shows nothing (D-217).
             val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
+            lock(s)
+            graph.sessionLock.closeLock()
+            // The other windows showing the session lock too (D-227). Told after this window's screen moved, so its own
+            // watch finds it locked already.
+            graph.sessionLock.noteWindowLock()
+            return true
+        }
+
+        private fun lock(s: Screen.Signed) {
             locks++
             account.reset()
             recoveryHint.clear()
             dropKept()
-            graph.sessionLock.closeLock()
             // Only the account's one-way key stays, so a refusal arriving while locked is matched to it (D-208).
             locked = LockedKeys.of(s.session)
             _screen.value = Screen.Locked(s.session.me.role)
-            return true
+        }
+
+        init {
+            // Another window locked (D-227): the key is every window's and was closed there, so a sealed session still
+            // shown here leaves memory too, and this window's lock asks for the key. The key is not closed again: an
+            // unlock another window made since keeps its key. Only locks after this window began count (not the count before).
+            val before = graph.sessionLock.windowLocks.value
+            viewModelScope.launch {
+                graph.sessionLock.windowLocks.filter { it > before }.collect {
+                    // A window on its lock stays so; an unlock of its own still reading sees the key closed (unlocked()).
+                    val now = _screen.value as? Screen.Signed ?: return@collect
+                    if (graph.sessionLock.sealsSession()) lock(now)
+                }
+            }
         }
 
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
@@ -643,12 +665,18 @@ class AppViewModel @VisibleForTesting constructor(
                 // what sign-out wipes gone (D-153). A store that cannot be read now (the exception above) only asks to
                 // sign in again and sweeps nothing, as at a start (D-139): it may be a moment's failure.
                 if (_screen.value !is Screen.Locked) return@launch
-                if (opened == null || locks != lockedAt) {
+                // The session was read, but the key was closed since this unlock began (another window's lock, D-227
+                // review): what was read never shows with the key closed. Its turn back can come before that lock's
+                // word reaches this window, so the close itself is what counts. Only while the session is still sealed:
+                // the read's own reseal may turn the lock off (a lock choice reset), which also closes the key (re-verifier).
+                val closedUnder = opened is Screen.Signed && graph.sessionLock.closes != closedAt && graph.sessionLock.sealsSession()
+                if (opened == null || locks != lockedAt || closedUnder) {
                     // Locked again on its way (five minutes in the background, or the return after them): what it read
                     // is dropped, so nothing shows under the activity's lock, and the next unlock asks for the key. The
-                    // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217).
+                    // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217), or
+                    // it was closed already under the read (D-227): a prompt since keeps the key it opened.
                     dropKept()
-                    if (unlocks == mine) graph.sessionLock.closeLock()
+                    if (unlocks == mine && !closedUnder) graph.sessionLock.closeLock()
                     // The read noted the token under the session as read (its school perhaps learnt since the lock): the
                     // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).
                     (opened as? Screen.Signed)?.let { locked = LockedKeys.of(it.session) }
