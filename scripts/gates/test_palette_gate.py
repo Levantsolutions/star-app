@@ -91,6 +91,13 @@ class PaletteGateTest(unittest.TestCase):
             'val c = "red".toColorInt()\n': [1],
             "val c = 0xFF00FF00.toInt()\n": [1],
             'val c = Color(red = f(")"), green = 1f, blue = b)\n': [1],  # a bracket in a string never ends the call
+            # From the cold review (D-211):
+            "val c = Color.valueOf(0x7F00FF00)\nval d = Color.valueOf(\n 0x7F00FF00\n)\n": [1, 2],
+            "val c = androidx.compose.ui.graphics.Color(\n1f, 0f, 0f)\n": [1],
+            'val c = Color(\n g("${f(")")}"), red = 1f, green = 0f, blue = 0f)\n': [1],
+            'val c = Color(\n g("""a")b"""), red = 1f, green = 0f, blue = 0f)\n': [1],
+            "val c = Color(+1f, 0f, 0f)\nval d = Color(\n-(1f), 0f, 0f)\n": [1, 2],
+            "val c = 0xFF_00_FF_00.toInt()\n": [1],
         }
         for src, lines in cases.items():
             with self.subTest(src=src):
@@ -106,8 +113,16 @@ class PaletteGateTest(unittest.TestCase):
             "val f = BrandColor(1f, 0f, 0f)\n"
             "import android.graphics.Color as AColor\nval g = AColor.valueOf(packed)\nval h = AColor(argb)\n"
             'val i = Color(\n    "(1f, 0f, 0f)".length,\n)\n'
+            'val j = "$hex".toColorInt()\nval k = "#${hex}".toColorInt()\n'
         )
         self.assertEqual([], found(src))
+
+    def test_a_long_number_is_read_in_linear_time(self):
+        import time
+        start = time.time()
+        for _ in range(20):
+            found("val x = Color(" + "1" * 1990 + "x)\n")
+        self.assertLess(time.time() - start, 2.0, "one way to read each number: no backtracking (D-211 review)")
 
     def test_line_numbers_hold_after_a_block_comment(self):
         self.assertEqual([4], found("/*\n two\n three */\nval c = Color.Blue\n"))
