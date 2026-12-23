@@ -145,6 +145,17 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
 
+    def test_code_on_a_line_that_starts_inside_a_template_is_read_as_code(self):
+        # D-210, from the third re-verifier: such a line is read both ways, and every finding kept.
+        for src in ('val s = "${\n  File(dir, child.name)\n}"', 'val s = """${\n  openInBrowser(c, url)\n}"""',
+                    'val s = "${ f(\n  File(dir, child.name)) }"'):
+            with self.subTest(src=src):
+                self.assertTrue(gate.check_source(src), src)
+
+    def test_a_comment_spanning_lines_inside_a_template_keeps_the_count(self):
+        src = 'val s = """${ /* a\n b */ x }\nmore\n""" ; File(dir, child.name)'
+        self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
+
     def test_a_raw_string_ending_in_extra_quotes_closes_once(self):
         for src in ('val s = """a"""" ; File(dir, child.name)', 'val s = """a""""" ; File(dir, child.name)'):
             with self.subTest(src=src):
@@ -167,12 +178,12 @@ class ChildSafetyGateTest(unittest.TestCase):
         self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
 
     def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
-        real = gate.line_view
-        gate.line_view = lambda text: real(text)[1:]
+        real = gate.line_views
+        gate.line_views = lambda text: tuple(v[1:] for v in real(text))
         try:
             found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
         finally:
-            gate.line_view = real
+            gate.line_views = real
         self.assertTrue(found, "every line is checked as written, the comment too")
 
     def test_a_json_reader_may_name_its_field(self):
