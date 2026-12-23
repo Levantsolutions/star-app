@@ -86,6 +86,8 @@ Open or blocked, and why:
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
   - a window still opening (Starting) when another locks is not told, so it can show the session with the key closed, as on main before (D-227).
   - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped and its button asks again (D-217, D-227; fails safe).
+  - a 401 in another window during an unlock's read: the read may show the session with its dead token; its next request goes to sign-in, as on main (D-227).
+  - two windows on the lock, one unlocks and its reseal turns the lock off (a lock choice reset): the other window's button then finds the key gone and signs in again, wiping what sign-in again wipes (fails safe; as on main for two windows locked apart, now more likely as one lock locks both; D-227).
 
 Owner items (only the owner can do these):
 
