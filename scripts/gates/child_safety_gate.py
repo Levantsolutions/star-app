@@ -138,35 +138,76 @@ def unsafe_url_values(expr: str) -> list:
 
 
 def code_only(text: str) -> str:
-    """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are."""
+    """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
+    strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
+    taken for the start of a string or a comment (D-183)."""
     out, i, n = [], 0, len(text)
-    in_str = False
+    stack = []  # open contexts: "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
+        ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
         c = text[i]
-        if in_str:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
+        if ctx in ("str", "raw"):
+            if ctx == "str" and c == "\\" and i + 1 < n:
+                out.append(text[i:i + 2])
                 i += 2
-                continue
-            if c == '"':
-                in_str = False
-            i += 1
+            elif text.startswith("${", i):
+                stack.append(["tpl", 0])
+                out.append("${")
+                i += 2
+            elif ctx == "raw" and text.startswith('"""', i):
+                j = i + 3
+                while j < n and text[j] == '"':
+                    j += 1  # a raw string may end in extra quotes: the last three close it
+                stack.pop()
+                out.append(text[i:j])
+                i = j
+            elif ctx == "str" and c == '"':
+                stack.pop()
+                out.append(c)
+                i += 1
+            else:
+                out.append(c)
+                i += 1
+            continue
+        # code (top level or inside a template)
+        if text.startswith('"""', i):
+            stack.append("raw")
+            out.append('"""')
+            i += 3
         elif c == '"':
-            in_str = True
+            stack.append("str")
             out.append(c)
             i += 1
+        elif c == "'" and CHAR_LITERAL.match(text, i):
+            m = CHAR_LITERAL.match(text, i)
+            out.append(m.group(0))
+            i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
             j = n if j < 0 else j
             out.append(" " * (j - i))
             i = j
         elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            j = n if j < 0 else j + 2
+            # Kotlin's block comments nest: `/* a /* b */ c */` is one comment.
+            j, depth = i + 2, 1
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
             i = j
         else:
+            if stack and stack[-1] not in ("str", "raw"):
+                if c == "{":
+                    stack[-1][1] += 1
+                elif c == "}":
+                    if stack[-1][1] == 0:
+                        stack.pop()
+                    else:
+                        stack[-1][1] -= 1
             out.append(c)
             i += 1
     return "".join(out)
@@ -257,8 +298,13 @@ def strings_blanked(code: str) -> str:
                 i += 2
                 continue
             if ctx == "raw" and code.startswith('"""', i):
+                j = i + 3
+                while j < n and code[j] == '"':
+                    j += 1  # a raw string may end in extra quotes: they are its text, the last three close it
+                for k in range(i, j - 3):
+                    blank(k)
                 stack.pop()
-                i += 3
+                i = j
                 continue
             if ctx == "str" and c == '"':
                 stack.pop()
@@ -296,18 +342,42 @@ def strings_blanked(code: str) -> str:
     return "".join(out)
 
 
+WIRE_LET = "wire?.let"
+WIRE_LET_MAX_GAP = 64  # whitespace between `let` and `{`: a line break and its indentation, never more
+KOTLIN_SPACE = " \t\r\n\f"
+# In the wire lambda's own code before the message: what could bring another `it` into scope.
+OTHER_IT = re.compile(r"->|(?<![\w$])(fun|for|val|var)(?![\w$])")
+
+
+def opens_wire_let(plain: str, brace: int) -> bool:
+    """True when the `{` at [brace] opens `wire?.let { }`: at most WIRE_LET_MAX_GAP whitespace characters back to
+    `wire?.let`, and `wire` a whole name (`x.wire` is, `rewire` and the label in `this@wire` are not)."""
+    end, stop = brace, max(0, brace - WIRE_LET_MAX_GAP)
+    while end > stop and plain[end - 1] in KOTLIN_SPACE:
+        end -= 1  # past the bound, `wire?.let` cannot end here: more whitespace is not taken as the wire's braces
+    start = end - len(WIRE_LET)
+    return start >= 0 and plain[start:end] == WIRE_LET and not (start > 0 and (plain[start - 1].isalnum() or plain[start - 1] in "_@"))
+
+
 def inside_wire_let(code: str, pos: int) -> bool:
-    """True when the innermost braces around [pos] are those of `wire?.let { }` (so `$it` is the wire code)."""
+    """True when the innermost braces around [pos] are those of `wire?.let { }` and nothing in them before [pos], at
+    their own level, could make `$it` mean anything but the wire code. Erring toward refusing, the allowance goes when
+    that code has an arrow (the lambda names its parameter, in any form: plain, in parentheses or backticks, annotated,
+    with a trailing comma) or binds a name (`val`, `var`, `for`, a local or anonymous `fun`), so another `it` could be
+    in scope."""
     plain = strings_blanked(code)  # cached; read left to right, so its first [pos] characters are the prefix's
-    depth, i = 0, pos - 1
+    depth, i, own = 0, pos - 1, []
     while i >= 0:
         c = plain[i]
         if c == "}":
             depth += 1
         elif c == "{":
             if depth == 0:
-                return bool(re.search(r"\bwire\?\.let\s*$", plain[max(0, i - 64):i]))
+                level = "".join(reversed(own))
+                return opens_wire_let(plain, i) and not OTHER_IT.search(level)
             depth -= 1
+        elif depth == 0:
+            own.append(c)
         i -= 1
     return False
 
@@ -546,6 +616,31 @@ PLANTED = {
     "throw IllegalArgumentException(message = note)": "exception",
     'throw Error("x $note")': "exception",
     "openInBrowser(context, o + target.path) } }": "browser",
+    # `wire?.let` only when `wire` is a whole name: the old 64-character window cut `rewire` to `wire` here.
+    "rewire?.let" + " " * 55 + "{ throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    # More whitespace than WIRE_LET_MAX_GAP between `let` and `{`: not the wire's braces.
+    "wire?.let" + " " * 65 + "{ throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "_wire?.let { throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    # A named parameter: `$it` is then an outer `it` (a list element, say), not the wire code.
+    "items.forEach { wire?.let { code -> throw JsonShapeException(\"unknown '$it'\") } }": "exception",
+    "wire?.let { (a, b): Pair<String, String> -> throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { `the code` -> throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { @Suppress(\"UNUSED_PARAMETER\") code -> throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { code, -> throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { éx -> throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "this@wire?.let { throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    # Other ways another `it` comes into scope inside the wire lambda.
+    "wire?.let { for (it in notes) throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { val it = note; throw JsonShapeException(\"unknown '$it'\") }": "exception",
+    "wire?.let { fun g(it: String): Nothing = throw JsonShapeException(\"unknown '$it'\"); g(note) }": "exception",
+    "wire?.let { notes.forEach(fun(it: String) = throw JsonShapeException(\"unknown '$it'\")) }": "exception",
+    # A char literal `'"'` must not put the comment reader out of step: here the `//` is inside a string.
+    "val q = '\"'\nval u = \"https://x\"; throw IllegalStateException(\"bad $note\")": "exception",
+    'val t = """a"//"""; throw IllegalStateException("bad $note")': "exception",
+    # A raw string ending in extra quotes (its text), and nested block comments, keep both readers in step.
+    'val t = """a""""\nval u = "https://x"; throw IllegalStateException("bad $note")': "exception",
+    "wire?.let { a(\"\"\"x\"\"\"\"); notes.forEach { b('\"'); throw JsonShapeException(\"unknown '$it'\") } }": "exception",
+    '/* a /* b */ c " d */\nval u = "https://x"; throw IllegalStateException("bad $note")': "exception",
 }
 
 SAFE = [
@@ -571,6 +666,10 @@ SAFE = [
     'openInBrowser(context, "https://play.google.com/store/apps/details?id=com.starucation.app")',
     'this[name] as? JsonObject ?: throw JsonShapeException("missing object \'$name\'")',
     'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
+    # An arrow in a lambda nested inside is not the wire lambda's parameter.
+    'wire?.let { Kind.of(it.filter { c -> c.isLetter() }) ?: throw JsonShapeException("unknown \'$it\'") }',
+    # A line break and indentation before `{`, exactly WIRE_LET_MAX_GAP; and `x.wire` is a whole name.
+    "body.wire?.let\n" + " " * 63 + "{ throw JsonShapeException(\"unknown '$it'\") }",
     'require(Regex("^[A-Z]{3}$").matches(currency)) { "not an ISO 4217 code" }',
     'error("no store")',
 ]
