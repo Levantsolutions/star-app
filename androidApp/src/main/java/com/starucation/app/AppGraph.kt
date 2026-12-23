@@ -506,8 +506,8 @@ class AppGraph internal constructor(
         }
 
         // Written on the main thread before the refusal's screen, as the lock's own flag is (D-219): a few bytes.
-        override fun mark(account: String, earlier: String?) =
-            RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account, earlier)
+        override fun mark(account: String, vararg others: String?) =
+            RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account, *others)
 
         override fun marks(): List<List<String>> = RefusedMark.marks(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }

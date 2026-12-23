@@ -43,6 +43,20 @@ class RefusalsTest {
     }
 
     @Test
+    fun aTokensAccountKeepsItsKeyFromBeforeItsSchool() {
+        // D-226: for a mark of both keys when no account is in.
+        val r = Refusals()
+        val scoped = session("T1", "u1").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
+        r.note(scoped)
+        r.note(session("T2", "u2"))
+        assertEquals(AccountKeys.account(AccountScope.earlierPerson(scoped)), r.earlierOf("T1"))
+        assertNull(r.earlierOf("T2"), "no school: one key")
+        assertNull(r.earlierOf("T9"))
+        r.alias("T2", scoped)
+        assertEquals(AccountKeys.account(AccountScope.earlierPerson(scoped)), r.earlierOf("T2"), "an alias takes both keys")
+    }
+
+    @Test
     fun theTokenIsKeptAsItsSha256InLowerCaseHex() {
         // The one-pass hex (D-215) gives the same text as the formatted one it replaced.
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest("T1".encodeToByteArray())

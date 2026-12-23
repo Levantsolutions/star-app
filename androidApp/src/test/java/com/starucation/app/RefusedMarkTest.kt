@@ -290,6 +290,10 @@ class RefusedMarkTest {
         RefusedMark.settle(ui)
         assertEquals(emptyList(), RefusedMark.marks(ui))
         assertEquals(listOf<String>(), ui.all.keys.filter { it.endsWith(".child") }, "every marked key's last child goes")
+        RefusedMark.settle(ui)
+        RefusedMark.mark(ui, "a", null, "c", "a") // D-226: every other key in one write, nulls and repeats left out
+        assertEquals(listOf(listOf("a", "c")), RefusedMark.marks(ui))
+        RefusedMark.settle(ui)
         for (n in 1..17) RefusedMark.mark(ui, "k$n")
         assertEquals(listOf(listOf(RefusedMark.ALL)) + (3..17).map { listOf("k$it") }, RefusedMark.marks(ui),
             "past sixteen the oldest give way to one asking for every account to go")

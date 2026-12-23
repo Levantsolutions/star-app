@@ -89,11 +89,18 @@ class AppLockKeyFlowTest {
         var mark: String? = null
         /** The last mark written, with its earlier key (D-224); kept after its wipe. */
         var lastMark: Pair<String, String?>? = null
+        /** Every mark written, each with all its keys, in order (D-226). */
+        val marksWritten = mutableListOf<List<String>>()
         var refusedDrops = 0
         override val accountRefusals = object : AccountRefusals {
             override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
             override fun forgetChild(account: String) { if (mark == account) mark = null }
-            override fun mark(account: String, earlier: String?) { mark = account; lastMark = account to earlier }
+            override fun mark(account: String, vararg others: String?) {
+                mark = account
+                val more = others.filterNotNull().filter { it != account }.distinct()
+                marksWritten += listOf(listOf(account) + more)
+                lastMark = account to more.firstOrNull()
+            }
             override fun marks() = listOfNotNull(mark).map { listOf(it) }
         }
         override fun offlineStore(s: SchoolSession) = object : OfflineStore {
@@ -504,6 +511,7 @@ class AppLockKeyFlowTest {
             fake.lastMark,
             "the mark holds the key the token has now too, so its last child goes",
         )
+        assertEquals(1, fake.marksWritten.size, "one write for all its keys (D-226)")
     }
 
     @Test

@@ -83,6 +83,8 @@ class SaveOffMainTest {
         val marks = mutableListOf<Pair<String?, List<String>>>()
         /** The last mark's earlier key (D-224). */
         var lastEarlier: String? = null
+        /** Every mark written, each with all its keys (D-226). */
+        val markKeys = mutableListOf<List<String>>()
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
         override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
@@ -95,7 +97,12 @@ class SaveOffMainTest {
                 events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
             }
             override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
-            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList(); lastEarlier = earlier }
+            override fun mark(account: String, vararg others: String?) {
+                marks += idOf(account) to events.toList()
+                val more = others.filterNotNull().filter { it != account }.distinct()
+                lastEarlier = more.firstOrNull()
+                markKeys += listOf(listOf(account) + more)
+            }
         }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
@@ -531,6 +538,24 @@ class SaveOffMainTest {
         assertEquals(listOf("clear", "drop:u1"), fake.events, "everything of that person goes, with their last child")
         assertEquals(listOf<Pair<String?, List<String>>>("u1" to listOf("clear")), fake.marks, "marked before its wipe (D-219)")
         assertIs<Screen.SignIn>(m.screen.value, "a sign-in may be under way: the screen stays")
+    }
+
+    @Test
+    fun aRefusalAfterA401MarksBothKeysOfAnAccountWithItsSchool() {
+        // D-226: no account in (a 401 came first), the newest account refused: its mark holds its key from before it
+        // learnt its school too, so a password change's session saved without one is still matched at the next start.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val scoped = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1"))
+        fake.saved = scoped
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle(); assertIs<Screen.Signed>(it.screen.value) }
+        m.sessionEnded(null, token = "T1"); idle()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertEquals(
+            listOf(listOf(AccountKeys.account(com.starucation.core.session.AccountScope.person(scoped)), AccountKeys.account("u1"))),
+            fake.markKeys,
+            "one write, both keys",
+        )
     }
 
     @Test

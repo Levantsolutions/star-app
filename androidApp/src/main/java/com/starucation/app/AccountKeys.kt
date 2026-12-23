@@ -89,13 +89,14 @@ internal object RefusedMark {
      * refused account has its own entry, oldest first, the newest [KEPT] (D-221): a second refusal before the first
      * one's wipe never overwrites it.
      */
-    fun mark(prefs: SharedPreferences, account: String, earlier: String? = null) = synchronized(this) {
+    fun mark(prefs: SharedPreferences, account: String, vararg others: String?) = synchronized(this) {
         // One-way keys of the same account, apart by a space; entries apart by ';' (no key holds either).
-        require(listOfNotNull(account, earlier).none { ' ' in it || ';' in it || it.isEmpty() || it == ALL }) { "not an account key" }
+        val more = others.filterNotNull()
+        require((listOf(account) + more).none { ' ' in it || ';' in it || it.isEmpty() || it == ALL }) { "not an account key" }
         val before = marks(prefs)
         // Marked again: its keys are merged, never dropped, and it moves to the newest (D-221 review).
         val prior = before.firstOrNull { it.first() == account }.orEmpty()
-        val entry = (listOfNotNull(account, earlier) + prior.drop(1)).distinct()
+        val entry = (listOf(account) + more + prior.drop(1)).distinct()
         var all = before.filterNot { it.first() == account } + listOf(entry)
         // Past the newest [KEPT], the oldest are not dropped: one entry asks the next start to wipe every account
         // (the safe way), as a refusal whose mark is gone would otherwise open (D-221 review).
