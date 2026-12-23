@@ -24,7 +24,8 @@ interface AppServices : SignOutsSettling {
     fun saveSession(s: SchoolSession)
     fun clearSession()
     fun signOut(s: SchoolSession)
-    fun dropRefusedSession(personId: String? = null)
+    /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
+    fun dropRefusedSession(person: String? = null)
     fun offlineStore(s: SchoolSession): OfflineStore
     fun checkoutMemory(s: SchoolSession): CheckoutMemory
 

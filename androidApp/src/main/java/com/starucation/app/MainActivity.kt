@@ -214,7 +214,7 @@ class MainActivity : FragmentActivity() {
 
     private fun displaySizeKey(screen: Screen): String {
         val who = when (screen) {
-            is Screen.Signed -> "user:" + screen.session.me.id
+            is Screen.Signed -> "user:" + com.starucation.core.session.AccountScope.person(screen.session)
             is Screen.Demo -> "demo:" + screen.personaId
             else -> "device"
         }

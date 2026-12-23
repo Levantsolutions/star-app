@@ -30,6 +30,7 @@ import com.starucation.core.model.Role
 import com.starucation.core.net.HttpMethod
 import com.starucation.core.net.HttpRequest
 import com.starucation.core.net.ktor.KtorTransport
+import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.PendingSignOuts
 import kotlin.concurrent.withLock
@@ -288,6 +289,7 @@ class AppGraph internal constructor(
             put("me", buildJsonObject {
                 put("id", s.me.id); put("name", s.me.name); put("role", s.me.role.wire)
                 put("schoolName", s.me.schoolName); s.me.expiresAt?.let { put("expiresAt", it) }
+                s.me.schoolId?.let { put("schoolId", it) }
             })
         }.toString()
         // A store that refused an unprotected key (D-139) saves nothing: the session lives in memory only for this run,
@@ -295,6 +297,8 @@ class AppGraph internal constructor(
         // Under the account lock with the wipes: a save for a session already wiped (the lock switch's save landing
         // just after a sign-out, D-144) writes nothing (D-152).
         saves.save(s.token) {
+            // What the phone kept for this account under its earlier key moves to (school, id), or goes (D-199).
+            AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
                 sessionStore.write(SESSIONS, stored)
@@ -312,7 +316,7 @@ class AppGraph internal constructor(
      * someone else, or to another school, wipes the copy left by the previous account first.
      */
     override fun offlineStore(s: SchoolSession): OfflineStore {
-        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        val owner = stableHash(AccountScope.owner(s))
         try {
             if (offline.read("owner") != owner) {
                 offline.clear()
@@ -349,7 +353,7 @@ class AppGraph internal constructor(
      * (the same person signs in again), wiped at sign-out.
      */
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
-        val owner = stableHash(s.host.origin + "|" + s.me.id + "|" + s.me.schoolName)
+        val owner = stableHash(AccountScope.owner(s))
         accountLock.withLock {
             if (checkouts.read("owner") != owner) {
                 checkouts.clear()
@@ -404,20 +408,20 @@ class AppGraph internal constructor(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
         dropPending = { token -> pending.drop(token) },
-        wipe = { personId -> wipeAccount(personId) },
+        wipe = { person -> wipeAccount(person) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    private fun wipeAccount(personId: String?) = saves.wipe {
+    private fun wipeAccount(person: String?) = saves.wipe {
         sessionStore.clear()
         // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
         sessionLock.forget()
         offline.clear()
         wipeAccountFiles()
-        if (personId != null) forgetChild(personId)
+        if (person != null) forgetChild(person)
     }
 
     /**
@@ -436,16 +440,16 @@ class AppGraph internal constructor(
     }
 
     /** The last child chosen (a one-way hash, docs/SECURITY.md), under the person's hashed key in the app's settings. */
-    private fun forgetChild(personId: String) {
+    private fun forgetChild(person: String) {
         context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
-            .remove(com.starucation.app.ui.displaySizeKey("user:$personId") + ".child").apply()
+            .remove(com.starucation.app.ui.displaySizeKey("user:$person") + ".child").apply()
     }
 
     /**
      * The platform refused this account mid-session for good (403 `student_web_only`, contract step pupil): the token
      * and the offline copy are wiped here and the token is not sent again, not even to sign out.
      */
-    override fun dropRefusedSession(personId: String?) = wipeAccount(personId)
+    override fun dropRefusedSession(person: String?) = wipeAccount(person)
 
     /**
      * Retries a sign-out that could not reach the platform. Called once, at app start; a sign-in waits for it (D-139):
@@ -492,7 +496,11 @@ private fun parseSavedSession(text: String, host: ApiHost): SchoolSession? = try
             host = host,
             token = j.str("token"),
             expiresAtMillis = j.long("expiresAtMillis"),
-            me = Me(me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt")),
+            me = Me(
+                me.str("id"), me.str("name"), role, me.str("schoolName"), me.strOrNull("expiresAt"),
+                // A session saved before D-199, or from an answer without it, has none: the earlier keys stay.
+                schoolId = me.strOrNull("schoolId")?.takeIf { it.isNotEmpty() },
+            ),
         )
     }
 } catch (ignored: JsonShapeException) { null }

@@ -7,6 +7,7 @@ import com.starucation.app.platform.LockLayer
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SessionSeal
 import com.starucation.core.model.Role
+import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -84,8 +85,15 @@ class AppLockStores internal constructor(
      */
     private fun claimChoice(session: SchoolSession) {
         val owner = choiceOwner(session)
-        if (uiPrefs.getString(APP_LOCK_OWNER, null) != owner) {
-            uiPrefs.edit().remove(APP_LOCK).putString(APP_LOCK_OWNER, owner).commit()
+        val stored = uiPrefs.getString(APP_LOCK_OWNER, null)
+        if (stored != owner) {
+            // The same account's choice, kept under its earlier key, moves to its (school, id) key (D-199). The lock is
+            // a setting, not the account's data; the earlier key leaves nothing behind.
+            if (AccountScope.isScoped(session) && stored == earlierChoiceOwner(session)) {
+                uiPrefs.edit().putString(APP_LOCK_OWNER, owner).commit()
+            } else {
+                uiPrefs.edit().remove(APP_LOCK).putString(APP_LOCK_OWNER, owner).commit()
+            }
         }
     }
 
@@ -97,9 +105,17 @@ class AppLockStores internal constructor(
         if (uiPrefs.getString(APP_LOCK_OWNER, null) == null) claimChoice(session)
     }
 
+    /** The choice's owner before D-199: the same text as [choiceOwner] while the answer had no school. */
+    private fun earlierChoiceOwner(s: SchoolSession): String = ownerHash("lock:" + AccountScope.earlierOwner(s))
+
+    private fun ownerHash(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.encodeToByteArray())
+            .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
+
     private fun choiceOwner(s: SchoolSession): String =
         java.security.MessageDigest.getInstance("SHA-256")
-            .digest("lock:${s.host.origin}|${s.me.id}|${s.me.schoolName}".encodeToByteArray())
+            .digest(("lock:" + AccountScope.owner(s)).encodeToByteArray())
             .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */

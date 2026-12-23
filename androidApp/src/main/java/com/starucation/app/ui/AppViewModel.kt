@@ -29,6 +29,7 @@ import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.demo.DemoSource
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
+import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -363,7 +364,8 @@ class AppViewModel @VisibleForTesting constructor(
     }
 
     private val signedToken: String? get() = (_screen.value as? Screen.Signed)?.session?.token
-    private val signedPersonId: String? get() = (_screen.value as? Screen.Signed)?.session?.me?.id
+    /** The signed-in account on this phone (D-199): school and id once the answer carried the school. */
+    private val signedPerson: String? get() = (_screen.value as? Screen.Signed)?.session?.let(AccountScope::person)
 
     /** A step-up that answers after sign-out, or after another sign-in, sets no hint (D-115). */
     private fun recoveryCodeUsedBy(token: String?): () -> Unit = {
@@ -392,7 +394,7 @@ class AppViewModel @VisibleForTesting constructor(
         ConcernDraft.clear()
         if (refusal != null) {
             dropKept()
-            graph.dropRefusedSession(signedPersonId)
+            graph.dropRefusedSession(signedPerson)
             flow = newFlow()
             _screen.value = Screen.Refused(refusal)
         } else {
@@ -503,7 +505,7 @@ class AppViewModel @VisibleForTesting constructor(
                     recoveryHint.clear()
                     ConcernDraft.clear()
                     // The session is over for good: everything of the account goes, as for any refused session (SEC-5).
-                    graph.dropRefusedSession(signedPersonId)
+                    graph.dropRefusedSession(signedPerson)
                     flow = newFlow()
                     _screen.value = Screen.Refused(refusal)
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
