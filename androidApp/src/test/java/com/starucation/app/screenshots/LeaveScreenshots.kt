@@ -171,7 +171,7 @@ abstract class LeaveScreenshots(private val lang: String) {
 }
 
 /** Made-up requests for the shots. A new request is never sent; a decision asks for step-up. */
-private class ShotLeave : LeaveData {
+internal class ShotLeave : LeaveData {
     private val mine = listOf(
         request("leave-1", LeaveType.ANNUAL, TODAY.plusDays(20), TODAY.plusDays(24), 50, LeaveStatus.PENDING, canCancel = true),
         request("leave-2", LeaveType.SICK, TODAY.plusDays(-30), TODAY.plusDays(-30), 10, LeaveStatus.APPROVED, decidedBy = "Head One"),
@@ -221,7 +221,7 @@ private class ShotLeave : LeaveData {
 }
 
 /** Made-up family notices: two pupils, an absence and a pickup change. Actions ask for step-up. */
-private class ShotNotices : StaffNoticesData {
+internal class ShotNotices : StaffNoticesData {
     private val absence = notice(ABSENCE, NoticeKind.ABSENCE, "Child One", TODAY, TODAY.plusDays(1)).copy(reason = AbsenceReason.ILLNESS)
     private val pickup = notice(PICKUP, NoticeKind.PICKUP, "Child Two", TODAY.plusDays(2), TODAY.plusDays(2)).copy(
         collectorName = "Guardian Two", collectorRelation = "GRANDPARENT", note = "Collecting after the music lesson.",
