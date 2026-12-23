@@ -102,12 +102,14 @@ class AppLockKeyFlowTest {
             override fun lockedSession(): LockedSession? =
                 saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis) }
             override fun sealsSession() = sealed
-            override fun closeLock() { open = false }
+            override fun closeLock() { open = false; closeCount++ }
+            override val closes get() = closeCount
             override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
             override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
             override fun prepareLock() { prepared++ }
         }
         var prepared = 0
+        var closeCount = 0
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -335,6 +337,29 @@ class AppLockKeyFlowTest {
         assertEquals(Screen.SignIn(again = true), m.screen.value, "unreadable: sign in again, as without a mark (D-139)")
         assertEquals(1, fake.refusedDrops)
         assertNull(fake.mark)
+    }
+
+    @Test
+    fun anotherWindowsLockDuringAnUnlockWipesNothing() {
+        // D-223 (D-217's low): the key is every window's. This window's unlock is reading when another window, signed
+        // in beside it, locks and closes the key: the read finds the session sealed. That is not a key that failed to
+        // open: nothing is wiped, and this window stays on its lock.
+        val fake = Fake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        fake.open = true
+        m.locking.unlocked(); idle() // its read waits for the IO threads
+        fake.sessionLock.closeLock() // the other window's lock
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value, "still on the lock")
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(session, fake.saved)
+        fake.open = true // the button asks again; the key opens
+        m.locking.unlocked()
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(m.screen.value)
     }
 
     @Test

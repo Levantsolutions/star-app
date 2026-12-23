@@ -317,15 +317,14 @@ class AppViewModel @VisibleForTesting constructor(
         private var savingFrom: Screen? = null
         /** Saves, and the removal of a save the person left, run one at a time and in order. */
         private val saves = Mutex()
+        /** The unlocks waiting for a save to finish before they read the session (E2), counted (D-223). */
+        private val unlockWaits = UnlockWaits()
+
         /** True while an unlock waits for a save to finish before reading the session (E2). */
-        var unlockWaiting = false
-            private set
+        val unlockWaiting: Boolean get() = unlockWaits.any
 
         /** Runs [block] after any save in progress, never alongside one (an unlock reading the session, E2). */
-        suspend fun <T> afterSaves(block: suspend () -> T): T {
-            unlockWaiting = true
-            return try { saves.withLock { unlockWaiting = false; block() } } finally { unlockWaiting = false }
-        }
+        suspend fun <T> afterSaves(block: suspend () -> T): T = unlockWaits.after(saves, block)
 
         /** Runs [block] after any save in progress and before any later one (D-214). */
         suspend fun <T> inTurn(block: suspend () -> T): T = saves.withLock { block() }
@@ -609,6 +608,8 @@ class AppViewModel @VisibleForTesting constructor(
         fun unlocked() {
             val lockedAt = locks
             val mine = ++unlocks
+            // The key is every window's: another window's lock may close it under this read (D-223).
+            val closedAt = graph.sessionLock.closes
             viewModelScope.launch {
                 // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
                 unlocking++
@@ -634,6 +635,12 @@ class AppViewModel @VisibleForTesting constructor(
                     // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217).
                     dropKept()
                     if (unlocks == mine) graph.sessionLock.closeLock()
+                    return@launch
+                }
+                if (opened is Screen.Locked && graph.sessionLock.closes != closedAt) {
+                    // Another window locked and closed the key under this read: not a key that failed to open, so
+                    // nothing is wiped; this window stays on its lock, and its button asks for the key again (D-223).
+                    dropKept()
                     return@launch
                 }
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome

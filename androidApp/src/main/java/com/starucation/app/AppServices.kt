@@ -75,6 +75,12 @@ interface SessionLock {
     /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
     fun closeLock()
 
+    /**
+     * How many times [closeLock] ran: the key is one for every window, so an unlock in one window can see that another
+     * closed it under its read (D-223).
+     */
+    val closes: Int get() = 0
+
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
 
