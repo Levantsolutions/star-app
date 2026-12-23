@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -32,15 +33,18 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /*
@@ -126,18 +131,36 @@ private fun DialogButtons(modifier: Modifier, dismissButton: (@Composable () -> 
     }
 }
 
-/** A sheet that rises from the bottom over the screen (Appearance, an approval to review). */
+/**
+ * A sheet that rises from the bottom over the screen (Appearance, an approval to review). Its content starts with its
+ * title, as a heading: TalkBack's first stop in the sheet (D-182). The handle is drawn where Material draws it, but read
+ * after the content (Material's own handle would be the first stop, before the title).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StarBottomSheet(onDismissRequest: () -> Unit, containerColor: Color = StarColors.canvas, content: @Composable () -> Unit) {
     val app = appLocals()
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         containerColor = containerColor,
-        dragHandle = { AsTheApp(app) { BottomSheetDefaults.DragHandle() } },
+        dragHandle = null,
     ) {
-        AsTheApp(app, content)
+        AsTheApp(app) {
+            // As Material's handle: one stop, which can close the sheet (the sheet has no half-open state).
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).semantics(mergeDescendants = true) {
+                    traversalIndex = 1f
+                    dismiss {
+                        scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismissRequest() }
+                        true
+                    }
+                },
+            ) { BottomSheetDefaults.DragHandle() }
+            content()
+        }
     }
 }
 
@@ -192,10 +215,15 @@ fun StarDatePicker(state: DatePickerState) {
     val base = DatePickerDefaults.colors()
     val phoneToday = remember { LocalDate.now().toEpochDay() * MILLIS_PER_DAY }
     val todayColour = if (state.selectableDates.isSelectableDate(phoneToday)) base.dayContentColor else base.disabledDayContentColor
-    DatePicker(state, colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = todayColour))
+    DatePicker(
+        state, colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = todayColour),
+        // Material's title and padding, as a heading: TalkBack's first stop in the calendar (D-182).
+        title = { DatePickerDefaults.DatePickerTitle(state.displayMode, Modifier.padding(DATE_TITLE_PADDING).semantics { heading() }) },
+    )
 }
 
 private const val MILLIS_PER_DAY = 86_400_000L
+private val DATE_TITLE_PADDING = PaddingValues(start = 24.dp, end = 12.dp, top = 16.dp)
 
 /** The same type scale with no colour of its own, so each text takes the content colour around it. */
 private fun Typography.withoutColour(): Typography {
