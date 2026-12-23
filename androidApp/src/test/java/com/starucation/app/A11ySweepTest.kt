@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.starucation.app.screenshots.AsTheAppDoes
@@ -56,8 +57,9 @@ abstract class A11ySweepTest(private val school: String) {
 
     private fun named(n: SemanticsNode): Boolean {
         val c = n.config
-        return !c.getOrNull(SemanticsProperties.Text).isNullOrEmpty() ||
-            !c.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() ||
+        // Words, not just a list of them: an empty text or description reads as nothing (D-180).
+        return c.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.isNotBlank() } ||
+            c.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.isNotBlank() } ||
             c.getOrNull(SemanticsProperties.EditableText) != null
     }
 
@@ -80,29 +82,53 @@ abstract class A11ySweepTest(private val school: String) {
             }
         }
         val problems = mutableListOf<String>()
-        val density = compose.density
         for (s in screens) {
             at = s
             compose.waitForIdle()
-            for (n in compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()) {
-                if (n.config.getOrNull(SemanticsActions.OnClick) == null) continue
-                // Off screen (a list not scrolled to it): nothing to press yet. Cut by the screen edge: its own size counts.
-                val r = n.touchBoundsInRoot
-                if (r.width <= 0f || r.height <= 0f) continue
-                val w = with(density) { maxOf(r.width, n.size.width.toFloat()).toDp().value }
-                val h = with(density) { maxOf(r.height, n.size.height.toFloat()).toDp().value }
-                val label = n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
-                    ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "(no name)"
-                val where = "${s.first.role}/${(s.second as? Tab.Feature)?.module ?: s.second}"
-                if (w < MIN - TOLERANCE || h < MIN - TOLERANCE) problems += "$where: \"$label\" ${w.toInt()}x${h.toInt()} dp"
-                if (!named(n)) problems += "$where: a control with no name"
-            }
+            val where = "${s.first.role}/${(s.second as? Tab.Feature)?.module ?: s.second}"
+            problems += pageProblems(where)
+            // A list composes only what is on screen: page down to its end and check each page (D-180).
+            var page = 1
+            while (page < MAX_PAGES && scrollDownOnePage()) problems += pageProblems("$where (page ${++page})")
         }
         val distinct = problems.distinct()
         assertTrue(distinct.isEmpty(), "${distinct.size} problems:\n" + distinct.joinToString("\n"))
     }
 
+    /** Every control on screen now: named, and at least 48 x 48 dp to touch. */
+    private fun pageProblems(where: String): List<String> {
+        val problems = mutableListOf<String>()
+        val density = compose.density
+        for (n in compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()) {
+            if (n.config.getOrNull(SemanticsActions.OnClick) == null) continue
+            // Off screen (a list not scrolled to it): nothing to press yet. Cut by the screen edge: its own size counts.
+            val r = n.touchBoundsInRoot
+            if (r.width <= 0f || r.height <= 0f) continue
+            val w = with(density) { maxOf(r.width, n.size.width.toFloat()).toDp().value }
+            val h = with(density) { maxOf(r.height, n.size.height.toFloat()).toDp().value }
+            val label = n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "(no name)"
+            if (w < MIN - TOLERANCE || h < MIN - TOLERANCE) problems += "$where: \"$label\" ${w.toInt()}x${h.toInt()} dp"
+            if (!named(n)) problems += "$where: a control with no name"
+        }
+        return problems
+    }
+
+    /** Scrolls the screen's main list (the tallest that scrolls up and down) one page down; false at its end. */
+    private fun scrollDownOnePage(): Boolean {
+        val lists = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && !it.boundsInRoot.isEmpty }
+        val list = lists.maxByOrNull { it.boundsInRoot.height } ?: return false
+        val range = list.config[SemanticsProperties.VerticalScrollAxisRange]
+        if (range.value() >= range.maxValue() - 1f) return false
+        compose.runOnIdle { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, list.boundsInRoot.height * PAGE) }
+        compose.waitForIdle()
+        return true
+    }
+
     private companion object {
+        const val MAX_PAGES = 40
+        const val PAGE = 0.8f
         const val MIN = 48f
         const val TOLERANCE = 0.5f
     }
