@@ -172,25 +172,18 @@ def code_only(text: str) -> str:
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
-    """The index just past the [close_c] that closes the [open_c] at [start] (strings skipped), or len(text)."""
-    depth, i, in_str = 0, start, False
-    while i < len(text):
-        c = text[i]
-        if in_str:
-            if c == "\\":
-                i += 1
-            elif c == '"':
-                in_str = False
-        elif c == '"':
-            in_str = True
-        elif c == open_c:
+    """The index just past the [close_c] that closes the [open_c] at [start] (text in strings skipped), or len(text)."""
+    plain = strings_blanked(text)
+    depth = 0
+    for i in range(start, len(plain)):
+        c = plain[i]
+        if c == open_c:
             depth += 1
         elif c == close_c:
             depth -= 1
             if depth == 0:
                 return i + 1
-        i += 1
-    return len(text)
+    return len(plain)
 
 
 def top_level_args(inner: str) -> list:
@@ -234,24 +227,66 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
 
 
 def strings_blanked(code: str) -> str:
-    """[code] with the inside of every string literal blanked, so braces and words in text are not read as code."""
-    out, in_str, i = [], False, 0
-    while i < len(code):
+    """[code] with the text of every string, raw string and char literal blanked (same length, newlines kept), so
+    braces, parentheses and words in text are not read as code. Code inside a template, "${...}", stays code."""
+    out = list(code)
+    n, i = len(code), 0
+    stack = []  # open contexts: ("str"|"raw", None) for text, ("tpl", depth) for a template's code
+
+    def blank(j):
+        if out[j] != "\n":
+            out[j] = " "
+
+    while i < n:
+        ctx = stack[-1][0] if stack else "code"
         c = code[i]
-        if in_str:
-            if c == "\\":
-                out.append("  ")
+        if ctx in ("str", "raw"):
+            if ctx == "str" and c == "\\":
+                blank(i)
+                if i + 1 < n:
+                    blank(i + 1)
                 i += 2
                 continue
-            if c == '"':
-                in_str = False
-                out.append(c)
-            else:
-                out.append("\n" if c == "\n" else " ")
-        else:
-            if c == '"':
-                in_str = True
-            out.append(c)
+            if code.startswith("${", i):
+                stack.append(["tpl", 0])
+                i += 2
+                continue
+            if ctx == "raw" and code.startswith('"""', i):
+                stack.pop()
+                i += 3
+                continue
+            if ctx == "str" and c == '"':
+                stack.pop()
+                i += 1
+                continue
+            blank(i)
+            i += 1
+            continue
+        # code (top level or inside a template)
+        if code.startswith('"""', i):
+            stack.append(["raw", None])
+            i += 3
+            continue
+        if c == '"':
+            stack.append(["str", None])
+            i += 1
+            continue
+        if c == "'":
+            m = re.match(r"'(\\u[0-9a-fA-F]{4}|\\.|[^'\\])'", code[i:])
+            if m:
+                for j in range(i + 1, i + m.end() - 1):
+                    blank(j)
+                i += m.end()
+                continue
+        if ctx == "tpl":
+            if c == "{":
+                stack[-1][1] += 1
+            elif c == "}":
+                if stack[-1][1] == 0:
+                    stack.pop()
+                    i += 1
+                    continue
+                stack[-1][1] -= 1
         i += 1
     return "".join(out)
 
@@ -288,6 +323,7 @@ def exception_problems(text: str) -> list:
     ...Exception: (line, key, problem). The key is the whole call, whitespace collapsed, so an allowance ends when the
     message changes."""
     code = code_only(text)
+    plain = strings_blanked(code)
     out = []
 
     def report(start: int, end: int, kind: str, values: list) -> None:
@@ -299,7 +335,7 @@ def exception_problems(text: str) -> list:
     for m in EXCEPTION_CALL.finditer(code):
         kind = m.group(1)
         line_start = code.rfind("\n", 0, m.start()) + 1
-        before = code[line_start:m.start()]
+        before = plain[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
         # the same with the supertype on the next line, `) : IllegalStateException(m)`.
         # A named class's or object's header (its parameters may hold `?` and `=`, but not a body's `{`), or the
@@ -332,9 +368,13 @@ def exception_problems(text: str) -> list:
         if call:
             start = params_end + call.start(1)
             end = balanced(code, params_end + call.end() - 1, "(", ")")
-            # Text built here from the parameters ("$m", "x" + m) would become a throwable's message.
+            # A value built here from the parameters ("$m", m + note, m.toString()) would become a throwable's message
+            # (super) or reach the primary constructor (this); a parameter passed on as it is, or a number, is fine.
             for arg in top_level_args(code[params_end + call.end():end - 1]):
-                if '"' in arg:
+                arg = re.sub(r"^\w+\s*=\s*", "", arg.strip(), count=1)
+                if re.match(r"^(\w+|-?\d[\w.]*)$", arg):
+                    continue
+                if call.group(1) == "super" or '"' in arg:
                     report(start, end, call.group(1), message_values(call.group(1), arg, False))
     for m in LAZY_CHECK.finditer(code):
         end = balanced(code, m.end() - 1, "(", ")")

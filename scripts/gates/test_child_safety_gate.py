@@ -92,7 +92,11 @@ class ChildSafetyGateTest(unittest.TestCase):
                        'wire?.let { notes.forEach { val s = "}"; throw JsonShapeException("bad $it") } }',
                        'x?.let { val s = "wire?.let {"; throw JsonShapeException("bad $it") }',
                        "throw object : RuntimeException(note) {}",
-                       'constructor(m: String) : super("x $m")'):
+                       'constructor(m: String) : super("x $m")',
+                       "constructor(m: String) : super(m + note)", "constructor(m: String) : super(m.toString())",
+                       'x?.let { val s = "${"wire?.let {"}"; throw JsonShapeException("bad $it") }',
+                       "x?.let { val c = '\"'; val d = \"wire?.let {\"; throw JsonShapeException(\"bad $it\") }",
+                       'x?.let { val r = """a"wire?.let {"""; throw JsonShapeException("bad $it") }'):
             self.assertTrue(gate.exception_problems(source), source)
 
     def test_a_json_reader_may_name_its_field(self):
@@ -108,7 +112,10 @@ class ChildSafetyGateTest(unittest.TestCase):
                        "catch (ignored: IllegalArgumentException) { throw JsonShapeException(name) }",
                        "class FooException(m: String?) : RuntimeException(m)",
                        'class FooException(m: String = "x") : RuntimeException(m)',
-                       "constructor(m: String) : super(m)", "constructor(a: Int) : this(a, 0)"):
+                       "constructor(m: String) : super(m)", "constructor(a: Int) : this(a, 0)",
+                       "val c = '}'; throw IllegalStateException(\"fixed\")",
+                       'val s = "${"}"}"; throw IllegalStateException("fixed")',
+                       'class FooException(m: String = "{") : RuntimeException(m)'):
             self.assertEqual([], gate.exception_problems(source), source)
 
     def test_a_data_class_with_a_name_needs_its_own_to_string(self):
