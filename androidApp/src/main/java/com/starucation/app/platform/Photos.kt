@@ -161,8 +161,8 @@ object PhotoPrep {
     private fun onWhite(bitmap: Bitmap): Bitmap {
         val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
         Canvas(out).apply {
-            // The light surface token is white (#FFFFFF): the same pixels as before, from the token file (D-204).
-            drawColor(StarLightColors.surface.toArgb())
+            // Its own token (D-212), white in both themes: a change to the screens' surface never changes uploaded photos.
+            drawColor(StarLightColors.photoFlatten.toArgb())
             drawBitmap(bitmap, 0f, 0f, null)
         }
         return out
