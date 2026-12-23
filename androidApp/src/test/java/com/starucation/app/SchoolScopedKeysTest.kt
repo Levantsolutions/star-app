@@ -164,7 +164,7 @@ class SchoolScopedKeysTest {
     // ---- the school comes: what the earlier key kept moves or goes ---------------------------------------------------
 
     @Test
-    fun whenTheSchoolComesTheEarlierDataGoesAndTheSettingsMove() {
+    fun whenTheSchoolComesTheEarlierDataAndSettingsGo() {
         val earlier = session("token-a", null)
         graph.saveSession(earlier)
         graph.offlineStore(earlier).write("today", "earlier copy")
@@ -287,7 +287,7 @@ class SchoolScopedKeysTest {
     }
 
     @Test
-    fun aScopedSaveNeverOverwritesASizeAlreadyKeptUnderTheNewKey() {
+    fun aScopedSaveKeepsASizeAlreadyKeptUnderTheNewKey() {
         val scoped = session("token-a", "school-a")
         val sizeNow = displaySizeKey("user:" + AccountScope.person(scoped))
         prefs.edit().putString(displaySizeKey("user:person-1"), "LARGE").putString(sizeNow, "SMALL").commit()

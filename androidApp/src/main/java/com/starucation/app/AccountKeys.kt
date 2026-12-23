@@ -7,11 +7,11 @@ import com.starucation.core.session.SchoolSession
 
 /**
  * The app's settings kept under an account's key (D-199). When an account's answer first carries its school, what was
- * kept under the earlier key moves to the (school, id) key or goes, so nothing stays readable under a key that no
- * longer matches. The display size under the earlier key goes and is not carried: that key (the id alone) may have
- * been another school's account, and nothing on the phone can tell them apart (a 401 keeps the lock owner, whose text
- * two schools' accounts can share). The person sets it again once. The last child chosen goes: it is about a child. The lock choice moves only when it is the
- * stricter one ([AppLockStores]). The offline copy and the held checkouts never move: [AppGraph] removes them.
+ * kept under the earlier key goes, so nothing stays readable under a key that no longer matches. The display size and
+ * the last child chosen under the earlier key (the id alone) are removed, not carried: that key may have been another
+ * school's account, and nothing on the phone can tell them apart (a 401 keeps the lock owner, whose text two schools'
+ * accounts can share). The person sets the size again once. Only the lock choice moves, and only when it is "on"
+ * ([AppLockStores]). The offline copy and the held checkouts never move: [AppGraph] removes them.
  */
 internal object AccountKeys {
     fun claim(prefs: SharedPreferences, s: SchoolSession) {
