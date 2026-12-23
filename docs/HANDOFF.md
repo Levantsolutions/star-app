@@ -91,11 +91,13 @@ branch), the refused-session wipe off the main thread; (2) a sealed-session test
 screen other than the signed one still wipes that person's last child; a late refusal meant for an earlier account never
 wipes the next one. (2) is done as D-207 (`claude/sealed-learn-path`, tests only, no fault).
 Both refusal paths are done as D-208 (`claude/refusal-by-token`, T3): a refusal is matched to its token's account.
-(3) is done as D-209 (`claude/lock-on-carry-back`). Next, in order: (4) D-203's quote-counting line checks;
+(3) is done as D-209 (#182). (4) is done as D-210 (`claude/gate-line-checks-backticks`). Next, in order:
 (5) D-204's not-caught forms; (6) a named flatten-white token for `Photos.kt`; (7) a Swift-aware palette reading.
 For the list (from D-208's reviews, low): a session saved before D-199 and replaced by one with its school has another
 account key, so a late refusal for the old token ends nothing; "Sign in again instead" racing an unlock (`keyGone` does
 not wait for the saves' lock).
+Also on the list (the liaison, T3): carry each character's code or text state from the reader into the child-safety gate's
+`calls()` instead of counting quotes (D-210 (b)).
 Also from the liaison (low): `unmatchedRefusals` is read only by tests (it is asserted in two); the token hash in
 `Refusals` builds a String per byte (use one loop or `HexFormat`).
 **Session handover (23 Dec, early morning):** this session stopped near its context limit after D-198. Merged this session:
