@@ -509,10 +509,7 @@ class AppGraph internal constructor(
         override fun mark(account: String, earlier: String?) =
             RefusedMark.mark(context.getSharedPreferences("ui", Context.MODE_PRIVATE), account, earlier)
 
-        override fun marked(): String? = RefusedMark.marked(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
-
-        override fun markedKeys(): Set<String> =
-            RefusedMark.keys(context.getSharedPreferences("ui", Context.MODE_PRIVATE)).toCollection(LinkedHashSet())
+        override fun marks(): List<List<String>> = RefusedMark.marks(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
     }
 
     /**

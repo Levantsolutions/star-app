@@ -54,11 +54,8 @@ interface AccountRefusals {
      */
     fun mark(account: String, earlier: String? = null) = Unit
 
-    /** The account [mark] named and no wipe has settled yet; null for none. */
-    fun marked(): String? = null
-
-    /** Every key the mark holds, in order: [marked] first, then its earlier key when it has one (an ordered set). */
-    fun markedKeys(): Set<String> = linkedSetOf<String>().apply { marked()?.let(::add) }
+    /** Every account [mark] named and no wipe has settled yet, oldest first: each its keys, its own first (D-221). */
+    fun marks(): List<List<String>> = emptyList()
 }
 
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
