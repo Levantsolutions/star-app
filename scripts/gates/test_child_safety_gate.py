@@ -122,6 +122,22 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line + "\n")), line)
 
+    def test_the_quote_count_follows_the_reading_of_strings(self):
+        # D-210, from the cold review: an escaped backslash, a raw string's own quotes, and a line that starts inside a
+        # raw string each hid a call from the quote counting, before and after the first version of this change.
+        for line in (
+            'val s = "\\\\"; val f = File(dir, child.name)',
+            '"\\\\" \'"\' "a" File(dir, child.name)',
+            'val s = """a"b"""; File(dir, child.name)',
+            'val s = """a\n""".trim(); File(dir, child.name)',
+            'val s = """a\nb""" \'"\' File(dir, child.name)',
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(any("file name" in p for _, _, p in gate.check_source(line)), line)
+
+    def test_text_inside_a_raw_string_is_not_code(self):
+        self.assertEqual([], gate.check_source('val s = """a\nFile(dir, child.name)\n"""\n'))
+
     def test_a_call_in_a_comment_after_code_is_skipped(self):
         self.assertEqual([], gate.check_source("foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"))
 
@@ -130,12 +146,12 @@ class ChildSafetyGateTest(unittest.TestCase):
         self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
 
     def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
-        real = gate.code_only
-        gate.code_only = lambda text, blank_names=False: real(text, blank_names).replace("\n", "", 1)
+        real = gate.line_view
+        gate.line_view = lambda text: real(text)[1:]
         try:
             found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
         finally:
-            gate.code_only = real
+            gate.line_view = real
         self.assertTrue(found, "every line is checked as written, the comment too")
 
     def test_a_json_reader_may_name_its_field(self):

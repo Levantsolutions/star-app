@@ -137,12 +137,28 @@ def unsafe_url_values(expr: str) -> list:
     return bad
 
 
-def code_only(text: str, blank_names: bool = False) -> str:
+def code_only(text: str) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
-    taken for the start of a string or a comment (D-183). With [blank_names], the inside of each backtick name and a
-    quote in a char literal, in code only, become `_` of the same length, so the line checks' quote counting never
-    takes them for a string (D-210)."""
+    taken for the start of a string or a comment (D-183)."""
+    return _read(text, False)[0]
+
+
+def line_view(text: str) -> list:
+    """The lines the line checks read (D-210): `code_only`'s reading, with every quote that does not open or close an
+    ordinary string turned into `_`, so counting quotes on a line tells code from text as the reading does. In code: a
+    backtick name's inside and a char literal's quote. In strings: an escaped backslash (so the quote after it closes
+    the string), a raw string's own quotes (it opens with one quote and closes with one), and a line that starts inside
+    a raw string begins with a quote. String text is otherwise kept as written, templates too."""
+    view, starts_inside = _read(text, True)
+    lines = view.split("\n")
+    return ['"' + line if k in starts_inside else line for k, line in enumerate(lines)]
+
+
+def _read(text: str, blank_names: bool) -> tuple:
+    """The reading behind `code_only` and `line_view`: the text, and the lines (from 0) that start inside a string."""
+    starts_inside = set()
+    line_no = 0
     out, i, n = [], 0, len(text)
     stack = []  # open contexts: "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
@@ -150,7 +166,8 @@ def code_only(text: str, blank_names: bool = False) -> str:
         c = text[i]
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
-                out.append(text[i:i + 2])
+                pair = text[i:i + 2]
+                out.append("__" if blank_names and pair == "\\\\" else pair)
                 i += 2
             elif text.startswith("${", i):
                 stack.append(["tpl", 0])
@@ -161,20 +178,23 @@ def code_only(text: str, blank_names: bool = False) -> str:
                 while j < n and text[j] == '"':
                     j += 1  # a raw string may end in extra quotes: the last three close it
                 stack.pop()
-                out.append(text[i:j])
+                out.append("_" * (j - i - 1) + '"' if blank_names else text[i:j])
                 i = j
             elif ctx == "str" and c == '"':
                 stack.pop()
                 out.append(c)
                 i += 1
             else:
-                out.append(c)
+                if c == "\n":
+                    line_no += 1
+                    starts_inside.add(line_no)
+                out.append("_" if blank_names and c == '"' else c)
                 i += 1
             continue
         # code (top level or inside a template)
         if text.startswith('"""', i):
             stack.append("raw")
-            out.append('"""')
+            out.append('"__' if blank_names else '"""')
             i += 3
         elif c == '"':
             stack.append("str")
@@ -183,6 +203,7 @@ def code_only(text: str, blank_names: bool = False) -> str:
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
             out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
+            line_no += m.group(0).count("\n")
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
@@ -205,6 +226,7 @@ def code_only(text: str, blank_names: bool = False) -> str:
                 else:
                     j += 1
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            line_no += text.count("\n", i, j)
             i = j
         else:
             if stack and stack[-1] not in ("str", "raw"):
@@ -215,9 +237,11 @@ def code_only(text: str, blank_names: bool = False) -> str:
                         stack.pop()
                     else:
                         stack[-1][1] -= 1
+            if c == "\n":
+                line_no += 1
             out.append(c)
             i += 1
-    return "".join(out)
+    return "".join(out), starts_inside
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
@@ -574,7 +598,7 @@ def check_source(text: str) -> list:
     and nothing after a `//` or `/*` inside a string is; backtick names and quote char literals never count as quotes.
     If the reading ever cannot keep the line count, every line is checked as written (fail closed: nothing skipped)."""
     raw_lines = text.split("\n")
-    code_lines = code_only(text, blank_names=True).split("\n")
+    code_lines = line_view(text)
     if len(code_lines) != len(raw_lines):
         code_lines = raw_lines
     out = []
