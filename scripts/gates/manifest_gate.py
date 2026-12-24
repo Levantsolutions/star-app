@@ -174,10 +174,10 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 _LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
 # An exit that leaves only a declaration or a loop: inside a local function's body (`fun f() {`, `fun() {`), or, for
 # break and continue, a loop's block (round 2, item 8).
-_DECLARED_BODY = re.compile(r"\bfun\b[^{}]*\Z")
+_DECLARED_BODY = re.compile(r"\bfun\b[^{}=]*\)\s*(?::\s*[\w.<>?]+\s*)?\Z")  # the function's own block opener
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
 # What governs a statement holding a template: a condition anywhere on it (round 2, item 3).
-_GOVERNED = re.compile(r"\b(?:if|when|else|while|for)\b|\?:|&&|\|\||\?\.")
+_GOVERNED = re.compile(r"\b(?:if|when|else|while|for|fun|class)\b|\?:|&&|\|\||\?\.")  # a declaration's default too
 # A head that takes only what follows as its body (`if (x)` then the call), or an operator that may skip it.
 _BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=|\?:|&&|\|\|)\s*\Z")
 
@@ -241,7 +241,11 @@ def secure_calls(source: str) -> tuple[list, list]:
         c = b[k]
         if c == "{":
             # Each block keeps whether it and every block around it run at once (linear: round 2, item 4).
-            stack.append((k, (not stack or stack[-1][1]) and runs_at_once(k)))
+            # and whether it is inside a loop's block or a local function's body (pushed once: linear, round 3).
+            head = b[max(0, k - 300):k]
+            parent = stack[-1] if stack else (k, True, False, False)
+            stack.append((k, parent[1] and runs_at_once(k), parent[2] or bool(_LOOP_HEAD.search(head)),
+                          parent[3] or bool(_DECLARED_BODY.search(head))))
         elif c == "}":
             if stack:
                 stack.pop()
@@ -253,9 +257,9 @@ def secure_calls(source: str) -> tuple[list, list]:
             if not dead:
                 calls.append((m.start(), m.end()))
         elif k in leaves and not left:  # once left, the rest is dead: no more to read
-            heads = [b[max(0, q - 300):q] for q, _ in stack]
-            loop_exit = b.startswith(("break", "continue"), k) and any(_LOOP_HEAD.search(h) for h in heads)
-            if not loop_exit and not any(_DECLARED_BODY.search(h) for h in heads):
+            inner = stack[-1] if stack else (k, True, False, False)
+            loop_exit = b.startswith(("break", "continue"), k) and inner[2]
+            if not loop_exit and not inner[3]:
                 left = True  # a return or throw before the call, at any depth, that leaves SignedShell
         k += 1
     return calls, []

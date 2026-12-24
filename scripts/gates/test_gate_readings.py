@@ -1836,5 +1836,34 @@ class D270ReVerify2Test(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
 
 
+class D270ReVerify3Test(unittest.TestCase):
+    """D-270's re-verifier, round 3: items 1 to 4 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_3(self):
+        for body in ("        fun h() = 1\n        if (x) { return }\n        SecureWindow()",  # 1
+                     "        try { throw E() } finally { }\n        SecureWindow()",
+                     '        fun g(a: String = "${SecureWindow()}") {}', '        class L(val a: String = "${SecureWindow()}")'):  # 4
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        for (i in xs) { if (c) { break } }\n        SecureWindow()",  # the flags hold for inner blocks
+                     "        fun h(): Int { if (c) { return 1 }\n            return 2 }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        import time
+        for body in ("run {\n" * 2500 + "for (i in x) {\n" + "break\n" * 2500,  # 2
+                     "run {\n" * 5000 + "fun f() {\n" + "return\n" * 5000, "for (i in x) {\n" * 5000 + "break\n" * 5000):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+        raw = 'val s = """a"b"""; '  # 3: a raw string with an odd count of quotes hides no code
+        for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"', raw + 'val d = dependencies; val t = "z"'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, {"\0libs"})[0])
+        self.assertTrue(privacy_gate.script_plugins(raw + 'apply<X>(); val t = "z"', {})[1])
+        self.assertEqual([], privacy_gate.dependency_problems('val s = """the dependencies"""', {"\0libs"})[0])
+
+
 if __name__ == "__main__":
     unittest.main()

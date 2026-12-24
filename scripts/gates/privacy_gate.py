@@ -405,7 +405,7 @@ def script_plugins(text: str, aliases: dict) -> tuple:
 DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
 # A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
 _CALL_HEAD = re.compile(r"\w+\s*\(")
-_STRINGS = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
+_STRINGS = re.compile(r'"""[\s\S]*?"""|' r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
 OTHER_HANDLER = re.compile(r"(?<!\w)(?:dependencies(?!\s*\{|\s*\.\s*\w+\s*\()(?![\w\-])|getDependencies\b)")
 DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
