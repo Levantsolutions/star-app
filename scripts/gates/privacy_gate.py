@@ -623,12 +623,78 @@ def build_logic(r: str) -> bool:
     return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
 
 
-# Also Project's `apply { from("https://...") }` on any receiver (`project(":a").apply {`, `p.apply {`; D-271
-# re-verifier): any `from(` given a URL.
-REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|"""
-                           # any scheme, any case, a raw string, a template scheme or `uri(...)`, after `this.` too
-                           # (re-verifier 2); a script applied from a value (`from(u)`) is left to D-272
-                           r"""(?<!\w)from\s*\(\s*(?:uri\s*\(|\"\"\"|["']\s*(?:[A-Za-z][\w+.\-]*|\$\{?\w+\}?)://)""", re.I)
+# A script applied, and what it is applied from (D-270 F9; D-271; D-272). Applied: `apply(from = x)`, `apply from: x`,
+# `apply(from: x)`, and `from(x)` (also `this.from(x)`) in any `apply { }` block, whatever its receiver
+# (`project(":a").apply {`, `p.apply {`). Such a script must come from a fixed local path: a plain literal with no
+# template, escape or scheme, or `file(...)` of one; anything else (a value, `uri(...)`, a raw string, a template, an
+# escaped or computed scheme) is a finding, fail closed (#220's list: `from(u)`, `apply(from = uri(...))`). Any other
+# `from(` (a copy's source, `from("src/x")`, `from(uri("src"))`) is a finding only when its text, escapes decoded and
+# literal joins read, holds a scheme's `://` (#220's list: the wider arm matched some local paths).
+APPLIED_FROM = re.compile(r"""\bapply\s*(\(?)\s*from\s*[:=]""")
+APPLY_BLOCK = re.compile(r"""\bapply\s*\{""")
+FROM_CALL = re.compile(r"""(?<![\w$])from\s*\(""")
+LOCAL_LITERAL = r"""(?:"[^"$\\\n:]*"|'[^'$\\\n:]*')"""  # no `:`, so no scheme (`https:`, `jar:file:`)
+LOCAL_SCRIPT = re.compile(r"""\s*(?:""" + LOCAL_LITERAL + r"""|(?:(?:rootProject|project)\s*\.\s*)?file\s*\(\s*"""
+                          + LOCAL_LITERAL + r"""\s*\))\s*""")
+SCHEME = re.compile(r"""^\s*["']\s*[A-Za-z][\w+.\-]*\s*:|:\s*/\s*/""")
+LITERAL_JOIN = re.compile(r"""["']\s*\+\s*["']""")
+
+
+def _argument(code: str, at: int, paren: bool) -> str:
+    """The argument that starts at [at]: to its closing parenthesis ([paren]: [at] is just past a `(`), or to the
+    line's end (Groovy's `apply from: x`). Quotes are skipped, so a `)` in a string ends nothing."""
+    depth, i, quote = 0, at, None
+    while i < len(code):
+        c = code[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if code.startswith(quote, i):
+                i += len(quote)
+                quote = None
+                continue
+        elif code.startswith('"""', i) or c in "\"'":
+            quote = '"""' if code.startswith('"""', i) else c
+            i += len(quote)
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            if depth == 0 and paren:
+                return code[at:i]
+            depth -= 1
+        elif c == "\n" and not paren:
+            return code[at:i]
+        i += 1
+    return code[at:]
+
+
+def remote_script(code: str) -> list:
+    """What [code] (a build script, comments blanked: `script_code`) applies a script from, when the gate cannot read
+    it (see APPLIED_FROM): each such argument, as written."""
+    out, applied = [], set()
+    for m in APPLIED_FROM.finditer(code):
+        arg = _argument(code, m.end(), paren=bool(m.group(1)))  # another argument after it fails too (fail closed)
+        if not LOCAL_SCRIPT.fullmatch(arg):
+            out.append(arg.strip())
+    for m in APPLY_BLOCK.finditer(code):
+        body_end = m.end()
+        depth = 1
+        while body_end < len(code) and depth:
+            depth += {"{": 1, "}": -1}.get(code[body_end], 0)
+            body_end += 1
+        for f in FROM_CALL.finditer(code, m.end(), body_end):
+            applied.add(f.start())
+            arg = _argument(code, f.end(), paren=True)
+            if not LOCAL_SCRIPT.fullmatch(arg):
+                out.append(arg.strip())
+    for f in FROM_CALL.finditer(code):
+        if f.start() not in applied:
+            arg = _argument(code, f.end(), paren=True)
+            if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
+                out.append(arg.strip())
+    return list(dict.fromkeys(out))
 
 
 def library_file_problems(paths: list) -> list:
@@ -719,8 +785,9 @@ def main() -> None:
         script = text_of(kts, problems, unreadable)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
-        if REMOTE_SCRIPT.search(script_code(script)):
-            problems.append(f"{rel(kts)}: a build script applied from a URL, which the gate cannot read (D-270, F9)")
+        for source in remote_script(script_code(script)):
+            problems.append(f"{rel(kts)}: a build script applied from a URL or a value, which the gate cannot read "
+                            f"(D-270, F9; D-272): {source[:120]}")
         unread, kotlin_modules = dependency_problems(script, keys)
         problems += [f"{rel(kts)}: {p}" for p in unread]
         modules += kotlin_modules

@@ -1733,3 +1733,48 @@ class D272Test(unittest.TestCase):
                     'val f = File("""/data/$base/\\u002E""")\n'):  # a raw string's `\u002E` is its own text
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_url_text_joined_in_parentheses_or_by_plus(self):
+        # #220's list: `"?" + ("name=...")`; a key with an escaped `$`, or pieces mixed (`a${x}b`). (An escaped `$`
+        # before a name, `na\$me`, is still read as a template too: the string's kind is not known, fail closed.)
+        for src in ('val u = "https://x/y?" + ("name=" + c.name)\n', 'val u = "https://x/y?" + ("name=${c.name}")\n',
+                    'val u = "https://x/y?" + (("name=") + c.name)\n', 'val u = "https://x/y?".plus("name=${c.name}")\n',
+                    'val u = "https://x/y?" + ( "name=" + c.name)\n', 'val u = "https://x/y?na\\$me=" + c.name\n',
+                    'val u = "https://x/y?a${K}b=" + c.name\n', 'val u = "https://x/y?id=1&na\\$me=${c.name}"\n',
+                    'val u = "https://x/y?" +\n    ("name=" + c.name)\n', 'val u = "https://x/y?" +\n    .plus("name=${c.name}")\n',
+                    'val u = "https://x/y?na\\$me="\n    + c.name\n', 'val u = "https://x/y?a\\$=" + c.name\n', 'val u = "https://x/y?a${K}b="\n    + c.name\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val u = "https://x/y?" + ("id=" + c.id)\n', 'val u = "https://x/y?" + ("id=${c.id}")\n',
+                    'val u = "https://x/y?a\\$=" + c.id\n', 'val u = "https://x/y?" +\n    ("id=" + c.id)\n',
+                    'val u = "https://x/y?a${K}b="\n    + c.id\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_key_at_end_is_read_from_the_end(self):
+        for text in ('"?name="', '"?name=" ', '"""?name="""', '?na\\$me="', '?a${K}="', '?a$="', '?a.b="', "?a="):
+            with self.subTest(text=text):
+                self.assertTrue(gate.key_at_end(text), text)
+        for text in ('"?name"', '"?name=x"', '"?=="', '"=" "', "=", '?a ="', ""):
+            with self.subTest(text=text):
+                self.assertFalse(gate.key_at_end(text), text)
+        # #220's list (pre-existing): 40k characters of `.format(c.id)` after URL text took 7 s; now linear.
+        src = 'val u = "https://x/y?id=$a" + "' + ".format(c.id)" * 3000 + '"\n'
+        began = time.monotonic()
+        gate.check_source(src)
+        self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_the_deprecated_messaging_style_takes_text(self):
+        # #220's list: `MessagingStyle(CharSequence)` takes the user's name as text.
+        for src in ('val st = NotificationCompat.MessagingStyle(c.name)\n', 'val st = MessagingStyle("$who")\n',
+                    'val st = Notification.MessagingStyle(user.displayName)\n', 'val st = MessagingStyle(c.name + "")\n',
+                    'val st = androidx.core.app.NotificationCompat.MessagingStyle(c.name)\n', 'val st = MessagingStyle(title)\n',
+                    'val st = MessagingStyle(\n    c.name)\n', 'val st = MessagingStyle(c.label())\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val st = NotificationCompat.MessagingStyle(me)\n', 'val st = MessagingStyle(getString(R.string.you))\n',
+                    'val st = MessagingStyle(Person.Builder().setName(getString(R.string.you)).build())\n',
+                    'val st = MessagingStyle(self.user)\n', 'val st = MessagingStyle("You")\n',
+                    'val st = NotificationCompat.MessagingStyle.Message("a", 1L, me)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

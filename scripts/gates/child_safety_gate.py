@@ -423,10 +423,13 @@ def bad_url_value(value: str) -> bool:
 
 # A URL key: a name, or one with brackets, dashes, dots or escapes (`filter[name]`, `who-is`, `w.ho`, `a%5Bb%5D`), or
 # a template (`$KEY`, `${KEY}`): every key is judged, not only `\w+` ones (D-247, items 2 and 11), and one holding any
-# other character a query key may hold (`a:b`, `a~b`, `a+b`, `a@b`; D-271).
-URL_KEY = r"(?:[\w\[\].%:~+!*'(),;@/-]+|\$\w+|\$\{[^}\n]*\})"
+# other character a query key may hold (`a:b`, `a~b`, `a+b`, `a@b`; D-271). D-272: a key of any of these pieces mixed
+# (`na\$me`, an escaped `$`; `a${x}b`; `${"$"}name`): each piece starts at a character no other piece starts at, so
+# a run of them is read once, never split two ways.
+KEY_CHARS = "[\\w\\[\\].%:~+!*'(),;@/-]"
+URL_KEY = r"(?:" + KEY_CHARS + r"|\\\$|\$(?!\{)|\$\{[^}\n]*\})+"
 # A value appended by `+` or by `.plus(` (D-271, M2: `"...?name=".plus(c.name)`).
-APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\+|\.\s*plus\s*\()\s*')
+APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\)\s*)*(?:\+|\.\s*plus\s*\()\s*')  # `("name=") +` (D-272)
 
 
 def operand(expr: str, plain: str, start: int) -> str:
@@ -1183,6 +1186,20 @@ def _message(args):
     return _fixed_text(0, NOTIFY_TEXT.format("message"))(args) if len(args) > 1 else []
 
 
+def _messaging_style(args):
+    """`MessagingStyle(user)`: a Person, its name judged where it is built (`setName`); the deprecated
+    `MessagingStyle(CharSequence)` takes the user's name as text, judged as a notification's text (D-272). A value
+    passes as a Person when it is a plain name or property with no personal word (`me`, `self.user`) or a Person built
+    in place (`... .build()`); anything else is text (fail closed)."""
+    if len(args) != 1 or FIXED_TEXT.match(args[0]):
+        return []
+    value = args[0].strip()
+    if value.endswith(".build()") or (re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", value)
+                                      and not PERSONAL.search(value.rsplit(".", 1)[-1])):
+        return []
+    return [f"{NOTIFY_TEXT.format('MessagingStyle')}: {value}"]
+
+
 def _browser(args):
     if len(args) > 1 and not FIXED_WEB.match(args[1]):
         return [f"browser opened at a URL that is not a fixed path on the school's origin: {args[1]}"]
@@ -1225,6 +1242,8 @@ CALL_SINKS = (
     # qualifier in it was quadratic).
     + [(name, False, _message) for name in (r"MessagingStyle\.Message", r"NotificationCompat\.MessagingStyle\.Message",
                                             r"Notification\.MessagingStyle\.Message")]
+    + [(name, False, _messaging_style) for name in ("MessagingStyle", r"NotificationCompat\.MessagingStyle",
+                                                    r"Notification\.MessagingStyle")]
     + [("setName", True, _fixed_text(0, NOTIFY_TEXT.format("person setName")))]  # Person.Builder's; any setName, fail closed
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
        ("FilePart", False, _file_name(0, "upload file name not fixed")),
@@ -1339,7 +1358,8 @@ def paren_closes(plain: str) -> dict:
 
 URL_PAIR = re.compile(r"[?&]" + URL_KEY + "=")
 # Text ending in `?` or `&`, joined by `+` to a string that starts with a key (D-271, M2).
-URL_JOIN = re.compile(r'[?&]"+\s*\+\s*"(?=' + URL_KEY + "=)")
+# D-272: in parentheses or through `.plus(`, `"...?" + ("name=" + c.name)`.
+URL_JOIN = re.compile(r'[?&]"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + "=)")
 # The same join cut over lines: text ending in `?` or `&` at its line's end (a `+` after it, or leading the next line).
 URL_JOIN_AT_END = re.compile(r'[?&]"+\s*\+?\s*$')
 QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
@@ -1399,7 +1419,15 @@ def url_text_values(line: str, plain: str) -> list:
 
 URL_PROBLEM = "URL query value that is not an id, a code, a date or a number: {}"
 # A URL key with no value in its text, at its line's end: the value is what the next line brings (item 2).
-KEY_AT_END = re.compile(URL_KEY + r'="*\s*$')
+
+
+def key_at_end(text: str) -> bool:
+    """[text] ends with a key and its `=`, then only closing quotes and blanks (`..."?name="`). Read from the end, so
+    linear (D-272: a search for a key run before a last `=` was quadratic, 7 s on 40k characters of `.format(c.id)`).
+    A key's last piece is a key character, `$` (an escaped one too) or a template's `}`."""
+    t = text.rstrip().rstrip('"')
+    return t.endswith("=") and len(t) > 1 and (re.fullmatch(KEY_CHARS, t[-2]) is not None or t[-2] in "$}")
+
 FORMAT_SLOT = re.compile(r"[?&]" + URL_KEY + r"=%")
 
 
@@ -1432,7 +1460,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                     value = " ".join(code[offset + i + 2:end - 1].split())
                     if bad_url_value(value):
                         out.append((n, URL_PROBLEM.format(value)))
-            k = next_code_line(code_lines, n) if KEY_AT_END.search(line[start:]) else None
+            k = next_code_line(code_lines, n) if key_at_end(line[start:]) else None
             if k is not None:  # (b)
                 nxt, nxt_plain = code_lines[k], plain_lines[k]
                 at = len(nxt) - len(nxt.lstrip())
@@ -1467,7 +1495,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         if join and line_plain[join.start()] == " " and line[join.start()] != " ":
             k = next_code_line(code_lines, n)
             if k is not None:
-                lead = re.match(r'\s*\+?\s*(?="' + URL_KEY + "=)", code_lines[k])
+                lead = re.match(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="' + URL_KEY + "=)", code_lines[k])
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
