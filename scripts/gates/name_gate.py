@@ -118,9 +118,11 @@ def main() -> None:
         problems.append("branch name contains the earlier name")
 
     if args.commits:
-        log = subprocess.run(["git", "log", "--format=%H%n%B", args.commits], cwd=ROOT,
-                             capture_output=True, text=True, check=True).stdout
-        if contains_word(log):
+        read = subprocess.run(["git", "log", "--format=%H%n%B", args.commits], cwd=ROOT, capture_output=True, text=True)
+        log = read.stdout
+        if read.returncode:  # a range git cannot read is no pass (D-270): fail closed, never a crash or a silent skip
+            problems.append(f"the commit range {args.commits} cannot be read (fetch it, or pass a range git knows)")
+        elif contains_word(log):
             problems.append(f"a commit message in {args.commits} contains the earlier name")
 
     finish("Name gate", problems)

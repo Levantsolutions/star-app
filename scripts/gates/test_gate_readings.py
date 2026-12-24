@@ -1152,5 +1152,29 @@ class D270ScopeTest(unittest.TestCase):
         self.assertIn("feature/src/main/kotlin/T.kt: push, Firebase", out_t)
 
 
+class D270CommitRangeTest(unittest.TestCase):
+    """D-270: run_all.sh checks origin/main..HEAD's commit messages when no range is given; a range git cannot read
+    fails; an explicit "" checks none and says so."""
+
+    def name_args(self, *args) -> str:
+        import subprocess
+        script = (pathlib.Path(__file__).parent / "run_all.sh").read_text(encoding="utf-8")
+        head = script.split("python3 palette_gate.py")[0].replace("python3 name_gate.py", "echo name_gate")
+        return subprocess.run(["bash", "-c", head, "run_all.sh", *args], capture_output=True, text=True,
+                              cwd=pathlib.Path(__file__).parent).stdout
+
+    def test_the_default_range(self):
+        self.assertEqual("name_gate --commits origin/main..HEAD\n", self.name_args())
+        self.assertEqual("name_gate --commits a..b\n", self.name_args("a..b"))
+        self.assertEqual("name_gate\nName gate: commit messages not checked (an empty range was given)\n", self.name_args(""))
+
+    def test_an_unreadable_range_fails(self):
+        code, out = run_main(name_gate, {"a.txt": "x\n"}, argv=("gate", "--commits", "no-such-ref..HEAD", "--branch", "b"))
+        self.assertEqual(1, code, out)
+        self.assertIn("the commit range no-such-ref..HEAD cannot be read", out)
+        code, out = run_main(name_gate, {"a.txt": "x\n"}, argv=("gate", "--commits", "HEAD..HEAD", "--branch", "b"))
+        self.assertFalse(code, out)
+
+
 if __name__ == "__main__":
     unittest.main()
