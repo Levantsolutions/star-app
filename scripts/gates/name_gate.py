@@ -17,7 +17,7 @@ import re
 import subprocess
 
 from common import (shown_resources, ROOT, decoded, finish, markdown_read, properties_read, read_bytes, read_text, rel,
-                    tracked_files, tracked_links)
+                    templates_joined, tracked_files, tracked_links)
 
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
@@ -133,6 +133,8 @@ def main() -> None:
             problems.append(f"{rel(path)}: contains the earlier name once its XML markup is read")
         elif not lines and path.suffix.lower() in (".md", ".markdown") and contains_word(markdown_read(text)):
             problems.append(f"{rel(path)}: contains the earlier name as the Markdown is shown")  # D-270
+        elif not lines and contains_word(templates_joined(text)):
+            problems.append(f"{rel(path)}: contains the earlier name once its templates' constants are put in")  # D-270
         elif not lines and path.suffix.lower() == ".properties" and contains_word(properties_read(text)):
             problems.append(f"{rel(path)}: contains the earlier name once its continued lines are joined")  # D-270
 

@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import android_text, shown_resources, ROOT, decoded, finish, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
+from common import android_text, shown_resources, ROOT, decoded, finish, read_bytes, read_text, rel, settings_modules, shipped_source, templates_joined, tracked_files
 
 RES = ROOT / "androidApp/src/main/res"
 EN = RES / "values/strings.xml"
@@ -237,6 +237,9 @@ def main() -> None:
             shown = decoded(text) if shipped_source(r, modules) else text
             if path.suffix == ".xml" and "/res/values" in r:
                 shown += "\n" + shown_resources(text)  # inline markup and aapt2's escapes read (review A8b)
+            joined = templates_joined(text)  # templates' constants put in (D-270, F14)
+            if joined:
+                shown += "\n" + joined + "\n" + decoded(joined)
             for word, why in forbidden_arabic(text if shown == text else text + "\n" + shown):
                 problems.append(f"{r}: contains {word} ({why})")
 

@@ -146,6 +146,26 @@ def decoded(text: str) -> str:
 
 
 _OVERRIDE_RUN = re.compile("[\u202d\u202e]([^\u202c\u2069\n]*)")
+# D-270 (F14): a constant a file declares with a plain string (`const val A = "ab"`, `val A = "ab"`, Swift's `let`,
+# Groovy's `def`), and a template that names it (`"$A$B"`, `"${A}cd"`, Swift's `"\(A)"`).
+_CONSTANT = re.compile(r"""(?m)^[ \t]*(?:(?:private|internal|public|protected|static|final|const)\s+)*"""
+                       r"""(?:val|var|let|def|String)\s+(\w+)\s*(?::\s*String\s*)?=\s*(?:"([^"\\$\n]*)"|'([^'\\$\n]*)')""")
+_TEMPLATE_REF = re.compile(r"\$\{\s*(\w+)\s*\}|\$(\w+)|\\\(\s*(\w+)\s*\)")
+
+
+def templates_joined(text: str) -> str:
+    """[text]'s templates with each constant [text] declares put in, so `"$A$B"` reads as what it shows (D-270, F14);
+    a template of anything else is left as written; "" when [text] declares no constant or names none."""
+    constants = {m.group(1): m.group(2) if m.group(2) is not None else m.group(3) for m in _CONSTANT.finditer(text)}
+    if not constants:
+        return ""
+    def put(m):
+        name = m.group(1) or m.group(2) or m.group(3)
+        return constants.get(name, m.group(0))
+    out = _TEMPLATE_REF.sub(put, text)  # one pass: a constant holds no `$`, so it names no other
+    return "" if out == text else out
+
+
 def properties_read(text: str) -> str:
     """A .properties file's logical lines (D-270): a line ending in an odd number of backslashes goes on in the next,
     whose leading blanks are dropped, so `key=ab\\` then `  cd` is `key=abcd`, as Java's Properties reads it."""

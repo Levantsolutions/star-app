@@ -1533,5 +1533,39 @@ class D270TestRunnerTest(unittest.TestCase):
         self.assertNotIn("unittest", script)
 
 
+class D270TemplatesTest(unittest.TestCase):
+    """D-270 (F14): a template that joins a file's constants is read as what it shows."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def test_constants_are_put_in(self):
+        text = ('const val A = "abcd"\nprivate val B: String = "ef"\nlet C = "g"\ndef D = \'h\'\n'
+                'val s = "$A${ B }\\( C )$D $OTHER ${ E }"\n')
+        self.assertIn('val s = "abcdefgh $OTHER ${ E }"', common.templates_joined(text))
+        self.assertEqual("", common.templates_joined('val s = "$A"\n'))  # no constant declared
+        self.assertEqual("", common.templates_joined('val A = "x"\nval s = "plain"\n'))  # none named
+        self.assertEqual("", common.templates_joined('val A = "$B"\nval s = "$A"\n'))  # not a plain string
+        for decl in ('val A = "abcd"', 'var A = "abcd"', 'internal const val A = "abcd"', 'public static final String A = "abcd"',
+                     "def A = 'abcd'", 'let A = "abcd"', 'val A: String = "abcd"'):
+            with self.subTest(decl=decl):
+                self.assertIn('"abcdefgh"', common.templates_joined(decl + '\nval s = "${A}efgh"\n'))
+
+    def test_the_gates_read_it(self):
+        code, out = run_main(name_gate, {"a/A.kt": 'const val A = "abcd"\nconst val B = "efgh"\nval s = "$A$B"\n'},
+                             argv=("gate", "--branch", "b"))
+        self.assertIn("a/A.kt: contains the earlier name once its templates' constants are put in", out)
+        endpoint = no_ai_gate.decode(no_ai_gate.SOURCE_PATTERNS_B64)[0]
+        text = f'val H = "{endpoint[:4]}"\nval P = "{endpoint[4:]}"\nval u = "https://${{H}}$P"\n'
+        self.assertIn("a/B.kt: AI provider endpoint or key", no_ai_gate.file_problems("a/B.kt", "B.kt", text))
+        word = "الأسرة"
+        code, out = run_main(strings_gate, {"androidApp/src/main/kotlin/C.kt": f'val A = "{word[:3]}"\nval B = "{word[3:]}"\nval s = "$A$B"\n'})
+        self.assertIn("androidApp/src/main/kotlin/C.kt: contains الأسرة", out)
+
+
 if __name__ == "__main__":
     unittest.main()

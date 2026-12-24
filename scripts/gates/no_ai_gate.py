@@ -13,7 +13,7 @@ checked: they may name the tools used to design and build the app, which the app
 import base64
 import re
 
-from common import shown_resources, decoded, finish, markdown_read, properties_read, read_text, rel, tracked_files
+from common import shown_resources, decoded, finish, markdown_read, properties_read, read_text, templates_joined, rel, tracked_files
 
 # Dependency coordinates and package names of AI / LLM SDKs (lower case).
 DEPENDENCY_PATTERNS_B64 = [
@@ -86,6 +86,9 @@ def file_problems(r: str, name: str, text: str) -> list:
         low += "\n" + shown_resources(text).lower()  # resources as the app shows them (review A8b)
     if name.endswith(".properties"):
         low += "\n" + decoded(properties_read(text)).lower()  # continued lines joined (D-270)
+    joined = templates_joined(text)
+    if joined:
+        low += "\n" + joined.lower() + "\n" + decoded(joined).lower()  # templates' constants put in (D-270, F14)
     if name.endswith((".md", ".markdown")):
         low += "\n" + markdown_read(text).lower()  # emphasis read away (D-270)
     if is_dependency_file(r, name):
