@@ -33,8 +33,15 @@ ALL_LOCKFILES = ["gradle.lockfile", "androidApp/gradle.lockfile", "shared/gradle
 
 
 def shipped_entries() -> list:
-    out = set()
+    return sorted(set().union(*shipped_by_lockfile().values()))
+
+
+def shipped_by_lockfile() -> dict:
+    """Each SHIPPED lockfile's shipped entries, on their own: one module's release configuration renamed (a product
+    flavour) empties its own list, which the other's entries no longer hide (review A9)."""
+    found = {}
     for name, confs in SHIPPED.items():
+        out = found.setdefault(name, set())
         path = ROOT / name
         if not path.exists():
             raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
@@ -44,7 +51,14 @@ def shipped_entries() -> list:
             dep, used = line.split("=", 1)
             if dep != "empty" and confs & set(used.split(",")):
                 out.add(dep)
-    return sorted(out)
+    return found
+
+
+def empty_lockfiles() -> list:
+    """The findings for each SHIPPED lockfile with no shipped entry (fail closed)."""
+    return [f"no shipped dependency found in {name}'s release classpaths ({', '.join(sorted(SHIPPED[name]))}), so its "
+            f"dependencies would not be scanned; the configuration names in SHIPPED no longer match (D-243)"
+            for name, deps in shipped_by_lockfile().items() if not deps]
 
 
 def write_shipped(path: pathlib.Path) -> int:
@@ -67,16 +81,22 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     for f in lockfiles:
         args += ["-L", str(f)]
     run = subprocess.run(args, capture_output=True, text=True)
-    # OSV-Scanner exits 0 with nothing found and 1 with vulnerabilities found; anything else is an error, whatever it
-    # printed (D-243: an error's JSON can hold no results, which read as none found).
-    if run.returncode not in (0, 1):
-        return -1, f"OSV-Scanner exited {run.returncode}: " + (run.stderr.strip().splitlines() or ["no output"])[-1]
+    last = (run.stderr.strip().splitlines() or ["no output"])[-1]
+    # The report is read first: a vulnerability it lists fails, whatever the exit (review A9). OSV-Scanner exits 0
+    # with nothing found and 1 with vulnerabilities found; any other exit is an error (D-243: an error's JSON can hold
+    # no results, which read as none found), and exit 1 with none listed is a report that cannot be trusted (-2).
     try:
         report = json.loads(run.stdout)
-    except json.JSONDecodeError:
-        return -1, (run.stderr.strip().splitlines() or ["no output"])[-1]
-    found = sum(len(p.get("vulnerabilities", [])) for r in report.get("results", []) for p in r.get("packages", []))
-    return found, ""
+        found = sum(len(p.get("vulnerabilities", [])) for r in report.get("results", []) for p in r.get("packages", []))
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        found = 0 if run.returncode == 0 else None
+    if found:
+        return found, ""
+    if run.returncode == 1:
+        return -2, "OSV-Scanner exited 1 (vulnerabilities found) but its report lists none"
+    if run.returncode != 0 or found is None:
+        return -1, f"OSV-Scanner exited {run.returncode}: {last}"
+    return 0, ""
 
 
 def skipped(reason: str, strict: bool) -> None:
@@ -90,10 +110,9 @@ def main() -> None:
     strict = "--strict" in sys.argv or os.environ.get("OSV_STRICT") == "1"
     sys.argv = [a for a in sys.argv if a != "--strict"]
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
+        if empty_lockfiles():
+            finish("OSV gate", empty_lockfiles())
         n = write_shipped(pathlib.Path(sys.argv[2]))
-        if n == 0:
-            finish("OSV gate", ["no shipped dependency found in the lockfiles' release classpaths, so CI's scan would scan "
-                                "nothing; the configuration names in SHIPPED no longer match (D-243)"])
         print(f"OSV gate: wrote {n} shipped dependencies to {sys.argv[2]}")
         return
     tool = scanner()
@@ -103,11 +122,12 @@ def main() -> None:
     problems = []
     with tempfile.TemporaryDirectory() as d:
         shipped = pathlib.Path(d) / "gradle.lockfile"
+        if empty_lockfiles():
+            finish("OSV gate", empty_lockfiles())
         n = write_shipped(shipped)
-        if n == 0:
-            finish("OSV gate", ["no shipped dependency found in the lockfiles' release classpaths, so nothing would be "
-                                "scanned; the configuration names in SHIPPED no longer match (D-243)"])
         found, why = scan(tool, [shipped])
+        if found == -2:
+            finish("OSV gate", [f"the scan's report cannot be trusted: {why} (fail closed)"])
         if found < 0:
             skipped(f"the offline database could not be loaded: {why}", strict)
             return

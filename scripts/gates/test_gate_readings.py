@@ -413,6 +413,37 @@ class OsvGateReadingTest(unittest.TestCase):
             finally:
                 osv_gate.SHIPPED, osv_gate.scanner = saved_shipped, saved_scanner
 
+    def test_the_report_is_read_whatever_the_exit(self):
+        # Review A9: a listed vulnerability fails at any exit; exit 1 with none listed is untrusted; 2, 128 and a
+        # signal with nothing listed are a scan that did not run.
+        vuln = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}]}]}'
+        with tempfile.TemporaryDirectory() as d:
+            tool = pathlib.Path(d) / "osv-scanner"
+            lock = [pathlib.Path(d) / "gradle.lockfile"]
+            for body, expected in ((f"echo '{vuln}'\nexit 2\n", 1), (f"echo '{vuln}'\nexit 128\n", 1),
+                                   ("echo '{\"results\": []}'\nexit 1\n", -2), ("echo '{\"results\": []}'\nexit 2\n", -1),
+                                   ("echo '{\"results\": []}'\nexit 128\n", -1), ("kill -9 $$\n", -1)):
+                with self.subTest(body=body):
+                    tool.write_text("#!/bin/sh\n" + body)
+                    tool.chmod(0o755)
+                    self.assertEqual(expected, osv_gate.scan(str(tool), lock)[0])
+
+    def test_one_modules_renamed_configuration_fails(self):
+        # Review A9: counted per lockfile, so the other module's entries no longer hide an emptied one.
+        saved = osv_gate.SHIPPED
+        with tempfile.TemporaryDirectory() as d:
+            app, shared = pathlib.Path(d) / "app.lockfile", pathlib.Path(d) / "shared.lockfile"
+            app.write_text("a:b:1=freeReleaseRuntimeClasspath\n", encoding="utf-8")
+            shared.write_text("c:d:1=releaseRuntimeClasspath\n", encoding="utf-8")
+            osv_gate.SHIPPED = {str(app): {"releaseRuntimeClasspath"}, str(shared): {"releaseRuntimeClasspath"}}
+            try:
+                self.assertEqual(["c:d:1"], osv_gate.shipped_entries())
+                problems = osv_gate.empty_lockfiles()
+                self.assertEqual(1, len(problems))
+                self.assertIn("app.lockfile", problems[0])
+            finally:
+                osv_gate.SHIPPED = saved
+
     def test_no_shipped_dependency_fails(self):
         saved = osv_gate.SHIPPED
         with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
@@ -436,7 +467,7 @@ class WiringTest(unittest.TestCase):
                                             "script_modules(", "library_file_problems(",
                                             "card_numbers(decoded(text))"]),
                             (strings_gate, ["hard_coded_lines(text)", "word in shown"]),
-                            (osv_gate, ["if n == 0:"])):
+                            (osv_gate, ["if empty_lockfiles():"])):
             source = inspect.getsource(gate.main)
             for call in calls:
                 with self.subTest(gate=gate.__name__, call=call):
