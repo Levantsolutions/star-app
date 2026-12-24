@@ -185,6 +185,18 @@ class PrivateFieldsTest {
         assertTrue(learns(imeOptionsOf(compose.onNodeWithContentDescription("plain"))))
     }
 
+    /** The control for the full-screen tests: an ordinary field does not ask the keyboard to hide its extract view. */
+    @Test
+    fun anOrdinaryFieldLeavesTheExtractViewToTheKeyboard() {
+        var value by mutableStateOf("")
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) {
+                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.semantics { contentDescription = "plain" })
+            }
+        }
+        assertTrue(imeOptionsOf(compose.onNodeWithContentDescription("plain")) and EditorInfo.IME_FLAG_NO_EXTRACT_UI == 0)
+    }
+
     // ---- the labelled field every claim, reason for leave, comment and collector's name uses ----
 
     private fun labelledField(): SemanticsNodeInteraction {

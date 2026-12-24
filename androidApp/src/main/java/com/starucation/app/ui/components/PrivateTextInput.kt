@@ -44,7 +44,8 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *   IME_FLAG_NO_FULLSCREEN): that view's selection menu runs text actions in the keyboard's process, outside every
  *   guard here; a keyboard that forces full screen (in landscape, say) still hides the view unless it overrides
  *   onUpdateExtractingVisibility too (D-244);
- * - nothing can be copied or cut to the clipboard by any route: the text menu keeps only Paste and Select all (no
+ * - nothing can be copied or cut to the clipboard by any route on the field's side (a keyboard can still read the
+ *   text through the connection, as it must to work, and copy it itself; that is outside the app's control): the text menu keeps only Paste and Select all (no
  *   Copy, Cut or text-processing apps: [privateMenuKeeps]; the older menu through [NoCopyToolbar]), the clipboard the
  *   field sees takes nothing in (so TalkBack's Copy and Ctrl+C or Ctrl+X do nothing) while Paste still works, and the
  *   keyboard's own Copy and Cut buttons are refused at the input connection; Ctrl+X and the Cut key are taken before
