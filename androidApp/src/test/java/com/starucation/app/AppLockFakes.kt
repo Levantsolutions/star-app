@@ -48,6 +48,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     var closeAtRead = false
     override fun savedSession(): SchoolSession? {
         reads++
+        duringSavedRead?.let { duringSavedRead = null; it() }
         if (closeAtRead) { closeAtRead = false; sessionLock.closeLock() }
         if (unreadable) error("store unavailable")
         if (sealed && !open) return null
@@ -58,6 +59,8 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         saved?.token?.let { if (it !in dead) counted += it }
         return saved
     }
+    /** Runs inside a read of the saved session, once (D-263: a reseal under a new key while the window starts). */
+    var duringSavedRead: (() -> Unit)? = null
     /** The saved session has no token key beside it (saved before #205): the lock knows no key of it (review H2). */
     var noKey = false
 

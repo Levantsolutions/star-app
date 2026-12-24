@@ -121,6 +121,17 @@ class AppViewModel @VisibleForTesting constructor(
     val screen: StateFlow<Screen> = _screen
 
     /**
+     * The start's end and this window's registration with the key's holders, in either order (D-263): the start can end
+     * before the window is registered (in place, while the ViewModel is still made), and its key check then waits for it.
+     */
+    private val startCheck = object {
+        private var registered = false
+        private var ended = false
+        @Synchronized fun startEnded() { ended = true; if (registered) graph.sessionLock.windows.recheck() }
+        @Synchronized fun windowRegistered() { registered = true; if (ended) graph.sessionLock.windows.recheck() }
+    }
+
+    /**
      * Which account a refusal is for (D-208): each session shown this run is noted under one-way hashes of its token
      * and of its account ([AccountKeys.account]), in memory only, the newest [Refusals.KEPT]. The account in is the
      * one shown, or the one locked (noted at the lock, so nothing of the session itself stays while locked).
@@ -240,6 +251,11 @@ class AppViewModel @VisibleForTesting constructor(
                 }
             }
             if (_screen.value == Screen.Starting) _screen.value = shownAtStart(opened) ?: opened
+        }.invokeOnCompletion {
+            // The start's read may reseal the session under a new key (AppGraph's resealIfNeeded) while this window is
+            // still Starting, which holds nothing: when it ends, in whatever screen, or with the window gone, the key
+            // closes if no window holds it then (D-263, the liaison's L1 on #218).
+            startCheck.startEnded()
         }
     }
 
@@ -791,6 +807,7 @@ class AppViewModel @VisibleForTesting constructor(
 
         init {
             graph.sessionLock.windows.opened(window)
+            startCheck.windowRegistered()
             // Closed for good, not by a configuration change: the key closes if no other window holds it (D-249 M1).
             addCloseable { graph.sessionLock.windows.closed(window) }
         }
