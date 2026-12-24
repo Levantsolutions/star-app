@@ -167,6 +167,32 @@ class AppViewModel @VisibleForTesting constructor(
         // The config, the saved session and its two encrypted stores are read on the IO threads, not before the
         // first frame (PERF-2); the screen then moves on from Starting, once.
         viewModelScope.launch {
+            // The key is every window's: another window's lock may close it under this read, while this window is still
+            // Starting and so not yet told of locks (D-227 low): the close itself counts, as at an unlock.
+            val closedAt = graph.sessionLock.closes
+            // A lock told under the read is a lock whatever follows it: its window may wipe at once (the key gone, or
+            // "Sign in again instead", D-153), which leaves the session unsealed too (review F1).
+            val toldAt = graph.sessionLock.windowLocks.value
+            /*
+             * The session read at the start, when the key was closed under the read while it is still sealed (another
+             * window's lock, D-229): never shown; this window starts on its lock instead, with the session's keys held
+             * for a refusal, and the activity asks for the key as at any lock. Nothing is wiped and the key is not closed
+             * again: an unlock another window made since keeps its key. A close by the read's own reseal turning the lock
+             * off is no lock, unless a lock was told under the read: another window's lock then wiping (the key gone,
+             * "Sign in again instead") also leaves the session unsealed, so only a told lock tells them apart (review F1).
+             * Local, not a member: it runs inside init and so uses only what is declared before it.
+             */
+            fun lockedUnderStart(opened: Screen): Screen.Locked? {
+                val s = opened as? Screen.Signed ?: return null
+                val told = graph.sessionLock.windowLocks.value != toldAt
+                if (!told && (graph.sessionLock.closes == closedAt || !graph.sessionLock.sealsSession())) return null
+                // As a lock (SessionLocking.lock): nothing of the session stays but its one-way keys. The account
+                // screens never opened (this window was Starting), so there is nothing of them to reset.
+                recoveryHint.clear()
+                dropKept()
+                locked = LockedKeys.of(s.session)
+                return Screen.Locked(s.session.me.role)
+            }
             // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
             // crashing at every start; nothing of the session is shown.
             @Suppress("TooGenericExceptionCaught")
@@ -175,7 +201,7 @@ class AppViewModel @VisibleForTesting constructor(
             } catch (ignored: Exception) {
                 Screen.SignIn(again = true)
             }
-            if (_screen.value == Screen.Starting) _screen.value = opened
+            if (_screen.value == Screen.Starting) _screen.value = lockedUnderStart(opened) ?: opened
         }
     }
 
@@ -646,6 +672,8 @@ class AppViewModel @VisibleForTesting constructor(
             val mine = ++unlocks
             // The key is every window's: another window's lock may close it under this read (D-223).
             val closedAt = graph.sessionLock.closes
+            // A lock told by another window under this read (D-229 review F1): never shown, sealed or not.
+            val toldAt = graph.sessionLock.windowLocks.value
             viewModelScope.launch {
                 // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
                 unlocking++
@@ -669,13 +697,19 @@ class AppViewModel @VisibleForTesting constructor(
                 // review): what was read never shows with the key closed. Its turn back can come before that lock's
                 // word reaches this window, so the close itself is what counts. Only while the session is still sealed:
                 // the read's own reseal may turn the lock off (a lock choice reset), which also closes the key (re-verifier).
-                val closedUnder = opened is Screen.Signed && graph.sessionLock.closes != closedAt && graph.sessionLock.sealsSession()
+                // A told lock counts whatever followed it: its window may have wiped at once (the key gone, "Sign in again
+                // instead"), leaving the session unsealed like a reseal turning the lock off (D-229 review F1).
+                val told = graph.sessionLock.windowLocks.value != toldAt
+                val closedUnder = opened is Screen.Signed &&
+                    (told || graph.sessionLock.closes != closedAt && graph.sessionLock.sealsSession())
                 if (opened == null || locks != lockedAt || closedUnder) {
                     // Locked again on its way (five minutes in the background, or the return after them): what it read
                     // is dropped, so nothing shows under the activity's lock, and the next unlock asks for the key. The
                     // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217), or
-                    // it was closed already under the read (D-227): a prompt since keeps the key it opened.
+                    // it was closed already under the read (D-227): a prompt since keeps the key it opened. The recovery
+                    // hint goes too, as at any lock (D-229 review TA-3).
                     dropKept()
+                    recoveryHint.clear()
                     if (unlocks == mine && !closedUnder) graph.sessionLock.closeLock()
                     // The read noted the token under the session as read (its school perhaps learnt since the lock): the
                     // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).
