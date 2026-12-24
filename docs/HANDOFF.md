@@ -82,10 +82,10 @@ Open or blocked, and why:
   - accepted fail-safe: a refusal's mark now holds an account's id-only key, so another school's account with the same id, saved without its school, is wiped whole at the next start (D-226).
   - accepted fail-safe: with two windows open, one left in the background for 5 minutes locks the other one in use too, as the key is every window's (D-227).
   - the screen-only lock (no key on the phone) covers its own window only (D-227).
-  - after a 401 in one window (or a start or unlock that reads the saved session as expired), another window still showing that session keeps it in memory under the screen-only lock until its own 401, as the session is no longer sealed (D-230). The fix is a separate "session ended" signal that sends the other windows to sign in again. Every other close of the key now tells the other windows (D-230).
+  - every close of the key tells the other windows, and a session that ends in one window (a 401, an expiry, a sign-out, a refusal, the key gone at the lock) leaves every window showing it, as that window did; a window on its lock goes there at its unlock, with no sign-out wipe (D-230). A 401 clears only its own token's saved session. A told window loses work typed and not yet handed over: accepted by the liaison (D-131, D-173), on the owner's handover list.
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
   - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped, or the window locks if it already shows the session (D-230), and its button asks again (D-217; fails safe).
-  - a 401 in another window during an unlock's read: the read may show the session with its dead token; its next request goes to sign-in, as on main (D-227).
+  - an end told while a window reads its session (at a start or an unlock) is checked after the read: what was read never shows (D-230). Left: a sign-out's platform end is retried at the next start, as before (D-030).
   - two windows on the lock, one unlocks and its reseal turns the lock off (a lock choice reset): the other window's button then finds the key gone and signs in again, wiping what sign-in again wipes (fails safe; as on main for two windows locked apart, now more likely as one lock locks both; D-227).
 
 Owner items (only the owner can do these):
