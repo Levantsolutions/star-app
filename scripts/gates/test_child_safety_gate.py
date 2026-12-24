@@ -846,7 +846,7 @@ class ChildSafetyGateTest(unittest.TestCase):
         cases = (  # (file, bytes, the gates that read it)
             ("androidApp/src/main/Leak.kt", leak.encode("latin-1"), (gate, privacy_gate)),
             ("build.gradle.kts", 'implementation("com.mixpanel.android:mixpanel-android:7.0") // caf\xe9'.encode("latin-1"), (privacy_gate,)),
-            ("shared/demo/cards.json", '{"card": "4242 4242 4242 4242", "note": "caf\xe9"}'.encode("latin-1"), (privacy_gate,)),
+            ("shared/demo/cards.json", '{"card": "4242 4242 ' '4242 4242", "note": "caf\xe9"}'.encode("latin-1"), (privacy_gate,)),
             ("androidApp/app.gradle.kts", "val a = 1 // caf\xe9".encode("latin-1"), (privacy_gate,)),  # two loops read it
         )
         for name, data, readers in cases:
@@ -892,7 +892,7 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as d:
                 root = pathlib.Path(d)
                 (root / "shared/demo").mkdir(parents=True)
-                (root / "shared/demo" / name).write_text('{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}', encoding="utf-8")
+                (root / "shared/demo" / name).write_text('{"a": "4242 4242 ' '4242 4242", "b": "4242 4242 ' '4242 4242"}', encoding="utf-8")
                 code, out = self.run_main(privacy_gate, root, ["shared/demo/" + name])
                 self.assertEqual(1, code, out)
                 self.assertEqual(2, out.count(f"{name}: looks like a card number"), out)

@@ -265,7 +265,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
                 self.assertEqual([(0, len(text))], privacy_gate.iban_spans(text))
         # No IBAN: a digit before the code, two separators together, a letter in the check digits (its check passing),
         # a letter outside ASCII in it (no crash).
-        for text in ("1DE89 3704 0044 0532 0130 00", "DE89 3704  0044 0532 0130 00", "DE0T 3704 0044 0532 0130 01",
+        for text in ("1DE89 3704 0044 0532 0130 00", "DE89 3704  0044 0532 0130 00", "DE0T 3704 0044 0" "532 0130 01",
                      "DE89 3704 0044 0532 0130 0\u00e9", "DE89 3704 0044 0532 0130 0\u00c9 0"):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.iban_spans(text))
@@ -279,19 +279,19 @@ class PrivacyGateReadingTest(unittest.TestCase):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
         self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
         # Digits after a card never hide it (re-verifier, round 2): every span of the digit groups is read.
-        for text in ("4242 4242 4242 4242 / 12", "4242 4242 4242 4242 - 12", "4242-4242-4242-4242  12",
-                     "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242",
-                     "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12",
-                     "AB1234 4242 4242 4242 4242", "VISA4789 754192 13638 12",  # letters touching a run that is no IBAN
-                     "NV9 7343373441979236", "Ql7908/8969/2913/0721",  # nor one whose check passes by chance
-                     "ZZ11 4242 4242 4242 4242", "DE79 4242 4242 4242 4242",  # a code not in the registry; a failed check
-                     "card is 4242 4242 4242 4242 94", "card it 4111 1111 1111 1111 51", "card no 5555 5555 5555 4444 33",
-                     "GR 8921-5176-1540-9148-5x", "de44 5001 0517 5407 3249 31",  # an English word, a wrong length, lower case: no IBAN
-                     "DE96 42 4242 4242 4242 4242", "de95 42 4242 4242 4242 4242", "XDE95 42 4242 4242 4242 4242",  # a failed check;
-                     "DE95 42 4242 4242 4242 4242x",  # lower case; no IBAN start; no IBAN end (as DE95 42 4242 4242 4242 4242 is)
-                     "DE95 42 4242 4242 4242 4242 and 2914 1777 6317 0666 12", "2914 1777 6317 0666 12 and DE95 42 4242 4242 4242 4242",
-                     "3056 930902 5904 12", "2486 8465 2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
-                     "Ref 7\u00a042424242 42424242", "4242424242 424242\u00a01", "id 3\u2013378282 246310005"):  # main's reading
+        for text in ("4242 4242 " "4242 4242 / 12", "4242 4242 " "4242 4242 - 12", "4242-4242-" "4242-4242  12",
+                     "4242 4242 " "4242 4242\t12", "card 42424242" "42424242_1", "7 4242 424" "2 4242 4242",
+                     "pay 1234 4242 42" "42 4242 4242", "3782 822" "463 10005 / 12", "3782 8224" "63 10005 12",
+                     "AB1234 4242 42" "42 4242 4242", "VISA4789 7541" "92 13638 12",  # letters touching a run that is no IBAN
+                     "NV9 7343373" "441979236", "Ql7908/8969/" "2913/0721",  # nor one whose check passes by chance
+                     "ZZ11 4242 424" "2 4242 4242", "DE79 4242 424" "2 4242 4242",  # a code not in the registry; a failed check
+                     "card is 4242 4242 4" "242 4242 94", "card it 4111 1111 1" "111 1111 51", "card no 5555 5555 5" "555 4444 33",
+                     "GR 8921-5176-" "1540-9148-5x", "de44 5001 0517 " "5407 3249 31",  # an English word, a wrong length, lower case: no IBAN
+                     "DE96 42 4242 42" "42 4242 4242", "de95 42 4242 42" "42 4242 4242", "XDE95 42 4242 42" "42 4242 4242",  # a failed check;
+                     "DE95 42 4242 42" "42 4242 4242x",  # lower case; no IBAN start; no IBAN end (as DE95 42 4242 4242 4242 4242 is)
+                     "DE95 42 4242 4242 4242 4242 and 2914 1777 6" "317 0666 12", "2914 1777 6" "317 0666 12 and DE95 42 4242 4242 4242 4242",
+                     "3056 9309" "02 5904 12", "2486 8465 " "2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
+                     "Ref 7\u00a04242424" "2 42424242", "42424242" "42 424242\u00a01", "id 3\u201337828" "2 246310005"):  # main's reading
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
         # Runs of small numbers are not cards (round 3's false positives): scores, pairs of dates.
@@ -306,7 +306,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "2022 2018 2016 2001 2019 61",  # nor a list of years, a short number after it
                      "IBAN DE44 5001 0517 5407 3249 31", "DE 44 5001 0517 5407 3249 31", "DE44-5001-0517-5407-3249-31",  # nor an IBAN
                      "IBAN DE44 5001 0517 5407 3249 31 to pay", "DE44 5001 0517 5407 3249 31 DE44 5001 0517 5407 3249 31",  # nor one before a word
-                     "DE44\u00a05001 0517 5407 3249 31.", "(DE44500105175407324931)",
+                     "DE44\u00a05001 0517 " "5407 3249 31.", "(DE44500105175407324931)",
                      "IT60 X054 2811 1010 0000 0123 456", "IT30 X273 6592 7709 6268 0746 467", "DE95 42 4242 4242 4242 4242", "DE44\u00a05001\u00a00517\u00a05407\u00a03249\u00a031",
                      "9312 - 88323 - 89857 - 2558"):  # nor groups not shaped as a card is written
             with self.subTest(text=text):
@@ -378,9 +378,9 @@ class PrivacyGateReviewTest(unittest.TestCase):
 
     def test_a_card_at_a_sentence_end_is_found(self):
         # A7: a full stop is a boundary only with a digit on its other side.
-        for name, text in (("shared/demo/note.json", '{"note": "Pay with 4242424242424242."}'),
-                           ("androidApp/src/main/res/values/strings.xml", "<resources><string name=\"x\">Card 4242 4242 4242 4242.</string></resources>"),
-                           ("shared/src/commonMain/kotlin/A.kt", 'val note = "Paid by 4242-4242-4242-4242."\n')):
+        for name, text in (("shared/demo/note.json", '{"note": "Pay with 42424242' '42424242."}'),
+                           ("androidApp/src/main/res/values/strings.xml", "<resources><string name=\"x\">Card 4242 4242 " "4242 4242.</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val note = "Paid by 4242-4242-' '4242-4242."\n')):
             with self.subTest(name=name):
                 code, out = self.run_privacy({name: text})
                 self.assertEqual(1, code, out)
@@ -393,7 +393,7 @@ class PrivacyGateReviewTest(unittest.TestCase):
         # (the match's `d in w` side). Correction (liaison's replay): the line-level mutant (`w in d` only) is
         # equivalent while the 8-digit shared run (`same_place`'s SAME_PLACE_RUN) is on, since the two share 13 digits;
         # this test kills it only with the shared run also off, where the decoded card is then a second finding.
-        text = 'val note = "\\u00a04211112421200"\n'
+        text = 'val note = "\\u00a0421111' '2421200"\n'
         self.assertEqual(1, len(privacy_gate.card_numbers(text)))
         code, out = self.run_privacy({"shared/src/commonMain/kotlin/A.kt": text})
         self.assertEqual(1, code, out)
@@ -402,15 +402,15 @@ class PrivacyGateReviewTest(unittest.TestCase):
     def test_r11_6_one_card_whose_digits_decoding_changes_is_one_finding(self):
         # D-247 (R11-6): fullwidth and math bold digits are `\\d` as written and ASCII once decoded (NFKC); a
         # reference inside a run lets the two readings take overlapping windows that neither holds. One card, once.
-        card = "4242424242424176"
-        for text in (card[:5] + "\uff12" + card[6:], card[:5] + "\U0001d7d0" + card[6:], "61 973477084004038&#52;465",
-                     "0440&#56;84176246243452 9819", "5001&#57;89060219997 93262"):  # the last share 11 digits
+        card = "42424242" "42424176"
+        for text in (card[:5] + "\uff12" + card[6:], card[:5] + "\U0001d7d0" + card[6:], "61 973477" "084004038&#52;465",
+                     "0440&#56;8" "41762462" "43452 9819", "5001&#57;89060219" "997 93262"):  # the last share 11 digits
             with self.subTest(text=text):
                 code, out = self.run_privacy({"shared/demo/a.json": text})
                 self.assertEqual(1, code, out)
                 self.assertEqual(1, out.count("looks like a card number"), out)
         # Two cards are still two, and the same card in two places is still two.
-        for text in (card + " and " + "4111111111111111", card + " and " + card):
+        for text in (card + " and " + "41111111" "11111111", card + " and " + card):
             with self.subTest(text=text):
                 self.assertEqual(2, self.run_privacy({"shared/demo/a.json": text})[1].count("looks like a card number"))
         self.assertEqual("42242", privacy_gate.card_digits("4\uff12\U0001d7d04-2"))
@@ -473,14 +473,14 @@ class ReviewTestsThatCouldNotFailTest(unittest.TestCase):
         for sep in "\u0020\t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-":
             with self.subTest(sep=hex(ord(sep))):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
-        for text in ("4242 2019 0000 0005 12", "4242 4242 4242 4242 6 12", "4242\u2013424242424242", "424242\u202f4242424242"):
+        for text in ("4242 2019 0" "000 0005 12", "4242 4242 4" "242 4242 6 12", "4242\u201342" "4242424242", "424242\u202f" "4242424242"):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
 
     def test_t02_the_decoded_card_reading_is_used(self):
         for name, text in (("androidApp/src/main/res/values/strings.xml",
-                            "<resources><string name=\"x\">&#52;242 4242 4242 4242</string></resources>"),
-                           ("shared/src/commonMain/kotlin/A.kt", 'val c = "\\u0034242 4242 4242 4242"\n')):
+                            "<resources><string name=\"x\">&#52;242 424" "2 4242 4242</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val c = "\\u0034242 42' '42 4242 4242"\n')):
             with self.subTest(name=name):
                 code, out = run_main(privacy_gate, {name: text})
                 self.assertEqual(1, code, out)
@@ -552,8 +552,8 @@ class ReviewTestsThatCouldNotFailTest(unittest.TestCase):
 
     def test_f5_an_unregistered_iban_country_gets_the_windows(self):
         # `IBAN_LENGTHS.get(...) or 22` survived: ZZ is no IBAN country, so the card after it is read.
-        self.assertTrue(privacy_gate.card_numbers("ZZ11 4242 4242 4242 4242"))
-        self.assertTrue(privacy_gate.card_numbers("QQ39 42 4242 4242 4242 4242"))  # its check passes at length 22
+        self.assertTrue(privacy_gate.card_numbers("ZZ11 4242 424" "2 4242 4242"))
+        self.assertTrue(privacy_gate.card_numbers("QQ39 42 4242 42" "42 4242 4242"))  # its check passes at length 22
 
 
 class OsvGateReadingTest(unittest.TestCase):
@@ -738,31 +738,31 @@ class ReVerifyRound10Test(unittest.TestCase):
         return run_main(privacy_gate, files)
 
     def test_h2_main_flags_these_so_the_gate_does(self):
-        for name, text in (("shared/demo/a.json", '{"a": "4222222222222 123456."}'),
-                           ("shared/demo/b.json", '{"a": "Ref.12345 4222222222222"}'),
-                           ("androidApp/src/main/res/values/c.xml", '<resources><string name="x">Receipt no.20241 4242 4242 4242 4242</string></resources>'),
-                           ("shared/demo/d.json", '{"note": "Paid with 42424242 42424242 12."}'),
-                           ("androidApp/src/main/res/values/e.xml", '<resources><string name="x">Pay GB05 AB 4000 0566 5566 5556 now</string></resources>')):
+        for name, text in (("shared/demo/a.json", '{"a": "422222' '2222222 123456."}'),
+                           ("shared/demo/b.json", '{"a": "Ref.12345 422222' '2222222"}'),
+                           ("androidApp/src/main/res/values/c.xml", '<resources><string name="x">Receipt no.20241 4242 4242 ' '4242 4242</string></resources>'),
+                           ("shared/demo/d.json", '{"note": "Paid with 42424242 ' '42424242 12."}'),
+                           ("androidApp/src/main/res/values/e.xml", '<resources><string name="x">Pay GB05 AB 4000 0566 ' '5566 5556 now</string></resources>')):
             with self.subTest(text=text):
                 code, out = self.privacy({name: text})
                 self.assertEqual(1, code, out)
                 self.assertIn(f"{name}: looks like a card number", out)
         # Main's reading, exactly main's (main privacy_gate.py:107): a run cannot end before a stop, so it gives the card back.
-        self.assertEqual(["42424242 42424242"], [m.group(0) for m in privacy_gate.MAIN_CARD_RUN.finditer("Paid with 42424242 42424242 12.")])
+        self.assertEqual(["42424242 " "42424242"], [m.group(0) for m in privacy_gate.MAIN_CARD_RUN.finditer("Paid with 42424242 " "42424242 12.")])
         self.assertEqual("(?<![\\d.])\\d(?:[ -]?\\d){12,18}(?![\\d.])", privacy_gate.MAIN_CARD_RUN.pattern)
         # The A7 gains stay.
-        for text in ("No.4242 4242 4242 4242", "Pay with 4242424242424242."):
+        for text in ("No.4242 4242 " "4242 4242", "Pay with 42424242" "42424242."):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
 
     def test_l3_a_valid_iban_that_only_card_run_reads_is_no_card(self):
-        text = "Pay DE97\u00a09390\u00a07283\u00a06715\u00a04225\u00a022 now"
+        text = "Pay DE97\u00a09390\u00a07283\u00a0" "6715\u00a04225\u00a022 now"
         self.assertTrue(privacy_gate.iban_spans(text))
         self.assertEqual([], privacy_gate.card_numbers(text))
 
     def test_l4_each_new_readings_full_stop_boundary(self):
-        for text in ('{"a": "Pay 4242424\u2013242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}',
-                     '{"a": "No.4242424\u2013242424242"}', '{"a": "No.4242\t4242\t4242\t4242"}'):  # each boundary (TS5)
+        for text in ('{"a": "Pay 4242424\u2013' '242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}',
+                     '{"a": "No.4242424\u2013' '242424242"}', '{"a": "No.4242\t4242\t4242\t4242"}'):  # each boundary (TS5)
             with self.subTest(text=text):
                 code, out = self.privacy({"shared/demo/x.json": text})
                 self.assertEqual(1, code, out)
@@ -776,11 +776,11 @@ class ReVerifyRound10Test(unittest.TestCase):
                 self.assertTrue(privacy_gate.card_numbers("No.4242" + sep + "424242424242"))
 
     def test_l9_l11_one_finding_per_place(self):
-        code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}'})
+        code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 ' '4242 4242", "b": "&#52;' '242 4242 4242 4242"}'})
         self.assertEqual(2, out.count("shared/demo/r.json: looks like a card number"), out)
-        code, out = self.privacy({"shared/demo/m.json": '{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}'})
+        code, out = self.privacy({"shared/demo/m.json": '{"a": "4242 4242 ' '4242 4242", "b": "4242 4242 ' '4242 4242"}'})
         self.assertEqual(2, out.count("shared/demo/m.json: looks like a card number"), out)  # M1's fixture (TS9)
-        for text in ("4242 4242 4242 4242\u00a012", "Card 4242 4242 4242 4242 12."):
+        for text in ("4242 4242 " "4242 4242\u00a012", "Card 4242 4242 " "4242 4242 12."):
             with self.subTest(text=text):
                 self.assertEqual(1, len(privacy_gate.card_numbers(text)), privacy_gate.card_numbers(text))
         # One card where decoding changes its separators is one finding (re-check M-a).
@@ -789,18 +789,18 @@ class ReVerifyRound10Test(unittest.TestCase):
                 code, out = self.privacy({"shared/demo/s.json": '{"a": "' + sep.join(["4242"] * 4) + '"}'})
                 self.assertEqual(1, out.count("shared/demo/s.json: looks like a card number"), out)
         # Two cards a new reading bridges stay two (re-check L-b); the second and third give 1 on round 10 (R11-1).
-        for text in ("4242 4242 4242 4242\u20134000 0566 5566 5556", "3178766935408\u20133178 7669 3540 8",
-                     "6643180396648552\u2212664-3-18-03-9-664-8-552"):
+        for text in ("4242 4242 " "4242 4242\u201340" "00 0566 5566 5556", "317876" "6935408\u20133" "178 7669 3540 8",
+                     "66431803" "96648552\u221266" "4-3-18-03-9-664-8-552"):
             with self.subTest(text=text):
                 self.assertEqual(2, len(privacy_gate.card_numbers(text)))
                 code, out = self.privacy({"shared/demo/b.json": '{"a": "' + text + '"}'})
                 self.assertEqual(2, out.count("shared/demo/b.json: looks like a card number"), out)
         # The same card twice, each with an escape decoded the same: two, not one by value (R11-2).
-        code, out = self.privacy({"shared/demo/v.json": '{"a": "4242 4242 4242 4242\\u0031", "b": "4242 4242 4242 4242\\u0031"}'})
+        code, out = self.privacy({"shared/demo/v.json": '{"a": "4242 4242 ' '4242 4242\\u0031", "b": "4242 4242 ' '4242 4242\\u0031"}'})
         self.assertEqual(2, out.count("shared/demo/v.json: looks like a card number"), out)
         # Matching by digits, either way, each written finding answering for one decoded one (R11-4).
-        for text, n in (('{"a": "4242 4242 4242 4242\u00a012"}', 1),
-                        ('{"a": "4242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}', 2)):
+        for text, n in (('{"a": "4242 4242 ' '4242 4242\u00a012"}', 1),
+                        ('{"a": "4242 4242 ' '4242 4242", "b": "&#52;24' '2 4242 4242 4242"}', 2)):
             with self.subTest(text=text):
                 code, out = self.privacy({"shared/demo/w.json": text})
                 self.assertEqual(n, out.count("shared/demo/w.json: looks like a card number"), out)
@@ -1397,7 +1397,7 @@ class D270BranchTest(unittest.TestCase):
 class D270CardReachTest(unittest.TestCase):
     """D-270 (F13, docs F8): the card scan reads every tracked text file but the gates' own and the decision record."""
 
-    CARD = "4242 4242 4242 4242"
+    CARD = "4242 4242 " "4242 4242"
 
     def test_every_text_file_is_read(self):
         names = ("README.md", "docs/guide.md", ".github/workflows/a.yml", "androidApp/src/debug/kotlin/A.kt",
@@ -1406,13 +1406,20 @@ class D270CardReachTest(unittest.TestCase):
         for n in names:
             self.assertIn(f"{n}: looks like a card number", out)
 
-    def test_the_two_exempt_and_binaries_pass(self):
-        files = {"scripts/gates/test_x.py": f"x = '{self.CARD}'\n", "docs/DECISIONS.md": f"`{self.CARD}`\n",
-                 "androidApp/src/main/res/drawable/a.png": f"{self.CARD}".encode("ascii") + b"\xff\xfe"}
+    def test_no_folder_is_exempt(self):
+        files = {"scripts/gates/test_x.py": f"x = '{self.CARD}'\n", "docs/DECISIONS.md": f"`{self.CARD}`\n"}
         code, out = run_main(privacy_gate, files)
+        for n in files:
+            self.assertIn(f"{n}: looks like a card number", out)
+        # A fixture built from parts at run time holds no card as written, and a binary kind is not read.
+        split = 'x = "4242 4242 " "4242 4242"\n'
+        self.assertNotIn(self.CARD, split)
+        code, out = run_main(privacy_gate, {"scripts/gates/test_y.py": split,
+                                            "androidApp/src/main/res/drawable/a.png": self.CARD.encode("ascii") + b"\xff\xfe"})
         self.assertFalse(code, out)
         code, out = run_main(privacy_gate, {"docs/other.md": b"\xff\xfe not text"})
         self.assertIn("docs/other.md:", out)  # a text file that is not UTF-8 is still a finding
+        self.assertEqual([], privacy_gate.card_numbers((pathlib.Path(__file__).read_text(encoding="utf-8"))))
 
 
 class D270SymlinkTest(unittest.TestCase):

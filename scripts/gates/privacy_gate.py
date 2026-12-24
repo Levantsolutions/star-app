@@ -136,9 +136,8 @@ def manifest_permissions(path):
 # made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
 # them, that passes the Luhn check counts as a card number.
 # D-270 (F13, docs F8): every tracked text file, whatever its folder or suffix (the README, docs, the workflows, the
-# app's other source sets were outside the old list), except the two that must quote planted numbers: the gates' own
-# rules and tests, and the decision record that describes them.
-CARD_EXEMPT = ("scripts/gates/", "docs/DECISIONS.md")
+# gates and their tests, the app's other source sets were outside the old list). No folder is exempt: the gates' tests
+# build their card-shaped fixtures from parts at run time, and the record describes them without a number.
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
 CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-]"  # not `_`: ids join numbers with it
 # Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
@@ -229,7 +228,7 @@ def same_place(d: str, w: str) -> bool:
 
 def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
-    after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
+    after a card never hide it (re-verifier, D-243: a card then ` / 12`, or four digits before a card), each
     window of a longer run's digit groups shaped as a card is written."""
     ibans = iban_spans(text)
     starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
@@ -720,7 +719,7 @@ def main() -> None:
 
     for path in tracked_files():
         r = rel(path)
-        if not r.startswith(CARD_EXEMPT) and path.suffix.lower() not in BINARY_SUFFIXES:
+        if path.suffix.lower() not in BINARY_SUFFIXES:
             text = text_of(path, problems, unreadable)
 
             numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
