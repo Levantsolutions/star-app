@@ -106,8 +106,8 @@ The platform sends `{ kind: "config", v: "1" }` as a data message (no notificati
   counted. Install the scanner once per session, outside the repository:
   `GOBIN=$HOME/tools go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1`. Without it the gate says it
   was skipped. The report is read first, whatever the exit: a vulnerability it lists fails; a report that cannot be
-  read, or any part of it not of the expected shape, is a scan that did not run (skipped, and a failure with
-  `OSV_STRICT=1`), even at exit 0; exit 1 with none listed fails (D-243). The database comes from OSV's public bucket (osv-vulnerabilities.storage.googleapis.com); no paid
+  read, or any part of it not of the expected shape, is a scan that did not run, even at exit 0: skipped by
+  default, and a failure only with `OSV_STRICT=1`, as every release or test build runs; exit 1 with none listed fails (D-243). The database comes from OSV's public bucket (osv-vulnerabilities.storage.googleapis.com); no paid
   service, and nothing is sent.
 - CI's gates job runs the same scan in the pinned container (`ghcr.io/google/osv-scanner:v2.7.1@sha256:a70f...`),
   after the secret scan. CI stays manual only (D-124).

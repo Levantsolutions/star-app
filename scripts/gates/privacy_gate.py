@@ -12,7 +12,6 @@
 """
 import argparse
 import bisect
-import collections
 import itertools
 import re
 import tomllib
@@ -218,6 +217,7 @@ def card_numbers(text: str) -> list:
     # sentence's end is read): a valid IBAN is no card for them (only the accepted coincidence of an upper-case code,
     # its exact length and mod 97 could hide one, and main's reading still reads it).
     found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
+    n_main = len(found)
     found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0))) and not in_iban(m)]
     for m in LONG_RUN.finditer(text):
         if in_iban(m):
@@ -235,16 +235,23 @@ def card_numbers(text: str) -> list:
                     and is_card("".join(window))):
                 found.append(m)
                 break
-    # One finding per place a card stands: readings whose digit spans overlap are one place (re-verify L11); the same
-    # card written twice, in two places, is two.
-    out, end = [], -1
-    for m in sorted(found, key=lambda m: m.span()):
-        if m.start() < end:
+    # One finding per place a card stands. Main's reading keeps every finding of its own, each its own place (two
+    # numbers a new reading bridges stay two; re-check L-b); a new reading's finding that overlaps one of main's, or an
+    # earlier kept one, is that place again (re-verify L11). The same card written twice, in two places, is two.
+    mains = sorted(found[:n_main], key=lambda m: m.span())  # main's own matches never overlap
+    starts = [m.start() for m in mains]
+
+    def on_main(m) -> bool:
+        k = bisect.bisect_left(starts, m.end()) - 1
+        return k >= 0 and mains[k].end() > m.start()
+    kept, end = list(mains), -1
+    for m in sorted(found[n_main:], key=lambda m: m.span()):
+        if on_main(m) or m.start() < end:
             end = max(end, m.end())
             continue
-        out.append(m.group(0))
+        kept.append(m)
         end = m.end()
-    return out
+    return [m.group(0) for m in sorted(kept, key=lambda m: m.span())]
 
 
 def catalogue_modules(toml: str, tables: dict | None = None) -> list:
@@ -306,7 +313,7 @@ def toml_tables(path, text: str, problems: list) -> dict:
     reader takes none of them) is a finding that names it, read as empty (fail closed; D-243 review A4)."""
     try:
         return tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, RecursionError) as e:  # a nesting too deep for the reader too (re-verify M5)
+    except (tomllib.TOMLDecodeError, RecursionError, ValueError) as e:  # too deep, or an integer too long (M5, L-c)
         problems.append(f"{rel(path)}: not valid TOML, so the gate cannot read its libraries ({e}); fix it (fail closed)")
         return {}
 
@@ -416,9 +423,19 @@ def main() -> None:
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
             text = text_of(path, problems, unreadable)
             numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
-            # Decoded extras as a multiset: the same card written twice as character references is two (L9).
-            extra = collections.Counter(card_numbers(decoded(text))) - collections.Counter(numbers)
-            for number in numbers + list(extra.elements()):
+            # Decoded extras by place: a decoded finding is the same place as one as written when either's digits hold
+            # the other's (decoding changes separators: NFKC turns a no-break or thin space into a space; re-check
+            # M-a); each written finding answers for one decoded one, so the same card twice as references is two (L9).
+            left = [re.sub(r"\D", "", n) for n in numbers]
+            extra = []
+            for n in card_numbers(decoded(text)):
+                d = re.sub(r"\D", "", n)
+                k = next((i for i, w in enumerate(left) if d in w or w in d), None)
+                if k is None:
+                    extra.append(n)
+                else:
+                    left.pop(k)
+            for number in numbers + extra:
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:

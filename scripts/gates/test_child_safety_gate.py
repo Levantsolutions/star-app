@@ -266,6 +266,12 @@ class ChildSafetyGateTest(unittest.TestCase):
         empty.write_text("", encoding="utf-8")
         saved = module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE
         module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = (lambda: [root / f for f in files]), ["gate"], root, empty
+        if hasattr(module, "TOML"):  # the privacy gate's own files: minimal copies in the tree, not the repository's (round 5)
+            (root / "min").mkdir(exist_ok=True)
+            for name, text in (("libs.versions.toml", "[libraries]\n"), ("approved.txt", ""), ("permissions.txt", "")):
+                (root / "min" / name).write_text(text, encoding="utf-8")
+            paths = module.TOML, module.APPROVED, module.PERMISSIONS
+            module.TOML, module.APPROVED, module.PERMISSIONS = root / "min/libs.versions.toml", root / "min/approved.txt", root / "min/permissions.txt"
         out, code = io.StringIO(), None
         try:
             with contextlib.redirect_stdout(out):
@@ -275,6 +281,8 @@ class ChildSafetyGateTest(unittest.TestCase):
                     code = e.code
         finally:
             module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = saved
+            if hasattr(module, "TOML"):
+                module.TOML, module.APPROVED, module.PERMISSIONS = paths
         return code, out.getvalue()
 
     def test_a_file_that_is_not_utf8_fails_both_gates(self):

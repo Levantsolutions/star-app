@@ -564,7 +564,10 @@ class OsvGateReadingTest(unittest.TestCase):
             lock = [pathlib.Path(d) / "gradle.lockfile"]
             cut = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}'
             for out in ("", "a text line", cut, "[]", "null", '{"results": null}', '{"results": [{"packages": null}]}',
-                        '{"results": [null]}', '{"results": [{"packages": [{"vulnerabilities": null}]}]}', "[" * 5000):
+                        '{"results": [null]}', '{"results": [{"packages": [{"vulnerabilities": null}]}]}', "[" * 5000,
+                        '{"results": [{"packages": [null]}]}', '{"results": [{"packages": ["x"]}]}',
+                        '{"results": [{"packages": [{"vulnerabilities": {}}]}]}',
+                        '{"results": [{"packages": [{"vulnerabilities": ""}]}]}', '{"results": [{}]}'):
                 with self.subTest(out=out[:40]):
                     tool.write_text("#!/bin/sh\ncat <<'EOF'\n" + out + "\nEOF\nexit 0\n")
                     tool.chmod(0o755)
@@ -572,6 +575,8 @@ class OsvGateReadingTest(unittest.TestCase):
             mixed = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}]}, {"packages": null}]}'
             tool.write_text(f"#!/bin/sh\necho '{mixed}'\nexit 0\n")
             self.assertEqual(1, osv_gate.scan(str(tool), lock)[0])
+        # Nesting too deep for the JSON reader is a RecursionError, read as a report that cannot be read (TS7).
+        self.assertEqual((0, False), osv_gate.report_count("[" * 100000))
 
     def test_strict_main_fails_an_unreadable_report_and_an_untrusted_exit_1(self):
         saved_shipped, saved_scanner, saved_env = osv_gate.SHIPPED, osv_gate.scanner, osv_gate.os.environ.get("OSV_STRICT")
@@ -592,6 +597,26 @@ class OsvGateReadingTest(unittest.TestCase):
                             osv_gate.main()
                         self.assertEqual(1, stop.exception.code)
                         self.assertIn(said, out.getvalue())
+                # Not strict: an untrusted exit 1 still fails (TS8); a report too deep to read is a skip (TS7).
+                osv_gate.os.environ.pop("OSV_STRICT", None)
+                for body, code, said in (("echo '{\"results\": []}'\nexit 1\n", 1, "cannot be trusted"),
+                                         ("python3 -c 'print(\"[\" * 100000)'\nexit 0\n", None, "SKIPPED")):
+                    with self.subTest(body=body, strict=False):
+                        tool.write_text("#!/bin/sh\n" + body)
+                        out = io.StringIO()
+                        with contextlib.redirect_stdout(out):
+                            try:
+                                osv_gate.main()
+                                got = None
+                            except SystemExit as e:
+                                got = e.code
+                        self.assertEqual(code, got, out.getvalue())
+                        self.assertIn(said, out.getvalue())
+                osv_gate.os.environ["OSV_STRICT"] = "1"
+                tool.write_text("#!/bin/sh\npython3 -c 'print(\"[\" * 100000)'\nexit 0\n")
+                with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(io.StringIO()):
+                    osv_gate.main()
+                self.assertEqual(1, stop.exception.code)
             finally:
                 osv_gate.SHIPPED, osv_gate.scanner = saved_shipped, saved_scanner
                 if saved_env is None:
@@ -679,23 +704,35 @@ class ReVerifyRound10Test(unittest.TestCase):
         self.assertEqual([], privacy_gate.card_numbers(text))
 
     def test_l4_each_new_readings_full_stop_boundary(self):
-        for text in ('{"a": "Pay 4242424\u2013242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}'):
+        for text in ('{"a": "Pay 4242424\u2013242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}',
+                     '{"a": "No.4242424\u2013242424242"}', '{"a": "No.4242\t4242\t4242\t4242"}'):  # each boundary (TS5)
             with self.subTest(text=text):
                 code, out = self.privacy({"shared/demo/x.json": text})
                 self.assertEqual(1, code, out)
                 self.assertIn("shared/demo/x.json: looks like a card number", out)
 
     def test_l5_every_whole_separator_inside_a_run(self):
-        for sep in privacy_gate.WHOLE_SEP[1:-1]:
+        # A literal list, not the code's own WHOLE_SEP, so a member removed there fails here (TS3); after "No." only
+        # the new readings read it.
+        for sep in " \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-":
             with self.subTest(sep=hex(ord(sep))):
-                self.assertTrue(privacy_gate.card_numbers("4242" + sep + "424242424242"))
+                self.assertTrue(privacy_gate.card_numbers("No.4242" + sep + "424242424242"))
 
     def test_l9_l11_one_finding_per_place(self):
         code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}'})
         self.assertEqual(2, out.count("shared/demo/r.json: looks like a card number"), out)
+        code, out = self.privacy({"shared/demo/m.json": '{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}'})
+        self.assertEqual(2, out.count("shared/demo/m.json: looks like a card number"), out)  # M1's fixture (TS9)
         for text in ("4242 4242 4242 4242\u00a012", "Card 4242 4242 4242 4242 12."):
             with self.subTest(text=text):
                 self.assertEqual(1, len(privacy_gate.card_numbers(text)), privacy_gate.card_numbers(text))
+        # One card where decoding changes its separators is one finding (re-check M-a).
+        for sep in "\u00a0\u2007\u2009\u202f\u2011":
+            with self.subTest(sep=hex(ord(sep))):
+                code, out = self.privacy({"shared/demo/s.json": '{"a": "' + sep.join(["4242"] * 4) + '"}'})
+                self.assertEqual(1, out.count("shared/demo/s.json: looks like a card number"), out)
+        # Two cards a new reading bridges stay two (re-check L-b).
+        self.assertEqual(2, len(privacy_gate.card_numbers("4242 4242 4242 4242\u20134000 0566 5566 5556")))
 
     def test_m2_each_gate_runs_its_reading(self):
         code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://api.openai.com/v1"\n'})
@@ -768,9 +805,23 @@ class ReVerifyRound10Test(unittest.TestCase):
         self.assertFalse(privacy_gate.deny_hit("sentry", 'val a = "presentryx"', True))
 
     def test_l10_the_main_catalogue_toml_cannot_read_is_a_finding(self):
-        code, out = self.privacy({"gradle/libs.versions.toml": "[libraries\n"})
+        seen = []
+        real = privacy_gate.toml_tables
+        privacy_gate.toml_tables = lambda path, text, problems: (seen.append(path), real(path, text, problems))[1]
+        try:
+            code, out = self.privacy({"gradle/libs.versions.toml": "[libraries\n"})
+        finally:
+            privacy_gate.toml_tables = real
         self.assertEqual(1, code, out)
         self.assertIn("gradle/libs.versions.toml: not valid TOML", out)
+        # The gate's own catalogue is the tree's, not the repository's (TS4: the helper's patch pinned).
+        self.assertFalse(str(seen[0]).startswith(str(common.ROOT)), seen[0])
+        self.assertTrue(str(seen[0]).endswith("gradle/libs.versions.toml"), seen[0])
+
+    def test_l_c_a_toml_integer_too_long_is_a_finding(self):
+        code, out = self.privacy({"gradle/zz_big.toml": "x = " + "9" * 5000 + "\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("gradle/zz_big.toml: not valid TOML", out)
 
     def test_l6_plural_items_are_shown(self):
         self.assertIn("abcdefgh", common.shown_resources('<resources><plurals name="x"><item quantity="one">abcd\\efgh</item></plurals></resources>'))
