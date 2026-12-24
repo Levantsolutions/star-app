@@ -1232,3 +1232,47 @@ class D247ReviewTest(unittest.TestCase):
         for src in ('val e = x().Error("x ${child.name}")\n', 'val e = a?.Error("x ${child.name}")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+
+class D247ReVerifyTest(unittest.TestCase):
+    """D-247's re-verifier: the backtick-name medium and lows 1 to 3, each beside a safe twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_a_sink_called_by_its_backtick_name(self):
+        for src in ('`Log`.d("t", x)\n', 'Log.`d`("t", x)\n', "b.`setContentText`(child.name)\n", "val f = ::`println`\n",
+                    "`Log`\n    .d(x)\n", "val f = `File`(dir, child.name)\n", "val f = File(\n    dir, `child`.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("val `child name` = 1\n", "fun `my test`() {\n    val u = 1\n}\n", "val f = `File`(dir, UUID.randomUUID().toString())\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_low_1_a_qualifier_part_longer_than_its_window(self):
+        self.assertEqual([1], self.lines("throw " + "a" * 300 + '.IllegalStateException("x $note")\n'))
+        self.assertEqual([], self.lines("throw " + "A" * 300 + '.Error("x $note")\n'))  # still not a package
+
+    def test_low_2_temp_file_suffixes_and_path_parts(self):
+        for src in ("val p = java.nio.file.Path.of(dir, child.name)\n", 'val p = Paths.get(dir, child.name, "a")\n',
+                    'val t = File.createTempFile("x", child.name)\n', 'val t = Files.createTempFile(dir, ".y", child.name)\n',
+                    'val t = createTempFile(child.name, ".x")\n', 'val t = kotlin.io.path.createTempFile(cacheDir, child.name)\n',
+                    'val t = File.createTempFile(prefix = child.name, suffix = ".x")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val t = createTempFile(dir, "x")\n', 'val t = File.createTempFile("capture-", ".jpg", dir.apply { mkdirs() })\n',
+                    'val t = Files.createTempFile("cap-", null)\n', 'val p = Paths.get(dir, "a", "b.json")\n',
+                    'val t = File.createTempFile(prefix = "cap-", suffix = ".jpg")\n',
+                    'val t = Files.createTempFile(target, "cap-", ".jpg")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_low_3_a_cut_resource_and_extension_declarations(self):
+        self.assertEqual([], self.lines("b.setContentText(getString(\n    R.string.x))\n"))
+        self.assertEqual([], self.lines("b.setContentText(\n    resources.getQuantityString(R.plurals.x, n, n))\n"))
+        for src in ("fun Builder.setContentText(x: String) = Unit\n", "fun File.resolve(\n    x: String) = Unit\n",
+                    "fun <T> Builder.setContentText(\n    x: T) = Unit\n", "class A { fun File.resolve(x: String) = 1 }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        self.assertEqual([1], self.lines("fun f() = x.resolve(child.name)\n"))
+        self.assertEqual([1], self.lines("fun f(x: File) = x.resolve(\n    child.name)\n"))

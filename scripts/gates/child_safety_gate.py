@@ -161,8 +161,11 @@ def exception_calls(code: str) -> list:
             if not part:
                 at = -1  # a call on a value (`x().Error(`, `a?.Error(`): no throwable
                 break
-            parts.insert(0, part.group(0).strip("`"))
             at = part.start()
+            if at == max(0, k - 256):
+                while at > 0 and (code[at - 1].isalnum() or code[at - 1] == "_"):
+                    at -= 1  # a part longer than the window is read whole (re-verify, low 1)
+            parts.insert(0, code[at:k].strip("`"))
         if at < 0 or (at > 0 and (code[at - 1].isalnum() or code[at - 1] in "_.`")):
             continue
         if kind in ("error", "TODO"):
@@ -188,9 +191,14 @@ def calls(line: str, name: str, plain: str):
     yield from _calls_by_reader(line, name, plain)
 
 
+# A declaration of a sink's name, not a call: `class File(`, `fun setContentText(`, and an extension's,
+# `fun Builder.setContentText(` or `fun <T> File.resolve(` (re-verify, low 3; a method's dot reads as a blank here).
+DECLARED = r"\b(?:class|interface|object|fun(?:\s*<[^>]*>)?(?:\s+[\w.<>?]+)?)[.\s]*$"
+
+
 def _calls_by_reader(line: str, name: str, plain: str):
     for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
-        if re.search(r"\b(class|fun|interface|object)\s+$", plain[:m.start()]):
+        if re.search(DECLARED, plain[max(0, m.start() - 128):m.start()]):
             continue
         args, depth, cur = [], 0, ""
         for k in range(m.end(), len(plain)):
@@ -367,15 +375,19 @@ REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\
                        r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
 
 
-def unwrapped(line: str, plain: str) -> str:
-    """[plain] (string text blanked) with each backtick name of the code written plain: `` import java.io.`File` ``
-    reads as `import java.io.File` (D-247 review, M1: the blanked view had blanked the name, so the import was code)."""
-    out, last = [], 0
-    for m in BACKTICK_NAME.finditer(line):
-        if plain[m.start()] == "`" and plain[m.end() - 1] == "`":
-            out += [plain[last:m.start()], line[m.start() + 1:m.end() - 1]]
-            last = m.end()
-    return "".join(out) + plain[last:]
+def unwrap_names(code: str) -> tuple:
+    """[code] (comments blanked) and its blanked view, with the backticks of every backtick name in code that is a plain
+    name removed from both (newlines kept, so line numbers hold). Imports, calls, references and log calls written with
+    backtick names are then read as written plain (D-247 review M1, re-verify)."""
+    plain = strings_blanked(code)
+    if "`" not in code:
+        return code, plain
+    keep, shown = [True] * len(code), list(plain)
+    for m in BACKTICK_NAME.finditer(code):
+        if plain[m.start()] == "`" and plain[m.end() - 1] == "`" and re.fullmatch(NAME, code[m.start() + 1:m.end() - 1]):
+            keep[m.start()] = keep[m.end() - 1] = False
+            shown[m.start() + 1:m.end() - 1] = code[m.start() + 1:m.end() - 1]  # the blanked view had blanked the name
+    return ("".join(c for c, k in zip(code, keep) if k), "".join(c for c, k in zip(shown, keep) if k))
 
 
 def header_problems(plain: str) -> list:
@@ -864,19 +876,34 @@ def _one_path(args):
     return [] if safe_path(args[0]) else [f"file name not from a fixed pattern: {args[0]}"]
 
 
+FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?\w*(?:[dD]ir|[dD]irectory|[fF]older|[rR]oot|[pP]arent\w*)(?:\(\))?\s*$")
+
+
+def _temp_parts(args, folder_first: bool = False) -> list:
+    """A temporary file's prefix and suffix among [args] (D-247, item 5; re-verify, low 2): the first two arguments, or
+    the two after a folder when one comes first (`Files.createTempFile(dir, prefix, suffix)`, Kotlin's path form). A
+    folder is the first argument when [folder_first] and it is not text, or when it is named as one; `null` and a
+    named argument's text count as given."""
+    args = [re.sub(r"^\w+\s*=\s*", "", a) for a in args]
+    first_is_folder = len(args) >= 2 and not args[0].lstrip().startswith('"') and (
+        FOLDER.match(args[0]) or (folder_first and len(args) >= 3))
+    parts = args[1:3] if first_is_folder else args[:2]
+    return [p for p in parts if p.strip() != "null" and not safe_name(p)]
+
+
+def _io_temp(args):
+    """`File.createTempFile(prefix, suffix[, dir])`, Kotlin's `createTempFile(prefix, suffix, directory)`."""
+    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args)]
+
+
 def _nio_temp(args):
-    """`java.nio.file.Files.createTempFile([dir,] prefix, suffix, ...)`: the prefix is the first argument written as
-    text, or the second when the first is a folder (D-247, item 5)."""
-    if not args:
-        return []
-    at = 1 if len(args) >= 3 and not args[0].lstrip().startswith('"') else 0
-    return [] if safe_name(args[at]) else [f"temporary file prefix not fixed: {args[at]}"]
+    """`java.nio.file.Files.createTempFile([dir,] prefix, suffix, ...)` and `kotlin.io.path.createTempFile`."""
+    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args, folder_first=True)]
 
 
 def _last_part(args):
-    if len(args) > 1 and not safe_name(args[-1]):
-        return [f"file name not from a fixed pattern: {args[-1]}"]
-    return []
+    """`Paths.get(dir, more...)`, `Path.of(dir, more...)`: every part after the first (re-verify, low 2)."""
+    return [f"file name not from a fixed pattern: {a}" for a in args[1:] if not safe_name(a)]
 
 
 def _browser(args):
@@ -901,12 +928,12 @@ CALL_SINKS = (
     + [(name, False, _one_path) for name in ("File", r"java\.io\.File")]
     + [("resolve", True, _file_name(0, "file name not from a fixed pattern")),
        ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
-    + [(name, False, _file_name(0, "temporary file prefix not fixed"))
-       for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile")]
+    + [(name, False, _io_temp) for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile",
+                                           "createTempFile", r"kotlin\.io\.createTempFile")]
     + [(name, False, _nio_temp) for name in (r"Files\.createTempFile", r"java\.nio\.file\.Files\.createTempFile",
-                                            "createTempFile", r"kotlin\.io\.createTempFile", r"kotlin\.io\.path\.createTempFile")]
+                                            r"kotlin\.io\.path\.createTempFile")]
     # A path's last part (review M3): `Paths.get(dir, name)`, `Path.of(dir, name)`.
-    + [(name, False, _last_part) for name in (r"Paths\.get", r"Path\.of", r"java\.nio\.file\.Paths\.get")]
+    + [(name, False, _last_part) for name in (r"Paths\.get", r"Path\.of", r"java\.nio\.file\.Paths\.get", r"java\.nio\.file\.Path\.of")]
     + [(re.escape(name), False, _fixed_text(1, NOTIFY_TEXT.format("Action")))
        for name in ("NotificationCompat.Action", "Notification.Action")]
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
@@ -967,7 +994,7 @@ def cut_call_problems(code: str) -> list:
         if needle not in plain:
             continue
         for m in finder.finditer(plain):
-            if re.search(r"\b(class|fun|interface|object)\s+$", plain[max(0, m.start() - 64):m.start()]):
+            if re.search(DECLARED, plain[max(0, m.start() - 128):m.start()]):
                 continue  # a declaration of that name, not a call
             opened = plain.index("(", m.end())
             line_end = plain.find("\n", m.start())
@@ -980,6 +1007,9 @@ def cut_call_problems(code: str) -> list:
             args = next(iter(_sink_args(joined, pattern, method, joined_plain)), None)
             if args is None:
                 continue
+            # Its lines' indentation is no part of an argument: `getString(\n    R.string.x)` is `getString(R.string.x)`.
+            args = Args((re.sub(r"\s*([()])\s*", r"\1", " ".join(a.split())) if '"' not in a else " ".join(a.split())
+                         for a in args), cut=args.cut)
             n = code.count("\n", 0, m.start()) + 1
             key = " ".join(code[m.start():end].split())
             out += [(n, key, p) for p in judge(args)]
@@ -1129,14 +1159,16 @@ def check_source(text: str) -> list:
     (`reading_faults`), the file fails at the line where it began: the reader is out of step there, so no check of the
     file can be trusted (fail closed, D-240 review)."""
     raw_lines = text.split("\n")
-    code = code_only(text)
-    code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
+    # A backtick name that is a plain name is that name (`` `Log`.d( ``, `` b.`setContentText`( ``, `` ::`println` ``):
+    # read without its backticks, in the code and its blanked view alike, so they stay aligned (D-247 re-verify).
+    code, plain_code = unwrap_names(code_only(text))
+    code_lines, plain_lines = code.split("\n"), plain_code.split("\n")
     out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
     headers = True  # Kotlin's headers come first: a header line after code is read as code (D-247, item 4)
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip():
             continue
-        names = unwrapped(line, plain)
+        names = plain
         # Every import is read for aliases and static imports, header or not, in any place (D-247 review, M1).
         out += [(n, raw.strip(), p) for p in header_problems(names)]
         if headers and HEADER_LINE.fullmatch(names):  # judged on the blanked view, backtick names unwrapped (round 5)
@@ -1144,7 +1176,7 @@ def check_source(text: str) -> list:
         if headers and not FILE_ANNOTATION.fullmatch(plain):
             headers = False
         out += [(n, raw.strip(), p) for p in check_line(line, plain) + alias_problems(plain)]
-    out += cut_call_problems(code)
+    out += cut_call_problems(code)  # the unwrapped code, so a cut call's key holds no backticks
     # A log call cut at its dot over lines (`Log\n    .d(`, `Timber.\n    d(`): read on the whole blanked text, reported
     # where it begins (D-247 review, M4); one on a line is the line checks'.
     whole_plain = "\n".join(plain_lines)
