@@ -49,6 +49,11 @@ def binary_contains_word(data: bytes) -> bool:
     return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
+# D-270: an XML document type with declarations (an internal subset, or an external DTD by SYSTEM or PUBLIC) can define
+# entities, which no gate reads as the text they stand for (`<!ENTITY a "..."> &a;`); no file of the app needs one, so
+# one is a finding in every markup file. A bare `<!DOCTYPE html>` declares nothing and passes.
+DTD = re.compile(r"<!ENTITY\b|<!DOCTYPE\b[^>\[]*(?:\[|\b(?:SYSTEM|PUBLIC)\b)", re.I)
+DTD_SUFFIXES = (".xml", ".svg", ".html", ".htm", ".xhtml", ".plist", ".xib", ".storyboard", ".xsd", ".xsl")
 XML_MARKUP = re.compile(r"<!\[CDATA\[|\]\]>|<[^<>]*>")
 MARKUP_SUFFIXES = (".xml", ".svg", ".html", ".htm")
 
@@ -105,6 +110,9 @@ def main() -> None:
             if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
+        if path.suffix.lower() in DTD_SUFFIXES and DTD.search(text):
+            problems.append(f"{rel(path)}: an XML document type that can declare entities, which the gates do not read; "
+                            f"remove it (D-270)")
         lines = [n for n, line in enumerate(text.splitlines(), 1) if contains_word(line)]
         problems += [f"{rel(path)}:{n}" for n in lines]
         if not lines and path.suffix.lower() == ".xml" and contains_word(shown_resources(text)):

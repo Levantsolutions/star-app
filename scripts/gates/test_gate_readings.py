@@ -1273,5 +1273,27 @@ class D270IndexTest(unittest.TestCase):
             self.assertNotIn("untracked.yml", out)
 
 
+class D270DtdTest(unittest.TestCase):
+    """D-270: an XML document type that can declare entities is a finding in every markup file."""
+
+    def test_entities_fail(self):
+        for name, text in (("a/res/values/s.xml", '<!DOCTYPE resources [ <!ENTITY w "x"> ]>\n<resources><string name="a">&w;</string></resources>'),
+                           ("a/res/values/s.xml", '<!doctype resources [\n]>\n<resources/>'),
+                           ("a/b.svg", '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/x.dtd">\n<svg/>'),
+                           ("a/b.xml", '<!DOCTYPE r SYSTEM "r.dtd">\n<r/>'),
+                           ("a/c.html", "<!ENTITY a 'b'>"), ("a/d.plist", "<!Entity a 'b'>")):
+            with self.subTest(name=name, text=text):
+                code, out = run_main(name_gate, {name: text}, argv=("gate", "--branch", "b"))
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: an XML document type that can declare entities", out)
+
+    def test_other_files_pass(self):
+        for name, text in (("a/c.html", "<!DOCTYPE html>\n<html></html>"), ("a/b.xml", "<r>DOCTYPE [</r>"),
+                           ("a/T.kt", 'val s = "<!DOCTYPE r [ <!ENTITY a \'b\'> ]>"')):
+            with self.subTest(name=name):
+                code, out = run_main(name_gate, {name: text}, argv=("gate", "--branch", "b"))
+                self.assertFalse(code, out)
+
+
 if __name__ == "__main__":
     unittest.main()
