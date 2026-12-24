@@ -41,11 +41,40 @@ def run(names: list[str], strict: bool) -> int:
     return status
 
 
+END = "run_tests: module done"
+
+
+def isolated(names: list[str]) -> int:
+    """Each module in a process of its own (re-verifier 5), so one that exits or ends the process (`sys.exit` in
+    `setUpModule`, `os._exit`) cannot end the run with exit 0 or leave later modules unrun: a module whose process
+    does not print the end line failed."""
+    import subprocess
+    status = 0
+    for name in names:
+        r = subprocess.run([sys.executable, str(HERE / "run_tests.py"), "--one", name], cwd=HERE, capture_output=True, text=True)
+        lines = r.stdout.splitlines()
+        done = bool(lines) and lines[-1] == END
+        print("\n".join(lines[:-1] if done else lines))
+        if not done:
+            print(f"{name}: FAILED, its run ended early (exit {r.returncode})")
+        if not done or r.returncode:
+            status = 1
+    return status
+
+
 def main() -> None:
     sys.path.insert(0, str(HERE))
     os.chdir(HERE)
+    if sys.argv[1:2] == ["--one"]:
+        try:
+            code = run(sys.argv[2:3], os.environ.get("OSV_STRICT") == "1")
+        except BaseException as e:  # a test that exits while running: its module failed
+            print(f"{sys.argv[2]}: FAILED, its tests ended the run: {type(e).__name__}: {e}")
+            code = 1
+        print(END, flush=True)
+        sys.exit(code)
     names = sys.argv[1:] or sorted(p.stem for p in HERE.glob("test_*.py"))
-    sys.exit(run(names, os.environ.get("OSV_STRICT") == "1"))
+    sys.exit(isolated(names))
 
 
 if __name__ == "__main__":

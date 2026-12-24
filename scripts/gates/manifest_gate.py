@@ -164,16 +164,16 @@ def merged_problems(manifest: str) -> list:
 
 _SHELL = re.compile(r"(?<![\w.])fun\s+SignedShell\s*\(")
 _SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
-# D-270 (dead code; review M2): a block counts only when its head is known to run it at once: `try`, `finally`,
-# `run`, `with(...)`, `.apply`, `.also`, `.let`, `.run` (not after `?.`), or a template's `$`; any other head (an `if`,
-# `else`, a loop, `forEach`, a composable's content, a lambda value, a local function) fails closed. Read on the last
-# 300 characters before its `{` (bounded, so linear).
-_RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"
-                       r"|(?<!\?)\.\s*(?:apply|also|let|run)|\$)\s*\Z")
-# A word that may leave the block before what follows it (also under a condition: `if (x) return`, `y ?: return`),
-# and a head that takes only the next line as its body (`if (x)` then the call).
-_LEAVES = re.compile(r"(?<![\w.])(?:return|throw|break|continue)\b")
-_BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=)\s*\Z")
+# D-270 (dead code; review M2, re-verifier 1): a block counts only when its head is known to run it at once, and that
+# head itself starts a statement no condition governs: `try`, `finally`, `run`, `with(...)`, or a template's `$`; any
+# other head (an `if`, `else`, a loop, `forEach`, `.apply`, a composable's content, a lambda value, a local function,
+# `x ?: run`) fails closed. Read on the last 300 characters before its `{` (bounded, so linear).
+_RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\$)\s*\Z")
+# A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
+# function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
+_LEAVES = re.compile(r"(?<![\w.])(?:return(?!@)|throw|break|continue)\b")
+# A head that takes only what follows as its body (`if (x)` then the call), or an operator that may skip it.
+_BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=|\?:|&&|\|\|)\s*\Z")
 
 
 def _close(text: str, i: int, opener: str, closer: str) -> int:
@@ -209,7 +209,25 @@ def secure_calls(source: str) -> tuple[list, list]:
     end = _close(b, open_at, "{", "}")
     if end < 0:
         return [], ["MainActivity.kt: SignedShell's body is not closed"]
-    calls, stack, left, k = [], [], {}, open_at + 1
+    calls, stack, left, k = [], [], False, open_at + 1
+
+    def statement_start(k):
+        lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
+        return max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1)
+
+    def starts_statement(start, k, block):
+        """Nothing before [k] on its statement, and no bare head or skipping operator before that statement."""
+        return b[start:k].strip() == "" and not _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())
+
+    def runs_at_once(q):
+        """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement."""
+        head = _RUN_HEAD.search(b[max(0, q - 300):q])
+        if not head:
+            return False
+        if b[q - 1] == "$":
+            return True  # a template: run where its string is
+        at = max(0, q - 300) + head.start()
+        return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
     leaves = {m.start() for m in _LEAVES.finditer(b, open_at + 1, end)}
     while k < end:
@@ -221,17 +239,14 @@ def secure_calls(source: str) -> tuple[list, list]:
                 stack.pop()
         elif k in found:
             m = found[k]
-            lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
-            start = max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1)
-            line = b[start:k]
+            start = statement_start(k)
             block = stack[-1] + 1 if stack else open_at + 1
-            dead = (line.strip() != "" or not all(_RUN_HEAD.search(b[max(0, q - 300):q]) for q in stack)
-                    or _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())  # `if (x)` then the call
-                    or left.get(block, -1) >= 0)  # after a return or throw in its own block
+            dead = (not starts_statement(start, k, block) or left
+                    or not all(runs_at_once(q) for q in stack))
             if not dead:
                 calls.append((m.start(), m.end()))
         elif k in leaves:
-            left[stack[-1] + 1 if stack else open_at + 1] = k
+            left = True  # a return or throw before the call, at any depth
         k += 1
     return calls, []
 

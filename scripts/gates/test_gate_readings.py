@@ -1395,7 +1395,7 @@ class D270BranchTest(unittest.TestCase):
 
 
 class D270CardReachTest(unittest.TestCase):
-    """D-270 (F13, docs F8): the card scan reads every tracked text file but the gates' own and the decision record."""
+    """D-270 (F13, docs F8): the card scan reads every tracked text file, no folder exempt."""
 
     CARD = "4242 4242 " "4242 4242"
 
@@ -1581,7 +1581,7 @@ class D270SignedShellTest(unittest.TestCase):
     brace-matched body; the self-test makes its regressions at the calls found; linear in the file's length."""
 
     OK = ("        SecureWindow()", "        SecureWindow( )", "        SecureWindow(/* why */)", "        run { SecureWindow() }",
-          '        val s = "${SecureWindow()}"', "        x.also {\n            SecureWindow()\n        }",
+          '        val s = "${SecureWindow()}"',
           "        SecureWindow(); val a = 1", "        try {\n            SecureWindow()\n        } finally { }",
           "        with(a) {\n            SecureWindow()\n        }", "        run { return@run }\n        SecureWindow()",
           "        val returned = 1\n        foo(a)\n        SecureWindow()\n        return")
@@ -1598,7 +1598,14 @@ class D270SignedShellTest(unittest.TestCase):
             "        if (BuildConfig.DEBUG)\n            SecureWindow()", "        if (BuildConfig.DEBUG) return\n        SecureWindow()",
             "        throw IllegalStateException()\n        SecureWindow()", "        x ?: return\n        SecureWindow()",
             "        emptyList<Int>().forEach { SecureWindow() }", "        Box {\n            SecureWindow()\n        }",
-            "        x?.run {\n            SecureWindow()\n        }", "        val y =\n            SecureWindow()")
+            "        x?.run {\n            SecureWindow()\n        }", "        val y =\n            SecureWindow()",
+            # re-verifier 1: a run-now head governed by a condition, a return in an inner block, a local function.
+            "        if (debug) run {\n            SecureWindow()\n        }", "        if (a) { } else run {\n            SecureWindow()\n        }",
+            "        x ?: run {\n            SecureWindow()\n        }", "        for (i in xs) run {\n            SecureWindow()\n        }",
+            "        if (debug) with(look) {\n            SecureWindow()\n        }", "        if (x) {\n            return\n        }\n        SecureWindow()",
+            "        when (x) { else -> return }\n        SecureWindow()", "        run { if (x) return }\n        SecureWindow()",
+            "        fun never() = run {\n            SecureWindow()\n        }", "        maybe ?:\n            SecureWindow()",
+            "        x.also {\n            SecureWindow()\n        }", "        a && SecureWindow()", "        a &&\n            SecureWindow()")
 
     @staticmethod
     def shell(body: str, extra: str = "") -> str:
@@ -1724,6 +1731,61 @@ class D270ReviewTest(unittest.TestCase):
             r = subprocess.run([sys.executable, "run_tests.py"], cwd=d, capture_output=True, text=True)
             self.assertEqual(1, r.returncode, r.stdout)
             self.assertIn("test_quits: FAILED, cannot be loaded: SystemExit", r.stdout)
+
+
+class D270ReVerifyTest(unittest.TestCase):
+    """D-270's re-verifier, round 1: each variant that still passed, now a finding (2 to 5; 1 in D270SignedShellTest)."""
+
+    def test_the_handler_scan_is_linear(self):  # 2
+        import time
+        for text in ("dependencies.x(" * 5000, "dependencies {" * 5000, "dependencies { a(b) }\n" * 3000,
+                     "dependencies { " * 3000 + "}" * 3000, "dependencies.x(" * 3000 + ")" * 3000):
+            start = time.monotonic()
+            privacy_gate.dependency_problems(text, set())
+            privacy_gate.script_plugins(text, {})
+            self.assertLess(time.monotonic() - start, 2.0)
+        self.assertIn("not closed", " ".join(privacy_gate.dependency_problems("dependencies { implementation(x)", set())[0]))
+        self.assertIn("not closed", " ".join(privacy_gate.dependency_problems('dependencies.add("i", x', set())[0]))
+
+    def test_other_uses_of_the_handler_fail(self):  # 3
+        keys = {"ok", "\0libs"}
+        for text in ('dependencies.apply { add("implementation", coord) }', "dependencies.run { }",
+                     'with(dependencies) { add("implementation", coord) }', 'val d = dependencies\nd.add("implementation", coord)',
+                     'project.getDependencies().add("implementation", coord)'):
+            with self.subTest(text=text):
+                self.assertIn("handler used in a way", " ".join(privacy_gate.dependency_problems(text, keys)[0]))
+        for text in ("dependencies { implementation(libs.ok) }", 'dependencies.add("implementation", libs.ok)',
+                     "// the dependencies above\n", "/* dependencies */"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.dependency_problems(text, keys)[0])
+
+    def test_other_plugin_forms_fail(self):  # 4
+        for text in ('plugins { id("$name") }', 'plugins { id("a.${x}") }', "apply<EvilPlugin>()", "apply { plugin(x) }",
+                     'getPluginManager().apply("evil.p")', 'val pm = pluginManager\npm.apply("evil.p")',
+                     "apply plugin: name", 'apply(plugin = "a.$x")'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.script_plugins(text, {})[1])
+        for text, ids in (('apply plugin: "a.b"', ["a.b"]), ('id( "a.b")', ["a.b"]), ("Properties().apply { load(x) }", []),
+                          ('pluginManager.apply("a.b")', ["a.b"])):
+            with self.subTest(text=text):
+                self.assertEqual((ids, []), privacy_gate.script_plugins(text, {}))
+
+    def test_a_module_that_ends_the_run_fails(self):  # 5
+        import subprocess, shutil, sys
+        mods = {"test_a_setup.py": "import sys, unittest\ndef setUpModule(): sys.exit(0)\nclass A(unittest.TestCase):\n    def test_a(self): pass\n",
+                "test_b_class.py": "import unittest\nclass B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls): raise SystemExit(0)\n    def test_b(self): pass\n",
+                "test_c_osexit.py": "import os, unittest\nclass C(unittest.TestCase):\n    def test_c(self): os._exit(0)\n",
+                "test_d_ok.py": "import unittest\nclass D(unittest.TestCase):\n    def test_d(self): pass\n"}
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in mods.items():
+                (pathlib.Path(d) / name).write_text(text, encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            r = subprocess.run([sys.executable, "run_tests.py"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(1, r.returncode, r.stdout)
+            self.assertIn("test_a_setup: FAILED", r.stdout)
+            self.assertIn("test_b_class: FAILED", r.stdout)
+            self.assertIn("test_c_osexit: FAILED, its run ended early (exit 0)", r.stdout)
+            self.assertIn("test_d_ok: OK, 1 tests", r.stdout)  # the modules after still run
 
 
 if __name__ == "__main__":

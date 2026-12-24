@@ -321,7 +321,11 @@ APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\
 # D-270 (review M4): a plugin applied by the handler (`pluginManager.apply("x")`, `project.plugins.apply("x")`) is read
 # too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
 HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins)\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
-UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*(?!["'])|\bid\s*\(\s*(?!["'])""")
+UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=](?!\s*["'])|\bid\s*\((?!\s*["'])"""
+                           # re-verifier 4: a template in an id, `apply<T>()`, `apply { plugin(x) }` (Project's, not a
+                           # value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`)
+                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$|\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPluginManager\b"""
+                           r"""|\bpluginManager\b(?!\s*\.\s*apply\s*\()""")
 PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
 KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
 PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
@@ -391,6 +395,7 @@ def script_plugins(text: str, aliases: dict) -> tuple:
 DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
 # A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
 _CALL_HEAD = re.compile(r"\w+\s*\(")
+OTHER_HANDLER = re.compile(r"(?<!\w)(?:dependencies(?!\s*\{|\s*\.\s*\w+\s*\()(?![\w\-])|getDependencies\b)")
 DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
 
@@ -524,14 +529,33 @@ def dependency_problems(text: str, keys: set) -> tuple:
     """Findings for each declaration in [text]'s `dependencies { }` blocks the gate cannot read whole, and the modules
     `kotlin("x")` names (D-270, F9)."""
     code, problems, modules = script_code(text), [], []
-    pieces = []
+    pieces, covered = [], 0
+    # Linear (re-verifier 2): a block or call inside one already read is read as its statement; an unclosed one runs
+    # to the end once and ends the reading (a finding: what follows cannot be read).
     for m in DEPENDENCIES_BLOCK.finditer(code):
+        if m.start() < covered:
+            continue
         end = _balanced_end(code, m.end() - 1, "{", "}")
+        if end >= len(code) and not code.rstrip().endswith("}"):
+            problems.append("a dependencies block that is not closed, so the gate cannot read it")
+            break
         pieces += _statements(code[m.end():end - 1])
+        covered = end
+    covered = 0
     for m in DEPENDENCIES_CALL.finditer(code):  # each call made on the handler, read as a statement of a block
+        if m.start() < covered:
+            continue
         call = _CALL_HEAD.match(code, m.end())
         close = _balanced_end(code, call.end() - 1, "(", ")")
+        if close >= len(code) and not code.rstrip().endswith(")"):
+            problems.append("a call on the dependencies handler that is not closed, so the gate cannot read it")
+            break
         pieces.append(" ".join(code[m.end():close].split()))
+        covered = close
+    # Any other use of the handler (`dependencies.apply { }`, `with(dependencies)`, `val d = dependencies`,
+    # `getDependencies()`) hides what it declares: a finding (fail closed; re-verifier 3).
+    for m in OTHER_HANDLER.finditer(code):
+        problems.append(f"the dependencies handler used in a way the gate cannot read: {' '.join(code[m.start():m.start() + 60].split())}")
     for statement in pieces:
         call = re.match(r"(\w+)\s*\(", statement)
         groovy = re.match(r"(\w+)\s+(?![=.({])(.+)$", statement)
