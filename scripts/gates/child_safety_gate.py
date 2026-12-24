@@ -271,7 +271,7 @@ def _calls_by_reader(line: str, name: str, plain: str):
         # (D-271 re-verifier: `s.addMessage(` 20,000 times over took 15 s). A longer call is a finding of its own.
         close = paren_closes(plain).get(m.end() - 1)  # one pass per line, cached
         if close is not None and close - start > CUT_CALL_MAX:
-            yield Args(too_long=True)
+            yield Args([TOO_LONG], too_long=True)  # one unsafe value, so every reader of it fails (re-verifier 2, H1)
             continue
         # An unclosed call (it goes on past the line) is read for 256 characters at most: the line checks leave it
         # to `cut_call_problems`, and the URL readers judge its first argument, marked never complete.
@@ -294,9 +294,14 @@ def _calls_by_reader(line: str, name: str, plain: str):
         else:
             cur = line[last:stop]
             args.append(cur + " \u2026" if cur.strip() else cur)  # the call goes on past this line: never complete
+            if stop < len(plain):
+                args.append(TOO_LONG)  # read no further: what follows is unread, so it fails (re-verifier 2, H2)
             yield Args((a.strip() for a in args), cut=True)
             continue
         yield Args(a.strip() for a in args)
+
+
+TOO_LONG = "\u2026 a call too long to read"
 
 
 class Args(list):
@@ -391,9 +396,12 @@ def safe_path(expr: str) -> bool:
         slashes = [i for i, c in enumerate(expr) if c == "/" and plain[i] == " " and not in_template[i]]
         # A trailing `/` or `/.` names no file: the part before it is the name (re-verifier, H1: `File("/data/$base/")`
         # is the file `$base`); `..` names a folder above, read fail closed.
-        while slashes and expr[slashes[-1] + 1:-1] in ("", "."):
-            slashes.pop()
-        if slashes and expr[slashes[-1] + 1:-1] == "..":
+        # The text after each slash, the closing quotes (a raw string's extra ones too) taken off (re-verifier 2:
+        # `"$base//"`, `"""$base/"""`, `"$base/./"`).
+        end = len(expr)
+        while slashes and expr[slashes[-1] + 1:end].rstrip('"') in ("", "."):
+            end = slashes.pop()
+        if slashes and expr[slashes[-1] + 1:end].rstrip('"') == "..":
             return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
@@ -1008,6 +1016,16 @@ def _file_name(at: int, what: str, arity: int | None = None):
     return judge
 
 
+def _two_part_file(args):
+    """`File(parent, name)`: the name; an empty name (`File(parent, "")`) is the parent itself, judged as a path
+    (re-verifier 2)."""
+    if len(args) != 2:
+        return []
+    if args[1].strip() in ('""', '""""""'):
+        return _one_path([args[0]])
+    return _file_name(1, "file name not from a fixed pattern", arity=2)(args)
+
+
 def _one_path(args):
     """`File(path)` with one argument: the name is the path's last part (D-247, item 5)."""
     if len(args) != 1 or not args[0].strip():
@@ -1091,7 +1109,7 @@ CALL_SINKS = (
        for name in ("Action.Builder", "NotificationCompat.Action.Builder", "Notification.Action.Builder")]
     + [(re.escape(name), False, _fixed_text(1, "notification channel name that is not a fixed string resource"))
        for name in ("NotificationChannel", "NotificationChannelCompat.Builder")]
-    + [(name, False, _file_name(1, "file name not from a fixed pattern", arity=2)) for name in ("File", r"java\.io\.File")]
+    + [(name, False, _two_part_file) for name in ("File", r"java\.io\.File")]
     + [(name, False, _one_path) for name in ("File", r"java\.io\.File")]
     + [("resolve", True, _file_name(0, "file name not from a fixed pattern")),
        ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
@@ -1345,6 +1363,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             if FORMAT_SLOT.search(line, start):  # (c)
                 given = [a for args in methods(line, "format", line_plain) for a in args]
                 for args in calls(line, r"String\.format", line_plain):
+                    if args.too_long or TOO_LONG in args:
+                        given += list(args)
+                        continue
                     given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]

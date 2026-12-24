@@ -1619,3 +1619,18 @@ class D271Test(unittest.TestCase):
         found = gate.cut_call_problems("val x = " + "File(" * 2000 + "\nx\n")
         self.assertTrue(found)
         self.assertTrue(all(len(key) <= gate.CUT_CALL_MAX for _, key, _ in found), max(len(k) for _, k, _ in found))
+
+    def test_reverify_round_2(self):
+        pad = "/*" + "x" * 1600 + "*/"
+        for src in ('fun f(c: C) {\n    val u = "https://x/y?name=%s".format(c.name ' + pad + ')\n}\n',
+                    'fun f(c: C) {\n    val u = String.format("https://x/y?name=%s", c.name, ' + "1+" * 800 + '1)\n}\n',
+                    'fun f(c: C) {\n    val u = "https://x/y?name="\n        .plus(c.name ' + pad + ')\n}\n',
+                    'fun f(c: C) {\n    val u = "https://x/y?id=%s&t=%s&name=%s".format(c.id, "' + "x" * 300 + '", c.name,\n        1)\n}\n',
+                    'val f = File("/data/$base//")\n', 'val f = File("""/data/$base/""")\n', 'val f = File("/data/$base/./")\n',
+                    'val f = File("/data/$base/../")\n', 'val f = File("/data/" + c.name, "")\n', 'val f = File("/data/${c.name}", "")\n',
+                    'val f = File(base, "")\n'):
+            with self.subTest(src=src[:70]):
+                self.assertTrue(self.lines(src), src[:70])
+        for src in ('val f = File(dir, "report.pdf")\n', 'val f = File("$filesDir/x", "")\n', 'val f = File("$base/report.pdf")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

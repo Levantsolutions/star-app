@@ -625,7 +625,10 @@ def build_logic(r: str) -> bool:
 
 # Also Project's `apply { from("https://...") }` on any receiver (`project(":a").apply {`, `p.apply {`; D-271
 # re-verifier): any `from(` given a URL.
-REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|(?<![\w.])from\s*\(\s*["']\s*(?:https?|ftp)://""")
+REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|"""
+                           # any scheme, any case, a raw string, a template scheme or `uri(...)`, after `this.` too
+                           # (re-verifier 2); a script applied from a value (`from(u)`) is left to D-272
+                           r"""(?<!\w)from\s*\(\s*(?:uri\s*\(|\"\"\"|["']\s*(?:[A-Za-z][\w+.\-]*|\$\{?\w+\}?)://)""", re.I)
 
 
 def library_file_problems(paths: list) -> list:
