@@ -182,6 +182,26 @@ class SessionEndRaceTest {
         assertEquals(Screen.SignIn(again = true), b.screen.value, "and told")
     }
 
+    @Test
+    fun theRealLocksWipeLeavesANewerTokensSession() {
+        // H1 (b) through the real store: the lock's token is no longer the saved one, so its wipe leaves the session.
+        java.io.File(app.noBackupFilesDir, "secure").deleteRecursively()
+        app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        com.google.crypto.tink.aead.AeadConfig.register()
+        val key = com.google.crypto.tink.KeysetHandle.generateNew(com.google.crypto.tink.KeyTemplates.get("AES256_GCM"))
+            .getPrimitive(com.google.crypto.tink.Aead::class.java)
+        val g = AppGraph(app, com.starucation.app.platform.SoftKeys()) { name, exposed ->
+            com.starucation.app.platform.SecureStore(app, name, exposed) { com.starucation.app.platform.SecureStore.OpenedKeyset(key, usingKeystore = true) }
+        }
+        g.saveSession(SchoolSession(g.host, "token-1", 4_102_444_800_000L, session.me))
+        g.saveSession(SchoolSession(g.host, "token-2", 4_102_444_800_000L, session.me))
+        g.sessionLock.forgetLockedAccount(Refusals.tokenKey("token-1"))
+        assertEquals("token-2", g.savedSession()?.token, "the newer session stays")
+        assertTrue(!g.sessionLock.sessionLive("token-1"), "only the lock's own token ends")
+        g.sessionLock.forgetLockedAccount(Refusals.tokenKey("token-2"))
+        assertEquals(null, g.savedSession(), "its own token's session is wiped")
+    }
+
     // ---- the end signal (ProcessWindowTells) -------------------------------------------------------------------
 
     @Test
