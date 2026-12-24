@@ -127,6 +127,13 @@ class PrivateFieldsTest {
 
     private fun learns(options: Int) = options and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
 
+    /**
+     * D-244: a full-screen keyboard shows the text in its own extract view, whose selection menu's text actions
+     * (PROCESS_TEXT apps) run in the keyboard's process, outside every guard of the field. Compose 1.11.4 asks every
+     * field's keyboard never to go full screen (EditorInfo.update); pinned here for the private fields.
+     */
+    private fun neverFullScreen(options: Int) = options and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0
+
     // ---- the absence and pickup note ----
 
     private fun noticeNote(): SemanticsNodeInteraction {
@@ -161,6 +168,9 @@ class PrivateFieldsTest {
     @Test
     fun theKeyboardIsAskedNotToLearnTheNoticeNote() = assertTrue(!learns(imeOptionsOf(noticeNote())))
 
+    @Test
+    fun theKeyboardNeverGoesFullScreenOnTheNoticeNote() = assertTrue(neverFullScreen(imeOptionsOf(noticeNote())))
+
     /** The control for the test above: an ordinary field in the same setup does not carry the flag. */
     @Test
     fun anOrdinaryFieldLetsTheKeyboardLearn() {
@@ -193,6 +203,9 @@ class PrivateFieldsTest {
 
     @Test
     fun theKeyboardIsAskedNotToLearnALabelledField() = assertTrue(!learns(imeOptionsOf(labelledField())))
+
+    @Test
+    fun theKeyboardNeverGoesFullScreenOnALabelledField() = assertTrue(neverFullScreen(imeOptionsOf(labelledField())))
 
     // ---- step-up codes ----
 

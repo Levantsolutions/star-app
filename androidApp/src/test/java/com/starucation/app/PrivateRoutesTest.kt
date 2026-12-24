@@ -245,6 +245,48 @@ class PrivateRoutesTest {
         assertEquals("One", clipText(), "key copy")
     }
 
+    /** An input connection that records every call made to it. */
+    private fun recording(calls: MutableList<String>): InputConnection =
+        java.lang.reflect.Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
+            val detail = when (val first = args?.firstOrNull()) {
+                is android.view.KeyEvent -> "${method.name}:${first.keyCode}"
+                is Int -> "${method.name}:$first"
+                else -> method.name
+            }
+            calls += detail
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> true
+                Int::class.javaPrimitiveType -> 0
+                else -> null
+            }
+        } as InputConnection
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachTheWrappedConnection() {
+        // D-244: NoCopyConnection on its own (in the routes above the clipboard guard stands behind it too).
+        val calls = mutableListOf<String>()
+        val guarded = com.starucation.app.ui.components.NoCopyConnection(recording(calls))
+        fun key(code: Int) = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)
+        assertTrue(!guarded.performContextMenuAction(android.R.id.copy), "menu copy refused")
+        assertTrue(!guarded.performContextMenuAction(android.R.id.cut), "menu cut refused")
+        assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_COPY)), "copy key refused")
+        assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_CUT)), "cut key refused")
+        assertEquals(emptyList(), calls, "nothing reached the wrapped connection")
+        // Everything else is passed on as it is.
+        assertTrue(guarded.performContextMenuAction(android.R.id.paste))
+        assertTrue(guarded.performContextMenuAction(android.R.id.selectAll))
+        assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_A)))
+        assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_PASTE)))
+        guarded.commitText("x", 1)
+        guarded.setSelection(0, 1)
+        assertEquals(
+            listOf("performContextMenuAction:${android.R.id.paste}", "performContextMenuAction:${android.R.id.selectAll}",
+                "sendKeyEvent:${android.view.KeyEvent.KEYCODE_A}", "sendKeyEvent:${android.view.KeyEvent.KEYCODE_PASTE}",
+                "commitText", "setSelection:0"),
+            calls,
+        )
+    }
+
     @Test
     fun undoAndRedoAfterARefusedCutNeverBringBackOrHideText() {
         val value = field(words)
