@@ -71,7 +71,21 @@ class StringsGateReadingTest(unittest.TestCase):
 class PaletteGateReadingTest(unittest.TestCase):
     def test_a_colour_on_a_line_with_an_xml_comment_is_found(self):
         self.assertTrue(palette_gate.literal_problems("a.xml", ".xml", '<color name="x">#FF0000</color> <!-- note -->\n'))
-        self.assertEqual([], palette_gate.literal_problems("a.xml", ".xml", "<!-- was\n #FF0000\n -->\n<color name=\"x\">@color/a</color>\n"))
+        # A colour inside a comment over lines is flagged, as main flags it (main's reading is kept beside, review A1).
+        self.assertEqual(["a.xml:2: colour literal; use a token"],
+                         palette_gate.literal_problems("a.xml", ".xml", "<!-- was\n #FF0000\n -->\n<color name=\"x\">@color/a</color>\n"))
+
+
+    def test_no_colour_main_flags_passes_after_a_comment_opener_that_is_not_one(self):
+        # Review A1: a `<!--` in CDATA, a processing instruction or a DOCTYPE entity, or one never closed, once blanked
+        # the rest of the file; main's line reading is kept beside the comment-blanked one.
+        for text in ('<a><![CDATA[ <!-- ]]></a>\n<color name="x">#FF0000</color>\n', '<?note <!-- ?>\n<color name="x">#FF0000</color>\n',
+                     '<!DOCTYPE r [ <!ENTITY e "<!--"> ]>\n<color name="x">#FF0000</color>\n', '<!-- note\n<color name="x">#FF0000</color>\n'):
+            with self.subTest(text=text):
+                self.assertEqual(["res/values/x.xml:2: colour literal; use a token"], palette_gate.literal_problems("res/values/x.xml", ".xml", text))
+        # and the gap this PR closed: a colour after a closed comment on the same line
+        self.assertEqual(["res/values/x.xml:1: colour literal; use a token"],
+                         palette_gate.literal_problems("res/values/x.xml", ".xml", '<!-- c --> <color name="x">#FF0000</color>\n'))
 
 
 class ManifestGateReadingTest(unittest.TestCase):
@@ -262,6 +276,75 @@ class PrivacyGateReadingTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
+
+
+class PrivacyGateReviewTest(unittest.TestCase):
+    """The liaison's review of #209 (A3 to A7): each case fails without its fix."""
+
+    def run_privacy(self, files: dict) -> tuple:
+        """privacy_gate.main over [files] alone (path: text), in a tree outside the repository: exit code, output."""
+        import contextlib, io, sys, tempfile, pathlib, common
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            saved = privacy_gate.tracked_files, sys.argv, common.ROOT
+            privacy_gate.tracked_files, sys.argv, common.ROOT = (lambda: [root / f for f in files]), ["gate"], root
+            out, code = io.StringIO(), None
+            try:
+                with contextlib.redirect_stdout(out):
+                    try:
+                        privacy_gate.main()
+                    except SystemExit as e:
+                        code = e.code
+            finally:
+                privacy_gate.tracked_files, sys.argv, common.ROOT = saved
+            return code, out.getvalue()
+
+    def test_a_toml_file_toml_cannot_read_is_a_finding(self):
+        # A4: a traceback before; now a finding that names the file. A byte-order mark is reported, not stripped.
+        for name, text in (("gradle/extra.toml", "[libraries]\nx = {{ app_name }}\n"), ("gradle/bad.toml", "[libraries\n"),
+                           ("gradle/bom.toml", "\ufeff[libraries]\nx = \"a:b:1\"\n"), ("gradle/dup.toml", "a = 1\na = 2\n")):
+            with self.subTest(name=name):
+                code, out = self.run_privacy({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: not valid TOML", out)
+
+    def test_a_tracker_standing_alone_in_a_build_file_fails(self):
+        # A5: a dotted plugin id or group, a second catalogue's [plugins], a Kotlin map: no quote right before it.
+        for name, text in (("gradle/plugins.toml", '[plugins]\ns = { id = "io.sentry.android.gradle", version = "4" }\n'),
+                           ("androidApp/build.gradle.kts", 'plugins { id("io.sentry.android.gradle") version "4.0.0" }\n'),
+                           ("settings.gradle.kts", 'plugins { id("io.sentry.android.gradle") version "4.0.0" apply false }\n'),
+                           ("androidApp/build.gradle.kts", 'dependencies { implementation(mapOf("group" to "com.mixpanel.android", "name" to "x")) }\n')):
+            with self.subTest(text=text):
+                code, out = self.run_privacy({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn("tracking or analytics", out)
+        # In sources: a tracker's package on an import line fails; the app's own word or class does not.
+        self.assertTrue(any(privacy_gate.deny_hit(d, "import io.sentry.sentry", False) for d in privacy_gate.DENY))
+        self.assertFalse(any(privacy_gate.deny_hit(d, "import com.starucation.app.ui.components.segment\nval segment = 1", False)
+                             for d in privacy_gate.DENY))
+
+    def test_a_tracker_only_in_a_lockfile_fails(self):
+        # A6: a library of a library; DENY only, as the approved firebase-messaging brings Firebase and Play services.
+        code, out = self.run_privacy({"androidApp/gradle.lockfile": "io.sentry:sentry-android-core:7.0.0=releaseRuntimeClasspath\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/gradle.lockfile: tracking or analytics library: sentry", out)
+        code, out = self.run_privacy({"androidApp/gradle.lockfile": "com.google.firebase:firebase-messaging:24.0.0=releaseRuntimeClasspath\n"
+                                                                    "com.google.android.gms:play-services-basement:18.0.0=releaseRuntimeClasspath\n"})
+        self.assertNotIn("lockfile", out)
+
+    def test_a_card_at_a_sentence_end_is_found(self):
+        # A7: a full stop is a boundary only with a digit on its other side.
+        for name, text in (("shared/demo/note.json", '{"note": "Pay with 4242424242424242."}'),
+                           ("androidApp/src/main/res/values/strings.xml", "<resources><string name=\"x\">Card 4242 4242 4242 4242.</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val note = "Paid by 4242-4242-4242-4242."\n')):
+            with self.subTest(name=name):
+                code, out = self.run_privacy({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: looks like a card number", out)
+        self.assertEqual([], privacy_gate.card_numbers("version 1.4242424242424242 and 4242424242424242.5"))
 
 
 class OsvGateReadingTest(unittest.TestCase):

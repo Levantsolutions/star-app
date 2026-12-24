@@ -138,12 +138,12 @@ CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u22
 # Read whole, as main reads a run: one space or dash (or its Unicode forms) between digits. Other separators (a tab,
 # `/`, `_`, several in a row) count only in a card-shaped window below, so pairs of dates are not read as a card.
 WHOLE_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]"
-CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + WHOLE_SEP + r"?\d){12,18}(?![\d.])")
+CARD_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + WHOLE_SEP + r"?\d){12,18}(?!\d)(?!\.\d)")
 # A longer run, read for windows shaped as cards are written (re-verifier, round 3): digits before or after a card
 # never hide it, and a run of small numbers (scores, dates) is not read as one.
-LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
+LONG_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?!\d)(?!\.\d)")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
-MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
+MAIN_CARD_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d)(?!\.\d)")  # main's own reading, kept as it was
 YEAR = re.compile(r"(19|20)\d\d")
 # IBANs (ISO 13616): each registered country code (upper case, as IBANs are written) and its IBAN length; the token as
 # written (letters allowed after the check digits; grouped by a space, a no-break space or a dash, or not at all) is
@@ -205,13 +205,20 @@ def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
     after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
     window of a longer run's digit groups shaped as a card is written."""
-    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
-    found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     ibans = iban_spans(text)
     starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
-    for m in LONG_RUN.finditer(text):
+
+    def in_iban(m) -> bool:
         k = bisect.bisect_right(starts, m.start()) - 1
-        if k >= 0 and reach[k] >= m.end():
+        return k >= 0 and reach[k] >= m.end()
+
+    # Every reading skips a run inside a valid IBAN token, as the windows do (review A7: a full stop is no boundary
+    # now, so an IBAN at a sentence's end is read): a valid IBAN is no card (only the accepted coincidence of an
+    # upper-case code, its exact length and mod 97 could hide one).
+    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0))) and not in_iban(m)]
+    found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0))) and not in_iban(m)]
+    for m in LONG_RUN.finditer(text):
+        if in_iban(m):
             continue  # inside a valid IBAN: not a card (rounds 6 to 8); main's reading still applies
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
         total, k = sum(len(g) for g in groups), len(groups)
@@ -269,6 +276,19 @@ def library_file_problems(paths: list) -> list:
     """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
     return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
             if LIBRARY_FILE.search(r) and r != WRAPPER]
+
+
+def deny_hit(token: str, low: str, build: bool) -> bool:
+    """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
+    anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
+    entry (review A5). In sources, after a quote or colon (a library or class name in text; a word that only begins
+    with one, "adjustment_requested", is no reference), or as a package part on an import line (`import io.sentry.Sentry`, not the app's own
+    `import ...components.Segment`); a plain word in code ("segment") is no reference."""
+    alone = r"(?<![a-z0-9_-])" + re.escape(token) + r"(?![a-z0-9_])"
+    if build:
+        return re.search(alone, low) is not None
+    return re.search(r'''[":']''' + re.escape(token) + r"(?![a-z_])", low) is not None or \
+        re.search(r"(?m)^\s*import\s+(?:\S*\.)?" + re.escape(token) + r"\.", low) is not None  # a package part
 
 
 def toml_tables(path, text: str, problems: list) -> dict:
@@ -351,9 +371,7 @@ def main() -> None:
             source = text_of(path, problems, unreadable)
             low = source.lower()
             for d in DENY:
-                # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
-                # with one ("adjustment_requested", a platform status) is not a library reference.
-                if re.search(r'''[":']''' + re.escape(d) + r"(?![a-z_])", low):
+                if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
@@ -366,6 +384,16 @@ def main() -> None:
                 # Groovy and TOML quote with ' too: id 'com.google.gms.google-services' (re-verifier, D-243).
                 if f'"{d}' in checked or f"'{d}" in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
+
+    # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
+    # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services
+    # artifacts (D-102, D-103), so NOT_YET stays a check of what the project itself names.
+    for path in tracked_files():
+        if path.suffix == ".lockfile" or path.name == "gradle.properties":
+            low = text_of(path, problems, unreadable).lower()
+            for d in DENY:
+                if deny_hit(d, low, build=True):
+                    problems.append(f"{rel(path)}: tracking or analytics library: {d}")
 
     for path in tracked_files():
         r = rel(path)

@@ -238,8 +238,9 @@ XML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 
 
 def xml_comments_blanked(text: str) -> str:
-    """[text] with XML comments blanked, newlines kept (D-243): a colour on a line that also holds a comment is read,
-    and a colour inside a comment over lines is not. Before, a line with `<!--` was skipped whole."""
+    """[text] with XML comments blanked, newlines kept (D-243): a colour on a line that also holds a comment is read.
+    Before, a line with `<!--` was skipped whole; main's reading is kept beside this one (literal_problems), so a colour
+    inside a comment over lines is still flagged, as main flags it."""
     return XML_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
 
 
@@ -272,6 +273,11 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
         if swift_lines:
             code = code + "\n" + swift_lines[n - 1]  # both readings of the line (D-213)
+        if suffix == ".xml" and "<!--" not in line:
+            # Main's own reading of an XML line (a line holding `<!--` skipped, any other read as written), kept beside
+            # the comment-blanked one: a `<!--` in CDATA, a processing instruction or a DOCTYPE entity, or one never
+            # closed, then hides nothing main flags (D-243 review A1).
+            code = code + "\n" + line
         if suffix in (".kt", ".swift", ".xml") and HEX.search(code):
             problems.append(f"{r}:{n}: colour literal; use a token")
         if suffix == ".kt" and (KT_LITERAL.search(code) or n in kt_lines):

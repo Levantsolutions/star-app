@@ -332,7 +332,7 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as d:
                 root = pathlib.Path(d)
                 (root / "shared/demo").mkdir(parents=True)
-                (root / "shared/demo" / name).write_text('{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}', encoding="utf-8")
+                (root / "shared/demo" / name).write_text('{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4259"}', encoding="utf-8")
                 code, out = self.run_main(privacy_gate, root, ["shared/demo/" + name])
                 self.assertEqual(1, code, out)
                 self.assertEqual(2, out.count(f"{name}: looks like a card number"), out)
