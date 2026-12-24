@@ -1067,5 +1067,31 @@ class D270CoordinateTest(unittest.TestCase):
         self.assertIn("a build script applied from a URL", out)
 
 
+class D270ArabicFormsTest(unittest.TestCase):
+    """D-270 (F7): the retired Arabic word for family is found in its ordinary forms, in what ships."""
+
+    def gate(self, text: str) -> tuple:
+        return run_main(strings_gate, {"androidApp/src/main/res/values-ar/extra.xml": f'<resources><string name="x">{text}</string></resources>'})
+
+    def test_ordinary_forms_fail(self):
+        for form in ("الاسرة", "الأُسْرَة", "الأســرة", "ٱلأسرة", "ﺍﻷﺳﺮﺓ", "أسرة", "إسرة", "آسرة", "وللأسرة", "بالأسرة",
+                     "فبالأسرة", "كالأسرة", "لأسرتي", "أسرتهم", "الأسرتان", "أسرتين", "مع أسرتك.", "أسرةٌ"):
+            with self.subTest(form=form):
+                self.assertTrue(strings_gate.forbidden_arabic(form), form)
+                code, out = self.gate(form)
+                self.assertEqual(1, code, out)
+                self.assertIn("use العائلة for family", out)
+        self.assertTrue(strings_gate.forbidden_arabic("ستاريكِيشن"))  # the misspelt name, with a mark, too
+
+    def test_other_words_pass(self):
+        # العائلة; a longer word (the fastest); a word that only ends in the letters (bareheaded); the bare plural, the
+        # glossary owner's call; the verb form with no ending.
+        for word in ("العائلة", "الأسرع", "حاسرة", "الأسر", "أسر", "أسرت", "ستاريوكيشن"):
+            with self.subTest(word=word):
+                self.assertEqual([], strings_gate.forbidden_arabic(word), word)
+        code, out = self.gate("العائلة والأسرع")
+        self.assertFalse(code, out)
+
+
 if __name__ == "__main__":
     unittest.main()

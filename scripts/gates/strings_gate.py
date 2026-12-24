@@ -9,13 +9,14 @@
 - No hard-coded user-facing text in Kotlin UI code: Text("..."), contentDescription = "...",
   label/title/text = "..." with letters in them.
 - Glossary rules that can be checked mechanically: never the misspelt Arabic product name,
-  never الأسرة for family; Western digits only in Arabic (no ٠-٩); "download" is تحميل (never تنزيل) and "export"
+  never الأسرة for family (in its ordinary forms: marks, hamza, article and clitics read, D-270); Western digits only in Arabic (no ٠-٩); "download" is تحميل (never تنزيل) and "export"
   is تصدير wherever English says so.
 - A translation identical to English (with words in it) must be listed in config/strings-same-as-english.txt with a
   reason (a cognate, the wordmark), so an untranslated copy cannot slip in; a stale entry fails too.
 """
 import bisect
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
@@ -48,6 +49,31 @@ WORDS = re.compile(r"[A-Za-z]{3}")
 # English word -> the Arabic glossary word it must be, and the words that must not stand for it.
 AR_GLOSSARY = {r"\bdownload": ("تحميل", ("تنزيل",)), r"\bexport": ("تصدير", ())}
 FORBIDDEN_AR = {"ستاريكيشن": "Arabic product name is ستاريوكيشن", "الأسرة": "use العائلة for family"}
+# D-270 (F7): Arabic is read as a reader sees it: harakat, tanween, shadda, sukun, the dagger alif (U+064B to U+065F,
+# U+0670) and the tatweel (U+0640) removed; أ إ آ ٱ read as ا; presentation forms folded (NFKC).
+_AR_MARKS = re.compile("[\u064b-\u065f\u0670\u0640]")
+_AR_LETTER = "\u0621-\u063a\u0641-\u064a\u0671-\u06d3"
+# The retired word for family in its ordinary forms, as a whole word: with or without the article; after و or ف,
+# then ب، ك or ل (لل for ل with the article); and with its ending, ة alone or ت with a possessive or the dual
+# (أسرتي، أسرتهم، أسرتان). The bare plural (أسر، الأسر) is the glossary owner's call (D-270), so it is not here.
+_RETIRED_FAMILY = re.compile(f"(?<![{_AR_LETTER}])[وف]?(?:[بكل]?ال|لل|[بكل])?اسر"
+                             f"(?:ة|ت(?:ي|ك|كم|كما|كن|ه|ها|هم|هما|هن|نا|ان|ين|ا))(?![{_AR_LETTER}])")
+
+
+def arabic_read(text: str) -> str:
+    """[text] with its Arabic read as letters only (D-270, F7): see _AR_MARKS."""
+    text = unicodedata.normalize("NFD", unicodedata.normalize("NFKC", text))
+    return unicodedata.normalize("NFC", _AR_MARKS.sub("", text)).replace("\u0671", "\u0627")
+
+
+def forbidden_arabic(text: str) -> list[tuple[str, str]]:
+    """Each forbidden Arabic word in [text] (D-270, F7): the misspelt product name inside any word, and the retired word
+    for family in any of its ordinary forms; read as written and with Arabic's marks removed."""
+    read = arabic_read(text)
+    out = [(w, why) for w, why in FORBIDDEN_AR.items() if w in text or arabic_read(w) in read]
+    if "الأسرة" not in (w for w, _ in out) and _RETIRED_FAMILY.search(read):
+        out.append(("الأسرة", FORBIDDEN_AR["الأسرة"]))
+    return out
 
 
 def catalogue(path):
@@ -209,9 +235,8 @@ def main() -> None:
             shown = decoded(text) if re.search(r"/src/(main|commonMain|androidMain|iosMain)/|^iosApp/", r) else text
             if path.suffix == ".xml" and "/res/values" in r:
                 shown += "\n" + shown_resources(text)  # inline markup and aapt2's escapes read (review A8b)
-            for word, why in FORBIDDEN_AR.items():
-                if word in text or word in shown:
-                    problems.append(f"{r}: contains {word} ({why})")
+            for word, why in forbidden_arabic(text if shown == text else text + "\n" + shown):
+                problems.append(f"{r}: contains {word} ({why})")
 
     finish("Strings gate", problems)
 
