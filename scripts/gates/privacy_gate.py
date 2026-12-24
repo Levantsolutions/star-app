@@ -143,15 +143,24 @@ LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
 MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
 YEAR = re.compile(r"(19|20)\d\d")
-IBAN_START = re.compile(r"([A-Za-z]{2}) ?$")  # a country code right before the run, a space after it or none
+# IBANs (ISO 13616): the registry's country codes, then the token as written (letters allowed after the check digits;
+# grouped by a space, a no-break space or a dash, or not at all), valid only if its mod-97 check passes (rounds 6 to 8).
+IBAN_COUNTRIES = set("AD AE AL AT AZ BA BE BG BH BI BR BY CH CR CY CZ DE DJ DK DO EE EG ES FI FK FO FR GB GE GI GL GR GT "
+                     "HR HU IE IL IQ IS IT JO KW KZ LB LC LI LT LU LV LY MC MD ME MK MN MR MT MU NI NL NO OM PK PL PS PT QA "
+                     "RO RS RU SA SC SD SE SI SK SM SO ST SV TL TN TR UA VA VG XK YE".split())
+IBAN_TOKEN = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2})[ \u00a0-]?(\d{2}(?:[ \u00a0-]?[A-Za-z0-9]){9,30})(?![A-Za-z0-9])")
 
 
-def is_iban(country: str, digits: str) -> bool:
-    """An IBAN's own check (ISO 13616, mod 97): its country code and the digits after it, the check digits first."""
-    if not 13 <= len(digits) + 2 <= 34:
-        return False
-    moved = digits[2:] + "".join(str(ord(c) - 55) for c in country.upper()) + digits[:2]
-    return int(moved) % 97 == 1
+def iban_spans(text: str) -> list:
+    """Where valid IBANs stand in [text]: their country code is the registry's and their check passes."""
+    spans = []
+    for m in IBAN_TOKEN.finditer(text):
+        country, rest = m.group(1).upper(), re.sub(r"[ \u00a0-]", "", m.group(2)).upper()
+        if country in IBAN_COUNTRIES and 13 <= len(rest) + 2 <= 34:
+            moved = "".join(str(int(c, 36)) for c in rest[2:] + country + rest[:2])
+            if int(moved) % 97 == 1:
+                spans.append((m.start(), m.end()))
+    return spans
 
 
 def luhn(digits: str) -> bool:
@@ -180,10 +189,10 @@ def card_numbers(text: str) -> list:
     window of a longer run's digit groups shaped as a card is written."""
     found = [m.group(0) for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
     found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
+    ibans = iban_spans(text)
     for m in LONG_RUN.finditer(text):
-        before = IBAN_START.search(text[max(0, m.start() - 3):m.start()])
-        if before and is_iban(before.group(1), re.sub(r"\D", "", m.group(0))):
-            continue  # an IBAN (`DE44 5001 …`, its check passing): not a card (rounds 6, 7); main's reading still applies
+        if any(start <= m.start() and m.end() <= end for start, end in ibans):
+            continue  # inside a valid IBAN: not a card (rounds 6 to 8); main's reading still applies
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
         total, k = sum(len(g) for g in groups), len(groups)
         # Only windows at the run's start or end (a card with a little before or after it), with at most four digits

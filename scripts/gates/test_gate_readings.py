@@ -220,6 +220,8 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242",
                      "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12",
                      "AB1234 4242 4242 4242 4242", "VISA4789 754192 13638 12",  # letters touching a run that is no IBAN
+                     "NV9 7343373441979236", "Ql7908/8969/2913/0721",  # nor one whose check passes by chance
+                     "ZZ11 4242 4242 4242 4242", "DE79 4242 4242 4242 4242",  # a code not in the registry; a failed check
                      "3056 930902 5904 12", "2486 8465 2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
                      "Ref 7\u00a042424242 42424242", "4242424242 424242\u00a01", "id 3\u2013378282 246310005"):  # main's reading
             with self.subTest(text=text):
@@ -235,6 +237,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "3303 9011 0756 9894 8271 0928",  # nor one with more than four digits beside it
                      "2022 2018 2016 2001 2019 61",  # nor a list of years, a short number after it
                      "IBAN DE44 5001 0517 5407 3249 31", "de44 5001 0517 5407 3249 31", "DE 44 5001 0517 5407 3249 31",  # nor an IBAN
+                     "IT60 X054 2811 1010 0000 0123 456", "DE44\u00a05001\u00a00517\u00a05407\u00a03249\u00a031",
                      "9312 - 88323 - 89857 - 2558"):  # nor groups not shaped as a card is written
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))
