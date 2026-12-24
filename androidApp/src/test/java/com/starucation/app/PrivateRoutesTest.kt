@@ -194,10 +194,23 @@ class PrivateRoutesTest {
         val routes = listOf<Pair<String, (InputConnection) -> Unit>>(
             "menu copy" to { onUi { it.performContextMenuAction(android.R.id.copy) } },
             "menu cut" to { onUi { it.performContextMenuAction(android.R.id.cut) } },
-            "key copy" to { chord(it, android.view.KeyEvent.KEYCODE_COPY, 0) },
-            "key cut" to { chord(it, android.view.KeyEvent.KEYCODE_CUT, 0) },
+            "key copy" to { refusedKey(it, android.view.KeyEvent.KEYCODE_COPY) },
+            "key cut" to { refusedKey(it, android.view.KeyEvent.KEYCODE_CUT) },
         )
+        // The menu routes cannot be told apart this way: performContextMenuAction returns false through Compose's
+        // wrapper whether the action was refused or passed on, so the menu steps are judged by their effect only.
         privateSteps(value, text, composing, routes, selectAll = false)
+    }
+
+    /**
+     * Sends [code] down and up through [ic], and asserts that the connection refused the key-down: Compose's wrapper
+     * returns false for a refused key and true for one passed on (D-244 round 3, L2).
+     */
+    private fun refusedKey(ic: InputConnection, code: Int) {
+        var passed: Boolean? = null
+        onUi { passed = ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)) }
+        assertEquals(false, passed, "the key-down is refused at the connection")
+        onUi { ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)) }
     }
 
     /** The field's selection, as the app holds it. */
@@ -206,9 +219,10 @@ class PrivateRoutesTest {
     /**
      * Each [steps] route on [text], selected and, when [composing], with its last two characters being composed:
      * nothing copied, the text unchanged. Each goes through a fresh connection (which must be NoCopyConnection inside
-     * Compose's wrapper); the composition is set again on it, the selection checked, and after the route the
-     * composition is shown to be still live (composing " x" over it leaves the text as it was, which only a live
-     * composition does) before a plain key through that same connection must reach the field (then is deleted): the
+     * Compose's wrapper); the composition is set again on it, the selection checked, and after the route
+     * composing " x" over the composition must leave the text as it was. A dead connection would leave it too (on
+     * dispose Compose's wrapper drops its delegate), so what shows the connection still live is the Ctrl+A step and
+     * the plain key that follow on it: a plain key through that same connection must reach the field (then is deleted): the
      * connection still delivers keys, and no step runs on a stale connection. A typed key ends a composition (Compose's
      * key path finishes composing first), which is why the composition is set again for each step (D-244 review,
      * round 2). With [selectAll], Ctrl+A through the same connection must then select the whole text.
@@ -334,6 +348,8 @@ class PrivateRoutesTest {
         chord(ic, android.view.KeyEvent.KEYCODE_C, ctrlMeta)
         assertEquals(composed.substring(0, 3), clipText(), "Ctrl+C while composing")
         clipboard.clearPrimaryClip()
+        onUi { ic.setComposingText(" x", 1) }
+        assertEquals(composed, value(), "still composing before the menu cut")
         onUi { ic.setSelection(0, 3) }
         onUi { ic.performContextMenuAction(android.R.id.cut) }
         assertEquals(composed.substring(0, 3), clipText(), "menu cut while composing")
@@ -419,8 +435,12 @@ class PrivateRoutesTest {
         var second: InputConnection? = null
         compose.runOnUiThread { second = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
         assertTrue(unwrapped(assertNotNull(second)) is com.starucation.app.ui.components.NoCopyConnection, "a second connection too")
-        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0 && info.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0,
-            "and both flags on its own EditorInfo")
+        // The learning and extract-view flags are the interceptor's; IME_FLAG_NO_FULLSCREEN is Compose's own (1.11.4
+        // sets it on every EditorInfo), so its half cannot fail because of the app. This test stands for every later
+        // connection (a refocus after a refused cut, a keyboard switch, an input restart): D-244 round 3, M1.
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning on the second connection")
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view on the second connection")
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0, "no full screen (Compose's)")
     }
 
     @Test
@@ -430,17 +450,41 @@ class PrivateRoutesTest {
     }
 
     @Test
+    fun ctrlCAndCtrlXOnAHardwareKeyboardNeverCopyOrCutWhileAKeyboardComposes() {
+        // D-244 round 3, L4: a hardware Ctrl+C or Ctrl+X while the soft keyboard's composition is live. A key sent
+        // through the connection would end the composition before it reaches the field, so these go to the node.
+        val value = field(words)
+        val ic = connection()
+        onUi { ic.setComposingText(" x", 1) }
+        val composed = value()
+        assertTrue(composed.endsWith(" x"), composed)
+        given.clear()
+        given += composed
+        onUi { ic.setSelection(0, 5) }
+        for ((name, press) in listOf<Pair<String, KeyInjectionScope.() -> Unit>>("Ctrl+C" to ctrl(Key.C), "Ctrl+X" to ctrl(Key.X))) {
+            keys(press)
+            nothingLeft(value, composed)
+            assertEquals(androidx.compose.ui.text.TextRange(0, 5), selection(), "$name: the selection stays (no rebuild)")
+        }
+        onUi { ic.setComposingText(" x", 1) }
+        assertEquals(composed, value(), "the composition was live throughout")
+    }
+
+    @Test
     fun theKeyboardsCopyAndCutNeverReachTheWrappedConnection() {
         // D-244: NoCopyConnection on its own (in the routes above the clipboard guard stands behind it for copy, and
         // isCutKey for the cut keys).
         val calls = mutableListOf<String>()
         val guarded = com.starucation.app.ui.components.NoCopyConnection(recording(calls))
         fun key(code: Int) = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)
+        // While composing too (D-244 round 3, L3): the composition is passed on, the four refusals stay.
+        guarded.setComposingText("x", 1)
         assertTrue(!guarded.performContextMenuAction(android.R.id.copy), "menu copy refused")
         assertTrue(!guarded.performContextMenuAction(android.R.id.cut), "menu cut refused")
         assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_COPY)), "copy key refused")
         assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_CUT)), "cut key refused")
-        assertEquals(emptyList(), calls, "nothing reached the wrapped connection")
+        assertEquals(listOf("setComposingText(x,1)"), calls, "nothing but the composition reached the wrapped connection")
+        calls.clear()
         // Everything else is passed on: the recorder compares a key's action, code and meta state, and the string
         // form of the other arguments. (ConcernScreenTest pins the four refusals
         // with Paste and Select all; this test stays for the keys, the text and the selection passed on with them.)

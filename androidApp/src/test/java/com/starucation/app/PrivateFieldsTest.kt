@@ -130,9 +130,12 @@ class PrivateFieldsTest {
     /**
      * D-244: a full-screen keyboard copies the text into an extract view of its own, outside every guard of the field
      * (AOSP's view offers no text-processing apps or Share there, as a keyboard's context cannot start an activity for
-     * a result; the text classifier's suggested actions there are unverified). A private field asks for no full screen
-     * (Compose 1.11.4 asks it of every field) and for no extract view (PrivateTextInput's interceptor; a keyboard may
-     * ignore the first, and hides the view for the second separately): both requests are pinned. They ask; a keyboard
+     * a result; it does offer the text classifier's suggested actions, which run outside every guard of the field, read
+     * in Android 14 and 16; what a device's TextClassifier returns is Unverified, for the device round). A private
+     * field asks for no full screen (Compose 1.11.4 asks it of every field) and for no extract view (PrivateTextInput's
+     * interceptor; a keyboard may ignore IME_FLAG_NO_FULLSCREEN, and hides the view for IME_FLAG_NO_EXTRACT_UI
+     * separately, which closes the classifier's actions for keyboards that keep onUpdateExtractingVisibility): both
+     * requests are pinned. They ask; a keyboard
      * that shows the view itself is outside the app's control.
      */
     private fun asksNoFullScreenOrExtractView(options: Int) =
