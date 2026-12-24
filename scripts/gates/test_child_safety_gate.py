@@ -1263,7 +1263,7 @@ class D247ReVerifyTest(unittest.TestCase):
         for src in ('val t = createTempFile(dir, "x")\n', 'val t = File.createTempFile("capture-", ".jpg", dir.apply { mkdirs() })\n',
                     'val t = Files.createTempFile("cap-", null)\n', 'val p = Paths.get(dir, "a", "b.json")\n',
                     'val t = File.createTempFile(prefix = "cap-", suffix = ".jpg")\n',
-                    'val t = Files.createTempFile(target, "cap-", ".jpg")\n'):
+                    'val t = Files.createTempFile(cacheDir, "cap-", ".jpg")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
 
@@ -1306,3 +1306,14 @@ class D247ReVerifyTest(unittest.TestCase):
                     'val t = createTempFile(reportRoot, ".x")\n', 'val t = Files.createTempFile(parentFolder, ".x")\n'):
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), self.found(src))
+
+    def test_round_3_three_arguments_and_a_lone_backtick(self):
+        # `Files.createTempFile(prefix, suffix, attrs)` takes a string first: three arguments make no folder; only a
+        # first argument named as one is (a name like `target` is judged, fail closed).
+        for src in ('val t = Files.createTempFile(p.name, ".tmp", OWNER_ONLY)\n',
+                    'val t = kotlin.io.path.createTempFile(p.name, ".tmp", OWNER_ONLY)\n',
+                    'val t = Files.createTempFile(p.name, null, OWNER_ONLY)\n', 'val t = Files.createTempFile(target, "cap-", ".jpg")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # A lone backtick (no Kotlin that compiles) shifts no pair on a later line.
+        self.assertEqual([2, 3], self.lines("val a = `x\n`Log`.d(T, p.name)\n`Log`.d(T, p.name)\n"))

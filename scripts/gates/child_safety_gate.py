@@ -402,8 +402,17 @@ def unwrap_names(code: str) -> tuple:
     if "`" not in code:
         return code, plain
     keep, shown = [True] * len(code), list(plain)
-    ticks = [i for i, c in enumerate(plain) if c == "`"]  # code's backticks only: a string's are blanked (round 2)
-    for a, b in zip(ticks[::2], ticks[1::2]):
+    # Code's backticks only (a string's are blanked, round 2), paired within each line, so a lone one (no Kotlin that
+    # compiles) shifts no later pair (round 3).
+    pairs, line_ticks = [], []
+    for i, c in enumerate(plain):
+        if c == "`":
+            line_ticks.append(i)
+        elif c == "\n":
+            pairs += zip(line_ticks[::2], line_ticks[1::2])
+            line_ticks = []
+    pairs += zip(line_ticks[::2], line_ticks[1::2])
+    for a, b in pairs:
         inner = code[a + 1:b]
         if "\n" not in inner and re.fullmatch(NAME, inner) and inner not in HARD_KEYWORDS:
             keep[a] = keep[b] = False
@@ -905,11 +914,13 @@ FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|\w*Dir|\w*Di
 def _temp_parts(args, folder_first: bool | None = False) -> list:
     """A temporary file's prefix and suffix among [args] (D-247, item 5; re-verify, low 2): the first two arguments, or
     the two after a folder when one comes first (`Files.createTempFile(dir, prefix, suffix)`, Kotlin's path form). A
-    folder is the first argument when [folder_first] and it is not text, or when it is named as one; `null` and a
-    named argument's text count as given."""
+    folder is a first argument that is not text and is named as one (never for the io form: [folder_first] None);
+    `null` and a named argument's text count as given."""
     args = [re.sub(r"^\w+\s*=\s*", "", a) for a in args]
+    # Only a first argument named as a folder is one: `Files.createTempFile(prefix, suffix, attrs)` takes a string
+    # first too, so three arguments say nothing (re-verify round 3).
     first_is_folder = folder_first is not None and len(args) >= 2 and not args[0].lstrip().startswith('"') and (
-        (FOLDER.match(args[0]) and not PERSON_WORD.search(args[0])) or (folder_first and len(args) >= 3))
+        FOLDER.match(args[0]) and not PERSON_WORD.search(args[0]))
     parts = args[1:3] if first_is_folder else args[:2]
     return [p for p in parts if p.strip() != "null" and not safe_name(p)]
 
