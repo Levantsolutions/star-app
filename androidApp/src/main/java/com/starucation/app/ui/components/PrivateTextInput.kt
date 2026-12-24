@@ -6,10 +6,24 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuComponent
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
@@ -26,13 +40,15 @@ import androidx.compose.ui.platform.TextToolbarStatus
  * overload below). Inside [content]:
  * - the keyboard is asked not to learn what is typed (IME_FLAG_NO_PERSONALIZED_LEARNING); a keyboard may ignore the
  *   request, Gboard honours it;
- * - nothing can be copied or cut to the clipboard by any route: the text menu has no Copy or Cut, the clipboard the
+ * - nothing can be copied or cut to the clipboard by any route: the text menu keeps only Paste and Select all (no
+ *   Copy, Cut or text-processing apps: [privateMenuKeeps]; the older menu through [NoCopyToolbar]), the clipboard the
  *   field sees takes nothing in (so TalkBack's Copy and Ctrl+C or Ctrl+X do nothing) while Paste still works, and the
- *   keyboard's own Copy and Cut buttons are refused at the input connection.
+ *   keyboard's own Copy and Cut buttons are refused at the input connection; Ctrl+X and the Cut key are taken before
+ *   the field ([isCutKey]).
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
  *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). Every cut (TalkBack's action,
- *   Ctrl+X, Shift+Delete, the Cut key) is one call that deletes, then copies through [LocalClipboard].
+ *   Ctrl+X, the Cut key) is one call that deletes, then copies through [LocalClipboard].
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -56,8 +72,25 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalTextToolbar provides toolbar,
             LocalClipboard provides clipboard,
-            content = content,
-        )
+        ) {
+            // Compose 1.11's text menu does not use LocalTextToolbar: its items are filtered here instead (D-228).
+            // Ctrl+X and the Cut key never reach the field (D-228). After a refused cut the field is made again, so it
+            // forgets the deletion it was refused: the same deletion typed later reaches the app (review, lastTextValue).
+            val focus = remember { FocusRequester() }
+            val refused = guard.refused
+            Box(
+                Modifier
+                    .filterTextContextMenuComponents(::privateMenuKeeps)
+                    .onPreviewKeyEvent { isCutKey(it.nativeKeyEvent) }
+                    .focusRequester(focus)
+                    .focusGroup(),
+                propagateMinConstraints = true,
+            ) {
+                key(refused) { content() }
+            }
+            // The field made again keeps the person's place: it takes the focus back (only after a refused cut).
+            LaunchedEffect(refused) { if (refused > 0) runCatching { focus.requestFocus() } }
+        }
     }
 }
 
@@ -115,10 +148,15 @@ class CutGuard {
     private val main = Handler(Looper.getMainLooper())
     private var armed = false
     private var held: Runnable? = null
+    private val refusedCuts = mutableIntStateOf(0)
+
+    /** How many cuts were refused: the field is made again after each (see [PrivateTextInput]). */
+    val refused: Int get() = refusedCuts.intValue
 
     fun arm() {
         armed = true
         // A deletion held in this event is the first half of this refused cut: it never reaches the app.
+        if (held != null) refusedCuts.intValue++
         drop()
         main.postAtFrontOfQueue { armed = false }
     }
@@ -131,7 +169,7 @@ class CutGuard {
         drop()
         when {
             new.length >= old.length -> apply(new)
-            armed -> Unit
+            armed -> refusedCuts.intValue++ // the second half of a refused cut (the older order)
             else -> Runnable { held = null; apply(new) }.also { held = it; main.postAtFrontOfQueue(it) }
         }
     }
@@ -141,3 +179,28 @@ class CutGuard {
         held = null
     }
 }
+
+/**
+ * What a private field's text menu keeps (D-228): Paste and Select all. Cut, Copy, text-processing apps (PROCESS_TEXT),
+ * the system's suggested actions and anything later added are left out, so the selected text goes nowhere from it.
+ */
+internal fun privateMenuKeeps(component: TextContextMenuComponent): Boolean = privateMenuKeepsKey(component.key)
+
+/** [privateMenuKeeps] by the item's key. */
+internal fun privateMenuKeepsKey(key: Any): Boolean = key === TextContextMenuKeys.PasteKey || key === TextContextMenuKeys.SelectAllKey
+
+/**
+ * The app's text settings (D-228), set as the app starts, before any screen: the system's smart selection is off, so
+ * no selected text is sent to the phone's text classifier and no text-processing apps are offered for it.
+ */
+object TextPrivacy {
+    @OptIn(ExperimentalFoundationApi::class)
+    fun apply() {
+        ComposeFoundationFlags.isSmartSelectionEnabled = false
+    }
+}
+
+/** Ctrl+X and the Cut key: a cut, never let through to a private field (D-228). */
+internal fun isCutKey(event: android.view.KeyEvent): Boolean =
+    event.keyCode == android.view.KeyEvent.KEYCODE_CUT ||
+        (event.keyCode == android.view.KeyEvent.KEYCODE_X && event.isCtrlPressed)
