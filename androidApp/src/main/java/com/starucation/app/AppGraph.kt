@@ -276,7 +276,8 @@ class AppGraph internal constructor(
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
         // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start:
         // the settings first, while the lock choice's owner still says whose the earlier ones were.
-        session?.let(::claimAccount)
+        // A read claims only while the store still holds its session (D-229 RV-1): a wipe since claims nothing.
+        session?.let { accountLock.withLock { if (claimable(it.token)) claimAccount(it) } }
         // The lock choice is claimed under the account lock, as every save's claim is, so a wipe never runs half way
         // through it (D-214, the D-209 re-verifier's low).
         // Only while the token is live, checked under the account lock with the wipes (D-229 RV-1).
@@ -357,8 +358,9 @@ class AppGraph internal constructor(
      * moved: the earlier key may have been another school's account). Under the account lock with the wipes.
      */
     private fun claimAccount(s: SchoolSession) = accountLock.withLock {
-        // Only for a live token (D-229 RV-1): a read whose session was wiped since claims nothing of the wiped account.
-        if (!AccountScope.isScoped(s) || !claimable(s.token)) return@withLock
+        // Only for a live token (D-229 RV-1): a save's token is counted live under this lock by its save; a read checks
+        // more (the store still holding its session, `claimable`) before it calls this.
+        if (!AccountScope.isScoped(s) || !saves.live(s.token)) return@withLock
         runCatching { AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s) }
         val earlier = stableHash(AccountScope.earlierOwner(s))
         runCatching { if (offline.read("owner") == earlier) offline.clear() }
