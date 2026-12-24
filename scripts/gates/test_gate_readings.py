@@ -1489,5 +1489,49 @@ class D270OsvTest(unittest.TestCase):
                 osv_gate.SHIPPED = saved
 
 
+class D270TestRunnerTest(unittest.TestCase):
+    """D-270 (L-04): every test module runs, and each failing or skipped test is named; a skip fails in strict mode."""
+
+    MODULES = {
+        "test_fake_ok.py": "import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n"
+                           "    def test_s(self): self.skipTest('no tool here')\n",
+        "test_fake_bad.py": "import unittest\nclass B(unittest.TestCase):\n    def test_f(self): self.fail('x')\n"
+                            "    def test_e(self): raise KeyError(1)\n    @unittest.expectedFailure\n    def test_u(self): pass\n",
+        "test_fake_broken.py": "import no_such_module_here\n",
+        "test_fake_empty.py": "x = 1\n",
+    }
+
+    def run_in(self, names: list, strict: bool) -> tuple:
+        import subprocess, shutil, sys
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in self.MODULES.items():
+                (pathlib.Path(d) / name).write_text(text, encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            env = {k: v for k, v in os.environ.items() if k != "OSV_STRICT"}
+            if strict:
+                env["OSV_STRICT"] = "1"
+            r = subprocess.run([sys.executable, "run_tests.py", *names], cwd=d, capture_output=True, text=True, env=env)
+            return r.returncode, r.stdout
+
+    def test_each_outcome_is_named(self):
+        code, out = self.run_in([], strict=False)  # every test_*.py of the folder
+        self.assertEqual(1, code, out)
+        self.assertIn("test_fake_ok: OK, 2 tests, 1 skipped\n  SKIPPED: test_fake_ok.A.test_s: no tool here", out)
+        self.assertIn("test_fake_bad: FAILED, 3 tests\n  FAIL: test_fake_bad.B.test_f\n  ERROR: test_fake_bad.B.test_e\n"
+                      "  UNEXPECTED SUCCESS: test_fake_bad.B.test_u", out)
+        self.assertIn("test_fake_broken: FAILED, cannot be loaded", out)
+        self.assertIn("test_fake_empty: FAILED, 0 tests", out)
+        self.assertEqual((0, "test_fake_ok: OK, 2 tests, 1 skipped\n  SKIPPED: test_fake_ok.A.test_s: no tool here\n"),
+                         self.run_in(["test_fake_ok"], strict=False))
+        self.assertEqual(1, self.run_in(["test_fake_ok"], strict=True)[0])  # a check that did not run is no pass
+        self.assertEqual(1, self.run_in(["test_fake_empty"], strict=False)[0])  # no test ran
+        self.assertEqual(1, self.run_in(["test_fake_broken"], strict=False)[0])
+
+    def test_run_all_runs_it(self):
+        script = (pathlib.Path(__file__).parent / "run_all.sh").read_text(encoding="utf-8")
+        self.assertIn("\npython3 run_tests.py || status=1\n", script)
+        self.assertNotIn("unittest", script)
+
+
 if __name__ == "__main__":
     unittest.main()
