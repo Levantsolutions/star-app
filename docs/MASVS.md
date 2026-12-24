@@ -102,7 +102,7 @@ What is in place:
   (every domain excluded for cloud backup and device transfer).
 - No logging in app code. The privacy gate fails on any `android.util.Log`, `Log.x(`, `println(`,
   `printStackTrace(` or `Timber.` in `androidApp/src/main/`, `shared/src/commonMain/` and
-  `shared/src/androidMain/` (`scripts/gates/privacy_gate.py:176-179`). A search of those folders found none.
+  `shared/src/androidMain/` (`scripts/gates/privacy_gate.py`, the "logging in app code" check in `main`). A search of those folders found none.
 - `toString()` is redacted on sessions, requests and responses (`C/session/Session.kt:22`,
   `C/net/Http.kt:43,67`) and on child pages, people and notifications (tests below).
 - The safeguarding concern is held in memory only, kept out of saved state, cleared on screen-off
@@ -276,7 +276,7 @@ interceptor in place of the server: `http://` refused before sending, redirects 
 
 Tests: `AT/update/ConfigPushServiceTest.kt` (`theConfigMessageIsAPush`, `anythingElseIsNot`); the privacy
 gate checks the push manifest settings and that the messaging service is not exported
-(`scripts/gates/privacy_gate.py:64-90, 152-158`).
+(`scripts/gates/privacy_gate.py`: `push_manifest_problems`, and the push checks in `main`).
 
 ### MASVS-PLATFORM-2: The app uses WebViews securely. **N/A**
 
@@ -370,7 +370,7 @@ See GAP-14 and GAP-21.
 - The merged manifest also carries permissions that libraries add for their own use: `WAKE_LOCK`,
   `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`, `com.google.android.c2dm.permission.RECEIVE` and the androidx
   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` signature permission (accepted in
-  `scripts/gates/privacy_gate.py:45-50`, D-023).
+  `scripts/gates/privacy_gate.py`, `LIBRARY_INTERNAL`, D-023).
 - ~~`config/allowed-permissions.txt` allows `CAMERA`~~: removed in D-141 (GAP-15). The allow-list now holds the five
   permissions above and no more.
 - No camera or storage permission: the camera app writes into a private file, and the system photo picker
@@ -658,7 +658,7 @@ Tests: `CT/session/SessionAndSignOutTest.kt` (`thePhoneIsWipedBeforeAnyNetworkCa
 
 ### Other checks
 
-- **Logging.** No log calls in app code (privacy gate, `scripts/gates/privacy_gate.py:176-179`). The Ktor
+- **Logging.** No log calls in app code (privacy gate, `scripts/gates/privacy_gate.py`, the "logging in app code" check). The Ktor
   logging plugin is not installed. `Redactor` exists for a future crash vendor and is unused.
 - **Release build.** `androidApp/build.gradle.kts:107-112`: minify and resource shrinking on, the default R8
   optimising rules plus `androidApp/proguard-rules.pro` (one `-dontwarn`, no broad `-keep`, no
