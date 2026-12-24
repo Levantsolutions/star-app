@@ -6,8 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import com.starucation.app.ui.components.StarAlertDialog
 import com.starucation.app.ui.components.StarBottomSheet
+import com.starucation.app.ui.components.StarDatePicker
+import com.starucation.app.ui.components.StarDatePickerDialog
 import com.starucation.app.ui.components.StarDropdownMenu
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
@@ -54,6 +58,31 @@ class WindowsInheritSecureTest {
     private val dialog: @Composable () -> Unit = { StarAlertDialog({}, title = "Title", confirmButton = { Text("OK") }) }
     private val sheet: @Composable () -> Unit = { StarBottomSheet({}) { Text("In the sheet") } }
     private val menu: @Composable () -> Unit = { StarDropdownMenu(expanded = true, onDismissRequest = {}) { Text("In the menu") } }
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    private val date: @Composable () -> Unit = {
+        StarDatePickerDialog({}, confirmButton = { Text("OK") }, dismissButton = { Text("Cancel") }) {
+            StarDatePicker(androidx.compose.material3.rememberDatePickerState())
+        }
+    }
+
+    @Test fun theDateDialogOverTheSignedInShellIsSecure() { open(true, date); assertEquals(true, secure(dialogFlags())) }
+
+    @Test fun controlTheDateDialogOverAWindowThatIsNotSecureIsNot() { open(false, date); assertEquals(false, secure(dialogFlags())) }
+
+    /**
+     * D-248 S1: the date dialog offers no typed date, so no ordinary text field opens in its window, whose Autofill
+     * request would read a private field's text below. Material's toggle ("Switch to text input mode") is gone, and no
+     * node takes text.
+     */
+    @Test
+    fun theDateDialogHasNoTextFieldAndNoTypedDateToggle() {
+        open(true, date)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText)).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithContentDescription("text input", substring = true, ignoreCase = true)
+            .fetchSemanticsNodes().size, "no typed-date toggle")
+        assertEquals(true, compose.onAllNodesWithText("OK").fetchSemanticsNodes().isNotEmpty(), "the dialog is open")
+    }
 
     @Test fun aDialogOverTheSignedInShellIsSecure() { open(true, dialog); assertEquals(true, secure(dialogFlags())) }
 

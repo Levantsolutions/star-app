@@ -67,12 +67,15 @@ import java.util.WeakHashMap
  *   it itself: that is outside the app's control.
  * - autofill never reads the text (D-248): Compose 1.11.4 makes every text field autofillable, with no opt-out of its
  *   own. While a private field is shown, the view above the screen's Compose view excludes its descendants from
- *   autofill ([AutofillShield]), so no autofill structure holds the text; and the field itself, given [content]'s
+ *   autofill ([AutofillShield]), so no ordinary autofill structure holds the text (except a request that includes
+ *   unimportant views: the D-248 residual, closed by D-249); and the field itself, given [content]'s
  *   modifier, is no text to autofill (ContentDataType.None), so Compose sends the autofill session none of its values.
  *   Other fields on that screen get no autofill meanwhile; sign-in and the step-up code have no private field;
  * - the keyboard is asked to offer no writing tools (Android 16, EditorInfo.setWritingToolsEnabled; D-248);
- * - other accessibility services never read the text (D-248): the field's data is sensitive, so on Android 14 and
- *   later only accessibility tools such as TalkBack are given it;
+ * - the field's data is sensitive (D-248): on Android 14 and later its node is withheld from services that do not
+ *   declare themselves accessibility tools (the declaration is the service's own; Play reviews it), while TalkBack
+ *   and other tools keep it; every service still gets it below Android 14; the platform's filtering of its
+ *   text-changed events is unverified;
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
  *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). A cut that reaches the field
