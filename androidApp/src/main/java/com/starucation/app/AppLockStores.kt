@@ -34,20 +34,21 @@ class AppLockStores internal constructor(
     private val lockStore: SecureStore = SecureStore(context, "lock"),
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
     private val wipeAccountFiles: () -> Unit,
-    /** The app lock's Keystore key; tests give a software one with the same contract. */
-    lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
-    /** The layer's random (data keys and IVs); tests give one that fails, to reach a seal's failure (D-249 MED-1). */
-    lockRandom: java.security.SecureRandom = java.security.SecureRandom(),
+    /**
+     * Makes the lock layer over its entries: with the app lock's Keystore key and a secure random. Tests give a software
+     * key with the same contract, and a random that fails to reach a seal's failure (D-249 MED-1).
+     */
+    newLayer: (LockEntries) -> LockLayer = { LockLayer(AndroidLockKeys(context), it) },
     // What a window tells the others: one for the process, as the key is (D-227, D-230).
 ) : SessionLock, WindowTells by ProcessWindowTells() {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
-    val lock = LockLayer(lockKeys, object : LockEntries {
+    val lock = newLayer(object : LockEntries {
         override fun read(name: String) = lockStore.read(name)
         override fun write(name: String, value: String) = lockStore.write(name, value)
         override fun delete(name: String) = lockStore.delete(name)
-    }, lockRandom)
+    })
 
     /** The open card checkouts, carried across a change of the lock's data key (D-154). */
     private val heldCheckouts = object : SessionSeal.Carried {

@@ -100,7 +100,7 @@ class AppGraph internal constructor(
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
     override val sessionLock = AppLockStores(
         context, sessionStore, offline, checkouts, accountLock, saves, storeFor("lock", null),
-        { wipeAccountFiles() }, lockKeys, lockRandom,
+        { wipeAccountFiles() }, { entries -> com.starucation.app.platform.LockLayer(lockKeys, entries, lockRandom) },
     )
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
