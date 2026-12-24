@@ -487,6 +487,21 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([], lines(src))
 
+    def test_round_8_kotlin_error_call_widths_header_leads_and_names(self):
+        lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
+        for src in ('fun f(p: P): Nothing = kotlin.error("x ${p.name}")\n', 'fun f(p: P): Nothing = kotlin.TODO("x ${p.name}")\n',  # R7R-1
+                    'Log.d\t("roster", child.name)\n', "val f = File  (dir, child.name)\n", "val f = File\t(dir, child.name)\n",  # R7R-2
+                    "b.setContentText\t(child.name)\n", 'Log.d  ("roster", child.name)\n', "b.setContentText  (child.name)\n",
+                    "import java.io.File as F;fun<T>f(child:Kid,t:T)=println(child.name)\n", "val leak = kid.name import System.out\n",  # R7R-3
+                    'fun f(p: P) { throw Exception("x ${p.name}") }\n', 'fun f(p: P) { throw java.lang.Exception("x ${p.name}") }\n',  # R7R-4
+                    'fun f(p: P) { throw kotlin.Exception("x ${p.name}") }\n',
+                    'fun f(p: P) { throw 例外Exception("x ${p.name}") }\n', 'fun f(p: P) { throw ǅException("x ${p.name}") }\n',  # R7R-5
+                    'fun f(p: P) { throw com.acme.Error("x ${p.name}") }\n',  # R7R-6
+                    'val m = Modifier.semantics { kotlin.error("bad ${p.name}") }\n'):  # the semantics skip is for a bare error( only
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src), gate.check_source(src) + gate.exception_problems(src))
+        self.assertEqual([], lines("fun f(e: E) = handleException(e)\n"))
+
     def test_a_templates_braces_are_counted_in_strings_blanked(self):
         # D-240 re-verification: braces in a template's code (a lambda's) keep it open; mutants of the count survived.
         src = ('val s = "${ items.map { it.id } + \'"\' }"\nbuilder.setContentTitle(child.name)\n'

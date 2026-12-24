@@ -89,12 +89,14 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-# Any dotted qualifier before a name ending in Exception (`java.io.IOException(`, `Outer.InnerException(`; round 7,
-# R6R-1); a package qualifier only (lower-case parts, `java.lang.`) before Throwable, Error and the other bare names,
-# so the app's own `Problem.Error(` is no throwable; `error` and `TODO` stand alone, so `log.error(` is none. A name ending in Exception must start with an upper-case letter or `_`
-# (checked where it is read, as Python's patterns have no Unicode upper-case class), so `handleException(e)` is none.
-EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:\w+\.)*([^\W\d]\w*Exception)|(?:[a-z_]\w*\.)*(Throwable|Error|AssertionError|"
-                            r"NotImplementedError)|(error|TODO))\s*\(")
+# On one line: any dotted qualifier before `Exception` or a name ending in it (`java.io.IOException(`,
+# `Outer.InnerException(`, `Exception(`; rounds 7 and 8); a package qualifier only (lower-case parts, `java.lang.`)
+# before Throwable, Error and the other bare names, so the app's own `Problem.Error(` is no throwable; `error` and
+# `TODO` bare or as `kotlin.error(` and `kotlin.TODO(`, which stay checked (a method `log.error(` is none, by the
+# lookbehind). A name ending in Exception that starts with a lower-case letter is a function or property
+# (`handleException(e)`), checked where it is read, as Python's patterns have no Unicode letter-case classes.
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:\w+\.)*((?:[^\W\d]\w*)?Exception)|(?:[a-z_]\w*\.)*(Throwable|Error|"
+                            r"AssertionError|NotImplementedError)|(?:kotlin\.)?(error|TODO))\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$', re.ASCII)
@@ -525,7 +527,7 @@ def exception_problems(text: str) -> list:
 
     for m in EXCEPTION_CALL.finditer(code):
         kind = m.group(1) or m.group(2) or m.group(3)
-        if kind.endswith("Exception") and not (kind[0] == "_" or kind[0].isupper()):
+        if kind.endswith("Exception") and kind[0].islower():
             continue  # a function or property named ...Exception (`handleException(e)`, `onException`): no throwable
         line_start = code.rfind("\n", 0, m.start()) + 1
         before = plain[line_start:m.start()]
@@ -545,7 +547,7 @@ def exception_problems(text: str) -> list:
                 report(m.start(), end, kind, message_values(kind, args[0], False))
             continue
         opened = code.rfind("semantics", 0, m.start())
-        if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
+        if kind == "error" and m.group(0).startswith("error") and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
             continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
         message = message_of(args)
         values = message_values(kind, message, inside_wire_let(code, m.start())) if message is not None else []
