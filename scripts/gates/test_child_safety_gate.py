@@ -1144,3 +1144,91 @@ class D247Test(unittest.TestCase):
                     'throw java.lang.InternalError("fixed")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+
+class D247ReviewTest(unittest.TestCase):
+    """D-247's cold review: H1, M1 to M4, L1 and L3, each planted beside a safe twin; each fails without its fix."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_h1_a_bare_setter_cut_over_lines_is_judged(self):
+        for src in ("b.apply {\n  setContentText(\n    child.name)\n}\n", "with(b) { addAction(0,\n child.name, pi) }\n",
+                    "with(style) { bigText(\n child.name) }\n", "with(dir) { resolve(\n child.name) }\n"):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        self.assertEqual([], self.lines("b.apply {\n  setContentText(\n    getString(R.string.mark))\n}\n"))
+        # A declaration of a sink's name over lines is no call (L3: the skip had no test).
+        self.assertEqual([], self.lines("data class File(\n    val place: Int,\n    val error: ApiError)\n"))
+        self.assertEqual([], self.lines("fun setContentText(\n    text: String) = Unit\n"))
+
+    def test_m1_every_import_is_read(self):
+        for src in ("import kotlin.io.println as `say`\n", "import kotlin.io.`println` as say\n", "import java.io.`File` as Doc\n",
+                    "package a\nimport x.`y`\nimport kotlin.io.println as say\n",
+                    '@file:Suppress("x") @file:JvmName("A")\npackage a\nimport kotlin.io.println as say\n',
+                    "val x = 1\nimport kotlin.io.println as say\n"):
+            with self.subTest(src=src):
+                self.assertTrue(any("import alias" in p for _, p in self.found(src)), self.found(src))
+        for src in ('@file:Suppress(names = arrayOf("x"))\npackage a\nimport android.util.Log\n',
+                    "package a\nimport x.`y`\nimport android.util.Log\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m2_bound_references_and_nested_builder_aliases(self):
+        for src in ("val set = builder::setContentText\n", "val r = dir::resolve\n",
+                    "typealias AB = NotificationCompat.Action.Builder\n", "import androidx.core.app.NotificationCompat.Action.Builder as AB\n",
+                    "typealias CB = NotificationChannelCompat.Builder\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("val now = System::currentTimeMillis\n", "val c = items::size\n", "val k = Foo::class\n",
+                    "typealias B = StringBuilder\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m3_stdlib_temp_files_paths_and_actions(self):
+        for src in ("val x = createTempFile(child.name)\n", "val x = kotlin.io.path.createTempFile(child.name)\n",
+                    "val x = kotlin.io.createTempFile(child.name, null)\n", "import java.io.File.createTempFile\n",
+                    "import java.nio.file.Files.*\n", "import kotlin.io.path.*\n",
+                    "val a = NotificationCompat.Action(0, child.name, pi)\n", "val p = Paths.get(dir, child.name)\n",
+                    "val p = Path.of(dir, child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val x = createTempFile("cap-", ".jpg")\n', 'val p = Paths.get(dir, "config.json")\n',
+                    "val a = NotificationCompat.Action(0, getString(R.string.open), pi)\n", "import java.io.File\n",
+                    "val a = NotificationCompat.Action.Builder(0, getString(R.string.open), pi)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m4_a_log_call_cut_at_its_dot(self):
+        for src in ('Log\n    .d("t", child.name)\n', "Timber\n    .d(child.name)\n", 'Log.\n    d("t", x)\n',
+                    "e\n  .printStackTrace()\n", "System\n    .out.println(x)\n"):
+            with self.subTest(src=src):
+                self.assertTrue(any("logging" in p for _, p in self.found(src)), src)
+        for src in ("val b = Log\n", 'val s = """Log\n.d(x)"""\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_l1_long_chains_and_unclosed_calls_read_in_time(self):
+        for src in ("val x = " + "a . " * 8000 + "\n", "val f = File(dir,\n" * 2000, 'val x = "' + "\\${" * 8000 + '"\n'):
+            start = time.monotonic()
+            gate.check_source(src)
+            gate.exception_problems(src)
+            self.assertLess(time.monotonic() - start, 2.0)
+        # A long qualifier is still read whole.
+        self.assertEqual([1], self.lines("throw " + "a . " * 50 + 'IOException("x ${child.name}")\n'))
+        self.assertEqual([], self.lines("throw " + "a . " * 50 + 'Problem . Error("x ${child.name}")\n'.replace("Problem . ", "Problem.")))
+
+    def test_l3_star_import_of_system_and_ids(self):
+        self.assertEqual([1], self.lines("import java.lang.System.*\n"))
+        for value in ("uuid", "guid", "deviceUuid", "x.UUID"):
+            with self.subTest(value=value):
+                self.assertFalse(gate.bad_url_value(value))
+
+    def test_an_unclosed_call_and_a_method_on_a_value(self):
+        # A sink call that never closes is judged by its first line, never complete (fail closed); `x().Error(` and
+        # `a?.Error(` are methods on a value, no throwable, as on main.
+        self.assertEqual([1], self.lines("val f = File(dir,\n"))
+        self.assertEqual([1], self.lines("val f = File(dir, child.name +\n"))
+        for src in ('val e = x().Error("x ${child.name}")\n', 'val e = a?.Error("x ${child.name}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

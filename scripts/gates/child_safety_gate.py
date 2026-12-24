@@ -49,6 +49,8 @@ ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
                      r"System\.(out|err)\b|Timber\.)")
 
+LOGGING_OVER_LINES = re.compile(r"\b(?:android\s*\.\s*util\s*\.\s*Log\b|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|"
+                                r"Timber\s*\.\s*\w|System\s*\.\s*(?:out|err)\b|\.\s*printStackTrace\s*\()")
 NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText", "setContentInfo")
 # A notification's other text (D-247, item 12): a big-text, inbox or messaging style's lines and titles.
 NOTIFY_STYLE_SETTERS = ("bigText", "addLine", "setBigContentTitle", "setSummaryText", "setConversationTitle")
@@ -101,7 +103,7 @@ def template_values(m, text: str) -> list:
 
 
 SAFE_URL_VALUE = re.compile(
-    r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[a-z0-9]I[dD]s?|\w*_ids?|[iI][dD]s?|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
+    r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[a-z0-9]I[dD]s?|\w*_ids?|[iI][dD]s?|\w*[uU]uids?|\w*UUIDs?|uuids?|\w*[gG]uids?|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$", re.ASCII)
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
@@ -112,21 +114,68 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-# On one line: any dotted qualifier before `Exception` or a name ending in it (`java.io.IOException(`,
-# `Outer.InnerException(`, `Exception(`; rounds 7 and 8); a package qualifier only (lower-case parts, `java.lang.`)
-# before Throwable, Error and the other bare names, so the app's own `Problem.Error(` is no throwable; `error` and
-# `TODO` bare or as `kotlin.error(` and `kotlin.TODO(`, which stay checked (a method `log.error(` is none, by the
-# lookbehind). A name ending in Exception that starts with a lower-case letter is a function or property
-# (`handleException(e)`), checked where it is read, as Python's patterns have no Unicode letter-case classes.
-# D-247 (item 16): a qualifier may break its line before or after a dot (`throw java.io\n    .IOException(`), and any
-# part, or the name, may be a backtick name (`` `java`.io.IOException( ``, `` `Bad Exception`( ``); a name ending in
-# Error with a package qualifier or none is a throwable too (`java.lang.InternalError(`, `OutOfMemoryError(`).
-_PART = r"(?:`[^`\n]+`|\w+)"
-_PACKAGE_PART = r"(?:`[a-z_][^`\n]*`|[a-z_]\w*)"
-_DOT = r"\s*\.\s*"
-EXCEPTION_CALL = re.compile(r"(?<![\w.`])(?:(?:" + _PART + _DOT + r")*(`[^`\n]*Exception`|(?:[^\W\d]\w*)?Exception)|"
-                            r"(?:" + _PACKAGE_PART + _DOT + r")*(Throwable|`[^`\n]*Error`|(?:[^\W\d]\w*)?Error|"
-                            r"AssertionError|NotImplementedError)|(?:kotlin" + _DOT + r")?(error|TODO))\s*\(")
+# The throwable's name and its parenthesis; its qualifier is read back from there (`exception_calls`), so a chain of
+# names is read once, not once per name in it (D-247 review, L1: a qualifier pattern before the name took 19 s on
+# `a . a . a ...`).
+THROWABLE_NAME = re.compile(r"(?<![\w`])(`[^`\n]*(?:Exception|Error)`|(?:[^\W\d]\w*)?(?:Exception|Error)|Throwable|error|"
+                            r"TODO)\s*\(")
+_QUALIFIER_PART = re.compile(r"(?:`[^`\n]+`|\w+)\Z")
+
+
+class ThrowableCall:
+    """A call of a throwable found by `exception_calls`: where it starts (its qualifier's first name), where its `(`
+    ends, its name, and whether it has a qualifier."""
+    def __init__(self, start: int, end: int, kind: str, qualified: bool):
+        self.start_at, self.end_at, self.kind, self.qualified = start, end, kind, qualified
+
+    def start(self) -> int:
+        return self.start_at
+
+    def end(self) -> int:
+        return self.end_at
+
+
+def exception_calls(code: str) -> list:
+    """Each throwable call in [code], as the D-240 rules read them (rounds 7 and 8, D-247 item 16): any qualifier before
+    a name ending in Exception (`java.io.IOException(`, `Outer.InnerException(`, bare `Exception(`); a package
+    qualifier only (lower-case parts) before Throwable or a name ending in Error, so the app's own `Problem.Error(` is
+    none; `error` and `TODO` bare or as `kotlin.error(` and `kotlin.TODO(` (a method `log.error(` is none). A qualifier
+    may break its line at a dot, and any part may be a backtick name. A name starting lower-case (`handleException`,
+    `onError`) is a function, not a throwable."""
+    out = []
+    for m in THROWABLE_NAME.finditer(code):
+        kind = m.group(1).strip("`")
+        if kind.endswith(("Exception", "Error")) and kind[:1].islower():
+            continue
+        parts, at = [], m.start()
+        while True:
+            k = at
+            while k > 0 and code[k - 1] in KOTLIN_SPACE:
+                k -= 1
+            if k == 0 or code[k - 1] != ".":
+                break
+            k -= 1
+            while k > 0 and code[k - 1] in KOTLIN_SPACE:
+                k -= 1
+            part = _QUALIFIER_PART.search(code, max(0, k - 256), k)
+            if not part:
+                at = -1  # a call on a value (`x().Error(`, `a?.Error(`): no throwable
+                break
+            parts.insert(0, part.group(0).strip("`"))
+            at = part.start()
+        if at < 0 or (at > 0 and (code[at - 1].isalnum() or code[at - 1] in "_.`")):
+            continue
+        if kind in ("error", "TODO"):
+            ok = parts in ([], ["kotlin"])
+        elif kind.endswith("Exception"):
+            ok = True
+        else:
+            ok = all(re.fullmatch(r"[a-z_]\w*", p) or (p[:1].islower() or p[:1] == "_") for p in parts)
+        if ok:
+            out.append(ThrowableCall(at, m.end(), kind, bool(parts)))
+    return out
+
+
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$', re.ASCII)
@@ -293,10 +342,10 @@ def code_only(text: str) -> str:
 # took any text up to whitespace or `;` as the name, so as `import` is a soft keyword, `import\t(File(...))`,
 # `/* c */ import (...)` or `import/* c */(...)` was skipped (round 6, BYP5-1). Linear: each `\s*` is followed by
 # `;` or the end.
-_HEADER = r"(import|package)\s+\w[\w.]*(\.\*)?(\s+as\s+\w+)?"  # a name first: `import .x` is no header (item 4)  # names only: a backtick name is blanked here
+_HEADER = r"(import|package)\s+\w[\w.]*(\.\*)?(\s+as\s+\w+)?"  # names only, a name first: `import .x` is none (item 4)
 HEADER_LINE = re.compile(rf"\s*{_HEADER}(\s*;\s*{_HEADER})*\s*(;\s*)?")
 # A file annotation (`@file:JvmName("X")`, `@file:Suppress(...)`) may stand before the headers.
-FILE_ANNOTATION = re.compile(r"\s*@file\s*:\s*(?:\w+(?:\.\w+)*(?:\([^()]*\))?|\[[^\]]*\])\s*")
+FILE_ANNOTATION = re.compile(r"(?:\s*@file\s*:\s*(?:\w+(?:\.\w+)*(?:\((?:[^()]|\([^()]*\))*\))?|\[[^\]]*\]))+\s*")
 
 
 # What the line checks find by name: an alias or a reference of one hides its calls from them (D-247, item 3), so an
@@ -309,10 +358,24 @@ IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
 STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.")
-ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$")
+# A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
+# `kotlin.io.path.*`): review M3.
+STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|^kotlin\.io\.path\.(?:createTempFile|\*)$")
+ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
 TYPEALIAS = re.compile(r"\btypealias\s+\w+\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")
-REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|(?<![\w$])::\s*`?(?:" + SINK_NAMES +
-                       r")`?(?![\w$])")
+REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\s*`?(?:" + SINK_NAMES +
+                       r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
+
+
+def unwrapped(line: str, plain: str) -> str:
+    """[plain] (string text blanked) with each backtick name of the code written plain: `` import java.io.`File` ``
+    reads as `import java.io.File` (D-247 review, M1: the blanked view had blanked the name, so the import was code)."""
+    out, last = [], 0
+    for m in BACKTICK_NAME.finditer(line):
+        if plain[m.start()] == "`" and plain[m.end() - 1] == "`":
+            out += [plain[last:m.start()], line[m.start() + 1:m.end() - 1]]
+            last = m.end()
+    return "".join(out) + plain[last:]
 
 
 def header_problems(plain: str) -> list:
@@ -323,6 +386,8 @@ def header_problems(plain: str) -> list:
         target = m.group(1).replace("`", "")
         if STATIC_LOG.search(target):
             out.append(f"a static import of a log call, so its calls are never seen: {target} (logging)")
+        elif STATIC_CALL.search(target):
+            out.append(f"a static import of a checked call hides its calls: {target}")
         elif m.group(2) and ALIASED.search(target):
             out.append(f"an import alias of a checked call or throwable hides its calls: {target} as {m.group(2)}")
     return out
@@ -674,10 +739,8 @@ def exception_problems(text: str) -> list:
         for value in values:
             out.append((n, key, f"exception message with a value in it ({kind}): {value}"))
 
-    for m in EXCEPTION_CALL.finditer(code):
-        kind = (m.group(1) or m.group(2) or m.group(3)).strip("`")
-        if kind.endswith(("Exception", "Error")) and kind[:1].islower():
-            continue  # a function or property named ...Exception or ...Error (`handleException(e)`, `onError`)
+    for m in exception_calls(code):
+        kind = m.kind
         line_start = code.rfind("\n", 0, m.start()) + 1
         before = plain[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
@@ -696,7 +759,7 @@ def exception_problems(text: str) -> list:
                 report(m.start(), end, kind, message_values(kind, args[0], False))
             continue
         opened = code.rfind("semantics", 0, m.start())
-        if kind == "error" and m.group(0).startswith("error") and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
+        if kind == "error" and not m.qualified and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
             continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
         message = message_of(args)
         values = message_values(kind, message, inside_wire_let(code, m.start())) if message is not None else []
@@ -810,6 +873,12 @@ def _nio_temp(args):
     return [] if safe_name(args[at]) else [f"temporary file prefix not fixed: {args[at]}"]
 
 
+def _last_part(args):
+    if len(args) > 1 and not safe_name(args[-1]):
+        return [f"file name not from a fixed pattern: {args[-1]}"]
+    return []
+
+
 def _browser(args):
     if len(args) > 1 and not FIXED_WEB.match(args[1]):
         return [f"browser opened at a URL that is not a fixed path on the school's origin: {args[1]}"]
@@ -834,11 +903,23 @@ CALL_SINKS = (
        ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
     + [(name, False, _file_name(0, "temporary file prefix not fixed"))
        for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile")]
-    + [(name, False, _nio_temp) for name in (r"Files\.createTempFile", r"java\.nio\.file\.Files\.createTempFile")]
+    + [(name, False, _nio_temp) for name in (r"Files\.createTempFile", r"java\.nio\.file\.Files\.createTempFile",
+                                            "createTempFile", r"kotlin\.io\.createTempFile", r"kotlin\.io\.path\.createTempFile")]
+    # A path's last part (review M3): `Paths.get(dir, name)`, `Path.of(dir, name)`.
+    + [(name, False, _last_part) for name in (r"Paths\.get", r"Path\.of", r"java\.nio\.file\.Paths\.get")]
+    + [(re.escape(name), False, _fixed_text(1, NOTIFY_TEXT.format("Action")))
+       for name in ("NotificationCompat.Action", "Notification.Action")]
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
        ("FilePart", False, _file_name(0, "upload file name not fixed")),
        ("openInBrowser", False, _browser)]
 )
+
+
+# Each sink's last name, as a cheap test before its pattern runs (a line or file without it holds no call of it), and
+# its compiled finder for a whole file.
+SINK_NEEDLES = [pattern.replace("\\", "").rsplit(".", 1)[-1] for pattern, _, _ in CALL_SINKS]
+SINK_FINDERS = [re.compile((r"(?:\.|(?<![\w.]))" if method else r"(?<![\w.])") + pattern + r"(?=\s*\()")
+                for pattern, method, _ in CALL_SINKS]
 
 
 def _sink_args(line: str, pattern: str, method: bool, plain: str):
@@ -852,7 +933,9 @@ def check_line(line: str, plain: str) -> list:
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
-    for pattern, method, judge in CALL_SINKS:
+    for (pattern, method, judge), needle in zip(CALL_SINKS, SINK_NEEDLES):
+        if needle not in plain:
+            continue
         for args in _sink_args(line, pattern, method, plain):
             if not args.cut:
                 out += judge(args)
@@ -876,16 +959,23 @@ def cut_call_problems(code: str) -> list:
     line where the call begins, and the whole call, whitespace collapsed, as its allow key, so an entry ends when any
     of its lines changes (item 17: a cut line's text no longer allows every call cut there)."""
     plain = strings_blanked(code)
+    closes = paren_closes(plain)
     out = []
-    for pattern, method, judge in CALL_SINKS:
-        finder = (r"\." + pattern + r"(?=\s*\()") if method else (r"(?<![\w.])" + pattern + r"\s*\(")
-        for m in re.finditer(finder, plain):
-            if not method and re.search(r"\b(class|fun|interface|object)\s+$", plain[:m.start()][-64:]):
-                continue
-            opened = plain.index("(", m.end() - 1 if not method else m.end())
-            end = balanced(code, opened, "(", ")")
-            if "\n" not in plain[m.start():end]:
+    # A method is found as `methods` finds it: after a dot, or bare (`setContentText(` inside `apply { }` or
+    # `with(b) { }`), so no cut call the line checks leave is left unjudged (D-247 review, H1).
+    for (pattern, method, judge), needle, finder in zip(CALL_SINKS, SINK_NEEDLES, SINK_FINDERS):
+        if needle not in plain:
+            continue
+        for m in finder.finditer(plain):
+            if re.search(r"\b(class|fun|interface|object)\s+$", plain[max(0, m.start() - 64):m.start()]):
+                continue  # a declaration of that name, not a call
+            opened = plain.index("(", m.end())
+            line_end = plain.find("\n", m.start())
+            end = closes.get(opened)
+            if line_end < 0 or (end is not None and end <= line_end):
                 continue  # one line: the line checks read it
+            if end is None:
+                end = line_end  # it never closes (no Kotlin that compiles): judged by its first line, as never complete
             joined, joined_plain = code[m.start():end].replace("\n", " "), plain[m.start():end].replace("\n", " ")
             args = next(iter(_sink_args(joined, pattern, method, joined_plain)), None)
             if args is None:
@@ -893,6 +983,22 @@ def cut_call_problems(code: str) -> list:
             n = code.count("\n", 0, m.start()) + 1
             key = " ".join(code[m.start():end].split())
             out += [(n, key, p) for p in judge(args)]
+    return out
+
+
+@functools.lru_cache(maxsize=8)
+def paren_closes(plain: str) -> dict:
+    """For each `(` in [plain] (string text blanked), the index just past its `)`, found in one pass; an unclosed one
+    is missing (D-247 review, L1: one search to the file's end per unclosed call was quadratic)."""
+    out, stack = {}, []
+    for i, c in enumerate(plain):
+        if c in "([{":
+            stack.append((c, i))
+        elif c in ")]}":
+            if stack:
+                o, at = stack.pop()
+                if o == "(" and c == ")":
+                    out[at] = i + 1
     return out
 
 
@@ -1030,13 +1136,22 @@ def check_source(text: str) -> list:
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip():
             continue
-        if headers and HEADER_LINE.fullmatch(plain):  # judged on the blanked view (round 5)
-            out += [(n, raw.strip(), p) for p in header_problems(plain)]
+        names = unwrapped(line, plain)
+        # Every import is read for aliases and static imports, header or not, in any place (D-247 review, M1).
+        out += [(n, raw.strip(), p) for p in header_problems(names)]
+        if headers and HEADER_LINE.fullmatch(names):  # judged on the blanked view, backtick names unwrapped (round 5)
             continue
         if headers and not FILE_ANNOTATION.fullmatch(plain):
             headers = False
         out += [(n, raw.strip(), p) for p in check_line(line, plain) + alias_problems(plain)]
     out += cut_call_problems(code)
+    # A log call cut at its dot over lines (`Log\n    .d(`, `Timber.\n    d(`): read on the whole blanked text, reported
+    # where it begins (D-247 review, M4); one on a line is the line checks'.
+    whole_plain = "\n".join(plain_lines)
+    for m in LOGGING_OVER_LINES.finditer(whole_plain):
+        if "\n" in m.group(0):
+            n = whole_plain.count("\n", 0, m.start()) + 1
+            out.append((n, raw_lines[n - 1].strip(), "logging (no logs, so no pupil data can reach one)"))
     out += [(n, raw_lines[n - 1].strip(), p) for n, p in url_over_lines(code, code_lines, plain_lines)]
     return sorted(set(out), key=lambda f: (f[0], f[2]))
 
