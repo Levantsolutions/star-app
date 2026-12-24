@@ -58,7 +58,11 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         saved = s
         events += "save:${s.token}"
         earlier?.let { sessionLock.noteSessionEnd(com.starucation.app.ui.Refusals.tokenKey(it), SessionEnd.Cause.ENDED) }
+        duringSave?.let { duringSave = null; it() }
     }
+
+    /** Runs inside a save, after its tell and before the save returns (D-230). */
+    var duringSave: (() -> Unit)? = null
     /** The tokens a 401 or an expiry cleared for, in order; only that token's saved session goes, as the real graph (D-230). */
     val clearedFor = mutableListOf<String>()
     // As the real graph (the liaison's early read, item 3): a clear of the saved token's session unseals it and closes

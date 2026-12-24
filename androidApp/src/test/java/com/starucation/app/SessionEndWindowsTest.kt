@@ -393,6 +393,27 @@ class SessionEndWindowsTest {
         assertEquals(Screen.SignIn(again = true), m.screen.value)
     }
 
+    @Test
+    fun theChangingWindowsUnlockRightAfterItsOwnSavesTellIsNotSentAway() {
+        // D-156, D-220 with D-230: A's password change saves T2 under its lock; the save tells T's end, and the person
+        // unlocks before the save returns. A is exempt: its unlock waits for the save and reads T2.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val a = AppViewModel(app, fake, io)
+        io.release(); idle()
+        fake.queue += HttpResponse(
+            200, mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE),
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"}}""",
+        )
+        a.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        a.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        assertTrue(a.locking.lockNow()); idle()
+        fake.duringSave = { fake.open = true; a.locking.unlocked() }
+        repeat(4) { io.release(); idle() }
+        assertNull(fake.duringSave)
+        assertEquals("T2", (a.screen.value as? Screen.Signed)?.session?.token, "${a.screen.value}")
+    }
+
     // ---- the store, over the real graph --------------------------------------------------------------------------
 
     private val key: Aead by lazy {

@@ -208,6 +208,7 @@ class AppLockWindowsTest {
         assertEquals(Screen.SignIn(again = true), b.screen.value, "the window on the replaced session leaves it")
         fake.open = true
         a.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() } // its read, on the IO threads
         assertEquals("T2", (a.screen.value as? Screen.Signed)?.session?.token, "the changing window's unlock reads T2")
     }
 
