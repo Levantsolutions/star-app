@@ -205,8 +205,8 @@ def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
     after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
     window of a longer run's digit groups shaped as a card is written."""
-    found = [m.group(0) for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
-    found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
+    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
+    found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     ibans = iban_spans(text)
     starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
     for m in LONG_RUN.finditer(text):
@@ -224,19 +224,21 @@ def card_numbers(text: str) -> list:
             fours = [g for g in window if len(g) == 4]
             if (total - digits <= 4 and card_shaped(window) and not (fours and all(YEAR.fullmatch(g) for g in fours))
                     and is_card("".join(window))):
-                found.append(m.group(0))
+                found.append(m)
                 break
-    return list(dict.fromkeys(found))
+    # One finding per place a card stands (two readings of one place are one; the same card written twice, two).
+    return list({m.span(): m.group(0) for m in found}.values())
 
 
-def catalogue_modules(toml: str) -> list:
+def catalogue_modules(toml: str, tables: dict | None = None) -> list:
     """The libraries in the version catalogue: `module =`, or `group =` and `name =` in either order, with basic or
     literal TOML strings (D-243)."""
     out = [m[1] for m in MODULE.findall(toml)] + [f"{m[1]}:{m[3]}" for m in GROUP_NAME.findall(toml)]
     out += [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
     # And as TOML itself reads it (review, D-243): keys in any order and place, the short form "g:a:v", any string
-    # form. A file TOML cannot read fails the gate here (fail closed). Kept beside the patterns, so only more is read.
-    libraries = tomllib.loads(toml).get("libraries", {})
+    # form. [tables] is the file as main read it (toml_tables: a file TOML cannot read is a finding there). Kept beside
+    # the patterns, so only more is read.
+    libraries = (tomllib.loads(toml) if tables is None else tables).get("libraries", {})
     if not isinstance(libraries, dict):
         return out + [f"unreadable catalogue: libraries is not a table ({type(libraries).__name__})"]
     for entry in libraries.values():
@@ -269,11 +271,36 @@ def library_file_problems(paths: list) -> list:
             if LIBRARY_FILE.search(r) and r != WRAPPER]
 
 
+def toml_tables(path, text: str, problems: list) -> dict:
+    """[text] read as TOML; a file TOML cannot read (invalid, a template, a duplicate key, a byte-order mark: Python's
+    reader takes none of them) is a finding that names it, read as empty (fail closed; D-243 review A4)."""
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        problems.append(f"{rel(path)}: not valid TOML, so the gate cannot read its libraries ({e}); fix it (fail closed)")
+        return {}
+
+
+# An existing file the gate cannot read as text: not UTF-8, or a folder in a file's place (D-246).
+UNREADABLE = "the gate cannot read it as UTF-8 text"
+
+
+def text_of(path, problems: list, unreadable: set) -> str:
+    """A file's text, or "" with a finding when it cannot be read as UTF-8 text: never read as empty in silence (review
+    R3). [unreadable] holds the paths already reported, so a file two loops read is reported once (D-246 review)."""
+    text = read_text(path)
+    if text is None and path.exists() and path not in unreadable:
+        unreadable.add(path)
+        problems.append(f"{rel(path)}: {UNREADABLE}; save it as UTF-8 (fail closed)")
+    return text or ""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
     args = ap.parse_args()
     problems = []
+    unreadable: set = set()  # files reported as unreadable: once each, whichever loop read them first
 
     approved = listed(APPROVED)
     for line in APPROVED.read_text().splitlines():
@@ -281,13 +308,17 @@ def main() -> None:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
     toml = TOML.read_text()
-    modules = catalogue_modules(toml)
+    modules = catalogue_modules(toml, toml_tables(TOML, toml, problems))
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
-    # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read fails (fail closed).
-    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML and "libraries" in tomllib.loads(read_text(p) or "")):
-        modules += catalogue_modules(read_text(other) or "")
+    # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
+    # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
+    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML):
+        text = text_of(other, problems, unreadable)
+        tables = toml_tables(other, text, problems)
+        if "libraries" in tables:
+            modules += catalogue_modules(text, tables)
     for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
-        modules += script_modules(read_text(kts) or "")
+        modules += script_modules(text_of(kts, problems, unreadable))
     problems += library_file_problems([rel(p) for p in tracked_files()])
     for module in modules:
         if module not in approved:
@@ -317,7 +348,8 @@ def main() -> None:
                     problems.append(f"{r}: permission not allowed: {name}")
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
-            low = (read_text(path) or "").lower()
+            source = text_of(path, problems, unreadable)
+            low = source.lower()
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
                 # with one ("adjustment_requested", a platform status) is not a library reference.
@@ -325,7 +357,7 @@ def main() -> None:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
-                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", read_text(path) or ""):
+                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
                 checked = low
@@ -338,8 +370,9 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
-            text = read_text(path) or ""
-            for number in sorted(set(card_numbers(text)) | set(card_numbers(decoded(text)))):
+            text = text_of(path, problems, unreadable)
+            numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
+            for number in numbers + [n for n in dict.fromkeys(card_numbers(decoded(text))) if n not in numbers]:
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:

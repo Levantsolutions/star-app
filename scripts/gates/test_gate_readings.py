@@ -313,8 +313,8 @@ class WiringTest(unittest.TestCase):
     def test_each_gate_runs_its_fix(self):
         # The helpers above are what each gate's main() calls; a fix left uncalled would pass the tests above.
         for gate, calls in ((name_gate, ["encoding_problems(path, text)", "contains_word(shown_by_markup(text))"]), (no_ai_gate, ["file_problems("]),
-                            (privacy_gate, ["catalogue_modules(toml)", "catalogue_modules(read_text(other)", "BUILD_SCRIPT.search(p.name)",
-                                            "or BUILD_SCRIPT.search(path.name)", '".gradle")', '"libraries" in tomllib.loads(',
+                            (privacy_gate, ["catalogue_modules(toml, toml_tables(", "catalogue_modules(text, tables)", "BUILD_SCRIPT.search(p.name)",
+                                            "or BUILD_SCRIPT.search(path.name)", '".gradle")', '"libraries" in tables',
                                             "script_modules(", "library_file_problems(",
                                             "card_numbers(decoded(text))"]),
                             (strings_gate, ["hard_coded_lines(text)", "word in shown"]),
