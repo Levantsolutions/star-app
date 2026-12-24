@@ -20,6 +20,12 @@ import com.starucation.app.screenshots.ShotExpenses
 import com.starucation.app.screenshots.ShotFees
 import com.starucation.app.screenshots.ShotLeave
 import com.starucation.app.screenshots.ShotNotices
+import com.starucation.app.screenshots.SHOT_NOW
+import com.starucation.app.screenshots.inboxMail
+import com.starucation.app.screenshots.inboxSource
+import com.starucation.app.screenshots.startNew
+import com.starucation.app.ui.screens.InboxScreen
+import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.ChatContent
 import com.starucation.app.ui.screens.ChatModel
 import com.starucation.app.ui.screens.ChatView
@@ -45,17 +51,25 @@ import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.api.StepUpAnswer
 import com.starucation.core.data.SignValue
+import com.starucation.core.capability.KillSwitches
+import com.starucation.core.data.MailFolder
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoSource
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.io.File
 
 
 /*
  * The real-mode screens the demo never draws (D-192), from the screenshot tests' made-up data (placeholder names
  * only), shared by RealScreensTalkBackOrderTest and RealScreensA11ySweepTest so both look at the same screens.
  * Signing's list, page and fill (D-200) are drawn as SigningScreenshots draws them.
+ * The inbox's list, a thread with its reply form, and a new message (D-201) are drawn as their screenshots draw them.
  */
 
 private val scope = CoroutineScope(Dispatchers.Unconfined)
@@ -79,6 +93,11 @@ internal object RealScreens {
     val signingList: @Composable () -> Unit = { signing { } }
     val signingPage: @Composable () -> Unit = { signing { it.open(SigningFixtures.ID) } }
     val signingFill: @Composable () -> Unit = { signing(::filled) }
+    val inboxList: @Composable () -> Unit = { inbox { it.inbox.open(MailFolder.INBOX) } }
+    val inboxThread: @Composable () -> Unit = {
+        inbox { it.inbox.open(MailFolder.INBOX); it.inbox.startReply(inboxMail(arabic = false).first()) }
+    }
+    val inboxCompose: @Composable () -> Unit = { inbox { startNew(it, arabic = false, tried = false) } }
 }
 
 /**
@@ -137,6 +156,30 @@ private fun filled(m: SigningModel) {
     m.pageShown(2)
     m.setValue("sig", SignValue.Typed("Parent One"))
     m.agree(true)
+}
+
+/**
+ * The school inbox as its screenshots draw it (D-201): a guardian of the demo's English school, with the made-up mail,
+ * people and groups of `inboxSource` in place of the demo's own.
+ */
+@Composable
+private fun inbox(prepare: (ShellModel) -> Unit) {
+    val model = remember {
+        val data = DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+        val persona = data.personasOf("river").first { it.role == Role.GUARDIAN }
+        val demo = DemoSource(
+            data, DemoProgress(NoProgress), persona.id, today = { CalendarDate(2026, 12, 7) },
+            nowIso = { hoursAgo -> SHOT_NOW.minusSeconds(hoursAgo * 3600L).toString() }, nowTime = { "09:40" },
+        )
+        ShellModel(inboxSource(demo, arabic = false), scope, { KillSwitches.NONE }, {}, {}, hourOfDay = { 9 }).also(prepare)
+    }
+    InboxScreen(PaddingValues(0.dp), model)
+}
+
+private object NoProgress : DemoProgressStore {
+    override fun load(): String? = null
+    override fun save(json: String) = Unit
+    override fun clear() = Unit
 }
 
 private const val TRIP = "fee-1"

@@ -91,7 +91,7 @@ Open or blocked, and why:
 
 Owner items (only the owner can do these):
 
-- Answer the upgrade question: AGP 9, Gradle 9.6, Kotlin, Compose. This unblocks #173 and #174.
+- Answer the rest of the upgrade question: AGP 9, Gradle 9.6, Kotlin, compileSdk 37 and later BOMs. Compose 2026.06.01 is done (#200, D-228), which unblocked #173 and #174.
 - Run the device test round in HANDOFF's known issues (app lock on Android 9/10 and 14, TalkBack, Android 16 rendering), on a Dev build when you ask for one.
   - D-228 (Compose 1.11), Unverified until the device round:
     - a private field's text menu shows only Paste and Select all (no Cut, Copy, Translate or other apps, no suggested actions);
