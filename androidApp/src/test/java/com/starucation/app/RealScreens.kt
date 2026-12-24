@@ -156,6 +156,8 @@ private fun filled(m: SigningModel) {
     m.pageShown(2)
     m.setValue("sig", SignValue.Typed("Parent One"))
     m.agree(true)
+}
+
 /**
  * The school inbox as its screenshots draw it (D-201): a guardian of the demo's English school, with the made-up mail,
  * people and groups of `inboxSource` in place of the demo's own.
