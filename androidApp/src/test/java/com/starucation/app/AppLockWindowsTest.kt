@@ -208,4 +208,107 @@ class AppLockWindowsTest {
         b.locking.unlocked(); idle()
         assertEquals("T2", (b.screen.value as Screen.Signed).session.token, "B's next unlock reads the new session")
     }
+
+    /** A ViewModel whose start read waits for [io]; [during] runs inside that read, with the ViewModel at hand. */
+    private fun starting(fake: LockFake, io: HeldIo, during: (AppViewModel) -> Unit): AppViewModel {
+        lateinit var m: AppViewModel
+        fake.duringRead = { during(m) }
+        m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        return m
+    }
+
+    /** What the read itself held, so its drop is seen: kept work, the recovery hint and the concern (review TA-3). */
+    private fun holdWork(m: AppViewModel) {
+        m.kept.keepFor(session, com.starucation.app.ui.screens.KeptWork(chatDraft = "made-up"))
+        m.recoveryHint.fewLeft()
+        ConcernDraft.update("made-up")
+    }
+
+    private fun assertWorkDropped(m: AppViewModel) {
+        assertEquals("KeptHolder(kept=false, waiting=false)", m.kept.toString(), "kept work dropped")
+        assertNull(m.recoveryHintState.value, "the recovery hint cleared")
+        assertEquals("", ConcernDraft.text, "the concern cleared")
+    }
+
+    /** A close of the key that tells no window: every `closeLock` tells since D-230, so the close is made by hand. */
+    private fun closeUntold(fake: LockFake) { fake.open = false; fake.closeCount++ }
+
+    private fun watch(m: AppViewModel, seen: MutableList<Screen>) =
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+
+    @Test
+    fun aLockThenAWipeInAnotherWindowWhileThisWindowStartsShowsNothing() {
+        // D-229 review F1 (i): another window locks and at once wipes (its key gone, or "Sign in again instead"): the
+        // session is no longer sealed, as after a reseal turning the lock off, but a lock was told: what was read never
+        // shows, and nothing of it is written.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = starting(fake, io) {
+            holdWork(it)
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+        }
+        val seen = mutableListOf<Screen>()
+        val w = watch(m, seen)
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(fake.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.offlineWrites, "nothing of it written")
+        assertWorkDropped(m)
+    }
+
+    @Test
+    fun aCloseWithNoToldLockWhileThisWindowStartsStillLocksIt() {
+        // D-229 review TA-1 (ii): the close itself counts, before or without its word: still sealed, it starts locked.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = starting(fake, io) { holdWork(it); closeUntold(fake) }
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead)
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertWorkDropped(m)
+    }
+
+    @Test
+    fun aLockThenAWipeInAnotherWindowDuringThisWindowsUnlockShowsNothing() {
+        // D-229 review F1 (i), at an unlock: the same lock and wipe under the unlock's read.
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        fake.open = true
+        fake.duringRead = {
+            holdWork(m)
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+        }
+        val seen = mutableListOf<Screen>()
+        val w = watch(m, seen)
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(fake.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.offlineWrites)
+        assertWorkDropped(m)
+    }
+
+    @Test
+    fun aCloseWithNoToldLockDuringThisWindowsUnlockShowsNothing() {
+        // D-229 review TA-1 (ii), at an unlock: the close alone, still sealed.
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        fake.open = true
+        fake.duringRead = { holdWork(m); closeUntold(fake) }
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead)
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(1, fake.closeCount, "closed once, by the other window")
+        assertWorkDropped(m)
+    }
 }

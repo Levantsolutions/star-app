@@ -298,8 +298,8 @@ class PrivateCutTest {
 
     @Test
     fun ctrlXAndTheCutKeyNeverReachAPrivateField() {
-        // D-228 review: taken before the field. (This Robolectric setup does not pass Ctrl through to Compose, so the
-        // check is on the key test itself; both keys go to the same cut, which CutGuard refuses behind it.)
+        // D-228 review: taken before the field. The key test itself; the keys pressed on a field, with the phone's
+        // character map for chords, are PrivateRoutesTest's (D-242).
         fun key(code: Int, meta: Int = 0) = android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta)
         val ctrl = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
         assertTrue(com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_X, ctrl)))

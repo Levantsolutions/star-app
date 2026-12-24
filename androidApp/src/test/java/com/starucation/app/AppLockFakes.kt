@@ -74,9 +74,11 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         }
         override fun marks() = listOfNotNull(mark).map { listOf(it) }
     }
+    /** Writes to the offline copy: none may come from a session that was never shown (D-229 review TA-1). */
+    var offlineWrites = 0
     override fun offlineStore(s: SchoolSession) = object : OfflineStore {
         override fun read(name: String): String? = null
-        override fun write(name: String, value: String) = Unit
+        override fun write(name: String, value: String) { offlineWrites++ }
         override fun clear() = Unit
     }
     /** Runs inside a read's entering of the session, just after its token was noted (D-225). */
