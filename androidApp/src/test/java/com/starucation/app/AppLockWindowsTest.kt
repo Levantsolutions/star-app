@@ -256,7 +256,8 @@ class AppLockWindowsTest {
         w.cancel()
         assertNull(fake.duringRead)
         assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
-        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        // On its lock, or sent to sign in again as the wipe ended its token (D-230): either way nothing shows.
+        assertTrue(m.screen.value == Screen.Locked(Role.TEACHER) || m.screen.value == Screen.SignIn(again = true), "${m.screen.value}")
         assertEquals(0, fake.offlineWrites, "nothing of it written")
         assertWorkDropped(m)
     }

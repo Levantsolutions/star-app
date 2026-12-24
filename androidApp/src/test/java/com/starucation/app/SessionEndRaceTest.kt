@@ -83,12 +83,14 @@ class SessionEndRaceTest {
         // H1 (b): the store holds another token's session (saved in B with no word reaching A): A's "Sign in again
         // instead" leaves it, saved, and B keeps showing it.
         val fake = LockFake(session, sealed = true, open = true)
-        val (a, b) = lockedAndShown(fake)
-        fake.saved = session.copy(token = "T2") // B's sign-in again, saved; told nothing to A
+        val (a, _) = lockedAndShown(fake)
+        fake.saved = session.copy(token = "T2") // a sign-in in another window, saved; told nothing to A
+        val c = vm(fake) // a window showing T2
+        assertEquals("T2", (c.screen.value as Screen.Signed).session.token)
         assertTrue(a.locking.keyGone()); idle()
         assertEquals(0, fake.accountFilesWiped, "the newer session is not wiped")
         assertEquals("T2", fake.saved?.token)
-        assertIs<Screen.Signed>(b.screen.value)
+        assertEquals("T2", (c.screen.value as? Screen.Signed)?.session?.token, "and its window keeps it")
     }
 
     @Test

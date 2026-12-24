@@ -430,7 +430,7 @@ class AppLockKeyFlowTest {
         // D-214 (the D-209 re-verifier's low): a wipe never runs half way through the start's claim.
         val graph = listOf("src/main/java/com/starucation/app/AppGraph.kt", "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
             .map(::File).first { it.exists() }.readText()
-        assertTrue("accountLock.withLock { if (claimable(it.token)) sessionLock.claimChoiceAtStart(it) }" in graph)
+        assertTrue("accountLock.withLock {\n                if (claimable(it.token)) {\n                    sessionLock.claimChoiceAtStart(it)" in graph)
     }
 
     @After fun clean() = ConcernDraft.clear()

@@ -697,6 +697,9 @@ class AppViewModel @VisibleForTesting constructor(
         /** The end told while this window was on its lock, for its session: the unlock goes there (D-230). */
         private var endedWhileLocked: SessionEnd? = null
 
+        /** The keys of the session a store-wide end sent this window away from, until a refusal's own end names it. */
+        private var leftByWipe: LockedKeys? = null
+
         /** The locked session's token key: from its keys when this window locked, else from beside it at a start (D-230). */
         private val lockedTokenKey: String? get() = locked?.tokenKey ?: lockedAtStartKey
 
@@ -767,10 +770,23 @@ class AppViewModel @VisibleForTesting constructor(
             // keys say; a window on its lock goes where the wipe went at its unlock, wiping nothing more.
             if (end.tokenKey == SessionEnd.WIPED) {
                 when (val now = _screen.value) {
-                    is Screen.Signed -> if (!graph.sessionLock.sessionLive(now.session.token)) _screen.value = leave(end)
+                    is Screen.Signed -> if (!graph.sessionLock.sessionLive(now.session.token)) {
+                        leftByWipe = LockedKeys.of(now.session)
+                        _screen.value = leave(end)
+                    }
                     is Screen.Locked -> endedWhileLocked = end
                     else -> Unit
                 }
+                return
+            }
+            // The refusal's own end after its wipe already sent this window to sign in: it moves on to that refusal's
+            // screen, as the refused window did (the wipe's end names no refusal).
+            val wipedFrom = leftByWipe
+            if (_screen.value == Screen.SignIn(again = true) && end.cause == SessionEnd.Cause.REFUSED && end.refusal != null &&
+                wipedFrom != null && end.endsSession(wipedFrom.tokenKey, wipedFrom.account, wipedFrom.earlier)
+            ) {
+                leftByWipe = null
+                _screen.value = Screen.Refused(end.refusal)
                 return
             }
             when (val now = _screen.value) {
