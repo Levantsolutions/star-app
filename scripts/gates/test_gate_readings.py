@@ -205,7 +205,20 @@ class PrivacyGateReadingTest(unittest.TestCase):
         start = time.monotonic()
         privacy_gate.card_numbers(" ".join(["4242"] * 20000))
         privacy_gate.card_numbers(" ".join(["7"] * 50000))
+        privacy_gate.card_numbers("DE44 5001 0517 5407 3249 31 " * 20000)  # round 9: each run against every IBAN
         self.assertLess(time.monotonic() - start, 2.0)
+
+    def test_an_iban_is_read_for_its_country_s_length_and_no_further(self):
+        # Round 10: the registry's examples of four countries, each read for exactly its length (22, 20, 15, 22).
+        for text in ("GB82 WEST 1234 5698 7654 32", "EE38 2200 2210 2014 5685", "NO93 8601 1117 947", "DE89 3704 0044 0532 0130 00"):
+            with self.subTest(text=text):
+                self.assertEqual([(0, len(text))], privacy_gate.iban_spans(text))
+        # No IBAN: a digit before the code, two separators together, a letter in the check digits (its check passing),
+        # a letter outside ASCII in it (no crash).
+        for text in ("1DE89 3704 0044 0532 0130 00", "DE89 3704  0044 0532 0130 00", "DE0T 3704 0044 0532 0130 01",
+                     "DE89 3704 0044 0532 0130 0\u00e9", "DE89 3704 0044 0532 0130 0\u00c9 0"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.iban_spans(text))
 
     def test_a_card_number_with_other_spaces_is_found(self):
         for sep in ("\u00a0", "\u2009", "\u202f", "\u2011", "\u2014", "\u2212"):
