@@ -697,6 +697,13 @@ class AppViewModel @VisibleForTesting constructor(
         /** The end told while this window was on its lock, for its session: the unlock goes there (D-230). */
         private var endedWhileLocked: SessionEnd? = null
 
+        /** [end]'s refusal, when it is the refusal of the session a store-wide end just sent this window away from. */
+        private fun refusalOfWiped(end: SessionEnd): Refusal? {
+            val from = leftByWipe ?: return null
+            if (_screen.value != Screen.SignIn(again = true) || end.cause != SessionEnd.Cause.REFUSED) return null
+            return end.refusal?.takeIf { end.endsSession(from.tokenKey, from.account, from.earlier) }
+        }
+
         /** The keys of the session a store-wide end sent this window away from, until a refusal's own end names it. */
         private var leftByWipe: LockedKeys? = null
 
@@ -781,12 +788,9 @@ class AppViewModel @VisibleForTesting constructor(
             }
             // The refusal's own end after its wipe already sent this window to sign in: it moves on to that refusal's
             // screen, as the refused window did (the wipe's end names no refusal).
-            val wipedFrom = leftByWipe
-            if (_screen.value == Screen.SignIn(again = true) && end.cause == SessionEnd.Cause.REFUSED && end.refusal != null &&
-                wipedFrom != null && end.endsSession(wipedFrom.tokenKey, wipedFrom.account, wipedFrom.earlier)
-            ) {
+            refusalOfWiped(end)?.let {
                 leftByWipe = null
-                _screen.value = Screen.Refused(end.refusal)
+                _screen.value = Screen.Refused(it)
                 return
             }
             when (val now = _screen.value) {
