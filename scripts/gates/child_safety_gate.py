@@ -35,26 +35,51 @@ Standard library only.
 import functools
 import re
 import sys
+import unicodedata
 
 from common import ROOT, finish, read_text, rel, tracked_files
 
 SCOPE = ("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/", "shared/src/iosMain/")
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
-LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\(|Log\.wtf\(|println\(|print\(|printStackTrace\(|"
+LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
                      r"System\.(out|err)\b|Timber\.)")
 
 NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText", "setContentInfo")
 FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|'
-                        r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*\w+(,\s*\w+)?\))|(R\.string\.\w+))\s*$')
+                        r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*(?P<count>\w+)(,\s*(?P=count))?\))|(R\.string\.\w+))\s*$', re.ASCII)
 
+# The safe patterns (FIXED_TEXT, SAFE_NAME_PART, SAFE_URL_VALUE, FIXED_WEB) judge ASCII only (re.ASCII): template names
+# are read with Python's Unicode tables, which take more letters than Kotlin 2.0.21's, so a name holding a non-ASCII
+# character is never judged safe (D-240 rounds 4 and 5). A plural's format argument must be its count (round 5), and
+# only a name that is a file or target (`pdfFile`, `file`, `target`) is a file already built (round 5).
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
-    r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$')
-TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$([A-Za-z_]\w*)")
+    r'(System\.currentTimeMillis\(\))|((\w+File|file|target)(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
+# Kotlin's names: a letter (Unicode Lu, Ll, Lt, Lm, Lo) or `_`, then letters, `_` and decimal digits (Nd). Python's
+# `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review). Its
+# letters still follow the running Python's Unicode tables, newer than Kotlin's: so the safe patterns judge ASCII only.
+_NOT_IN_NAME = "".join(re.escape(chr(c)) for c in range(sys.maxunicode + 1)
+                       if unicodedata.category(chr(c)) in ("No", "Nl") and re.match(r"\w", chr(c)))
+NAME = r"[^\W\d%s][^\W%s]*" % (_NOT_IN_NAME, _NOT_IN_NAME)
+# A template: `${...}`, or a short one, `$name`, `$`a name`` or a name in any script (`$élève`), as Kotlin reads them
+# (D-240 review). Read with `templates`, which gives a backtick name without its backticks.
+TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|" + NAME + ")")
+
+
+def templates(text: str) -> list:
+    """Each template's value in [text]: the code of `${...}`, or a short template's name. A backtick name is read
+    without its backticks only when it is a plain name (`$`childId`` as `childId`, also as `${`childId`}`); any other
+    backtick text (`$`stableHash($p)``, padded, an expression) stays as written, so no safe pattern takes it for code
+    (D-240 round 4: an escaped dollar before backtick text is plain text, and the template inside it is real)."""
+    def plain(value: str) -> str:
+        inner = value.strip()
+        named = len(inner) > 2 and inner[0] == inner[-1] == "`" and re.fullmatch(NAME, inner[1:-1])
+        return inner[1:-1] if named else value
+    return [plain(a) if a else plain(b) for a, b in TEMPLATE.findall(text)]
 SAFE_URL_VALUE = re.compile(
     r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[iI]ds?|id|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
-    r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
+    r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$", re.ASCII)
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
 PERSON_PROPERTY = (r"name|childName|studentName|pupilName|teacher|teachers|teacherName|requestedBy|decidedBy|child|"
@@ -64,49 +89,28 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|Throwable|Error|AssertionError|"
-                            r"NotImplementedError|error|TODO)\s*\(")
+# On one line: any dotted qualifier before `Exception` or a name ending in it (`java.io.IOException(`,
+# `Outer.InnerException(`, `Exception(`; rounds 7 and 8); a package qualifier only (lower-case parts, `java.lang.`)
+# before Throwable, Error and the other bare names, so the app's own `Problem.Error(` is no throwable; `error` and
+# `TODO` bare or as `kotlin.error(` and `kotlin.TODO(`, which stay checked (a method `log.error(` is none, by the
+# lookbehind). A name ending in Exception that starts with a lower-case letter is a function or property
+# (`handleException(e)`), checked where it is read, as Python's patterns have no Unicode letter-case classes.
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:\w+\.)*((?:[^\W\d]\w*)?Exception)|(?:[a-z_]\w*\.)*(Throwable|Error|"
+                            r"AssertionError|NotImplementedError)|(?:kotlin\.)?(error|TODO))\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
-                       r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
+                       r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$', re.ASCII)
 
 
-def calls(line: str, name: str, plain: str | None = None):
+def calls(line: str, name: str, plain: str):
     """Each call of [name] in [line] (not a method of another object, not a class declaration): its top-level args.
-    With [plain] (the same line with string text blanked, D-216), code and text are told apart by the reader: a call is
-    found only in code, and the arguments are split on code only, their text taken from [line]."""
-    if plain is not None:
-        yield from _calls_by_reader(line, name, plain)
-        return
-    for m in re.finditer(r"(?<![\w.])" + name + r"\(", line):
-        before = line[:m.start()]
-        if len(re.findall(r'(?<!\\)"', before)) % 2:
-            continue  # inside a string literal
-        if re.search(r"\b(class|fun|interface|object)\s+$", before):
-            continue
-        args, depth, cur, quote = [], 0, "", False
-        for c in line[m.end():]:
-            if c == '"' and not cur.endswith("\\"):
-                quote = not quote
-            if not quote and c in "([{":
-                depth += 1
-            elif not quote and c in ")]}":
-                if depth == 0:
-                    args.append(cur)
-                    break
-                depth -= 1
-            elif not quote and c == "," and depth == 0:
-                args.append(cur)
-                cur = ""
-                continue
-            cur += c
-        else:
-            args.append(cur)  # the call goes on past this line: what is here
-        yield [a.strip() for a in args]
+    [plain] is the same line with string text blanked (`strings_blanked`, D-216): a call is found only in code, and its
+    arguments are split on code only, their text taken from [line] (D-222: the only reading)."""
+    yield from _calls_by_reader(line, name, plain)
 
 
 def _calls_by_reader(line: str, name: str, plain: str):
-    for m in re.finditer(r"(?<![\w.])" + name + r"\(", plain):
+    for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
         if re.search(r"\b(class|fun|interface|object)\s+$", plain[:m.start()]):
             continue
         args, depth, cur = [], 0, ""
@@ -125,15 +129,15 @@ def _calls_by_reader(line: str, name: str, plain: str):
                 continue
             cur += line[k]
         else:
-            args.append(cur)  # the call goes on past this line: what is here
+            args.append(cur + " \u2026" if cur.strip() else cur)  # the call goes on past this line: never complete
         yield [a.strip() for a in args]
 
 
-def methods(line: str, name: str, plain: str | None = None):
+def methods(line: str, name: str, plain: str):
     """Each call of the method [name] (after a dot): its top-level args."""
-    dotted, spaced = "." + name + "(", " " + name + "("
-    plain = plain.replace(dotted, spaced) if plain is not None else None
-    for args in calls(line.replace(dotted, spaced), name, plain):
+    dotted = re.compile(r"\." + name + r"(?=\s*\()")  # `.name(` or `.name (`: the dot becomes a space, same length
+    plain = dotted.sub(" " + name, plain)
+    for args in calls(dotted.sub(" " + name, line), name, plain):
         yield args
 
 
@@ -145,7 +149,7 @@ def safe_name(expr: str) -> bool:
     for part in parts:
         part = part.strip()
         if part.startswith('"') and part.endswith('"'):
-            if not all(SAFE_NAME_PART.match(a or b) for a, b in TEMPLATE.findall(part)):
+            if not all(SAFE_NAME_PART.match(v) for v in templates(part)):
                 return False
         elif not SAFE_NAME_PART.match(part):
             return False
@@ -157,11 +161,14 @@ def bad_url_value(value: str) -> bool:
     return bool(PERSONAL.search(plain)) or not SAFE_URL_VALUE.match(value)
 
 
-def unsafe_url_values(expr: str) -> list:
-    """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe."""
-    bad = [a or b for a, b in TEMPLATE.findall(expr) if bad_url_value(a or b)]
-    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="\s*\+\s*', expr):
-        rest = next(calls("x(" + expr[m.end():] + ")", "x"), [""])[0]
+def unsafe_url_values(expr: str, plain: str) -> list:
+    """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe. [plain] is [expr]
+    with string text blanked, so a value appended is split from what follows on code only."""
+    bad = [v for v in templates(expr) if bad_url_value(v)]
+    # Text ending in `name=` with a value appended: an ordinary string's close, or a raw string's, also one ending in
+    # extra quotes (D-222).
+    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="+\s*\+\s*', expr):
+        rest = next(calls("x(" + expr[m.end():] + ")", "x", "x(" + plain[m.end():] + ")"), [""])[0]
         rest = re.split(r"\s\+\s", rest)[0]
         if bad_url_value(rest):
             bad.append(rest)
@@ -172,96 +179,100 @@ def code_only(text: str) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
     taken for the start of a string or a comment (D-183)."""
-    return _read(text, False)[0]
+    return _read(text)[0]
 
 
-def line_view(text: str) -> list:
-    """The lines the line checks read (D-210): `code_only`'s reading, with every quote that does not open or close an
-    ordinary string turned into `_`, so counting quotes on a line tells code from text as the reading does. In code: a
-    backtick name's inside and a char literal's quote. In strings: an escaped backslash (so the quote after it closes
-    the string), a raw string's own quotes (it opens with one quote and closes with one). A line that starts inside
-    strings (a raw string, or a template's code inside a string) begins with one quote for each string still open. String text is otherwise kept as written, templates too."""
-    return line_views(text)[0]
+# A line of import or package headers and nothing else, judged on the blanked view (the lead, a mark, blanked): a
+# header is names only (dotted, `.*`, an alias), and one line may hold several, joined by `;`. Round 5
+# took any text up to whitespace or `;` as the name, so as `import` is a soft keyword, `import\t(File(...))`,
+# `/* c */ import (...)` or `import/* c */(...)` was skipped (round 6, BYP5-1). Linear: each `\s*` is followed by
+# `;` or the end.
+_HEADER = r"(import|package)\s+[\w.]+(\.\*)?(\s+as\s+\w+)?"  # names only: a backtick name is blanked here
+HEADER_LINE = re.compile(rf"\s*{_HEADER}(\s*;\s*{_HEADER})*\s*(;\s*)?")
 
 
-def line_views(text: str) -> tuple:
-    """`line_view`, and a second view that differs only on a line that starts inside a template's code (`"${` then a
-    newline): there the first view reads the line's start as text, the second as code. Counting quotes cannot read
-    such a line both ways at once (the template's code is code, the text after its `}` is text), so the line checks
-    read it both ways and keep every finding (fail closed)."""
-    view, starts_inside, in_template = _read(text, True)
-    lines = view.split("\n")
-    first = ['"' * starts_inside.get(k, 0) + line for k, line in enumerate(lines)]
-    second = [line if k in in_template else first[k] for k, line in enumerate(lines)]
-    return first, second
+def reading_faults(text: str) -> list:
+    """Where [text] reaches a state that Kotlin that compiles never reaches (D-240 review): a line break inside a
+    one-quote string's text, or the file's end inside a string, a raw string, a template or a block comment. Each is
+    (line, what): the line where that string, template or comment began. The reader is then out of step with Kotlin,
+    so the gate fails the file rather than trust its reading (fail closed)."""
+    return list(_read(text)[1])  # a copy: the reading is cached (round 5)
 
 
-def _read(text: str, blank_names: bool) -> tuple:
-    """The reading behind `code_only` and `line_view`: the text, and for each line (from 0) that starts inside strings,
-    how many are open there."""
-    starts_inside: dict = {}
-    in_template: set = set()
-    line_no = 0
+# What Kotlin skips at a file's start: a byte-order mark, then a first-line shebang (`#!/usr/bin/env kotlin`). Kotlin
+# strips the mark and reads the shebang as a comment, so `#!/*` or `#!"` opens nothing (D-240 review).
+LEAD = re.compile(r"\ufeff?(?:#![^\n]*)?")
+SHORT_TEMPLATE = re.compile(r"\$(?:`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*)")
+
+
+@functools.lru_cache(maxsize=8)
+def _read(text: str) -> tuple:
+    """The reading behind `code_only` and `reading_faults`: the text with comments blanked, and the faults."""
     out, i, n = [], 0, len(text)
-    stack: list = []
+    faults: list = []
+    stack: list = []  # the open contexts: ["str", start] or ["raw", start] for text, ["tpl", depth, start] for a template
 
-    def newlines(count: int) -> None:
-        nonlocal line_no
-        for _ in range(count):
-            line_no += 1
-            open_strings = sum(x in ("str", "raw") for x in stack)
-            if open_strings:
-                starts_inside[line_no] = open_strings
-                if stack[-1] not in ("str", "raw"):
-                    in_template.add(line_no)
-    # stack: the open contexts, "str" | "raw" for text, ["tpl", depth] for a template's code
+    def line(at: int) -> int:
+        return text.count("\n", 0, at) + 1
+
+    i = LEAD.match(text).end()  # a byte-order mark and a shebang: blanked, the same length
+    out.append(" " * i)
     while i < n:
-        ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
+        top = stack[-1][0] if stack else "code"
+        ctx = top if top in ("str", "raw") else "code"
         c = text[i]
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
+                if text[i + 1] == "\n":
+                    # An escape cannot hold a line break: Kotlin ends the string there, so the reader is out of step.
+                    faults.append((line(stack[-1][1]), "a line break inside a one-quote string"))
                 pair = text[i:i + 2]
-                out.append("__" if blank_names and pair == "\\\\" else pair)
-                newlines(pair.count("\n"))
+                out.append(pair)
                 i += 2
             elif text.startswith("${", i):
-                stack.append(["tpl", 0])
+                stack.append(["tpl", 0, i])
                 out.append("${")
                 i += 2
+            elif c == "$" and SHORT_TEMPLATE.match(text, i):
+                # A short template, `$name` or `$`a name``: one token, so a quote, `${` or `"""` inside a backtick
+                # name is the name's, never the string's (D-240 review).
+                m = SHORT_TEMPLATE.match(text, i)
+                out.append(m.group(0))
+                i = m.end()
             elif ctx == "raw" and text.startswith('"""', i):
                 j = i + 3
                 while j < n and text[j] == '"':
                     j += 1  # a raw string may end in extra quotes: the last three close it
                 stack.pop()
-                out.append("_" * (j - i - 1) + '"' if blank_names else text[i:j])
+                out.append(text[i:j])
                 i = j
             elif ctx == "str" and c == '"':
                 stack.pop()
                 out.append(c)
                 i += 1
             else:
-                newlines(c == "\n")
-                out.append("_" if blank_names and c == '"' else c)
+                if c == "\n" and ctx == "str":
+                    faults.append((line(stack[-1][1]), "a line break inside a one-quote string"))
+                out.append(c)
                 i += 1
             continue
         # code (top level or inside a template)
         if text.startswith('"""', i):
-            stack.append("raw")
-            out.append('"__' if blank_names else '"""')
+            stack.append(["raw", i])
+            out.append('"""')
             i += 3
         elif c == '"':
-            stack.append("str")
+            stack.append(["str", i])
             out.append(c)
             i += 1
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
-            out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
-            newlines(m.group(0).count("\n"))
+            out.append(m.group(0))
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
             m = BACKTICK_NAME.match(text, i)
-            out.append("`" + "_" * (len(m.group(0)) - 2) + "`" if blank_names else m.group(0))
+            out.append(m.group(0))
             i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
@@ -278,11 +289,12 @@ def _read(text: str, blank_names: bool) -> tuple:
                     depth, j = depth - 1, j + 2
                 else:
                     j += 1
+            if depth:
+                faults.append((line(i), "the file ends inside a block comment"))
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
-            newlines(text.count("\n", i, j))
             i = j
         else:
-            if stack and stack[-1] not in ("str", "raw"):
+            if stack and stack[-1][0] == "tpl":
                 if c == "{":
                     stack[-1][1] += 1
                 elif c == "}":
@@ -290,10 +302,12 @@ def _read(text: str, blank_names: bool) -> tuple:
                         stack.pop()
                     else:
                         stack[-1][1] -= 1
-            newlines(c == "\n")
             out.append(c)
             i += 1
-    return "".join(out), starts_inside, in_template
+    if stack:
+        kind = {"str": "a string", "raw": "a raw string"}[stack[0][0]]  # the outermost context is always text
+        faults.append((line(stack[0][-1]), f"the file ends inside {kind}"))
+    return "".join(out), faults
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
@@ -342,8 +356,8 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
             if not (kind == "JsonShapeException" and part in ("name", "wire")):
                 out.append(part)
             continue
-        for a, b in TEMPLATE.findall(part):
-            value = (a or b).strip()
+        for value in templates(part):
+            value = value.strip()
             safe = kind == "JsonShapeException" and (
                 value in ("name", "wire") or (value == "it" and in_wire_let))
             if not safe:
@@ -367,6 +381,10 @@ def strings_blanked(code: str) -> str:
         if out[j] != "\n":
             out[j] = " "
 
+    # A byte-order mark and a shebang, read as `_read` reads them (`code_only` has already blanked them).
+    for k in range(LEAD.match(code).end()):
+        blank(k)
+    i = LEAD.match(code).end()
     while i < n:
         ctx = stack[-1][0] if stack else "code"
         c = code[i]
@@ -380,6 +398,14 @@ def strings_blanked(code: str) -> str:
             if code.startswith("${", i):
                 stack.append(["tpl", 0])
                 i += 2
+                continue
+            if c == "$" and SHORT_TEMPLATE.match(code, i):
+                # `$name` or `$`a name``: one token of text, so a quote, `${` or `"""` in a backtick name never ends
+                # or opens anything (D-240 review), as `_read` reads it.
+                end = SHORT_TEMPLATE.match(code, i).end()
+                for k in range(i, end):
+                    blank(k)
+                i = end
                 continue
             if ctx == "raw" and code.startswith('"""', i):
                 j = i + 3
@@ -500,7 +526,9 @@ def exception_problems(text: str) -> list:
             out.append((n, key, f"exception message with a value in it ({kind}): {value}"))
 
     for m in EXCEPTION_CALL.finditer(code):
-        kind = m.group(1)
+        kind = m.group(1) or m.group(2) or m.group(3)
+        if kind.endswith("Exception") and kind[0].islower():
+            continue  # a function or property named ...Exception (`handleException(e)`, `onException`): no throwable
         line_start = code.rfind("\n", 0, m.start()) + 1
         before = plain[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or
@@ -519,7 +547,7 @@ def exception_problems(text: str) -> list:
                 report(m.start(), end, kind, message_values(kind, args[0], False))
             continue
         opened = code.rfind("semantics", 0, m.start())
-        if kind == "error" and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
+        if kind == "error" and m.group(0).startswith("error") and opened >= 0 and balanced(code, code.find("{", opened), "{", "}") > m.start():
             continue  # Compose's semantics error(...): a field's error text for TalkBack, not an exception
         message = message_of(args)
         values = message_values(kind, message, inside_wire_let(code, m.start())) if message is not None else []
@@ -601,8 +629,9 @@ def data_class_problems(text: str) -> list:
     return out
 
 
-def check_line(line: str, plain: str | None = None) -> list:
-    """Problems on one source line (comments are skipped by the caller)."""
+def check_line(line: str, plain: str) -> list:
+    """Problems on one source line: [line] with comments blanked (`code_only`), [plain] the same line with string text
+    blanked too (`strings_blanked`), so the reader tells code from text (D-216, D-222)."""
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
@@ -629,12 +658,11 @@ def check_line(line: str, plain: str | None = None) -> list:
             out.append(f"upload file name not fixed: {args[0]}")
     for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line):
         expr = line[m.end():]
-        bad = unsafe_url_values(expr)
+        bad = unsafe_url_values(expr, plain[m.end():])
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
-    for m in re.finditer(r'"[^"]*[?&]\w+=', line):
-        expr = line[m.start():]
-        for value in unsafe_url_values(expr):
+    for expr, text_plain in url_texts(line, plain):
+        for value in unsafe_url_values(expr, text_plain):
             out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
     for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
         if bad_url_value(m.group(1).strip()):
@@ -645,72 +673,48 @@ def check_line(line: str, plain: str | None = None) -> list:
     return sorted(set(out))
 
 
+URL_PAIR = re.compile(r"[?&]\w+=")
+
+
+def url_texts(line: str, plain: str) -> list:
+    """Each piece of URL query text on [line], with its [plain] (D-222): for each `?name=` or `&name=` that the reader
+    reads as string text (every character of it in [line] but blanked in [plain]), the line from the last string quote
+    before it (the string's opening quote, or one closing a string in a template's code inside it), or, when no quote
+    comes before it on the line (the string opened on a line before: a raw string, or a template's code over lines),
+    the whole line after one quote standing for the string's opening. Its values are read from there to the line's
+    end."""
+    starts, last, k = set(), -1, 0  # [last]: the last quote in [plain] before [k], found in one pass over the line
+    for m in URL_PAIR.finditer(line):
+        if all(plain[j] == " " and line[j] != " " for j in range(m.start(), m.end())):
+            found = plain.rfind('"', k, m.start())
+            last, k = (found if found >= 0 else last), m.start()
+            starts.add(last)  # each start taken once: its text is cut from the line once, not once per pair
+    return sorted((line[s:], plain[s:]) if s >= 0 else ('"' + line, '"' + plain) for s in starts)
+
+
+FAULT = "the reader cannot read this as Kotlin that compiles"
+
+
+def fault_problem(what: str) -> str:
+    return f"{FAULT} ({what}), so no check of this file can be trusted: fix the source, or the reader"
+
+
 def check_source(text: str) -> list:
-    """The line checks over [text] (D-210): every line is checked in two readings and every finding is kept, so the gate
-    is never weaker than before by construction. The first is the reading before D-210 (`main_line_checks`, unchanged);
-    the second reads through `line_views`, where comments are skipped wherever they start and quotes that do not open
-    or close a string never count, so it finds calls the first reads as text. The first reading's false positives (a
-    call in a comment after code, text in a raw string) stay as they were. Findings keep the line as written, so the
-    allow-list's keys are unchanged."""
-    found = set(main_line_checks(text)) | set(view_line_checks(text)) | set(reader_line_checks(text))
-    return sorted(found, key=lambda f: (f[0], f[2]))
-
-
-def reader_line_checks(text: str) -> list:
-    """The line checks with the calls found and split by the reader (D-216): over `code_only` (comments blanked), with
+    """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
-    a comma in text never ends or splits one. If the readings ever lose a line, this one adds nothing (the other two
-    still read every line)."""
+    a comma in text never ends or splits one, and URL text is read wherever its string began. Findings keep the line as
+    written, so the allow-list's keys hold. Where the reader reaches a state that compiling Kotlin never reaches
+    (`reading_faults`), the file fails at the line where it began: the reader is out of step there, so no check of the
+    file can be trusted (fail closed, D-240 review)."""
     raw_lines = text.split("\n")
     code = code_only(text)
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
-    if not (len(raw_lines) == len(code_lines) == len(plain_lines)):
-        return []
-    out = []
+    out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
-        if not line.strip() or raw.strip().startswith(("import ", "package ")):
+        if not line.strip() or HEADER_LINE.fullmatch(plain):  # judged on the blanked view (round 5)
             continue
         out += [(n, raw.strip(), p) for p in check_line(line, plain)]
-    return out
-
-
-def main_line_checks(text: str) -> list:
-    """The line checks as they read before D-210, kept as they were: a comment line is skipped by its first characters,
-    a line is cut at its first ` //`, and quotes are counted on the line."""
-    out = []
-    in_block = False
-    for n, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if in_block:
-            if "*/" in line:
-                in_block = False
-            continue
-        if line.startswith("/*"):
-            in_block = "*/" not in line
-            continue
-        if line.startswith(("//", "*", "import ", "package ")):
-            continue
-        code = re.sub(r"\s//.*$", "", raw)
-        out += [(n, raw.strip(), p) for p in check_line(code)]
-    return out
-
-
-def view_line_checks(text: str) -> list:
-    """The line checks over `line_views` (D-210). If the reading ever cannot keep the line count, every line is checked
-    as written (fail closed: nothing skipped)."""
-    raw_lines = text.split("\n")
-    first, second = line_views(text)
-    if len(first) != len(raw_lines):
-        first = second = raw_lines
-    out = []
-    for n, (raw, code, other) in enumerate(zip(raw_lines, first, second), 1):
-        if not code.strip() or raw.strip().startswith(("import ", "package ")):
-            continue
-        found = check_line(code)
-        if other != code:
-            found = sorted(set(found) | set(check_line(other)))
-        out += [(n, raw.strip(), p) for p in found]
-    return out
+    return sorted(set(out), key=lambda f: (f[0], f[2]))
 
 
 # An existing file the gate cannot read as text: not UTF-8, or a folder in a file's place (D-246).
@@ -754,6 +758,11 @@ PLANTED = {
     'api.call(X, token, query = "search=" + typed)': "URL query",
     "api.call(X, token, pathId = pupil.email)": "URL path",
     'openInBrowser(context, origin + "/pupil/" + child.name)': "browser",
+    # URL text read by the reader (D-222): in a string, on a line inside a raw string, after a template over lines.
+    'val u = "https://x/y?name=${child.name}"': "URL query",
+    'val u = """\n    https://x/y?name=${child.name}\n"""': "URL query",
+    'val u = "https://x?id=${\n    id}&name=${child.name}"': "URL query",
+    'val u = """\n  &name=""" + typed': "URL query",
     'throw IllegalStateException("no slip for ${child.name}")': "exception",
     'error("bad note $note")': "exception",
     'require(ok) { "refused $reason" }': "exception",
@@ -805,6 +814,8 @@ SAFE = [
     'api.call(X, token, query = "from=${from.iso()}&to=${to.iso()}")',
     'api.call(X, token, query = "scope=${scope.wire}")',
     'add("before=" + encodeQuery(before))',
+    'val s = "${child.name}" + "?id=$id"',
+    'val b = a&&b==c; val s = "${child.name}"',
     "api.call(X, token, pathId = id)",
     'openInBrowser(context, "$origin/privacy")',
     "openInBrowser(context, webOrigin) })",
@@ -830,11 +841,11 @@ SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    overrid
 def self_test() -> list:
     problems = []
     for line, kind in PLANTED.items():
-        found = check_line(line) + [p for _, _, p in exception_problems(line)]
+        found = [p for _, _, p in check_source(line) + exception_problems(line)]
         if not any(kind.split()[0].lower() in p.lower() for p in found):
             problems.append(f"self-test: the planted {kind} violation was not caught: {line}")
     for line in SAFE:
-        found = check_line(line) + [p for _, _, p in exception_problems(line)]
+        found = [p for _, _, p in check_source(line) + exception_problems(line)]
         if found:
             problems.append(f"self-test: a safe line was refused: {line} ({found})")
     if not data_class_problems(PLANTED_MODEL):
@@ -861,7 +872,7 @@ def main() -> None:
         text = text or ""  # tracked, but not in the worktree (a deletion not yet staged): nothing to read
         for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
-            if key in allowed:
+            if key in allowed and not problem.startswith(FAULT):  # a fault is never allowed: no check holds (D-240 review)
                 used.add(key)
                 continue
             problems.append(f"{r}:{n}: {problem}")
