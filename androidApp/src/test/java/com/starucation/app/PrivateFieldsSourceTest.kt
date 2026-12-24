@@ -23,12 +23,15 @@ class PrivateFieldsSourceTest {
         val src = lines(name)
         val fields = src.indices.filter { anyTextField.containsMatchIn(src[it]) && !src[it].trimStart().startsWith("//") }
         assertTrue(fields.isNotEmpty(), "$name has no text field")
-        for (i in fields) {
+        for ((k, i) in fields.withIndex()) {
+            // Each field's own lines only: up to the next text field, so a neighbour's modifier never counts for it
+            // (D-248 review: InboxCompose's subject and body fields are 11 lines apart).
+            val end = minOf(src.size, i + 18, fields.getOrElse(k + 1) { src.size })
             val before = src.subList(maxOf(0, i - 4), i).joinToString("\n")
             val after = src.subList(i, minOf(src.size, i + 8)).joinToString("\n")
             // Private: wrapped in PrivateTextInput, the field's own change goes through the guard it is given, and it
             // carries the private modifier it is given (D-248: no text to autofill).
-            val field = src.subList(i, minOf(src.size, i + 18)).joinToString("\n")
+            val field = src.subList(i, end).joinToString("\n")
             val isPrivate = before.contains("PrivateTextInput(") && after.contains("onValueChange = guarded") &&
                 field.contains("modifier = privateField then ")
             val isMaskedStepUp = after.contains("step_up_code_label") && after.contains("PasswordVisualTransformation()")
@@ -64,8 +67,10 @@ class PrivateFieldsSourceTest {
     @Test fun everyPrivateInputsFieldCarriesThePrivateModifier() {
         val sites = screens.listFiles()!!.filter { it.extension == "kt" }.sortedBy { it.name }.flatMap { file ->
             val src = file.readLines()
-            src.indices.filter { "PrivateTextInput(" in src[it] && !src[it].trimStart().startsWith("//") }.map { i ->
-                val block = src.subList(i, minOf(src.size, i + 25)).joinToString("\n")
+            val starts = src.indices.filter { "PrivateTextInput(" in src[it] && !src[it].trimStart().startsWith("//") }
+            starts.mapIndexed { k, i ->
+                // Up to the next private input only, so a neighbour's modifier never counts for this one.
+                val block = src.subList(i, minOf(src.size, i + 25, starts.getOrElse(k + 1) { src.size })).joinToString("\n")
                 assertTrue(src[i].trimEnd().endsWith("privateField ->"), "${file.name}:${i + 1} takes the private modifier")
                 assertTrue("modifier = privateField then " in block, "${file.name}:${i + 1}'s field carries it")
                 "${file.name}:${i + 1}"

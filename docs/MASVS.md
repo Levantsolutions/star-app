@@ -498,13 +498,17 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
     `AT/PrivateCutTest.kt`, `AT/PrivateRoutesTest.kt`);
   - the keyboard is asked for no full screen and no extract view; its shortcut keys are refused (D-244,
     `AT/PrivateFieldsTest.kt`, `AT/PrivateRoutesTest.kt`);
-  - autofill never reads the text: the screen is hidden from autofill while a private field is shown, and the field
-    is no text to autofill (D-248, `AT/PrivateReadersTest.kt`, `AT/PrivateFieldsSourceTest.kt`);
-  - on Android 14 and later only accessibility tools such as TalkBack are given the field; on Android 16 the
-    keyboard offers no writing tools (D-248);
+  - an ordinary autofill request reads no text: the screen is hidden from autofill while a private field is shown,
+    and the field is no text to autofill (D-248, `AT/PrivateReadersTest.kt`, `AT/PrivateFieldsSourceTest.kt`).
+    Residual: a request that includes unimportant views (a manual "Autofill" request from an ordinary field in the
+    same window, PCC detection, or the platform's include-all flag) does read it; no screen today shows an ordinary
+    field beside a private one (D-248, open for the liaison's decision);
+  - on Android 14 and later only accessibility tools such as TalkBack are given the field's node (its events are
+    marked sensitive by Compose; the platform's filtering of them is unverified, device round); on Android 16 the
+    keyboard is asked to offer no writing tools (D-248);
   - a masked step-up code copies and cuts nothing by any route (D-248).
 - Outside the app's control, and on the owner's device round: a keyboard reads the text through its connection, as
-  it must to work, and could copy it itself; content capture (D-248) is the liaison's decision.
+  it must to work, and could copy it itself; content capture is off for the app (D-248, the liaison's ruling).
 - Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
   matter for copies the app makes or lets through.
 - Password fields use `PasswordVisualTransformation`. Verified in D-167 (`PrivateFieldsTest`): a masked password

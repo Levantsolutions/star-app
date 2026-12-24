@@ -87,7 +87,7 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable (privateField: Modifi
     val toolbar = remember(platformToolbar) { NoCopyToolbar(platformToolbar) }
     val view = LocalView.current
     DisposableEffect(view) {
-        val host = view.parent as? View
+        val host = view.parent as? View ?: view.rootView  // never no host: a missing parent would cover nothing (review)
         AutofillShield.cover(host)
         onDispose { AutofillShield.uncover(host) }
     }

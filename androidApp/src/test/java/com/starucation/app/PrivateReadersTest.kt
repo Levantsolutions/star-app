@@ -259,9 +259,13 @@ class PrivateReadersTest {
     fun aRecreatedScreenLeavesNoExclusionBehind() {
         screen(private = true)
         assertEquals(1, held.size)
+        // A strong reference to the old host and its own setting: the map is weak, so a collection could empty it even
+        // if the host were never let go (review).
+        val (oldHost, ownSetting) = held.entries.single().let { (it.key as android.view.View) to (it.value as IntArray)[1] }
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
         assertTrue(held.isEmpty(), "the old screen's host is let go: $held")
+        assertEquals(ownSetting, oldHost.importantForAutofill, "the old host's own setting is put back")
     }
 
     @Test
