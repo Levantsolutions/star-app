@@ -156,6 +156,10 @@ class PrivacyGateReadingTest(unittest.TestCase):
         forms = ("implementation group: 'g.nine', name: 'n', version: '1'\nimplementation name: 'o', group: 'g.ten'\n"
                  "library('x', 'g.eleven', 'p')\nimplementation(\"g.twelve\", \"q\", \"1\")")
         self.assertEqual({"g.nine:n", "g.ten:o", "g.eleven:p", "g.twelve:q"}, set(privacy_gate.script_modules(forms)))
+        apart = ("implementation group: 'io.a', version: '1', name: 'thing'\nimplementation(group = \"io.b\", version = \"1\", name = \"n\")\n"
+                 "library 'mp', 'io.c', 'c'\ncoreLibraryDesugaring(\"io.d\", \"d\", \"1\")")
+        self.assertTrue({"io.a:thing", "io.b:n", "io.c:c", "io.d:d"} <= set(privacy_gate.script_modules(apart)))
+        self.assertTrue(any("unreadable catalogue" in m for m in privacy_gate.catalogue_modules('libraries = ["a", "b"]\n')))
         tables = "[libraries.mp]\nmodule = \"io.unapproved:thing\"\n"
         self.assertEqual(["io.unapproved:thing"], privacy_gate.catalogue_modules(tables))
         self.assertTrue(any("unreadable" in m for m in privacy_gate.catalogue_modules("[libraries]\nx = [\"g:a\"]\n")))
@@ -167,11 +171,13 @@ class PrivacyGateReadingTest(unittest.TestCase):
         import io
         import sys
         with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
+            extra = pathlib.Path(d) / "extra.toml"  # a second catalogue's [plugins] (round 3)
+            extra.write_text('[plugins]\ngms = { id = "com.google.gms.google-services" }\n')
             script = pathlib.Path(d) / "build.gradle"
             script.write_text("plugins { id 'com.google.gms.google-services' }\n"
                               "dependencies { implementation group: 'com.mixpanel.android', name: 'mixpanel-android', version: '7.0' }\n")
             saved, saved_argv = privacy_gate.tracked_files, sys.argv
-            privacy_gate.tracked_files, sys.argv = (lambda: [script]), ["gate"]
+            privacy_gate.tracked_files, sys.argv = (lambda: [script, extra]), ["gate"]
             out = io.StringIO()
             try:
                 with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
@@ -182,6 +188,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
             self.assertIn("library not approved: com.mixpanel.android:mixpanel-android", text)
             self.assertIn("tracking or analytics reference: mixpanel", text)
             self.assertIn("waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): com.google.gms", text)
+            self.assertIn("extra.toml: push, Firebase or Google project reference", text)
 
     def test_a_library_file_in_the_repo_fails(self):
         for path in ("androidApp/libs/tracker.aar", "libs/x.jar", "src/main/jniLibs/arm64-v8a/libtrack.so", "x.klib", "Y.AAR",
@@ -200,9 +207,17 @@ class PrivacyGateReadingTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
         # Digits after a card never hide it (re-verifier, round 2): every span of the digit groups is read.
         for text in ("4242 4242 4242 4242 / 12", "4242 4242 4242 4242 - 12", "4242-4242-4242-4242  12",
-                     "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242"):
+                     "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242",
+                     "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12"):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
+        # Runs of small numbers are not cards (round 3's false positives): scores, pairs of dates.
+        # The last two pass the Luhn check if read across their numbers: a window of any shape, or a whole run read across
+        # `/`, would flag them.
+        for text in ("12 15 9 18 11 14 16 13 10 17 12 15", "01/02/2026 03/04/2026", "3 1 4 1 5 9 2 6 5 3 5 8 9 7 9",
+                     "506 754 981 254 337 750 255 988", "28/05/2026 14/09/2026"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
 
 
@@ -266,6 +281,7 @@ class WiringTest(unittest.TestCase):
                 with self.subTest(gate=gate.__name__, call=call):
                     self.assertIn(call, source)
         self.assertIn("xml_comments_blanked(text)", inspect.getsource(palette_gate.literal_problems))
+        self.assertIn("in MARKUP_SUFFIXES and contains_word(shown_by_markup(text))", inspect.getsource(name_gate.main))
         self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.signed_shell_problems))
 
 

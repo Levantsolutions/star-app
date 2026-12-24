@@ -60,13 +60,16 @@ KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+
 KTS_NAME_GROUP = re.compile(r'\bname\s*=\s*"([^"$]+)"\s*,\s*group\s*=\s*"([^"$]+)"')
 # Groovy build scripts quote with ' too (re-verifier, D-243), and a settings script can declare a catalogue entry.
 DIRECT_SINGLE = re.compile(r"'([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^']*)?'")
-SETTINGS_LIBRARY = re.compile(r'''\blibrary\s*\(\s*(["'])[^"']*\1\s*,\s*(["'])([^"'$]+)\2\s*,\s*(["'])([^"'$]+)\4''')
+SETTINGS_LIBRARY = re.compile(r'''\blibrary\s*\(?\s*(["'])[^"']*\1\s*,\s*(["'])([^"'$]+)\2\s*,\s*(["'])([^"'$]+)\4''')
 # Groovy's map notation, either order: implementation group: 'g', name: 'a' (re-verifier, D-243).
 GROOVY_MAP = re.compile(r'''\bgroup\s*:\s*(["'])([^"']+)\1\s*,\s*name\s*:\s*(["'])([^"']+)\3''')
 GROOVY_MAP_REVERSED = re.compile(r'''\bname\s*:\s*(["'])([^"']+)\1\s*,\s*group\s*:\s*(["'])([^"']+)\3''')
 # A build script's positional call: implementation("g", "a", "v").
-KTS_POSITIONAL = re.compile(r'\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|'
-                            r'debugImplementation|releaseImplementation|kapt|ksp)\s*\(\s*"([^"$:]+)"\s*,\s*"([^"$:]+)"')
+# Any configuration's positional call, three strings, the first a dotted group: x("g.h", "a", "v") (round 3).
+KTS_POSITIONAL = re.compile(r'\b\w+\s*\(\s*"([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)"\s*,\s*"([^"$:]+)"\s*,\s*"[^"]*"\s*\)')
+# A map or named form with other keys between group and name, on one line (round 3).
+GROUP_KEY = re.compile(r'''\bgroup\s*[:=]\s*(["'])([^"']+)\1''')
+NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
 LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
@@ -126,7 +129,14 @@ CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "andr
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
 CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/_-]"
 # Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
-CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,18}(?![\d.])")
+# Read whole, as main reads a run: one space or dash (or its Unicode forms) between digits. Other separators (a tab,
+# `/`, `_`, several in a row) count only in a card-shaped window below, so pairs of dates are not read as a card.
+WHOLE_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]"
+CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + WHOLE_SEP + r"?\d){12,18}(?![\d.])")
+# A longer run, read for windows shaped as cards are written (re-verifier, round 3): digits before or after a card
+# never hide it, and a run of small numbers (scores, dates) is not read as one.
+LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
+CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
 
 
 def luhn(digits: str) -> bool:
@@ -139,19 +149,28 @@ def luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def is_card(digits: str) -> bool:
+    return 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1
+
+
+def card_shaped(groups: list) -> bool:
+    """Digit groups as a card is written: one group, groups of four (the last of 1 to 4), or 4-6-5 / 4-6-4."""
+    sizes = tuple(len(g) for g in groups)
+    return len(groups) == 1 or sizes in CARD_SHAPES or (all(n == 4 for n in sizes[:-1]) and 1 <= sizes[-1] <= 4)
+
+
 def card_numbers(text: str) -> list:
-    """Card numbers in [text]: each run of digits and separators is read whole and, so digits after a card never hide
-    it (re-verifier, D-243: `4242 4242 4242 4242 / 12`), as every span of its digit groups with 13 to 19 digits."""
-    found = []
-    for m in CARD_RUN.finditer(text):
-        run = m.group(0)
-        groups = [g for g in re.split(CARD_SEP + "+", run) if g]
-        spans = {run} | {"".join(groups[i:j]) for i in range(len(groups)) for j in range(i + 1, len(groups) + 1)}
-        for span in sorted(spans):
-            digits = re.sub(CARD_SEP, "", span)
-            if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
-                found.append(run)
-                break
+    """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
+    after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
+    window of a longer run's digit groups shaped as a card is written."""
+    found = [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
+    for m in LONG_RUN.finditer(text):
+        if m.group(0) in found:
+            continue
+        groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
+        if any(card_shaped(groups[i:j]) and is_card("".join(groups[i:j]))
+               for i in range(len(groups)) for j in range(i + 1, min(len(groups), i + 5) + 1)):
+            found.append(m.group(0))
     return found
 
 
@@ -162,7 +181,10 @@ def catalogue_modules(toml: str) -> list:
     out += [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
     # And as TOML itself reads it (review, D-243): keys in any order and place, the short form "g:a:v", any string
     # form. A file TOML cannot read fails the gate here (fail closed). Kept beside the patterns, so only more is read.
-    for entry in tomllib.loads(toml).get("libraries", {}).values():
+    libraries = tomllib.loads(toml).get("libraries", {})
+    if not isinstance(libraries, dict):
+        return out + [f"unreadable catalogue: libraries is not a table ({type(libraries).__name__})"]
+    for entry in libraries.values():
         if isinstance(entry, str):
             out.append(":".join(entry.split(":")[:2]))
         elif isinstance(entry, dict):
@@ -179,10 +201,11 @@ def catalogue_modules(toml: str) -> list:
 
 def script_modules(kts: str) -> list:
     """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
-    return (DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+    return list(dict.fromkeys(DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
             + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{m[2]}:{m[4]}" for m in SETTINGS_LIBRARY.findall(kts)]
             + [f"{m[1]}:{m[3]}" for m in GROOVY_MAP.findall(kts)] + [f"{m[3]}:{m[1]}" for m in GROOVY_MAP_REVERSED.findall(kts)]
-            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)])
+            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)]
+            + [f"{g[1]}:{n[1]}" for line in kts.splitlines() for g in GROUP_KEY.findall(line)[:1] for n in NAME_KEY.findall(line)[:1]]))
 
 
 def library_file_problems(paths: list) -> list:
@@ -238,7 +261,7 @@ def main() -> None:
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
-                or BUILD_SCRIPT.search(path.name):
+                or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             low = (read_text(path) or "").lower()
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
