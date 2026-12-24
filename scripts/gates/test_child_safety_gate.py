@@ -300,11 +300,20 @@ class ChildSafetyGateTest(unittest.TestCase):
         # D-240 re-verification (on main too): `$`a name`` and `$élève` were not read as values by the rules.
         for src, check, value in (('fun f(dir: java.io.File) = java.io.File(dir, "$`pupil name`.pdf")\n', "file name", "`pupil name`"),
                                   ('val u = "https://x/y?who=$élève"\n', "URL query", "élève"),
-                                  ('fun f(): Nothing = error("no pupil $`pupil name`")\n', "exception message", "`pupil name`")):
+                                  ('fun f(): Nothing = error("no pupil $`pupil name`")\n', "exception message", "pupil name")):
             with self.subTest(src=src):
                 problems = [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
                 self.assertTrue(any(p.lower().startswith(check.lower()) and value in p for p in problems), problems)
-        self.assertEqual([("", "`a b`"), ("", "élève"), ("x", "")], gate.TEMPLATE.findall("$`a b` $élève ${x} $1"))
+        self.assertEqual(["a b", "élève", "x"], gate.templates("$`a b` $élève ${x} $1"))
+        # A name ends where Kotlin 2.0.21's lexer ends it: `²` and `Ⅻ` (No, Nl) are not a name's; a modifier letter (Lm)
+        # and an Arabic-Indic digit (Nd) are (cold review).
+        self.assertEqual(["pupil", "élève٣x", "ʰx", "x", "childId"], gate.templates("$pupil²Id $Ⅻx $² $élève٣x $ʰx $x·y $`childId`"))
+        problems = lambda src: [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+        self.assertTrue(any(p.startswith("URL query") and p.endswith(": pupil") for p in problems('val u = "https://x/y?who=$pupil²Id"\n')))
+        for src in ('val f = File(dir, "a$².txt")\n', 'val u = "https://x/y?q=$Ⅻx"\n', 'val u = "https://x/y?who=$`childId`"\n',
+                    'fun f(): Nothing = throw JsonShapeException("missing $`name`")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], problems(src))
 
     def test_main_fails_a_file_with_a_fault_and_never_allows_one(self):
         # D-240 re-verification: main reports a fault, end to end in a repository of its own; an allow entry on the
@@ -349,7 +358,7 @@ class ChildSafetyGateTest(unittest.TestCase):
         # Mutant M15: the last quote before the URL text is the reader's, not an escaped quote in the text.
         self.assertTrue(any(p.startswith("URL query") for _, _, p in gate.check_source('val u = "$typed\\"?name=x"')))
         # A second pair with no quote before it on its own stretch keeps the first's start, read in one pass (D-240
-        # re-verification: the scan is linear in the line).
+        # re-verification: each start is found in one pass and cut once).
         self.assertEqual(["URL query value that is not an id, a code, a date or a number: typed"],
                          [p for _, _, p in gate.check_source('val u = "${ "x" }https://x/y?id=$id&who=$typed"')])
 

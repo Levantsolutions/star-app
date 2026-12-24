@@ -35,6 +35,7 @@ Standard library only.
 import functools
 import re
 import sys
+import unicodedata
 
 from common import ROOT, finish, read_text, rel, tracked_files
 
@@ -51,9 +52,19 @@ FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
     r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$')
+# Kotlin's names: a letter (Unicode Lu, Ll, Lt, Lm, Lo) or `_`, then letters, `_` and decimal digits (Nd). Python's
+# `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review).
+_NOT_IN_NAME = "".join(re.escape(chr(c)) for c in range(sys.maxunicode + 1)
+                       if unicodedata.category(chr(c)) in ("No", "Nl") and re.match(r"\w", chr(c)))
+NAME = r"[^\W\d%s][^\W%s]*" % (_NOT_IN_NAME, _NOT_IN_NAME)
 # A template: `${...}`, or a short one, `$name`, `$`a name`` or a name in any script (`$élève`), as Kotlin reads them
-# (D-240 review).
-TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|[^\W\d]\w*)")
+# (D-240 review). Read with `templates`, which gives a backtick name without its backticks.
+TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|" + NAME + ")")
+
+
+def templates(text: str) -> list:
+    """Each template's value in [text]: the code of `${...}`, or a short template's name (`$`a b`` gives `a b`)."""
+    return [a or b.strip("`") for a, b in TEMPLATE.findall(text)]
 SAFE_URL_VALUE = re.compile(
     r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[iI]ds?|id|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
@@ -120,7 +131,7 @@ def safe_name(expr: str) -> bool:
     for part in parts:
         part = part.strip()
         if part.startswith('"') and part.endswith('"'):
-            if not all(SAFE_NAME_PART.match(a or b) for a, b in TEMPLATE.findall(part)):
+            if not all(SAFE_NAME_PART.match(v) for v in templates(part)):
                 return False
         elif not SAFE_NAME_PART.match(part):
             return False
@@ -135,7 +146,7 @@ def bad_url_value(value: str) -> bool:
 def unsafe_url_values(expr: str, plain: str) -> list:
     """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe. [plain] is [expr]
     with string text blanked, so a value appended is split from what follows on code only."""
-    bad = [a or b for a, b in TEMPLATE.findall(expr) if bad_url_value(a or b)]
+    bad = [v for v in templates(expr) if bad_url_value(v)]
     # Text ending in `name=` with a value appended: an ordinary string's close, or a raw string's, also one ending in
     # extra quotes (D-222).
     for m in re.finditer(r'"(?:[^"]*[?&])?\w+="+\s*\+\s*', expr):
@@ -318,8 +329,8 @@ def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
             if not (kind == "JsonShapeException" and part in ("name", "wire")):
                 out.append(part)
             continue
-        for a, b in TEMPLATE.findall(part):
-            value = (a or b).strip()
+        for value in templates(part):
+            value = value.strip()
             safe = kind == "JsonShapeException" and (
                 value in ("name", "wire") or (value == "it" and in_wire_let))
             if not safe:
