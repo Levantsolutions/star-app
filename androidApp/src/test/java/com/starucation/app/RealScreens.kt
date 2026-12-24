@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.starucation.app.screenshots.AsTheAppDoes
+import com.starucation.app.screenshots.FakePages
 import com.starucation.app.screenshots.NoNotices
 import com.starucation.app.screenshots.ShotChats
 import com.starucation.app.screenshots.ShotExpenses
@@ -35,11 +36,15 @@ import com.starucation.app.ui.screens.OfficeAccess
 import com.starucation.app.ui.screens.OfficeNoticesContent
 import com.starucation.app.ui.screens.RealApprovalsContent
 import com.starucation.app.ui.screens.RealApprovalsView
+import com.starucation.app.ui.screens.SigningContent
+import com.starucation.app.ui.screens.SigningModel
+import com.starucation.app.ui.screens.SigningView
 import com.starucation.app.ui.screens.StaffNoticesModel
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.api.StepUpAnswer
+import com.starucation.core.data.SignValue
 import com.starucation.core.model.CalendarDate
 import com.starucation.core.model.Role
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +55,7 @@ import kotlinx.coroutines.runBlocking
 /*
  * The real-mode screens the demo never draws (D-192), from the screenshot tests' made-up data (placeholder names
  * only), shared by RealScreensTalkBackOrderTest and RealScreensA11ySweepTest so both look at the same screens.
+ * Signing's list, page and fill (D-200) are drawn as SigningScreenshots draws them.
  */
 
 private val scope = CoroutineScope(Dispatchers.Unconfined)
@@ -70,6 +76,9 @@ internal object RealScreens {
     }
     val feeReviews: @Composable () -> Unit = { fees { } }
     val feeReview: @Composable () -> Unit = { fees { it.open(TRIP) } }
+    val signingList: @Composable () -> Unit = { signing { } }
+    val signingPage: @Composable () -> Unit = { signing { it.open(SigningFixtures.ID) } }
+    val signingFill: @Composable () -> Unit = { signing(::filled) }
 }
 
 /**
@@ -109,6 +118,25 @@ private fun fees(prepare: (FeeReviewsModel) -> Unit) {
         today = DAY, zone = ZONE,
     )
     RealApprovalsContent(PaddingValues(0.dp), notices, fees, view)
+}
+
+/** Signing as its screenshots draw it (D-097): the made-up envelopes and two blank pages. */
+@Composable
+private fun signing(prepare: (SigningModel) -> Unit) {
+    val model = remember {
+        SigningModel(SigningFixtures.Fake(), { StepUpAnswer.WrongCode }, scope, { 0L }) { }.also { runBlocking { it.refreshList() }; prepare(it) }
+    }
+    SigningContent(PaddingValues(0.dp), model, SigningView(reads = true, zone = ZONE), focus = null) { FakePages }
+}
+
+/** One envelope opened, both pages drawn and shown, the name typed and the consent ticked: Sign is on. */
+private fun filled(m: SigningModel) {
+    m.open(SigningFixtures.ID)
+    m.rendered(2)
+    m.pageShown(1)
+    m.pageShown(2)
+    m.setValue("sig", SignValue.Typed("Parent One"))
+    m.agree(true)
 }
 
 private const val TRIP = "fee-1"

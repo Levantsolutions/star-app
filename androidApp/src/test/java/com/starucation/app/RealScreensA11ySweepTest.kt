@@ -43,6 +43,12 @@ abstract class RealScreensA11ySweepTest(private val rtl: Boolean, private val fo
 
     @Test fun feeReview() = sweep("fee review", RealScreens.feeReview)
 
+    @Test fun signingList() = sweep("signing list", RealScreens.signingList)
+
+    @Test fun signingPage() = sweep("signing page", RealScreens.signingPage)
+
+    @Test fun signingFill() = sweep("signing fill", RealScreens.signingFill)
+
     private fun sweep(where: String, screen: @Composable () -> Unit) {
         compose.setContent { RealScreenFrame(rtl, fontScale, screen = screen) }
         compose.waitForIdle()
