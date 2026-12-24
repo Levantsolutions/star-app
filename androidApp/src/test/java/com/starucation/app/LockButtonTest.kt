@@ -282,6 +282,29 @@ class LockButtonTest {
         assertNull(b.lockButton(), "B, made again, stays unlocked")
     }
 
+    @Test
+    @Config(application = ScreenOnlyLockTestApp::class)
+    fun aWindowClosedOnItsKeptLockLeavesTheNextWindowOnTheLock() {
+        // The liaison's M1 (R15) on D-249: A comes back after five minutes to its screen-only lock, and closes for good at
+        // the prompt. A new window (a fresh ViewModel, no kept lock of its own) reads the preference and opens locked.
+        signedIn()
+        val a = window()
+        a.waitFor("A's session") { it is Screen.Signed }
+        a.pause().stop()
+        a.get().getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+            .putLong("backgroundedAt", System.currentTimeMillis() - MainActivity.LOCK_AFTER_MILLIS - 1_000).commit()
+        a.restart().resume(); settle()
+        assertNotNull(a.lockButton(), "A is on its lock")
+        cancelBySystem()
+        a.closeForGood() // its stop marks the app as just in the background: the next start is not away long enough
+        val b = window()
+        b.waitFor("B's session") { it is Screen.Signed }
+        var button: SemanticsNode? = null
+        repeat(MAX_WAITS) { if (button == null) { button = b.lockButton(); if (button == null) settle() } }
+        assertNotNull(button, "B opens on the lock A kept")
+        assertNull(b.get().vm().locking.lockKept?.takeIf { !it }, "B's own lock is kept, not lifted")
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
         const val SETTLE_MS = 20L

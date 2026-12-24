@@ -10,14 +10,86 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def tracked_files() -> list[pathlib.Path]:
+    drop_index()  # each gate's run reads the index as it is now
     out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
     return [ROOT / p for p in out.decode("utf-8").split("\0") if p]
 
 
-def read_text(path: pathlib.Path) -> str | None:
+# D-270: the gates read what is committed, the index, not the working tree: an edit not yet staged neither hides a
+# finding that is staged nor lends a pass to one. Outside a git work tree (the tests' trees) the files are read.
+_INDEX: dict = {}
+_EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+
+def drop_index() -> None:
+    for index in _INDEX.values():
+        if index is not None:
+            index[1].stdin.close()
+            index[1].stdout.close()
+            index[1].wait()
+    _INDEX.clear()
+
+
+def _index_of(root: pathlib.Path):
+    if root not in _INDEX:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True)
+        if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != root.resolve():
+            _INDEX[root] = None
+        else:
+            out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, capture_output=True, check=True).stdout
+            entries = {}
+            for item in out.decode("utf-8").split("\0"):
+                if item:
+                    meta, name = item.split("\t", 1)
+                    mode, sha, _stage = meta.split()
+                    # A submodule has no blob; an entry added with `git add -N` (intent to add, the fonts job) holds
+                    # the empty blob: its file is read from disk, as before (review H1, fail closed).
+                    if mode != "160000" and sha != _EMPTY_BLOB:
+                        entries[name] = sha
+            _INDEX[root] = (entries, subprocess.Popen(["git", "cat-file", "--batch"], cwd=root, stdin=subprocess.PIPE,
+                                                      stdout=subprocess.PIPE))
+    return _INDEX[root]
+
+
+def tracked_links(files: list[pathlib.Path]) -> list[pathlib.Path]:
+    """Each of [files] that is a symbolic link (D-270, F15, R10): mode 120000 in the index, or a link on disk outside a
+    work tree. A link's blob is its target's path, so a gate reading it reads a path, while a build follows it."""
+    index = _index_of(ROOT)
+    if index is None:
+        return [p for p in files if p.is_symlink()]
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    links = {item.split("\t", 1)[1] for item in out.decode("utf-8").split("\0") if item.startswith("120000 ")}
+    return [p for p in files if rel(p) in links]
+
+
+def read_bytes(path: pathlib.Path) -> bytes | None:
+    """[path]'s bytes as the index holds them (D-270); a file not in the index (or outside a work tree) from disk."""
+    index = _index_of(ROOT)
+    if index is not None:
+        try:
+            name = path.resolve().relative_to(ROOT.resolve()).as_posix()
+        except ValueError:
+            name = None
+        if name in index[0]:
+            proc = index[1]
+            proc.stdin.write(index[0][name].encode("ascii") + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            data = proc.stdout.read(int(header[2]))
+            proc.stdout.read(1)  # the newline after each object
+            return data
     try:
-        return path.read_text(encoding="utf-8")
-    except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+        return path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return None
+
+
+def read_text(path: pathlib.Path) -> str | None:
+    data = read_bytes(path)
+    try:
+        # Line ends read as Python's text mode reads them, as before (CRLF and CR are LF).
+        return None if data is None else data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
         return None
 
 
@@ -35,6 +107,8 @@ def finish(name: str, problems: list[str]) -> None:
 
 
 _U_ESCAPE = re.compile(r"\\u+([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})|\\u\{([0-9A-Fa-f]{1,8})\}")  # Swift's \u{...} too
+# D-270: Java's (and Groovy's) octal escapes, `\141` is `a`, `\0` to `\377`.
+_OCTAL_ESCAPE = re.compile(r"\\([0-3][0-7]{2}|[0-7]{1,2})")
 # Bounded (a longer one is no character), after any leading zeros, which XML allows (`&#0000097;` is `a`).
 _CHAR_REF = re.compile(r"&#(?:[xX]0*[0-9A-Fa-f]{1,8}|0*\d{1,10});")
 # Invisible besides category Cf: Unicode's whole Default_Ignorable_Code_Point set, unassigned ones included (review
@@ -49,7 +123,7 @@ def decoded(text: str) -> str:
     resources) and XML character references (`&#97;`, `&#x61;`) read, invisible format characters (zero-width space
     and joiner, soft hyphen, BOM, direction marks) removed, and compatibility forms (fullwidth letters) folded by NFKC.
     For the whole-text checks, beside the text as written: a word hidden in either is found."""
-    if text.isascii() and "\\u" not in text and "\\U" not in text and "&#" not in text:
+    if text.isascii() and "\\" not in text and "&#" not in text:
         return text  # nothing to read differently (most files): fast
     def unescape(m):
         try:
@@ -60,10 +134,54 @@ def decoded(text: str) -> str:
     # `\u0026#97;`); escaped surrogate halves joined into one character before NFKC (review A8a, A8d).
     text = _CHAR_REF.sub(lambda m: html.unescape(m.group(0)), text)
     text = _U_ESCAPE.sub(unescape, text)
+    text = _OCTAL_ESCAPE.sub(lambda m: chr(int(m.group(1), 8)), text)
     text = _CHAR_REF.sub(lambda m: html.unescape(m.group(0)), text)
     text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+    if "\u202d" in text or "\u202e" in text:
+        # D-270: an override shows the letters after it in reverse (`\u202E` then `drow` is seen as `word`), up to the
+        # pop, an isolate's end or the line's end: each such run is read reversed too, after the text, when that
+        # differs (a run of one letter reads the same).
+        shown = _OVERRIDE_RUN.sub(lambda m: m.group(1)[::-1], text)
+        if _OVERRIDE_RUN.sub(lambda m: m.group(1), text) != shown:
+            text += "\n" + shown
     text = _INVISIBLE.sub("", "".join(ch for ch in text if unicodedata.category(ch) != "Cf"))
     return unicodedata.normalize("NFKC", text)
+
+
+_OVERRIDE_RUN = re.compile("[\u202d\u202e]([^\u202c\u2069\n]*)")
+# D-270 (F14): a constant a file declares with a plain string (`const val A = "ab"`, `val A = "ab"`, Swift's `let`,
+# Groovy's `def`), and a template that names it (`"$A$B"`, `"${A}cd"`, Swift's `"\(A)"`).
+_CONSTANT = re.compile(r"""(?m)^[ \t]*(?:(?:private|internal|public|protected|static|final|const)\s+)*"""
+                       r"""(?:val|var|let|def|String)\s+(\w+)\s*(?::\s*String\s*)?=\s*(?:"([^"\\$\n]*)"|'([^'\\$\n]*)')""")
+_TEMPLATE_REF = re.compile(r"\$\{\s*(\w+)\s*\}|\$(\w+)|\\\(\s*(\w+)\s*\)")
+
+
+def templates_joined(text: str) -> str:
+    """[text]'s templates with each constant [text] declares put in, so `"$A$B"` reads as what it shows (D-270, F14);
+    a template of anything else is left as written; "" when [text] declares no constant or names none."""
+    constants = {m.group(1): m.group(2) if m.group(2) is not None else m.group(3) for m in _CONSTANT.finditer(text)}
+    if not constants:
+        return ""
+    def put(m):
+        name = m.group(1) or m.group(2) or m.group(3)
+        return constants.get(name, m.group(0))
+    out = _TEMPLATE_REF.sub(put, text)  # one pass: a constant holds no `$`, so it names no other
+    return "" if out == text else out
+
+
+def properties_read(text: str) -> str:
+    """A .properties file's logical lines (D-270): a line ending in an odd number of backslashes goes on in the next,
+    whose leading blanks are dropped, so `key=ab\\` then `  cd` is `key=abcd`, as Java's Properties reads it."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n[ \t\f]*", r"\1", text)
+
+
+_MD_MARKS = re.compile(r"<!--.*?(?:-->|\Z)|<[^<>\n]*>|[*_~`]", re.S)  # an unclosed comment runs to the end once (linear)
+
+
+def markdown_read(text: str) -> str:
+    """A Markdown file's text as it is shown (D-270): emphasis and code marks (`*`, `_`, `~`, a backquote), HTML tags
+    and comments read away, so `ab*cd*ef` is `abcdef`."""
+    return _MD_MARKS.sub("", text)
 
 
 _ANDROID_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|.)", re.S)
@@ -91,3 +209,40 @@ def shown_resources(text: str) -> str:
         return ""
     return "\n".join(android_text(el) for el in root.iter() if el.tag in ("string", "item"))
 
+
+
+# D-270: the gates' scopes are read from settings.gradle(.kts), not written out, so a module, a build type, a flavour
+# or a target source set (src/release, src/debug, src/free, iosArm64Main) is read as soon as it exists. Every source
+# set that is not a test set is the module's own code (fail closed); iosApp/ (Swift, no Gradle module) ships too.
+_INCLUDE = re.compile(r"""\binclude\s*\(?((?:\s*,?\s*["'][^"'\n]*["'])+)""")
+_TEST_SET = re.compile(r"^(?:test|androidTest|testFixtures)(?:[A-Z][A-Za-z0-9]*)?$|^[a-z][A-Za-z0-9]*[a-z0-9]Test$")
+
+
+def settings_modules(root: pathlib.Path | None = None) -> set[str]:
+    """Each project included in settings.gradle(.kts), as its folder (`:a:b` is a/b), comments not read."""
+    root = root or ROOT
+    out = set()
+    for name in ("settings.gradle.kts", "settings.gradle"):
+        text = read_text(root / name) or ""
+        text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", decoded(text), flags=re.S)
+        for m in _INCLUDE.finditer(text):
+            out |= {p.strip(":").replace(":", "/") for p in re.findall(r"""["']([^"']*)["']""", m.group(1)) if p.strip(":")}
+    return out
+
+
+def is_test_set(name: str) -> bool:
+    """A source set only tests build: test, androidTest, testDebug, commonTest, androidUnitTest, iosArm64Test,
+    androidInstrumentedTest, testFixtures."""
+    return bool(_TEST_SET.search(name))
+
+
+def shipped_source(r: str, modules: set[str] | None = None) -> bool:
+    """[r] (a path relative to the repository) is the app's own source: in a module settings includes, under
+    src/<set>/ for a set that is not a test set, or in iosApp/."""
+    if r.startswith("iosApp/"):
+        return True
+    for m in (settings_modules() if modules is None else modules):
+        if r.startswith(m + "/src/"):
+            parts = r[len(m) + 5:].split("/")
+            return len(parts) > 1 and not is_test_set(parts[0])
+    return False

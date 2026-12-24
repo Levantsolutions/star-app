@@ -65,6 +65,14 @@ internal class SessionSeal(
                     carry.putBack(carried)
                 }
             }
+        } catch (e: LockLayer.SealFailed) {
+            // The new key is on and open but the seal failed (the liaison's L2, D-249): as before D-249, nothing of the
+            // session is written, never in the clear; the layer stays on with the new key, the offline copy (unreadable
+            // under it) goes and what was carried goes back under it. The save fails, and the session stays in memory
+            // under the lock until it ends.
+            clearOffline()
+            carry.putBack(carried)
+            throw e
         } catch (ignored: Exception) {
             // The lock's own store refused its key, or the Keystore failed: no seal this time, nothing half made is kept;
             // what was carried goes back, in the clear, as the layer is off.

@@ -52,7 +52,7 @@ SWIFT_LITERAL = re.compile(r"Color\(\s*red:|UIColor\(\s*red:|Color\.(red|green|b
 
 
 def palette() -> set[str]:
-    return {line.strip().upper() for line in (ROOT / "config/brand-palette.txt").read_text().splitlines()
+    return {line.strip().upper() for line in (read_text(ROOT / "config/brand-palette.txt") or "").splitlines()
             if line.strip() and not line.startswith("# ")}
 
 
@@ -294,7 +294,7 @@ def main() -> None:
     if check.returncode != 0:
         problems.append(check.stdout.strip() or "token code is out of date")
 
-    tokens = json.loads((ROOT / "design/tokens/star-tokens.json").read_text(encoding="utf-8"))
+    tokens = json.loads(read_text(ROOT / "design/tokens/star-tokens.json") or "{}")
     allowed = palette()
     for c in token_colours(tokens):
         if c not in allowed:

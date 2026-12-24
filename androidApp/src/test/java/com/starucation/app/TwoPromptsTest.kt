@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
  *
  * The pins hold code in the file's usual spelling: a respelled declaration beside a commented copy of the old one is not
  * caught. Not pinned here: what encloses the lock box, LockLayer.unlockCipher's and LockLayer.open's bodies, onStart's ask,
- * Root()'s two start asks and the Settings switch's prompt. PrimaryButton taking every click, with a click, a system cancel
+ * Root()'s other start ask (on Screen.Locked) and the Settings switch's prompt; the cold-start lock's effect is pinned (D-249: decided with the live screen). PrimaryButton taking every click, with a click, a system cancel
  * and a click, is run on the real MainActivity in LockButtonTest (D-249). Checked by reading, not run: a system cancel runs
  * none of the app's handlers (only the inherited no-op error callback); the library's side is for the device round. A change
  * to a pinned region is checked with `--rerun-tasks`: the test task declares no source inputs, so a comment-only edit can
@@ -190,6 +190,31 @@ class TwoPromptsTest {
             }
         }
         assertTrue(sawPrompt, "the walk saw AppLockPrompt.kt")
+    }
+
+    @Test
+    fun theColdStartLockIsDecidedWithTheLiveScreen() {
+        // D-249 (a fault found on main): the effect read the live screen but decided with a value captured from the frame
+        // that launched it (Starting's), so a session read just then showed unlocked. Pinned: the effect decides with the
+        // live screen, and no captured value stands in for it.
+        val activity = source("MainActivity.kt")
+        assertEquals(
+            listOf(
+                "LaunchedEffect(screen, pendingLock) {",
+                "if (pendingLock && screen != Screen.Starting) {",
+                "vm.coldLockPending.value = false",
+                "// A sealed session drops out of memory here too, so the unlock is the key's prompt, not the screen-only one (E2).",
+                "// Decided with the screen as it is now, as the line above: the value of the frame that launched this effect",
+                "// may be Starting's, which would drop the pending lock unlocked (D-249, a fault found on main).",
+                "if (holdForColdLock(screen, true, ::lockOnFor)) { setLocked(true); vm.locking.lockNow(); askToUnlock() }",
+                "}",
+                "}",
+            ),
+            block(activity, "LaunchedEffect(screen, pendingLock) {", "        }"),
+            "the cold-start lock's effect as pinned",
+        )
+        assertEquals(1, Regex("\\bholdForColdLock\\(screen, true, ::lockOnFor\\)").findAll(code(activity)).count(), "decided live, once")
+        assertFalse(Regex("if\\s*\\(\\s*holdForLock\\s*\\)").containsMatchIn(code(activity)), "no captured value decides it")
     }
 
     @Test

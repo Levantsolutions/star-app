@@ -16,7 +16,8 @@ import os
 import re
 import subprocess
 
-from common import shown_resources, ROOT, decoded, finish, read_text, rel, tracked_files
+from common import (shown_resources, ROOT, decoded, finish, markdown_read, properties_read, read_bytes, read_text, rel,
+                    templates_joined, tracked_files, tracked_links)
 
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
@@ -49,6 +50,14 @@ def binary_contains_word(data: bytes) -> bool:
     return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
+# D-270: a bidi embedding, override or isolate written as the character itself reorders how the text is shown, so a
+# reader sees other code than what is compiled (Trojan Source, CVE-2021-42574); an escape (`\u202E`) shows itself.
+BIDI_CONTROL = re.compile("[\u202a-\u202e\u2066-\u2069]")
+# D-270: an XML document type with declarations (an internal subset, or an external DTD by SYSTEM or PUBLIC) can define
+# entities, which no gate reads as the text they stand for (`<!ENTITY a "..."> &a;`); no file of the app needs one, so
+# one is a finding in every markup file. A bare `<!DOCTYPE html>` declares nothing and passes.
+DTD = re.compile(r"<!ENTITY\b|<!DOCTYPE\b[^>\[]*(?:\[|\b(?:SYSTEM|PUBLIC)\b)", re.I)
+DTD_SUFFIXES = (".xml", ".svg", ".html", ".htm", ".xhtml", ".plist", ".xib", ".storyboard", ".xsd", ".xsl")
 XML_MARKUP = re.compile(r"<!\[CDATA\[|\]\]>|<[^<>]*>")
 MARKUP_SUFFIXES = (".xml", ".svg", ".html", ".htm")
 
@@ -93,7 +102,11 @@ def main() -> None:
     args = ap.parse_args()
     problems: list[str] = []
 
-    for path in tracked_files():
+    files = tracked_files()
+    for path in tracked_links(files):
+        problems.append(f"{rel(path)}: a symbolic link, which the gates read as its target's path while a build "
+                        f"follows it; commit the file itself (D-270)")
+    for path in files:
         if contains_word(rel(path)):
             problems.append(f"path contains the earlier name: {rel(path)}")
         text = read_text(path)
@@ -101,16 +114,29 @@ def main() -> None:
         if text is not None and "\x00" in text and binary_contains_word(text.encode("utf-8")):
             problems.append(f"file with NUL characters contains the earlier name: {rel(path)}")
         if text is None:
-            data = path.read_bytes() if path.exists() else b""
+            data = read_bytes(path) or b""
             if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
+        bidi = BIDI_CONTROL.search(text)
+        if bidi:
+            problems.append(f"{rel(path)}:{text.count(chr(10), 0, bidi.start()) + 1}: a bidi control character written "
+                            f"as is (U+{ord(bidi.group()):04X}), which reorders what a reader sees; write it as an escape")
+        if path.suffix.lower() in DTD_SUFFIXES and DTD.search(text):
+            problems.append(f"{rel(path)}: an XML document type that can declare entities, which the gates do not read; "
+                            f"remove it (D-270)")
         lines = [n for n, line in enumerate(text.splitlines(), 1) if contains_word(line)]
         problems += [f"{rel(path)}:{n}" for n in lines]
         if not lines and path.suffix.lower() == ".xml" and contains_word(shown_resources(text)):
             problems.append(f"{rel(path)}: contains the earlier name as the app shows its resources")  # review A8b
         elif not lines and path.suffix.lower() in MARKUP_SUFFIXES and contains_word(shown_by_markup(text)):
             problems.append(f"{rel(path)}: contains the earlier name once its XML markup is read")
+        elif not lines and path.suffix.lower() in (".md", ".markdown") and contains_word(markdown_read(text)):
+            problems.append(f"{rel(path)}: contains the earlier name as the Markdown is shown")  # D-270
+        elif not lines and contains_word(templates_joined(text)):
+            problems.append(f"{rel(path)}: contains the earlier name once its templates' constants are put in")  # D-270
+        elif not lines and path.suffix.lower() == ".properties" and contains_word(properties_read(text)):
+            problems.append(f"{rel(path)}: contains the earlier name once its continued lines are joined")  # D-270
 
     branch = args.branch or subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
                                            capture_output=True, text=True).stdout.strip()
@@ -118,9 +144,11 @@ def main() -> None:
         problems.append("branch name contains the earlier name")
 
     if args.commits:
-        log = subprocess.run(["git", "log", "--format=%H%n%B", args.commits], cwd=ROOT,
-                             capture_output=True, text=True, check=True).stdout
-        if contains_word(log):
+        read = subprocess.run(["git", "log", "--format=%H%n%B", args.commits], cwd=ROOT, capture_output=True, text=True)
+        log = read.stdout
+        if read.returncode:  # a range git cannot read is no pass (D-270): fail closed, never a crash or a silent skip
+            problems.append(f"the commit range {args.commits} cannot be read (fetch it, or pass a range git knows)")
+        elif contains_word(log):
             problems.append(f"a commit message in {args.commits} contains the earlier name")
 
     finish("Name gate", problems)
