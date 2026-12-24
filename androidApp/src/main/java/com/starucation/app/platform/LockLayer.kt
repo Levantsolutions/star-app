@@ -148,7 +148,16 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
      * the new key and the seal, which would leave the session stored in the clear. Null when the phone cannot make the key.
      */
     @Synchronized
-    fun turnOnAndSeal(name: String, plain: String): String? = if (turnOn()) seal(name, plain) else null
+    @Suppress("TooGenericExceptionCaught")
+    fun turnOnAndSeal(name: String, plain: String): String? {
+        if (!turnOn()) return null
+        // A seal that fails after the new key is its own failure, never a failed turn-on (the liaison's L2, D-249): the
+        // caller then writes nothing, rather than the session in the clear.
+        return try { seal(name, plain) } catch (e: Exception) { throw SealFailed(e) }
+    }
+
+    /** The new data key is on and open, but sealing under it failed: nothing is to be written (D-249). */
+    class SealFailed(cause: Throwable) : IllegalStateException("the value could not be sealed", cause)
 
     /** [seal], or null when the layer is locked at that moment (closed from another thread). */
     @Synchronized

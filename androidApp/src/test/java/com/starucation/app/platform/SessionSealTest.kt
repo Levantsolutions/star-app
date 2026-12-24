@@ -2,6 +2,7 @@ package com.starucation.app.platform
 
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -21,6 +22,27 @@ class SessionSealTest {
         assertEquals("{token}", seal.sessionFromStore("sessions", stored.text))
         lock.close()
         assertNull(seal.sessionFromStore("sessions", stored.text))
+    }
+
+    @Test
+    fun aSealThatFailsAfterTheNewKeyWritesNothingInTheClear() {
+        // The liaison's L2 on D-249: the new key is made, then its seal fails (here the IV's random). The call fails, so
+        // nothing of the session is written; it is never handed back in the clear. The layer stays on and consistent.
+        val failsSecond = object : java.security.SecureRandom() {
+            var calls = 0
+            override fun nextBytes(bytes: ByteArray) {
+                if (++calls == 2) error("no entropy for the IV")
+                super.nextBytes(bytes)
+            }
+        }
+        val layer = LockLayer(keys, MapEntries(), failsSecond)
+        val sealing = SessionSeal(layer) { offlineCleared++ }
+        assertFailsWith<LockLayer.SealFailed> { sealing.session(wanted = true, name = "sessions", text = "{token}") }
+        assertTrue(layer.active(), "the layer stays on, with the new key")
+        assertTrue(layer.isOpen())
+        assertEquals(1, offlineCleared, "the offline copy, unreadable under the new key, goes")
+        // The next save seals as usual.
+        assertTrue(sealing.session(wanted = true, name = "sessions", text = "{token}").sealed)
     }
 
     @Test

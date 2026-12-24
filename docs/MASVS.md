@@ -199,10 +199,12 @@ What is in place:
   clock set backwards counts as away (D-010, D-029). Nothing of the session is drawn while locked. (22 Dec line
   numbers in `MainActivity.kt` dropped: the prompt has moved.)
 - Several windows (D-249): the key closes when the last window that shows the session, or has an unlock or a sign-in's
-  save on its way, closes for good, and when a save or an unlock ends with no such window; a new window then opens on
-  the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`); a
+  save on its way, closes for good, and when a save or an unlock ends with no such window (a window still starting is
+  not a holder: it then lands on its lock, fail-safe; the start's reseal is not one either, a gap fixed by D-263); a new
+  window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`); a
   window's kept lock survives its remake and another window's unlock; the lock button asks again after a system cancel
-  (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`). The registry of
+  (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`); a seal that fails after a new key writes
+  nothing, never the session in the clear (`AT/platform/SessionSealTest.kt`). The registry of
   windows is in memory only and fails closed: a new process starts with the key closed.
 
 What is missing:

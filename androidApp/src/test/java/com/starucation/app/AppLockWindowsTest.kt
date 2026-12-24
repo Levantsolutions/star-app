@@ -152,6 +152,30 @@ class AppLockWindowsTest {
     }
 
     @Test
+    fun aSaveThatEndedHoldsTheKeyNoMore() {
+        // The liaison's L3 (R17) on D-249: B signs in (its save seals under a new key), then locks. A starts on the lock,
+        // unlocks, and closes for good. B's save is long done, so B holds nothing: the key closes.
+        val fake = LockFake(null, sealed = false, open = false)
+        val io = HeldIo()
+        val b = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        signInUpToSave(b, fake, io)
+        fake.duringSave = { fake.sealed = true; fake.open = true }
+        repeat(5) { io.release(); idle() }
+        assertIs<Screen.Signed>(b.screen.value)
+        assertTrue(b.locking.lockNow()); idle()
+        assertFalse(fake.open, "B's lock closed the key")
+        val (a, aStore) = closable(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), a.screen.value)
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(a.screen.value)
+        aStore.clear(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        assertFalse(fake.open, "no window holds the key: B's save ended long ago")
+    }
+
+    @Test
     fun anUnlockWhoseReadIsNotShownClosesTheKeyItOpened() {
         // D-249 review L1: A's unlock reads a newer session (another window's sign-in saved it): it is not shown, and the
         // key A's prompt opened closes, as no window holds it.
