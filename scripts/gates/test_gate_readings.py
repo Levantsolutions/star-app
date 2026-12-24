@@ -1093,5 +1093,64 @@ class D270ArabicFormsTest(unittest.TestCase):
         self.assertFalse(code, out)
 
 
+class D270ScopeTest(unittest.TestCase):
+    """D-270: the gates' scopes come from settings.gradle(.kts): every included module, every source set but tests."""
+
+    LEAK = "fun f(child: P) = println(child.name)\n"
+
+    def test_test_sets_are_told_from_the_others(self):
+        for name in ("test", "androidTest", "testDebug", "androidTestDebug", "commonTest", "androidUnitTest", "iosArm64Test",
+                     "androidInstrumentedTest", "testFixtures", "testFixturesRelease", "freeTest"):
+            with self.subTest(name=name):
+                self.assertTrue(common.is_test_set(name))
+        for name in ("main", "debug", "release", "free", "freeDebug", "commonMain", "androidMain", "iosMain", "iosArm64Main",
+                     "contest", "latest", "attestation", "Test"):
+            with self.subTest(name=name):
+                self.assertFalse(common.is_test_set(name))
+
+    def test_settings_are_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "settings.gradle.kts").write_text('include(":shared", ":feature:x")\ninclude(\n    ":more",\n)\n'
+                                                      '// include(":ghost")\n/* include(":ghost2") */\n', encoding="utf-8")
+            (root / "settings.gradle").write_text("include ':groovy', ':two'\n", encoding="utf-8")
+            self.assertEqual({"shared", "feature/x", "more", "groovy", "two"}, common.settings_modules(root))
+        self.assertIn("baselineprofile", common.settings_modules())  # the repository's own settings
+        mods = {"androidApp", "feature/x"}
+        self.assertTrue(common.shipped_source("feature/x/src/release/kotlin/A.kt", mods))
+        self.assertTrue(common.shipped_source("iosApp/A.swift", mods))
+        for r in ("feature/x/src/test/A.kt", "feature/x/build.gradle.kts", "feature/y/src/main/A.kt", "androidApp/src/A.kt"):
+            with self.subTest(r=r):
+                self.assertFalse(common.shipped_source(r, mods))
+
+    def test_code_outside_the_old_scopes_is_read(self):
+        files = {"settings.gradle.kts": 'include(":feature:x")\n', "feature/x/src/main/kotlin/A.kt": self.LEAK,
+                 "androidApp/src/release/kotlin/B.kt": self.LEAK, "androidApp/src/free/kotlin/E.kt": self.LEAK,
+                 "shared/src/iosArm64Main/kotlin/C.kt": self.LEAK, "baselineprofile/src/main/kotlin/F.kt": self.LEAK,
+                 "androidApp/src/testDebug/kotlin/D.kt": self.LEAK, "shared/src/iosArm64Test/kotlin/G.kt": self.LEAK}
+        files["settings.gradle.kts"] = 'include(":feature:x", ":baselineprofile")\n'
+        import child_safety_gate
+        shipped = ("feature/x/src/main/kotlin/A.kt", "androidApp/src/release/kotlin/B.kt", "androidApp/src/free/kotlin/E.kt",
+                   "shared/src/iosArm64Main/kotlin/C.kt", "baselineprofile/src/main/kotlin/F.kt")
+        out = run_main(child_safety_gate, files)[1]
+        for r in shipped:
+            self.assertIn(f"{r}:1: logging", out)
+        out_p = run_main(privacy_gate, files)[1]
+        for r in shipped:
+            self.assertIn(f"{r}: logging in app code", out_p)
+        for r in ("D.kt", "G.kt"):
+            self.assertNotIn(r, out + out_p)
+        out_s = run_main(strings_gate, {"settings.gradle": "include ':feature'\n",
+                                        "androidApp/src/debug/kotlin/D.kt": 'fun x() { Text("Hello") }\n',
+                                        "feature/src/main/res/values/s.xml": '<resources><string name="a">الأسرة</string></resources>',
+                                        "feature/src/free/kotlin/A.kt": 'val s = "\\u0627\\u0644\\u0623\\u0633\\u0631\\u0629"\n'})[1]
+        self.assertIn("androidApp/src/debug/kotlin/D.kt:1: hard-coded user-facing text", out_s)
+        self.assertIn("feature/src/main/res/values/s.xml: contains الأسرة", out_s)
+        self.assertIn("feature/src/free/kotlin/A.kt: contains الأسرة", out_s)
+        out_t = run_main(privacy_gate, {"settings.gradle.kts": 'include(":feature")\n',
+                                        "feature/src/main/kotlin/T.kt": "import com.google.firebase.analytics.FirebaseAnalytics\n"})[1]
+        self.assertIn("feature/src/main/kotlin/T.kt: push, Firebase", out_t)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,3 +91,40 @@ def shown_resources(text: str) -> str:
         return ""
     return "\n".join(android_text(el) for el in root.iter() if el.tag in ("string", "item"))
 
+
+
+# D-270: the gates' scopes are read from settings.gradle(.kts), not written out, so a module, a build type, a flavour
+# or a target source set (src/release, src/debug, src/free, iosArm64Main) is read as soon as it exists. Every source
+# set that is not a test set is the module's own code (fail closed); iosApp/ (Swift, no Gradle module) ships too.
+_INCLUDE = re.compile(r"""\binclude\s*\(?((?:\s*,?\s*["'][^"'\n]*["'])+)""")
+_TEST_SET = re.compile(r"^(?:test|androidTest|testFixtures)(?:[A-Z][A-Za-z0-9]*)?$|^[a-z][A-Za-z0-9]*[a-z0-9]Test$")
+
+
+def settings_modules(root: pathlib.Path | None = None) -> set[str]:
+    """Each project included in settings.gradle(.kts), as its folder (`:a:b` is a/b), comments not read."""
+    root = root or ROOT
+    out = set()
+    for name in ("settings.gradle.kts", "settings.gradle"):
+        text = read_text(root / name) or ""
+        text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", decoded(text), flags=re.S)
+        for m in _INCLUDE.finditer(text):
+            out |= {p.strip(":").replace(":", "/") for p in re.findall(r"""["']([^"']*)["']""", m.group(1)) if p.strip(":")}
+    return out
+
+
+def is_test_set(name: str) -> bool:
+    """A source set only tests build: test, androidTest, testDebug, commonTest, androidUnitTest, iosArm64Test,
+    androidInstrumentedTest, testFixtures."""
+    return bool(_TEST_SET.search(name))
+
+
+def shipped_source(r: str, modules: set[str] | None = None) -> bool:
+    """[r] (a path relative to the repository) is the app's own source: in a module settings includes, under
+    src/<set>/ for a set that is not a test set, or in iosApp/."""
+    if r.startswith("iosApp/"):
+        return True
+    for m in (settings_modules() if modules is None else modules):
+        if r.startswith(m + "/src/"):
+            parts = r[len(m) + 5:].split("/")
+            return len(parts) > 1 and not is_test_set(parts[0])
+    return False

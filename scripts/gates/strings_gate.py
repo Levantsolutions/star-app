@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import android_text, shown_resources, ROOT, decoded, finish, read_text, rel, tracked_files
+from common import android_text, shown_resources, ROOT, decoded, finish, read_text, rel, settings_modules, shipped_source, tracked_files
 
 RES = ROOT / "androidApp/src/main/res"
 EN = RES / "values/strings.xml"
@@ -221,18 +221,20 @@ def main() -> None:
             if language in INFORMAL and any(INFORMAL[language].search(t) for t in texts):
                 problems.append(f"{language} {k}: informal 'you'; use the formal register")
 
+    modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
+    code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/",)
     for path in tracked_files():
         r = rel(path)
         text = read_text(path)
         if text is None:
             continue
-        if path.suffix == ".kt" and r.startswith("androidApp/src/main/"):
+        if path.suffix == ".kt" and r.startswith("androidApp/") and shipped_source(r, modules):  # src/debug too (D-270)
             for n in hard_coded_lines(text):
                 problems.append(f"{r}:{n}: hard-coded user-facing text; use a string resource")
-        if r.startswith(("androidApp/", "shared/", "iosApp/")):
+        if r.startswith(code_roots):
             # What ships is read as the build reads it too (D-243); a test may spell a forbidden word in escapes to
             # check it is absent (DemoDatasetTest).
-            shown = decoded(text) if re.search(r"/src/(main|commonMain|androidMain|iosMain)/|^iosApp/", r) else text
+            shown = decoded(text) if shipped_source(r, modules) else text
             if path.suffix == ".xml" and "/res/values" in r:
                 shown += "\n" + shown_resources(text)  # inline markup and aapt2's escapes read (review A8b)
             for word, why in forbidden_arabic(text if shown == text else text + "\n" + shown):

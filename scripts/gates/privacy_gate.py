@@ -18,7 +18,7 @@ import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from common import ROOT, decoded, finish, read_text, rel, tracked_files
+from common import ROOT, decoded, finish, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
@@ -666,6 +666,8 @@ def main() -> None:
             problems.append("androidApp/src/main/AndroidManifest.xml: must remove the library's FirebaseMessagingService (D-103)")
 
     allowed = listed(PERMISSIONS)
+    modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
+    code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/", "gradle/")
     for path in tracked_files():
         r = rel(path)
         if SECRET_NAMES.search(r):
@@ -674,7 +676,7 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
-        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
+        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(code_roots) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
             low = (source + "\n" + decoded(source)).lower()  # as written and decoded (review A8f), as no_ai reads
@@ -682,7 +684,7 @@ def main() -> None:
                 if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
-            if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
+            if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
                 if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
