@@ -222,10 +222,21 @@ class AppViewModel @VisibleForTesting constructor(
             // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
             // crashing at every start; nothing of the session is shown.
             @Suppress("TooGenericExceptionCaught")
-            val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
+            suspend fun open() = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
                 throw e
             } catch (ignored: Exception) {
                 Screen.SignIn(again = true)
+            }
+            // A whole-store wipe while this start read its lock (told only to windows past Starting) left nothing of
+            // that session: it reads again, as a fresh start would (re-check L13). Twice at most, then it stays.
+            var wipesAt = graph.sessionLock.wipes
+            var opened = open()
+            repeat(2) {
+                if (opened is Screen.Locked && graph.sessionLock.wipes != wipesAt) {
+                    wipesAt = graph.sessionLock.wipes
+                    lockedAtStartKey = null
+                    opened = open()
+                }
             }
             if (_screen.value == Screen.Starting) _screen.value = shownAtStart(opened) ?: opened
         }
@@ -483,9 +494,12 @@ class AppViewModel @VisibleForTesting constructor(
                     // Another window's sign-out or refusal of this account (or a wipe of the store) landed while it was
                     // saved: it is never entered, and what its save wrote goes (review CC-4).
                     if (endedSince(session, endsAt)) {
-                        withContext(io) { graph.clearSession(session.token) }
-                        // A window that started meanwhile may show it: told too (re-check M1).
-                        graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
+                        // Not cancelled by the window closing (re-check M1): the clear and its tell always run.
+                        withContext(NonCancellable) {
+                            withContext(io) { graph.clearSession(session.token) }
+                            // A window that started meanwhile may show it: told too (re-check M1).
+                            graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
+                        }
                         // A sign-in still waiting on its screen asks again, never left busy.
                         if (_screen.value === from) { flow = newFlow(); _screen.value = Screen.SignIn(again = true) }
                         return@withLock
@@ -763,6 +777,12 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         init {
+            // The wipe's session is left behind once the screen moves on from signing in again, or a session is entered
+            // (re-check L5): a later refusal's end for it then moves nothing.
+            viewModelScope.launch { _screen.collect { if (it != Screen.SignIn(again = true)) leftByWipe = null } }
+        }
+
+        init {
             // A session ended in another window (D-230: a 401, an expiry, a sign-out, a refusal, the key gone at the lock).
             // A window showing it leaves it as that window did, so it never stays in memory, unsealed, under a screen-only
             // lock; one on its lock goes there at its unlock. Only ends after this window began count (news only). A
@@ -784,10 +804,12 @@ class AppViewModel @VisibleForTesting constructor(
             if (end.tokenKey == SessionEnd.WIPED) {
                 when (val now = _screen.value) {
                     is Screen.Signed -> if (!graph.sessionLock.sessionLive(now.session.token)) {
-                        leftByWipe = LockedKeys.of(now.session)
                         _screen.value = leave(end)
+                        // Only a refusal's wipe is followed by that refusal's own end (re-check L5).
+                        if (end.cause == SessionEnd.Cause.REFUSED) leftByWipe = LockedKeys.of(now.session)
                     }
-                    is Screen.Locked -> endedWhileLocked = end
+                    // A sign-out or refusal told before stands over a later 401-like wipe (CC-6, re-check L4).
+                    is Screen.Locked -> endedWhileLocked = end.over(endedWhileLocked)
                     else -> Unit
                 }
                 return
@@ -817,7 +839,7 @@ class AppViewModel @VisibleForTesting constructor(
                 is Screen.Locked -> if (endsLocked(end) &&
                     !(end.cause == SessionEnd.Cause.ENDED && end.tokenKey == newSessions.replacingToken?.let(Refusals::tokenKey))
                 ) {
-                    endedWhileLocked = end
+                    endedWhileLocked = end.over(endedWhileLocked)
                 }
                 else -> Unit
             }
@@ -830,6 +852,7 @@ class AppViewModel @VisibleForTesting constructor(
          */
         private fun leave(end: SessionEnd): Screen {
             endedWhileLocked = null
+            leftByWipe = null
             account.reset()
             recoveryHint.clear()
             // Kept work and the concern go. The concern is one per process, so this also clears one being written by the

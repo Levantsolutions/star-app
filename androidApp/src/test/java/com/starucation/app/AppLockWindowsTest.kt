@@ -3,6 +3,7 @@ package com.starucation.app
 import android.app.Application
 import android.os.Looper
 import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Refusals
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.api.MobileApi
@@ -248,7 +249,7 @@ class AppLockWindowsTest {
         val io = HeldIo()
         val m = starting(fake, io) {
             holdWork(it)
-            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount(Refusals.tokenKey("T"))
         }
         val seen = mutableListOf<Screen>()
         val w = watch(m, seen)
@@ -260,6 +261,21 @@ class AppLockWindowsTest {
         assertTrue(m.screen.value == Screen.Locked(Role.TEACHER) || m.screen.value == Screen.SignIn(again = true), "${m.screen.value}")
         assertEquals(0, fake.offlineWrites, "nothing of it written")
         assertWorkDropped(m)
+    }
+
+    @Test
+    fun aToldLockWithTheSessionUnsealedAndNoWipeStillStartsOnTheLock() {
+        // Re-check L9: the told term alone. Another window locks and the session reads as unsealed (as after a reseal
+        // turning the lock off), with no wipe: a lock was told under the read, so this start lands on its lock.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = starting(fake, io) {
+            holdWork(it)
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sealed = false
+        }
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.offlineWrites, "nothing of it written")
     }
 
     @Test
@@ -285,7 +301,7 @@ class AppLockWindowsTest {
         fake.open = true
         fake.duringRead = {
             holdWork(m)
-            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount(Refusals.tokenKey("T"))
         }
         val seen = mutableListOf<Screen>()
         val w = watch(m, seen)

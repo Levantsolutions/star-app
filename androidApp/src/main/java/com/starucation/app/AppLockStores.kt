@@ -147,6 +147,8 @@ class AppLockStores internal constructor(
 
     override fun sessionLive(token: String): Boolean = saves.live(token)
 
+    override val wipes: Int get() = saves.wipes
+
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
     // Every close tells the windows (D-230): a lock's, a stale unlock's (D-217) and a password change's saved under the
@@ -319,7 +321,7 @@ internal class ProcessWindowTells : WindowTells {
     override val sessionEnds: StateFlow<List<SessionEnd>> = ends
 
     // A few only (D-230): each window acts on news at once; an older end matches no session still shown. A token's
-    // newest end replaces its earlier one.
+    // newest end replaces its earlier one; each store-wide end stays its own entry (re-check L4).
     override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?, account: String?) =
         ends.update { list ->
             val seq = (list.lastOrNull()?.seq ?: 0) + 1
@@ -329,7 +331,7 @@ internal class ProcessWindowTells : WindowTells {
             val earlier = list.lastOrNull { it.tokenKey == tokenKey && tokenKey != SessionEnd.WIPED }
                 ?.takeIf { it.cause != SessionEnd.Cause.ENDED && cause == SessionEnd.Cause.ENDED }
             val end = earlier?.copy(seq = seq) ?: SessionEnd(seq, tokenKey, cause, refusal, account)
-            (list.filter { it.tokenKey != tokenKey } + end).takeLast(ENDS_KEPT)
+            (list.filter { it.tokenKey != tokenKey || tokenKey == SessionEnd.WIPED } + end).takeLast(ENDS_KEPT)
         }
 
     private companion object {

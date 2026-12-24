@@ -244,13 +244,16 @@ class SessionEndRaceTest {
         assertEquals(SessionEnd.Cause.SIGNED_OUT, k10.cause, "the sign-out is kept (CC-6)")
         assertEquals("acct", k10.account)
         assertEquals(seqs.max() + 2, k10.seq, "with the newest seq")
-        assertTrue(Refusals.tokenKey("T").length == 64)
-        // The store-wide end is shared by every wipe: a later wipe keeps its own cause, never an earlier sign-out's.
+        // A refusal after a sign-out of one token: the refusal is kept (re-check L10).
+        tells.noteSessionEnd("k9", SessionEnd.Cause.SIGNED_OUT, account = "acct")
+        tells.noteSessionEnd("k9", SessionEnd.Cause.REFUSED, account = "acct")
+        assertEquals(SessionEnd.Cause.REFUSED, tells.sessionEnds.value.single { it.tokenKey == "k9" }.cause)
+        // Each store-wide end is its own entry, with its own cause and account (re-check L4).
         tells.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.SIGNED_OUT, account = "acct")
         tells.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED)
-        val wiped = tells.sessionEnds.value.single { it.tokenKey == SessionEnd.WIPED }
-        assertEquals(SessionEnd.Cause.ENDED, wiped.cause)
-        assertEquals(null, wiped.account)
+        val wiped = tells.sessionEnds.value.filter { it.tokenKey == SessionEnd.WIPED }
+        assertEquals(listOf(SessionEnd.Cause.SIGNED_OUT, SessionEnd.Cause.ENDED), wiped.map { it.cause })
+        assertEquals(listOf("acct", null), wiped.map { it.account })
     }
 
     @Test

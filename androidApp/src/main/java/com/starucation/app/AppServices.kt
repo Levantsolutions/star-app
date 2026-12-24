@@ -116,6 +116,9 @@ interface SessionLock : WindowTells {
      */
     val learntKey: String? get() = null
 
+    /** Whole-store wipes so far in this run (D-230 re-check L13): a start that saw one under its read reads again. */
+    val wipes: Int get() = 0
+
     /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
     fun sessionLive(token: String): Boolean = true
 
@@ -201,6 +204,10 @@ data class SessionEnd(
 
     /** One-way key only, but kept out of any text all the same. */
     override fun toString() = "SessionEnd($seq, $cause)"
+
+    /** This end, unless [earlier] is a sign-out or refusal and this a 401 or expiry: that one stands (CC-6, re-check L4). */
+    fun over(earlier: SessionEnd?): SessionEnd =
+        earlier?.takeIf { it.cause != Cause.ENDED && cause == Cause.ENDED } ?: this
 
     companion object {
         /**

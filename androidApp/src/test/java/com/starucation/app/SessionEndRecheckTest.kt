@@ -13,10 +13,12 @@ import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.Refusals
 import com.starucation.app.ui.Screen
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.Refusal
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
 import com.starucation.core.net.HttpResponse
+import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -67,6 +69,20 @@ class SessionEndRecheckTest {
         m.signIn("someone", "secret"); idle()
         m.submitCode("123456"); idle()
     }
+
+    /** A on its lock, B unlocked and showing the session (D-227). */
+    private fun lockedAndShown(fake: LockFake): Pair<AppViewModel, AppViewModel> {
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(b.locking.lockNow()); idle()
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(b.screen.value)
+        assertIs<Screen.Locked>(a.screen.value)
+        return a to b
+    }
+
+    private val account = AccountKeys.account(AccountScope.person(session))
 
     private val key: Aead by lazy {
         AeadConfig.register()
@@ -233,5 +249,152 @@ class SessionEndRecheckTest {
             "sessionStore.write(SESSIONS, stored)",
         ).map { save.indexOf(it) }
         assertTrue(order.all { it >= 0 } && order == order.sorted(), "the save's order (L1): $order")
+    }
+    @Test
+    fun theSendersTellTheirTokensEnd() {
+        // M5: a sign-out tells its token's end with the account, and the key gone at the lock tells its token's end.
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        b.signOut(session); idle()
+        val out = fake.sessionLock.sessionEnds.value.single { it.tokenKey == Refusals.tokenKey("T") }
+        assertEquals(SessionEnd.Cause.SIGNED_OUT, out.cause)
+        assertEquals(account, out.account)
+        val f2 = LockFake(session, sealed = true, open = true)
+        val (a, _) = lockedAndShown(f2)
+        assertTrue(a.locking.keyGone()); idle()
+        assertEquals(SessionEnd.Cause.ENDED, f2.sessionLock.sessionEnds.value.single { it.tokenKey == Refusals.tokenKey("T") }.cause)
+    }
+
+    @Test
+    fun aKeyLessSignOutThenAnotherPersonsSignInThenTheKeyGoneWipesNothingOfThem() {
+        // M4, the key-less form of the race test's sign-out order: Y's session stays saved and shown.
+        val fake = LockFake(session, sealed = true, open = true)
+        val (a, b) = lockedAndShown(fake)
+        fake.noKey = true
+        b.signOut(session); idle()
+        fake.sealed = false
+        signInAgain(b, fake, "TY", "u2")
+        assertTrue(a.locking.keyGone()); idle()
+        assertEquals("TY", fake.saved?.token)
+        assertEquals(0, fake.accountFilesWiped)
+        assertEquals("TY", (b.screen.value as? Screen.Signed)?.session?.token)
+        assertEquals(Screen.Welcome, a.screen.value, "where the sign-out went")
+    }
+
+    @Test
+    fun aKeyLessWipeToldAtTheLockSendsItsUnlockOnUnreadWithNothingMoreWiped() {
+        // M4, the locked half of the store-wide end: two windows on a key-less lock, neither knowing its key; C's "Sign in
+        // again instead" wipes the store, and A's unlock goes to sign in again, unread, wiping nothing more.
+        val fake = LockFake(session, sealed = true, open = false)
+        fake.noKey = true
+        val a = vm(fake)
+        val c = vm(fake)
+        assertIs<Screen.Locked>(a.screen.value)
+        assertTrue(c.locking.keyGone()); idle()
+        assertEquals(1, fake.accountFilesWiped)
+        val reads = fake.reads
+        a.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertEquals(reads, fake.reads, "unread")
+        assertEquals(1, fake.accountFilesWiped, "nothing more wiped")
+    }
+
+    @Test
+    fun savingTheSameTokenAgainTellsNothing() {
+        // M6 on the real graph: a save of the shown token tells no end, and its window keeps it.
+        val g = graph()
+        g.saveSession(real(g, "token-1"))
+        val b = vm(g)
+        assertIs<Screen.Signed>(b.screen.value)
+        val before = g.sessionLock.sessionEnds.value
+        g.saveSession(real(g, "token-1")); idle()
+        assertEquals(before, g.sessionLock.sessionEnds.value)
+        assertIs<Screen.Signed>(b.screen.value)
+    }
+
+    @Test
+    fun aSignOutToldAtTheLockStandsOverALaterWipesEnd() {
+        // L4: X signs out while A is on X's lock, then another lock's wipe tells the store-wide end of a 401's kind: A's
+        // unlock goes where the sign-out went.
+        val fake = LockFake(session, sealed = true, open = true)
+        val (a, b) = lockedAndShown(fake)
+        b.signOut(session); idle()
+        fake.sessionLock.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED); idle()
+        a.locking.unlocked(); idle()
+        assertEquals(Screen.Welcome, a.screen.value)
+    }
+
+    @Test
+    fun aWipeWithNoRefusalThenARefusalOfItsSessionStaysOnSignInAgain() {
+        // L5: the wipe named no refusal, so a later refusal of the session it ended moves nothing.
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        fake.sessionLock.forgetLockedSession(Refusals.tokenKey("T")); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.REFUSED, Refusal.STUDENT_WEB_ONLY, account); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+    }
+
+    @Test
+    fun aRefusalsWipeThenAnotherAccountsRefusalLeavesTheWindowOnSignInAgain() {
+        // L11: B showed u2's T2, which a refusal's wipe ended; u1's refusal that follows is not B's.
+        val u2 = session.copy(token = "T2", me = Me("u2", "Person", Role.GUARDIAN, "River School", null))
+        val fake = LockFake(u2, sealed = false, open = true)
+        val b = vm(fake)
+        fake.dead += "T2"
+        fake.sessionLock.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.REFUSED); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.REFUSED, Refusal.STUDENT_WEB_ONLY, account); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+    }
+
+    @Test
+    fun aStoreWideEndLeavesALiveTokenShown() {
+        // L7: the store-wide end moves only a window whose token it ended.
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        fake.sessionLock.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED); idle()
+        assertEquals("T", (b.screen.value as? Screen.Signed)?.session?.token)
+    }
+
+    @Test
+    fun aStartOnItsLockReadsAgainAfterAWholeStoreWipeUnderItsRead() {
+        // L13: another window's whole-store wipe lands after this start found its lock: it reads again, and finds nothing.
+        val fake = LockFake(session, sealed = true, open = false)
+        fake.afterLockedRead = { fake.sessionLock.forgetLockedAccount(Refusals.tokenKey("T")) }
+        val a = vm(fake)
+        assertEquals(1, fake.accountFilesWiped)
+        assertFalse(a.screen.value is Screen.Locked, "${a.screen.value}")
+    }
+
+    @Test
+    fun aSignInEndedUnderItsSaveTellsAWindowThatStartedOnIt() {
+        // M1 (T-M7): the account's sign-out is told during B's save, and C starts on the saved T2 after it: B's clear
+        // tells, so C leaves T2; B asks to sign in again.
+        val fake = LockFake(null, sealed = false, open = true)
+        val b = vm(fake)
+        var c: AppViewModel? = null
+        fake.duringSave = {
+            fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.SIGNED_OUT, account = account)
+            c = vm(fake)
+        }
+        signInAgain(b, fake, "T2", "u1")
+        assertEquals("T2", fake.clearedFor.lastOrNull())
+        assertFalse(c!!.screen.value is Screen.Signed, "${c!!.screen.value}")
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+    }
+
+    @Test
+    fun aSignInLeftUnderItsSaveTellsAWindowThatStartedOnIt() {
+        // M1 (T-M6): B leaves its sign-in while the save runs, and C starts on the saved T2: the clear of the left save
+        // tells, so C leaves T2.
+        val fake = LockFake(null, sealed = false, open = true)
+        val b = vm(fake)
+        var c: AppViewModel? = null
+        fake.duringSave = { b.backToWelcome(); c = vm(fake) }
+        signInAgain(b, fake, "T2", "u1")
+        assertEquals("T2", fake.clearedFor.lastOrNull())
+        assertFalse(c!!.screen.value is Screen.Signed, "${c!!.screen.value}")
+        assertEquals(Screen.Welcome, b.screen.value)
     }
 }
