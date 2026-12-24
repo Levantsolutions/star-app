@@ -18,6 +18,7 @@ import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 
+from name_gate import BINARY_SUFFIXES
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
@@ -134,7 +135,10 @@ def manifest_permissions(path):
 # Card numbers (owner rule for journey 14.5): demo data, the app's own words, the screenshot tests (which draw the
 # made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
 # them, that passes the Luhn check counts as a card number.
-CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
+# D-270 (F13, docs F8): every tracked text file, whatever its folder or suffix (the README, docs, the workflows, the
+# app's other source sets were outside the old list), except the two that must quote planted numbers: the gates' own
+# rules and tests, and the decision record that describes them.
+CARD_EXEMPT = ("scripts/gates/", "docs/DECISIONS.md")
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
 CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-]"  # not `_`: ids join numbers with it
 # Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
@@ -716,8 +720,9 @@ def main() -> None:
 
     for path in tracked_files():
         r = rel(path)
-        if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
+        if not r.startswith(CARD_EXEMPT) and path.suffix.lower() not in BINARY_SUFFIXES:
             text = text_of(path, problems, unreadable)
+
             numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
             # Decoded extras by place: a decoded finding is the same place as one as written when either's digits hold
             # the other's (decoding changes separators: NFKC turns a no-break or thin space into a space; re-check

@@ -1391,5 +1391,26 @@ class D270BranchTest(unittest.TestCase):
         self.assertNotIn("io.branch", out)  # a plain name in code is no reference
 
 
+class D270CardReachTest(unittest.TestCase):
+    """D-270 (F13, docs F8): the card scan reads every tracked text file but the gates' own and the decision record."""
+
+    CARD = "4242 4242 4242 4242"
+
+    def test_every_text_file_is_read(self):
+        names = ("README.md", "docs/guide.md", ".github/workflows/a.yml", "androidApp/src/debug/kotlin/A.kt",
+                 "shared/src/iosMain/kotlin/B.kt", "scripts/demo/data.csv", "androidApp/src/main/assets/x.html", "Notes")
+        code, out = run_main(privacy_gate, {n: f"paid with {self.CARD}\n" for n in names})
+        for n in names:
+            self.assertIn(f"{n}: looks like a card number", out)
+
+    def test_the_two_exempt_and_binaries_pass(self):
+        files = {"scripts/gates/test_x.py": f"x = '{self.CARD}'\n", "docs/DECISIONS.md": f"`{self.CARD}`\n",
+                 "androidApp/src/main/res/drawable/a.png": f"{self.CARD}".encode("ascii") + b"\xff\xfe"}
+        code, out = run_main(privacy_gate, files)
+        self.assertFalse(code, out)
+        code, out = run_main(privacy_gate, {"docs/other.md": b"\xff\xfe not text"})
+        self.assertIn("docs/other.md:", out)  # a text file that is not UTF-8 is still a finding
+
+
 if __name__ == "__main__":
     unittest.main()
