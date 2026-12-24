@@ -60,7 +60,13 @@ KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+
 KTS_NAME_GROUP = re.compile(r'\bname\s*=\s*"([^"$]+)"\s*,\s*group\s*=\s*"([^"$]+)"')
 # Groovy build scripts quote with ' too (re-verifier, D-243), and a settings script can declare a catalogue entry.
 DIRECT_SINGLE = re.compile(r"'([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^']*)?'")
-SETTINGS_LIBRARY = re.compile(r'\blibrary\s*\(\s*"[^"]*"\s*,\s*"([^"$]+)"\s*,\s*"([^"$]+)"')
+SETTINGS_LIBRARY = re.compile(r'''\blibrary\s*\(\s*(["'])[^"']*\1\s*,\s*(["'])([^"'$]+)\2\s*,\s*(["'])([^"'$]+)\4''')
+# Groovy's map notation, either order: implementation group: 'g', name: 'a' (re-verifier, D-243).
+GROOVY_MAP = re.compile(r'''\bgroup\s*:\s*(["'])([^"']+)\1\s*,\s*name\s*:\s*(["'])([^"']+)\3''')
+GROOVY_MAP_REVERSED = re.compile(r'''\bname\s*:\s*(["'])([^"']+)\1\s*,\s*group\s*:\s*(["'])([^"']+)\3''')
+# A build script's positional call: implementation("g", "a", "v").
+KTS_POSITIONAL = re.compile(r'\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|'
+                            r'debugImplementation|releaseImplementation|kapt|ksp)\s*\(\s*"([^"$:]+)"\s*,\s*"([^"$:]+)"')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
 LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
@@ -134,11 +140,18 @@ def luhn(digits: str) -> bool:
 
 
 def card_numbers(text: str) -> list:
+    """Card numbers in [text]: each run of digits and separators is read whole and, so digits after a card never hide
+    it (re-verifier, D-243: `4242 4242 4242 4242 / 12`), as every span of its digit groups with 13 to 19 digits."""
     found = []
     for m in CARD_RUN.finditer(text):
-        digits = re.sub(CARD_SEP, "", m.group(0))
-        if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
-            found.append(m.group(0))
+        run = m.group(0)
+        groups = [g for g in re.split(CARD_SEP + "+", run) if g]
+        spans = {run} | {"".join(groups[i:j]) for i in range(len(groups)) for j in range(i + 1, len(groups) + 1)}
+        for span in sorted(spans):
+            digits = re.sub(CARD_SEP, "", span)
+            if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
+                found.append(run)
+                break
     return found
 
 
@@ -167,7 +180,9 @@ def catalogue_modules(toml: str) -> list:
 def script_modules(kts: str) -> list:
     """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
     return (DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
-            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{g}:{n}" for g, n in SETTINGS_LIBRARY.findall(kts)])
+            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{m[2]}:{m[4]}" for m in SETTINGS_LIBRARY.findall(kts)]
+            + [f"{m[1]}:{m[3]}" for m in GROOVY_MAP.findall(kts)] + [f"{m[3]}:{m[1]}" for m in GROOVY_MAP_REVERSED.findall(kts)]
+            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)])
 
 
 def library_file_problems(paths: list) -> list:
@@ -190,7 +205,8 @@ def main() -> None:
     toml = TOML.read_text()
     modules = catalogue_modules(toml)
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
-    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML and "[libraries]" in (read_text(p) or "")):
+    # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read fails (fail closed).
+    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML and "libraries" in tomllib.loads(read_text(p) or "")):
         modules += catalogue_modules(read_text(other) or "")
     for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
         modules += script_modules(read_text(kts) or "")
@@ -227,7 +243,7 @@ def main() -> None:
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
                 # with one ("adjustment_requested", a platform status) is not a library reference.
-                if re.search(r'[":]' + re.escape(d) + r"(?![a-z_])", low):
+                if re.search(r'''[":']''' + re.escape(d) + r"(?![a-z_])", low):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
@@ -237,7 +253,8 @@ def main() -> None:
                 checked = low
                 for allowed_ref in PUSH_REFERENCES:
                     checked = checked.replace(allowed_ref, "")
-                if f'"{d}' in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
+                # Groovy and TOML quote with ' too: id 'com.google.gms.google-services' (re-verifier, D-243).
+                if f'"{d}' in checked or f"'{d}" in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
 
     for path in tracked_files():

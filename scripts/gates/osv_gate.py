@@ -91,6 +91,9 @@ def main() -> None:
     sys.argv = [a for a in sys.argv if a != "--strict"]
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
         n = write_shipped(pathlib.Path(sys.argv[2]))
+        if n == 0:
+            finish("OSV gate", ["no shipped dependency found in the lockfiles' release classpaths, so CI's scan would scan "
+                                "nothing; the configuration names in SHIPPED no longer match (D-243)"])
         print(f"OSV gate: wrote {n} shipped dependencies to {sys.argv[2]}")
         return
     tool = scanner()

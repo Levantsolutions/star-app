@@ -106,6 +106,9 @@ class NameGateReadingTest(unittest.TestCase):
                 self.assertFalse(name_gate.contains_word(text))
                 self.assertTrue(name_gate.contains_word(name_gate.shown_by_markup(text)))
         self.assertEqual('say "hi"', name_gate.shown_by_markup('<string>say \\"hi\\"</string>'))  # an escaped quote is shown
+        self.assertTrue(name_gate.contains_word(name_gate.shown_by_markup("<string>abcd<!-- a > b <c> -->efgh</string>")))
+        self.assertEqual("ab", name_gate.shown_by_markup("a<!-- x" + "<!-- y" * 3) + "b")  # an unclosed comment runs to the end
+        self.assertIn(".svg", name_gate.MARKUP_SUFFIXES)
 
     def test_a_text_file_that_is_not_utf8_fails(self):
         with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
@@ -150,8 +153,35 @@ class PrivacyGateReadingTest(unittest.TestCase):
         self.assertEqual(["g.six:f", "g.five:e", "g.seven:n"], privacy_gate.script_modules(kts))
         groovy = "implementation 'com.mixpanel.android:mixpanel-android:7.0'\nlibrary(\"m\", \"g.eight\", \"m\")"
         self.assertEqual(["com.mixpanel.android:mixpanel-android", "g.eight:m"], privacy_gate.script_modules(groovy))
+        forms = ("implementation group: 'g.nine', name: 'n', version: '1'\nimplementation name: 'o', group: 'g.ten'\n"
+                 "library('x', 'g.eleven', 'p')\nimplementation(\"g.twelve\", \"q\", \"1\")")
+        self.assertEqual({"g.nine:n", "g.ten:o", "g.eleven:p", "g.twelve:q"}, set(privacy_gate.script_modules(forms)))
+        tables = "[libraries.mp]\nmodule = \"io.unapproved:thing\"\n"
+        self.assertEqual(["io.unapproved:thing"], privacy_gate.catalogue_modules(tables))
         self.assertTrue(any("unreadable" in m for m in privacy_gate.catalogue_modules("[libraries]\nx = [\"g:a\"]\n")))
         self.assertTrue(privacy_gate.BUILD_SCRIPT.search("build.gradle") and privacy_gate.BUILD_SCRIPT.search("settings.gradle.kts"))
+
+    def test_a_groovy_build_script_is_scanned_for_trackers_and_push(self):
+        # Re-verifier, round 2: DENY and NOT_YET read single-quoted Groovy, and every build script is scanned.
+        import contextlib
+        import io
+        import sys
+        with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
+            script = pathlib.Path(d) / "build.gradle"
+            script.write_text("plugins { id 'com.google.gms.google-services' }\n"
+                              "dependencies { implementation group: 'com.mixpanel.android', name: 'mixpanel-android', version: '7.0' }\n")
+            saved, saved_argv = privacy_gate.tracked_files, sys.argv
+            privacy_gate.tracked_files, sys.argv = (lambda: [script]), ["gate"]
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                    privacy_gate.main()
+            finally:
+                privacy_gate.tracked_files, sys.argv = saved, saved_argv
+            text = out.getvalue()
+            self.assertIn("library not approved: com.mixpanel.android:mixpanel-android", text)
+            self.assertIn("tracking or analytics reference: mixpanel", text)
+            self.assertIn("waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): com.google.gms", text)
 
     def test_a_library_file_in_the_repo_fails(self):
         for path in ("androidApp/libs/tracker.aar", "libs/x.jar", "src/main/jniLibs/arm64-v8a/libtrack.so", "x.klib", "Y.AAR",
@@ -168,6 +198,11 @@ class PrivacyGateReadingTest(unittest.TestCase):
             with self.subTest(sep=repr(sep)):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
         self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
+        # Digits after a card never hide it (re-verifier, round 2): every span of the digit groups is read.
+        for text in ("4242 4242 4242 4242 / 12", "4242 4242 4242 4242 - 12", "4242-4242-4242-4242  12",
+                     "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242"):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
 
 
@@ -191,6 +226,14 @@ class OsvGateReadingTest(unittest.TestCase):
                 with self.assertRaises(SystemExit) as stop:
                     osv_gate.main()
                 self.assertEqual(1, stop.exception.code)
+                saved_argv = osv_gate.sys.argv
+                osv_gate.sys.argv = ["osv_gate.py", "--write-shipped", str(pathlib.Path(d) / "out.lockfile")]
+                try:
+                    with self.assertRaises(SystemExit) as stop:  # CI's step writes nothing and fails too
+                        osv_gate.main()
+                    self.assertEqual(1, stop.exception.code)
+                finally:
+                    osv_gate.sys.argv = saved_argv
             finally:
                 osv_gate.SHIPPED, osv_gate.scanner = saved_shipped, saved_scanner
 
@@ -213,6 +256,7 @@ class WiringTest(unittest.TestCase):
         # The helpers above are what each gate's main() calls; a fix left uncalled would pass the tests above.
         for gate, calls in ((name_gate, ["encoding_problems(path, text)", "contains_word(shown_by_markup(text))"]), (no_ai_gate, ["file_problems("]),
                             (privacy_gate, ["catalogue_modules(toml)", "catalogue_modules(read_text(other)", "BUILD_SCRIPT.search(p.name)",
+                                            "or BUILD_SCRIPT.search(path.name)", '".gradle")', '"libraries" in tomllib.loads(',
                                             "script_modules(", "library_file_problems(",
                                             "card_numbers(decoded(text))"]),
                             (strings_gate, ["hard_coded_lines(text)", "word in shown"]),

@@ -44,13 +44,28 @@ def binary_contains_word(data: bytes) -> bool:
     return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
-XML_MARKUP = re.compile(r"<!--.*?-->|<!\[CDATA\[|\]\]>|<[^<>]*>", re.S)
+XML_MARKUP = re.compile(r"<!\[CDATA\[|\]\]>|<[^<>]*>")
+MARKUP_SUFFIXES = (".xml", ".svg", ".html", ".htm")
+
+
+def _comments_read(text: str) -> str:
+    """XML comments removed in one pass (an unclosed one runs to the end), linear in the text's length."""
+    out, i = [], 0
+    while True:
+        j = text.find("<!--", i)
+        if j < 0:
+            return "".join(out) + text[i:]
+        out.append(text[i:j])
+        k = text.find("-->", j + 4)
+        if k < 0:
+            return "".join(out)
+        i = k + 3
 
 
 def shown_by_markup(text: str) -> str:
     """An XML file's text as a screen shows it (re-verifier, D-243): tags, comments and CDATA markers read away, and
     the quotes Android's resource compiler drops (an unescaped `"`), so `foo<b></b>bar` or `foo"b"ar` is one word."""
-    return XML_MARKUP.sub("", text).replace('\\"', "\x00").replace('"', "").replace("\x00", '"')
+    return XML_MARKUP.sub("", _comments_read(text)).replace('\\"', "\x00").replace('"', "").replace("\x00", '"')
 
 
 def encoding_problems(path, text: str | None) -> list:
@@ -87,7 +102,7 @@ def main() -> None:
             continue
         lines = [n for n, line in enumerate(text.splitlines(), 1) if contains_word(line)]
         problems += [f"{rel(path)}:{n}" for n in lines]
-        if not lines and path.suffix.lower() == ".xml" and contains_word(shown_by_markup(text)):
+        if not lines and path.suffix.lower() in MARKUP_SUFFIXES and contains_word(shown_by_markup(text)):
             problems.append(f"{rel(path)}: contains the earlier name once its XML markup is read")
 
     branch = args.branch or subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
