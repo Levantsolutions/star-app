@@ -174,7 +174,7 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 _LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
 # An exit that leaves only a declaration or a loop: inside a local function's body (`fun f() {`, `fun() {`), or, for
 # break and continue, a loop's block (round 2, item 8).
-_DECLARED_BODY = re.compile(r"\bfun\b[^{}=]*\)\s*(?::\s*[\w.<>?]+\s*)?\Z")  # the function's own block opener
+_DECLARED_BODY = re.compile(r"\bfun\b")  # read on the block's own statement: the function's own block opener (round 4)
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
 # What governs a statement holding a template: a condition anywhere on it (round 2, item 3).
 _GOVERNED = re.compile(r"\b(?:if|when|else|while|for|fun|class)\b|\?:|&&|\|\||\?\.")  # a declaration's default too
@@ -232,7 +232,10 @@ def secure_calls(source: str) -> tuple[list, list]:
             return False
         if b[q - 1] == "$":  # a template: run where its string is, when no condition governs that statement
             start = statement_start(q)
-            return not _GOVERNED.search(b[start:q]) and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip())
+            # A declaration's parameter list, also over lines (`fun g(\n a: String = "${...}"`), is no call (round 4).
+            lo = max(open_at + 1, q - 300, b.rfind("{", 0, q - 1) + 1, b.rfind("}", 0, q - 1) + 1)
+            return (not _GOVERNED.search(b[start:q]) and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip())
+                    and not re.search(r"\b(?:fun|class|constructor)\b", b[lo:q]))
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
@@ -245,7 +248,7 @@ def secure_calls(source: str) -> tuple[list, list]:
             head = b[max(0, k - 300):k]
             parent = stack[-1] if stack else (k, True, False, False)
             stack.append((k, parent[1] and runs_at_once(k), parent[2] or bool(_LOOP_HEAD.search(head)),
-                          parent[3] or bool(_DECLARED_BODY.search(head))))
+                          parent[3] or bool(_DECLARED_BODY.search(b[statement_start(k):k]))))
         elif c == "}":
             if stack:
                 stack.pop()

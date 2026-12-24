@@ -1865,5 +1865,30 @@ class D270ReVerify3Test(unittest.TestCase):
         self.assertEqual([], privacy_gate.dependency_problems('val s = """the dependencies"""', {"\0libs"})[0])
 
 
+class D270ReVerify4Test(unittest.TestCase):
+    """D-270's re-verifier, round 4: items 1 to 4 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_4(self):
+        for body in ('        fun g(\n            a: String = "${SecureWindow()}"\n        ) {}',  # 1
+                     '        class L(\n            val a: String = "${SecureWindow()}"\n        )',
+                     '        constructor(\n            a: String = "${SecureWindow()}"\n        )'):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        fun h(a: Int = 1) { if (c) { return } }\n        SecureWindow()",  # 3
+                     "        fun h(): Map<String, Int> { return m }\n        SecureWindow()",
+                     "        fun h(): () -> Unit { return {} }\n        SecureWindow()", '        foo(a, "${SecureWindow()}")'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        raw = 'val s = "' '""a""' '""; '  # a raw string ending in four quotes
+        for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"',  # 2
+                     "def s = '" "''a'b''" "'; def d = dependencies; def t = 'z'"):  # 4
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, {"\0libs"})[0])
+        self.assertTrue(privacy_gate.script_plugins(raw + 'apply<X>(); val t = "z"', {})[1])
+        self.assertEqual([], privacy_gate.dependency_problems("def s = '" "''the dependencies''" "'", {"\0libs"})[0])
+
+
 if __name__ == "__main__":
     unittest.main()
