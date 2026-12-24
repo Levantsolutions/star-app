@@ -157,6 +157,12 @@ class SessionEndRecheckTest {
         assertNull(g.sessionLock.learntKey)
         assertEquals("token-1", g.savedSession()?.token)
         assertEquals(Refusals.tokenKey("token-1"), g.sessionLock.learntKey, "learnt")
+        // And kept beside the session (D-249): the next process knows it without a read.
+        assertEquals(
+            Refusals.tokenKey("token-1"),
+            SecureStore(app, "session", null) { SecureStore.OpenedKeyset(key, usingKeystore = true) }.read(AppLockStores.SESSION_KEY),
+            "written beside it",
+        )
         g.sessionLock.forgetLockedAccount(null)
         assertNull(g.savedSession(), "its own session, wiped")
     }
@@ -197,6 +203,8 @@ class SessionEndRecheckTest {
         var seq = ends.value.lastOrNull()?.seq ?: 0
         g.sessionLock.forgetLockedAccount(Refusals.tokenKey("token-1")); idle()
         assertEquals(SessionEnd.Cause.ENDED, wipedSince(seq)?.cause, "forgetLockedAccount")
+        // One store-wide end, its nested forgetLockedSession's: a second took one of the few kept slots (D-249).
+        assertEquals(1, ends.value.count { it.tokenKey == SessionEnd.WIPED && it.seq > seq }, "forgetLockedAccount tells once")
         assertFalse(b.screen.value is Screen.Signed, "the window on the wiped token leaves")
         g.saveSession(real(g, "token-2"))
         seq = ends.value.last().seq
@@ -374,7 +382,11 @@ class SessionEndRecheckTest {
     }
 
     /** B signs in on held IO; [duringSave] runs in its save; C starts once the save is done and B's next IO is held. */
-    private fun signInWhileCStarts(fake: LockFake, duringSave: (AppViewModel) -> Unit): Triple<AppViewModel, AppViewModel, HeldIo> {
+    private fun signInWhileCStarts(
+        fake: LockFake,
+        whileHeld: (AppViewModel) -> Unit = {},
+        duringSave: (AppViewModel) -> Unit,
+    ): Triple<AppViewModel, AppViewModel, HeldIo> {
         val io = HeldIo()
         val b = AppViewModel(app, fake, io)
         repeat(3) { io.release(); idle() }
@@ -394,6 +406,7 @@ class SessionEndRecheckTest {
         assertTrue(saved, "saved")
         val c = vm(fake) // B's clear is held now
         assertEquals("T2", (c.screen.value as? Screen.Signed)?.session?.token, "C shows T2 while B's clear is held")
+        whileHeld(b)
         repeat(3) { io.release(); idle() }
         return Triple(b, c, io)
     }
@@ -420,6 +433,17 @@ class SessionEndRecheckTest {
         assertEquals("T2", fake.clearedFor.lastOrNull())
         assertFalse(c.screen.value is Screen.Signed, "${c.screen.value}")
         assertEquals(Screen.Welcome, b.screen.value)
+    }
+
+    @Test
+    fun aSignInLeftUnderItsSaveStillClearsAndTellsWhenItsWindowCloses() {
+        // D-249: as above, and B's window closes while its clear of the left save is held: the clear and its tell still run
+        // (NonCancellable), so C leaves T2 and nothing of it stays saved.
+        val fake = LockFake(null, sealed = false, open = true)
+        val (_, c) = signInWhileCStarts(fake, whileHeld = { it.viewModelScope.cancel() }) { it.backToWelcome() }
+        assertEquals("T2", fake.clearedFor.lastOrNull(), "cleared")
+        assertNull(fake.saved, "nothing saved")
+        assertFalse(c.screen.value is Screen.Signed, "${c.screen.value}")
     }
 
     @Test
@@ -525,6 +549,11 @@ class SessionEndRecheckTest {
         assertNull(graph().savedSession(), "a key-less store is wiped")
         val g = graph()
         g.saveSession(real(g, "token-2"))
+        // No key passed and none learnt (D-249): a keyed store is newer (another window keyed it after the lock's read),
+        // so it is left, as at the expired sealed start.
+        assertNull(g.sessionLock.learntKey)
+        g.sessionLock.forgetLockedSession(null)
+        assertEquals("token-2", g.savedSession()?.token, "no key: a keyed store is left")
         g.sessionLock.forgetLockedSession(Refusals.tokenKey("token-0"))
         assertEquals("token-2", g.savedSession()?.token, "another key: left")
         assertFalse(g.sessionLock.sessionLive("token-0"), "onlyFor's token ended")

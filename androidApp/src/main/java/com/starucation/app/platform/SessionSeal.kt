@@ -39,7 +39,8 @@ internal class SessionSeal(
     fun session(wanted: Boolean, name: String, text: String): Stored {
         if (wanted && lock.supported()) {
             // Sealed under the open data key, or a new one when the layer is locked or off (a sign-in).
-            val sealed = lock.sealOrNull(name, text) ?: if (turnOn()) lock.sealOrNull(name, text) else null
+            // The new key and its seal in one hold of the layer: a close between them never stores it in the clear (D-249).
+            val sealed = lock.sealOrNull(name, text) ?: turnOnAndSeal(name, text)
             if (sealed != null) return Stored(sealed, sealed = true)
         }
         // The lock key goes too when nothing was sealed yet (one made ahead at a sign-in for a person whose lock is off).
@@ -54,22 +55,30 @@ internal class SessionSeal(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun turnOn(): Boolean {
+    private fun turnOnAndSeal(name: String, text: String): String? {
         // Read before the new key: open under the old one only if that is still open, or in the clear if the layer was off.
         val carried = carry.takeOut()
         return try {
-            lock.turnOn().also { on ->
-                if (on) {
+            lock.turnOnAndSeal(name, text).also { sealed ->
+                if (sealed != null) {
                     clearOffline()
                     carry.putBack(carried)
                 }
             }
+        } catch (e: LockLayer.SealFailed) {
+            // The new key is on and open but the seal failed (the liaison's L2, D-249): as before D-249, nothing of the
+            // session is written, never in the clear; the layer stays on with the new key, the offline copy (unreadable
+            // under it) goes and what was carried goes back under it. The save fails, and the session stays in memory
+            // under the lock until it ends.
+            clearOffline()
+            carry.putBack(carried)
+            throw e
         } catch (ignored: Exception) {
             // The lock's own store refused its key, or the Keystore failed: no seal this time, nothing half made is kept;
             // what was carried goes back, in the clear, as the layer is off.
             lock.turnOff()
             carry.putBack(carried)
-            false
+            null
         }
     }
 

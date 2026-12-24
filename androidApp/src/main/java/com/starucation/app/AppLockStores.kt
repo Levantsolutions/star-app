@@ -34,14 +34,17 @@ class AppLockStores internal constructor(
     private val lockStore: SecureStore = SecureStore(context, "lock"),
     /** The account's checkouts, cache and downloads, wiped as sign-out wipes them (D-153). */
     private val wipeAccountFiles: () -> Unit,
-    /** The app lock's Keystore key; tests give a software one with the same contract. */
-    lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
+    /**
+     * Makes the lock layer over its entries: with the app lock's Keystore key and a secure random. Tests give a software
+     * key with the same contract, and a random that fails to reach a seal's failure (D-249 MED-1).
+     */
+    newLayer: (LockEntries) -> LockLayer = { LockLayer(AndroidLockKeys(context), it) },
     // What a window tells the others: one for the process, as the key is (D-227, D-230).
 ) : SessionLock, WindowTells by ProcessWindowTells() {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
-    val lock = LockLayer(lockKeys, object : LockEntries {
+    val lock = newLayer(object : LockEntries {
         override fun read(name: String) = lockStore.read(name)
         override fun write(name: String, value: String) = lockStore.write(name, value)
         override fun delete(name: String) = lockStore.delete(name)
@@ -127,9 +130,7 @@ class AppLockStores internal constructor(
     }
 
     /** Whether the saved session on disk is sealed: set when it is read at the start and at each save (E2). */
-    @Volatile private var savedSealed = false
-
-    fun noteSaved(sealed: Boolean) { savedSealed = sealed }
+    @Volatile internal var savedSealed = false
 
     /**
      * The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). No lock is told: nothing
@@ -160,6 +161,8 @@ class AppLockStores internal constructor(
 
     override val closes: Int get() = lock.closes
 
+    override val windows: KeyWindows = ProcessWindows(lock::isOpen, ::closeLock)
+
     // Under the account lock (re-check HIGH 1 (iii)): never the earlier session paired with a save's new key.
     override fun lockedSession(): LockedSession? = accountLock.withLock {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return@withLock null
@@ -178,7 +181,14 @@ class AppLockStores internal constructor(
     // A save on its way for the forgotten session writes nothing after this (D-152).
     // Only while the store holds the lock's own session, or one with no key (re-check HIGH 1 (ii)).
     override fun forgetLockedSession(onlyFor: String?) = accountLock.withLock {
-        val stored = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
+        forgetSession(onlyFor, runCatching { sessionStore.read(SESSION_KEY) }.getOrNull())
+    }
+
+    /**
+     * [forgetLockedSession] with the key [stored] beside the session as its caller read it: forgetLockedAccount passes
+     * its own read, so its rule and this one never read twice and differ (D-249 review L4).
+     */
+    private fun forgetSession(onlyFor: String?, stored: String?) = accountLock.withLock {
         val own = onlyFor ?: learntKey
         if (stored != null && stored != own) { own?.let(saves::endKey); return@withLock }
         saves.wipe {
@@ -210,7 +220,7 @@ class AppLockStores internal constructor(
             forgetChoice()
             runCatching { AccountKeys.forgetChildren(uiPrefs) } // whose is unknown: every last child goes (D-199)
             try { wipeAccountFiles() } finally {
-                try { forgetLockedSession(stored) } finally {
+                try { forgetSession(stored, stored) } finally {
                     // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
                     // account left behind then writes nothing (the owner check), sealed or not (D-153).
                     try { sessionStore.clear() } finally { offline.clear() }
@@ -218,7 +228,8 @@ class AppLockStores internal constructor(
             }
             // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
             RefusedMark.settle(uiPrefs)
-            noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED) // every window on a token it ended leaves (H1 (c))
+            // No store-wide end of its own (D-249): the forgetSession above, given this read's key as its own, always
+            // wipes and tells it first, and an exception there skips this line too; a second tell only took a slot.
         }
     }
 
@@ -337,5 +348,43 @@ internal class ProcessWindowTells : WindowTells {
     private companion object {
         /** How many ended sessions are kept for the other windows (D-230). */
         const val ENDS_KEPT = 8
+    }
+}
+
+/**
+ * The windows of the process (D-249), in memory only: each is its ViewModel, and nothing of the session is kept here. Lost
+ * with the process, it fails closed: a new process starts with the key closed and reads the kept lock from preferences.
+ * Called on the main thread, and from a save's end wherever it completes: synchronized.
+ */
+internal class ProcessWindows(private val keyOpen: () -> Boolean, private val closeKey: () -> Unit) : KeyWindows {
+    private val live = LinkedHashSet<SessionLock.Window>()
+    private val kept = HashSet<SessionLock.Window>()
+
+    @Synchronized
+    override fun opened(window: SessionLock.Window) { live += window }
+
+    /**
+     * A window closed for good (M1): the open key closes when no other window shows the session or has an unlock of its
+     * own on its way. A kept lock of the closed window stays in preferences (its window closed at the prompt), until an
+     * unlock in a window with no other kept lock lifts it.
+     */
+    @Synchronized
+    override fun closed(window: SessionLock.Window) {
+        live -= window
+        kept -= window
+        recheck()
+    }
+
+    /** The open key closes when no live window holds it: after a window closed, a save ended or an unlock ended. */
+    @Synchronized
+    override fun recheck() {
+        if (keyOpen() && live.none { it.holdsKey() }) closeKey()
+    }
+
+    /** CLAIM-1: whether a kept lock is to stay in preferences, after [window]'s own is kept or lifted. */
+    @Synchronized
+    override fun keep(window: SessionLock.Window, on: Boolean): Boolean {
+        if (on && window in live) kept += window else if (!on) kept -= window
+        return on || kept.isNotEmpty()
     }
 }
