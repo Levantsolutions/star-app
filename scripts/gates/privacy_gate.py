@@ -143,6 +143,7 @@ LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
 MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
 YEAR = re.compile(r"(19|20)\d\d")
+IBAN_START = re.compile(r"[A-Z]{2}(?=\d)")  # a country code right before the run
 
 
 def luhn(digits: str) -> bool:
@@ -172,6 +173,8 @@ def card_numbers(text: str) -> list:
     found = [m.group(0) for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
     found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     for m in LONG_RUN.finditer(text):
+        if IBAN_START.search(text, max(0, m.start() - 2), m.start() + 1):
+            continue  # an IBAN (`DE44 5001 …`): its check digits are not a card's (round 6); main's reading still applies
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
         total, k = sum(len(g) for g in groups), len(groups)
         # Only windows at the run's start or end (a card with a little before or after it), with at most four digits

@@ -232,7 +232,9 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "6911 7710 3724 5303 8423 8230",  # a card-shaped window only in the middle of a run is not read
                      "96 8555 3637 9363 9976 41",  # nor one with digits on both sides
                      "3303 9011 0756 9894 8271 0928",  # nor one with more than four digits beside it
-                     "2022 2018 2016 2001 2019 61"):  # nor a list of years, a short number after it
+                     "2022 2018 2016 2001 2019 61",  # nor a list of years, a short number after it
+                     "IBAN DE44 5001 0517 5407 3249 31",  # nor an IBAN (round 6)
+                     "9312 - 88323 - 89857 - 2558"):  # nor groups not shaped as a card is written
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
