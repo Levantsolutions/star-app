@@ -199,6 +199,14 @@ class PrivacyGateReadingTest(unittest.TestCase):
                 self.assertTrue(privacy_gate.library_file_problems([path]))
         self.assertEqual([], privacy_gate.library_file_problems(["gradle/wrapper/gradle-wrapper.jar", "a.kt"]))
 
+    def test_card_numbers_are_read_in_linear_time(self):
+        # Round 5: a long run of digit groups once took seconds (20,000 groups of four: 8.6 s).
+        import time
+        start = time.monotonic()
+        privacy_gate.card_numbers(" ".join(["4242"] * 20000))
+        privacy_gate.card_numbers(" ".join(["7"] * 50000))
+        self.assertLess(time.monotonic() - start, 2.0)
+
     def test_a_card_number_with_other_spaces_is_found(self):
         for sep in ("\u00a0", "\u2009", "\u202f", "\u2011", "\u2014", "\u2212"):
             with self.subTest(sep=hex(ord(sep))):
@@ -221,7 +229,10 @@ class PrivacyGateReadingTest(unittest.TestCase):
         for text in ("12 15 9 18 11 14 16 13 10 17 12 15", "01/02/2026 03/04/2026", "3 1 4 1 5 9 2 6 5 3 5 8 9 7 9",
                      "506 754 981 254 337 750 255 988", "28/05/2026 14/09/2026", "2022 2023 2024 2025 2026",
                      "1234_5678_9012_3456_7890", "4242_4242_4242_4242",
-                     "6911 7710 3724 5303 8423 8230"):  # a card-shaped window only in the middle of a run is not read
+                     "6911 7710 3724 5303 8423 8230",  # a card-shaped window only in the middle of a run is not read
+                     "96 8555 3637 9363 9976 41",  # nor one with digits on both sides
+                     "3303 9011 0756 9894 8271 0928",  # nor one with more than four digits beside it
+                     "2022 2018 2016 2001 2019 61"):  # nor a list of years, a short number after it
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn

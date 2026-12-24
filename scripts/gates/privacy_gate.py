@@ -173,14 +173,18 @@ def card_numbers(text: str) -> list:
     found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     for m in LONG_RUN.finditer(text):
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
-        for i in range(len(groups)):
-            for j in range(i + 1, min(len(groups), i + 5) + 1):
-                window, rest = groups[i:j], groups[:i] + groups[j:]
-                # At the run's start or end, with at most four digits beside it (`7 4242…`, `… / 12`), and not a list
-                # of years: a card with a little before or after it, not any window of a long run of numbers.
-                if ((i == 0 or j == len(groups)) and len("".join(rest)) <= 4 and card_shaped(window)
-                        and not all(YEAR.fullmatch(g) for g in window) and is_card("".join(window))):
-                    found.append(m.group(0))
+        total, k = sum(len(g) for g in groups), len(groups)
+        # Only windows at the run's start or end (a card with a little before or after it), with at most four digits
+        # beside, and not a list of years: linear in the run's length (round 5).
+        ends = [(0, j) for j in range(1, min(k, 5) + 1)] + [(i, k) for i in range(max(0, k - 5), k)]
+        for i, j in ends:
+            window = groups[i:j]
+            digits = sum(len(g) for g in window)
+            fours = [g for g in window if len(g) == 4]
+            if (total - digits <= 4 and card_shaped(window) and not (fours and all(YEAR.fullmatch(g) for g in fours))
+                    and is_card("".join(window))):
+                found.append(m.group(0))
+                break
     return list(dict.fromkeys(found))
 
 
