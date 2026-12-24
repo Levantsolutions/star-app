@@ -954,7 +954,9 @@ if __name__ == "__main__":
 
 
 class D247Test(unittest.TestCase):
-    """D-247: the D-240 row's items 1 to 17, each planted beside a safe twin; each fails without its fix."""
+    """D-247: the D-240 row's items 1 to 17, each planted beside a safe twin; each fails without its fix. Items 2, 3,
+    10, 15 and 16 hold only in part: the forms listed under the D-247 row's Known gaps (URL text joined in other
+    shapes, imports and typealiases over lines, qualifiers cut before a sink) are D-270's."""
 
     @staticmethod
     def found(src: str) -> list:
@@ -1347,3 +1349,69 @@ class D247ReVerifyTest(unittest.TestCase):
                     'val t = Files.createTempFile(cacheDir, "cap-", ".jpg", OWNER_ONLY)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+
+class D247ReplayTest(unittest.TestCase):
+    """D-247: the liaison's replay of 1117b084 (MH1, M1, M4's cheap parts, the k == 0 nit), each beside a safe twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_mh1_a_class_literal_on_the_line_before_a_cut_call_is_no_declaration(self):
+        # The declaration window crosses lines: a line ending in `C::class` made the next line's cut sink call read as
+        # `class File(`, so it was skipped (a regression against main, fail open). A class literal, a member's dot or a
+        # backtick name before the keyword makes it no keyword.
+        for src in ("fun m1(b: B, child: C) = b.apply {\n    val k = C::class\n    setContentText(\n        child.name)\n}\n",
+                    "fun m1(b: B, child: C) = b.apply {\n    val k = C :: class\n    setContentText(\n        child.name)\n}\n",
+                    "fun m(child: C) {\n    val k = C::class\n    val f = File(\n        dir, child.name)\n}\n",
+                    "fun m(child: C) {\n    val k = C::class\n    val c = NotificationChannel(\n        ID, child.name, IMPORTANCE)\n}\n"):
+            with self.subTest(src=src):
+                self.assertEqual([3], self.lines(src), self.found(src))
+        self.assertTrue(gate.declared("class File(", 6))
+        self.assertFalse(gate.declared("val k = C::class\nFile(", 17))
+        self.assertFalse(gate.declared("val k = C::\n    class\nFile(", 22))
+
+    def test_mh1_a_declaration_cut_over_lines_is_still_one(self):
+        # The other direction (the reviewer's N6, the window kept to the call's line): a keyword on the line before
+        # still declares the name, so its parameters are no arguments.
+        for src in ("fun\n    setContentText(\n        x: String) = Unit\n",
+                    "class\nFile(\n    val a: String,\n    val b: String)\n",
+                    "fun Builder.\n    setContentText(\n        x: String) = Unit\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m1_a_message_value_after_an_unspaced_plus(self):
+        for src, value in (('fun f() { throw IllegalStateException("bad "+note+".") }\n', "note"),
+                           ('fun f() { error("bad "+note+".") }\n', "note"),
+                           ('fun f() { error("bad " +note) }\n', "note")):
+            with self.subTest(src=src):
+                found = gate.exception_problems(src)
+                self.assertEqual(1, len(found), found)
+                self.assertTrue(found[0][2].endswith(": " + value), found)
+        self.assertEqual([], gate.exception_problems('fun f() { error("bad "+"input"+".") }\n'))
+
+    def test_m4_paths_and_path_imports(self):
+        for src in ("import java.nio.file.Paths as P\n", "import java.nio.file.Path as Q\n",
+                    "import java.nio.file.Paths.get\n", "import java.nio.file.Path.of\n", "import java.nio.file.Paths.*\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("import java.nio.file.Paths\n", "import java.nio.file.Path\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m4_a_throwable_or_check_called_by_its_backtick_name(self):
+        for src in ('fun f() { `error`("bad $note") }\n', 'fun f() { throw `Throwable`("bad $note") }\n',
+                    'fun f() { `require`(ok) { "bad $reason" } }\n', 'fun f() { throw `IllegalStateException`("x $n") }\n'):
+            with self.subTest(src=src):
+                found = gate.exception_problems(src)
+                self.assertEqual(1, len(found), found)
+                self.assertNotIn("`", found[0][1])  # the key is the call as read, backticks unwrapped
+        self.assertEqual([], gate.exception_problems('fun f() { `error`("bad input") }\n'))
+
+    def test_a_qualifier_read_back_to_the_file_start_reads_no_last_character(self):
+        # exception_calls read code[k - 1] with k == 0: the file's last character. A backtick there made a qualifier
+        # of the whole file (a finding with an empty key); now it reads as the same text without it does.
+        for text in ('.IllegalStateException("x $n")\nval a = `b c`', '.Error("x $n") + `q`'):
+            with self.subTest(text=text):
+                self.assertEqual(gate.exception_problems(text.rstrip("`")), gate.exception_problems(text))
+                self.assertTrue(all(key for _, key, _ in gate.exception_problems(text)))

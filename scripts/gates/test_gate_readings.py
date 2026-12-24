@@ -387,7 +387,9 @@ class PrivacyGateReviewTest(unittest.TestCase):
     def test_a_decoded_card_held_in_the_written_ones_digits_is_one_place(self):
         # D-247 (MA4): as written, `\u00a0` before a card lends its last 0 to the digit run (14 digits); decoded, the
         # escape is a no-break space and the run is the 13 after it, held in the written one's: one card, reported once
-        # (the match's `d in w` side; without it the decoded card is a second finding).
+        # (the match's `d in w` side). Correction (liaison's replay): the line-level mutant (`w in d` only) is
+        # equivalent while the 8-digit shared run (`same_place`'s SAME_PLACE_RUN) is on, since the two share 13 digits;
+        # this test kills it only with the shared run also off, where the decoded card is then a second finding.
         text = 'val note = "\\u00a04211112421200"\n'
         self.assertEqual(1, len(privacy_gate.card_numbers(text)))
         code, out = self.run_privacy({"shared/src/commonMain/kotlin/A.kt": text})

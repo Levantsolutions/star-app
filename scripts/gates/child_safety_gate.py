@@ -157,7 +157,7 @@ def exception_calls(code: str) -> list:
             k -= 1
             while k > 0 and code[k - 1] in KOTLIN_SPACE:
                 k -= 1
-            if code[k - 1] == "`":  # a backtick part, read back to its opening backtick however long (round 2)
+            if k > 0 and code[k - 1] == "`":  # a backtick part, read back to its opening backtick however long (round 2)
                 j = code.rfind("`", 0, k - 1)
                 if j >= 0 and "\n" not in code[j:k]:
                     parts.insert(0, code[j + 1:k - 1])
@@ -200,6 +200,18 @@ def calls(line: str, name: str, plain: str):
 # A declaration of a sink's name, not a call: `class File(`, `fun setContentText(`, and an extension's,
 # `fun Builder.setContentText(` or `fun <T> File.resolve(` (re-verify, low 3; a method's dot reads as a blank here).
 DECLARED = r"\b(?:class|interface|object|fun(?:\s*<[^>]*>)?(?:\s+[\w.<>?]+)?)[.\s]*$"
+# What may stand before a keyword that is not one: a class literal's `::class` (`C::class`, `C :: class`), a member's
+# dot, or a backtick name's. The window crosses lines, so a declaration cut over lines (`fun\n    File(`) is still
+# one, but a line ending in `C::class` is no declaration of the next line's call (D-247, liaison's replay MH1).
+NOT_A_KEYWORD = re.compile(r"(?:::|[.`])\s*$")
+
+
+def declared(plain: str, pos: int) -> bool:
+    """Whether the name at [pos] in [plain] (string text blanked) is declared there, not called: a keyword before it,
+    over lines too, that is no class literal's, member's or backtick name's (`DECLARED`, `NOT_A_KEYWORD`)."""
+    window = before(plain, pos)
+    m = re.search(DECLARED, window)
+    return bool(m) and not NOT_A_KEYWORD.search(window, 0, m.start())
 
 
 def before(plain: str, pos: int) -> str:
@@ -212,7 +224,7 @@ def before(plain: str, pos: int) -> str:
 
 def _calls_by_reader(line: str, name: str, plain: str):
     for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
-        if re.search(DECLARED, before(plain, m.start())):
+        if declared(plain, m.start()):
             continue
         args, depth, cur = [], 0, ""
         for k in range(m.end(), len(plain)):
@@ -373,7 +385,7 @@ FILE_ANNOTATION = re.compile(r"(?:\s*@file\s*:\s*(?:\w+(?:\.\w+)*(?:\((?:[^()]|\
 # What the line checks find by name: an alias or a reference of one hides its calls from them (D-247, item 3), so an
 # import alias, a typealias or a callable reference of one is a finding.
 SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|createTempFile|Multipart|singleFile|FilePart|"
-              r"openInBrowser|NotificationChannel|NotificationChannelCompat|NotificationCompat|Notification|Action|"
+              r"Paths|Path|openInBrowser|NotificationChannel|NotificationChannelCompat|NotificationCompat|Notification|Action|"
               r"error|TODO|require|check|requireNotNull|checkNotNull|Throwable|\w*Exception|\w*Error|"
               + "|".join(NOTIFY_SETTERS + NOTIFY_STYLE_SETTERS) + "|addAction|resolve|resolveSibling")
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
@@ -382,7 +394,7 @@ IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))
 STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.")
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
-STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|^kotlin\.io\.path\.(?:createTempFile|\*)$")
+STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|(?:^|\.)Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|\*)$")
 ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
 TYPEALIAS = re.compile(r"\btypealias\s+\w+\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")
 REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\s*`?(?:" + SINK_NAMES +
@@ -606,8 +618,7 @@ def top_level_args(inner: str) -> list:
 def message_values(kind: str, expr: str, in_wire_let: bool) -> list:
     """What [expr], an exception's message, puts in beyond fixed text: each value, or the expression if it is not text."""
     out = []
-    for part in re.split(r"\s\+\s", expr.strip()):
-        part = part.strip()
+    for part in plus_parts(expr.strip()):  # spaced or not (D-247, item 10; liaison's replay M1)
         if not (part.startswith('"') and part.endswith('"')):
             if not (kind == "JsonShapeException" and part in ("name", "wire")):
                 out.append(part)
@@ -771,8 +782,9 @@ def exception_problems(text: str) -> list:
     """Values put into an exception's message anywhere in [text] (rule 5), and throwables of the app's own not named
     ...Exception: (line, key, problem). The key is the whole call, whitespace collapsed, so an allowance ends when the
     message changes."""
-    code = code_only(text)
-    plain = strings_blanked(code)
+    # Backtick names read plain, as the line checks read them: `` `error`("$x") ``, `` throw `Throwable`("$x") ``
+    # (liaison's replay M4).
+    code, plain = unwrap_names(code_only(text))
     out = []
 
     def report(start: int, end: int, kind: str, values: list) -> None:
@@ -1044,7 +1056,7 @@ def cut_call_problems(code: str) -> list:
         if needle not in plain:
             continue
         for m in finder.finditer(plain):
-            if re.search(DECLARED, before(plain, m.start())):
+            if declared(plain, m.start()):
                 continue  # a declaration of that name, not a call
             opened = plain.index("(", m.end())
             line_end = plain.find("\n", m.start())
