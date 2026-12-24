@@ -912,20 +912,24 @@ FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|\w*Dir|\w*Di
 
 
 def _temp_parts(args, folder_first: bool | None = False) -> list:
-    """The parts of a temporary file's name among [args] that are not fixed (D-247, item 5; re-verify rounds 1 to 4).
-    The io form (`File.createTempFile(prefix, suffix, directory)`, [folder_first] None) names it by its first two
-    arguments. The path forms (`Files.createTempFile([dir,] prefix, suffix, attrs...)`) and the bare form, which may be
-    either, are judged on each of their first three arguments, all but a folder: one named as a folder with no
-    person's word (`dir`, `cacheDir`, `cacheDir.toPath()`), or given as `directory =`. A constant or attribute is
-    upper-case and passes; any other value fails closed. `null` counts as given."""
-    named = [(m.group(1) if (m := re.match(r"^\s*(\w+)\s*=\s*", a)) else None, re.sub(r"^\s*\w+\s*=\s*", "", a))
-             for a in args]
-    if folder_first is None:
-        parts = [v for label, v in named[:2] if label not in ("directory", "dir")]
-    else:
-        parts = [v for i, (label, v) in enumerate(named[:3])
-                 if label not in ("directory", "dir") and not (
-                     i == 0 and not v.lstrip().startswith('"') and FOLDER.match(v) and not PERSON_WORD.search(v))]
+    """The parts of a temporary file's name among [args] that are not fixed (D-247, item 5; re-verify rounds 1 to 5):
+    every argument but a folder or the attributes, wherever it stands. A folder is one labelled `directory =` or
+    `dir =`; for the io form ([folder_first] None: `File.createTempFile(prefix, suffix, directory)`) the third
+    unlabelled one; for the path forms (`Files.createTempFile([dir,] prefix, suffix, attrs...)`) and the bare form, a
+    first unlabelled one named as a folder with no person's word (`dir`, `cacheDir`, `cacheDir.toPath()`). Attributes
+    are labelled `attributes =` or are upper-case constants, which pass; any other value fails closed. `null` passes."""
+    parts = []
+    for i, a in enumerate(args):
+        m = re.match(r"^\s*(\w+)\s*=(?!=)\s*", a)
+        label, v = (m.group(1), a[m.end():]) if m else (None, a)
+        if label in ("directory", "dir", "attributes"):
+            continue
+        if label is None and folder_first is None and i == 2:
+            continue  # the io form's directory
+        if (label is None and folder_first is not None and i == 0 and not v.lstrip().startswith('"')
+                and FOLDER.match(v) and not PERSON_WORD.search(v)):
+            continue
+        parts.append(v)
     return [p for p in parts if p.strip() != "null" and not safe_name(p)]
 
 

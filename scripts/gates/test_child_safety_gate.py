@@ -1333,3 +1333,17 @@ class D247ReVerifyTest(unittest.TestCase):
                     'val t = Files.createTempFile(directory = workPath, prefix = "a", suffix = ".x")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_round_5_every_argument_but_a_folder_or_attributes(self):
+        for src in ('val t = kotlin.io.createTempFile(directory = cacheDir, suffix = ".jpg", prefix = child.name)\n',
+                    'val t = kotlin.io.createTempFile(directory = dir, prefix = "a", suffix = pupil.name)\n',
+                    'val t = kotlin.io.createTempFile(prefix = "a", directory = dir, suffix = pupil.name)\n',
+                    'val t = kotlin.io.path.createTempFile(attributes = *a, directory = dir, prefix = "a", suffix = pupil.name)\n',
+                    'val t = Files.createTempFile(cacheDir, "cap-", ".jpg", *attrs)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val t = kotlin.io.createTempFile(directory = cacheDir, suffix = ".jpg", prefix = "cap-")\n',
+                    'val t = kotlin.io.path.createTempFile(attributes = *a, directory = dir, prefix = "a", suffix = null)\n',
+                    'val t = Files.createTempFile(cacheDir, "cap-", ".jpg", OWNER_ONLY)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
