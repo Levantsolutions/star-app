@@ -69,9 +69,9 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
 
 Open or blocked, and why:
 
-- **#173 (D-200, signing) and #174 (D-201, inbox): Blocked under the owner's upgrade question.**
-  - Their TalkBack cases need a newer Compose. BOM 2026.06.01 builds on AGP 8.13.2, but it breaks 3 private-field Cut tests and moves 506 screenshots. Newer BOMs need AGP 9.1 and compileSdk 37.
-  - No upgrade work until the owner answers.
+- **#173 (D-200, signing) and #174 (D-201, inbox): unblocked by #200 (D-228, Compose BOM 2026.06.01, the owner's approval).**
+  - Their TalkBack off-tree finding (Arabic at 200% and side-on: signing page and fill, inbox compose) is gone on Compose 1.11.4, with the check unchanged; every case runs and passes (the D-200 and D-201 rows). The TalkBack device-round items stay.
+  - Still the owner's: AGP 9, compileSdk 37 and later BOMs (2026.08.00 and later need AGP 9.1).
 - **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): this PR: four review rounds, the last clean; gates and the full build passed.
 - **D-222, parked:** the gate's reader as its only reading.
   - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
