@@ -11,6 +11,7 @@ import os
 import tempfile
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 
 import common
 import manifest_gate
@@ -1103,11 +1104,14 @@ class D270ScopeTest(unittest.TestCase):
 
     def test_test_sets_are_told_from_the_others(self):
         for name in ("test", "androidTest", "testDebug", "androidTestDebug", "commonTest", "androidUnitTest", "iosArm64Test",
-                     "androidInstrumentedTest", "testFixtures", "testFixturesRelease", "freeTest"):
+                     "androidInstrumentedTest", "testFixtures", "testFixturesRelease", "jvmTest", "iosSimulatorArm64Test",
+                     "androidUnitTestDebug", "testFree"):
             with self.subTest(name=name):
                 self.assertTrue(common.is_test_set(name))
         for name in ("main", "debug", "release", "free", "freeDebug", "commonMain", "androidMain", "iosMain", "iosArm64Main",
-                     "contest", "latest", "attestation", "Test"):
+                     "contest", "latest", "attestation", "Test",
+                     # D-271 (L8): a flavour named ...Test is no test set (Android reserves test and androidTest only).
+                     "freeTest", "abTest", "loadTest", "freeTestDebug"):
             with self.subTest(name=name):
                 self.assertFalse(common.is_test_set(name))
 
@@ -1996,3 +2000,146 @@ class D270MergedManifestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _WorkflowsAt:
+    """ci_gate, its WORKFLOWS taken from the tree run_main builds (its ROOT at run time)."""
+    def __init__(self, module):
+        self.module = module
+
+    def __getattr__(self, name):
+        return getattr(self.module, name)
+
+    def __setattr__(self, name, value):
+        if name == "module":
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self.module, name, value)
+
+    def main(self):
+        self.module.WORKFLOWS = common.ROOT / ".github/workflows"
+        return self.module.main()
+
+
+class D271Test(unittest.TestCase):
+    """D-271: the gaps D-270 recorded (a missing merged manifest, L6, L8, exits before SecureWindow(), a call wrapped in
+    its own parentheses), each beside a safe twin."""
+
+    shell = staticmethod(D270SignedShellTest.shell)
+
+    def test_a_merged_manifest_that_cannot_be_read_is_a_clear_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad_utf8, bad_xml = pathlib.Path(d, "a.xml"), pathlib.Path(d, "b.xml")
+            bad_utf8.write_bytes(b"<manifest>\xff</manifest>")
+            bad_xml.write_text("<manifest><application", encoding="utf-8")
+            for path, why in ((pathlib.Path(d, "missing.xml"), "cannot be read"), (bad_utf8, "UTF-8"),
+                              (bad_xml, "not well-formed XML"), (pathlib.Path(d), "cannot be read")):
+                with self.subTest(path=path):
+                    got = manifest_gate.merged_file_problems(str(path))
+                    self.assertEqual(1, len(got), got)
+                    self.assertIn(why, got[0])
+            good = pathlib.Path(d, "ok.xml")
+            good.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application '
+                            'android:allowBackup="false" android:fullBackupContent="false" '
+                            'android:networkSecurityConfig="@xml/n" /></manifest>', encoding="utf-8")
+            self.assertEqual([], manifest_gate.merged_file_problems(str(good)))
+        # Through main: exit 1 and the message, no traceback.
+        out, code = io.StringIO(), None
+        saved = os.sys.argv
+        os.sys.argv = ["manifest_gate.py", "--merged-manifest", "/nonexistent/merged.xml"]
+        try:
+            with contextlib.redirect_stdout(out):
+                try:
+                    manifest_gate.main()
+                except SystemExit as e:
+                    code = e.code
+        finally:
+            os.sys.argv = saved
+        self.assertEqual(1, code)
+        self.assertIn("merged manifest /nonexistent/merged.xml: cannot be read", out.getvalue())
+
+    def test_l6_a_file_that_is_not_utf8_is_a_finding(self):
+        import ci_gate, demo_gate
+        wf = ".github/workflows/x.yml"
+        saved_wf = ci_gate.WORKFLOWS
+        try:
+            code, out = run_main(_WorkflowsAt(ci_gate), {wf: b"on: workflow_dispatch\n# \xff\n"})
+        finally:
+            ci_gate.WORKFLOWS = saved_wf
+        self.assertEqual(1, code)
+        self.assertIn("x.yml: the gate cannot read it as UTF-8", out)
+        problems = []
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d, "f.txt")
+            p.write_bytes(b"\xff")
+            self.assertEqual("", common.text_or_problem(p, problems))
+            self.assertEqual(1, len(problems))
+            p.write_text("ok", encoding="utf-8")
+            self.assertEqual("ok", common.text_or_problem(p, problems))
+            self.assertEqual("", common.text_or_problem(pathlib.Path(d, "none"), problems))
+            self.assertEqual(1, len(problems))
+            self.assertTrue(common.unreadable(pathlib.Path(d, "f.txt")) is False)
+        palette = palette_gate.palette
+        saved = palette_gate.ROOT
+        with tempfile.TemporaryDirectory() as d:
+            pathlib.Path(d, "config").mkdir()
+            pathlib.Path(d, "config/brand-palette.txt").write_bytes(b"#FFFFFF\n\xff\n")
+            palette_gate.ROOT = pathlib.Path(d)
+            try:
+                found = []
+                self.assertEqual(set(), palette(found))
+                self.assertIn("brand-palette.txt: the gate cannot read it as UTF-8", " ".join(found))
+            finally:
+                palette_gate.ROOT = saved
+        self.assertTrue(demo_gate.text_or_problem is common.text_or_problem)
+
+    def test_l6_the_manifest_gates_own_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            xml = pathlib.Path(d, "res/xml")
+            xml.mkdir(parents=True)
+            (xml / "n.xml").write_bytes(b"<network-security-config>\xff</network-security-config>")
+            saved = manifest_gate.XML_DIR
+            manifest_gate.XML_DIR = xml
+            try:
+                problems = []
+                app = ET.fromstring('<application xmlns:android="http://schemas.android.com/apk/res/android" '
+                                    'android:networkSecurityConfig="@xml/n" />')
+                self.assertIsNone(manifest_gate.xml_ref(app, "networkSecurityConfig", "M", problems))
+                self.assertIn("cannot read as UTF-8", " ".join(problems))
+            finally:
+                manifest_gate.XML_DIR = saved
+        self.assertIn("not well-formed XML", manifest_gate.parsed(lambda: manifest_gate.merged_problems(""), "M")[0])
+
+    def test_exits_before_secure_window_make_it_dead(self):
+        dead = ("        TODO()\n        SecureWindow()", '        error("no")\n        SecureWindow()',
+                "        exitProcess(0)\n        SecureWindow()", "        kotlin.system.exitProcess(0)\n        SecureWindow()",
+                '        kotlin.error("x")\n        SecureWindow()', "        while (true) { }\n        SecureWindow()",
+                "        if (x) TODO()\n        SecureWindow()", "        if (c) (\n            SecureWindow())",
+                "        f(SecureWindow())", "        run { (SecureWindow()) }")
+        for body in dead:
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+        for body in ("        SecureWindow()\n        TODO()", "        val terror = 1\n        SecureWindow()",
+                     "        x.error(\"y\")\n        SecureWindow()", "        while (x) { }\n        SecureWindow()",
+                     "        f(a)\n        SecureWindow()", "        run { SecureWindow() }"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
+    def test_plugin_forms_d270_recorded(self):
+        for text in ('project.getPlugins().apply(name)\n', 'val p = plugins\np.apply("com.x.y")\n',
+                     'val p = project.plugins\np.apply("com.x.y")\n', 'project.apply {\n    plugin("com.x.y")\n}\n',
+                     'apply(mapOf("plugin" to name))\n', 'val m = mapOf("plugin" to "com.x.y")\napply(m)\n',
+                     "apply([plugin: 'com.x.y'])\n", 'the<DependencyHandler>().add("implementation", c)\n',
+                     'fun DependencyHandler.mine() = add("implementation", c)\n', 'val p = getPlugins()\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.script_plugins(text, {})[1], text)
+        for text, ids in (('project.getPlugins().apply("com.x.y")\n', ["com.x.y"]),
+                          ('apply(mapOf("plugin" to "com.x.y"))\n', ["com.x.y"]),
+                          ('apply(plugin = "com.x.y")\n', ["com.x.y"]), ("apply plugin: 'com.x.y'\n", ["com.x.y"]),
+                          ('plugins {\n    alias(libs.plugins.x) apply false\n}\nval p = Properties().apply { }\n', None),
+                          ('plugins.withType<JavaPlugin> { }\nif (plugins.hasPlugin("a")) { }\n', [])):
+            with self.subTest(text=text):
+                found, problems = privacy_gate.script_plugins(text, {"x": "com.x"})
+                self.assertEqual([], problems)
+                if ids is not None:
+                    self.assertEqual(ids, found)

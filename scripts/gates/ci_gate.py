@@ -13,7 +13,7 @@ Plain text checks, standard library only.
 """
 import re
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -92,7 +92,7 @@ def main() -> None:
     # The tracked workflows, as the index holds them (D-270), not the folder's files.
     for wf in sorted(p for p in tracked_files() if p.parent == WORKFLOWS and p.suffix in (".yml", ".yaml")):
         r = rel(wf)
-        text = read_text(wf) or ""
+        text = text_or_problem(wf, problems)  # not UTF-8: a finding, never read as empty (D-271, L6)
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
         problems.extend(f"{r}: {p}" for p in trigger_rules(code))
         if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):

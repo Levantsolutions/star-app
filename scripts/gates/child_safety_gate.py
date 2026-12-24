@@ -4,11 +4,14 @@ exception messages or a model's printed form.
 Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin). Fails when the code:
   1. logs: android.util.Log, Log.x(, println(, print(, printStackTrace(, System.out / System.err, Timber;
   2. gives a notification's title, text, ticker, sub-text or channel name anything but a fixed string resource
-     (getString(R.string.x)), a quantity string (getQuantityString(R.plurals.x, count[, count])) or a literal;
+     (getString(R.string.x)), a quantity string (getQuantityString(R.plurals.x, count[, count])) or a literal (also
+     a style's lines, a messaging style's messages and a Person's setName; D-247, D-271);
   3. builds a file name (java.io.File(parent, name), File.createTempFile(prefix, ...), an upload part's file name)
      from anything but a fixed pattern: literals, UPPER_CASE constants, a random UUID, a stable hash, the clock, or
-     the name of a file already built that way (also java.nio's Files.createTempFile, a one-argument File(path)'s last
-     part, resolve and resolveSibling; D-247);
+     the name of a file already built that way (also java.nio's Files.createTempFile, a one-argument File(path) whose
+     every value is a fixed pattern or a folder's, resolve and resolveSibling, D-247; kotlin.io.path's Path, a
+     context's openFileOutput, openFileInput, getFileStreamPath, deleteFile, getDatabasePath, getDir and
+     getSharedPreferences, and the import of kotlin.io.path.div, which a path's `/` needs, D-271);
   4. puts anything but an id, a cursor, a fixed code (`.wire`), a date (`.iso()`) or a number into a URL query or
      path (query = ..., pathId = ...), or opens a browser at anything but a fixed path on the school's own origin;
   5. puts a value into an exception's message: the first argument (or `message =`) of any ...Exception(...),
@@ -27,7 +30,8 @@ Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin).
      requestedBy, ...) without its own toString: Kotlin's would print it wherever the object is printed. An allowance
      is keyed on the whole declaration, so it ends when a property is added, renamed or retyped. The rule sees that a
      toString exists, not what it prints: a reviewer checks that (D-170).
-A call whose arguments run over lines is judged whole, keyed on the whole call; an import alias, static import,
+A sink called with a package before it, cut over lines or not (`android.app.NotificationChannel(`), is the same
+sink (D-271). A call whose arguments run over lines is judged whole, keyed on the whole call; an import alias, static import,
 typealias or callable reference of a checked call is a finding of its own, as its calls are made by another name; and
 URL text is read over lines where a template, a value or a format runs on (D-247).
 A use that is proven safe is listed in config/child-safety-allow.txt as `path|exact source line text|reason` (for
@@ -54,7 +58,8 @@ LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|p
 LOGGING_OVER_LINES = re.compile(r"\b(?:android\s*\.\s*util\s*\.\s*Log\b|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|"
                                 r"Timber\s*\.\s*\w|System\s*\.\s*(?:out|err)\b|\.\s*printStackTrace\s*\()")
 NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText", "setContentInfo")
-# A notification's other text (D-247, item 12): a big-text, inbox or messaging style's lines and titles.
+# A notification's other text (D-247, item 12): a big-text or inbox style's lines and titles, a messaging style's
+# title. A messaging style's lines and people are read by MESSAGE_SINKS (D-271; L3: this said they were read here).
 NOTIFY_STYLE_SETTERS = ("bigText", "addLine", "setBigContentTitle", "setSummaryText", "setConversationTitle")
 FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|'
                         r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*(?P<count>\w+)(,\s*(?P=count))?\))|(R\.string\.\w+))\s*$', re.ASCII)
@@ -202,10 +207,12 @@ def calls(line: str, name: str, plain: str):
 # A declaration of a sink's name, not a call: `class File(`, `fun setContentText(`, and an extension's,
 # `fun Builder.setContentText(` or `fun <T> File.resolve(` (re-verify, low 3; a method's dot reads as a blank here).
 DECLARED = r"\b(?:class|interface|object|fun(?:\s*<[^>]*>)?(?:\s+[\w.<>?]+)?)[.\s]*$"
-# What may stand before a keyword that is not one: a class literal's `::class` (`C::class`, `C :: class`), a member's
-# dot, or a backtick name's. The window crosses lines, so a declaration cut over lines (`fun\n    File(`) is still
-# one, but a line ending in `C::class` is no declaration of the next line's call (D-247, liaison's replay MH1).
-NOT_A_KEYWORD = re.compile(r"(?:::|[.`])\s*$")
+# What may stand before a keyword that is not one: a class literal's `::class` (`C::class`, `C :: class`, also cut
+# over lines), a member's dot on the same line, or a backtick right against it (`` `fun` `` is a name). The window
+# crosses lines, so a declaration cut over lines (`fun\n    File(`) is still one, and a line ending in `C::class` is
+# no declaration of the next line's call (D-247, liaison's replay MH1); a line ending in a backtick name or a dot lends
+# nothing to a keyword on the next line (D-271, L1: `val k = `my value`` then `class File(\n...` was a finding).
+NOT_A_KEYWORD = re.compile(r"(?:::\s*|\.[ \t]*|`)\Z")  # \Z: `$` also matches before a last newline
 
 
 def declared(plain: str, pos: int) -> bool:
@@ -224,9 +231,40 @@ def before(plain: str, pos: int) -> str:
     return ("x" if cut else "") + plain[start:pos]
 
 
+def package_start(plain: str, pos: int) -> int | None:
+    """Where the call whose name starts at [pos] in [plain] starts: at [pos], or at its package qualifier's first part
+    (`android.app.NotificationChannel(`, `java.io\n    .File(`: lower-case parts, a blank or a line break allowed at
+    each dot), read back by hand, so a long chain is read once (linear). None when a dot comes before it and what
+    stands before that dot is no package part (`x().File(`, `Outer.File(`): no call of the sink. D-271: a qualifier
+    cut before a sink, and any package not written out in CALL_SINKS, were missed; a lower-case value before it
+    (`x.File(`) is read as a package (fail closed)."""
+    at = pos
+    while True:
+        k = at
+        while k > 0 and plain[k - 1] in KOTLIN_SPACE:
+            k -= 1
+        if k == 0 or plain[k - 1] != ".":
+            return at
+        k -= 1
+        while k > 0 and plain[k - 1] in KOTLIN_SPACE:
+            k -= 1
+        j = k
+        while j > 0 and (plain[j - 1].isascii() and (plain[j - 1].isalnum() or plain[j - 1] == "_")):
+            j -= 1
+        if j == k or not (plain[j].islower() or plain[j] == "_") or (j > 0 and (plain[j - 1].isalnum() or plain[j - 1] in "_`")):
+            return None
+        at = j
+
+
+def spaced(pattern: str) -> str:
+    """[pattern] with a blank or a line break allowed at each of its dots (`Files\n    .createTempFile(`, D-271)."""
+    return pattern.replace(r"\.", r"\s*\.\s*")
+
+
 def _calls_by_reader(line: str, name: str, plain: str):
-    for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
-        if declared(plain, m.start()):
+    for m in re.finditer(r"(?<!\w)" + spaced(name) + r"\s*\(", plain):
+        start = package_start(plain, m.start())
+        if start is None or declared(plain, start):
             continue
         args, depth, cur = [], 0, ""
         for k in range(m.end(), len(plain)):
@@ -321,16 +359,20 @@ def _safe_name_part(part: str) -> bool:
     return not (built and PERSON_WORD.search((built.group(1) or "") + " " + (built.group(4) or "")))
 
 
+# A folder's value in a path's text: a folder's name (FOLDER, or `base`), or its path (`dir.path`, `base.absolutePath`),
+# with no person's word in it (D-271).
+FOLDER_VALUE = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|base|\w*Dir|\w*Directory)(?:\(\))?"
+                          r"(?:\.(?:path|absolutePath|canonicalPath)|\.toPath\(\))?\s*$", re.ASCII)
+
+
 def safe_path(expr: str) -> bool:
-    """A one-argument file's path: one string literal whose last part (after its last `/`) is a fixed pattern; its
-    folder part may hold any value. Anything else is judged as a name (D-247, item 5)."""
+    """A one-argument file's path: one string literal whose every value is a fixed pattern or a folder's
+    (`FOLDER_VALUE`), wherever it stands: a value in the folder part names a folder after it, and a `/` written in a
+    template's code is no folder's edge (D-271; D-247 let the folder part hold any value). Anything else is judged as
+    a name (D-247, item 5)."""
     expr = expr.strip()
     if len(plus_parts(expr)) == 1 and expr.startswith('"') and expr.endswith('"') and len(expr) > 1:
-        plain = strings_blanked(expr)
-        # The last `/` in the string's own text (blanked in [plain]), not one in a template's code.
-        text_slashes = [i for i, c in enumerate(expr) if c == "/" and plain[i] == " "]
-        name = '"' + expr[text_slashes[-1] + 1:] if text_slashes else expr
-        return all(_safe_name_part(v) for v in templates(name))
+        return all(_safe_name_part(v) or (FOLDER_VALUE.match(v) and not PERSON_WORD.search(v)) for v in templates(expr))
     return safe_name(expr)
 
 
@@ -340,9 +382,11 @@ def bad_url_value(value: str) -> bool:
 
 
 # A URL key: a name, or one with brackets, dashes, dots or escapes (`filter[name]`, `who-is`, `w.ho`, `a%5Bb%5D`), or
-# a template (`$KEY`, `${KEY}`): every key is judged, not only `\w+` ones (D-247, items 2 and 11).
-URL_KEY = r"(?:[\w\[\].%-]+|\$\w+|\$\{[^}\n]*\})"
-APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*\+\s*')
+# a template (`$KEY`, `${KEY}`): every key is judged, not only `\w+` ones (D-247, items 2 and 11), and one holding any
+# other character a query key may hold (`a:b`, `a~b`, `a+b`, `a@b`; D-271).
+URL_KEY = r"(?:[\w\[\].%:~+!*'(),;@/-]+|\$\w+|\$\{[^}\n]*\})"
+# A value appended by `+` or by `.plus(` (D-271, M2: `"...?name=".plus(c.name)`).
+APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\+|\.\s*plus\s*\()\s*')
 
 
 def operand(expr: str, plain: str, start: int) -> str:
@@ -399,17 +443,28 @@ FILE_ANNOTATION = re.compile(r"(?:\s*@file\s*:\s*(?:\w+(?:\.\w+)*(?:\((?:[^()]|\
 SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|createTempFile|Multipart|singleFile|FilePart|"
               r"Paths|openInBrowser|NotificationChannel|NotificationChannelCompat|NotificationCompat|Notification|Action|"
               r"error|TODO|require|check|requireNotNull|checkNotNull|Throwable|\w*Exception|\w*Error|"
-              + "|".join(NOTIFY_SETTERS + NOTIFY_STYLE_SETTERS) + "|addAction|resolve|resolveSibling")
+              + "|".join(NOTIFY_SETTERS + NOTIFY_STYLE_SETTERS) + "|addAction|resolve|resolveSibling|"
+              # D-271: the sinks added with it
+              r"openFileOutput|openFileInput|getFileStreamPath|deleteFile|getDatabasePath|getDir|getSharedPreferences|"
+              r"addMessage|setName")
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
 STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.")
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
-STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|(?:^|\.)Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|\*)$")
+# `Path.of` and `Path.*` only as java.nio.file's, as the alias check reads `Path` (D-271, L2: Compose's
+# `androidx.compose.ui.graphics.Path.*` is no sink). `kotlin.io.path.div` is the import a path's `/` needs
+# (`dir / name`, an operator no call check sees), so it is a finding of its own, reviewed by hand (D-271).
+STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|^java\.nio\.file\.Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|div|\*)$|"
+                         r"(?:^|\.)MessagingStyle\.Message$")
 # `Path` only as java.nio.file's: Compose's and Android's graphics `Path` is no sink (D-247 replay review, low).
 ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
-TYPEALIAS = re.compile(r"\btypealias\s+\w+\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")
+TYPEALIAS = re.compile(r"\btypealias\s+(?:\w+|`[^`\n]+`)\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")  # a backtick name too (D-271)
+# D-271 (the rest of M4): an import, a typealias or a reference cut over lines (Kotlin lets a name break its line at a
+# dot, and `::` take its name on the next line), read on the whole blanked text; one on one line is the line checks'.
+IMPORT_OVER_LINES = re.compile(r"\bimport\s+([\w`]+(?:\s*\.\s*[\w`]+)*(?:\s*\.\s*\*)?)(?:\s+as\s+(\w+))?")
+TYPEALIAS_OVER_LINES = re.compile(r"\btypealias\s+(?:\w+|`[^`\n]+`)\s*(?:<[^=]*>)?\s*=\s*([\w`]+(?:\s*\.\s*[\w`]+)*)")
 REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|\b(?:Paths\s*::\s*get|Path\s*::\s*of)\b|::\s*`?(?:" + SINK_NAMES +
                        r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
 
@@ -445,12 +500,12 @@ def unwrap_names(code: str) -> tuple:
     return ("".join(c for c, k in zip(code, keep) if k), "".join(c for c, k in zip(shown, keep) if k))
 
 
-def header_problems(plain: str) -> list:
+def header_problems(plain: str, pattern=IMPORT) -> list:
     """Imports on a header line that hide a checked call from the line checks: a static import of a log call, or an
     alias of a checked call or throwable (D-247, items 3, 15). Read on the blanked view, as headers are."""
     out = []
-    for m in IMPORT.finditer(plain):
-        target = m.group(1).replace("`", "")
+    for m in pattern.finditer(plain):
+        target = "".join(m.group(1).replace("`", "").split())
         if STATIC_LOG.search(target):
             out.append(f"a static import of a log call, so its calls are never seen: {target} (logging)")
         elif STATIC_CALL.search(target):
@@ -460,13 +515,14 @@ def header_problems(plain: str) -> list:
     return out
 
 
-def alias_problems(plain: str) -> list:
+def alias_problems(plain: str, pattern=TYPEALIAS) -> list:
     """A typealias of a checked class or throwable, or a callable reference to a checked call, on a code line: its
     calls are made by another name, so no check sees them (D-247, items 3 and 16)."""
     out = []
-    for m in TYPEALIAS.finditer(plain):
+    for m in pattern.finditer(plain):
+        target = "".join(m.group(1).replace("`", "").split())
         # A bare `Path` may be java.nio.file's (imported by name or by `*`): judged as one (fail closed; re-verify).
-        if ALIASED.search(m.group(1).replace("`", "")) or m.group(1).replace("`", "") == "Path":
+        if ALIASED.search(target) or target == "Path":
             out.append(f"a typealias of a checked class or throwable hides its calls: {m.group(1)}")
     for m in REFERENCE.finditer(plain):
         out.append(f"a reference to a checked call hides its arguments: {' '.join(m.group(0).split())}")
@@ -890,8 +946,9 @@ def declaration(text: str, m) -> tuple:
 
 def data_class_problems(text: str) -> list:
     """Data classes holding a person's name or free text with no toString of their own (rule 6): (line, key, problem).
-    The key is the whole declaration, so an allowance ends when a parameter is added, renamed or retyped."""
-    code = code_only(text)
+    The key is the whole declaration, so an allowance ends when a parameter is added, renamed or retyped. A backtick
+    name that is a plain name is read as that name (`` val `name`: String ``, D-271)."""
+    code = unwrap_names(code_only(text))[0]
     out = []
     for m in DATA_CLASS.finditer(code):
         key, end = declaration(code, m)
@@ -977,8 +1034,17 @@ def _nio_temp(args):
 
 
 def _last_part(args):
-    """`Paths.get(dir, more...)`, `Path.of(dir, more...)`: every part after the first (re-verify, low 2)."""
+    """`Paths.get(dir, more...)`, `Path.of(dir, more...)`, `kotlin.io.path.Path(base, more...)`: every part after the
+    first (re-verify, low 2); with one argument, the path's last part, as a one-argument `File(path)` (D-271)."""
+    if len(args) == 1:
+        return _one_path(args)
     return [f"file name not from a fixed pattern: {a}" for a in args[1:] if not safe_name(a)]
+
+
+def _message(args):
+    """A messaging style's line: `addMessage(text, timestamp, person)` and `MessagingStyle.Message(text, ...)`; a lone
+    argument (`addMessage(message)`) is a Message built elsewhere, judged where it is built (D-271)."""
+    return _fixed_text(0, NOTIFY_TEXT.format("message"))(args) if len(args) > 1 else []
 
 
 def _browser(args):
@@ -1012,6 +1078,14 @@ CALL_SINKS = (
     + [(name, False, _last_part) for name in (r"Paths\.get", r"Path\.of", r"java\.nio\.file\.Paths\.get", r"java\.nio\.file\.Path\.of")]
     + [(re.escape(name), False, _fixed_text(1, NOTIFY_TEXT.format("Action")))
        for name in ("NotificationCompat.Action", "Notification.Action")]
+    # D-271: a path from kotlin.io.path (`Path(base, name)`, bare after its import; fail closed: a graphics `Path(src)`
+    # copy is read as one too), a context's own files by name, and a messaging style's lines and people.
+    + [(name, False, _last_part) for name in (r"kotlin\.io\.path\.Path", "Path")]
+    + [(name, True, _file_name(0, "file name not from a fixed pattern"))
+       for name in ("openFileOutput", "openFileInput", "getFileStreamPath", "deleteFile", "getDatabasePath", "getDir",
+                    "getSharedPreferences")]
+    + [("addMessage", True, _message), (r"(?:\w+\.)*MessagingStyle\.Message", False, _message)]
+    + [("setName", True, _fixed_text(0, NOTIFY_TEXT.format("person setName")))]  # Person.Builder's; any setName, fail closed
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
        ("FilePart", False, _file_name(0, "upload file name not fixed")),
        ("openInBrowser", False, _browser)]
@@ -1021,7 +1095,7 @@ CALL_SINKS = (
 # Each sink's last name, as a cheap test before its pattern runs (a line or file without it holds no call of it), and
 # its compiled finder for a whole file.
 SINK_NEEDLES = [pattern.replace("\\", "").rsplit(".", 1)[-1] for pattern, _, _ in CALL_SINKS]
-SINK_FINDERS = [re.compile((r"(?:\.|(?<![\w.]))" if method else r"(?<![\w.])") + pattern + r"(?=\s*\()")
+SINK_FINDERS = [re.compile((r"(?:\.|(?<![\w.]))" if method else r"(?<!\w)") + spaced(pattern) + r"(?=\s*\()")
                 for pattern, method, _ in CALL_SINKS]
 
 
@@ -1070,26 +1144,38 @@ def cut_call_problems(code: str) -> list:
         if needle not in plain:
             continue
         for m in finder.finditer(plain):
-            if declared(plain, m.start()):
-                continue  # a declaration of that name, not a call
+            s = m.start() if method else package_start(plain, m.start())
+            if s is None or declared(plain, s):
+                continue  # a call on a value (no package before it), or a declaration of that name, not a call
             opened = plain.index("(", m.end())
-            line_end = plain.find("\n", m.start())
+            line_end = plain.find("\n", s)
             end = closes.get(opened)
             if line_end < 0 or (end is not None and end <= line_end):
                 continue  # one line: the line checks read it
             if end is None:
                 end = line_end  # it never closes (no Kotlin that compiles): judged by its first line, as never complete
-            joined, joined_plain = code[m.start():end].replace("\n", " "), plain[m.start():end].replace("\n", " ")
+            if end - s > CUT_CALL_MAX:
+                # Nested cut calls read each call to its close: bounded, so the reading stays linear, and a sink call
+                # longer than the bound is a finding of its own (D-271, fail closed).
+                n = code.count("\n", 0, s) + 1
+                out.append((n, " ".join(code[s:line_end].split()),
+                            f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)"))
+                continue
+            joined, joined_plain = code[s:end].replace("\n", " "), plain[s:end].replace("\n", " ")
             args = next(iter(_sink_args(joined, pattern, method, joined_plain)), None)
             if args is None:
                 continue
             # Its lines' indentation is no part of an argument: `getString(\n    R.string.x)` is `getString(R.string.x)`.
             args = Args((re.sub(r"\s*([()])\s*", r"\1", " ".join(a.split())) if '"' not in a else " ".join(a.split())
                          for a in args), cut=args.cut)
-            n = code.count("\n", 0, m.start()) + 1
-            key = " ".join(code[m.start():end].split())
+            n = code.count("\n", 0, s) + 1
+            key = " ".join(code[s:end].split())
             out += [(n, key, p) for p in judge(args)]
     return out
+
+
+# The longest sink call read whole (D-271): no sink call in the app comes near it.
+CUT_CALL_MAX = 4000
 
 
 @functools.lru_cache(maxsize=8)
@@ -1109,6 +1195,11 @@ def paren_closes(plain: str) -> dict:
 
 
 URL_PAIR = re.compile(r"[?&]" + URL_KEY + "=")
+# Text ending in `?` or `&`, joined by `+` to a string that starts with a key (D-271, M2).
+URL_JOIN = re.compile(r'[?&]"+\s*\+\s*"(?=' + URL_KEY + "=)")
+# The same join cut over lines: text ending in `?` or `&` at its line's end (a `+` after it, or leading the next line).
+URL_JOIN_AT_END = re.compile(r'[?&]"+\s*\+?\s*$')
+QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
 
 
 def url_text_starts(line: str, plain: str) -> list:
@@ -1125,6 +1216,10 @@ def url_text_starts(line: str, plain: str) -> list:
             found = plain.rfind('"', k, m.start())
             last, k = (found if found >= 0 else last), m.start()
             starts.add(last)  # each start taken once
+    # D-271 (M2): URL text joined from two literals, `"...?" + "name=${c.name}"`: the second string starts URL text.
+    for m in URL_JOIN.finditer(line):
+        if plain[m.start()] == " " and line[m.start()] != " " and plain[m.end() - 1] == '"':
+            starts.add(m.end() - 1)
     return sorted(starts)
 
 
@@ -1209,6 +1304,11 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 elif nxt.startswith("$", at):
                     values += templates(nxt[at:])[:1]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
+            k = next_code_line(code_lines, n) if FORMAT_SLOT.search(line, start) else None
+            if k is not None and re.match(r"\s*\.\s*format\s*\(", code_lines[k]):  # (c) `.format(` on the next line (D-271)
+                given = [a for args in methods(code_lines[k], "format", plain_lines[k]) for a in args]
+                values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
+                out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             if FORMAT_SLOT.search(line, start):  # (c)
                 given = [a for args in methods(line, "format", line_plain) for a in args]
                 for args in calls(line, r"String\.format", line_plain):
@@ -1216,7 +1316,37 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
+        # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
+        join = URL_JOIN_AT_END.search(line)
+        if join and line_plain[join.start()] == " " and line[join.start()] != " ":
+            k = next_code_line(code_lines, n)
+            if k is not None:
+                lead = re.match(r'\s*\+?\s*(?="' + URL_KEY + "=)", code_lines[k])
+                if lead:
+                    q = lead.end()
+                    out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
+        if QUERY_AT_END.search(line):
+            k = next_code_line(code_lines, n)
+            if k is not None:
+                q = len(code_lines[k]) - len(code_lines[k].lstrip())
+                out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
         offset += len(line) + 1
+    # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
+    closes = paren_closes(plain)
+    for m in re.finditer(r"(?<![\w.])String\s*\.\s*format\s*\(", plain):
+        opened = m.end() - 1
+        end, line_end = closes.get(opened), plain.find("\n", m.start())
+        if line_end < 0 or end is None or end <= line_end or end - m.start() > CUT_CALL_MAX:
+            continue  # one line: (c) reads it; unclosed or too long: no Kotlin that compiles, or a sink's bound
+        joined, joined_plain = code[m.start():end].replace("\n", " "), plain[m.start():end].replace("\n", " ")
+        if not FORMAT_SLOT.search(joined):
+            continue
+        given = []
+        for args in calls(joined, r"String\s*\.\s*format", joined_plain):
+            given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
+        values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
+        n = code.count("\n", 0, m.start()) + 1
+        out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
     return out
 
 
@@ -1261,6 +1391,12 @@ def check_source(text: str) -> list:
             n = whole_plain.count("\n", 0, m.start()) + 1
             out.append((n, raw_lines[n - 1].strip(), "logging (no logs, so no pupil data can reach one)"))
     out += [(n, raw_lines[n - 1].strip(), p) for n, p in url_over_lines(code, code_lines, plain_lines)]
+    for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
+        for m in pattern.finditer(whole_plain):
+            if "\n" in m.group(0):
+                n = whole_plain.count("\n", 0, m.start()) + 1
+                found = read(m.group(0), pattern) if read else alias_problems(" ".join(m.group(0).split()))
+                out += [(n, raw_lines[n - 1].strip(), p) for p in found]
     return sorted(set(out), key=lambda f: (f[0], f[2]))
 
 
@@ -1358,6 +1494,14 @@ PLANTED = {
     'val u = "https://x?w.ho=$kid"': "URL query",
     "s.bigText(child.name)": "notification",
     'throw java.lang.InternalError("x $note")': "exception",
+    # D-271: the sinks and forms added with it.
+    "s.addMessage(child.name, t, p)": "notification",
+    "val o = openFileOutput(child.name, 0)": "file name",
+    'val f = File("/data/${child.name}/r.pdf")': "file name",
+    'val u = "https://x?" +\n    "name=${child.name}"': "URL query",
+    'val u = "https://x?name=".plus(child.name)': "URL query",
+    "import kotlin.io.path.div": "static import",
+    "import java.io\n    .File as Doc": "import alias",
 }
 
 SAFE = [

@@ -27,7 +27,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish, read_text
+from common import ROOT, finish, read_text, text_or_problem, unreadable
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -134,6 +134,9 @@ def xml_ref(app, attr: str, label: str, problems: list) -> str | None:
     if not path.exists():
         problems.append(f"{label}: android:{attr} points at a missing file: {path.name}")
         return None
+    if unreadable(path):  # never read as empty (D-271, L6)
+        problems.append(f"{label}: android:{attr} points at a file the gate cannot read as UTF-8 text: {path.name}")
+        return None
     return read_text(path)
 
 
@@ -171,7 +174,10 @@ _SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
 _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\$)\s*\Z")
 # A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
 # function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
-_LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
+_LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
+                     # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
+                     # and an endless loop (`while (true)`; one that breaks is read as endless too: fail closed).
+                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?(?:TODO|error|exitProcess)\s*\(|while\s*\(\s*true\s*\))")
 # An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
 # the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
@@ -287,7 +293,10 @@ def secure_calls(source: str) -> tuple[list, list]:
             m = found[k]
             start = statement_start(k)
             block = stack[-1][0] + 1 if stack else open_at + 1
-            dead = not starts_statement(start, k, block) or left or (stack and not stack[-1][1])
+            # D-271: a call inside a parenthesis opened in its own block (`if (c) (\nSecureWindow())`, `f(SecureWindow())`)
+            # is an operand, not a statement: dead (fail closed).
+            wrapped = bool(parens) and parens[-1] > (stack[-1][0] if stack else open_at)
+            dead = not starts_statement(start, k, block) or left or wrapped or (stack and not stack[-1][1])
             if not dead:
                 calls.append((m.start(), m.end()))
         elif k in leaves and not left:  # once left, the rest is dead: no more to read
@@ -357,17 +366,43 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
     args = ap.parse_args()
-    manifest = read_text(MAIN) or ""  # the index's copies (D-270)
-    source = read_text(MAIN_ACTIVITY) or ""
-    problems = manifest_problems(manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out),
-                                 "AndroidManifest.xml")
+    problems: list = []
+    # The index's copies (D-270); one that is not UTF-8 is a finding, never read as empty (D-271, L6).
+    manifest = text_or_problem(MAIN, problems)
+    source = text_or_problem(MAIN_ACTIVITY, problems)
+    problems += parsed(lambda: manifest_problems(
+        manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out), "AndroidManifest.xml"),
+        "AndroidManifest.xml")
     problems += signed_shell_problems(source)
     if not problems:
         problems += self_test(manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out), source)
     for merged in args.merged_manifest:
-        with open(merged, encoding="utf-8") as f:
-            problems += merged_problems(f.read())
+        problems += merged_file_problems(merged)
     finish("Manifest gate", problems)
+
+
+def parsed(check, label: str) -> list:
+    """[check]'s problems, or one problem when its XML cannot be parsed: a clear message that fails, not a traceback
+    (D-271)."""
+    try:
+        return check()
+    except ET.ParseError as e:
+        return [f"{label}: not well-formed XML ({e}), so the gate cannot check it (fail closed)"]
+
+
+def merged_file_problems(merged: str) -> list:
+    """The merged manifest at [merged], a build output read from disk: missing, not UTF-8 or not XML is a clear
+    finding, never a traceback (D-271, #216's replay low)."""
+    try:
+        with open(merged, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        return [f"merged manifest {merged}: cannot be read ({e.strerror or e}); run assembleDebug, or give its path"]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return [f"merged manifest {merged}: the gate cannot read it as UTF-8 text (fail closed)"]
+    return parsed(lambda: merged_problems(text), f"merged manifest {merged}")
 
 
 if __name__ == "__main__":
