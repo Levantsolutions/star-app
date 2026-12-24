@@ -22,13 +22,15 @@ LETTER_RUN = re.compile(r"[a-z]{%d,}" % WORD_LENGTH)
 # Every gate reads text as UTF-8 and skips a file it cannot read, so a text file in another encoding (UTF-16, Latin-1)
 # would pass every check unread (D-243). Only these kinds of file may be other than UTF-8.
 BINARY_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".jar", ".aar",
+                   ".klib", ".dex", ".apk", ".aab", ".dylib",  # the library kinds the privacy gate forbids (review A11)
                    ".zip", ".so", ".pdf", ".mp3", ".mp4", ".ogg", ".wav"}
 
 
 def contains_word(text: str) -> bool:
     """True if the earlier name appears in text, in any letter case, also inside a longer word, as written or as a
     build or a screen would show it (`decoded`, D-243: escapes, character references, invisible characters)."""
-    return _contains(text) or _contains(decoded(text))
+    shown = decoded(text)
+    return _contains(text) or (shown != text and _contains(shown))  # the decoded view read only when it differs
 
 
 def _contains(text: str) -> bool:

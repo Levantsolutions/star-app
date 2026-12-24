@@ -14,6 +14,7 @@
 - A translation identical to English (with words in it) must be listed in config/strings-same-as-english.txt with a
   reason (a cognate, the wordmark), so an untranslated copy cannot slip in; a stale entry fails too.
 """
+import bisect
 import re
 import xml.etree.ElementTree as ET
 
@@ -133,6 +134,7 @@ def hard_coded_lines(text: str) -> list[int]:
     code = code_only(text)
     plain = strings_blanked(code)
     lines = set()
+    breaks = [i for i, ch in enumerate(code) if ch == "\n"]  # line starts found once (review A10: linear)
     if len(code) == len(text):
         for m in HARD_CODED_OPEN.finditer(plain):
             start, depth, k = m.end(), 0, m.end()
@@ -147,7 +149,7 @@ def hard_coded_lines(text: str) -> list[int]:
                     break
                 k += 1
             if LETTER.search(code[start:k]):
-                lines.add(code.count("\n", 0, m.start()) + 1)
+                lines.add(bisect.bisect_left(breaks, m.start()) + 1)
     for n, line in enumerate(text.splitlines(), 1):
         if HARD_CODED.search(line.split("//")[0]):
             lines.add(n)

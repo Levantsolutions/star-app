@@ -107,6 +107,12 @@ class NameGateReadingTest(unittest.TestCase):
     def tearDown(self):
         name_gate.WORD_SHA256 = self.saved
 
+    def test_a_library_file_is_binary_not_a_text_file_that_is_not_utf8(self):
+        # Review A11: the kinds the privacy gate forbids get one finding there, not a second "not UTF-8" one here.
+        for suffix in (".klib", ".dex", ".apk", ".aab", ".dylib"):
+            with self.subTest(suffix=suffix):
+                self.assertIn(suffix, name_gate.BINARY_SUFFIXES)
+
     def test_the_word_as_the_build_and_the_screen_show_it_is_found(self):
         # Review A8: a reference before an escape (a), aapt2's backslash rule and inline markup in resources (b),
         # unassigned invisible code points (c), an escaped surrogate pair (d), Swift's \\u{...} (e).
@@ -138,7 +144,9 @@ class NameGateReadingTest(unittest.TestCase):
         self.assertIn(".svg", name_gate.MARKUP_SUFFIXES)
 
     def test_a_text_file_that_is_not_utf8_fails(self):
-        with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
+        with tempfile.TemporaryDirectory() as d:
+            self.addCleanup(setattr, common, "ROOT", common.ROOT)  # a tree outside the repository (review A10)
+            common.ROOT = pathlib.Path(d)
             text = pathlib.Path(d) / "x.kt"
             text.write_bytes("val a = 1".encode("utf-16"))
             image = pathlib.Path(d) / "x.png"
@@ -199,7 +207,9 @@ class PrivacyGateReadingTest(unittest.TestCase):
         import contextlib
         import io
         import sys
-        with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
+        with tempfile.TemporaryDirectory() as d:
+            self.addCleanup(setattr, common, "ROOT", common.ROOT)  # a tree outside the repository (review A10)
+            common.ROOT = pathlib.Path(d)
             extra = pathlib.Path(d) / "extra.toml"  # a second catalogue's [plugins] (round 3)
             extra.write_text('[plugins]\ngms = { id = "com.google.gms.google-services" }\n')
             script = pathlib.Path(d) / "build.gradle"
@@ -227,13 +237,20 @@ class PrivacyGateReadingTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.library_file_problems(["gradle/wrapper/gradle-wrapper.jar", "a.kt"]))
 
     def test_card_numbers_are_read_in_linear_time(self):
-        # Round 5: a long run of digit groups once took seconds (20,000 groups of four: 8.6 s).
+        # Round 5: a long run of digit groups once took seconds; round 9: each run against every IBAN. Growth, not a
+        # clock limit (review A10: a busy machine once used 74% of a fixed 2 s): four times the input, at most eight
+        # times the time (linear is about four, quadratic sixteen).
         import time
-        start = time.monotonic()
-        privacy_gate.card_numbers(" ".join(["4242"] * 20000))
-        privacy_gate.card_numbers(" ".join(["7"] * 50000))
-        privacy_gate.card_numbers("DE44 5001 0517 5407 3249 31 " * 20000)  # round 9: each run against every IBAN
-        self.assertLess(time.monotonic() - start, 2.0)
+
+        def took(k: int) -> float:
+            start = time.monotonic()
+            privacy_gate.card_numbers(" ".join(["4242"] * (2500 * k)))
+            privacy_gate.card_numbers(" ".join(["7"] * (6000 * k)))
+            privacy_gate.card_numbers("DE44 5001 0517 5407 3249 31 " * (2500 * k))
+            return time.monotonic() - start
+        took(1)  # warm
+        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
+        self.assertLess(large / small, 8.0, (small, large))
 
     def test_an_iban_is_read_for_its_country_s_length_and_no_further(self):
         # Round 10: the registry's examples of four countries, each read for exactly its length (22, 20, 15, 22).
@@ -446,13 +463,13 @@ class OsvGateReadingTest(unittest.TestCase):
 
     def test_no_shipped_dependency_fails(self):
         saved = osv_gate.SHIPPED
-        with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
+        with tempfile.TemporaryDirectory() as d:
             lock = pathlib.Path(d) / "gradle.lockfile"
             lock.write_text("\ufeffa:b:1=releaseRuntimeClasspath\nc:d:1=debugRuntimeClasspath\nempty=\n", encoding="utf-8")
-            osv_gate.SHIPPED = {str(lock.relative_to(common.ROOT)): {"releaseRuntimeClasspath"}}
+            osv_gate.SHIPPED = {str(lock): {"releaseRuntimeClasspath"}}
             try:
                 self.assertEqual(["a:b:1"], osv_gate.shipped_entries())  # a BOM never hides the first entry
-                osv_gate.SHIPPED = {str(lock.relative_to(common.ROOT)): {"renamedClasspath"}}
+                osv_gate.SHIPPED = {str(lock): {"renamedClasspath"}}
                 self.assertEqual([], osv_gate.shipped_entries())
             finally:
                 osv_gate.SHIPPED = saved
