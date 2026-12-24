@@ -550,7 +550,10 @@ class OsvGateReadingTest(unittest.TestCase):
             lock = [pathlib.Path(d) / "gradle.lockfile"]
             for body, expected in ((f"echo '{vuln}'\nexit 2\n", 1), (f"echo '{vuln}'\nexit 128\n", 1),
                                    ("echo '{\"results\": []}'\nexit 1\n", -2), ("echo '{\"results\": []}'\nexit 2\n", -1),
-                                   ("echo '{\"results\": []}'\nexit 128\n", -1), ("kill -9 $$\n", -1)):
+                                   ("echo '{\"results\": []}'\nexit 128\n", -1), ("kill -9 $$\n", -1),
+                                   # a later result and a later package are read too (R11-8)
+                                   ("echo '{\"results\": [{\"packages\": []}, {\"packages\": [{\"vulnerabilities\": [{\"id\": \"X\"}]}]}]}'\nexit 0\n", 1),
+                                   ("echo '{\"results\": [{\"packages\": [{}, {\"vulnerabilities\": [{\"id\": \"X\"}]}]}]}'\nexit 0\n", 1)):
                 with self.subTest(body=body):
                     tool.write_text("#!/bin/sh\n" + body)
                     tool.chmod(0o755)
@@ -567,7 +570,8 @@ class OsvGateReadingTest(unittest.TestCase):
                         '{"results": [null]}', '{"results": [{"packages": [{"vulnerabilities": null}]}]}', "[" * 5000,
                         '{"results": [{"packages": [null]}]}', '{"results": [{"packages": ["x"]}]}',
                         '{"results": [{"packages": [{"vulnerabilities": {}}]}]}',
-                        '{"results": [{"packages": [{"vulnerabilities": ""}]}]}', '{"results": [{}]}'):
+                        '{"results": [{"packages": [{"vulnerabilities": ""}]}]}', '{"results": [{}]}',
+                        '{}', '{"other": 1}'):  # no results at all (R11-3)
                 with self.subTest(out=out[:40]):
                     tool.write_text("#!/bin/sh\ncat <<'EOF'\n" + out + "\nEOF\nexit 0\n")
                     tool.chmod(0o755)
@@ -731,8 +735,22 @@ class ReVerifyRound10Test(unittest.TestCase):
             with self.subTest(sep=hex(ord(sep))):
                 code, out = self.privacy({"shared/demo/s.json": '{"a": "' + sep.join(["4242"] * 4) + '"}'})
                 self.assertEqual(1, out.count("shared/demo/s.json: looks like a card number"), out)
-        # Two cards a new reading bridges stay two (re-check L-b).
-        self.assertEqual(2, len(privacy_gate.card_numbers("4242 4242 4242 4242\u20134000 0566 5566 5556")))
+        # Two cards a new reading bridges stay two (re-check L-b); the second and third give 1 on round 10 (R11-1).
+        for text in ("4242 4242 4242 4242\u20134000 0566 5566 5556", "3178766935408\u20133178 7669 3540 8",
+                     "6643180396648552\u2212664-3-18-03-9-664-8-552"):
+            with self.subTest(text=text):
+                self.assertEqual(2, len(privacy_gate.card_numbers(text)))
+                code, out = self.privacy({"shared/demo/b.json": '{"a": "' + text + '"}'})
+                self.assertEqual(2, out.count("shared/demo/b.json: looks like a card number"), out)
+        # The same card twice, each with an escape decoded the same: two, not one by value (R11-2).
+        code, out = self.privacy({"shared/demo/v.json": '{"a": "4242 4242 4242 4242\\u0031", "b": "4242 4242 4242 4242\\u0031"}'})
+        self.assertEqual(2, out.count("shared/demo/v.json: looks like a card number"), out)
+        # Matching by digits, either way, each written finding answering for one decoded one (R11-4).
+        for text, n in (('{"a": "4242 4242 4242 4242\u00a012"}', 1),
+                        ('{"a": "4242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}', 2)):
+            with self.subTest(text=text):
+                code, out = self.privacy({"shared/demo/w.json": text})
+                self.assertEqual(n, out.count("shared/demo/w.json: looks like a card number"), out)
 
     def test_m2_each_gate_runs_its_reading(self):
         code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://api.openai.com/v1"\n'})
