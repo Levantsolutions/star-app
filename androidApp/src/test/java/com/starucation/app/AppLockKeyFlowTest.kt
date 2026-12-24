@@ -757,4 +757,41 @@ class AppLockKeyFlowTest {
         assertIs<Screen.Signed>(m.screen.value, "the unlock shows the session")
         assertEquals(0, fake.accountFilesWiped)
     }
+
+    @Test
+    fun anotherWindowsLockWhileThisWindowStartsShowsNothingOfItsRead() {
+        // D-227 low (b): this window is still Starting (its first read of the session, with the key open) when another
+        // window locks and closes the key. Not yet told of locks while Starting, it counts the close itself, as an
+        // unlock does: what was read never shows; it starts on its lock, nothing wiped, the key not closed again.
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        fake.duringRead = { fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock() }
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        val seen = mutableListOf<Screen>()
+        val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        repeat(3) { io.release(); idle() }
+        watch.cancel()
+        assertNull(fake.duringRead, "the lock came during the start's read")
+        assertTrue(seen.none { it is Screen.Signed }, "the session read never shows: $seen")
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(1, fake.closeCount, "closed once, by the other window")
+        assertEquals(session, fake.saved, "the sealed session stays for the unlock")
+        // Its keys are held: a refusal while locked ends the locked account here too.
+        m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertIs<Screen.Refused>(m.screen.value)
+    }
+
+    @Test
+    fun aStartsOwnResealThatTurnsTheLockOffStillShowsTheSession() {
+        // D-227 low (b): a close under the start's read that also leaves the session unsealed (its reseal turning the
+        // lock off) is no other window's lock: the session shows.
+        val fake = Fake(session, sealed = true, open = true)
+        val io = HeldIo()
+        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead)
+        assertIs<Screen.Signed>(m.screen.value)
+    }
 }

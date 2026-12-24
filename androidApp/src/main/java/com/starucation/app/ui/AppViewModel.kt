@@ -167,6 +167,9 @@ class AppViewModel @VisibleForTesting constructor(
         // The config, the saved session and its two encrypted stores are read on the IO threads, not before the
         // first frame (PERF-2); the screen then moves on from Starting, once.
         viewModelScope.launch {
+            // The key is every window's: another window's lock may close it under this read, while this window is still
+            // Starting and so not yet told of locks (D-227 low): the close itself counts, as at an unlock.
+            val closedAt = graph.sessionLock.closes
             // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
             // crashing at every start; nothing of the session is shown.
             @Suppress("TooGenericExceptionCaught")
@@ -175,8 +178,25 @@ class AppViewModel @VisibleForTesting constructor(
             } catch (ignored: Exception) {
                 Screen.SignIn(again = true)
             }
-            if (_screen.value == Screen.Starting) _screen.value = opened
+            if (_screen.value == Screen.Starting) _screen.value = lockedUnderStart(opened, closedAt) ?: opened
         }
+    }
+
+    /**
+     * The session read at the start, when the key was closed under the read while it is still sealed (another window's
+     * lock, D-227 low): never shown; this window starts on its lock instead, with the session's keys held for a refusal,
+     * and the activity asks for the key as at any lock. Nothing is wiped and the key is not closed again: an unlock
+     * another window made since keeps its key. A close by the read's own reseal turning the lock off is no lock.
+     */
+    private fun lockedUnderStart(opened: Screen, closedAt: Int): Screen.Locked? {
+        val s = opened as? Screen.Signed ?: return null
+        if (graph.sessionLock.closes == closedAt || !graph.sessionLock.sealsSession()) return null
+        // As a lock (SessionLocking.lock): nothing of the session stays but its one-way keys. The account screens
+        // never opened (this window was Starting), so there is nothing of them to reset.
+        recoveryHint.clear()
+        dropKept()
+        locked = LockedKeys.of(s.session)
+        return Screen.Locked(s.session.me.role)
     }
 
     /** What the app opens on: the update screen, a saved session that has not expired, sign-in again, or Welcome. */
