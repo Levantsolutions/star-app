@@ -365,6 +365,34 @@ class SessionEndWindowsTest {
         assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
     }
 
+    @Test
+    fun aStartThatLandsOnItsLockWithItsSessionEndedMeanwhileSignsInAgainWithNothingWiped() {
+        // The re-verifier's low 2: the end is told while this window's start looks at the sealed session.
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        fake.duringLockedRead = { fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.ENDED) }
+        val m = AppViewModel(app, fake, io)
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringLockedRead)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun anUnlockWhoseTokenIsNoLongerLiveShowsNothing() {
+        // The liveness check at an unlock: the session read was wiped under it with no word.
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(app, fake, io)
+        io.release(); idle()
+        fake.open = true
+        fake.duringRead = { fake.dead += "T" }
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+    }
+
     // ---- the store, over the real graph --------------------------------------------------------------------------
 
     private val key: Aead by lazy {

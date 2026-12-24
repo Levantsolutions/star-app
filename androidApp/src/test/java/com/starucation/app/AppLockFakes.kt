@@ -81,6 +81,13 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         }
         override fun marks() = listOfNotNull(mark).map { listOf(it) }
     }
+    /** Runs inside a start's or unlock's look at the sealed session (D-230). */
+    var duringLockedRead: (() -> Unit)? = null
+
+    /** Tokens wiped or cleared in this run: not live (D-230), as the real graph's saves. */
+    val dead = mutableSetOf<String>()
+    override fun sessionLive(token: String) = token !in dead
+
     /** Writes to the offline copy: none may come from a session that was never shown (D-229 review TA-1). */
     var offlineWrites = 0
     override fun offlineStore(s: SchoolSession) = object : OfflineStore {
@@ -96,8 +103,12 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     }
     override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
     override val sessionLock = object : SessionLock {
-        override fun lockedSession(): LockedSession? =
-            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token)) }
+        override fun lockedSession(): LockedSession? {
+            duringLockedRead?.let { duringLockedRead = null; it() }
+            return saved?.takeIf { sealed && !open }?.let {
+                LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token))
+            }
+        }
         override fun sealsSession() = sealed
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }

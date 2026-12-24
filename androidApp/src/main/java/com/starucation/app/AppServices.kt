@@ -75,13 +75,17 @@ interface AccountRefusals {
  */
 interface WindowTells {
     /**
-     * Every close of the key by [closeLock] in any window, counted (D-227, D-230): a lock's, a stale unlock's, a password
+     * Every close of the key by [closeLock] in any window, counted, each taken as a lock (D-227, D-230): a lock's, a stale unlock's, a password
      * change's saved under the lock. The key is every window's, so a window still showing the sealed session locks too.
      * A count only, nothing of the session.
      */
     val windowLocks: StateFlow<Int> get() = NoWindowLocks
 
-    /** A window locked the sealed session ([windowLocks]). */
+    /**
+     * A close by [SessionLock.closeLock] ([windowLocks]): a lock's, a stale unlock's, a password change's saved under the
+     * lock, the last window's. Closes by a turn-off (a wipe, the lock turned off, the reseal) tell none: a wipe's end is
+     * told by [noteSessionEnd]; the lock turned off by choice or by the read's own reseal is the same person's window.
+     */
     fun noteWindowLock() = Unit
 
     /**
