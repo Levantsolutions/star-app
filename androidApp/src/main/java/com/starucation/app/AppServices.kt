@@ -67,8 +67,36 @@ interface AccountRefusals {
     fun marks(): List<List<String>> = emptyList()
 }
 
+/**
+ * What one window tells the others in this process (D-227, D-230): the key's closes as locks, and the sessions that
+ * ended. Counts and one-way keys only.
+ */
+interface WindowTells {
+    /**
+     * Every close of the key by [closeLock] in any window, counted (D-227, D-230): a lock's, a stale unlock's, a password
+     * change's saved under the lock. The key is every window's, so a window still showing the sealed session locks too.
+     * A count only, nothing of the session.
+     */
+    val windowLocks: StateFlow<Int> get() = NoWindowLocks
+
+    /** A window locked the sealed session ([windowLocks]). */
+    fun noteWindowLock() = Unit
+
+    /**
+     * The sessions that ended in any window, newest last, a few only (D-230): each its token's one-way key and why it
+     * ended. Another window showing such a session leaves it as that window did. Not a lock; in memory only, no token.
+     */
+    val sessionEnds: StateFlow<List<SessionEnd>> get() = NoSessionEnds
+
+    /**
+     * The session whose token has [tokenKey] ended for [cause] ([sessionEnds]); [refusal] with [SessionEnd.Cause.REFUSED].
+     * [account] (a one-way account key) with a sign-out or a refusal, which end every session of the account.
+     */
+    fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: Refusal? = null, account: String? = null) = Unit
+}
+
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
-interface SessionLock {
+interface SessionLock : WindowTells {
     /**
      * The saved session when it is sealed under the app lock and the app is locked: only its role and expiry, nothing
      * personal. Null when there is no such session, or the lock is open.
@@ -89,25 +117,6 @@ interface SessionLock {
      * for every window, so an unlock in one window can see that it was closed under its read (D-223).
      */
     val closes: Int get() = 0
-
-    /**
-     * Every close of the key by [closeLock] in any window, counted (D-227, D-230): a lock's, a stale unlock's, a password
-     * change's saved under the lock. The key is every window's, so a window still showing the sealed session locks too.
-     * A count only, nothing of the session.
-     */
-    val windowLocks: StateFlow<Int> get() = NoWindowLocks
-
-    /** A window locked the sealed session ([windowLocks]). */
-    fun noteWindowLock() = Unit
-
-    /**
-     * The sessions that ended in any window, newest last, a few only (D-230): each its token's one-way key and why it
-     * ended. Another window showing such a session leaves it as that window did. Not a lock; in memory only, no token.
-     */
-    val sessionEnds: StateFlow<List<SessionEnd>> get() = NoSessionEnds
-
-    /** The session whose token has [tokenKey] ended for [cause] ([sessionEnds]); [refusal] with [SessionEnd.Cause.REFUSED]. */
-    fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: Refusal? = null) = Unit
 
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
@@ -133,7 +142,12 @@ interface SessionLock {
 }
 
 /** What a locked app knows of its saved session (D-142): the role for the lock screen's look, and when it expires. */
-data class LockedSession(val role: Role?, val expiresAtMillis: Long) {
+data class LockedSession(
+    val role: Role?,
+    val expiresAtMillis: Long,
+    /** Its token's one-way key, when saved beside it (D-230): an end told by another window is matched by it. */
+    val tokenKey: String? = null,
+) {
     fun isExpired(nowMillis: Long) = nowMillis >= expiresAtMillis
 }
 
@@ -156,7 +170,14 @@ fun interface SchoolLearning {
 private val NoWindowLocks: StateFlow<Int> = MutableStateFlow(0)
 
 /** A session that ended in a window (D-230), told to the others: [seq] counts the ends, so a window acts only on news. */
-data class SessionEnd(val seq: Int, val tokenKey: String, val cause: Cause, val refusal: Refusal? = null) {
+data class SessionEnd(
+    val seq: Int,
+    val tokenKey: String,
+    val cause: Cause,
+    val refusal: Refusal? = null,
+    /** With a sign-out or a refusal: the account's one-way key, as they end every session of it, whatever its token. */
+    val account: String? = null,
+) {
     /** A 401 or an expiry (sign in again), a sign-out (Welcome), a refusal for good (its screen). */
     enum class Cause { ENDED, SIGNED_OUT, REFUSED }
 

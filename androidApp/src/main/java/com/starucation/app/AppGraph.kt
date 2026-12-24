@@ -305,6 +305,9 @@ class AppGraph internal constructor(
             claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
+                // The earlier token's key goes first (D-230 review M3): a session written without its key beside it (a
+                // failed write, a process end) is cleared by any 401, as before, never kept for the wrong token.
+                sessionStore.delete(AppLockStores.SESSION_KEY)
                 sessionStore.write(SESSIONS, stored)
                 // Its token's one-way key beside it, so a 401 clears only its own token's session (D-230).
                 sessionStore.write(AppLockStores.SESSION_KEY, com.starucation.app.ui.Refusals.tokenKey(s.token))
@@ -433,7 +436,7 @@ class AppGraph internal constructor(
     override fun clearSession(token: String) = saves.wipeToken(token) {
         // A late 401 for an older token (another window signed in again, or changed the password, since) leaves the newer
         // session saved, sealed and its key open: it is not this token's.
-        if (!savedIsFor(token)) return@wipeToken
+        if (!savedIsFor(sessionStore, sessionLock, host, token)) return@wipeToken
         // A photo being taken goes first (D-155): the person may not be the one who signs in next.
         com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         // The cleared session is never saved again, not even by a save already on its way (D-152).
@@ -443,19 +446,6 @@ class AppGraph internal constructor(
         // one, and the offline copy sealed under this one goes then.
         sessionLock.sessionGone()
         com.starucation.app.platform.SignView.sweep(context)
-    }
-
-    /**
-     * Whether the saved session is [token]'s, by the one-way key beside it (D-230). A session saved before that key
-     * existed is read in the clear when it can be; a sealed one with no key counts as [token]'s, so it is cleared as
-     * before (the next save writes its key).
-     */
-    private fun savedIsFor(token: String): Boolean {
-        val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
-        if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
-        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return true
-        if (sessionLock.lock.isSealed(raw)) return true
-        return runCatching { parseSavedSession(raw, host)?.token }.getOrNull()?.let { it == token } ?: true
     }
 
     /**
@@ -612,4 +602,17 @@ private object NoOfflineCopy : OfflineStore {
     override fun read(name: String): String? = null
     override fun write(name: String, value: String) = Unit
     override fun clear() = Unit
+}
+
+/**
+ * Whether the saved session is [token]'s, by the one-way key beside it (D-230). A session saved before that key
+ * existed is read in the clear when it can be; a sealed one with no key counts as [token]'s, so it is cleared as
+ * before (the next save writes its key).
+ */
+private fun savedIsFor(sessionStore: SecureStore, sessionLock: AppLockStores, host: ApiHost, token: String): Boolean {
+    val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+    if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+    val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return true
+    if (sessionLock.lock.isSealed(raw)) return true
+    return runCatching { parseSavedSession(raw, host)?.token }.getOrNull()?.let { it == token } ?: true
 }

@@ -223,6 +223,111 @@ class SessionEndWindowsTest {
         assertEquals("T2", fake.saved?.token)
     }
 
+    private fun signInAgain(m: AppViewModel, fake: LockFake, token: String) {
+        val platform = mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE)
+        fake.queue += HttpResponse(401, platform + mapOf("Content-Type" to "application/json"), """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.queue += HttpResponse(
+            200, platform,
+            """{"token":"$token","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"},"recoveryCodesLeft":5}""",
+        )
+        m.chooseSignIn()
+        m.signIn("someone", "secret"); idle()
+        m.submitCode("123456"); idle()
+    }
+
+    @Test
+    fun anEndToldForAnEarlierLockNeverSendsALaterUnlockAway() {
+        // Review H1: B, on its lock, is told T ended; it then signs in again instead, signs in as T2, locks and unlocks:
+        // the earlier end is not this lock's, so the unlock reads and shows T2.
+        val fake = LockFake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(b.locking.lockNow()); idle()
+        fake.open = true
+        a.locking.unlocked(); idle()
+        a.sessionEnded(null, token = "T"); idle()
+        assertTrue(b.locking.keyGone()); idle() // "Sign in again instead"
+        signInAgain(b, fake, "T2")
+        assertEquals("T2", (b.screen.value as Screen.Signed).session.token)
+        fake.sealed = true
+        assertTrue(b.locking.lockNow()); idle()
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertEquals("T2", (b.screen.value as? Screen.Signed)?.session?.token, "the unlock reads the session locked now")
+    }
+
+    @Test
+    fun aWindowThatStartedOnItsLockIsToldTooAndWipesNothingAtItsUnlock() {
+        // Review H2 (b): B starts on its lock (no keys of its own but the token key beside the sealed session); A then
+        // opens and gets a 401: B's unlock signs in again, unread, with no sign-out wipe.
+        val fake = LockFake(session, sealed = true, open = false)
+        val b = vm(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        fake.open = true
+        val a = vm(fake)
+        assertIs<Screen.Signed>(a.screen.value)
+        a.sessionEnded(null, token = "T"); idle()
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        assertEquals(0, fake.accountFilesWiped, "no sign-out wipe")
+    }
+
+    @Test
+    fun theKeyGoneAtAWindowThatStartedOnItsLockTellsTheUnlockedWindow() {
+        // Review H2 (a).
+        val fake = LockFake(session, sealed = true, open = false)
+        val b = vm(fake)
+        fake.open = true
+        val a = vm(fake)
+        assertIs<Screen.Signed>(a.screen.value)
+        assertTrue(b.locking.keyGone()); idle()
+        assertEquals(1, fake.accountFilesWiped)
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+    }
+
+    @Test
+    fun aSignOutOfAnOlderTokenSendsAWindowOnTheAccountsNewerTokenToWelcome() {
+        // Review M1: A shows T (stale), B the account's newer T2: the platform's sign-out ends every session of the account.
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        fake.saved = session.copy(token = "T2")
+        val b = vm(fake)
+        assertEquals("T2", (b.screen.value as Screen.Signed).session.token)
+        a.signOut(session); idle()
+        assertEquals(Screen.Welcome, b.screen.value)
+    }
+
+    @Test
+    fun aRefusalOfAnOlderTokenSendsAWindowOnTheAccountsNewerTokenToTheRefusal() {
+        // Review M1, for a refusal: the account is refused, whatever its token.
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        fake.saved = session.copy(token = "T2")
+        val b = vm(fake)
+        a.sessionEnded(null, Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertEquals(Screen.Refused(Refusal.STUDENT_WEB_ONLY), b.screen.value)
+    }
+
+    @Test
+    fun aSignOutEndsTheWindowSavingAPasswordChange() {
+        // Review M2: the replaced token's exemption is a 401's only; a sign-out of the account ends the change too.
+        val fake = LockFake(session, sealed = false, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(app, fake, io)
+        io.release(); idle()
+        fake.queue += HttpResponse(
+            200, mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE),
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.SIGNED_OUT); idle()
+        assertEquals(Screen.Welcome, m.screen.value)
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Welcome, m.screen.value, "the new session is never entered")
+    }
+
     // ---- the store, over the real graph --------------------------------------------------------------------------
 
     private val key: Aead by lazy {
@@ -288,6 +393,39 @@ class SessionEndWindowsTest {
         assertEquals(Screen.SignIn(again = true), b.screen.value)
         assertEquals("token-2", g.savedSession()?.token, "the valid new session stays")
         assertTrue(g.sessionLock.sealsSession())
+    }
+
+    /** The real graph with a hook inside a read's entering of the session, after the session was read (as LockFake's). */
+    private class Hooked(val g: AppGraph) : AppServices by g {
+        var duringRead: (() -> Unit)? = null
+        override fun checkoutMemory(s: SchoolSession): com.starucation.core.fees.CheckoutMemory {
+            duringRead?.let { duringRead = null; it() }
+            return g.checkoutMemory(s)
+        }
+    }
+
+    @Test
+    fun aStaleUnlocksCloseThenAWipeInAnotherWindowWhileThisWindowStartsShowsNothing() {
+        // D-229 re-verifier's low, through the real lock: this window reads the sealed session with the key open, and
+        // another window's stale unlock closes the key (D-217) and its "Sign in again instead" wipes, leaving the session
+        // unsealed. Only the real close's tell (D-230) tells this apart from a reseal turning the lock off: never shown.
+        freshStore()
+        val g = graph()
+        g.sessionLock.prepareLock()
+        g.sessionLock.setLockChoice(true)
+        g.saveSession(real(g, "token-1"))
+        assertTrue(g.sessionLock.sealsSession(), "sealed, the key open")
+        val hooked = Hooked(g)
+        hooked.duringRead = { g.sessionLock.closeLock(); g.sessionLock.forgetLockedAccount() }
+        val io = HeldIo()
+        val m = AppViewModel(app, hooked, io)
+        val seen = mutableListOf<Screen>()
+        val w = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(hooked.duringRead, "the close and wipe came during the read")
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertIs<Screen.Locked>(m.screen.value)
     }
 
     private companion object {

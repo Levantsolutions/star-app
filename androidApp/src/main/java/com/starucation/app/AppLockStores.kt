@@ -36,7 +36,8 @@ class AppLockStores internal constructor(
     private val wipeAccountFiles: () -> Unit,
     /** The app lock's Keystore key; tests give a software one with the same contract. */
     lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
-) : SessionLock {
+    // What a window tells the others: one for the process, as the key is (D-227, D-230).
+) : SessionLock, WindowTells by ProcessWindowTells() {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
     /** With the lock on, the session and the offline copy are sealed under a key only the person's unlock opens. */
@@ -131,11 +132,9 @@ class AppLockStores internal constructor(
     fun noteSaved(sealed: Boolean) { savedSealed = sealed }
 
     /**
-     * The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). No window is told
-     * (D-230): nothing sealed is left to lock, so a told window would lock nothing (it locks only a sealed session), and
-     * locking it would make its unlock find no session and wipe what sign-out wipes. After a 401, another window still
-     * showing the session normally has the same ended token: its next request gets its own 401 and keeps its work, as on
-     * main; until then its lock is the screen-only one (a HANDOFF low).
+     * The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). No lock is told: nothing
+     * sealed is left to lock, and locking a window would make its unlock find no session and wipe what sign-out wipes.
+     * The other windows showing that session are told its end instead ([sessionEnds], D-230), after the clear.
      */
     fun sessionGone() {
         savedSealed = false
@@ -157,24 +156,6 @@ class AppLockStores internal constructor(
 
     override val closes: Int get() = lock.closes
 
-    private val windowLockCount = MutableStateFlow(0)
-
-    override val windowLocks: StateFlow<Int> = windowLockCount
-
-    override fun noteWindowLock() = windowLockCount.update { it + 1 }
-
-    private val ends = MutableStateFlow<List<SessionEnd>>(emptyList())
-
-    override val sessionEnds: StateFlow<List<SessionEnd>> = ends
-
-    // A few only (D-230): each window acts on news at once; an older end matches no session still shown. A token's
-    // newest end replaces its earlier one.
-    override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?) =
-        ends.update { list ->
-            val seq = (list.lastOrNull()?.seq ?: 0) + 1
-            (list.filter { it.tokenKey != tokenKey } + SessionEnd(seq, tokenKey, cause, refusal)).takeLast(ENDS_KEPT)
-        }
-
     override fun lockedSession(): LockedSession? {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
         if (!lock.isSealed(raw) || lock.isOpen()) return null
@@ -182,7 +163,9 @@ class AppLockStores internal constructor(
         val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
         // No readable expiry: treated as expired, so the person signs in again rather than meeting a lock that never ends.
         val expires = info?.getOrNull(1)?.toLongOrNull() ?: 0L
-        return LockedSession(role, expires)
+        // Its token's one-way key, so a window that starts on its lock matches an end told by another (D-230).
+        val tokenKey = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
+        return LockedSession(role, expires, tokenKey)
     }
 
     // A save on its way for the forgotten session writes nothing after this (D-152).
@@ -288,8 +271,6 @@ class AppLockStores internal constructor(
          */
         const val SESSION_KEY = "session-key"
 
-        /** How many ended sessions are kept for the other windows (D-230). */
-        private const val ENDS_KEPT = 8
 
         /** The checkouts' entry, and the name a sealed one is bound to (D-154). */
         const val HELD = "held"
@@ -301,5 +282,31 @@ class AppLockStores internal constructor(
         private const val APP_LOCK_OWNER = "appLock.owner"
         /** Beside a (school, id) owner: the one-way hash of its earlier key, so an "on" goes back with it (D-209). */
         private const val APP_LOCK_EARLIER = "appLock.earlierOwner"
+    }
+}
+
+/** The [WindowTells] of the process (D-227, D-230): the key's closes as locks, and a few ended sessions, newest last. */
+internal class ProcessWindowTells : WindowTells {
+    private val windowLockCount = MutableStateFlow(0)
+
+    override val windowLocks: StateFlow<Int> = windowLockCount
+
+    override fun noteWindowLock() = windowLockCount.update { it + 1 }
+
+    private val ends = MutableStateFlow<List<SessionEnd>>(emptyList())
+
+    override val sessionEnds: StateFlow<List<SessionEnd>> = ends
+
+    // A few only (D-230): each window acts on news at once; an older end matches no session still shown. A token's
+    // newest end replaces its earlier one.
+    override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?, account: String?) =
+        ends.update { list ->
+            val seq = (list.lastOrNull()?.seq ?: 0) + 1
+            (list.filter { it.tokenKey != tokenKey } + SessionEnd(seq, tokenKey, cause, refusal, account)).takeLast(ENDS_KEPT)
+        }
+
+    private companion object {
+        /** How many ended sessions are kept for the other windows (D-230). */
+        const val ENDS_KEPT = 8
     }
 }

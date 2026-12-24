@@ -92,7 +92,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
     override val sessionLock = object : SessionLock {
         override fun lockedSession(): LockedSession? =
-            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis) }
+            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token)) }
         override fun sealsSession() = sealed
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
@@ -103,8 +103,8 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
         override fun noteWindowLock() { windowLocks.value++ }
         override val sessionEnds = kotlinx.coroutines.flow.MutableStateFlow<List<SessionEnd>>(emptyList())
-        override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?) {
-            sessionEnds.value = sessionEnds.value + SessionEnd(sessionEnds.value.size + 1, tokenKey, cause, refusal)
+        override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?, account: String?) {
+            sessionEnds.value = sessionEnds.value + SessionEnd(sessionEnds.value.size + 1, tokenKey, cause, refusal, account)
         }
     }
     var prepared = 0
