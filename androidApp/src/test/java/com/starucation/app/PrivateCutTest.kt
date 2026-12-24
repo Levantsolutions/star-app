@@ -233,14 +233,19 @@ class PrivateCutTest {
         }
     }
 
-    /** Right-clicks a word in a field holding [words], private or not, and gives the keys of the menu it showed. */
+    /**
+     * Selects all of a field holding [words], private or not, right-clicks it and gives the keys of the menu the right
+     * click opened: the dropdown's, recorded apart from the toolbar's (D-245: with smart selection off, as the app runs,
+     * selecting shows the toolbar too, with other items; one recorder for both read whichever came last).
+     */
     @OptIn(ExperimentalFoundationApi::class)
     private fun menuShownOn(private: Boolean, words: String): List<Any> {
-        val menu = RecordingMenu()
+        val toolbar = RecordingMenu()
+        val dropdown = RecordingMenu()
         var value by mutableStateOf(words)
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
-                CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides menu, LocalTextContextMenuDropdownProvider provides menu) {
+                CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar, LocalTextContextMenuDropdownProvider provides dropdown) {
                     if (private) {
                         PrivateTextInput(value, { value = it }) { guarded ->
                             OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
@@ -258,7 +263,12 @@ class PrivateCutTest {
         compose.waitForIdle()
         field.performMouseInput { rightClick(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
         compose.waitForIdle()
-        return menu.shown.lastOrNull() ?: error("no text menu was shown")
+        compose.mainClock.advanceTimeBy(5_000)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        compose.waitForIdle()
+        // Whatever the toolbar showed, it held no Cut or Copy for a private field either.
+        assertTrue(!private || toolbar.shown.flatten().none { it === TextContextMenuKeys.CutKey || it === TextContextMenuKeys.CopyKey }, "toolbar")
+        return dropdown.shown.lastOrNull() ?: error("the right click opened no menu")
     }
 
     private fun names(keys: List<Any>): String {
@@ -267,30 +277,41 @@ class PrivateCutTest {
         return keys.joinToString { known[it] ?: it.toString() }
     }
 
-    /** Runs [check] with Compose 1.11's menu on and a text to paste, leaving both as they were. */
+    /**
+     * Runs [check] with Compose 1.11's menu on, smart selection off (as the app runs, D-228) and a text to paste,
+     * leaving all three as they were. Each menu test sets the flags it reads (D-245).
+     */
     @OptIn(ExperimentalFoundationApi::class)
     private fun withTheMenu(check: () -> Unit) {
-        val before = ComposeFoundationFlags.isNewContextMenuEnabled
+        val before = ComposeFoundationFlags.isNewContextMenuEnabled to ComposeFoundationFlags.isSmartSelectionEnabled
         ComposeFoundationFlags.isNewContextMenuEnabled = true
+        ComposeFoundationFlags.isSmartSelectionEnabled = false
         try {
             clipboard().setPrimaryClip(android.content.ClipData.newPlainText("", "pasted words"))
             check()
         } finally {
-            ComposeFoundationFlags.isNewContextMenuEnabled = before
+            ComposeFoundationFlags.isNewContextMenuEnabled = before.first
+            ComposeFoundationFlags.isSmartSelectionEnabled = before.second
             clipboard().clearPrimaryClip()
         }
     }
 
     @Test
-    fun aPrivateFieldsMenuAsShownHoldsOnlyPasteAndSelectAll() = withTheMenu {
-        // D-228 hardening: end to end, the filter reaches the field's own menu (Compose 1.11's, not LocalTextToolbar).
+    fun aPrivateFieldsMenuAsShownHoldsOnlyPasteAndSelectAll() = privateMenuHoldsOnlyPasteAndSelectAll()
+
+    @Test
+    fun anOrdinaryFieldsMenuAsShownHoldsCutAndCopy() = ordinaryMenuHoldsCutAndCopy()
+
+    private fun privateMenuHoldsOnlyPasteAndSelectAll() = withTheMenu {
+        // D-228 hardening: end to end, the filter reaches the field's own menu (Compose 1.11's, not LocalTextToolbar),
+        // under the app's setting, smart selection off (D-245). With it on, the menu waits for the text classifier's work,
+        // which Robolectric delivers only sometimes (the control then saw no menu in 2 of 3 runs): not run that way.
         val shown = menuShownOn(private = true, words = "Child One has asthma")
         assertTrue(shown.all { it === TextContextMenuKeys.PasteKey || it === TextContextMenuKeys.SelectAllKey }, names(shown))
         assertTrue(TextContextMenuKeys.PasteKey in shown, "Paste still works: ${names(shown)}")
     }
 
-    @Test
-    fun anOrdinaryFieldsMenuAsShownHoldsCutAndCopy() = withTheMenu {
+    private fun ordinaryMenuHoldsCutAndCopy() = withTheMenu {
         // The control in the same setup: the recording sees the real menu, so a filter that stopped working would show.
         val shown = menuShownOn(private = false, words = "Child One has asthma")
         assertTrue(TextContextMenuKeys.CutKey in shown && TextContextMenuKeys.CopyKey in shown, names(shown))
