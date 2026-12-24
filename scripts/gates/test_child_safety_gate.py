@@ -240,6 +240,100 @@ class ChildSafetyGateTest(unittest.TestCase):
                 self.assertEqual([], gate.reading_faults(src))
         self.assertTrue(gate.reading_faults('val a = 1\n#!/*\nx'), "only the first line can be a shebang")
 
+    def test_a_byte_order_mark_before_a_shebang_keeps_it_a_comment(self):
+        # D-240 re-verification, high: Kotlin strips a byte-order mark, then reads the shebang; read as code, `#!/*`,
+        # `#!"` or `#!"""` hid every leak after it (and a later `*/` closed the false comment, with no fault).
+        body = ('package a\nimport java.io.File\nfun f(dir: File, pupilName: String): File {\n    Log.d("probe", pupilName)\n'
+                '    return File(dir, pupilName)\n}\n// end of the probe */\n')
+        for first in ("#!/usr/bin/env -S kotlin -cp lib/*", "#!/*", '#!"', '#!"""'):
+            with self.subTest(first=first):
+                src = "\ufeff" + first + "\n" + body
+                self.assertEqual([], gate.reading_faults(src))
+                self.assertEqual([(5, "logging"), (6, "file name")],
+                                 [(n, "file name" if p.startswith("file name") else p.split()[0]) for n, _, p in gate.check_source(src)])
+        # Every later line ends in `// \`: read as code, the shebang's `"\` would open a string that runs to the end.
+        src = ('\ufeff#!/usr/bin/env kotlin "\\\nfun f(dir: java.io.File, pupil: P): String { // \\\n'
+               '    builder.setContentTitle(pupil.name) // \\\n    val f = java.io.File(dir, pupil.name) // \\\n    return f.path // "\n}\n')
+        self.assertEqual([], gate.reading_faults(src))
+        self.assertEqual([3, 4], [n for n, _, _ in gate.check_source(src)])
+        # A clean file with a mark and a shebang: no fault (a `-cp lib/*` read as code once gave "ends inside a comment").
+        for src in ("\ufeff#!/usr/bin/env -S kotlin -cp lib/*\nfun f() = 1\n", "\ufefffun f() = 1\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
+                self.assertEqual([], gate.check_source(src))
+                self.assertEqual(len(src), len(gate.code_only(src)))
+                self.assertEqual(len(src), len(gate.strings_blanked(src)))
+        self.assertEqual(" " * 8 + "\nx", gate.strings_blanked('\ufeff#!/a/*"\nx'), "strings_blanked reads the same lead")
+
+    def test_an_escaped_line_break_in_a_one_quote_string_is_a_fault(self):
+        # D-240 re-verification, medium: `\` then a line break was taken as one escape, so the fault never fired.
+        self.assertEqual([(1, "a line break inside a one-quote string")],
+                         gate.reading_faults('val s = "abc\\\nFile(dir, child.name)"\n'))
+        self.assertEqual([], gate.reading_faults('val s = """abc\\\nx"""\n'), "a raw string may hold one")
+
+    def test_the_reader_keeps_step_where_mutants_lost_it(self):
+        # D-240 re-verification: each case kills a mutant of the reader that survived (N06 to N34).
+        found = lambda src: [(n, p.split(" not ")[0]) for n, _, p in gate.check_source(src)]
+        self.assertEqual([(3, "file name")], found('val t = """$`a\n""" + "`"\nFile(dir, child.name) // """\n'))  # N06
+        for name in ("a,", "a)"):  # N12: a backtick name in a short template never ends or splits a call
+            with self.subTest(name=name):
+                src = 'val f = File(dir, "$`%s`" + child.name)\n' % name
+                problems = [p for _, _, p in gate.check_source(src)]
+                self.assertTrue(any(p.startswith("file name") and "child.name" in p for p in problems), problems)
+        for src, lines in (('val s = "${ "a\nFile(dir, child.name)\n" }"\n', [1]),  # N29
+                           ('val s = "a${\n    1\n}b\n', [1]),  # N21
+                           ('val a = "x\n"\nval b = 1\n/* y\n', [1, 4])):  # N31
+            with self.subTest(src=src):
+                self.assertEqual(lines, sorted({n for n, _ in gate.reading_faults(src)}))
+        faults = gate.check_source('val a = """x\nval b = 1\n')  # N34: a fault's key is its own line's text
+        self.assertEqual([(1, 'val a = """x')], [(n, key) for n, key, _ in faults])
+
+    def test_a_templates_braces_are_counted_in_strings_blanked(self):
+        # D-240 re-verification: braces in a template's code (a lambda's) keep it open; mutants of the count survived.
+        src = ('val s = "${ items.map { it.id } + \'"\' }"\nbuilder.setContentTitle(child.name)\n'
+               'return File(dir, child.name + s + "x")\n')
+        self.assertEqual([2, 3], [n for n, _, _ in gate.check_source(src)])
+        self.assertEqual([1], [n for n, _, _ in gate.check_source('val s = "${ items.map { it.id } }"; builder.setContentTitle(child.name)\n')])
+        self.assertEqual('val s = "${ items.map { it.id } }"; b("    ")', gate.strings_blanked('val s = "${ items.map { it.id } }"; b("text")'))
+
+    def test_a_short_template_of_any_name_is_a_value(self):
+        # D-240 re-verification (on main too): `$`a name`` and `$élève` were not read as values by the rules.
+        for src, check, value in (('fun f(dir: java.io.File) = java.io.File(dir, "$`pupil name`.pdf")\n', "file name", "`pupil name`"),
+                                  ('val u = "https://x/y?who=$élève"\n', "URL query", "élève"),
+                                  ('fun f(): Nothing = error("no pupil $`pupil name`")\n', "exception message", "`pupil name`")):
+            with self.subTest(src=src):
+                problems = [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+                self.assertTrue(any(p.lower().startswith(check.lower()) and value in p for p in problems), problems)
+        self.assertEqual([("", "`a b`"), ("", "élève"), ("x", "")], gate.TEMPLATE.findall("$`a b` $élève ${x} $1"))
+
+    def test_main_fails_a_file_with_a_fault_and_never_allows_one(self):
+        # D-240 re-verification: main reports a fault, end to end in a repository of its own; an allow entry on the
+        # fault's line silences nothing and is reported stale.
+        import shutil
+        import subprocess
+        here = pathlib.Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "scripts/gates").mkdir(parents=True)
+            for f in ("common.py", "child_safety_gate.py"):
+                shutil.copy(here / f, root / "scripts/gates" / f)
+            (root / "config").mkdir()
+            src = root / "androidApp/src/main/kotlin/A.kt"
+            src.parent.mkdir(parents=True)
+            src.write_text('fun f(dir: java.io.File) {\n    val s = "abc\n    File(dir, child.name)"\n}\n', encoding="utf-8")
+            git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+            git("init", "-q")
+            for allow in ("", "androidApp/src/main/kotlin/A.kt|val s = \"abc|the fault's line\n"):
+                with self.subTest(allow=allow):
+                    (root / "config/child-safety-allow.txt").write_text(allow, encoding="utf-8")
+                    git("add", "-A")
+                    run = subprocess.run(["python3", "-B", str(root / "scripts/gates/child_safety_gate.py")],
+                                         capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"})
+                    self.assertNotEqual(0, run.returncode, run.stdout)
+                    self.assertIn("A.kt:2: the reader cannot read this as Kotlin that compiles (a line break inside a "
+                                  "one-quote string)", run.stdout)
+                    self.assertEqual(bool(allow), "stale entry, no such finding any more" in run.stdout, run.stdout)
+
     def test_the_reader_counts_a_templates_braces_and_reads_its_comments(self):
         # Mutants M29 (a template's brace depth not counted) and M30 (`//` and `/*` in a template's code not comments).
         for src, comment in (('val s = "${ if (a) { "x" } else "y" }"\nval t = "ok"\n', None),
@@ -254,6 +348,10 @@ class ChildSafetyGateTest(unittest.TestCase):
     def test_url_text_takes_its_start_from_the_reader(self):
         # Mutant M15: the last quote before the URL text is the reader's, not an escaped quote in the text.
         self.assertTrue(any(p.startswith("URL query") for _, _, p in gate.check_source('val u = "$typed\\"?name=x"')))
+        # A second pair with no quote before it on its own stretch keeps the first's start, read in one pass (D-240
+        # re-verification: the scan is linear in the line).
+        self.assertEqual(["URL query value that is not an id, a code, a date or a number: typed"],
+                         [p for _, _, p in gate.check_source('val u = "${ "x" }https://x/y?id=$id&who=$typed"')])
 
     def test_what_each_retired_reading_caught_still_fails(self):
         # D-222's negative controls: lines that only one of the retired readings caught on main (before D-222 the gate
@@ -340,6 +438,10 @@ class ChildSafetyGateTest(unittest.TestCase):
                         for _ in range(rnd.randint(0, 3)):
                             code(depth + 1, True)
                         out.append("}")
+                    elif r < 0.34:
+                        # A short template with a backtick name holding what would end or open a string or comment
+                        # (D-240 re-verification); Kotlin reads it as one token, in a string or a raw string.
+                        out.append("$`a%sb`" % rnd.choice(['"', "${", '"""', "'", "}", "//", "/*"]))
                     elif r < 0.38:
                         out.append("\n" if raw else rnd.choice(["\\n", '\\"', "\\\\", "\\$"]))
                     elif raw and r < 0.44 and not "".join(out[-2:]).endswith('"'):
@@ -352,6 +454,10 @@ class ChildSafetyGateTest(unittest.TestCase):
                 r = rnd.random()
                 if r < 0.3:
                     string(depth)
+                    if rnd.random() < 0.3:  # a leak on the same line as the string, after it
+                        hit, check, value = rnd.choice(code_hits)
+                        truth.append((line(), check, value))
+                        out.append("; " + hit + " ")
                 elif r < 0.45:
                     hit, check, value = rnd.choice(code_hits)
                     truth.append((line(), check, value))
@@ -367,6 +473,10 @@ class ChildSafetyGateTest(unittest.TestCase):
                 else:
                     out.append(rnd.choice([" + ", "; ", "val s = ", "f(", ")", ".trimMargin()"]))
 
+            # A byte-order mark and a first-line shebang that would open a string or a comment if read as code
+            # (D-240 re-verification).
+            out.append(rnd.choice(["", "", "\ufeff"]) + rnd.choice(["", "", "#!/usr/bin/env -S kotlin -cp lib/*\n", "#!/*\n",
+                                                                     '#!"\n', '#!"""\n', '#!/usr/bin/env kotlin "\\\n']))
             for _ in range(rnd.randint(1, 10)):
                 code(0)
             return "".join(out), truth

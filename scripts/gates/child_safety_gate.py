@@ -51,7 +51,9 @@ FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
     r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$')
-TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$([A-Za-z_]\w*)")
+# A template: `${...}`, or a short one, `$name`, `$`a name`` or a name in any script (`$élève`), as Kotlin reads them
+# (D-240 review).
+TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|[^\W\d]\w*)")
 SAFE_URL_VALUE = re.compile(
     r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[iI]ds?|id|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
     r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
@@ -159,7 +161,9 @@ def reading_faults(text: str) -> list:
     return _read(text)[1]
 
 
-SHEBANG = re.compile(r"#![^\n]*")
+# What Kotlin skips at a file's start: a byte-order mark, then a first-line shebang (`#!/usr/bin/env kotlin`). Kotlin
+# strips the mark and reads the shebang as a comment, so `#!/*` or `#!"` opens nothing (D-240 review).
+LEAD = re.compile(r"\ufeff?(?:#![^\n]*)?")
 SHORT_TEMPLATE = re.compile(r"\$(?:`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*)")
 
 
@@ -173,18 +177,17 @@ def _read(text: str) -> tuple:
     def line(at: int) -> int:
         return text.count("\n", 0, at) + 1
 
-    if text.startswith("#!"):
-        # A first-line shebang (`#!/usr/bin/env kotlin`) is Kotlin's; read as a comment, so `#!/*` or `#!"` opens
-        # nothing (D-240 review).
-        m = SHEBANG.match(text)
-        out.append(" " * m.end())
-        i = m.end()
+    i = LEAD.match(text).end()  # a byte-order mark and a shebang: blanked, the same length
+    out.append(" " * i)
     while i < n:
         top = stack[-1][0] if stack else "code"
         ctx = top if top in ("str", "raw") else "code"
         c = text[i]
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
+                if text[i + 1] == "\n":
+                    # An escape cannot hold a line break: Kotlin ends the string there, so the reader is out of step.
+                    faults.append((line(stack[-1][1]), "a line break inside a one-quote string"))
                 pair = text[i:i + 2]
                 out.append(pair)
                 i += 2
@@ -264,7 +267,7 @@ def _read(text: str) -> tuple:
             out.append(c)
             i += 1
     if stack:
-        kind = {"str": "a string", "raw": "a raw string", "tpl": "a template's code"}[stack[0][0]]
+        kind = {"str": "a string", "raw": "a raw string"}[stack[0][0]]  # the outermost context is always text
         faults.append((line(stack[0][-1]), f"the file ends inside {kind}"))
     return "".join(out), faults
 
@@ -340,11 +343,10 @@ def strings_blanked(code: str) -> str:
         if out[j] != "\n":
             out[j] = " "
 
-    if code.startswith("#!"):
-        # A first-line shebang is a comment (D-240 review); `code_only` has already blanked it.
-        for k in range(SHEBANG.match(code).end()):
-            blank(k)
-        i = SHEBANG.match(code).end()
+    # A byte-order mark and a shebang, read as `_read` reads them (`code_only` has already blanked them).
+    for k in range(LEAD.match(code).end()):
+        blank(k)
+    i = LEAD.match(code).end()
     while i < n:
         ctx = stack[-1][0] if stack else "code"
         c = code[i]
@@ -641,12 +643,20 @@ def url_texts(line: str, plain: str) -> list:
     comes before it on the line (the string opened on a line before: a raw string, or a template's code over lines),
     the whole line after one quote standing for the string's opening. Its values are read from there to the line's
     end."""
-    out = set()
+    starts, last, k = set(), -1, 0  # [last]: the last quote in [plain] before [k], found in one pass over the line
     for m in URL_PAIR.finditer(line):
-        if all(plain[k] == " " and line[k] != " " for k in range(m.start(), m.end())):
-            start = plain.rfind('"', 0, m.start())
-            out.add((line[start:], plain[start:]) if start >= 0 else ('"' + line, '"' + plain))
-    return sorted(out)
+        if all(plain[j] == " " and line[j] != " " for j in range(m.start(), m.end())):
+            found = plain.rfind('"', k, m.start())
+            last, k = (found if found >= 0 else last), m.start()
+            starts.add(last)  # each start taken once: its text is cut from the line once, not once per pair
+    return sorted((line[s:], plain[s:]) if s >= 0 else ('"' + line, '"' + plain) for s in starts)
+
+
+FAULT = "the reader cannot read this as Kotlin that compiles"
+
+
+def fault_problem(what: str) -> str:
+    return f"{FAULT} ({what}), so no check of this file can be trusted: fix the source, or the reader"
 
 
 def check_source(text: str) -> list:
@@ -659,9 +669,7 @@ def check_source(text: str) -> list:
     raw_lines = text.split("\n")
     code = code_only(text)
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
-    out = [(n, raw_lines[n - 1].strip(), f"the reader cannot read this as Kotlin that compiles ({what}), so no check of "
-                                          f"this file can be trusted: fix the source, or the reader")
-           for n, what in reading_faults(text)]
+    out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip() or raw.strip().startswith(("import ", "package ")):
             continue
@@ -812,7 +820,7 @@ def main() -> None:
         text = read_text(path) or ""
         for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
-            if key in allowed:
+            if key in allowed and not problem.startswith(FAULT):  # a fault is never allowed: no check holds (D-240 review)
                 used.add(key)
                 continue
             problems.append(f"{r}:{n}: {problem}")
