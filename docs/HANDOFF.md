@@ -1,9 +1,9 @@
-# Handoff (current state, 2026-12-22)
+# Handoff (current state, 2026-12-24)
 
 
-## Handover to the owner, star-app (written 23 Dec 2026 for the 27 Dec handover)
+## Handover to the owner, star-app (written 23 Dec 2026, refreshed 24 Dec, for the 27 Dec handover)
 
-What the app does now, by area. Everything below is merged on main since 15 Dec (PRs #70 to #194).
+What the app does now, by area. Everything below is merged on main since 15 Dec (PRs #70 to #210; main d005595 on 24 Dec).
 
 - **Owner device findings (dev.10):**
   - System Back (#70)
@@ -48,12 +48,23 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
   - last child (#177)
   - refusal wipes off the main thread, matched by token, surviving a process end (#179, #181, #192, #194)
   - unlock races (#187, #189, #190)
+- **App lock across windows (23 and 24 Dec):**
+  - waiting unlocks counted; another window's lock never makes an unlock wipe (#195)
+  - a refusal while locked or during an unlock matched to the locked account, by all its keys and its own token (#196 to #198)
+  - a lock in one window locks every window showing the sealed session (#199), also one still opening (#201)
+  - two windows asking for the key at once: tested, no fix needed (#210)
+  - every close of the key and every end of a session tells the other windows; a 401 clears only its token's session; a lock's wipe never takes a newer session (#205)
+- **Private fields on Compose 1.11 (BOM 2026.06.01, the owner's approval):**
+  - the private text menu and cut guard (#200)
+  - the menu and every route that can copy or cut, tested end to end (#203, #204)
+  - no full-screen keyboard view, shortcut keys refused, no drag source (#208)
 - **Child safety:**
   - regression gate (#118), its readings (#156, #176, #184, #188) and data flow (#144)
   - demo-only names in screenshots (#151)
   - TalkBack carries no child's name or amount (#170, #171)
   - the end-to-end wipe audit (#191)
-- **Accessibility and TalkBack:** names and 48 dp (#141), Arabic right to left and headings (#143), the sweeps and orders (#153 to #155, #160 to #162, #164 to #168).
+  - the child-safety gate reads code by its reader alone (#202), and every gate was audited for the same reading gaps, nine closed (#209); a file the gates cannot read as UTF-8 fails them (#207)
+- **Accessibility and TalkBack:** names and 48 dp (#141), Arabic right to left and headings (#143), the sweeps and orders (#153 to #155, #160 to #162, #164 to #168), signing and inbox under the TalkBack checks (#173, #174).
 - **Layout:** tablets (#130, #135), 200% text (#131), the navigation rail (#136), windows follow the display size (#163, #169).
 - **Offline and forms:**
   - offline sweep (#146)
@@ -69,15 +80,12 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
 
 Open or blocked, and why:
 
-- **#173 (D-200, signing) and #174 (D-201, inbox): unblocked by #200 (D-228, Compose BOM 2026.06.01, the owner's approval).**
-  - Their TalkBack off-tree finding (Arabic at 200% and side-on: signing page and fill, inbox compose) is gone on Compose 1.11.4, with the check unchanged; every case runs and passes (the D-200 and D-201 rows). The TalkBack device-round items stay.
-  - Still the owner's: AGP 9, compileSdk 37 and later BOMs (2026.08.00 and later need AGP 9.1).
-- **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): this PR: four review rounds, the last clean; gates and the full build passed.
-- **D-222, parked:** the gate's reader as its only reading.
-  - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
-  - But three URL checks still need the older line views, so main keeps all three readings.
-  - Retiring them needs: the three URL checks finding string text through the reader; a new proof against a stronger reference (a multiset of findings, with URL text in multi-line strings); the pins in the gate's suite kept (`test_url_text_on_a_line_inside_a_string_is_still_read`).
-- **High on main, fixed by #205 (D-230), open until it merges:** a wipe or an end of a session in one window told no other window, so a window still showing the account kept it, and for guardians and pupils (lock off by default) it came back with no lock; a late 401 for an older token could delete a newer session. #205: every whole-store wipe (sign-out, a refusal, "Sign in again instead", the key gone, an expired sealed start, an unlock that opened nothing) tells a store-wide end, and every window whose shown token it ended leaves (its own liveness check); a 401, an expiry, a sign-out, a refusal and a save of another token's session also tell their token (and, for a sign-out or refusal, the account); a window on its lock goes there at its unlock with no sign-out wipe; "Sign in again instead" never wipes a newer session saved since; a 401 clears only its token's session; a read is shown, and claims owners, only while its token is live.
+- **Open: #211 (D-248, session B):** other services that can read a private field's text (autofill, accessibility, writing tools, content capture, windows). Draft, under review.
+- **Follow-ups, not started (after #205, on the liaison's lists):**
+  - D-232, one app-lock PR: M1, CLAIM-1, MEM-1 and the click, cancel, click test (the follow-ups line below).
+  - D-249: five lows from the #210 replay (TwoPromptsTest's exact MainActivity path, reflection and respelled forms, HANDOFF's two-prompts line wording, shared's androidInstrumentedTest skip, KDoc reflow).
+- Still the owner's: AGP 9, Gradle 9.6, Kotlin, compileSdk 37 and later BOMs (2026.08.00 and later need AGP 9.1).
+- **High fixed by #205 (D-230), merged 24 Dec:** a wipe or an end of a session in one window told no other window, so a window still showing the account kept it, and for guardians and pupils (lock off by default) it came back with no lock; a late 401 for an older token could delete a newer session. #205: every whole-store wipe (sign-out, a refusal, "Sign in again instead", the key gone, an expired sealed start, an unlock that opened nothing) tells a store-wide end, and every window whose shown token it ended leaves (its own liveness check); a 401, an expiry, a sign-out, a refusal and a save of another token's session also tell their token (and, for a sign-out or refusal, the account); a window on its lock goes there at its unlock with no sign-out wipe; "Sign in again instead" never wipes a newer session saved since; a 401 clears only its token's session; a read is shown, and claims owners, only while its token is live.
   - Left by #205: a told window loses work typed and not yet handed over, while the window that got the 401 keeps its own failed send (D-131; accepted, D-173; on the owner's handover list); a told window also clears a concern being written by the same person in a window that continues (one concern per process; accepted, fail-safe); an unlock that goes where a told end went closes the key its prompt opened, which also locks another window showing a sealed session (fail-safe over-lock); a session saved before #205 has no token key until its first read, which writes the key and keeps it in memory: until then a window on its lock knows no key of it, and its "Sign in again instead" leaves a keyed (newer) store as it is (fail-safe); a start can still land on its lock when a whole-store wipe runs after its last look and before its screen is set (a window still starting hears no ends): its unlock then reads nothing and signs in again (fail-safe); the main thread takes the account lock briefly when a session opens (its offline copy's and checkouts' claim; accepted, CC-8).
 - **Recorded lows, each failing safe or unreachable today** (D-219 low 2, D-223's two lows: fixed by D-224, D-227 and D-225):
   - accepted fail-safe: after 17+ refusals in one run, the next start may wipe an account never refused (D-221). Not fixed on purpose: clearing the "every account" entry early cannot be made fail-safe, as nothing knows that no displaced refused account still waits.
@@ -126,7 +134,7 @@ Cautions:
 - Child safety comes first: demo data only, and nothing personal in logs, notifications, file names or URLs.
 
 ## Where things stand
-- **main:** 1a97418 (#136 merged; see the latest session handover below). Earlier: 6153e3f (#86, step 10b, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
+- **main:** d005595 (#205 merged, 24 Dec; the handover section above is current). Older: 1a97418 (#136). Earlier: 6153e3f (#86, step 10b, D-119). Test build: **0.1.0-dev.10** (Dev APK run 49303929653, from main fda6130, started by the liaison on the owner's request, D-102); the earlier one was dev.8 from b0196c9. No Dev APK until the liaison says the owner asked for one.
 - **Owner device test of dev.10:** findings 2 to 6 fixed and merged. System Back (finding 4, #70, D-105); sign-in errors in plain words (finding 6, #71, D-106); demo opens in its school's language (finding 2, #72, D-107, with D-109 on the demo data source); Today tile jump (finding 3, #73, D-108); lighter tiles with hues spread apart (finding 5, #74, D-110: nine tile solids added as an app extension of Brand Book v2.1, reversible by the owner). The before/after tile images in #74 link to the proof branch `claude/tile-diag-old` (not for merge): keep it until the liaison says the owner has seen them.
 - **Open work:** none startable; the remaining gaps wait for the owner (D-081 slip answers, D-116 version numbering). A stray ref `record/inbox-new-message` (pushed by mistake during #86, unused; deleting it was refused) is listed by the liaison for the owner to delete. Waiting on the owner: the Firebase values and the Dev sign-in switch. Push works only once the owner adds the `STARUCATION_FCM_*` / `STARUCATION_DEV_FCM_*` secrets (docs/RUNBOOK.md, Build settings) and the platform sends to `config-<environment>`. iOS push is deferred (D-102). The next Dev APK also runs setup-python and the new pins in dev-apk.yml for the first time. Merged: 9c with the push values (#68, D-104), 1.1b (#67, D-103), 10a (#66, D-101), 9e (#65, D-100), the demo grades' class fix (#64), 9d (#63, D-099), 9b (#62), 9a (#61, D-098), 8c-2 (#60, D-097), 8c-1 (#59, D-096), 8b (#57, D-095) and its follow-up (#58), 8a (#56, D-094), 7c (#55, D-093), 7b (#54), 7a (#53), 6b (#52), 6a (#51), 5 (#50), 4b (#49), 4a (#48), 3d-4b (#47). Still open: the owner's language review of the calendar, event, form, notices, inbox (with the 10a attachment strings), fee and signing strings (including Arabic "تجاهل" for Discard). Decided: a 422 or 409 on a notice shows the app's own text, never the server's (D-098).
 - **Windows** (owner, 2026-12-10): every dialog, sheet, picker and menu opens through `ui/components/Windows.kt` (`StarAlertDialog`, `StarBottomSheet`, `StarDatePickerDialog`, `StarDropdownMenu`). A window takes the phone's density again; these pass the app's density, display size included, into it. `WindowsFollowDisplaySizeTest` fails if a screen opens a window any other way, and checks each wrapper grows like the screen behind it. For a new dialog, use the kit, or add a wrapper to Windows.kt.
