@@ -171,7 +171,13 @@ _SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
 _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\$)\s*\Z")
 # A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
 # function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
-_LEAVES = re.compile(r"(?<![\w.])(?:return(?!@)|throw|break|continue)\b")
+_LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
+# An exit that leaves only a declaration or a loop: inside a local function's body (`fun f() {`, `fun() {`), or, for
+# break and continue, a loop's block (round 2, item 8).
+_DECLARED_BODY = re.compile(r"\bfun\b[^{}]*\Z")
+_LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
+# What governs a statement holding a template: a condition anywhere on it (round 2, item 3).
+_GOVERNED = re.compile(r"\b(?:if|when|else|while|for)\b|\?:|&&|\|\||\?\.")
 # A head that takes only what follows as its body (`if (x)` then the call), or an operator that may skip it.
 _BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=|\?:|&&|\|\|)\s*\Z")
 
@@ -224,8 +230,9 @@ def secure_calls(source: str) -> tuple[list, list]:
         head = _RUN_HEAD.search(b[max(0, q - 300):q])
         if not head:
             return False
-        if b[q - 1] == "$":
-            return True  # a template: run where its string is
+        if b[q - 1] == "$":  # a template: run where its string is, when no condition governs that statement
+            start = statement_start(q)
+            return not _GOVERNED.search(b[start:q]) and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip())
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
@@ -233,20 +240,23 @@ def secure_calls(source: str) -> tuple[list, list]:
     while k < end:
         c = b[k]
         if c == "{":
-            stack.append(k)
+            # Each block keeps whether it and every block around it run at once (linear: round 2, item 4).
+            stack.append((k, (not stack or stack[-1][1]) and runs_at_once(k)))
         elif c == "}":
             if stack:
                 stack.pop()
         elif k in found:
             m = found[k]
             start = statement_start(k)
-            block = stack[-1] + 1 if stack else open_at + 1
-            dead = (not starts_statement(start, k, block) or left
-                    or not all(runs_at_once(q) for q in stack))
+            block = stack[-1][0] + 1 if stack else open_at + 1
+            dead = not starts_statement(start, k, block) or left or (stack and not stack[-1][1])
             if not dead:
                 calls.append((m.start(), m.end()))
-        elif k in leaves:
-            left = True  # a return or throw before the call, at any depth
+        elif k in leaves and not left:  # once left, the rest is dead: no more to read
+            heads = [b[max(0, q - 300):q] for q, _ in stack]
+            loop_exit = b.startswith(("break", "continue"), k) and any(_LOOP_HEAD.search(h) for h in heads)
+            if not loop_exit and not any(_DECLARED_BODY.search(h) for h in heads):
+                left = True  # a return or throw before the call, at any depth, that leaves SignedShell
         k += 1
     return calls, []
 

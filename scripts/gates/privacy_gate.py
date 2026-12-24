@@ -322,10 +322,13 @@ APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\
 # too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
 HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins)\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
 UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=](?!\s*["'])|\bid\s*\((?!\s*["'])"""
-                           # re-verifier 4: a template in an id, `apply<T>()`, `apply { plugin(x) }` (Project's, not a
-                           # value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`)
-                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$|\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPluginManager\b"""
-                           r"""|\bpluginManager\b(?!\s*\.\s*apply\s*\()""")
+                           # re-verifier 4: a template in an id or a plugin value (read where strings are kept)
+                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$""")
+# Read on code with comments and string text blanked (round 2, item 7): `apply<T>()`, Project's `apply { plugin(x) }`
+# (not a value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`); its
+# questions (`withPlugin`, `hasPlugin`, `findPlugin`) apply nothing.
+UNREAD_PLUGIN_CODE = re.compile(r"""\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPluginManager\b"""
+                                r"""|\bpluginManager\b(?!\s*\.\s*(?:apply\s*\(|withPlugin\b|hasPlugin\b|findPlugin\b))""")
 PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
 KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
 PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
@@ -355,13 +358,16 @@ def catalogue_plugins(tables: dict) -> tuple:
 
 def _blocks(text: str, opener) -> list:
     """The text of each `plugins { ... }` block (braces matched, string text not read for them)."""
-    out = []
+    out, covered = [], 0
     for m in opener.finditer(text):
+        if m.start() < covered:
+            continue  # inside a block already read: its text is in that one (linear, round 2, item 10)
         depth, k = 1, m.end()
         while k < len(text) and depth:
             depth += {"{": 1, "}": -1}.get(text[k], 0)
             k += 1
         out.append(text[m.end():k])
+        covered = k
     return out
 
 
@@ -377,8 +383,12 @@ def script_plugins(text: str, aliases: dict) -> tuple:
             ids.append(m.group(1))
         else:
             problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
-    for m in UNREAD_PLUGIN.finditer(text):
-        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
+    code = script_code(text)
+    for m in UNREAD_PLUGIN.finditer(code):
+        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
+    blank = _STRINGS.sub(lambda s: " " * len(s.group()), code)
+    for m in UNREAD_PLUGIN_CODE.finditer(blank):
+        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
     for _, key in PLUGIN_ALIAS.findall(text):
         found = aliases.get(plugin_key(key))
         if found is None:
@@ -395,6 +405,7 @@ def script_plugins(text: str, aliases: dict) -> tuple:
 DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
 # A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
 _CALL_HEAD = re.compile(r"\w+\s*\(")
+_STRINGS = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
 OTHER_HANDLER = re.compile(r"(?<!\w)(?:dependencies(?!\s*\{|\s*\.\s*\w+\s*\()(?![\w\-])|getDependencies\b)")
 DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
@@ -533,7 +544,8 @@ def dependency_problems(text: str, keys: set) -> tuple:
     # Linear (re-verifier 2): a block or call inside one already read is read as its statement; an unclosed one runs
     # to the end once and ends the reading (a finding: what follows cannot be read).
     for m in DEPENDENCIES_BLOCK.finditer(code):
-        if m.start() < covered:
+        if m.start() < covered:  # inside one already read (`constraints { dependencies { } }`): not read, a finding
+            problems.append("a dependencies block inside another, which the gate does not read (fail closed)")
             continue
         end = _balanced_end(code, m.end() - 1, "{", "}")
         if end >= len(code) and not code.rstrip().endswith("}"):
@@ -554,7 +566,7 @@ def dependency_problems(text: str, keys: set) -> tuple:
         covered = close
     # Any other use of the handler (`dependencies.apply { }`, `with(dependencies)`, `val d = dependencies`,
     # `getDependencies()`) hides what it declares: a finding (fail closed; re-verifier 3).
-    for m in OTHER_HANDLER.finditer(code):
+    for m in OTHER_HANDLER.finditer(_STRINGS.sub(lambda s: " " * len(s.group()), code)):  # a word in text is no use
         problems.append(f"the dependencies handler used in a way the gate cannot read: {' '.join(code[m.start():m.start() + 60].split())}")
     for statement in pieces:
         call = re.match(r"(\w+)\s*\(", statement)

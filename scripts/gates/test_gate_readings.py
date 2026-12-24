@@ -1788,5 +1788,53 @@ class D270ReVerifyTest(unittest.TestCase):
             self.assertIn("test_d_ok: OK, 1 tests", r.stdout)  # the modules after still run
 
 
+class D270ReVerify2Test(unittest.TestCase):
+    """D-270's re-verifier, round 2: items 1 to 5, 7, 8 and 10 fixed (6, 9 and 11 recorded)."""
+
+    @staticmethod
+    def shell(body: str) -> str:
+        return f"class A {{\n    private fun SignedShell(s: S) {{\n{body}\n    }}\n}}\n"
+
+    def test_secure_window(self):  # 2, 3, 4, 8
+        for body in ("        return@SignedShell\n        SecureWindow()", "        xs.forEach { return@SignedShell }\n        SecureWindow()",
+                     '        if (debug) "${SecureWindow()}"', '        val s = if (d) "${SecureWindow()}" else ""',
+                     '        if (d) foo("${SecureWindow()}")', '        val s = x?.let { "${SecureWindow()}" }', '        val s = x?.f("${SecureWindow()}")',
+                     "        if (x) { return }\n        SecureWindow()", "        for (i in xs) { return }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ('        foo("${SecureWindow()}")', "        for (i in xs) { if (i > 2) break }\n        SecureWindow()",
+                     "        while (a) { continue }\n        SecureWindow()", "        fun helper(): Int { return 1 }\n        SecureWindow()",
+                     "        val f = fun(): Int { throw E() }\n        SecureWindow()", "        run { return@run }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        import time
+        for body in ("run {\n" * 2500 + "SecureWindow()\n" * 2500, "try {\n" * 1000 + "SecureWindow()\n" * 1000,
+                     "run {\n" * 2500 + "throw x\n" * 2500, "for (i in x) {\n" * 2500 + "break\n" * 2500):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+
+    def test_privacy(self):  # 1, 5, 7, 10
+        keys = {"ok", "\0libs"}
+        for text in ("dependencies { constraints { dependencies { implementation(evil) } } }",
+                     "dependencies { components { dependencies { implementation(evil) } } }"):
+            with self.subTest(text=text):
+                self.assertIn("inside another", " ".join(privacy_gate.dependency_problems(text, keys)[0]))
+        for text in ('tasks.named("dependencies")', 'description = "Prints the dependencies"', "val s = 'dependencies'"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.dependency_problems(text, keys)[0])
+        for text in ('pluginManager.withPlugin("x") { }', 'pluginManager.hasPlugin("a.b")', 'pluginManager.findPlugin("a")',
+                     "// the pluginManager applies them", "/* apply { } */", 'val s = "use pluginManager"', 'val t = "apply<X>"'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.script_plugins(text, {})[1])
+        for text in ("apply<X>()", 'plugins { id("$n") }', "apply { plugin(x) }", "getPluginManager()", "val pm = pluginManager"):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.script_plugins(text, {})[1])
+        import time
+        start = time.monotonic()
+        privacy_gate.script_plugins("plugins { " * 5000 + "}" * 5000, {})
+        self.assertLess(time.monotonic() - start, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()
