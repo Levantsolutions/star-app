@@ -156,8 +156,11 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         return try { seal(name, plain) } catch (e: Exception) { throw SealFailed(e) }
     }
 
-    /** The new data key is on and open, but sealing under it failed: nothing is to be written (D-249). */
-    class SealFailed(cause: Throwable) : IllegalStateException("the value could not be sealed", cause)
+    /**
+     * The new data key is on and open, but sealing under it failed: nothing is to be written (D-249). A security
+     * exception, so the session's save takes it as it takes a key that failed: quietly, writing nothing (MED-1).
+     */
+    class SealFailed(cause: Throwable) : GeneralSecurityException("the value could not be sealed", cause)
 
     /** [seal], or null when the layer is locked at that moment (closed from another thread). */
     @Synchronized

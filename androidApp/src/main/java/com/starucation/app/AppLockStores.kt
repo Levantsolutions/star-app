@@ -36,6 +36,8 @@ class AppLockStores internal constructor(
     private val wipeAccountFiles: () -> Unit,
     /** The app lock's Keystore key; tests give a software one with the same contract. */
     lockKeys: com.starucation.app.platform.LockKeys = AndroidLockKeys(context),
+    /** The layer's random (data keys and IVs); tests give one that fails, to reach a seal's failure (D-249 MED-1). */
+    lockRandom: java.security.SecureRandom = java.security.SecureRandom(),
     // What a window tells the others: one for the process, as the key is (D-227, D-230).
 ) : SessionLock, WindowTells by ProcessWindowTells() {
     private val uiPrefs by lazy { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
@@ -45,7 +47,7 @@ class AppLockStores internal constructor(
         override fun read(name: String) = lockStore.read(name)
         override fun write(name: String, value: String) = lockStore.write(name, value)
         override fun delete(name: String) = lockStore.delete(name)
-    })
+    }, lockRandom)
 
     /** The open card checkouts, carried across a change of the lock's data key (D-154). */
     private val heldCheckouts = object : SessionSeal.Carried {

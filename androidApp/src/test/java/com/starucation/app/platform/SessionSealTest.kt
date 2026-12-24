@@ -4,6 +4,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -36,8 +37,15 @@ class SessionSealTest {
             }
         }
         val layer = LockLayer(keys, MapEntries(), failsSecond)
-        val sealing = SessionSeal(layer) { offlineCleared++ }
+        lateinit var sealing: SessionSeal
+        val held = Held { sealing }
+        sealing = SessionSeal(layer, held) { offlineCleared++ }
+        held.stored = "{ref}" // a checkout kept in the clear while the lock was off
         assertFailsWith<LockLayer.SealFailed> { sealing.session(wanted = true, name = "sessions", text = "{token}") }
+        // The checkout is kept, sealed under the new key (the liaison's nit G).
+        val kept = assertNotNull(held.stored, "the checkout is kept")
+        assertTrue(layer.isSealed(kept), "sealed under the new key, not left in the clear")
+        assertEquals("{ref}", sealing.copyFromStore("checkout:held", kept))
         assertTrue(layer.active(), "the layer stays on, with the new key")
         assertTrue(layer.isOpen())
         assertEquals(1, offlineCleared, "the offline copy, unreadable under the new key, goes")
