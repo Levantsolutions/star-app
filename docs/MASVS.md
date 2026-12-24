@@ -202,7 +202,7 @@ What is in place:
   save on its way, closes for good, and when a save or an unlock ends with no such window (a window still starting is
   not a holder: it then lands on its lock, fail-safe; since D-263 the key is checked again when a start
   ends, so a key its reseal opened with no window left to hold it closes); a new
-  window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`); a
+  window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`, `AT/StartResealHolderTest.kt`); a
   window's kept lock survives its remake and another window's unlock; the lock button asks again after a system cancel
   (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`); a seal that fails after a new key writes
   nothing, never the session in the clear (`AT/platform/SessionSealTest.kt`). A start's pending lock is decided with the screen as it is
