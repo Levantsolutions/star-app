@@ -1890,5 +1890,25 @@ class D270ReVerify4Test(unittest.TestCase):
         self.assertEqual([], privacy_gate.dependency_problems("def s = '" "''the dependencies''" "'", {"\0libs"})[0])
 
 
+class D270ReVerify5Test(unittest.TestCase):
+    """D-270's re-verifier, round 5: items 1 and 2 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_5(self):
+        for body in ("        listOf(fun(a: Int) = a).forEach { return }\n        SecureWindow()",  # 1
+                     "        run(fun() = 1) { throw E() }\n        SecureWindow()",
+                     "        if (ok(fun() = 1)) { return }\n        SecureWindow()",
+                     '        fun g(\n            a: () -> Unit = {},\n            b: String = "${SecureWindow()}"\n        ) {}',  # 2
+                     '        fun g(a: String = "${x}", b: String = "${SecureWindow()}") {}'):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        private fun h(): Map<String, Int> { return m }\n        SecureWindow()",
+                     "        val f = fun(): Int { return 1 }\n        SecureWindow()",
+                     "        val g: () -> Int = fun(): Int { throw E() }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
+
 if __name__ == "__main__":
     unittest.main()
