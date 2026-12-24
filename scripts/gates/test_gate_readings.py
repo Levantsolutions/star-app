@@ -960,5 +960,63 @@ class D270NoAiReachTest(unittest.TestCase):
         self.assertEqual([], no_ai_gate.file_problems("iosApp/A.swift", "A.swift", f"// see {mod}\nlet x = 1\n"))
 
 
+class D270CoordinateTest(unittest.TestCase):
+    """D-270 (F9): a coordinate the patterns cannot see is a finding; every form the gate reads whole passes."""
+
+    CATALOGUE = '[libraries]\njunit4 = { module = "junit:junit", version = "4" }\n[bundles]\ntests = ["junit4"]\n'
+    APPROVED = "junit:junit   D-5\norg.jetbrains.kotlin:kotlin-test   D-4\n"
+
+    def gate(self, files: dict) -> tuple:
+        base = {"gradle/libs.versions.toml": self.CATALOGUE, "config/approved-dependencies.txt": self.APPROVED}
+        base.update(files)
+        return run_main(privacy_gate, base)
+
+    def test_hidden_coordinates_fail(self):
+        for name, text in (("a/build.gradle.kts", 'val g = "com.evil"\ndependencies {\n    implementation("$g:lib:1")\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation("com.evil" + ":lib:1")\n}\n'),
+                           ("a/build.gradle.kts", 'val c = "com.evil:lib:1"\ndependencies {\n    implementation(c)\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(evil())\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    add("implementation", c)\n}\n'),
+                           ("a/build.gradle.kts", 'kotlin { sourceSets { commonMain.dependencies {\n    api(c)\n} } }\n'),
+                           ("a/build.gradle", "dependencies {\n    implementation coord\n}\n"),
+                           ("a/build.gradle", 'dependencies {\n    implementation "${g}:lib:1"\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(libs.not.there)\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(libs.junit4).also { implementation(c) }\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(group = g, name = "lib")\n}\n'),
+                           ("buildSrc/src/main/kotlin/Deps.kt", 'fun DependencyHandler.x() {}\nval d = dependencies {\n    implementation(c)\n}\n')):
+            with self.subTest(name=name, text=text):
+                code, out = self.gate({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: a dependency the gate cannot read", out)
+
+    def test_readable_declarations_pass(self):
+        text = ('dependencies {\n    implementation(libs.junit4)\n    testImplementation(libs.bundles.tests)\n'
+                '    implementation(platform(libs.junit4))\n    implementation(project(":shared"))\n'
+                '    testImplementation(kotlin("test"))\n    implementation("junit:junit:4.13") { because("x") }\n'
+                '    implementation(group = "junit", name = "junit", version = "4")\n    constraints { x(y) }\n'
+                '    // implementation(c)\n    /* api(c) */\n}\n')
+        code, out = self.gate({"a/build.gradle.kts": text, "b/build.gradle": "dependencies {\n    implementation 'junit:junit:4'\n}\n"})
+        self.assertFalse(code, out)
+
+    def test_kotlin_shorthand_is_a_library_to_approve(self):
+        code, out = self.gate({"a/build.gradle.kts": 'dependencies {\n    implementation(kotlin("reflect"))\n}\n'})
+        self.assertIn("library not approved: org.jetbrains.kotlin:kotlin-reflect", out)
+        for text in ('dependencies {\n    implementation("evil:lib:1")\n}\n',
+                     'dependencies {\n    implementation(group = "evil", version = "1", name = "lib")\n}\n',
+                     'dependencies {\n    implementation(\n        group = "evil",\n        name = "lib",\n    )\n}\n'):
+            with self.subTest(text=text):  # a group with no dot, and named literals, are read for approval too
+                self.assertIn("library not approved: evil:lib", self.gate({"a/build.gradle.kts": text})[1])
+
+    def test_a_comment_between_settings_library_arguments_hides_nothing(self):
+        text = 'dependencyResolutionManagement { versionCatalogs { create("x") {\n    library("e", /* c */ "com.evil", "lib").version("1")\n} } }\n'
+        code, out = self.gate({"settings.gradle.kts": text})
+        self.assertIn("library not approved: com.evil:lib", out)
+
+    def test_a_script_applied_from_a_url_fails(self):
+        code, out = self.gate({"a/build.gradle": "apply from: 'https://example.org/x.gradle'\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("a build script applied from a URL", out)
+
+
 if __name__ == "__main__":
     unittest.main()

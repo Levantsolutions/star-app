@@ -348,6 +348,182 @@ def script_plugins(text: str, aliases: dict) -> tuple:
     return list(dict.fromkeys(ids)), problems
 
 
+# F9 (D-270): a coordinate the patterns cannot see (a variable, a template, a `+` join, a helper's value) is no
+# library the gate reads, so inside every `dependencies { }` block each declaration must be one the gate reads whole:
+# a catalogue accessor that resolves, `project(...)`, `platform(...)` or `enforcedPlatform(...)` of one, `kotlin("x")`,
+# or a literal coordinate. Anything else is a finding (fail closed).
+DEPENDENCIES_BLOCK = re.compile(r"(?<![\w.])(?:\w+\s*\.\s*)?dependencies\s*\{")
+NOT_DECLARATIONS = {"constraints", "components", "modules"}
+
+
+def script_code(text: str) -> str:
+    """[text] with `//` and `/* */` comments blanked (string text kept, newlines kept), so a comment between
+    arguments hides no coordinate and adds no statement (D-270)."""
+    out, i, n, quote = [], 0, len(text), None
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if text.startswith(quote, i):
+                out.append(text[i + 1:i + len(quote)])
+                i += len(quote)
+                quote = None
+                continue
+            i += 1
+        elif text.startswith('"""', i) or c in "\"'":
+            quote = '"""' if text.startswith('"""', i) else c
+            out.append(quote)
+            i += len(quote)
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def _balanced_end(text: str, start: int, opener: str, closer: str) -> int:
+    """Just past the [closer] matching the [opener] at [start] (quotes skipped), or len(text)."""
+    depth, k, quote = 0, start, None
+    while k < len(text):
+        c = text[k]
+        if quote:
+            if c == "\\":
+                k += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == opener:
+            depth += 1
+        elif c == closer:
+            depth -= 1
+            if depth == 0:
+                return k + 1
+        k += 1
+    return len(text)
+
+
+def _statements(body: str) -> list:
+    """[body]'s top-level statements: split at line ends and `;` outside brackets and quotes."""
+    out, cur, depth, quote, k = [], [], 0, None, 0
+    while k < len(body):
+        c = body[k]
+        if quote:
+            if c == "\\":
+                cur.append(body[k:k + 2])
+                k += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c in "\n;" and depth == 0:
+            out.append("".join(cur))
+            cur = []
+            k += 1
+            continue
+        cur.append(c)
+        k += 1
+    out.append("".join(cur))
+    return [" ".join(x.split()) for x in out if x.strip()]
+
+
+def library_keys(tables: dict) -> set:
+    """A catalogue's library and bundle accessors (`libs.x.y`, `libs.bundles.x`), keys normalised as Gradle does."""
+    keys = set()
+    for table, prefix in (("libraries", ""), ("bundles", "bundles.")):
+        found = tables.get(table, {})
+        if isinstance(found, dict):
+            keys |= {prefix + plugin_key(k) for k in found}
+    return keys
+
+
+def readable_dependency(arg: str, keys: set) -> tuple:
+    """Whether a declaration's argument is one the gate reads whole (`DEPENDENCIES_BLOCK`), and the module it names
+    when it is `kotlin("x")` or a literal (so each is checked for approval)."""
+    arg = arg.strip()
+    wrapped = re.fullmatch(r"(?:platform|enforcedPlatform|testFixtures)\s*\((.*)\)", arg)
+    if wrapped:
+        return readable_dependency(wrapped.group(1), keys)
+    if re.fullmatch(r"""project\s*\(\s*(?:path\s*=\s*)?["'][\w:.\-]*["']\s*\)|projects(?:\.\w+)+""", arg):
+        return True, None
+    kotlin = re.fullmatch(r"""kotlin\s*\(\s*["']([\w\-]+)["']\s*(?:,\s*["'][\w.\-]*["']\s*)?\)""", arg)
+    if kotlin:
+        return True, "org.jetbrains.kotlin:kotlin-" + kotlin.group(1)
+    accessor = re.fullmatch(r"\w+((?:\s*\.\s*\w+)+)", arg)
+    if accessor:
+        return plugin_key(accessor.group(1).lstrip(" .")) in keys, None
+    literal = re.fullmatch(r"""(["'])([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+)(?::[A-Za-z0-9_.+\-\[\],()@]*)?\1""", arg)
+    if literal:  # any group, dotted or not (`junit:junit`), read here for approval too
+        return True, f"{literal.group(2)}:{literal.group(3)}"
+    if re.fullmatch(r"""(?:\w+\s*[=:]\s*(["'])[A-Za-z0-9_.+\-\[\],()]*\1\s*,?\s*)+""", arg):
+        values = dict(re.findall(r"""(\w+)\s*[=:]\s*["']([^"']*)["']""", arg))
+        if "group" in values and "name" in values:
+            return True, f"{values['group']}:{values['name']}"
+    return False, None
+
+
+def dependency_problems(text: str, keys: set) -> tuple:
+    """Findings for each declaration in [text]'s `dependencies { }` blocks the gate cannot read whole, and the modules
+    `kotlin("x")` names (D-270, F9)."""
+    code, problems, modules = script_code(text), [], []
+    for m in DEPENDENCIES_BLOCK.finditer(code):
+        end = _balanced_end(code, m.end() - 1, "{", "}")
+        for statement in _statements(code[m.end():end - 1]):
+            call = re.match(r"(\w+)\s*\(", statement)
+            groovy = re.match(r"(\w+)\s+(?![=.({])(.+)$", statement)
+            if call:
+                name = call.group(1)
+                if name in NOT_DECLARATIONS:
+                    continue
+                close = _balanced_end(statement, call.end() - 1, "(", ")")
+                args = statement[call.end():close - 1]
+                if name == "add":  # dependencies.add("conf", x) / add("conf", x)
+                    parts = args.split(",", 1)
+                    args = parts[1] if len(parts) == 2 and re.fullmatch(r"""\s*["']\w+["']\s*""", parts[0]) else ""
+                rest = statement[close:].strip()
+                ok, module = readable_dependency(args, keys)
+                if rest and not rest.startswith("{"):
+                    ok = False  # `implementation(x) + y`, `implementation(a).b`: more than one declaration reads
+            elif groovy and groovy.group(1) not in NOT_DECLARATIONS:
+                ok, module = readable_dependency(re.sub(r"\s*\{.*$", "", groovy.group(2)), keys)
+            elif re.match(r"(\w+)\s*\{", statement) and re.match(r"\w+", statement).group(0) in NOT_DECLARATIONS:
+                continue
+            else:
+                ok, module = False, None
+            if module:
+                modules.append(module)
+            if not ok:
+                problems.append(f"a dependency the gate cannot read (a variable, template, join or helper): {statement[:120]}")
+    return problems, modules
+
+
+def build_logic(r: str) -> bool:
+    """A source of the build's own logic (buildSrc/, build-logic/, included anywhere): read as a build script (D-270)."""
+    return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
+
+
+REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://""")
+
+
 def library_file_problems(paths: list) -> list:
     """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
     return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
@@ -409,6 +585,7 @@ def main() -> None:
     main_plugins, plugin_problems = catalogue_plugins(main_tables)
     problems += plugin_problems
     aliases, plugin_ids = dict(main_plugins), list(main_plugins.values())
+    keys = library_keys(main_tables)
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
     # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
     # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
@@ -417,16 +594,23 @@ def main() -> None:
         tables = toml_tables(other, text, problems)
         if "libraries" in tables:
             modules += catalogue_modules(text, tables)
+        keys |= library_keys(tables)
         if "plugins" in tables:
             found, plugin_problems = catalogue_plugins(tables)
             problems += [f"{rel(other)}: {p}" for p in plugin_problems]
             plugin_ids += found.values()
             for key, value in found.items():
                 aliases.setdefault(key, value)
-    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
+    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name) or build_logic(rel(p))):
         script = text_of(kts, problems, unreadable)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
+        if REMOTE_SCRIPT.search(script_code(script)):
+            problems.append(f"{rel(kts)}: a build script applied from a URL, which the gate cannot read (D-270, F9)")
+        unread, kotlin_modules = dependency_problems(script, keys)
+        problems += [f"{rel(kts)}: {p}" for p in unread]
+        modules += kotlin_modules
+        modules += [m for m in script_modules(script_code(script)) if m not in modules]  # comments between arguments
         for view in (script, decoded(script)):
             found, plugin_problems = script_plugins(view, aliases)
             plugin_ids += found
