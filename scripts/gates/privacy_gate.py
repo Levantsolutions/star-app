@@ -323,11 +323,14 @@ APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\
 # too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
 HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins|getPlugins\s*\(\s*\))\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
 # D-271: `apply(mapOf("plugin" to "x"))` is read; any other bare `apply(...)` (a map from elsewhere, `apply(m)`) is not.
-MAP_PLUGIN = re.compile(r"""(?<![\w.])apply\s*\(\s*mapOf\s*\(\s*"plugin"\s*to\s*"([A-Za-z0-9_.\-]+)"\s*\)\s*\)""")
+MAP_PLUGIN = re.compile(r"""(?<!\w)apply\s*\(\s*mapOf\s*\(\s*"plugin"\s*to\s*"([A-Za-z0-9_.\-]+)"\s*\)\s*\)""")
 UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=](?!\s*["'])|\bid\s*\((?!\s*["'])"""
                            # re-verifier 4: a template in an id or a plugin value (read where strings are kept)
                            r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$"""
-                           r"""|(?<![\w.])apply\s*\((?!\s*(?:plugin|from)\s*[:=]|\s*mapOf\s*\(\s*"plugin"\s*to\s*"[A-Za-z0-9_.\-]+"\s*\)\s*\))""")
+                           # after a receiver too (`project.apply(mapOf(...))`, review M3); a lone literal is the
+                           # handler's form, read by HANDLER_APPLY
+                           r"""|(?<!\w)(?<!pluginManager\.)(?<!plugins\.)(?<!getPlugins\(\)\.)apply\s*\((?!\s*(?:plugin|from)\s*[:=]|\s*mapOf\s*\(\s*"plugin"\s*to\s*"[A-Za-z0-9_.\-]+"\s*\)\s*\)"""
+                           r"""|\s*["'][A-Za-z0-9_.\-]+["']\s*\))""")
 # Read on code with comments and string text blanked (round 2, item 7): `apply<T>()`, Project's `apply { plugin(x) }`
 # (not a value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`); its
 # questions (`withPlugin`, `hasPlugin`, `findPlugin`) apply nothing.
@@ -339,7 +342,8 @@ UNREAD_PLUGIN_CODE = re.compile(r"""\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPlugin
                                 r"""|(?:(?<![\w.])|(?<=project\.)|(?<=Project\.)|(?<=this\.)|(?<=it\.))plugins\b"""
                                 r"""(?!\s*\{|\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
                                 r"""|\bgetPlugins\s*\(\s*\)(?!\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
-                                r"""|(?<![\w.])plugin\s*\(""")
+                                r"""|(?<![\w.])plugin\s*\("""
+                                r"""|\b(?:project|rootProject|this|it)\s*\.\s*apply\s*\{""")  # Project's apply { from(x) } (M3)
 # D-271: a handler or an action reached by its type (`the<DependencyHandler>()`, `extensions.getByType(...)`, a helper
 # `fun DependencyHandler.x()`): what it declares or applies is out of the gate's reading (fail closed).
 BY_TYPE = re.compile(r"\b(?:DependencyHandler|DependencyHandlerScope|PluginManager|PluginContainer|ObjectConfigurationAction)\b")

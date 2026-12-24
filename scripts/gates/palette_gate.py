@@ -297,9 +297,12 @@ def main() -> None:
         problems.append(check.stdout.strip() or "token code is out of date")
 
     # A file that is not UTF-8 is a finding, never read as empty (D-271, L6).
+    before = len(problems)
     tokens = json.loads(text_or_problem(ROOT / "design/tokens/star-tokens.json", problems) or "{}")
+    if not tokens and len(problems) == before:
+        problems.append("design/tokens/star-tokens.json is missing or empty, so no token colour is checked")
     allowed = palette(problems)
-    for c in token_colours(tokens):
+    for c in (token_colours(tokens) if tokens else []):
         if c not in allowed:
             problems.append(f"token colour {c} is not in the brand palette (config/brand-palette.txt)")
 

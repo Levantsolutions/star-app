@@ -361,18 +361,26 @@ def _safe_name_part(part: str) -> bool:
 
 # A folder's value in a path's text: a folder's name (FOLDER, or `base`), or its path (`dir.path`, `base.absolutePath`),
 # with no person's word in it (D-271).
-FOLDER_VALUE = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|base|\w*Dir|\w*Directory)(?:\(\))?"
+FOLDER_VALUE = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|base|\w*Dir|\w*Directory)(?:\([^()]*\))?"
                           r"(?:\.(?:path|absolutePath|canonicalPath)|\.toPath\(\))?\s*$", re.ASCII)
 
 
 def safe_path(expr: str) -> bool:
-    """A one-argument file's path: one string literal whose every value is a fixed pattern or a folder's
-    (`FOLDER_VALUE`), wherever it stands: a value in the folder part names a folder after it, and a `/` written in a
-    template's code is no folder's edge (D-271; D-247 let the folder part hold any value). Anything else is judged as
-    a name (D-247, item 5)."""
+    """A one-argument file's path: one string literal whose last part (after its last `/` written as the string's own
+    text, never one in a template's code) holds fixed patterns only, and whose folder part holds fixed patterns or a
+    folder's values (`FOLDER_VALUE`): a value there names a folder (D-271; D-247 let the folder part hold any value,
+    and a `/` in a template's code, `${if (a) "/" else ""}`, ended it; review H1: a folder-named value is never the
+    file's name). Anything else is judged as a name (D-247, item 5)."""
     expr = expr.strip()
     if len(plus_parts(expr)) == 1 and expr.startswith('"') and expr.endswith('"') and len(expr) > 1:
-        return all(_safe_name_part(v) or (FOLDER_VALUE.match(v) and not PERSON_WORD.search(v)) for v in templates(expr))
+        plain = strings_blanked(expr)
+        found = list(TEMPLATE.finditer(expr))
+        in_template = bytearray(len(expr))
+        for m in found:
+            in_template[m.start():m.end()] = b"\x01" * (m.end() - m.start())
+        cut = max((i for i, c in enumerate(expr) if c == "/" and plain[i] == " " and not in_template[i]), default=-1)
+        return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
+                   for m in found for v in template_values(m, expr))
     return safe_name(expr)
 
 
@@ -446,7 +454,7 @@ SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|creat
               + "|".join(NOTIFY_SETTERS + NOTIFY_STYLE_SETTERS) + "|addAction|resolve|resolveSibling|"
               # D-271: the sinks added with it
               r"openFileOutput|openFileInput|getFileStreamPath|deleteFile|getDatabasePath|getDir|getSharedPreferences|"
-              r"addMessage|setName")
+              r"addMessage|setName|MessagingStyle")
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
@@ -457,7 +465,7 @@ STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|
 # `androidx.compose.ui.graphics.Path.*` is no sink). `kotlin.io.path.div` is the import a path's `/` needs
 # (`dir / name`, an operator no call check sees), so it is a finding of its own, reviewed by hand (D-271).
 STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|^java\.nio\.file\.Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|div|\*)$|"
-                         r"(?:^|\.)MessagingStyle\.Message$")
+                         r"(?:^|\.)MessagingStyle\.(?:Message|\*)$")
 # `Path` only as java.nio.file's: Compose's and Android's graphics `Path` is no sink (D-247 replay review, low).
 ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
 TYPEALIAS = re.compile(r"\btypealias\s+(?:\w+|`[^`\n]+`)\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")  # a backtick name too (D-271)
@@ -1084,7 +1092,11 @@ CALL_SINKS = (
     + [(name, True, _file_name(0, "file name not from a fixed pattern"))
        for name in ("openFileOutput", "openFileInput", "getFileStreamPath", "deleteFile", "getDatabasePath", "getDir",
                     "getSharedPreferences")]
-    + [("addMessage", True, _message), (r"(?:\w+\.)*MessagingStyle\.Message", False, _message)]
+    + [("addMessage", True, _message)]
+    # Each qualifier written out, as `package_start` reads only lower-case parts (review M1: a pattern with any
+    # qualifier in it was quadratic).
+    + [(name, False, _message) for name in (r"MessagingStyle\.Message", r"NotificationCompat\.MessagingStyle\.Message",
+                                            r"Notification\.MessagingStyle\.Message")]
     + [("setName", True, _fixed_text(0, NOTIFY_TEXT.format("person setName")))]  # Person.Builder's; any setName, fail closed
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
        ("FilePart", False, _file_name(0, "upload file name not fixed")),
@@ -1175,7 +1187,7 @@ def cut_call_problems(code: str) -> list:
 
 
 # The longest sink call read whole (D-271): no sink call in the app comes near it.
-CUT_CALL_MAX = 4000
+CUT_CALL_MAX = 1500  # review L2: the cost of nested cut calls grows with it (4,000 took 6 s on 47 KB)
 
 
 @functools.lru_cache(maxsize=8)
@@ -1332,21 +1344,24 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
         offset += len(line) + 1
     # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
-    closes = paren_closes(plain)
-    for m in re.finditer(r"(?<![\w.])String\s*\.\s*format\s*\(", plain):
+    closes, read_to = paren_closes(plain), -1
+    for m in re.finditer(r"(?<!\w)String\s*\.\s*format\s*\(", plain):
+        s = package_start(plain, m.start())  # `java.lang.String.format(` too (review L3)
+        if s is None or m.start() < read_to:
+            continue  # a call on a value, or one nested in a call already read whole (review M2: quadratic)
         opened = m.end() - 1
         end, line_end = closes.get(opened), plain.find("\n", m.start())
         if line_end < 0 or end is None or end <= line_end or end - m.start() > CUT_CALL_MAX:
             continue  # one line: (c) reads it; unclosed or too long: no Kotlin that compiles, or a sink's bound
-        joined, joined_plain = code[m.start():end].replace("\n", " "), plain[m.start():end].replace("\n", " ")
+        joined, joined_plain = code[s:end].replace("\n", " "), plain[s:end].replace("\n", " ")
+        read_to = end
         if not FORMAT_SLOT.search(joined):
             continue
-        given = []
-        for args in calls(joined, r"String\s*\.\s*format", joined_plain):
-            given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
+        args = next(iter(calls(joined, r"String\.format", joined_plain)), None) or []  # the outer call only
+        given = args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
         values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
-        n = code.count("\n", 0, m.start()) + 1
-        out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
+        n = code.count("\n", 0, s) + 1
+        out += [(n, URL_PROBLEM.format(v)) for v in values if v.strip() and bad_url_value(v)]
     return out
 
 

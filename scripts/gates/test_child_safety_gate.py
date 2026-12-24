@@ -1545,9 +1545,9 @@ class D271Test(unittest.TestCase):
             found = gate.check_source(src)
             self.assertLess(time.time() - start, 5, n)
             self.assertTrue(any("too long to read" in p for _, _, p in found))
-        src = "val f = File(\n    dir, " + '"' + "a" * 3000 + '")\n'  # long but under the bound: read as before
+        src = "val f = File(\n    dir, " + '"' + "a" * 1200 + '")\n'  # long but under the bound: read as before
         self.assertEqual([], self.lines(src), self.found(src))
-        self.assertEqual([1], self.lines("val f = File(\n    dir, " + '"' + "a" * 4100 + '")\n'))
+        self.assertEqual([1], self.lines("val f = File(\n    dir, " + '"' + "a" * 1600 + '")\n'))
 
     def test_a_qualifier_cut_before_a_sink_or_not_written_out(self):
         for src in ('val c = android.app.NotificationChannel("c", child.name, 3)\n',
@@ -1567,3 +1567,28 @@ class D271Test(unittest.TestCase):
         start = time.time()
         self.assertEqual([1], self.lines("val x = " + "a . " * 20000 + "File(dir, child.name)\n"))
         self.assertLess(time.time() - start, 5)
+
+    def test_review_round_1(self):
+        # H1: a folder-named value is never a one-argument file's last part.
+        for src in ('val f = File("/data/$base")\n', 'val f = File("/data/${row.base}")\n', 'val f = File("/x/$displayNameDir")\n',
+                    'val f = File("$cacheDir")\n', 'val f = File("${base}${stableHash("a/b")}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # L1: a folder given by a call with an argument.
+        self.assertEqual([], self.lines('val f = File("${context.getExternalFilesDir(null)}/report.pdf")\n'))
+        # M4: the messaging style by another name.
+        for src in ("import androidx.core.app.NotificationCompat.MessagingStyle.*\n",
+                    "import androidx.core.app.NotificationCompat.MessagingStyle as MS\n", "typealias MS = NotificationCompat.MessagingStyle\n",
+                    "val m = NotificationCompat.MessagingStyle.Message(child.name, 0L, p)\n",
+                    "val m = Notification.MessagingStyle.Message(child.name, 0L, p)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # L3: String.format with its package, cut over lines.
+        self.assertEqual([1], self.lines('val u = java.lang.String.format(\n    "https://x/y?name=%s", c.name)\n'))
+        # M1 and M2: linear.
+        for src in ("val x = " + "a." * 20000 + "Message(1)\n", "val x = " + "a\n." * 10000 + "Message(1)\n",
+                    ('String.format("?a=%s",\n' * 174 + ")" * 174 + "\n") * 2):
+            with self.subTest(n=len(src)):
+                start = time.time()
+                gate.check_source(src)
+                self.assertLess(time.time() - start, 5)

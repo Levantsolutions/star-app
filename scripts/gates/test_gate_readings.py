@@ -2021,6 +2021,13 @@ class _WorkflowsAt:
         return self.module.main()
 
 
+class _RootAt(_WorkflowsAt):
+    """palette_gate, its ROOT taken from the tree run_main builds."""
+    def main(self):
+        self.module.ROOT = common.ROOT
+        return self.module.main()
+
+
 class D271Test(unittest.TestCase):
     """D-271: the gaps D-270 recorded (a missing merged manifest, L6, L8, exits before SecureWindow(), a call wrapped in
     its own parentheses), each beside a safe twin."""
@@ -2164,8 +2171,81 @@ class D271Test(unittest.TestCase):
             palette_gate.subprocess.run, palette_gate.ROOT = saved
 
 
-class _RootAt(_WorkflowsAt):
-    """palette_gate, its ROOT taken from the tree run_main builds."""
-    def main(self):
-        self.module.ROOT = common.ROOT
-        return self.module.main()
+    def test_review_l6_each_gates_main_reads_its_files_strictly(self):
+        # Manifest: a malformed main manifest and a MainActivity that is not UTF-8, through main.
+        with tempfile.TemporaryDirectory() as d:
+            bad_xml, bad_kt = pathlib.Path(d, "AndroidManifest.xml"), pathlib.Path(d, "MainActivity.kt")
+            bad_xml.write_text("<manifest><application", encoding="utf-8")
+            bad_kt.write_bytes(b"fun SignedShell() { SecureWindow() } // \xff\n")
+            for attr, path, why in (("MAIN", bad_xml, "not well-formed XML"), ("MAIN_ACTIVITY", bad_kt, "cannot read it as UTF-8")):
+                with self.subTest(attr=attr):
+                    saved, saved_argv = getattr(manifest_gate, attr), os.sys.argv
+                    setattr(manifest_gate, attr, path)
+                    os.sys.argv, out, code = ["manifest_gate.py"], io.StringIO(), None
+                    try:
+                        with contextlib.redirect_stdout(out):
+                            try:
+                                manifest_gate.main()
+                            except SystemExit as e:
+                                code = e.code
+                    finally:
+                        setattr(manifest_gate, attr, saved)
+                        os.sys.argv = saved_argv
+                    self.assertEqual(1, code)
+                    self.assertIn(why, out.getvalue())
+        # OSV: a shipped lockfile that is not UTF-8 stops the gate with a message.
+        with tempfile.TemporaryDirectory() as d:
+            for name in osv_gate.SHIPPED:
+                (pathlib.Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+                (pathlib.Path(d) / name).write_bytes(b"a:b:1=releaseRuntimeClasspath\n\xff\n")
+            saved = osv_gate.ROOT
+            osv_gate.ROOT = pathlib.Path(d)
+            try:
+                with self.assertRaises(SystemExit) as e:
+                    osv_gate.shipped_by_lockfile()
+                self.assertIn("cannot read it as UTF-8", str(e.exception.code))
+            finally:
+                osv_gate.ROOT = saved
+        # Palette: main fails a brand palette that is not UTF-8.
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        try:
+            for name, data in (("config/brand-palette.txt", b"#FFFFFF\n\xff\n"), ("design/tokens/star-tokens.json", b"{\xff}")):
+                with self.subTest(name=name):
+                    tree = {n: (common.ROOT / n).read_bytes() for n in ("config/brand-palette.txt", "design/tokens/star-tokens.json")}
+                    tree[name] = data
+                    code, out = run_main(_RootAt(palette_gate), tree)
+                    self.assertEqual(1, code)
+                    self.assertIn(name.rsplit("/", 1)[1] + ": the gate cannot read it as UTF-8", out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved
+        # Demo: a screenshot test that is not UTF-8 (written beside the real ones, not tracked, removed after).
+        import demo_gate
+        shot = common.ROOT / demo_gate.SHOTS / "ZzD271NotUtf8Test.kt"
+        saved = demo_gate.tracked_files
+        shot.write_bytes(b"val t = \"Ayla\" // \xff\n")
+        demo_gate.tracked_files = lambda: saved() + [shot]
+        out, code = io.StringIO(), None
+        try:
+            with contextlib.redirect_stdout(out):
+                try:
+                    demo_gate.main()
+                except SystemExit as e:
+                    code = e.code
+        finally:
+            demo_gate.tracked_files = saved
+            shot.unlink()
+        self.assertEqual(1, code)
+        self.assertIn("ZzD271NotUtf8Test.kt: the gate cannot read it as UTF-8", out.getvalue())
+
+    def test_review_plugin_forms_after_a_receiver(self):
+        for text in ('project.apply(mapOf("plugin" to "com.evil"))\n', 'rootProject.apply(mapOf("plugin" to name))\n',
+                     'project.apply(mutableMapOf("plugin" to "com.evil"))\n', 'project.apply {\n    from("x.gradle")\n}\n'):
+            with self.subTest(text=text):
+                found, problems = privacy_gate.script_plugins(text, {})
+                self.assertTrue(problems or found == ["com.evil"], (found, problems))
+        self.assertEqual((["com.evil"], []), privacy_gate.script_plugins('project.apply(mapOf("plugin" to "com.evil"))\n', {}))
+        self.assertTrue(privacy_gate.script_plugins('project.apply(mutableMapOf("plugin" to "com.evil"))\n', {})[1])
+        self.assertTrue(privacy_gate.script_plugins('project.apply {\n    from("x.gradle")\n}\n', {})[1])
+        self.assertEqual(1, len(privacy_gate.script_plugins("plugins.apply(name)\n", {})[1]))
+        self.assertTrue(common.is_test_set("androidHostTest") and common.is_test_set("androidDeviceTest"))

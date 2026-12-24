@@ -239,7 +239,7 @@ _INCLUDE = re.compile(r"""\binclude\s*\(?((?:\s*,?\s*["'][^"'\n]*["'])+)""")
 # A test set: Android's `test`, `androidTest` and `testFixtures` (with a variant: `testDebug`), and a Kotlin target's
 # `<target>Test` for the targets Kotlin names (D-271, L8: any `...Test` was one, so a flavour named `freeTest` went
 # unread; Android reserves only these names). A set of a target named otherwise is read as shipped (fail closed).
-_KMP_TARGET = (r"common|android(?:Unit|Instrumented)|jvm|js|wasmJs|wasmWasi|native|apple|ios(?:Arm64|X64|SimulatorArm64)?|"
+_KMP_TARGET = (r"common|android(?:Unit|Instrumented|Host|Device)|jvm|js|wasmJs|wasmWasi|native|apple|ios(?:Arm64|X64|SimulatorArm64)?|"
                r"macos(?:Arm64|X64)?|tvos(?:Arm64|X64|SimulatorArm64)?|watchos(?:Arm32|Arm64|DeviceArm64|X64|SimulatorArm64)?|"
                r"linux(?:X64|Arm64)?|mingw(?:X64)?|androidNative(?:Arm32|Arm64|X86|X64)?")
 _TEST_SET = re.compile(r"^(?:test|androidTest|testFixtures)(?:[A-Z][A-Za-z0-9]*)?$|"
