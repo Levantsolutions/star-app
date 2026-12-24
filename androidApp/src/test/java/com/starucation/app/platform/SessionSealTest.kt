@@ -175,6 +175,38 @@ class SessionSealTest {
     }
 
     @Test
+    fun aFailedClearOfTheOfflineCopyNeverStoresTheSessionInTheClear() {
+        // The liaison's L-1 (D-263): the new key and the seals succeed, then clearing the offline copy throws (the store
+        // refused). The session is still stored sealed, the layer stays on, and the checkout is kept sealed.
+        lateinit var carrying: SessionSeal
+        val held = Held { carrying }
+        carrying = SessionSeal(lock, held) { offlineCleared++; error("the offline store refused") }
+        held.stored = "{ref}"
+        val session = carrying.session(wanted = true, name = "sessions", text = "{token}")
+        assertTrue(session.sealed, "sealed, never handed back in the clear")
+        assertFalse(session.text.contains("{token}"))
+        assertTrue(lock.active(), "the layer stays on")
+        assertTrue(lock.isSealed(assertNotNull(held.stored)), "the checkout is kept sealed")
+        assertEquals(1, offlineCleared, "the clear was tried")
+    }
+
+    @Test
+    fun aFailedClearAfterAFailedSealStillReportsTheSealsFailure() {
+        // D-263: on the seal-failure path too, the offline copy's failed clear never stands in for SealFailed, which the
+        // save takes quietly (anything else would escape the save, D-249 MED-1).
+        val failsSecond = object : java.security.SecureRandom() {
+            var calls = 0
+            override fun nextBytes(bytes: ByteArray) {
+                if (++calls == 2) error("no entropy for the IV")
+                super.nextBytes(bytes)
+            }
+        }
+        val layer = LockLayer(keys, MapEntries(), failsSecond)
+        val sealing = SessionSeal(layer) { error("the offline store refused") }
+        assertFailsWith<LockLayer.SealFailed> { sealing.session(wanted = true, name = "sessions", text = "{token}") }
+    }
+
+    @Test
     fun aCloseJustAfterTheNewKeysHoldKeepsTheSessionAndTheCheckoutSealed() {
         // D-261 (cold review 3): another window's lock lands right after the hold, while the offline copy is cleared, one
         // thread: the session is still stored sealed and the checkout kept sealed (nothing was left to seal after the hold).

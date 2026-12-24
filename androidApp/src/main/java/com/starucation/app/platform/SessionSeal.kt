@@ -74,7 +74,10 @@ internal class SessionSeal(
             // The session and what is carried, both sealed under the new key in its one hold (D-261): another window's
             // lock after it can no longer drop what is carried for want of an open key.
             lock.turnOnAndSeal(name to text, carry.name to carried)?.let { (session, held) ->
-                clearOffline()
+                // A failed clear of the offline copy never undoes the seal (the liaison's L-1, D-263): taken by the
+                // turn-on's catch below, it turned the layer off and stored the session in the clear. What it left is
+                // not read while the layer is on (a copy in the clear, or one sealed under the old key).
+                runCatching { clearOffline() }
                 carry.putBackSealed(held)
                 session
             }
@@ -83,7 +86,8 @@ internal class SessionSeal(
             // session is written, never in the clear; the layer stays on with the new key, the offline copy (unreadable
             // under it) goes and what was carried goes back under it. The save fails, and the session stays in memory
             // under the lock until it ends.
-            clearOffline()
+            // Never in place of the seal's own failure, which the save takes quietly (D-263).
+            runCatching { clearOffline() }
             carry.putBack(carried)
             throw e
         } catch (ignored: Exception) {

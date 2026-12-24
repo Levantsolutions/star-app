@@ -200,8 +200,9 @@ What is in place:
   numbers in `MainActivity.kt` dropped: the prompt has moved.)
 - Several windows (D-249): the key closes when the last window that shows the session, or has an unlock or a sign-in's
   save on its way, closes for good, and when a save or an unlock ends with no such window (a window still starting is
-  not a holder: it then lands on its lock, fail-safe; the start's reseal is not one either, a gap fixed by D-263); a new
-  window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`); a
+  not a holder: it then lands on its lock, fail-safe; since D-263 the key is checked again when a start
+  ends, so a key its reseal opened with no window left to hold it closes); a new
+  window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`, `AT/StartResealHolderTest.kt`); a
   window's kept lock survives its remake and another window's unlock; the lock button asks again after a system cancel
   (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`); a seal that fails after a new key writes
   nothing, never the session in the clear (`AT/platform/SessionSealTest.kt`). The open card checkouts are sealed in the same hold as a new
