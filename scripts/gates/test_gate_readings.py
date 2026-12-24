@@ -727,7 +727,8 @@ class WiringTest(unittest.TestCase):
                     self.assertIn(call, source)
         self.assertIn("xml_comments_blanked(text)", inspect.getsource(palette_gate.literal_problems))
         self.assertIn("in MARKUP_SUFFIXES and contains_word(shown_by_markup(text))", inspect.getsource(name_gate.main))
-        self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.signed_shell_problems))
+        self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.secure_calls))  # D-270: the reader moved
+        self.assertIn("secure_calls(source)", inspect.getsource(manifest_gate.signed_shell_problems))
 
 
 class ReVerifyRound10Test(unittest.TestCase):
