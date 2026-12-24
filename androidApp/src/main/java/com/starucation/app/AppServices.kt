@@ -168,6 +168,9 @@ interface SessionLock : WindowTells {
      */
     fun keepLock(window: Window, kept: Boolean): Boolean = kept
 
+    /** A save or an unlock ended: the open key closes if no live window holds it (D-249 review M1-race, L1). */
+    fun windowsRecheck() = Unit
+
     /** No app lock key (tests, and the default). */
     object None : SessionLock {
         override fun lockedSession(): LockedSession? = null

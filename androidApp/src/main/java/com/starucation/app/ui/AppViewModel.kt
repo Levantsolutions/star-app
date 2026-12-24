@@ -44,6 +44,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -387,6 +388,9 @@ class AppViewModel @VisibleForTesting constructor(
         /** The unlocks waiting for a save to finish before they read the session (E2), counted (D-223). */
         private val unlockWaits = UnlockWaits()
 
+        /** True while a save is on its way (D-249): its window holds the app lock's key. */
+        val saveOnItsWay: Boolean get() = saving?.isActive == true
+
         /** True while an unlock waits for a save to finish before reading the session (E2). */
         val unlockWaiting: Boolean get() = unlockWaits.any
 
@@ -530,6 +534,8 @@ class AppViewModel @VisibleForTesting constructor(
                 }
             }.also { job ->
                 job.invokeOnCompletion {
+                    // The save ended (entered, left, or its window closed): the key closes if no window holds it (D-249).
+                    graph.sessionLock.windowsRecheck()
                     if (replacingToken == replacing) replacingToken = null
                     // The screen it left holds a session (its token, its offline source): not kept once saved (D-220).
                     if (savingFrom === from) savingFrom = null
@@ -718,7 +724,8 @@ class AppViewModel @VisibleForTesting constructor(
         private var unlocking = 0
 
         /** This window, for the process's count of the windows that hold the key (D-249 M1). */
-        internal val window = SessionLock.Window { _screen.value is Screen.Signed || unlocking > 0 }
+        // A sign-in's save on its way holds it too: its seal may have opened a new key (D-249 review M1-race).
+        internal val window = SessionLock.Window { _screen.value is Screen.Signed || unlocking > 0 || newSessions.saveOnItsWay }
 
         /**
          * This window's own kept lock (D-249 CLAIM-1), set by the activity at each lock and unlock; it outlives the
@@ -886,6 +893,8 @@ class AppViewModel @VisibleForTesting constructor(
 
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
         fun unlocked() {
+            // A prompt's success after this window closed for good (D-249 review L1): the key it opened is no window's.
+            if (!viewModelScope.isActive) { graph.sessionLock.windowsRecheck(); return }
             // The locked session ended in another window while locked (D-230): the person proved it is them; it goes
             // where that window went, unread, and nothing is wiped as at sign-out.
             // Checked again: only an end of the session locked now counts (review H1).
@@ -961,6 +970,8 @@ class AppViewModel @VisibleForTesting constructor(
                 // A session wiped under the read with no word (its token no longer live) is not shown either.
                 val endedUnder = endedUnderRead(opened)
                 _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
+                // A read not shown leaves the key its prompt opened: it closes if no window holds it (D-249 review L1).
+                if (endedUnder != null) graph.sessionLock.windowsRecheck()
             }
         }
 

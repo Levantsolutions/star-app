@@ -182,6 +182,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         override fun windowOpened(window: SessionLock.Window) = windows.opened(window)
         override fun windowClosed(window: SessionLock.Window) = windows.closed(window)
         override fun keepLock(window: SessionLock.Window, kept: Boolean) = windows.keep(window, kept)
+        override fun windowsRecheck() = windows.recheck()
     }
     var prepared = 0
     var closeCount = 0

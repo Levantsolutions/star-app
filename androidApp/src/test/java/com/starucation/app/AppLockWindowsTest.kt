@@ -94,6 +94,87 @@ class AppLockWindowsTest {
         assertIs<Screen.Signed>(b.screen.value)
     }
 
+    private val platform = mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE)
+
+    /** [m] signs in on held [io] until its save is on its way, the save itself still held (D-249 review M1-race). */
+    private fun signInUpToSave(m: AppViewModel, fake: LockFake, io: HeldIo) {
+        fake.queue += HttpResponse(401, platform + mapOf("Content-Type" to "application/json"), """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.queue += HttpResponse(
+            200, platform,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"},"recoveryCodesLeft":5}""",
+        )
+        m.chooseSignIn()
+        m.signIn("someone", "secret")
+        repeat(3) { io.release(); idle() }
+        m.submitCode("123456"); idle()
+        var rounds = 0
+        while (!m.locking.window.holdsKey() && rounds++ < 30) { io.releaseOne(); idle() }
+        assertTrue(m.locking.window.holdsKey(), "the save is on its way")
+        assertFalse("save:T2" in fake.events, "and still held")
+    }
+
+    @Test
+    fun aSaveOnItsWayHoldsTheKeyWhenALockedWindowCloses() {
+        // D-249 review M1-race: A is on its lock, B's sign-in is being saved (its seal opened a new key). A closing for
+        // good leaves the key open: B's save holds it, and B shows its session with the key open.
+        val fake = LockFake(null, sealed = true, open = false)
+        val io = HeldIo()
+        val b = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Welcome, b.screen.value)
+        fake.saved = session
+        val (a, aStore) = closable(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), a.screen.value)
+        signInUpToSave(b, fake, io)
+        fake.open = true // the save's seal made and opened a new key
+        aStore.clear(); idle()
+        assertTrue(fake.open, "B's save holds the key")
+        repeat(5) { io.release(); idle() }
+        assertIs<Screen.Signed>(b.screen.value)
+        assertTrue(fake.open)
+    }
+
+    @Test
+    fun aSaveWhoseWindowClosedClosesTheKeyItOpened() {
+        // D-249 review M1-race (b): B closes for good while its save is on its way; the save still runs and its seal opens
+        // a key: at the save's end no window holds it, so it closes.
+        val fake = LockFake(null, sealed = false, open = false)
+        val io = HeldIo()
+        val (b, bStore) = closable(fake, io)
+        repeat(3) { io.release(); idle() }
+        signInUpToSave(b, fake, io)
+        // B closes while its save runs on the IO threads (a save already running is not stopped by the close), and the
+        // save's seal then opens a key.
+        fake.duringSave = { bStore.clear(); fake.sealed = true; fake.open = true }
+        repeat(5) { io.release(); idle() }
+        assertTrue(fake.events.contains("save:T2"), "the save ran")
+        assertFalse(fake.open, "no window holds the key its save opened")
+    }
+
+    @Test
+    fun anUnlockWhoseReadIsNotShownClosesTheKeyItOpened() {
+        // D-249 review L1: A's unlock reads a newer session (another window's sign-in saved it): it is not shown, and the
+        // key A's prompt opened closes, as no window holds it.
+        val fake = LockFake(session, sealed = true, open = false)
+        val a = vm(fake)
+        fake.saved = session.copy(token = "T-newer")
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertFalse(a.screen.value is Screen.Signed, "${a.screen.value}")
+        assertFalse(fake.open, "the key its prompt opened is closed")
+    }
+
+    @Test
+    fun aPromptsSuccessAfterItsWindowClosedClosesTheKey() {
+        // D-249 review L1: the prompt's success comes after its window closed for good: nothing reads, and the key closes.
+        val fake = LockFake(session, sealed = true, open = false)
+        val (a, aStore) = closable(fake)
+        aStore.clear(); idle()
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertFalse(fake.open, "no window holds the key")
+    }
+
     @Test
     fun aWindowClosingWithTheKeyShutTellsNoLock() {
         // D-249 M1: only an open key is closed when a window goes; a shut one is left, and no lock is told (a told lock

@@ -78,7 +78,14 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun turnOn(): Boolean {
         if (!keys.supported() || !keys.ensure()) return false
         val key = ByteArray(KEY_BYTES).also(random::nextBytes)
-        entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
+        // A key that could not be wrapped or stored is zeroed, never left in memory (D-249 review nit).
+        try {
+            entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
+        } catch (e: GeneralSecurityException) {
+            key.fill(0); throw e
+        } catch (e: RuntimeException) {
+            key.fill(0); throw e
+        }
         activeKnown = true
         replaceKey(key)
         return true
@@ -135,6 +142,13 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
 
     /** True when [stored] was sealed by this layer. */
     fun isSealed(stored: String): Boolean = stored.startsWith(PREFIX)
+
+    /**
+     * [turnOn] and [seal] in one hold of the layer (D-249 review M1-race): no close from another thread can fall between
+     * the new key and the seal, which would leave the session stored in the clear. Null when the phone cannot make the key.
+     */
+    @Synchronized
+    fun turnOnAndSeal(name: String, plain: String): String? = if (turnOn()) seal(name, plain) else null
 
     /** [seal], or null when the layer is locked at that moment (closed from another thread). */
     @Synchronized

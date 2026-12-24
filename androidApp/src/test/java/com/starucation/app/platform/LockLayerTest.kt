@@ -121,6 +121,8 @@ class LockLayerTest {
     /** The real keys, with each data key the layer is handed at an open kept, so a test can see it zeroed (D-249 MEM-1). */
     private class GivenKeys(private val inner: SoftKeys = SoftKeys()) : LockKeys by inner {
         val given = mutableListOf<ByteArray>()
+        val wrapped = mutableListOf<ByteArray>()
+        override fun wrap(secret: ByteArray): ByteArray = inner.wrap(secret).also { wrapped += secret }
         override fun unwrap(cipher: Cipher, wrapped: ByteArray): ByteArray = inner.unwrap(cipher, wrapped).also { given += it }
     }
 
@@ -147,6 +149,19 @@ class LockLayerTest {
         assertTrue(layer.turnOn())
         assertTrue(given.given.single().all { it == 0.toByte() }, "the opened key is zeroed by the new data key")
         assertTrue(layer.isOpen())
+    }
+
+    @Test
+    fun aNewKeyThatCannotBeStoredIsZeroed() {
+        // D-249 review nit: the lock's store refuses the wrapped key; the new data key is not left in memory.
+        val given = GivenKeys()
+        val refusing = object : LockEntries by MapEntries() {
+            override fun write(name: String, value: String) = throw IllegalStateException("store refused")
+        }
+        val layer = LockLayer(given, refusing)
+        assertFailsWith<IllegalStateException> { layer.turnOn() }
+        assertTrue(given.wrapped.single().all { it == 0.toByte() }, "the key it made is zeroed")
+        assertFalse(layer.isOpen())
     }
 
     @Test

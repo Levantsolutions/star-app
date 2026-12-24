@@ -70,6 +70,14 @@ class ScreenOnlyLockTestApp : StarApplication(), androidx.work.Configuration.Pro
 class LockButtonTest {
     private val app get() = RuntimeEnvironment.getApplication() as StarApplication
     private val windows = mutableListOf<ActivityController<MainActivity>>()
+    private val closed = mutableSetOf<ActivityController<MainActivity>>()
+
+    /** Closes [this] window for good (Back), once. */
+    private fun ActivityController<MainActivity>.closeForGood() {
+        pause().stop().destroy()
+        closed += this
+        settle()
+    }
 
     @Before fun fresh() {
         app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().commit()
@@ -82,8 +90,11 @@ class LockButtonTest {
 
     // Every window goes, so the activity's count of live windows starts at none in the next test.
     @After fun close() {
-        windows.forEach { w -> runCatching { w.pause() }; runCatching { w.stop() }; runCatching { w.destroy() } }
+        // Each window not yet closed by its test, once (review L3: a second destroy could run onDestroy twice).
+        windows.filterNot { it in closed }.forEach { w -> runCatching { w.pause() }; runCatching { w.stop() }; runCatching { w.destroy() } }
         settle()
+        // Not left for a later class (review L2): its windows would get this test's application.
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
         com.starucation.app.ui.screens.ConcernDraft.clear()
     }
 
@@ -210,8 +221,7 @@ class LockButtonTest {
         succeedWithTheKey()
         a.waitFor("A unlocked") { it is Screen.Signed }
         assertTrue(app.graph.sessionLock.lock.isOpen(), "A's unlock opened the key")
-        a.pause().stop().destroy()
-        settle()
+        a.closeForGood()
         assertFalse(app.graph.sessionLock.lock.isOpen(), "no window shows the session: the key is closed")
         val c = window()
         assertIs<Screen.Locked>(c.waitFor("C on the lock") { it != Screen.Starting }, "a new window opens on the lock")
@@ -226,8 +236,7 @@ class LockButtonTest {
         a.waitFor("A's session") { it is Screen.Signed }
         val b = window()
         b.waitFor("B's session") { it is Screen.Signed }
-        a.pause().stop().destroy()
-        settle()
+        a.closeForGood()
         assertTrue(app.graph.sessionLock.lock.isOpen(), "B shows the session: the key stays open")
         assertIs<Screen.Signed>(b.get().vm().screen.value)
     }
@@ -265,7 +274,11 @@ class LockButtonTest {
         assertNotNull(a.lockButton(), "A, made again, keeps its lock")
         assertIs<Screen.Signed>(a.get().vm().screen.value, "the screen-only lock covers the session in memory")
         // B's own lock is lifted for good: B made again shows its session.
-        b.recreate(); b.restart().resume(); settle()
+        b.recreate(); b.restart().resume()
+        // Drawn first (the signed-in shell sets FLAG_SECURE, D-138), so the lock box's absence is a real check (review L5).
+        val secure = { b.get().window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0 }
+        repeat(MAX_WAITS) { if (!secure()) settle() }
+        assertTrue(secure(), "B's signed-in shell is drawn")
         assertNull(b.lockButton(), "B, made again, stays unlocked")
     }
 
