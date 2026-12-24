@@ -281,10 +281,22 @@ class AppGraph internal constructor(
         // The lock choice is claimed under the account lock, as every save's claim is, so a wipe never runs half way
         // through it (D-214, the D-209 re-verifier's low).
         // Only while the token is live, checked under the account lock with the wipes (D-229 RV-1).
-        session?.let { saves.note(it.token); accountLock.withLock { if (claimable(it.token)) sessionLock.claimChoiceAtStart(it) } }
+        session?.let {
+            saves.note(it.token)
+            accountLock.withLock {
+                if (claimable(it.token)) {
+                    sessionLock.claimChoiceAtStart(it)
+                    // A session saved before its key was kept beside it gets one at its first read (D-230 review H2).
+                    if (runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull() == null) {
+                        runCatching { sessionStore.write(AppLockStores.SESSION_KEY, com.starucation.app.ui.Refusals.tokenKey(it.token)) }
+                    }
+                }
+            }
+        }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
-        if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
+        // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
+        if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
         sessionLock.noteSaved(sealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true)
         return session
     }
@@ -314,12 +326,12 @@ class AppGraph internal constructor(
                     ?: runCatching {
                         sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host)?.token }
                     }.getOrNull()?.let(com.starucation.app.ui.Refusals::tokenKey)
-                // The earlier token's key goes first (D-230 review M3): a session written without its key beside it (a
-                // failed write, a process end) is cleared by any 401, as before, never kept for the wrong token.
+                // The earlier session and its key go first, then the new key, then the session (D-230 review H2): a
+                // failed write or a process end never leaves a session without its key, nor one beside the wrong key.
                 sessionStore.delete(AppLockStores.SESSION_KEY)
-                sessionStore.write(SESSIONS, stored)
-                // Its token's one-way key beside it, so a 401 clears only its own token's session (D-230).
+                sessionStore.delete(SESSIONS)
                 sessionStore.write(AppLockStores.SESSION_KEY, key)
+                sessionStore.write(SESSIONS, stored)
                 // Another token's session was saved here (a fresh sign-in, a password change's new session): it is no
                 // longer the saved one, so a window still showing it leaves it, or, on its lock, signs in again at its
                 // unlock with nothing wiped (D-230, the liaison's early read and the re-verifier's medium).
@@ -486,7 +498,7 @@ class AppGraph internal constructor(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
         dropPending = { token -> pending.drop(token) },
-        wipe = { person -> wipeAccount(person?.let(AccountKeys::account)) },
+        wipe = { person -> wipeAccount(person?.let(AccountKeys::account), SessionEnd.Cause.SIGNED_OUT) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
@@ -500,7 +512,7 @@ class AppGraph internal constructor(
 
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    private fun wipeAccount(account: String?) = saves.wipe {
+    private fun wipeAccount(account: String?, cause: SessionEnd.Cause = SessionEnd.Cause.REFUSED) = saves.wipe {
         // Each step is tried even when one before it fails, as at the lock's own wipe (D-219, review round 2).
         try { sessionStore.clear() } finally {
             // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
@@ -514,6 +526,8 @@ class AppGraph internal constructor(
         }
         // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
         RefusedMark.settle(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+        // Every window on a token this ended leaves, as for its cause (the store-wide end, D-230 review H1 (c)).
+        sessionLock.noteSessionEnd(SessionEnd.WIPED, cause, account = account)
     }
 
     /**

@@ -164,7 +164,7 @@ class SealedCheckoutsTest {
     fun aTurnOnThatFailsAfterTheKeyClosedDropsTheSealedCheckoutItCanNeverOpen() {
         signIn()
         graph.checkoutMemory(session).save("{held}")
-        graph.sessionLock.closeLock() // a 401 closed the key
+        graph.sessionLock.sessionGone() // a 401 closed the key
         keys.failWrap = true
         graph.saveSession(session) // the same person's next save tries a new key and fails
         assertFalse(graph.sessionLock.lock.active())

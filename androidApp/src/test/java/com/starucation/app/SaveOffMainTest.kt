@@ -120,7 +120,7 @@ class SaveOffMainTest {
             override fun sealsSession() = sealed
             override fun closeLock() { closed++ }
             override fun forgetLockedSession() = Unit
-            override fun forgetLockedAccount() = Unit
+            override fun forgetLockedAccount(onlyFor: String?) = Unit
             override fun prepareLock() { lockOrder += "prepare" }
         }
     }

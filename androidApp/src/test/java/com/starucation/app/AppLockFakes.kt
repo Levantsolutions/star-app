@@ -52,9 +52,14 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         if (unreadable) error("store unavailable")
         return if (sealed && !open) null else saved
     }
-    // As the real graph (D-230): saving another token's session over the saved one tells that one's end.
+    /** The saved session has no token key beside it (saved before #205): the lock knows no key of it (review H2). */
+    var noKey = false
+
+    // As the real graph (D-230): saving another token's session over the saved one tells that one's end; with no key
+    // and the earlier session sealed and unreadable, nothing (as AppGraph.saveSession).
     override fun saveSession(s: SchoolSession) {
-        val earlier = saved?.token?.takeIf { it != s.token }
+        val earlier = saved?.token?.takeIf { it != s.token }?.takeUnless { noKey && sealed && !open }
+        noKey = false
         saved = s
         events += "save:${s.token}"
         earlier?.let { sessionLock.noteSessionEnd(com.starucation.app.ui.Refusals.tokenKey(it), SessionEnd.Cause.ENDED) }
@@ -72,8 +77,16 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         dead += token // as the real wipeToken: the token is no longer live
         if (saved?.token == token) { saved = null; sealed = false; open = false; closeCount++ }
     }
-    override fun signOut(s: SchoolSession) { saved = null; sealed = false; open = false; closeCount++ }
-    override fun dropRefusedSession(personId: String?) { saved = null }
+    // As the real graph's whole-store wipes (D-230): the shown tokens end, and every window is told the store-wide end.
+    private fun wiped(cause: SessionEnd.Cause = SessionEnd.Cause.ENDED, account: String? = null) {
+        saved?.token?.let { dead += it }
+        sessionLock.noteSessionEnd(SessionEnd.WIPED, cause, account = account)
+    }
+    override fun signOut(s: SchoolSession) {
+        saved?.token?.let { dead += it }; saved = null; sealed = false; open = false; closeCount++
+        sessionLock.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.SIGNED_OUT, account = AccountKeys.account(com.starucation.core.session.AccountScope.person(s)))
+    }
+    override fun dropRefusedSession(personId: String?) { wiped(SessionEnd.Cause.REFUSED); saved = null }
     /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
     var mark: String? = null
     /** The last mark written, with its earlier key (D-224); kept after its wipe. */
@@ -82,7 +95,9 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     val marksWritten = mutableListOf<List<String>>()
     var refusedDrops = 0
     override val accountRefusals = object : AccountRefusals {
-        override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
+        override fun drop(account: String?) {
+            refusedDrops++; wiped(SessionEnd.Cause.REFUSED, account); saved = null; sealed = false; open = false; mark = null
+        }
         override fun forgetChild(account: String) { if (mark == account) mark = null }
         override fun mark(account: String, vararg others: String?) {
             mark = account
@@ -112,11 +127,14 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         return CheckoutMemory.None
     }
     override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
-    override val sessionLock = object : SessionLock {
+    override val sessionLock = FakeLock()
+
+    /** As the real lock; its window tells are the real ones (`ProcessWindowTells`, review CC-5). */
+    inner class FakeLock : SessionLock, WindowTells by ProcessWindowTells() {
         override fun lockedSession(): LockedSession? {
             duringLockedRead?.let { duringLockedRead = null; it() }
             return saved?.takeIf { sealed && !open }?.let {
-                LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token))
+                LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token).takeUnless { noKey })
             }
         }
         override fun sealsSession() = sealed
@@ -124,15 +142,14 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
         override val closes get() = closeCount
-        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false; closeCount++ }
-        override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
-        override fun prepareLock() { prepared++ }
-        override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
-        override fun noteWindowLock() { windowLocks.value++ }
-        override val sessionEnds = kotlinx.coroutines.flow.MutableStateFlow<List<SessionEnd>>(emptyList())
-        override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?, account: String?) {
-            sessionEnds.value = sessionEnds.value + SessionEnd(sessionEnds.value.size + 1, tokenKey, cause, refusal, account)
+        override fun forgetLockedSession() { forgotten++; wiped(); saved = null; sealed = false; open = false; closeCount++ }
+        // As the real lock (review H1 (b)): with the lock's token key, only while the saved session is that token's.
+        override fun forgetLockedAccount(onlyFor: String?) {
+            val stored = saved?.token?.takeUnless { noKey }?.let(com.starucation.app.ui.Refusals::tokenKey)
+            if (onlyFor != null && stored != null && stored != onlyFor) return
+            accountFilesWiped++; events += "wipe"; forgetLockedSession()
         }
+        override fun prepareLock() { prepared++ }
     }
     var prepared = 0
     var closeCount = 0

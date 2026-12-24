@@ -130,9 +130,11 @@ interface SessionLock : WindowTells {
 
     /**
      * The key is gone, or the person chose to sign in again at the lock: as [forgetLockedSession], and the account's
-     * checkouts, cache and downloads go as at sign-out (D-153). Pending sign-outs stay.
+     * checkouts, cache and downloads go as at sign-out (D-153). Pending sign-outs stay. With [onlyFor] (the lock's token
+     * key), only while the store still holds that token's session or a session with no key beside it: a newer session
+     * saved since (a sign-in in another window) is left, and only [onlyFor]'s saves end (D-230 review H1 (b)).
      */
-    fun forgetLockedAccount()
+    fun forgetLockedAccount(onlyFor: String? = null)
 
     /** Makes the app lock's key ahead of a sign-in, off the main thread. */
     fun prepareLock()
@@ -143,7 +145,7 @@ interface SessionLock : WindowTells {
         override fun sealsSession() = false
         override fun closeLock() = Unit
         override fun forgetLockedSession() = Unit
-        override fun forgetLockedAccount() = Unit
+        override fun forgetLockedAccount(onlyFor: String?) = Unit
         override fun prepareLock() = Unit
     }
 }
@@ -155,6 +157,9 @@ data class LockedSession(
     /** Its token's one-way key, when saved beside it (D-230): an end told by another window is matched by it. */
     val tokenKey: String? = null,
 ) {
+    /** The token key is one-way, but kept out of any text all the same (review N1). */
+    override fun toString() = "LockedSession($role, $expiresAtMillis)"
+
     fun isExpired(nowMillis: Long) = nowMillis >= expiresAtMillis
 }
 
@@ -190,6 +195,14 @@ data class SessionEnd(
 
     /** One-way key only, but kept out of any text all the same. */
     override fun toString() = "SessionEnd($seq, $cause)"
+
+    companion object {
+        /**
+         * The [tokenKey] of a wipe of the whole store (D-230 review H1 (c)): it names no token; every window whose shown
+         * token the wipe ended (no longer live) leaves, and a window on its lock goes there at its unlock.
+         */
+        const val WIPED = "*"
+    }
 }
 
 /** The [SessionLock.sessionEnds] of a lock with no windows to tell: it never changes. */

@@ -182,23 +182,30 @@ class AppLockStores internal constructor(
         // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
         runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
         lock.turnOff()
+        // Every window whose shown token this ended leaves it (the store-wide end, D-230 review H1 (c)).
+        noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED)
     }
 
     // The key gone, or "Sign in again instead": whoever signs in next may be someone else, so what sign-out wipes goes
     // too (checkouts, the cache with a document to sign, downloads); pending sign-outs stay (D-153). Files first, so a
     // failing store below cannot leave them.
-    override fun forgetLockedAccount() = saves.wipe {
-        forgetChoice()
-        runCatching { AccountKeys.forgetChildren(uiPrefs) } // whose is unknown: every last child goes (D-199)
-        try { wipeAccountFiles() } finally {
-            try { forgetLockedSession() } finally {
-                // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
-                // account left behind then writes nothing (the owner check), sealed or not (D-153).
-                try { sessionStore.clear() } finally { offline.clear() }
+    override fun forgetLockedAccount(onlyFor: String?) = accountLock.withLock {
+        val stored = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
+        // The store holds another token's session (D-230 review H1 (b)): it is left; only the lock's own token ends.
+        if (onlyFor != null && stored != null && stored != onlyFor) saves.endKey(onlyFor) else saves.wipe {
+            forgetChoice()
+            runCatching { AccountKeys.forgetChildren(uiPrefs) } // whose is unknown: every last child goes (D-199)
+            try { wipeAccountFiles() } finally {
+                try { forgetLockedSession() } finally {
+                    // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
+                    // account left behind then writes nothing (the owner check), sealed or not (D-153).
+                    try { sessionStore.clear() } finally { offline.clear() }
+                }
             }
+            // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
+            RefusedMark.settle(uiPrefs)
+            noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED) // every window on a token it ended leaves (H1 (c))
         }
-        // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
-        RefusedMark.settle(uiPrefs)
     }
 
     /** The offline copy's entries go; its owner stays, so the account's open offline store keeps working (D-142). */
@@ -304,7 +311,11 @@ internal class ProcessWindowTells : WindowTells {
     override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?, account: String?) =
         ends.update { list ->
             val seq = (list.lastOrNull()?.seq ?: 0) + 1
-            (list.filter { it.tokenKey != tokenKey } + SessionEnd(seq, tokenKey, cause, refusal, account)).takeLast(ENDS_KEPT)
+            // A later 401 or expiry of the same token never weakens an earlier sign-out's or refusal's end (review
+            // CC-6): its cause, refusal and account are kept.
+            val earlier = list.lastOrNull { it.tokenKey == tokenKey }?.takeIf { it.cause != SessionEnd.Cause.ENDED && cause == SessionEnd.Cause.ENDED }
+            val end = earlier?.copy(seq = seq) ?: SessionEnd(seq, tokenKey, cause, refusal, account)
+            (list.filter { it.tokenKey != tokenKey } + end).takeLast(ENDS_KEPT)
         }
 
     private companion object {

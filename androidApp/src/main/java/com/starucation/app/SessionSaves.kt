@@ -59,6 +59,12 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         wipe()
     }
 
+    /** Ends the token whose one-way key ([com.starucation.app.ui.Refusals.tokenKey]'s form) is [tokenKey] (D-230). */
+    fun endKey(tokenKey: String) = lock.withLock {
+        current -= tokenKey
+        ended += tokenKey
+    }
+
     private fun key(token: String): String =
         MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }
 }
