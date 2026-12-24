@@ -587,7 +587,7 @@ Status: one low finding open (GAP-19, owner); GAP-20 fixed in D-141.
 
 | Where | What | Protection |
 |---|---|---|
-| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name, school id when sent (D-199) | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
+| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name, school id when sent (D-199); the token's one-way hash (D-230) | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
 | `noBackupFilesDir/secure/pending-*`, `pending2-*` | tokens of unconfirmed sign-outs (at most 10 a slot), two slots (D-139) | same |
 | `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
 | `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |

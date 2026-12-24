@@ -97,7 +97,7 @@ class SealedCheckoutsTest {
         signIn()
         graph.checkoutMemory(session).save("{held}")
         graph.sessionLock.closeLock()
-        graph.sessionLock.forgetLockedSession() // an expired sealed session at a start: its key goes
+        graph.sessionLock.forgetLockedSession(com.starucation.app.ui.Refusals.tokenKey(session.token)) // an expired sealed session at a start: its key goes
         assertNull(onDisk(), "sealed under a key that is gone: removed, not left unreadable")
     }
 
@@ -164,7 +164,7 @@ class SealedCheckoutsTest {
     fun aTurnOnThatFailsAfterTheKeyClosedDropsTheSealedCheckoutItCanNeverOpen() {
         signIn()
         graph.checkoutMemory(session).save("{held}")
-        graph.sessionLock.closeLock() // a 401 closed the key
+        graph.sessionLock.sessionGone() // a 401 closed the key
         keys.failWrap = true
         graph.saveSession(session) // the same person's next save tries a new key and fails
         assertFalse(graph.sessionLock.lock.active())

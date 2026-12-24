@@ -1,6 +1,7 @@
 package com.starucation.app
 
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.Refusal
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.fees.CheckoutMemory
@@ -24,7 +25,12 @@ interface AppServices : SignOutsSettling {
     fun demoDataset(): DemoDataset
     fun savedSession(): SchoolSession?
     fun saveSession(s: SchoolSession)
-    fun clearSession()
+    /**
+     * A 401 or an expiry for [token]: the saved session goes only when it is that token's (D-230), so a late 401 for an
+     * older token (a sign-in again since, a password change in another window) never deletes or unseals a newer one.
+     * [token]'s saves end either way.
+     */
+    fun clearSession(token: String)
     fun signOut(s: SchoolSession)
     /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
     fun dropRefusedSession(person: String? = null)
@@ -61,8 +67,40 @@ interface AccountRefusals {
     fun marks(): List<List<String>> = emptyList()
 }
 
+/**
+ * What one window tells the others in this process (D-227, D-230): the key's closes as locks, and the sessions that
+ * ended. Counts and one-way keys only.
+ */
+interface WindowTells {
+    /**
+     * Every close of the key by [closeLock] in any window, counted, each taken as a lock (D-227, D-230): a lock's, a stale unlock's, a password
+     * change's saved under the lock. The key is every window's, so a window still showing the sealed session locks too.
+     * A count only, nothing of the session.
+     */
+    val windowLocks: StateFlow<Int> get() = NoWindowLocks
+
+    /**
+     * Every close by [SessionLock.closeLock] ([windowLocks]): a lock, a stale unlock, a told unlock, a password change
+     * saved under the lock, the last window's. Closes by a turn-off (a wipe, the lock turned off, the reseal) tell none: a wipe's end is
+     * told by [noteSessionEnd]; the lock turned off by choice or by the read's own reseal is the same person's window.
+     */
+    fun noteWindowLock() = Unit
+
+    /**
+     * The sessions that ended in any window, newest last, a few only (D-230): each its token's one-way key and why it
+     * ended. Another window showing such a session leaves it as that window did. Not a lock; in memory only, no token.
+     */
+    val sessionEnds: StateFlow<List<SessionEnd>> get() = NoSessionEnds
+
+    /**
+     * The session whose token has [tokenKey] ended for [cause] ([sessionEnds]); [refusal] with [SessionEnd.Cause.REFUSED].
+     * [account] (a one-way account key) with a sign-out or a refusal, which end every session of the account.
+     */
+    fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: Refusal? = null, account: String? = null) = Unit
+}
+
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
-interface SessionLock {
+interface SessionLock : WindowTells {
     /**
      * The saved session when it is sealed under the app lock and the app is locked: only its role and expiry, nothing
      * personal. Null when there is no such session, or the lock is open.
@@ -72,7 +110,22 @@ interface SessionLock {
     /** True while the session is sealed under the app lock. */
     fun sealsSession(): Boolean
 
-    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
+    /**
+     * The token key a read wrote beside a session that had none (a session saved before #205), kept in memory even if
+     * the write failed (D-230 re-check HIGH 1 (i)): the key of a key-less lock's own session.
+     */
+    val learntKey: String? get() = null
+
+    /** Whole-store wipes so far in this run (D-230 re-check L13): a start that saw one under its read reads again. */
+    val wipes: Int get() = 0
+
+    /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
+    fun sessionLive(token: String): Boolean = true
+
+    /**
+     * Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. Every window is
+     * told ([noteWindowLock]), so one still showing the sealed session locks too (D-230).
+     */
     fun closeLock()
 
     /**
@@ -81,23 +134,16 @@ interface SessionLock {
      */
     val closes: Int get() = 0
 
-    /**
-     * Every lock made in any window, counted (D-227): the key is every window's, so a window still showing the sealed
-     * session locks too when another window locks. A count only, nothing of the session.
-     */
-    val windowLocks: StateFlow<Int> get() = NoWindowLocks
-
-    /** A window locked the sealed session ([windowLocks]). */
-    fun noteWindowLock() = Unit
-
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
-    fun forgetLockedSession()
+    fun forgetLockedSession(onlyFor: String? = null)
 
     /**
      * The key is gone, or the person chose to sign in again at the lock: as [forgetLockedSession], and the account's
-     * checkouts, cache and downloads go as at sign-out (D-153). Pending sign-outs stay.
+     * checkouts, cache and downloads go as at sign-out (D-153). Pending sign-outs stay. With [onlyFor] (the lock's token
+     * key), only while the store still holds that token's session or a session with no key beside it: a newer session
+     * saved since (a sign-in in another window) is left, and only [onlyFor]'s saves end (D-230 review H1 (b)).
      */
-    fun forgetLockedAccount()
+    fun forgetLockedAccount(onlyFor: String? = null)
 
     /** Makes the app lock's key ahead of a sign-in, off the main thread. */
     fun prepareLock()
@@ -107,14 +153,22 @@ interface SessionLock {
         override fun lockedSession(): LockedSession? = null
         override fun sealsSession() = false
         override fun closeLock() = Unit
-        override fun forgetLockedSession() = Unit
-        override fun forgetLockedAccount() = Unit
+        override fun forgetLockedSession(onlyFor: String?) = Unit
+        override fun forgetLockedAccount(onlyFor: String?) = Unit
         override fun prepareLock() = Unit
     }
 }
 
 /** What a locked app knows of its saved session (D-142): the role for the lock screen's look, and when it expires. */
-data class LockedSession(val role: Role?, val expiresAtMillis: Long) {
+data class LockedSession(
+    val role: Role?,
+    val expiresAtMillis: Long,
+    /** Its token's one-way key, when saved beside it (D-230): an end told by another window is matched by it. */
+    val tokenKey: String? = null,
+) {
+    /** The token key is one-way, but kept out of any text all the same (review N1). */
+    override fun toString() = "LockedSession($role, $expiresAtMillis)"
+
     fun isExpired(nowMillis: Long) = nowMillis >= expiresAtMillis
 }
 
@@ -135,3 +189,34 @@ fun interface SchoolLearning {
 
 /** The [SessionLock.windowLocks] of a lock with no windows to tell: it never changes. */
 private val NoWindowLocks: StateFlow<Int> = MutableStateFlow(0)
+
+/** A session that ended in a window (D-230), told to the others: [seq] counts the ends, so a window acts only on news. */
+data class SessionEnd(
+    val seq: Int,
+    val tokenKey: String,
+    val cause: Cause,
+    val refusal: Refusal? = null,
+    /** With a sign-out or a refusal: the account's one-way key, as they end every session of it, whatever its token. */
+    val account: String? = null,
+) {
+    /** A 401 or an expiry (sign in again), a sign-out (Welcome), a refusal for good (its screen). */
+    enum class Cause { ENDED, SIGNED_OUT, REFUSED }
+
+    /** One-way key only, but kept out of any text all the same. */
+    override fun toString() = "SessionEnd($seq, $cause)"
+
+    /** This end, unless [earlier] is a sign-out or refusal and this a 401 or expiry: that one stands (CC-6, re-check L4). */
+    fun over(earlier: SessionEnd?): SessionEnd =
+        earlier?.takeIf { it.cause != Cause.ENDED && cause == Cause.ENDED } ?: this
+
+    companion object {
+        /**
+         * The [tokenKey] of a wipe of the whole store (D-230 review H1 (c)): it names no token; every window whose shown
+         * token the wipe ended (no longer live) leaves, and a window on its lock goes there at its unlock.
+         */
+        const val WIPED = "*"
+    }
+}
+
+/** The [SessionLock.sessionEnds] of a lock with no windows to tell: it never changes. */
+private val NoSessionEnds: StateFlow<List<SessionEnd>> = MutableStateFlow(emptyList())

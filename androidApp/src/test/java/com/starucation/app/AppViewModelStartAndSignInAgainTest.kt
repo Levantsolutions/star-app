@@ -81,7 +81,7 @@ class AppViewModelStartAndSignInAgainTest {
             return saved
         }
         override fun saveSession(s: SchoolSession) { saved = s }
-        override fun clearSession() { cleared++; saved = null }
+        override fun clearSession(token: String) { cleared++; saved = null }
         override fun signOut(s: SchoolSession) { saved = null }
         override fun dropRefusedSession(personId: String?) { dropped += personId; saved = null }
         override val accountRefusals = object : AccountRefusals {

@@ -3,11 +3,14 @@ package com.starucation.app
 import android.app.Application
 import android.os.Looper
 import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Refusals
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ConcernDraft
+import com.starucation.core.api.MobileApi
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
+import com.starucation.core.net.HttpResponse
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,9 +27,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The app lock's key is every window's (D-227): a lock in one window locks every window still showing the sealed
- * session, also one still opening or still reading at its unlock (D-229), without closing the key again. Over the fake
- * graph `LockFake` (AppLockFakes.kt).
+ * The app lock's key is every window's (D-227): a lock, or any other close of the key (D-230), in one window locks every
+ * window still showing the sealed session, also one still opening (D-229), without closing the key again. Over the
+ * fake graph `LockFake` (AppLockFakes.kt).
  */
 @RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -104,7 +107,7 @@ class AppLockWindowsTest {
         val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
         fake.open = true
         // The other window's lock, once the session was read with the key open and before this window's turn back.
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock() }
+        fake.duringRead = { fake.sessionLock.closeLock() } // its close tells the windows
         val readsBefore = fake.reads
         m.locking.unlocked(); idle()
         repeat(3) { io.release(); idle() }
@@ -136,7 +139,7 @@ class AppLockWindowsTest {
         // unlock does: what was read never shows; it starts on its lock, nothing wiped, the key not closed again.
         val fake = LockFake(session, sealed = true, open = true)
         val io = HeldIo()
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock() }
+        fake.duringRead = { fake.sessionLock.closeLock() } // its close tells the windows
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         val seen = mutableListOf<Screen>()
         val watch = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
@@ -151,6 +154,63 @@ class AppLockWindowsTest {
         // Its keys are held: a refusal while locked ends the locked account here too.
         m.sessionEnded(null, com.starucation.core.api.Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
         assertIs<Screen.Refused>(m.screen.value)
+    }
+
+    @Test
+    fun aStaleUnlocksCloseLocksAnotherWindowShowingTheSession() {
+        // D-230 (D-227 low): window A's unlock is locked again on its way (D-217), so its read is dropped and it closes
+        // the key, which window B's prompt opened since. B shows the session: that close tells it, and it locks too.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val a = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        val b = vm(fake)
+        assertTrue(a.locking.lockNow()); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        fake.open = true // A's prompt opened the key
+        a.locking.unlocked(); idle() // its read waits for the IO threads
+        assertTrue(a.locking.lockNow(), "locked again on its way")
+        b.locking.unlocked(); idle() // B's prompt: the key is open, B reads and shows the session
+        assertIs<Screen.Signed>(b.screen.value)
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), a.screen.value)
+        assertFalse(fake.open, "A's stale unlock closed the key")
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value, "the window shown with the key closed locks too")
+        assertEquals(0, fake.accountFilesWiped, "nothing wiped")
+        assertEquals(session, fake.saved)
+    }
+
+    @Test
+    fun aPasswordChangeSavedUnderTheLockSendsTheReplacedWindowToSignInAndTheChangingWindowReadsItsNewSession() {
+        // D-230 (D-227 low): window A's password change is saved after A locked; its save opened the key, and closing it
+        // tells window B, which unlocked meanwhile and shows the session: B locks too, and reads the new session next.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val a = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
+        io.release(); idle()
+        val b = vm(fake)
+        fake.queue += HttpResponse(
+            200, mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE),
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"}}""",
+        )
+        a.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        a.account.changePassword("old-secret", "new-secret-long-enough"); idle() // its save waits for the IO threads
+        assertTrue(fake.queue.isEmpty(), "the change was answered")
+        assertTrue(a.locking.lockNow()); idle()
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(b.screen.value, "B unlocked while A's save waits")
+        repeat(3) { io.release(); idle() }
+        assertEquals("T2", fake.saved?.token, "the new session is saved for the unlock")
+        assertIs<Screen.Locked>(a.screen.value)
+        assertFalse(fake.open, "the key the save opened was closed")
+        // The save of T2 over T tells T's end (D-230): B, showing T, signs in again; the changing window A, on its lock
+        // under its own save, is exempt (D-156, D-220) and its unlock reads the new session.
+        assertEquals(Screen.SignIn(again = true), b.screen.value, "the window on the replaced session leaves it")
+        fake.open = true
+        a.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() } // its read, on the IO threads
+        assertEquals("T2", (a.screen.value as? Screen.Signed)?.session?.token, "the changing window's unlock reads T2")
     }
 
     /** A ViewModel whose start read waits for [io]; [during] runs inside that read, with the ViewModel at hand. */
@@ -174,6 +234,9 @@ class AppLockWindowsTest {
         assertEquals("", ConcernDraft.text, "the concern cleared")
     }
 
+    /** A close of the key that tells no window: every `closeLock` tells since D-230, so the close is made by hand. */
+    private fun closeUntold(fake: LockFake) { fake.open = false; fake.closeCount++ }
+
     private fun watch(m: AppViewModel, seen: MutableList<Screen>) =
         kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
 
@@ -186,7 +249,7 @@ class AppLockWindowsTest {
         val io = HeldIo()
         val m = starting(fake, io) {
             holdWork(it)
-            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount(Refusals.tokenKey("T"))
         }
         val seen = mutableListOf<Screen>()
         val w = watch(m, seen)
@@ -194,9 +257,25 @@ class AppLockWindowsTest {
         w.cancel()
         assertNull(fake.duringRead)
         assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
-        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        // On its lock, or sent to sign in again as the wipe ended its token (D-230): either way nothing shows.
+        assertTrue(m.screen.value == Screen.Locked(Role.TEACHER) || m.screen.value == Screen.SignIn(again = true), "${m.screen.value}")
         assertEquals(0, fake.offlineWrites, "nothing of it written")
         assertWorkDropped(m)
+    }
+
+    @Test
+    fun aToldLockWithTheSessionUnsealedAndNoWipeStillStartsOnTheLock() {
+        // Re-check L9: the told term alone. Another window locks and the session reads as unsealed (as after a reseal
+        // turning the lock off), with no wipe: a lock was told under the read, so this start lands on its lock.
+        val fake = LockFake(session, sealed = true, open = true)
+        val io = HeldIo()
+        val m = starting(fake, io) {
+            holdWork(it)
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sealed = false
+        }
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        assertEquals(0, fake.offlineWrites, "nothing of it written")
     }
 
     @Test
@@ -204,7 +283,7 @@ class AppLockWindowsTest {
         // D-229 review TA-1 (ii): the close itself counts, before or without its word: still sealed, it starts locked.
         val fake = LockFake(session, sealed = true, open = true)
         val io = HeldIo()
-        val m = starting(fake, io) { holdWork(it); fake.sessionLock.closeLock() }
+        val m = starting(fake, io) { holdWork(it); closeUntold(fake) }
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead)
         assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
@@ -222,7 +301,7 @@ class AppLockWindowsTest {
         fake.open = true
         fake.duringRead = {
             holdWork(m)
-            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount()
+            fake.sessionLock.closeLock(); fake.sessionLock.noteWindowLock(); fake.sessionLock.forgetLockedAccount(Refusals.tokenKey("T"))
         }
         val seen = mutableListOf<Screen>()
         val w = watch(m, seen)
@@ -244,7 +323,7 @@ class AppLockWindowsTest {
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         io.release(); idle()
         fake.open = true
-        fake.duringRead = { holdWork(m); fake.sessionLock.closeLock() }
+        fake.duringRead = { holdWork(m); closeUntold(fake) }
         m.locking.unlocked(); idle()
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead)

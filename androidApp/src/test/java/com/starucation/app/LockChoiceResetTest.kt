@@ -58,7 +58,7 @@ class LockChoiceResetTest {
 
     @Test
     fun a401DoesNotRemoveTheChoice() {
-        val g = afterChoice(on = false) { clearSession() }
+        val g = afterChoice(on = false) { clearSession("token-a") }
         assertFalse(g.sessionLock.lockOn(Role.TEACHER))
     }
 
@@ -102,7 +102,7 @@ class LockChoiceResetTest {
     fun after401AnotherPersonsSignInStillGetsTheirDefault() {
         graph.saveSession(session("staff-1", Role.TEACHER, "token-a"))
         graph.sessionLock.setLockChoice(false)
-        graph.clearSession() // a 401 or an expiry: kept for the same person
+        graph.clearSession("token-a") // a 401 or an expiry: kept for the same person
         assertFalse(graph.sessionLock.lockOn(Role.TEACHER))
         graph.saveSession(session("staff-2", Role.TEACHER, "token-b")) // someone else signs in
         assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "staff-1's choice is not theirs")
@@ -112,7 +112,7 @@ class LockChoiceResetTest {
     fun after401TheSamePersonKeepsTheirChoice() {
         graph.saveSession(session("staff-1", Role.TEACHER, "token-a"))
         graph.sessionLock.setLockChoice(false)
-        graph.clearSession()
+        graph.clearSession("token-a")
         graph.saveSession(session("staff-1", Role.TEACHER, "token-b"))
         assertFalse(graph.sessionLock.lockOn(Role.TEACHER))
     }
@@ -127,7 +127,7 @@ class LockChoiceResetTest {
         graph.savedSession() // the start reads the saved session
         assertTrue(graph.sessionLock.lockOn(Role.TEACHER), "the role default: the old choice may have been someone else's")
         graph.sessionLock.setLockChoice(false) // chosen again, now theirs
-        graph.clearSession()
+        graph.clearSession("token-a")
         graph.saveSession(staff.copy(token = "token-b"))
         assertFalse(graph.sessionLock.lockOn(Role.TEACHER), "kept for them from now on")
     }

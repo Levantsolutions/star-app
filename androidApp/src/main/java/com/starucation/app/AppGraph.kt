@@ -267,22 +267,45 @@ class AppGraph internal constructor(
      * Keystore did not protect (D-139) throws, so the start asks to sign in again instead of showing Welcome. With no
      * session that can be used (none, or expired), what a 401 left goes once too old, before anyone signs in (D-139).
      */
+    /** A no-op seam for tests: runs between a read's open of the session and its count (re-check HIGH 2). */
+    @Volatile internal var afterOpenForTest: (() -> Unit)? = null
+
     override fun savedSession(): SchoolSession? {
         // A session sealed under the app lock opens only while the lock is open (D-142); the start asks lockedSession() first.
         val open: (String) -> SchoolSession? = { raw ->
             sessionLock.sessionFromStore(raw)?.let { parseSavedSession(it, host) }
         }
+        // A whole-store wipe while this reads ends the token it read (re-check HIGH 2): taken before the open.
+        val wipesAt = saves.wipes
         val session = savedSessionIn(sessionStore, SESSIONS, open, System.currentTimeMillis()) { sweepStaleAccountData() }
+        afterOpenForTest?.invoke()
+        session?.let { saves.noteRead(it.token, wipesAt) }
         // Counted in this generation, so a wipe of it (a 401, a sign-out) stops any later save of it (D-152).
         // A session that learnt its school in the last run (D-199) moves to its (school, id) keys now, at the start:
         // the settings first, while the lock choice's owner still says whose the earlier ones were.
-        session?.let(::claimAccount)
+        // A read claims only while the store still holds its session (D-229 RV-1): a wipe since claims nothing.
+        session?.let { accountLock.withLock { if (claimable(it.token)) claimAccount(it) } }
         // The lock choice is claimed under the account lock, as every save's claim is, so a wipe never runs half way
         // through it (D-214, the D-209 re-verifier's low).
-        session?.let { saves.note(it.token); accountLock.withLock { sessionLock.claimChoiceAtStart(it) } }
+        // Only while the token is live, checked under the account lock with the wipes (D-229 RV-1).
+        session?.let {
+            accountLock.withLock {
+                if (claimable(it.token)) {
+                    sessionLock.claimChoiceAtStart(it)
+                    // A session saved before its key was kept beside it gets one at its first read (D-230 review H2).
+                    if (runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull() == null) {
+                        val key = com.starucation.app.ui.Refusals.tokenKey(it.token)
+                        // Kept in memory whether or not the write lands: a key-less lock's own key (re-check HIGH 1 (i)).
+                        sessionLock.learntKey = key
+                        runCatching { sessionStore.write(AppLockStores.SESSION_KEY, key) }
+                    }
+                }
+            }
+        }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
-        if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
+        // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
+        if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
         sessionLock.noteSaved(sealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true)
         return session
     }
@@ -305,7 +328,25 @@ class AppGraph internal constructor(
             claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
+                val key = com.starucation.app.ui.Refusals.tokenKey(s.token)
+                // A session saved before its key was kept beside it is read for its token, where it opens (the
+                // re-verifier's low: the tell then also comes for a session saved by an earlier build).
+                val earlierKey = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+                    ?: runCatching {
+                        sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host)?.token }
+                    }.getOrNull()?.let(com.starucation.app.ui.Refusals::tokenKey)
+                // The earlier session goes first, then its key, then the new key, then the session (re-check L1): an end at
+                // any step leaves the earlier session with its key, a key alone (no session), nothing, or the new session
+                // with its key; never a session beside the wrong key, nor one without its key.
+                sessionStore.delete(SESSIONS)
+                sessionStore.delete(AppLockStores.SESSION_KEY)
+                // The earlier token's session is gone: its windows are told now, even if a write below fails.
+                if (earlierKey != null && earlierKey != key) sessionLock.noteSessionEnd(earlierKey, SessionEnd.Cause.ENDED)
+                sessionStore.write(AppLockStores.SESSION_KEY, key)
                 sessionStore.write(SESSIONS, stored)
+                // Another token's session was saved here (a fresh sign-in, a password change's new session): it is no
+                // longer the saved one, so a window still showing it leaves it, or, on its lock, signs in again at its
+                // unlock with nothing wiped (D-230, the liaison's early read and the re-verifier's medium).
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
                 sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
             } catch (ignored: SecureStore.Unavailable) {
@@ -340,7 +381,9 @@ class AppGraph internal constructor(
      * moved: the earlier key may have been another school's account). Under the account lock with the wipes.
      */
     private fun claimAccount(s: SchoolSession) = accountLock.withLock {
-        if (!AccountScope.isScoped(s)) return@withLock
+        // Only for a live token (D-229 RV-1): a save's token is counted live under this lock by its save; a read checks
+        // more (the store still holding its session, `claimable`) before it calls this.
+        if (!AccountScope.isScoped(s) || !saves.live(s.token)) return@withLock
         runCatching { AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s) }
         val earlier = stableHash(AccountScope.earlierOwner(s))
         runCatching { if (offline.read("owner") == earlier) offline.clear() }
@@ -354,9 +397,14 @@ class AppGraph internal constructor(
     override fun offlineStore(s: SchoolSession): OfflineStore {
         val owner = stableHash(AccountScope.owner(s))
         try {
-            if (offline.read("owner") != owner) {
-                offline.clear()
-                offline.write("owner", owner)
+            // Under the account lock with the wipes, and only for a live token (D-229 RV-1): a read whose session was
+            // wiped since never claims the copy for the wiped account.
+            accountLock.withLock {
+                if (!claimable(s.token)) return NoOfflineCopy
+                if (offline.read("owner") != owner) {
+                    offline.clear()
+                    offline.write("owner", owner)
+                }
             }
         } catch (ignored: SecureStore.Unavailable) {
             // The store refused an unprotected key (D-139): no offline copy this run, reading needs the network.
@@ -366,7 +414,7 @@ class AppGraph internal constructor(
         // (owner gone) or after another account signed in writes nothing and reads nothing.
         return object : OfflineStore {
             // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
-            private fun mine() = offline.read("owner") == owner
+            private fun mine() = saves.live(s.token) && offline.read("owner") == owner
             // With the app lock on, each copy is sealed under its key too (D-142): unreadable and not written while locked.
             override fun read(name: String) = accountLock.withLock {
                 if (mine()) offline.read("copy:$name")?.let { raw -> sessionLock.copyFromStore("copy:$name", raw) } else null
@@ -391,6 +439,8 @@ class AppGraph internal constructor(
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(AccountScope.owner(s))
         accountLock.withLock {
+            // Only for a live token (D-229 RV-1), as every later call checks.
+            if (!claimable(s.token)) return@runCatching CheckoutMemory.None
             if (checkouts.read("owner") != owner) {
                 checkouts.clear()
                 checkouts.write("owner", owner)
@@ -424,12 +474,19 @@ class AppGraph internal constructor(
         } catch (ignored: Exception) { }
     }
 
-    /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
-    override fun clearSession() = saves.wipe {
+    /**
+     * Any 401 (or an expiry) for [token]: the token is no longer valid; remove the saved session (drafts are stored
+     * separately and kept), only when it is that token's (D-230). [token]'s saves end either way.
+     */
+    override fun clearSession(token: String) = saves.wipeToken(token) {
+        // A late 401 for an older token (another window signed in again, or changed the password, since) leaves the newer
+        // session saved, sealed and its key open: it is not this token's.
+        if (!savedIsFor(sessionStore, sessionLock, host, token)) return@wipeToken
         // A photo being taken goes first (D-155): the person may not be the one who signs in next.
         com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         // The cleared session is never saved again, not even by a save already on its way (D-152).
         sessionStore.delete(SESSIONS)
+        sessionStore.delete(AppLockStores.SESSION_KEY)
         // No session to lock: the lock's data key leaves memory with it (E2). The same person's next sign-in makes a new
         // one, and the offline copy sealed under this one goes then.
         sessionLock.sessionGone()
@@ -452,14 +509,21 @@ class AppGraph internal constructor(
         // A pending store that finds its key in the clear at this write is replaced by a fresh one (D-139).
         keepPending = { token -> pending.keep(token) },
         dropPending = { token -> pending.drop(token) },
-        wipe = { person -> wipeAccount(person?.let(AccountKeys::account)) },
+        wipe = { person -> wipeAccount(person?.let(AccountKeys::account), SessionEnd.Cause.SIGNED_OUT) },
         unregisterDevice = { token -> api().unregisterDevice(token) },
         endSessions = { token -> api().signOut(token) },
     )
 
+    /**
+     * Under the account lock: an owner may be claimed for [token]'s session only while its token is live and the store
+     * still holds that session (D-229 RV-1, the re-verifier's medium): a wipe ends only the tokens it counted, so a read
+     * whose token was never counted (a window that started on its lock) is caught by the session being gone from disk.
+     */
+    private val claimable: (String) -> Boolean = { token -> saves.live(token) && holdsToken(sessionStore, sessionLock, host, token) }
+
     /** Everything the app keeps for one account on the phone: session, offline copy, checkouts, cache, downloads, child. */
     // A save on its way for the wiped session writes nothing after this (D-152).
-    private fun wipeAccount(account: String?) = saves.wipe {
+    private fun wipeAccount(account: String?, cause: SessionEnd.Cause = SessionEnd.Cause.REFUSED) = saves.wipe {
         // Each step is tried even when one before it fails, as at the lock's own wipe (D-219, review round 2).
         try { sessionStore.clear() } finally {
             // The app lock's key and data key go with the account (D-142); the next person's sign-in makes new ones.
@@ -473,6 +537,8 @@ class AppGraph internal constructor(
         }
         // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
         RefusedMark.settle(context.getSharedPreferences("ui", Context.MODE_PRIVATE))
+        // Every window on a token this ended leaves, as for its cause (the store-wide end, D-230 review H1 (c)).
+        sessionLock.noteSessionEnd(SessionEnd.WIPED, cause, account = account)
     }
 
     /**
@@ -590,4 +656,29 @@ private object NoOfflineCopy : OfflineStore {
     override fun read(name: String): String? = null
     override fun write(name: String, value: String) = Unit
     override fun clear() = Unit
+}
+
+/**
+ * Whether the saved session is [token]'s, by the one-way key beside it (D-230). A session saved before that key
+ * existed is read in the clear when it can be; a sealed one with no key counts as [token]'s, so it is cleared as
+ * before (the next save writes its key).
+ */
+private fun savedIsFor(sessionStore: SecureStore, sessionLock: AppLockStores, host: ApiHost, token: String): Boolean {
+    val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+    if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+    val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return true
+    if (sessionLock.lock.isSealed(raw)) return true
+    return runCatching { parseSavedSession(raw, host)?.token }.getOrNull()?.let { it == token } ?: true
+}
+
+/**
+ * Whether the saved session on disk is [token]'s (D-229 RV-1): by the one-way key beside it; with no key, a session in the
+ * clear is read for its token, a sealed one counts as [token]'s (saved before the key existed); no session, none.
+ */
+private fun holdsToken(sessionStore: SecureStore, sessionLock: AppLockStores, host: ApiHost, token: String): Boolean {
+    val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+    if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+    val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return false
+    if (sessionLock.lock.isSealed(raw)) return true
+    return runCatching { parseSavedSession(raw, host)?.token }.getOrNull() == token
 }

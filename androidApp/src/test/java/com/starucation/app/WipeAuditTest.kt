@@ -144,7 +144,7 @@ class WipeAuditTest {
         // Also the key gone for good: whose the sealed session was is unknown, so what sign-out wipes goes (D-153).
         val g = graph()
         signedIn(g)
-        g.sessionLock.forgetLockedAccount()
+        g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey(token)) // the lock's own key (re-check HIGH 1 (ii))
         assertNothingOfTheAccountLeft()
     }
 

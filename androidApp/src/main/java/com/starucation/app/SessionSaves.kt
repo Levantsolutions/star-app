@@ -21,7 +21,9 @@ import kotlin.concurrent.withLock
 internal class SessionSaves(private val lock: ReentrantLock) {
     /** Hashes of the tokens of the current generation, and of every generation already ended. */
     private val current = HashSet<String>()
-    private val ended = HashSet<String>()
+    // Read without the lock by [live] (the main thread asks it at a start and an unlock, D-230): never made to wait behind
+    // a save's sealing or a wipe's file deletes. Written only under the lock.
+    private val ended: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Counts [token] in the current generation, unless it was ended: then false, and it stays ended. */
     fun note(token: String): Boolean = lock.withLock {
@@ -30,7 +32,7 @@ internal class SessionSaves(private val lock: ReentrantLock) {
     }
 
     /** True while [token]'s session has not been wiped: the checkouts of a wiped session are neither read nor written (D-154). */
-    fun live(token: String): Boolean = lock.withLock { key(token) !in ended }
+    fun live(token: String): Boolean = key(token) !in ended
 
     /** Runs [write] under the account lock only while [token]'s session has not been wiped; true when it ran. */
     fun save(token: String, write: () -> Unit): Boolean = lock.withLock {
@@ -39,11 +41,42 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         true
     }
 
+    /** Whole-store wipes so far in this run (D-230 re-check HIGH 2): a read that spans one never counts its token live. */
+    @Volatile var wipes = 0
+        private set
+
+    /**
+     * Counts a read's [token] as [note] does, unless a whole-store wipe ran since [wipesAt] (taken before the read opened
+     * the session) and the token is not counted in this generation: it was wiped under the read, so it ends instead.
+     */
+    fun noteRead(token: String, wipesAt: Int): Boolean = lock.withLock {
+        val key = key(token)
+        if (wipes != wipesAt && key !in current) { ended += key; false } else note(token)
+    }
+
     /** Runs [wipe] under the account lock and ends the generation: no session counted so far is saved again. */
     fun <T> wipe(wipe: () -> T): T = lock.withLock {
+        wipes++
         ended += current
         current.clear()
         wipe()
+    }
+
+    /**
+     * Runs [wipe] under the account lock and ends [token]'s saves only (D-230): a 401 or an expiry ends that token, not a
+     * newer session counted since (a sign-in again, a password change's new session).
+     */
+    fun <T> wipeToken(token: String, wipe: () -> T): T = lock.withLock {
+        val key = key(token)
+        current -= key
+        ended += key
+        wipe()
+    }
+
+    /** Ends the token whose one-way key ([com.starucation.app.ui.Refusals.tokenKey]'s form) is [tokenKey] (D-230). */
+    fun endKey(tokenKey: String) = lock.withLock {
+        current -= tokenKey
+        ended += tokenKey
     }
 
     private fun key(token: String): String =
