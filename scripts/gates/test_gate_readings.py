@@ -754,7 +754,7 @@ class ReVerifyRound10Test(unittest.TestCase):
                 self.assertEqual(n, out.count("shared/demo/w.json: looks like a card number"), out)
 
     def test_m2_each_gate_runs_its_reading(self):
-        code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://api.openai.com/v1"\n'})
+        code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://' + base64.b64decode(no_ai_gate.SOURCE_PATTERNS_B64[1]).decode() + '/v1"\n'})  # encoded, as the gate's own list is (D-270: tests are read too)
         self.assertEqual((1, True), (code, "shared/src/commonMain/kotlin/A.kt: AI provider endpoint or key" in out), out)
         code, out = run_main(no_ai_gate, {"androidApp/src/main/res/values/a.xml":
                                           '<resources><string name="x">api.open\\ai.com</string></resources>'})
@@ -920,6 +920,44 @@ class D270PluginIdTest(unittest.TestCase):
         ids = set(privacy_gate.catalogue_plugins(tables)[0].values())
         self.assertEqual({a for a in approved if ":" not in a}, ids)
         self.assertEqual(10, len(ids))
+
+
+class D270NoAiReachTest(unittest.TestCase):
+    """D-270 (F6, L-06): dependency words in every build file, endpoints in every file outside docs/, SDK packages."""
+
+    @staticmethod
+    def word(k: int) -> str:
+        return base64.b64decode(no_ai_gate.DEPENDENCY_PATTERNS_B64[k]).decode()
+
+    def test_dependency_words_in_every_build_file(self):
+        dep = self.word(1)
+        for r in ("gradle/extra.toml", "app/build.gradle", "gradle.properties", "gradle/verification.lockfile",
+                  "buildSrc/src/main/kotlin/Deps.kt", "build-logic/convention/src/main/kotlin/A.kt", "iosApp/Podfile.lock",
+                  "settings-gradle.lockfile"):
+            with self.subTest(r=r):
+                found = no_ai_gate.file_problems(r, r.rsplit("/", 1)[-1], f'x = "com.example:{dep}-client:1"\n')
+                self.assertIn(f"{r}: dependency looks like an AI/LLM SDK", found)
+        self.assertEqual([], no_ai_gate.file_problems("README.md", "README.md", f"{dep}\n"))
+
+    def test_endpoints_in_every_file_outside_docs(self):
+        host = base64.b64decode(no_ai_gate.SOURCE_PATTERNS_B64[1]).decode()
+        for r in ("scripts/tool.py", "README.md", ".github/workflows/x.yml", "baselineprofile/src/main/A.kt"):
+            with self.subTest(r=r):
+                self.assertIn(f"{r}: AI provider endpoint or key", no_ai_gate.file_problems(r, r.rsplit("/", 1)[-1], f"u = 'https://{host}'\n"))
+        self.assertEqual([], no_ai_gate.file_problems("docs/TOOLS.md", "TOOLS.md", f"https://{host}\n"))
+
+    def test_sdk_packages_and_swift_modules_in_sources(self):
+        pkg = base64.b64decode(no_ai_gate.PACKAGE_PATTERNS_B64[3]).decode()
+        mod = base64.b64decode(no_ai_gate.SWIFT_MODULES_B64[1]).decode()
+        found = no_ai_gate.file_problems("shared/src/commonMain/A.kt", "A.kt", f"import {pkg}.GenerativeModel\n")
+        self.assertIn("shared/src/commonMain/A.kt: AI/LLM SDK package", found)
+        found = no_ai_gate.file_problems("iosApp/A.swift", "A.swift", f"@preconcurrency import {mod}\n")
+        self.assertIn("iosApp/A.swift: AI/LLM SDK module import", found)
+        found = no_ai_gate.file_problems("iosApp/B.swift", "B.swift", f"import struct {mod}.GenerativeModel\n")
+        self.assertIn("iosApp/B.swift: AI/LLM SDK module import", found)  # an import of one declaration
+        # A longer package that only begins with one, and the module's name in prose, are not.
+        self.assertEqual([], no_ai_gate.file_problems("shared/A.kt", "A.kt", f"import x{pkg}.Y\nimport {pkg}x.Y\n"))
+        self.assertEqual([], no_ai_gate.file_problems("iosApp/A.swift", "A.swift", f"// see {mod}\nlet x = 1\n"))
 
 
 if __name__ == "__main__":
