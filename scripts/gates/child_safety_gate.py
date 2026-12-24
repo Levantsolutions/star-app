@@ -89,8 +89,12 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([^\W\d_]\w*Exception|Throwable|Error|AssertionError|"
-                            r"NotImplementedError|error|TODO)\s*\(")
+# Any dotted qualifier before a name ending in Exception (`java.io.IOException(`, `Outer.InnerException(`; round 7,
+# R6R-1); a package qualifier only (lower-case parts, `java.lang.`) before Throwable, Error and the other bare names,
+# so the app's own `Problem.Error(` is no throwable; `error` and `TODO` stand alone, so `log.error(` is none. A name ending in Exception must start with an upper-case letter or `_`
+# (checked where it is read, as Python's patterns have no Unicode upper-case class), so `handleException(e)` is none.
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:\w+\.)*([^\W\d]\w*Exception)|(?:[a-z_]\w*\.)*(Throwable|Error|AssertionError|"
+                            r"NotImplementedError)|(error|TODO))\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$', re.ASCII)
@@ -177,11 +181,11 @@ def code_only(text: str) -> str:
 
 
 # A line of import or package headers and nothing else, judged on the blanked view (the lead, a mark, blanked): a
-# header is names only (dotted, backticked, `.*`, an alias), and one line may hold several, joined by `;`. Round 5
+# header is names only (dotted, `.*`, an alias), and one line may hold several, joined by `;`. Round 5
 # took any text up to whitespace or `;` as the name, so as `import` is a soft keyword, `import\t(File(...))`,
 # `/* c */ import (...)` or `import/* c */(...)` was skipped (round 6, BYP5-1). Linear: each `\s*` is followed by
 # `;` or the end.
-_HEADER = r"(import|package)\s+[\w`.]+(\.\*)?(\s+as\s+[\w`]+)?"
+_HEADER = r"(import|package)\s+[\w.]+(\.\*)?(\s+as\s+\w+)?"  # names only: a backtick name is blanked here
 HEADER_LINE = re.compile(rf"\s*{_HEADER}(\s*;\s*{_HEADER})*\s*(;\s*)?")
 
 
@@ -520,7 +524,9 @@ def exception_problems(text: str) -> list:
             out.append((n, key, f"exception message with a value in it ({kind}): {value}"))
 
     for m in EXCEPTION_CALL.finditer(code):
-        kind = m.group(1)
+        kind = m.group(1) or m.group(2) or m.group(3)
+        if kind.endswith("Exception") and not (kind[0] == "_" or kind[0].isupper()):
+            continue  # a function or property named ...Exception (`handleException(e)`, `onException`): no throwable
         line_start = code.rfind("\n", 0, m.start()) + 1
         before = plain[line_start:m.start()]
         # A class's own supertype call passes its parameter on: `class X(m: String) : IllegalStateException(m)`, or

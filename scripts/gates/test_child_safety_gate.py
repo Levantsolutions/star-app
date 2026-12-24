@@ -339,8 +339,9 @@ class ChildSafetyGateTest(unittest.TestCase):
 
     def test_round_5_headers_ascii_files_plurals_and_pins(self):
         exact = lambda src: [(n, p.split(":")[0]) for n, _, p in gate.check_source(src) + gate.exception_problems(src)]
-        # A1: only headers and nothing else are skipped, judged on the blanked view; the mark on line 1 only (the raw
-        # string's line below carries a mark; its unmarked twin, which tests the blanked view, is round 6's B3)
+        # A1: only headers and nothing else are skipped, judged on the blanked view; the mark on line 1 only. The raw
+        # string's line below carries a mark; round 6's B3 twin is unmarked, and round 7's raw-string `import
+        # android.util.Log` line is what fails if the skip is judged on the raw line instead of the blanked view.
         for src, line in (("\ufeffpackage probe5; import java.io.File; fun save(dir: File, child: Kid) = File(dir, child.name)\n", 1),
                           ("package probe5; import java.io.File; fun save(dir: File, child: Kid) = File(dir, child.name)\n", 1),
                           ('val u = """\n\ufeffimport ?name=${child.name}\n"""\n', 2)):
@@ -456,6 +457,35 @@ class ChildSafetyGateTest(unittest.TestCase):
         # D2: FIXED_TEXT judges ASCII only; D3: an inner string's unescaped break is reported at its line.
         self.assertEqual([1], lines("b.setContentText(ctx\u00e9.getString(R.string.new_mark))\n"))
         self.assertEqual([2], [n for n, _ in gate.reading_faults('val s = "${\n "a\n" }"\n')])
+
+    def test_round_7_qualified_throwables_header_edges_and_pins(self):
+        lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
+        # 1 (R6R-1): any qualifier before a name ending in Exception; a name starting upper-case or `_`.
+        for src in ('fun f(child: P) { throw java.io.IOException("upload failed for ${child.name}") }\n',
+                    'fun f(p: P) { throw _BadException("bad ${p.name}") }\n', 'fun f(p: P) { throw ÉtatException("bad ${p.name}") }\n',
+                    'fun f(p: P) { throw Outer.InnerException("bad ${p.name}") }\n', 'fun f(p: P) { throw java.lang.Error("x ${p.name}") }\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src))
+        for src in ("fun f(e: E) = handleException(e)\n", 'val x = onException("a $y")\n', "val r = Problem.Error(r.error)\n",
+                    'fun f(p: P) = log.error("x ${p.name}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], lines(src))
+        # 2 (R6R-2): `\s+` after the keyword, not `\s*`: `importer.System.out` is code, not a header.
+        self.assertEqual([2], lines("fun stream(importer: Holder): java.io.PrintStream =\n    importer.System.out\n"))
+        # 3 (tests-M2): judged on the blanked view: a raw string's `import android.util.Log` line is text, not a header.
+        self.assertEqual([2], lines('val u = """\nimport android.util.Log\n"""\n'))
+        # 5, L2: Log.wtf and printStackTrace with a space; L3: whitespace around and between headers; L4: an alias with
+        # no blank after `;`, code before the keyword; L5: an alias and a star import as headers.
+        for src in ('Log.wtf (TAG, child.name)\n', "e.printStackTrace ()\n",
+                    "import a.B as C;fun f(dir: java.io.File, child: P) = java.io.File(dir, child.name)\n",
+                    "x import File(dir,child.name)\n",
+                    "import a.B as C fun f(dir: java.io.File, child: P) = java.io.File(dir, child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src))
+        for src in ("  import android.util.Log\n", "import a.B ; import android.util.Log\n", "import android.util.Log  ;  \n",
+                    "import android.util.Log\t\n", "import android.util.Log as AndroidLog\n", "import timber.log.Timber.*\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], lines(src))
 
     def test_a_templates_braces_are_counted_in_strings_blanked(self):
         # D-240 re-verification: braces in a template's code (a lambda's) keep it open; mutants of the count survived.
