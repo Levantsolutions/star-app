@@ -384,6 +384,16 @@ class PrivacyGateReviewTest(unittest.TestCase):
                 self.assertIn(f"{name}: looks like a card number", out)
         self.assertEqual([], privacy_gate.card_numbers("version 1.4242424242424242 and 4242424242424242.5"))
 
+    def test_a_decoded_card_held_in_the_written_ones_digits_is_one_place(self):
+        # D-247 (MA4): as written, `\u00a0` before a card lends its last 0 to the digit run (14 digits); decoded, the
+        # escape is a no-break space and the run is the 13 after it, held in the written one's: one card, reported once
+        # (the match's `d in w` side; without it the decoded card is a second finding).
+        text = 'val note = "\\u00a04211112421200"\n'
+        self.assertEqual(1, len(privacy_gate.card_numbers(text)))
+        code, out = self.run_privacy({"shared/src/commonMain/kotlin/A.kt": text})
+        self.assertEqual(1, code, out)
+        self.assertEqual(1, out.count("looks like a card number"), out)
+
 
 def run_main(module, files: dict, argv=("gate",)) -> tuple:
     """[module].main over [files] alone (path: text or bytes) in a tree outside the repository: exit code, output."""
@@ -576,11 +586,17 @@ class OsvGateReadingTest(unittest.TestCase):
                     tool.write_text("#!/bin/sh\ncat <<'EOF'\n" + out + "\nEOF\nexit 0\n")
                     tool.chmod(0o755)
                     self.assertEqual(-1, osv_gate.scan(str(tool), lock)[0])
+            # At exit 1 (vulnerabilities found) a report that cannot be read is one that cannot be trusted (D-247, F8).
+            tool.write_text("#!/bin/sh\necho 'garbage'\nexit 1\n")
+            self.assertEqual(-2, osv_gate.scan(str(tool), lock)[0])
             mixed = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}]}, {"packages": null}]}'
             tool.write_text(f"#!/bin/sh\necho '{mixed}'\nexit 0\n")
             self.assertEqual(1, osv_gate.scan(str(tool), lock)[0])
         # Nesting too deep for the JSON reader is a RecursionError, read as a report that cannot be read (TS7).
         self.assertEqual((0, False), osv_gate.report_count("[" * 100000))
+        # A number too long for int() is a ValueError, not a JSONDecodeError (Python 3.11 and later): also a report that
+        # cannot be read (D-247, F9), never a crash.
+        self.assertEqual((0, False), osv_gate.report_count('{"results": [' + "1" * 5000 + "]}"))
 
     def test_strict_main_fails_an_unreadable_report_and_an_untrusted_exit_1(self):
         saved_shipped, saved_scanner, saved_env = osv_gate.SHIPPED, osv_gate.scanner, osv_gate.os.environ.get("OSV_STRICT")

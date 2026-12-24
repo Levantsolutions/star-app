@@ -81,9 +81,9 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
 Open or blocked, and why:
 
 - **Open: #211 (D-248, session B):** other services that can read a private field's text (autofill, accessibility, writing tools, content capture, windows). Draft, under review.
-- **Starting now (24 Dec); sessions B2 and C report merges and session A records them here:**
-  - session A, D-232 (one PR): the app-lock follow-ups (M1, CLAIM-1, MEM-1 and the click, system cancel, click test in the follow-ups line below), four lows from #205's last re-verifier, and four lows from the #210 replay (TwoPromptsTest's exact MainActivity path, reflection and respelled forms, shared's androidInstrumentedTest skip, KDoc reflow);
-  - session C: D-247 (scripts/gates only);
+- **Started 24 Dec; sessions B2 and C report merges and session A records them here:**
+  - session C, D-249 (one PR): the app-lock follow-ups (M1, CLAIM-1, MEM-1 and the click, system cancel, click test in the follow-ups line below), four lows from #205's last re-verifier, and four lows from the #210 replay (TwoPromptsTest's exact MainActivity path, reflection and respelled forms, shared's androidInstrumentedTest skip, KDoc reflow);
+  - session A, D-247: the child-safety and privacy gates' items left by D-240 and D-243 (scripts/gates only);
   - session B2: #211 part 2, then D-250 (the INCLUDE_NOT_IMPORTANT_VIEWS residual).
 - Still the owner's: AGP 9, Gradle 9.6, Kotlin, compileSdk 37 and later BOMs (2026.08.00 and later need AGP 9.1).
 - **High fixed by #205 (D-230), merged 24 Dec:** a wipe or an end of a session in one window told no other window, so a window still showing the account kept it, and for guardians and pupils (lock off by default) it came back with no lock; a late 401 for an older token could delete a newer session. #205: every whole-store wipe (sign-out, a refusal, "Sign in again instead", the key gone, an expired sealed start, an unlock that opened nothing) tells a store-wide end, and every window whose shown token it ended leaves (its own liveness check); a 401, an expiry, a sign-out, a refusal and a save of another token's session also tell their token (and, for a sign-out or refusal, the account); a window on its lock goes there at its unlock with no sign-out wipe; "Sign in again instead" never wipes a newer session saved since; a 401 clears only its token's session; a read is shown, and claims owners, only while its token is live.
