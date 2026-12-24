@@ -37,7 +37,7 @@ Legend:
 | MASVS-NETWORK-2 | Gap | No certificate pinning (GAP-4) |
 | MASVS-PLATFORM-1 | Met | One exported activity (launcher only); service and provider not exported; no deep links, no PendingIntents; with no browser the app says so instead of crashing (GAP-20, D-141); library components on the release merge read (D-177), the CI step for it waits for the owner |
 | MASVS-PLATFORM-2 | N/A | No WebView in the app; external pages open in Custom Tabs |
-| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140); low residual: no tapjacking defence; Unverified on a device: screenshots refused and Recents blank in a real session (HANDOFF device round, D-138). |
+| MASVS-PLATFORM-3 | Met | The signed-in shell holds FLAG_SECURE for every screen of a real session and Recents is blank on Android 13+ (GAP-1, GAP-2, D-138), tested on the real activity (GAP-6, D-158); step-up codes masked (GAP-16, D-140); touches through another app's window dropped in a real session (`filterTouchesWhenObscured`, D-262); Unverified on a device: the overlay trade-off (dimmers, chat heads) and screenshots refused and Recents blank in a real session (HANDOFF device round, D-138). |
 | MASVS-CODE-1 | Gap (accepted) | targetSdk 36 is current (D-148); minSdk 26, kept by the owner, allows Android versions without security updates (GAP-9, D-150) |
 | MASVS-CODE-2 | Gap | Forced update via signed config works; the platform's 426 cannot fire yet (GAP-10) |
 | MASVS-CODE-3 | Met | Versions locked (dependency locking), libraries allow-listed, OSV-Scanner on the 199 shipped dependencies in the gates and CI (GAP-11, D-149) |
@@ -313,8 +313,12 @@ What is missing:
 - ~~Step-up code fields shown in plain text~~: masked with `PasswordVisualTransformation` on Fees, Forms,
   expense claims, leave (and the staff step-up it shares) and the account pages, fixed in D-140 (GAP-16).
 - ~~`docs/SECURITY.md` says FLAG_SECURE is used "on screens that show photos"~~: it now states the D-138 rule.
-- Residual, low (does not change the status): no overlay or tapjacking defence (`filterTouchesWhenObscured`,
-  `setHideOverlayWindows`). No permission grants or payments are confirmed in the app's own window.
+- ~~Residual, low: no overlay or tapjacking defence~~: since D-262, while a real session's shell holds FLAG_SECURE,
+  the window's root has `filterTouchesWhenObscured`, so a touch the system marks as passed through another app's window
+  is dropped (`AT/TapjackingTest.kt`); the demo, Welcome, sign-in and the lock screen are not filtered. Left: a window
+  only partly covered (FLAG_WINDOW_IS_PARTIALLY_OBSCURED) is not filtered, and `setHideOverlayWindows` (it needs a
+  permission) is not used; Android 12 and later also block touches through untrusted overlays themselves. The trade-off
+  (a screen dimmer or chat heads make taps in a real session do nothing) is in the device round (DEVICE-ROUND.md 4.4).
 
 ## MASVS-CODE
 

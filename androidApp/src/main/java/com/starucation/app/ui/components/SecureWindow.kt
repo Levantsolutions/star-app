@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.LocalContext
 
 /**
  * While this is in the composition, the window is secure: no screenshots, no screen recording, and a
- * blank thumbnail in the recent apps list (FLAG_SECURE). Nested uses are counted.
+ * blank thumbnail in the recent apps list (FLAG_SECURE). Nested uses are counted. Touches that reach the window through
+ * another app's window covering it are dropped too (tapjacking, MASVS-PLATFORM-3, D-262), so an overlay cannot trick a
+ * pay, sign, consent or sign-out tap in a real session; the demo and Welcome hold none of this.
  */
 @Composable
 fun SecureWindow() {
@@ -34,6 +36,8 @@ internal object SecureFlag {
         holders[activity] = before + 1
         if (before == 0) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            // The window's root drops a touch the system marks as passed through another app's window (D-262).
+            activity.window.decorView.filterTouchesWhenObscured = true
             // Android 13 and later: no snapshot of the app for Recents either (MASVS-GAP-2, D-138).
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(false)
         }
@@ -44,6 +48,7 @@ internal object SecureFlag {
         if (left == 0) holders.remove(activity) else holders[activity] = left
         if (left == 0) {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            activity.window.decorView.filterTouchesWhenObscured = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(true)
         }
     }
