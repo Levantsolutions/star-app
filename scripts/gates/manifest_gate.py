@@ -218,7 +218,7 @@ def secure_calls(source: str) -> tuple[list, list]:
     end = _close(b, open_at, "{", "}")
     if end < 0:
         return [], ["MainActivity.kt: SignedShell's body is not closed"]
-    calls, stack, left, k = [], [], False, open_at + 1
+    calls, stack, left, k, parens = [], [], False, open_at + 1, []
 
     def statement_start(k):
         lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
@@ -227,6 +227,22 @@ def secure_calls(source: str) -> tuple[list, list]:
     def starts_statement(start, k, block):
         """Nothing before [k] on its statement, and no bare head or skipping operator before that statement."""
         return b[start:k].strip() == "" and not _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())
+
+    def declares_body(statement):
+        """A local function's own block: its declaration heads the statement, and the statement closes no paren it
+        did not open (so `fun(a: Int) = a).forEach {`, an argument cut over lines, is none; round 6)."""
+        depth = 0
+        for ch in statement:
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth < 0:
+                return False
+        return bool(_DECLARED_BODY.match(statement))
+
+    def in_declaration(q):
+        """The template at [q] stands in a declaration's parameter list (`fun g(`, `class L(`, `constructor(`): its
+        innermost open paren, kept by the one forward pass (linear; round 6), follows one."""
+        i = parens[-1] if parens else -1
+        return i >= 0 and bool(re.search(r"\b(?:fun|class|constructor)\b[^(){};]*\Z", b[max(0, i - 300):i]))
 
     def runs_at_once(q):
         """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement."""
@@ -238,20 +254,25 @@ def secure_calls(source: str) -> tuple[list, list]:
             # A declaration's parameter list, also over lines (`fun g(\n a: String = "${...}"`), is no call (round 4).
             lo = max(open_at + 1, q - 300)  # a brace between (`= {}`, `"${x}"`) ends nothing (round 5; fail closed)
             return (not _GOVERNED.search(b[start:q]) and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip())
-                    and not re.search(r"\b(?:fun|class|constructor)\b", b[lo:q]))
+                    and not re.search(r"\b(?:fun|class|constructor)\b", b[lo:q]) and not in_declaration(q))
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
     leaves = {m.start() for m in _LEAVES.finditer(b, open_at + 1, end)}
     while k < end:
         c = b[k]
-        if c == "{":
+        if c == "(":
+            parens.append(k)
+        elif c == ")":
+            if parens:
+                parens.pop()
+        elif c == "{":
             # Each block keeps whether it and every block around it run at once (linear: round 2, item 4).
             # and whether it is inside a loop's block or a local function's body (pushed once: linear, round 3).
             head = b[max(0, k - 300):k]
             parent = stack[-1] if stack else (k, True, False, False)
             stack.append((k, parent[1] and runs_at_once(k), parent[2] or bool(_LOOP_HEAD.search(head)),
-                          parent[3] or bool(_DECLARED_BODY.match(b[statement_start(k):k]))))
+                          parent[3] or declares_body(b[statement_start(k):k])))
         elif c == "}":
             if stack:
                 stack.pop()

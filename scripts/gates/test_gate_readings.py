@@ -1910,5 +1910,26 @@ class D270ReVerify5Test(unittest.TestCase):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
 
 
+class D270ReVerify6Test(unittest.TestCase):
+    """D-270's re-verifier, round 6: an argument's `fun` over lines, and a declaration past a long default."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_6(self):
+        for body in ("        listOf(\n            fun(a: Int) = a).forEach { return }\n        SecureWindow()",
+                     "        if (ok(\n            fun() = 1)) { return }\n        SecureWindow()",
+                     '        fun g(\n            a: String = "' + "x" * 400 + '",\n            b: String = "${SecureWindow()}"\n        ) {}'):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell('        foo(bar(1), "${SecureWindow()}")')))
+        far = "        fun h(x: Int) = 1\n" + "        val pad = 1\n" * 30 + '        val s = "${SecureWindow()}"'
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(far)))  # a closed paren list is none
+        import time
+        for body in ('        val s = "${SecureWindow()}"\n' * 5000, "        foo(\n" * 5000 + '"${SecureWindow()}"'):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()
