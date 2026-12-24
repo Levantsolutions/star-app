@@ -51,8 +51,9 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         if (closeAtRead) { closeAtRead = false; sessionLock.closeLock() }
         if (unreadable) error("store unavailable")
         if (sealed && !open) return null
-        // As the real read (re-check HIGH 1 (i)): a key-less session read is keyed, and its key learnt.
-        if (noKey && saved != null) { noKey = false; sessionLock.learntKey = com.starucation.app.ui.Refusals.tokenKey(saved!!.token) }
+        // As the real read (re-check HIGH 1 (i)): a key-less session read is keyed, and its key learnt; only while its
+        // token is live, as the real read's claim (D-249: a session wiped under the read teaches nothing).
+        if (noKey && saved != null && saved!!.token !in dead) { noKey = false; sessionLock.learntKey = com.starucation.app.ui.Refusals.tokenKey(saved!!.token) }
         // As SessionSaves (re-check M5): a read counts its token in this generation.
         saved?.token?.let { if (it !in dead) counted += it }
         return saved
@@ -176,6 +177,8 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
             accountFilesWiped++; events += "wipe"; forgetLockedSession(stored)
         }
         override fun prepareLock() { prepared++ }
+        // The real registry (D-249), over the fake key.
+        override val windows: KeyWindows = ProcessWindows({ open }, ::closeLock)
     }
     var prepared = 0
     var closeCount = 0

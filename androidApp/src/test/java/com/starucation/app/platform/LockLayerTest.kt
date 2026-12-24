@@ -118,6 +118,52 @@ class LockLayerTest {
         assertTrue(stored.length > 300)
     }
 
+    /** The real keys, with each data key the layer is handed at an open kept, so a test can see it zeroed (D-249 MEM-1). */
+    private class GivenKeys(private val inner: SoftKeys = SoftKeys()) : LockKeys by inner {
+        val given = mutableListOf<ByteArray>()
+        val wrapped = mutableListOf<ByteArray>()
+        override fun wrap(secret: ByteArray): ByteArray = inner.wrap(secret).also { wrapped += secret }
+        override fun unwrap(cipher: Cipher, wrapped: ByteArray): ByteArray = inner.unwrap(cipher, wrapped).also { given += it }
+    }
+
+    @Test
+    fun anOpenOverAnOpenKeyZeroesTheKeyItReplaces() {
+        val given = GivenKeys()
+        val layer = LockLayer(given, MapEntries())
+        assertTrue(layer.turnOn())
+        val sealed = layer.seal("sessions", "token")
+        assertTrue(layer.open(layer.unlockCipher()))
+        assertTrue(layer.open(layer.unlockCipher()))
+        val (first, second) = given.given
+        assertTrue(first.all { it == 0.toByte() }, "the key held before the second open is zeroed")
+        assertFalse(second.all { it == 0.toByte() }, "the key held now is not")
+        assertEquals("token", layer.unseal("sessions", sealed), "and it still opens what was sealed")
+    }
+
+    @Test
+    fun turningItOnOverAnOpenKeyZeroesTheKeyItReplaces() {
+        val given = GivenKeys()
+        val layer = LockLayer(given, MapEntries())
+        assertTrue(layer.turnOn())
+        assertTrue(layer.open(layer.unlockCipher()))
+        assertTrue(layer.turnOn())
+        assertTrue(given.given.single().all { it == 0.toByte() }, "the opened key is zeroed by the new data key")
+        assertTrue(layer.isOpen())
+    }
+
+    @Test
+    fun aNewKeyThatCannotBeStoredIsZeroed() {
+        // D-249 review nit: the lock's store refuses the wrapped key; the new data key is not left in memory.
+        val given = GivenKeys()
+        val refusing = object : LockEntries by MapEntries() {
+            override fun write(name: String, value: String) = error("store refused")
+        }
+        val layer = LockLayer(given, refusing)
+        assertFailsWith<IllegalStateException> { layer.turnOn() }
+        assertTrue(given.wrapped.single().all { it == 0.toByte() }, "the key it made is zeroed")
+        assertFalse(layer.isOpen())
+    }
+
     @Test
     fun itNeverPrintsAKey() = assertEquals("LockLayer(open=false)", layer.toString())
 }

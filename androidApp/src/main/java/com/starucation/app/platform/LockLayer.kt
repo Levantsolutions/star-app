@@ -78,9 +78,16 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun turnOn(): Boolean {
         if (!keys.supported() || !keys.ensure()) return false
         val key = ByteArray(KEY_BYTES).also(random::nextBytes)
-        entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
+        // A key that could not be wrapped or stored is zeroed, never left in memory (D-249 review nit).
+        var stored = false
+        try {
+            entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
+            stored = true
+        } finally {
+            if (!stored) key.fill(0)
+        }
         activeKnown = true
-        dataKey = key
+        replaceKey(key)
         return true
     }
 
@@ -104,6 +111,12 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         dataKey = null
     }
 
+    /** Holds [key] open; a data key already held is zeroed first, so no copy of it stays in memory (D-249 MEM-1). */
+    private fun replaceKey(key: ByteArray) {
+        dataKey?.takeIf { it !== key }?.fill(0)
+        dataKey = key
+    }
+
     /** How many times the key was closed (D-223). */
     val closes: Int get() = closeCount.get()
 
@@ -122,13 +135,32 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun open(cipher: Cipher): Boolean = try {
         val wrapped = Base64.getDecoder().decode(checkNotNull(entries.read(WRAPPED)))
         val key = keys.unwrap(cipher, wrapped)
-        if (key.size == KEY_BYTES) { dataKey = key; true } else { key.fill(0); false }
+        if (key.size == KEY_BYTES) { replaceKey(key); true } else { key.fill(0); false }
     } catch (ignored: Exception) {
         false
     }
 
     /** True when [stored] was sealed by this layer. */
     fun isSealed(stored: String): Boolean = stored.startsWith(PREFIX)
+
+    /**
+     * [turnOn] and [seal] in one hold of the layer (D-249 review M1-race): no close from another thread can fall between
+     * the new key and the seal, which would leave the session stored in the clear. Null when the phone cannot make the key.
+     */
+    @Synchronized
+    @Suppress("TooGenericExceptionCaught")
+    fun turnOnAndSeal(name: String, plain: String): String? {
+        if (!turnOn()) return null
+        // A seal that fails after the new key is its own failure, never a failed turn-on (the liaison's L2, D-249): the
+        // caller then writes nothing, rather than the session in the clear.
+        return try { seal(name, plain) } catch (e: Exception) { throw SealFailed(e) }
+    }
+
+    /**
+     * The new data key is on and open, but sealing under it failed: nothing is to be written (D-249). A security
+     * exception, so the session's save takes it as it takes a key that failed: quietly, writing nothing (MED-1).
+     */
+    class SealFailed(cause: Throwable) : GeneralSecurityException("the value could not be sealed", cause)
 
     /** [seal], or null when the layer is locked at that moment (closed from another thread). */
     @Synchronized

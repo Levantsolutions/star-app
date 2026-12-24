@@ -69,6 +69,8 @@ class AppGraph internal constructor(
     private val context: Context,
     /** The app lock's key; tests give a software one, as Robolectric has no Keystore. */
     lockKeys: com.starucation.app.platform.LockKeys = com.starucation.app.platform.AndroidLockKeys(context),
+    /** The app lock layer's random; tests give one that fails, to reach a seal's failure (D-249 MED-1). */
+    lockRandom: java.security.SecureRandom = java.security.SecureRandom(),
     /** Opens each secure store; tests give one with a software key, as Robolectric has no Keystore. */
     storeFor: (name: String, exposed: ExposedEntry?) -> SecureStore,
 ) : AppServices {
@@ -98,7 +100,7 @@ class AppGraph internal constructor(
     /** The app lock bound to a key (MASVS-GAP-7, D-142): seals the session and the offline copy while it is on. */
     override val sessionLock = AppLockStores(
         context, sessionStore, offline, checkouts, accountLock, saves, storeFor("lock", null),
-        { wipeAccountFiles() }, lockKeys,
+        { wipeAccountFiles() }, { entries -> com.starucation.app.platform.LockLayer(lockKeys, entries, lockRandom) },
     )
 
     override val demoProgress get() = DemoProgress(EncryptedDemoProgressStore(demoStore))
@@ -306,7 +308,7 @@ class AppGraph internal constructor(
         // changed) is sealed, or opened, to match the lock now (D-142).
         // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
         if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
-        sessionLock.noteSaved(sealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true)
+        sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
         return session
     }
 
@@ -348,10 +350,11 @@ class AppGraph internal constructor(
                 // longer the saved one, so a window still showing it leaves it, or, on its lock, signs in again at its
                 // unlock with nothing wiped (D-230, the liaison's early read and the re-verifier's medium).
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
-                sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
+                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)
             } catch (ignored: SecureStore.Unavailable) {
             } catch (ignored: java.security.GeneralSecurityException) {
-                // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
+                // The lock's key failed while sealing, or a seal failed after a new key (`LockLayer.SealFailed`, D-249
+                // MED-1): nothing is written; the session lives in memory for this run, under the lock.
             }
         }
     }
