@@ -1634,3 +1634,10 @@ class D271Test(unittest.TestCase):
         for src in ('val f = File(dir, "report.pdf")\n', 'val f = File("$filesDir/x", "")\n', 'val f = File("$base/report.pdf")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_reverify_round_3_a_dot_child_is_the_parent(self):
+        for src in ('val f = File(c.name, ".")\n', 'val f = File(c.name, "./")\n', 'val f = File(c.name, "/")\n',
+                    'val f = File("/d/${c.name}", ".")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        self.assertEqual([], self.lines('val f = File("$base/report.pdf", ".")\n'))

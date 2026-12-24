@@ -1021,7 +1021,7 @@ def _two_part_file(args):
     (re-verifier 2)."""
     if len(args) != 2:
         return []
-    if args[1].strip() in ('""', '""""""'):
+    if args[1].strip().strip('"') in ("", ".", "/", "./"):  # `"."`, `"/"` name the parent too (re-verifier 3)
         return _one_path([args[0]])
     return _file_name(1, "file name not from a fixed pattern", arity=2)(args)
 
