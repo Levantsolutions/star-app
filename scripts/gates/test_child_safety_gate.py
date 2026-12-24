@@ -262,20 +262,39 @@ class ChildSafetyGateTest(unittest.TestCase):
         import sys
         import privacy_gate
         from common import ROOT
-        with tempfile.TemporaryDirectory(dir=ROOT / "androidApp/src/main") as d:
+        with tempfile.TemporaryDirectory(dir=ROOT / "androidApp/src/main") as d, \
+                tempfile.TemporaryDirectory(dir=ROOT / "shared/demo") as demo, tempfile.TemporaryDirectory(dir=ROOT) as top:
             path = pathlib.Path(d) / "Leak.kt"
             path.write_bytes('fun f() { Log.d("t", child.name) } // caf\xe9'.encode("latin-1"))
-            for module in (gate, privacy_gate):
+            script = pathlib.Path(top) / "build.gradle.kts"  # the build-script read (outside the app-code folders)
+            script.write_bytes('implementation("com.mixpanel.android:mixpanel-android:7.0") // caf\xe9'.encode("latin-1"))
+            cards = pathlib.Path(demo) / "cards.json"  # the card-number read
+            cards.write_bytes('{"card": "4242 4242 4242 4242", "note": "caf\xe9"}'.encode("latin-1"))
+            gone = pathlib.Path(d) / "Gone.kt"  # tracked, deleted in the worktree: no finding
+            for module, files, names in ((gate, [path, gone], ["Leak.kt"]),
+                                         (privacy_gate, [path, script, cards, gone], ["Leak.kt", "build.gradle.kts", "cards.json"])):
                 with self.subTest(gate=module.__name__):
                     saved, saved_argv = module.tracked_files, sys.argv
-                    module.tracked_files, sys.argv = (lambda: [path]), ["gate"]
+                    module.tracked_files, sys.argv = (lambda: files), ["gate"]
                     out = io.StringIO()
                     try:
                         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
                             module.main()
                     finally:
                         module.tracked_files, sys.argv = saved, saved_argv
-                    self.assertIn("Leak.kt: not UTF-8 text, so the gate cannot read it", out.getvalue())
+                    for name in names:
+                        self.assertEqual(1, out.getvalue().count(f"{name}: not UTF-8 text, so the gate cannot read it"), name)
+                    self.assertNotIn("Gone.kt", out.getvalue())
+            # The allow list itself, not UTF-8: its own finding, not every allowed finding.
+            allow = pathlib.Path(d) / "allow.txt"
+            allow.write_bytes("a.kt|x|caf\xe9".encode("latin-1"))
+            saved = gate.ALLOW_FILE
+            gate.ALLOW_FILE = allow
+            try:
+                self.assertEqual(({}, ["config/child-safety-allow.txt: not UTF-8 text, so the gate cannot read it; save it as UTF-8"]),
+                                 gate.allowances())
+            finally:
+                gate.ALLOW_FILE = saved
 
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',

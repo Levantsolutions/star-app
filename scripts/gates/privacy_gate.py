@@ -211,7 +211,10 @@ def main() -> None:
             if el.get(ANDROID_NS + "name") == "android.permission.USE_FINGERPRINT" and el.get(ANDROID_NS + "maxSdkVersion") != "27":
                 problems.append("merged manifest: USE_FINGERPRINT must have maxSdkVersion 27")
 
-    finish("Privacy gate", list(dict.fromkeys(problems)))
+    # A file read by two loops is reported unreadable once; every other finding is kept as it came (card numbers alike).
+    unreadable = [p for p in problems if "not UTF-8 text, so the gate cannot read it" in p]
+    problems = [p for p in problems if p not in unreadable] + list(dict.fromkeys(unreadable))
+    finish("Privacy gate", problems)
 
 
 if __name__ == "__main__":

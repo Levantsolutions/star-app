@@ -716,7 +716,10 @@ def view_line_checks(text: str) -> list:
 def allowances() -> tuple[dict, list]:
     allowed: dict = {}
     problems = []
-    text = read_text(ALLOW_FILE) or ""
+    text = read_text(ALLOW_FILE)
+    if text is None and ALLOW_FILE.exists():
+        return {}, ["config/child-safety-allow.txt: not UTF-8 text, so the gate cannot read it; save it as UTF-8"]
+    text = text or ""
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
@@ -847,10 +850,11 @@ def main() -> None:
         if not (r.startswith(SCOPE) and path.suffix == ".kt"):
             continue
         text = read_text(path)
-        if text is None:
+        if text is None and path.exists():
             # Not UTF-8: kotlinc may still compile it, so reading it as empty would let a leak ship (review R3).
             problems.append(f"{r}: not UTF-8 text, so the gate cannot read it; save it as UTF-8 (fail closed)")
             continue
+        text = text or ""  # tracked, but not in the worktree (a deletion not yet staged): nothing to read
         for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
             if key in allowed:
