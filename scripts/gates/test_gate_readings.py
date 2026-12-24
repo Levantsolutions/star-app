@@ -6,6 +6,7 @@ import hashlib
 import pathlib
 import inspect
 import io
+import os
 import tempfile
 import tomllib
 import unittest
@@ -1457,6 +1458,35 @@ class D270SymlinkTest(unittest.TestCase):
             finally:
                 common.ROOT = saved
                 common.drop_index()
+
+
+class D270OsvTest(unittest.TestCase):
+    """D-270: a scan that hangs is a scan that did not run (R11); blanks in a lockfile hide no entry (R14)."""
+
+    def test_a_hung_scan_did_not_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = pathlib.Path(d) / "osv-scanner"
+            fake.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+            fake.chmod(0o755)
+            saved = os.environ.get("OSV_TIMEOUT")
+            os.environ["OSV_TIMEOUT"] = "1"
+            try:
+                self.assertEqual((-1, "OSV-Scanner did not finish within 1 s"), osv_gate.scan(str(fake), []))
+            finally:
+                os.environ.pop("OSV_TIMEOUT") if saved is None else os.environ.__setitem__("OSV_TIMEOUT", saved)
+        self.assertEqual(900, osv_gate.SCAN_TIMEOUT)
+
+    def test_blanks_hide_no_entry(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = pathlib.Path(d) / "gradle.lockfile"
+            lock.write_text("a:b:1=releaseRuntimeClasspath \n c:d:2 = debugRuntimeClasspath, releaseRuntimeClasspath\n"
+                            "e:f:3=debugRuntimeClasspath\nempty=\n", encoding="utf-8")
+            saved = osv_gate.SHIPPED
+            osv_gate.SHIPPED = {str(lock): {"releaseRuntimeClasspath"}}
+            try:
+                self.assertEqual({str(lock): {"a:b:1", "c:d:2"}}, osv_gate.shipped_by_lockfile())
+            finally:
+                osv_gate.SHIPPED = saved
 
 
 if __name__ == "__main__":
