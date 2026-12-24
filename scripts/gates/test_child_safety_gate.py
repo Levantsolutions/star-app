@@ -271,8 +271,13 @@ class ChildSafetyGateTest(unittest.TestCase):
             cards = pathlib.Path(demo) / "cards.json"  # the card-number read
             cards.write_bytes('{"card": "4242 4242 4242 4242", "note": "caf\xe9"}'.encode("latin-1"))
             gone = pathlib.Path(d) / "Gone.kt"  # tracked, deleted in the worktree: no finding
+            twice = pathlib.Path(d) / "app.gradle.kts"  # read by two of the privacy gate's loops: reported once
+            twice.write_bytes('val a = 1 // caf\xe9'.encode("latin-1"))
+            two_cards = pathlib.Path(demo) / "two.json"  # the same card twice: two findings, never merged
+            two_cards.write_text('{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}', encoding="utf-8")
             for module, files, names in ((gate, [path, gone], ["Leak.kt"]),
-                                         (privacy_gate, [path, script, cards, gone], ["Leak.kt", "build.gradle.kts", "cards.json"])):
+                                         (privacy_gate, [path, script, cards, gone, twice, two_cards],
+                                          ["Leak.kt", "build.gradle.kts", "cards.json", "app.gradle.kts"])):
                 with self.subTest(gate=module.__name__):
                     saved, saved_argv = module.tracked_files, sys.argv
                     module.tracked_files, sys.argv = (lambda: files), ["gate"]
@@ -285,7 +290,9 @@ class ChildSafetyGateTest(unittest.TestCase):
                     for name in names:
                         self.assertEqual(1, out.getvalue().count(f"{name}: not UTF-8 text, so the gate cannot read it"), name)
                     self.assertNotIn("Gone.kt", out.getvalue())
-            # The allow list itself, not UTF-8: its own finding, not every allowed finding.
+                    if module is privacy_gate:
+                        self.assertEqual(2, out.getvalue().count("two.json: looks like a card number"), out.getvalue())
+            # The allow list itself, not UTF-8: a finding of its own (main then also reports what it would have allowed).
             allow = pathlib.Path(d) / "allow.txt"
             allow.write_bytes("a.kt|x|caf\xe9".encode("latin-1"))
             saved = gate.ALLOW_FILE
