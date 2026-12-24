@@ -191,7 +191,6 @@ class PrivateRoutesTest {
 
     /** The keyboard's own copy and cut, by menu action and by key, on [text] selected or being composed. */
     private fun keyboardRoutes(value: () -> String, text: String, composing: Boolean) {
-        val ic = connection()
         val routes = listOf<Pair<String, (InputConnection) -> Unit>>(
             "menu copy" to { it.performContextMenuAction(android.R.id.copy) },
             "menu cut" to { it.performContextMenuAction(android.R.id.cut) },
@@ -200,6 +199,7 @@ class PrivateRoutesTest {
         )
         var expected = text
         if (composing) {
+            val ic = connection()
             onUi { ic.setComposingText(" x", 1) }
             expected = value()
             assertTrue(expected.endsWith(" x"), "composing reaches the app: $expected")
@@ -207,10 +207,18 @@ class PrivateRoutesTest {
             given += expected
         }
         for ((name, route) in routes) {
+            val ic = connection()  // a fresh connection for each route, then a plain key on it (as keyboardChords)
             onUi { ic.setSelection(0, 5) }
             onUi { route(ic) }
             assertEquals(null, clipText(), name)
             nothingLeft(value, expected)
+            onUi { ic.setSelection(expected.length, expected.length) }
+            chord(ic, android.view.KeyEvent.KEYCODE_Z, 0)
+            assertEquals(expected + "z", value(), "after $name, a plain key on the same connection reaches the field")
+            chord(ic, android.view.KeyEvent.KEYCODE_DEL, 0)
+            assertEquals(expected, value(), "and its deletion")
+            given.clear()
+            given += expected
         }
     }
 
@@ -225,27 +233,44 @@ class PrivateRoutesTest {
         "Shift+Delete" to (android.view.KeyEvent.KEYCODE_FORWARD_DEL to shiftMeta),
     )
 
-    /** Sends [code] with [meta] down and up through the keyboard's connection, as a keyboard's shortcut keys do. */
+    /**
+     * Sends [code] with [meta] down and up through the keyboard's connection, as a keyboard's shortcut keys do. The
+     * events carry no FLAG_SOFT_KEYBOARD: Compose reads the key and its modifiers, not that flag.
+     */
     private fun chord(ic: InputConnection, code: Int, meta: Int) = onUi {
         ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
         ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, code, 0, meta))
     }
 
-    /** The keyboard's shortcut keys on [text], selected or being composed: nothing copied, the text unchanged. */
+    /**
+     * The keyboard's shortcut keys on [text], selected or being composed: nothing copied, the text unchanged. Each key
+     * goes through a fresh connection, and after it a plain key through that same connection must reach the field
+     * (then is deleted): so a refusal never passes by not arriving, and a field made again never leaves later keys on
+     * a stale connection (D-244 review).
+     */
     private fun keyboardChords(value: () -> String, text: String, composing: Boolean) {
-        val ic = connection()
         var expected = text
         if (composing) {
+            val ic = connection()
             onUi { ic.setComposingText(" x", 1) }
             expected = value()
+            assertTrue(expected.endsWith(" x"), "composing reaches the app: $expected")
             given.clear()
             given += expected
         }
         for ((name, key) in connectionChords) {
+            val ic = connection()
             onUi { ic.setSelection(0, 5) }
             chord(ic, key.first, key.second)
             assertEquals(null, clipText(), name)
             nothingLeft(value, expected)
+            onUi { ic.setSelection(expected.length, expected.length) }
+            chord(ic, android.view.KeyEvent.KEYCODE_Z, 0)
+            assertEquals(expected + "z", value(), "after $name, a plain key on the same connection reaches the field")
+            chord(ic, android.view.KeyEvent.KEYCODE_DEL, 0)
+            assertEquals(expected, value(), "and its deletion")
+            given.clear()
+            given += expected
         }
     }
 
@@ -320,18 +345,42 @@ class PrivateRoutesTest {
     /** An input connection that records every call made to it. */
     private fun recording(calls: MutableList<String>): InputConnection =
         java.lang.reflect.Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
-            val detail = when (val first = args?.firstOrNull()) {
-                is android.view.KeyEvent -> "${method.name}:${first.keyCode}"
-                is Int -> "${method.name}:$first"
-                else -> method.name
+            val detail = args.orEmpty().joinToString(",") { a ->
+                if (a is android.view.KeyEvent) "key(${a.action},${a.keyCode},${a.metaState})" else "$a"
             }
-            calls += detail
+            calls += "${method.name}($detail)"
             when (method.returnType) {
                 Boolean::class.javaPrimitiveType -> true
                 Int::class.javaPrimitiveType -> 0
                 else -> null
             }
         } as InputConnection
+
+    /**
+     * The connection inside Compose's own wrapper (NullableInputConnectionWrapper, Compose 1.11.4: a private field
+     * `delegate`), read by reflection: what the field's request made.
+     */
+    private fun unwrapped(ic: InputConnection): InputConnection {
+        var type: Class<*>? = ic.javaClass
+        while (type != null && type.declaredFields.none { it.name == "delegate" }) type = type.superclass
+        val field = assertNotNull(type, "Compose wraps the connection in a class with a delegate: ${ic.javaClass}")
+            .getDeclaredField("delegate").apply { isAccessible = true }
+        return field.get(ic) as InputConnection
+    }
+
+    @Test
+    fun aPrivateFieldGivesTheKeyboardItsConnectionThroughNoCopyConnection() {
+        // D-244 review (T208-6): the routes above pass with the clipboard guard alone, so the wrapping is pinned here.
+        field(words)
+        val inner = unwrapped(connection())
+        assertTrue(inner is com.starucation.app.ui.components.NoCopyConnection, "the private field's connection: ${inner.javaClass}")
+    }
+
+    @Test
+    fun controlAnOrdinaryFieldsConnectionIsNotWrapped() {
+        field(words, ordinary = true)
+        assertTrue(unwrapped(connection()) !is com.starucation.app.ui.components.NoCopyConnection)
+    }
 
     @Test
     fun theKeyboardsCopyAndCutNeverReachTheWrappedConnection() {
@@ -344,17 +393,21 @@ class PrivateRoutesTest {
         assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_COPY)), "copy key refused")
         assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_CUT)), "cut key refused")
         assertEquals(emptyList(), calls, "nothing reached the wrapped connection")
-        // Everything else is passed on as it is.
+        // Everything else is passed on as it is, its arguments unchanged. (ConcernScreenTest pins the four refusals
+        // with Paste and Select all; this test stays for the keys, the text and the selection passed on with them.)
+        val up = android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A, 0, ctrlMeta)
         assertTrue(guarded.performContextMenuAction(android.R.id.paste))
         assertTrue(guarded.performContextMenuAction(android.R.id.selectAll))
         assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_A)))
+        assertTrue(guarded.sendKeyEvent(up))
         assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_PASTE)))
         guarded.commitText("x", 1)
-        guarded.setSelection(0, 1)
+        guarded.setSelection(2, 4)
         assertEquals(
-            listOf("performContextMenuAction:${android.R.id.paste}", "performContextMenuAction:${android.R.id.selectAll}",
-                "sendKeyEvent:${android.view.KeyEvent.KEYCODE_A}", "sendKeyEvent:${android.view.KeyEvent.KEYCODE_PASTE}",
-                "commitText", "setSelection:0"),
+            listOf("performContextMenuAction(${android.R.id.paste})", "performContextMenuAction(${android.R.id.selectAll})",
+                "sendKeyEvent(key(0,${android.view.KeyEvent.KEYCODE_A},0))",
+                "sendKeyEvent(key(1,${android.view.KeyEvent.KEYCODE_A},$ctrlMeta))",
+                "sendKeyEvent(key(0,${android.view.KeyEvent.KEYCODE_PASTE},0))", "commitText(x,1)", "setSelection(2,4)"),
             calls,
         )
     }

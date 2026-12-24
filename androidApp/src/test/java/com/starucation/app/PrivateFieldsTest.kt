@@ -128,12 +128,14 @@ class PrivateFieldsTest {
     private fun learns(options: Int) = options and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
 
     /**
-     * D-244: a full-screen keyboard shows the text in its own extract view, whose selection menu's text actions
-     * (PROCESS_TEXT apps) run in the keyboard's process, outside every guard of the field. A private field asks for no
-     * full screen (Compose 1.11.4 asks it of every field) and for no extract view (PrivateTextInput's interceptor; a
-     * keyboard may force full screen, and the view is hidden for this flag separately): both are pinned.
+     * D-244: a full-screen keyboard copies the text into an extract view of its own, outside every guard of the field
+     * (AOSP's view offers no text-processing apps or Share there, as a keyboard's context cannot start an activity for
+     * a result; the text classifier's suggested actions there are unverified). A private field asks for no full screen
+     * (Compose 1.11.4 asks it of every field) and for no extract view (PrivateTextInput's interceptor; a keyboard may
+     * ignore the first, and hides the view for the second separately): both requests are pinned. They ask; a keyboard
+     * that shows the view itself is outside the app's control.
      */
-    private fun neverFullScreen(options: Int) =
+    private fun asksNoFullScreenOrExtractView(options: Int) =
         options and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0 && options and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0
 
     // ---- the absence and pickup note ----
@@ -170,9 +172,6 @@ class PrivateFieldsTest {
     @Test
     fun theKeyboardIsAskedNotToLearnTheNoticeNote() = assertTrue(!learns(imeOptionsOf(noticeNote())))
 
-    @Test
-    fun theKeyboardNeverGoesFullScreenOnTheNoticeNote() = assertTrue(neverFullScreen(imeOptionsOf(noticeNote())))
-
     /** The control for the test above: an ordinary field in the same setup does not carry the flag. */
     @Test
     fun anOrdinaryFieldLetsTheKeyboardLearn() {
@@ -185,7 +184,14 @@ class PrivateFieldsTest {
         assertTrue(learns(imeOptionsOf(compose.onNodeWithContentDescription("plain"))))
     }
 
-    /** The control for the full-screen tests: an ordinary field does not ask the keyboard to hide its extract view. */
+    @Test
+    fun theKeyboardIsAskedForNoFullScreenOrExtractViewOnTheNoticeNote() =
+        assertTrue(asksNoFullScreenOrExtractView(imeOptionsOf(noticeNote())))
+
+    /**
+     * The control for the full-screen tests: an ordinary field does not ask the keyboard to hide its extract view, and
+     * Compose itself asks it for no full screen (so the interceptor's own IME_FLAG_NO_FULLSCREEN repeats Compose's).
+     */
     @Test
     fun anOrdinaryFieldLeavesTheExtractViewToTheKeyboard() {
         var value by mutableStateOf("")
@@ -194,7 +200,9 @@ class PrivateFieldsTest {
                 OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.semantics { contentDescription = "plain" })
             }
         }
-        assertTrue(imeOptionsOf(compose.onNodeWithContentDescription("plain")) and EditorInfo.IME_FLAG_NO_EXTRACT_UI == 0)
+        val options = imeOptionsOf(compose.onNodeWithContentDescription("plain"))
+        assertTrue(options and EditorInfo.IME_FLAG_NO_EXTRACT_UI == 0, "no extract-view request on an ordinary field")
+        assertTrue(options and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0, "Compose asks every field for no full screen")
     }
 
     // ---- the labelled field every claim, reason for leave, comment and collector's name uses ----
@@ -219,7 +227,8 @@ class PrivateFieldsTest {
     fun theKeyboardIsAskedNotToLearnALabelledField() = assertTrue(!learns(imeOptionsOf(labelledField())))
 
     @Test
-    fun theKeyboardNeverGoesFullScreenOnALabelledField() = assertTrue(neverFullScreen(imeOptionsOf(labelledField())))
+    fun theKeyboardIsAskedForNoFullScreenOrExtractViewOnALabelledField() =
+        assertTrue(asksNoFullScreenOrExtractView(imeOptionsOf(labelledField())))
 
     // ---- step-up codes ----
 
