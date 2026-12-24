@@ -129,10 +129,12 @@ class PrivateFieldsTest {
 
     /**
      * D-244: a full-screen keyboard shows the text in its own extract view, whose selection menu's text actions
-     * (PROCESS_TEXT apps) run in the keyboard's process, outside every guard of the field. Compose 1.11.4 asks every
-     * field's keyboard never to go full screen (EditorInfo.update); pinned here for the private fields.
+     * (PROCESS_TEXT apps) run in the keyboard's process, outside every guard of the field. A private field asks for no
+     * full screen (Compose 1.11.4 asks it of every field) and for no extract view (PrivateTextInput's interceptor; a
+     * keyboard may force full screen, and the view is hidden for this flag separately): both are pinned.
      */
-    private fun neverFullScreen(options: Int) = options and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0
+    private fun neverFullScreen(options: Int) =
+        options and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0 && options and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0
 
     // ---- the absence and pickup note ----
 

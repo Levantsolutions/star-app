@@ -214,6 +214,78 @@ class PrivateRoutesTest {
         }
     }
 
+    private val ctrlMeta = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+    private val shiftMeta = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+
+    /** The shortcut keys a keyboard can send through the connection (D-244): key code and modifier state. */
+    private val connectionChords = listOf(
+        "Ctrl+C" to (android.view.KeyEvent.KEYCODE_C to ctrlMeta),
+        "Ctrl+X" to (android.view.KeyEvent.KEYCODE_X to ctrlMeta),
+        "Ctrl+Insert" to (android.view.KeyEvent.KEYCODE_INSERT to ctrlMeta),
+        "Shift+Delete" to (android.view.KeyEvent.KEYCODE_FORWARD_DEL to shiftMeta),
+    )
+
+    /** Sends [code] with [meta] down and up through the keyboard's connection, as a keyboard's shortcut keys do. */
+    private fun chord(ic: InputConnection, code: Int, meta: Int) = onUi {
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    /** The keyboard's shortcut keys on [text], selected or being composed: nothing copied, the text unchanged. */
+    private fun keyboardChords(value: () -> String, text: String, composing: Boolean) {
+        val ic = connection()
+        var expected = text
+        if (composing) {
+            onUi { ic.setComposingText(" x", 1) }
+            expected = value()
+            given.clear()
+            given += expected
+        }
+        for ((name, key) in connectionChords) {
+            onUi { ic.setSelection(0, 5) }
+            chord(ic, key.first, key.second)
+            assertEquals(null, clipText(), name)
+            nothingLeft(value, expected)
+        }
+    }
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateField() = keyboardChords(field(words), words, composing = false)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldWhileComposing() = keyboardChords(field(words), words, composing = true)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldInArabic() =
+        keyboardChords(field(arabic, rtl = true), arabic, composing = false)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldInArabicWhileComposing() =
+        keyboardChords(field(arabic, rtl = true), arabic, composing = true)
+
+    @Test
+    fun controlTheKeyboardsShortcutKeysCopyAndCutAnOrdinaryField() {
+        val value = field(words, ordinary = true)
+        val ic = connection()
+        for ((name, key, copied) in listOf(Triple("Ctrl+C", android.view.KeyEvent.KEYCODE_C, "Child"),
+                                           Triple("Ctrl+Insert", android.view.KeyEvent.KEYCODE_INSERT, "Child"))) {
+            clipboard.clearPrimaryClip()
+            onUi { ic.setSelection(0, 5) }
+            chord(ic, key, ctrlMeta)
+            assertEquals(copied, clipText(), name)
+        }
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 6) }
+        chord(ic, android.view.KeyEvent.KEYCODE_X, ctrlMeta)
+        assertEquals("Child ", clipText(), "Ctrl+X")
+        assertEquals("One has asthma", value())
+        // Shift+Delete is no cut in Compose 1.11.4 (its KeyMapping): nothing is copied on an ordinary field either.
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 3) }
+        chord(ic, android.view.KeyEvent.KEYCODE_FORWARD_DEL, shiftMeta)
+        assertEquals(null, clipText(), "Shift+Delete")
+    }
+
     @Test
     fun theKeyboardsCopyAndCutNeverReachAPrivateField() = keyboardRoutes(field(words), words, composing = false)
 

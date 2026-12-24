@@ -40,6 +40,10 @@ import androidx.compose.ui.platform.TextToolbarStatus
  * overload below). Inside [content]:
  * - the keyboard is asked not to learn what is typed (IME_FLAG_NO_PERSONALIZED_LEARNING); a keyboard may ignore the
  *   request, Gboard honours it;
+ * - the keyboard is asked never to show the text in its own extract view (IME_FLAG_NO_EXTRACT_UI, with Compose's
+ *   IME_FLAG_NO_FULLSCREEN): that view's selection menu runs text actions in the keyboard's process, outside every
+ *   guard here; a keyboard that forces full screen (in landscape, say) still hides the view unless it overrides
+ *   onUpdateExtractingVisibility too (D-244);
  * - nothing can be copied or cut to the clipboard by any route: the text menu keeps only Paste and Select all (no
  *   Copy, Cut or text-processing apps: [privateMenuKeeps]; the older menu through [NoCopyToolbar]), the clipboard the
  *   field sees takes nothing in (so TalkBack's Copy and Ctrl+C or Ctrl+X do nothing) while Paste still works, and the
@@ -63,7 +67,8 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
             val private = object : PlatformTextInputMethodRequest {
                 override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
                     val connection = request.createInputConnection(outAttributes)
-                    outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
+                        EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
                     return NoCopyConnection(connection)
                 }
             }
