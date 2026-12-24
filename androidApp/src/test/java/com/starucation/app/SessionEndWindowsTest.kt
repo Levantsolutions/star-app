@@ -328,6 +328,43 @@ class SessionEndWindowsTest {
         assertEquals(Screen.Welcome, m.screen.value, "the new session is never entered")
     }
 
+    @Test
+    fun aSignInAgainInsteadInAnotherWindowDuringThisWindowsUnlockReadShowsNothing() {
+        // (b): A on its lock taps "Sign in again instead" (or its key is found gone) while B's unlock reads.
+        val fake = LockFake(session, sealed = true, open = false)
+        val a = vm(fake)
+        val io = HeldIo()
+        val b = AppViewModel(app, fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        fake.open = true
+        fake.duringRead = { assertTrue(a.locking.keyGone()) }
+        val seen = mutableListOf<Screen>()
+        val w = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { b.screen.collect { seen += it } }
+        b.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(fake.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+    }
+
+    @Test
+    fun aSignInAgainInsteadInAnotherWindowWhileThisWindowStartsShowsNothing() {
+        // (c): the same while B is still starting (its read with the key open).
+        val fake = LockFake(session, sealed = true, open = false)
+        val a = vm(fake)
+        fake.open = true
+        val io = HeldIo()
+        fake.duringRead = { assertTrue(a.locking.keyGone()) }
+        val b = AppViewModel(app, fake, io)
+        val seen = mutableListOf<Screen>()
+        val w = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { b.screen.collect { seen += it } }
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(fake.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+    }
+
     // ---- the store, over the real graph --------------------------------------------------------------------------
 
     private val key: Aead by lazy {
@@ -425,7 +462,86 @@ class SessionEndWindowsTest {
         w.cancel()
         assertNull(hooked.duringRead, "the close and wipe came during the read")
         assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
-        assertIs<Screen.Locked>(m.screen.value)
+        // Locked by the told close, or sent to sign in again as its token is no longer live (the wipe ended it): both
+        // keep it from showing; the told close alone is pinned below.
+        assertTrue(m.screen.value is Screen.Locked || m.screen.value == Screen.SignIn(again = true), "${m.screen.value}")
+    }
+
+    @Test
+    fun aStaleUnlocksCloseThroughTheRealLockLocksAWindowShowingTheSession() {
+        // D-230 through the real lock: another window's stale unlock closes the key (D-217) with no wipe; this window
+        // shows the sealed session: the real close's tell locks it. Fails without the every-close tell.
+        freshStore()
+        val g = graph()
+        g.sessionLock.prepareLock()
+        g.sessionLock.setLockChoice(true)
+        g.saveSession(real(g, "token-1"))
+        val b = vm(g)
+        assertIs<Screen.Signed>(b.screen.value)
+        assertTrue(g.sessionLock.sealsSession())
+        val before = g.sessionLock.windowLocks.value
+        g.sessionLock.closeLock(); idle()
+        assertEquals(before + 1, g.sessionLock.windowLocks.value)
+        assertIs<Screen.Locked>(b.screen.value, "the window shown with the key closed locks")
+        // A second close in a row, after the window unlocked again, locks it again (the early read's item 4).
+        assertTrue(g.sessionLock.lock.open(g.sessionLock.lock.unlockCipher()))
+        b.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(b.screen.value)
+        g.sessionLock.closeLock(); idle()
+        assertEquals(before + 2, g.sessionLock.windowLocks.value, "every close counts")
+        assertIs<Screen.Locked>(b.screen.value, "the second close locks it again")
+    }
+
+    @Test
+    fun aWipeWithNoWordWhileThisWindowStartsShowsNothing() {
+        // The liveness check (the early read, item 1): a wipe that tells no window (the lock's own wipe called directly)
+        // under this window's read: its token is no longer live, so what it read never shows.
+        freshStore()
+        val g = graph()
+        g.saveSession(real(g, "token-1"))
+        val hooked = Hooked(g)
+        hooked.duringRead = { g.sessionLock.forgetLockedAccount() }
+        val io = HeldIo()
+        val m = AppViewModel(app, hooked, io)
+        val seen = mutableListOf<Screen>()
+        val w = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(hooked.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+    }
+
+    @Test
+    fun aFreshSignInInAnotherWindowSendsTheWindowOnTheOldSessionToSignInAgain() {
+        // (g): window A signs in (another person, or the same one again) and its session is saved over the one window B
+        // shows: B leaves it. Through the real graph's save.
+        freshStore()
+        val g = graph()
+        g.saveSession(real(g, "token-1"))
+        val b = vm(g)
+        assertIs<Screen.Signed>(b.screen.value)
+        g.saveSession(SchoolSession(g.host, "token-9", FAR_FUTURE, Me("u9", "Other", Role.GUARDIAN, "River School", null)))
+        idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        assertEquals("token-9", g.savedSession()?.token, "the new session is not touched")
+    }
+
+    @Test
+    fun aPasswordChangeSavedInAnotherWindowSendsAWindowOnItsLockToSignInAgainWithNothingWiped() {
+        // The re-verifier's medium: B is on its lock with T; A's password change saves T2 over it; A's 401 for T2 later
+        // would match nothing of B's T. The save itself tells T's end: B's unlock signs in again, unread, no sign-out wipe.
+        val fake = LockFake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(b.locking.lockNow()); idle()
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.ENDED) // what the real save tells
+        fake.saved = session.copy(token = "T2")
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+        assertIs<Screen.Locked>(a.screen.value)
     }
 
     private companion object {

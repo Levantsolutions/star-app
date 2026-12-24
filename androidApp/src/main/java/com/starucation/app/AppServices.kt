@@ -25,6 +25,8 @@ interface AppServices : SignOutsSettling {
     fun demoDataset(): DemoDataset
     fun savedSession(): SchoolSession?
     fun saveSession(s: SchoolSession)
+    /** False once [token]'s session was wiped or cleared in this run (D-152, D-230); true by default. */
+    fun sessionLive(token: String): Boolean = true
     /**
      * A 401 or an expiry for [token]: the saved session goes only when it is that token's (D-230), so a late 401 for an
      * older token (a sign-in again since, a password change in another window) never deletes or unseals a newer one.

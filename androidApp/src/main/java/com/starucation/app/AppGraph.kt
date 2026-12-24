@@ -287,6 +287,9 @@ class AppGraph internal constructor(
         return session
     }
 
+    /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
+    override fun sessionLive(token: String): Boolean = saves.live(token)
+
     override fun saveSession(s: SchoolSession) {
         val text = buildJsonObject {
             put("token", s.token)
@@ -305,12 +308,18 @@ class AppGraph internal constructor(
             claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
+                val key = com.starucation.app.ui.Refusals.tokenKey(s.token)
+                val earlierKey = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
                 // The earlier token's key goes first (D-230 review M3): a session written without its key beside it (a
                 // failed write, a process end) is cleared by any 401, as before, never kept for the wrong token.
                 sessionStore.delete(AppLockStores.SESSION_KEY)
                 sessionStore.write(SESSIONS, stored)
                 // Its token's one-way key beside it, so a 401 clears only its own token's session (D-230).
-                sessionStore.write(AppLockStores.SESSION_KEY, com.starucation.app.ui.Refusals.tokenKey(s.token))
+                sessionStore.write(AppLockStores.SESSION_KEY, key)
+                // Another token's session was saved here (a fresh sign-in, a password change's new session): it is no
+                // longer the saved one, so a window still showing it leaves it, or, on its lock, signs in again at its
+                // unlock with nothing wiped (D-230, the liaison's early read and the re-verifier's medium).
+                if (earlierKey != null && earlierKey != key) sessionLock.noteSessionEnd(earlierKey, SessionEnd.Cause.ENDED)
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
                 sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
             } catch (ignored: SecureStore.Unavailable) {

@@ -192,10 +192,18 @@ class AppViewModel @VisibleForTesting constructor(
              * runs inside init and so uses only what is declared before it.
              */
             fun shownAtStart(opened: Screen): Screen? {
+                // A start that lands on its lock with its session already ended elsewhere goes there now, unread, with
+                // nothing wiped (the end came while it read; the re-verifier's low 2).
+                if (opened is Screen.Locked) {
+                    val key = lockedAtStartKey ?: return null
+                    return graph.sessionLock.sessionEnds.value.lastOrNull { it.tokenKey == key }?.nextScreen()
+                }
                 val s = opened as? Screen.Signed ?: return null
-                // Its session ended in another window while it was read (D-230): never shown; it goes where that window
-                // went, with nothing of it kept (no account screen opened yet; the watch acts only on news).
-                graph.sessionLock.endOf(s.session.token)?.let { end ->
+                // Its session ended in another window while it was read, or was wiped there with no word (D-230): never
+                // shown; it goes where that window went, with nothing of it kept (no account screen opened yet).
+                val ended = graph.sessionLock.endOf(s.session.token)
+                    ?: SessionEnd(0, Refusals.tokenKey(s.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLive(s.session.token) }
+                ended?.let { end ->
                     recoveryHint.clear()
                     dropKept()
                     if (end.cause != SessionEnd.Cause.ENDED) refusals.clear()
@@ -742,7 +750,12 @@ class AppViewModel @VisibleForTesting constructor(
                     val replaced = end.cause == SessionEnd.Cause.ENDED && s.token == newSessions.replacingToken
                     if (mine && !replaced) _screen.value = leave(end)
                 }
-                is Screen.Locked -> if (endsLocked(end)) endedWhileLocked = end
+                // A password change's replaced token, saved under this window's lock, ends nothing of it (D-156, D-220).
+                is Screen.Locked -> if (endsLocked(end) &&
+                    !(end.cause == SessionEnd.Cause.ENDED && end.tokenKey == newSessions.replacingToken?.let(Refusals::tokenKey))
+                ) {
+                    endedWhileLocked = end
+                }
                 else -> Unit
             }
         }
@@ -835,7 +848,11 @@ class AppViewModel @VisibleForTesting constructor(
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
                 if (openedNothing) withContext(io) { forget() }
                 // A session that ended in another window under the read is not shown (D-230): the watch acts only on news.
-                val endedUnder = (opened as? Screen.Signed)?.let { graph.sessionLock.endOf(it.session.token) }
+                // A session wiped under the read with no word (its token no longer live) is not shown either.
+                val endedUnder = (opened as? Screen.Signed)?.let { o ->
+                    graph.sessionLock.endOf(o.session.token)
+                        ?: SessionEnd(0, Refusals.tokenKey(o.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLive(o.session.token) }
+                }
                 _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
             }
         }

@@ -55,8 +55,13 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
     /** The tokens a 401 or an expiry cleared for, in order; only that token's saved session goes, as the real graph (D-230). */
     val clearedFor = mutableListOf<String>()
-    override fun clearSession(token: String) { clearedFor += token; if (saved?.token == token) saved = null }
-    override fun signOut(s: SchoolSession) { saved = null }
+    // As the real graph (the liaison's early read, item 3): a clear of the saved token's session unseals it and closes
+    // the key, counted, with no tell; a sign-out turns the layer off, counted too.
+    override fun clearSession(token: String) {
+        clearedFor += token
+        if (saved?.token == token) { saved = null; sealed = false; open = false; closeCount++ }
+    }
+    override fun signOut(s: SchoolSession) { saved = null; sealed = false; open = false; closeCount++ }
     override fun dropRefusedSession(personId: String?) { saved = null }
     /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
     var mark: String? = null
@@ -97,7 +102,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
         override val closes get() = closeCount
-        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false; closeCount++ }
         override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
         override fun prepareLock() { prepared++ }
         override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
