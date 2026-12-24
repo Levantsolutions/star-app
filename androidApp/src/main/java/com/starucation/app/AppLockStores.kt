@@ -354,7 +354,7 @@ internal class ProcessWindowTells : WindowTells {
 /**
  * The windows of the process (D-249), in memory only: each is its ViewModel, and nothing of the session is kept here. Lost
  * with the process, it fails closed: a new process starts with the key closed and reads the kept lock from preferences.
- * Called on the main thread, and from a save's end wherever it completes: synchronized.
+ * Called on the main thread, and from a save's, an unlock's or a start's end wherever it completes: synchronized.
  */
 internal class ProcessWindows(private val keyOpen: () -> Boolean, private val closeKey: () -> Unit) : KeyWindows {
     private val live = LinkedHashSet<SessionLock.Window>()

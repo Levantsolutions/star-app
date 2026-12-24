@@ -181,7 +181,7 @@ interface KeyWindows {
     /** [window]'s own lock is kept ([on]) or lifted. True while any live window keeps its lock, or [on] (CLAIM-1). */
     fun keep(window: SessionLock.Window, on: Boolean): Boolean
 
-    /** A save or an unlock ended: the open key closes if no live window holds it (review M1-race, L1). */
+    /** A save, an unlock or a start ended: the open key closes if no live window holds it (review M1-race, L1, D-263). */
     fun recheck()
 
     object None : KeyWindows {

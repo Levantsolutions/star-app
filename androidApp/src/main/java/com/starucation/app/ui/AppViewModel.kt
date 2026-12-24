@@ -123,6 +123,7 @@ class AppViewModel @VisibleForTesting constructor(
     /**
      * The start's end and this window's registration with the key's holders, in either order (D-263): the start can end
      * before the window is registered (in place, while the ViewModel is still made), and its key check then waits for it.
+     * Both run on the main thread in the app; synchronized for a start that ends on another thread (a test's dispatcher).
      */
     private val startCheck = object {
         private var registered = false
