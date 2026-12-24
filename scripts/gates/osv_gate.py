@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 
-from common import ROOT, finish
+from common import ROOT, finish, read_text
 
 SHIPPED = {
     "androidApp/gradle.lockfile": {"releaseRuntimeClasspath"},
@@ -45,11 +45,13 @@ def shipped_by_lockfile() -> dict:
         path = ROOT / name
         if not path.exists():
             raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
-        for line in path.read_text(encoding="utf-8-sig").splitlines():  # a BOM never hides the first entry (D-243)
+        for line in (read_text(path) or "").removeprefix("\ufeff").splitlines():  # the index's copy (D-270)  # a BOM never hides the first entry (D-243)
             if "=" not in line or line.startswith("#"):
                 continue
             dep, used = line.split("=", 1)
-            if dep != "empty" and confs & set(used.split(",")):
+            # Blanks around an entry or a configuration name hide nothing (D-270, R14): `x=releaseRuntimeClasspath `.
+            dep = dep.strip()
+            if dep != "empty" and confs & {c.strip() for c in used.split(",")}:
                 out.add(dep)
     return found
 
@@ -75,12 +77,20 @@ def scanner() -> str | None:
     return None
 
 
+# D-270 (R11): a scan that hangs is a scan that did not run (skipped, or a failure with OSV_STRICT=1), never a hung run.
+SCAN_TIMEOUT = 900  # seconds; OSV_TIMEOUT overrides it
+
+
 def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     """Number of vulnerabilities found, or -1 with the reason when the scan could not run."""
     args = [tool, "scan", "source", "--offline-vulnerabilities", "--download-offline-databases", "--format", "json"]
     for f in lockfiles:
         args += ["-L", str(f)]
-    run = subprocess.run(args, capture_output=True, text=True)
+    limit = int(os.environ.get("OSV_TIMEOUT") or SCAN_TIMEOUT)
+    try:
+        run = subprocess.run(args, capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return -1, f"OSV-Scanner did not finish within {limit} s"
     last = (run.stderr.strip().splitlines() or ["no output"])[-1]
     # The report is read first: a vulnerability it lists fails, whatever the exit (review A9). OSV-Scanner exits 0
     # with nothing found and 1 with vulnerabilities found; any other exit is an error (D-243: an error's JSON can hold

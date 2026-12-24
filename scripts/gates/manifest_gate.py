@@ -27,7 +27,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish
+from common import ROOT, finish, read_text
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -134,7 +134,7 @@ def xml_ref(app, attr: str, label: str, problems: list) -> str | None:
     if not path.exists():
         problems.append(f"{label}: android:{attr} points at a missing file: {path.name}")
         return None
-    return path.read_text(encoding="utf-8")
+    return read_text(path)
 
 
 def manifest_problems(manifest: str, read_xml, label: str) -> list:
@@ -162,14 +162,150 @@ def merged_problems(manifest: str) -> list:
     return out
 
 
+_SHELL = re.compile(r"(?<![\w.])fun\s+SignedShell\s*\(")
+_SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
+# D-270 (dead code; review M2, re-verifier 1): a block counts only when its head is known to run it at once, and that
+# head itself starts a statement no condition governs: `try`, `finally`, `run`, `with(...)`, or a template's `$`; any
+# other head (an `if`, `else`, a loop, `forEach`, `.apply`, a composable's content, a lambda value, a local function,
+# `x ?: run`) fails closed. Read on the last 300 characters before its `{` (bounded, so linear).
+_RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\$)\s*\Z")
+# A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
+# function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
+_LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
+# An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
+# the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
+_LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
+# The one template form that counts as a call (round 7): the statement, or a plain val's value, is a string that
+# opens with the template.
+_PLAIN_TEMPLATE = re.compile(r"\s*(?:va[lr]\s+\w+(?:\s*:\s*[\w.<>?]+)?\s*=\s*)?\"\s*")
+# A head that takes only what follows as its body (`if (x)` then the call), or an operator that may skip it.
+_BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=|\?:|&&|\|\|)\s*\Z")
+
+
+def _close(text: str, i: int, opener: str, closer: str) -> int:
+    """The index of the [closer] that matches the [opener] at [i] in blanked text, or -1 (one pass, linear)."""
+    depth = 0
+    for k in range(i, len(text)):
+        if text[k] == opener:
+            depth += 1
+        elif text[k] == closer:
+            depth -= 1
+            if depth == 0:
+                return k
+    return -1
+
+
+def secure_calls(source: str) -> tuple[list, list]:
+    """SignedShell's SecureWindow() calls that always run, as (start, end) in [source], and the problems (D-270, F12,
+    R12, REG-5, dead code). Read on the blanked text (comments, then string text; same length, so places hold): the
+    one declaration, its body brace-matched (a nested block closing at its indent no longer ends it), linear in the
+    file's length. A call counts when it stands as a statement (after a line start, `;` or `{`) and no enclosing block
+    is conditional or never run (`_DEAD_HEAD`); a block of a call that runs its lambda (`run {`, `Box {`) or a
+    template's `${...}` (after `$`, which no head ends in) is no condition. Spaces or a comment between the parentheses are a call."""
+    b = strings_blanked(code_only(source))
+    decls = list(_SHELL.finditer(b))
+    if not decls:
+        return [], ["MainActivity.kt: SignedShell not found"]
+    if len(decls) > 1:
+        return [], ["MainActivity.kt: more than one SignedShell, so the gate cannot tell which runs (fail closed)"]
+    params_end = _close(b, decls[0].end() - 1, "(", ")")
+    open_at = b.find("{", params_end) if params_end >= 0 else -1
+    if open_at < 0 or not re.fullmatch(r"\s*(?::\s*[\w.<>?]+\s*)?", b[params_end + 1:open_at]):
+        return [], ["MainActivity.kt: SignedShell's body not found (a block body is needed)"]
+    end = _close(b, open_at, "{", "}")
+    if end < 0:
+        return [], ["MainActivity.kt: SignedShell's body is not closed"]
+    calls, stack, left, k, parens = [], [], False, open_at + 1, []
+
+    def statement_start(k):
+        lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
+        return max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1)
+
+    def bare_head(start, lo):
+        """The statement at [start] is the body of a bare head before it (`if (x)`, `else`, `?:`, ...). A head's
+        condition is matched by parentheses, however deep (round 8): when the text before ends in `)`, its `(` is found
+        by a backward scan (2,000 characters at most, else fail closed) and an `if`, `while` or `for` before it is one."""
+        before = b[max(lo, start - 300):start].rstrip()
+        if _BARE_HEAD.search(before):
+            return True
+        end = start
+        while end > lo and b[end - 1].isspace():
+            end -= 1
+        if end == 0 or b[end - 1] != ")" or end - 1 < lo:
+            return False
+        depth, floor = 0, max(lo, end - 2000)
+        for i in range(end - 1, floor - 1, -1):
+            depth += {")": 1, "(": -1}.get(b[i], 0)
+            if depth == 0:
+                # Blanks (and blanked comments) between the keyword and its `(` skipped, however long (round 9).
+                j, stop = i, max(lo, i - 2000)
+                while j > stop and b[j - 1].isspace():
+                    j -= 1
+                if j == stop and j > lo:
+                    return True  # blanks beyond reach: fail closed
+                return re.search(r"\b(?:if|while|for)\Z", b[max(lo, j - 10):j]) is not None
+        return True  # no matching paren within reach: fail closed
+
+    def starts_statement(start, k, block):
+        """Nothing before [k] on its statement, and no bare head or skipping operator before that statement."""
+        return b[start:k].strip() == "" and not bare_head(start, block)
+
+    def runs_at_once(q):
+        """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement. A template
+        counts only in the one plain form (round 7, fail closed): its string is the whole statement or a plain
+        `val`/`var`'s value, opening with the template, outside any paren (`val s = "${SecureWindow()}"`); a template
+        in an argument, a default, a condition or a declaration is no call."""
+        head = _RUN_HEAD.search(b[max(0, q - 300):q])
+        if not head:
+            return False
+        if b[q - 1] == "$":
+            start = statement_start(q)
+            return (not parens and _PLAIN_TEMPLATE.fullmatch(b[start:q - 1]) is not None
+                    and not bare_head(start, open_at + 1))
+        at = max(0, q - 300) + head.start()
+        return starts_statement(statement_start(at), at, open_at + 1)
+    found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
+    leaves = {m.start() for m in _LEAVES.finditer(b, open_at + 1, end)}
+    while k < end:
+        c = b[k]
+        if c == "(":
+            parens.append(k)
+        elif c == ")":
+            if parens:
+                parens.pop()
+        elif c == "{":
+            # Each block keeps whether it and every block around it run at once (linear: round 2, item 4).
+            # and whether it is inside a loop's block or a local function's body (pushed once: linear, round 3).
+            head = b[max(0, k - 300):k]
+            parent = stack[-1] if stack else (k, True, False, False)
+            stack.append((k, parent[1] and runs_at_once(k), parent[2] or bool(_LOOP_HEAD.search(head)),
+                          False))
+        elif c == "}":
+            if stack:
+                stack.pop()
+        elif k in found:
+            m = found[k]
+            start = statement_start(k)
+            block = stack[-1][0] + 1 if stack else open_at + 1
+            dead = not starts_statement(start, k, block) or left or (stack and not stack[-1][1])
+            if not dead:
+                calls.append((m.start(), m.end()))
+        elif k in leaves and not left:  # once left, the rest is dead: no more to read
+            inner = stack[-1] if stack else (k, True, False, False)
+            loop_exit = b.startswith(("break", "continue"), k) and inner[2]
+            if not loop_exit:
+                left = True  # a return or throw before the call, at any depth, that leaves SignedShell
+        k += 1
+    return calls, []
+
+
 def signed_shell_problems(source: str) -> list:
-    """SignedShell must call SecureWindow() in its code (D-243: a comment or a string naming it is not a call), read with
-    the shared reader: comments blanked, then string text blanked."""
-    source = strings_blanked(code_only(source))
-    m = re.search(r"fun SignedShell\([^)]*\)[^{]*\{(.*?)\n    \}\n", source, re.S)
-    if not m:
-        return ["MainActivity.kt: SignedShell not found"]
-    if not re.search(r"(?<![\w.])SecureWindow\(\s*\)", m.group(1)):
+    """SignedShell must call SecureWindow() in its code, a call that always runs (D-243: a comment or a string naming
+    it is not a call; D-270: nor one under a condition, in a block never run or in a lambda never called)."""
+    calls, problems = secure_calls(source)
+    if problems:
+        return problems
+    if not calls:
         return ["MainActivity.kt: SignedShell must call SecureWindow() (FLAG_SECURE for a real session, D-138)"]
     return []
 
@@ -198,10 +334,22 @@ def self_test(manifest: str, read_xml, source: str) -> list:
                                                     '<certificates src="system" /><certificates src="user" />')),
         "debug overrides": caught(reader=swap_xml("networkSecurityConfig", "</network-security-config>",
                                                   "<debug-overrides /></network-security-config>")),
-        "SecureWindow removed": bool(signed_shell_problems(re.sub(r"\n\s*SecureWindow\(\)", "", source))),
-        "SecureWindow only in a comment": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r"\n\1// SecureWindow()", source))),
-        "SecureWindow only in a string": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r'\n\1val s = "SecureWindow()"', source))),
     }
+    # D-270 (REG-5): each regression is made at the calls the reader found, however they are written (`SecureWindow( )`,
+    # a comment between the parentheses, in a lambda or a template), so a valid call is no false failure.
+    spans = secure_calls(source)[0]
+
+    def at_calls(new: str) -> str:
+        out = source
+        for start, end in reversed(spans):
+            out = out[:start] + new + out[end:]
+        return out
+    for name, new in (("SecureWindow removed", ""), ("SecureWindow only in a comment", "/* SecureWindow() */"),
+                      ("SecureWindow only in a string", '"SecureWindow()"'),
+                      ("SecureWindow under if (false)", "if (false) {\nSecureWindow()\n}"),
+                      ("SecureWindow under if (BuildConfig.DEBUG)", "if (BuildConfig.DEBUG) {\nSecureWindow()\n}"),
+                      ("SecureWindow in a lambda never called", "val unused = {\nSecureWindow()\n}")):
+        cases[name] = bool(spans) and bool(signed_shell_problems(at_calls(new)))
     return [f"self-test: the gate no longer catches: {name}" for name, ok in cases.items() if not ok]
 
 
@@ -209,8 +357,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
     args = ap.parse_args()
-    manifest = MAIN.read_text(encoding="utf-8")
-    source = MAIN_ACTIVITY.read_text(encoding="utf-8")
+    manifest = read_text(MAIN) or ""  # the index's copies (D-270)
+    source = read_text(MAIN_ACTIVITY) or ""
     problems = manifest_problems(manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out),
                                  "AndroidManifest.xml")
     problems += signed_shell_problems(source)
