@@ -18,15 +18,26 @@ internal class SessionSeal(
 ) {
     /** A value kept across a change of the data key (D-154). */
     interface Carried {
+        /** The name it is sealed under. */
+        val name: String
+
         /** The value as it opens now, or null when there is none or it cannot be opened. */
         fun takeOut(): String?
 
         /** Stores [plain] as the layer now wants it; null drops whatever is left (it could not be read). */
         fun putBack(plain: String?)
 
+        /**
+         * Stores [sealed], already sealed under the new data key in the same hold of the layer as the key itself (D-261):
+         * a close by another window since then cannot leave it unwritable. Null drops whatever is left.
+         */
+        fun putBackSealed(sealed: String?)
+
         object None : Carried {
+            override val name = ""
             override fun takeOut(): String? = null
             override fun putBack(plain: String?) = Unit
+            override fun putBackSealed(sealed: String?) = Unit
         }
     }
 
@@ -59,11 +70,12 @@ internal class SessionSeal(
         // Read before the new key: open under the old one only if that is still open, or in the clear if the layer was off.
         val carried = carry.takeOut()
         return try {
-            lock.turnOnAndSeal(name, text).also { sealed ->
-                if (sealed != null) {
-                    clearOffline()
-                    carry.putBack(carried)
-                }
+            // The session and what is carried, both sealed under the new key in its one hold (D-261): another window's
+            // lock after it can no longer drop what is carried for want of an open key.
+            lock.turnOnAndSeal(name to text, carry.name to carried)?.let { (session, held) ->
+                clearOffline()
+                carry.putBackSealed(held)
+                session
             }
         } catch (e: LockLayer.SealFailed) {
             // The new key is on and open but the seal failed (the liaison's L2, D-249): as before D-249, nothing of the

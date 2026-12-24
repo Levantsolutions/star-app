@@ -52,6 +52,8 @@ class AppLockStores internal constructor(
 
     /** The open card checkouts, carried across a change of the lock's data key (D-154). */
     private val heldCheckouts = object : SessionSeal.Carried {
+        override val name = CHECKOUT_HELD
+
         override fun takeOut(): String? =
             runCatching { checkouts.read(HELD)?.let { copyFromStore(CHECKOUT_HELD, it) } }.getOrNull()
 
@@ -60,6 +62,10 @@ class AppLockStores internal constructor(
                 val stored = plain?.let { copyToStore(CHECKOUT_HELD, it) }
                 if (stored != null) checkouts.write(HELD, stored) else checkouts.delete(HELD)
             }
+        }
+
+        override fun putBackSealed(sealed: String?) {
+            runCatching { if (sealed != null) checkouts.write(HELD, sealed) else checkouts.delete(HELD) }
         }
     }
 
