@@ -21,14 +21,19 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * D-231 (D-227's low): two windows on the lock can ask for the key at once, and the system cancels one prompt. What is
- * pinned here, on the raw source: `AppLockPrompt.open()` and `confirm()` exactly (the success needs the key's cipher and
- * an open key; no guard before authenticate), no error or failure handler and no other prompt in the app's or the
- * shared module's Android code, the lock box exactly (its button calls askToUnlock, never disabled or wrapped) and
- * askToUnlock exactly (no guard before the prompt). Run: another window's unlock leaves a locked window locked, unread,
- * until its own unlock. Not pinned here: PrimaryButton itself taking every click. Checked by reading, not run: a system
- * cancel runs none of the app's handlers (only the inherited no-op error callback); the library's side is for the
- * device round.
+ * D-231 (D-227's low): two windows on the lock can ask for the key at once, and the system cancels one prompt. Pinned
+ * here, on the raw source: `AppLockPrompt.open()` and `confirm()` line for line (the success needs the key's cipher and
+ * an open key; no guard before authenticate), each declared once in the class MainActivity builds; what locks the box,
+ * and the inside of the lock box line for line (its button calls askToUnlock, not disabled); askToUnlock line for line
+ * (no guard before the prompt); and, in the main sources of androidApp and of shared's Android sets (tests aside), no
+ * prompt error or failure handler and no other prompt API named (BiometricPrompt, android.hardware.biometrics,
+ * FingerprintManager, createConfirmDeviceCredentialIntent) outside AppLockPrompt.kt, which only MainActivity uses. Run:
+ * another window's unlock leaves a locked window locked, unread, until its own unlock. Not pinned here: what encloses
+ * the lock box, LockLayer.unlockCipher's body, onStart's ask, the Settings switch's prompt, and PrimaryButton itself
+ * taking every click; a click, cancel, click behavioural test goes to the app-lock follow-up PR. Checked by reading,
+ * not run: a system cancel runs none of the app's handlers (only the inherited no-op error callback); the library's
+ * side is for the device round. A change to a pinned region is checked with `--rerun-tasks`: the test task declares no
+ * source inputs, so a comment-only edit can be reported up to date.
  */
 @RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -80,7 +85,14 @@ class TwoPromptsTest {
     fun thePromptsOpenAndConfirmAreExactlyAsPinned() {
         // The success needs the key's cipher and an open key; no guard before authenticate in either; nothing else runs.
         val prompt = source("platform/AppLockPrompt.kt")
-        assertEquals(2, Regex("BiometricPrompt\\(").findAll(prompt).count(), "two prompts: open() and confirm()")
+        assertEquals(2, Regex("BiometricPrompt\\s*\\(").findAll(prompt).count(), "two prompts: open() and confirm()")
+        assertFalse(Regex("import\\s+androidx\\.biometric\\.BiometricPrompt\\s+as").containsMatchIn(prompt), "no aliased prompt")
+        for (name in listOf("open", "confirm")) assertEquals(1, Regex("\\bfun\\s+$name\\b").findAll(prompt).count(), "one $name()")
+        assertEquals(
+            1,
+            prompt.lines().count { it.trim() == "internal class AppLockPrompt(private val activity: FragmentActivity, private val lock: LockLayer) {" },
+            "the class MainActivity builds, once",
+        )
         assertEquals(
             listOf(
                 "fun open(onOpened: () -> Unit, onGone: () -> Unit) {",
@@ -124,18 +136,25 @@ class TwoPromptsTest {
         // Raw text of every Kotlin and Java file of the app's and the shared module's Android code, tests aside.
         val app = root("src").canonicalFile
         val prompt = File(app, "main/java/com/starucation/app/platform/AppLockPrompt.kt").invariantSeparatorsPath
-        val roots = listOf(app, File(app.parentFile.parentFile, "shared/src/androidMain"))
-        assertTrue(roots.all { it.isDirectory }, "both trees walked: $roots")
+        val shared = File(app.parentFile.parentFile, "shared/src")
+        val roots = listOf(app) + shared.listFiles().orEmpty().filter { it.name.startsWith("android") && it.name != "androidUnitTest" }
+        assertTrue(roots.size >= 2 && roots.all { it.isDirectory }, "the app's and shared's Android trees walked: $roots")
         var sawPrompt = false
         for (r in roots) for (f in r.walk().filter { it.extension == "kt" || it.extension == "java" }) {
             val path = f.canonicalFile.invariantSeparatorsPath
-            if ("/src/test/" in path || "/src/androidTest/" in path) continue
+            // Tests aside, by their source set's folder (test, androidTest, androidUnitTest and the like).
+            val set = path.substringAfter("/src/").substringBefore("/")
+            if (set.startsWith("test") || set.startsWith("androidTest") || set.startsWith("androidUnitTest")) continue
             val text = f.readText()
             assertFalse("onAuthenticationError" in text, "no error handler: $path")
             assertFalse("onAuthenticationFailed" in text, "no failure handler: $path")
             if (path == prompt) { sawPrompt = true; continue }
-            assertFalse("BiometricPrompt" in text, "no other prompt: $path")
-            assertFalse("android.hardware.biometrics" in text, "no framework prompt: $path")
+            for (name in listOf("BiometricPrompt", "android.hardware.biometrics", "FingerprintManager", "createConfirmDeviceCredentialIntent")) {
+                assertFalse(name in text, "no other prompt ($name): $path")
+            }
+            val uses = Regex("\\bAppLockPrompt\\b").findAll(text).count()
+            if (path.endsWith("/main/java/com/starucation/app/MainActivity.kt")) assertEquals(1, uses, "MainActivity builds it once")
+            else assertEquals(0, uses, "no other user of AppLockPrompt: $path")
         }
         assertTrue(sawPrompt, "the walk saw AppLockPrompt.kt")
     }
@@ -143,7 +162,17 @@ class TwoPromptsTest {
     @Test
     fun theLockBoxsButtonAndItsAskHaveNoGuard() {
         val activity = source("MainActivity.kt")
-        assertEquals(1, activity.lines().count { "private val keyPrompt by lazy { com.starucation.app.platform.AppLockPrompt(this, graph.sessionLock.lock) }" in it })
+        val lines = activity.lines()
+        assertEquals(
+            1,
+            lines.count { it.trim() == "private val keyPrompt by lazy { com.starucation.app.platform.AppLockPrompt(this, graph.sessionLock.lock) }" },
+            "the keyPrompt line, once",
+        )
+        assertEquals(1, lines.count { it.trim() == "val isLocked = locked.value || holdForLock || screen is Screen.Locked" }, "what locks the box")
+        for (marker in listOf("if (isLocked) {", "if (screen is Screen.Locked) {", "} else when (val s = screen) {")) {
+            assertEquals(1, lines.count { it.trim() == marker }, "once: $marker")
+        }
+        assertEquals(1, Regex("\\bfun\\s+askToUnlock\\b").findAll(activity).count(), "one askToUnlock()")
         assertEquals(
             listOf(
                 "if (isLocked) {",
@@ -160,13 +189,20 @@ class TwoPromptsTest {
                 "// A sealed session that will not open (a sensor that fails, a key the phone broke) is never a",
                 "// dead end: it can be left, unread, to sign in again (D-142).",
                 "if (screen is Screen.Locked) {",
+                "com.starucation.app.ui.components.QuietButton(",
+                "androidx.compose.ui.res.stringResource(R.string.lock_sign_in_again), ::signInFromLock,",
+                ")",
+                "}",
+                "}",
+                "}",
+                "} else when (val s = screen) {",
             ),
-            activity.lines().let { l ->
+            lines.let { l ->
                 val a = l.indexOfFirst { it.trim() == "if (isLocked) {" }
-                val b = (a until l.size).first { l[it].trim() == "if (screen is Screen.Locked) {" }
+                val b = (a until l.size).first { l[it].trim() == "} else when (val s = screen) {" }
                 l.subList(a, b + 1).map { it.trim() }.filter { it.isNotEmpty() }
             },
-            "the lock box as pinned: its button calls askToUnlock, never disabled or wrapped",
+            "inside the lock box as pinned: its button calls askToUnlock, not disabled",
         )
         assertEquals(
             listOf(
