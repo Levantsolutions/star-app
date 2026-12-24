@@ -144,16 +144,21 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun isSealed(stored: String): Boolean = stored.startsWith(PREFIX)
 
     /**
-     * [turnOn] and [seal] in one hold of the layer (D-249 review M1-race): no close from another thread can fall between
-     * the new key and the seal, which would leave the session stored in the clear. Null when the phone cannot make the key.
+     * [turnOn] and a [seal] of each value in one hold of the layer (D-249 review M1-race, D-261): no close from another
+     * thread can fall between the new key and the seals, which would leave the session stored in the clear or drop what is
+     * carried. A null value seals to null. Null when the phone cannot make the key.
      */
     @Synchronized
     @Suppress("TooGenericExceptionCaught")
-    fun turnOnAndSeal(name: String, plain: String): String? {
+    fun turnOnAndSeal(vararg values: Pair<String, String?>): List<String?>? {
         if (!turnOn()) return null
         // A seal that fails after the new key is its own failure, never a failed turn-on (the liaison's L2, D-249): the
         // caller then writes nothing, rather than the session in the clear.
-        return try { seal(name, plain) } catch (e: Exception) { throw SealFailed(e) }
+        return try {
+            values.map { (name, plain) -> plain?.let { seal(name, it) } }
+        } catch (e: Exception) {
+            throw SealFailed(e)
+        }
     }
 
     /**
