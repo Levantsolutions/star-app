@@ -343,7 +343,7 @@ UNREAD_PLUGIN_CODE = re.compile(r"""\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPlugin
                                 r"""(?!\s*\{|\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
                                 r"""|\bgetPlugins\s*\(\s*\)(?!\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
                                 r"""|(?<![\w.])plugin\s*\("""
-                                r"""|\b(?:project|rootProject|this|it)\s*\.\s*apply\s*\{""")  # Project's apply { from(x) } (M3)
+                                r"""|\b(?:project|rootProject)\s*\.\s*apply\s*\{""")  # Project's apply { from(x) } (M3)
 # D-271: a handler or an action reached by its type (`the<DependencyHandler>()`, `extensions.getByType(...)`, a helper
 # `fun DependencyHandler.x()`): what it declares or applies is out of the gate's reading (fail closed).
 BY_TYPE = re.compile(r"\b(?:DependencyHandler|DependencyHandlerScope|PluginManager|PluginContainer|ObjectConfigurationAction)\b")
@@ -623,7 +623,9 @@ def build_logic(r: str) -> bool:
     return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
 
 
-REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://""")
+# Also Project's `apply { from("https://...") }` on any receiver (`project(":a").apply {`, `p.apply {`; D-271
+# re-verifier): any `from(` given a URL.
+REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|(?<![\w.])from\s*\(\s*["']\s*(?:https?|ftp)://""")
 
 
 def library_file_problems(paths: list) -> list:

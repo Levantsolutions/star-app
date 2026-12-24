@@ -40,6 +40,7 @@ entry needs a reason and must still match a line, so a stale entry fails too. Th
 run against planted violations (self_test), so a rule that stops catching them fails the build.
 Standard library only.
 """
+import bisect
 import functools
 import re
 import sys
@@ -266,23 +267,32 @@ def _calls_by_reader(line: str, name: str, plain: str):
         start = package_start(plain, m.start())
         if start is None or declared(plain, start):
             continue
-        args, depth, cur = [], 0, ""
-        for k in range(m.end(), len(plain)):
+        # Read at most CUT_CALL_MAX characters, sliced, not built one by one: nested calls on one line are linear
+        # (D-271 re-verifier: `s.addMessage(` 20,000 times over took 15 s). A longer call is a finding of its own.
+        close = paren_closes(plain).get(m.end() - 1)  # one pass per line, cached
+        if close is not None and close - start > CUT_CALL_MAX:
+            yield Args(too_long=True)
+            continue
+        # An unclosed call (it goes on past the line) is read for 256 characters at most: the line checks leave it
+        # to `cut_call_problems`, and the URL readers judge its first argument, marked never complete.
+        args, depth, last = [], 0, m.end()
+        stop = close if close is not None else min(len(plain), m.end() + 256)
+        for k in range(m.end(), stop):
             c = plain[k]
             if c in "([{":
                 depth += 1
             elif c in ")]}":
                 if depth == 0:
+                    cur = line[last:k]
                     if cur.strip() or not args:
                         args.append(cur)  # a trailing comma adds no argument (D-247: `File(dir, name,)` has two)
                     break
                 depth -= 1
             elif c == "," and depth == 0:
-                args.append(cur)
-                cur = ""
-                continue
-            cur += line[k]
+                args.append(line[last:k])
+                last = k + 1
         else:
+            cur = line[last:stop]
             args.append(cur + " \u2026" if cur.strip() else cur)  # the call goes on past this line: never complete
             yield Args((a.strip() for a in args), cut=True)
             continue
@@ -292,9 +302,9 @@ def _calls_by_reader(line: str, name: str, plain: str):
 class Args(list):
     """A call's top-level arguments; [cut] when the call goes on past the text read (its line), so the line checks
     leave it to the whole call's reading (`cut_call_problems`, D-247)."""
-    def __init__(self, items=(), cut=False):
+    def __init__(self, items=(), cut=False, too_long=False):
         super().__init__(items)
-        self.cut = cut
+        self.cut, self.too_long = cut, too_long
 
 
 def methods(line: str, name: str, plain: str):
@@ -378,7 +388,14 @@ def safe_path(expr: str) -> bool:
         in_template = bytearray(len(expr))
         for m in found:
             in_template[m.start():m.end()] = b"\x01" * (m.end() - m.start())
-        cut = max((i for i, c in enumerate(expr) if c == "/" and plain[i] == " " and not in_template[i]), default=-1)
+        slashes = [i for i, c in enumerate(expr) if c == "/" and plain[i] == " " and not in_template[i]]
+        # A trailing `/` or `/.` names no file: the part before it is the name (re-verifier, H1: `File("/data/$base/")`
+        # is the file `$base`); `..` names a folder above, read fail closed.
+        while slashes and expr[slashes[-1] + 1:-1] in ("", "."):
+            slashes.pop()
+        if slashes and expr[slashes[-1] + 1:-1] == "..":
+            return False
+        cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
                    for m in found for v in template_values(m, expr))
     return safe_name(expr)
@@ -467,7 +484,8 @@ STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|
 STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|^java\.nio\.file\.Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|div|\*)$|"
                          r"(?:^|\.)MessagingStyle\.(?:Message|\*)$")
 # `Path` only as java.nio.file's: Compose's and Android's graphics `Path` is no sink (D-247 replay review, low).
-ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
+ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$|"
+                     r"(?:^|\.)MessagingStyle\.Message$")  # a typealias of the nested Message too (D-271 re-verifier)
 TYPEALIAS = re.compile(r"\btypealias\s+(?:\w+|`[^`\n]+`)\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")  # a backtick name too (D-271)
 # D-271 (the rest of M4): an import, a typealias or a reference cut over lines (Kotlin lets a name break its line at a
 # dot, and `::` take its name on the next line), read on the whole blanked text; one on one line is the line checks'.
@@ -1126,7 +1144,9 @@ def check_line(line: str, plain: str) -> list:
         if needle not in plain:
             continue
         for args in _sink_args(line, pattern, method, plain):
-            if not args.cut:
+            if args.too_long:
+                out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
+            elif not args.cut:
                 out += judge(args)
     for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line):
         expr = line[m.end():]
@@ -1149,6 +1169,7 @@ def cut_call_problems(code: str) -> list:
     of its lines changes (item 17: a cut line's text no longer allows every call cut there)."""
     plain = strings_blanked(code)
     closes = paren_closes(plain)
+    breaks = [k for k, c in enumerate(plain) if c == "\n"]  # a call's line by bisection, not a count per call (linear)
     out = []
     # A method is found as `methods` finds it: after a dot, or bare (`setContentText(` inside `apply { }` or
     # `with(b) { }`), so no cut call the line checks leave is left unjudged (D-247 review, H1).
@@ -1169,8 +1190,8 @@ def cut_call_problems(code: str) -> list:
             if end - s > CUT_CALL_MAX:
                 # Nested cut calls read each call to its close: bounded, so the reading stays linear, and a sink call
                 # longer than the bound is a finding of its own (D-271, fail closed).
-                n = code.count("\n", 0, s) + 1
-                out.append((n, " ".join(code[s:line_end].split()),
+                n = bisect.bisect_right(breaks, s) + 1
+                out.append((n, " ".join(code[s:min(line_end, s + CUT_CALL_MAX)].split()),  # bounded: linear
                             f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)"))
                 continue
             joined, joined_plain = code[s:end].replace("\n", " "), plain[s:end].replace("\n", " ")
@@ -1180,7 +1201,7 @@ def cut_call_problems(code: str) -> list:
             # Its lines' indentation is no part of an argument: `getString(\n    R.string.x)` is `getString(R.string.x)`.
             args = Args((re.sub(r"\s*([()])\s*", r"\1", " ".join(a.split())) if '"' not in a else " ".join(a.split())
                          for a in args), cut=args.cut)
-            n = code.count("\n", 0, s) + 1
+            n = bisect.bisect_right(breaks, s) + 1
             key = " ".join(code[s:end].split())
             out += [(n, key, p) for p in judge(args)]
     return out

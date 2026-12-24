@@ -1592,3 +1592,24 @@ class D271Test(unittest.TestCase):
                 start = time.time()
                 gate.check_source(src)
                 self.assertLess(time.time() - start, 5)
+
+    def test_reverify_round_1(self):
+        for src in ('val f = File("/data/$base/")\n', 'val f = File("$base/")\n', 'val f = File("${base}/")\n',
+                    'val f = File("$filesDir/$base/")\n', 'val f = File("/data/$base/.")\n', 'val f = File("$cacheDir/..")\n',
+                    "typealias M = NotificationCompat.MessagingStyle.Message\n", "typealias M = MessagingStyle.Message\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val f = File("$filesDir/report.pdf")\n', 'val f = File("$base/$EXPORT_NAME/")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # Nested sink calls on one line: linear, and one longer than the bound is a finding.
+        for src in ("val x = " + "s.addMessage(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + ")" * 20000 + "\n",
+                    "val x = " + "MessagingStyle.Message(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + "\n"):
+            with self.subTest(n=src[8:20]):
+                start = time.time()
+                found = gate.check_source(src)
+                self.assertLess(time.time() - start, 5)
+                self.assertTrue(found)
+        self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(
+            'val f = File(dir, "' + "a" * 1600 + '")\n')))
+        self.assertEqual([], self.lines('val f = File(dir, "' + "a" * 1200 + '")\n'))
