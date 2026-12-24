@@ -30,8 +30,11 @@ class ComposeFlagsResetTest {
     @Test
     fun b_theNextTestFindsThemAsTheAppRunsThem() {
         assertEquals(false, ComposeFoundationFlags.isSmartSelectionEnabled, "smart selection off, as the app sets it")
-        assertEquals(true, ComposeFoundationFlags.isNewContextMenuEnabled, "the new text menu, the library's default")
-        assertEquals(false, ComposeFoundationFlags.isInheritedTextStyleEnabled, "every other flag at its default")
         assertTrue(ComposeFlags.names.containsAll(setOf("isSmartSelectionEnabled", "isNewContextMenuEnabled")), "${ComposeFlags.names}")
+        // Every other flag at its value at the sandbox's first test, read from the flags themselves.
+        for ((name, value) in ComposeFlags.firstTestValues - "isSmartSelectionEnabled") {
+            val now = ComposeFoundationFlags::class.java.getDeclaredField(name).getBoolean(null)
+            assertEquals(value, now, name)
+        }
     }
 }

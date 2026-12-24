@@ -278,14 +278,14 @@ class PrivateCutTest {
     }
 
     /**
-     * Runs [check] with Compose 1.11's menu on, smart selection as [smart] (off is how the app runs, D-228) and a text to
-     * paste, leaving all three as they were. Each menu test sets the flags it reads (D-245).
+     * Runs [check] with Compose 1.11's menu on, smart selection off (as the app runs, D-228) and a text to paste,
+     * leaving all three as they were. Each menu test sets the flags it reads (D-245).
      */
     @OptIn(ExperimentalFoundationApi::class)
-    private fun withTheMenu(smart: Boolean, check: () -> Unit) {
+    private fun withTheMenu(check: () -> Unit) {
         val before = ComposeFoundationFlags.isNewContextMenuEnabled to ComposeFoundationFlags.isSmartSelectionEnabled
         ComposeFoundationFlags.isNewContextMenuEnabled = true
-        ComposeFoundationFlags.isSmartSelectionEnabled = smart
+        ComposeFoundationFlags.isSmartSelectionEnabled = false
         try {
             clipboard().setPrimaryClip(android.content.ClipData.newPlainText("", "pasted words"))
             check()
@@ -297,12 +297,12 @@ class PrivateCutTest {
     }
 
     @Test
-    fun aPrivateFieldsMenuAsShownHoldsOnlyPasteAndSelectAll() = privateMenuHoldsOnlyPasteAndSelectAll(smart = false)
+    fun aPrivateFieldsMenuAsShownHoldsOnlyPasteAndSelectAll() = privateMenuHoldsOnlyPasteAndSelectAll()
 
     @Test
-    fun anOrdinaryFieldsMenuAsShownHoldsCutAndCopy() = ordinaryMenuHoldsCutAndCopy(smart = false)
+    fun anOrdinaryFieldsMenuAsShownHoldsCutAndCopy() = ordinaryMenuHoldsCutAndCopy()
 
-    private fun privateMenuHoldsOnlyPasteAndSelectAll(smart: Boolean) = withTheMenu(smart) {
+    private fun privateMenuHoldsOnlyPasteAndSelectAll() = withTheMenu {
         // D-228 hardening: end to end, the filter reaches the field's own menu (Compose 1.11's, not LocalTextToolbar),
         // under the app's setting, smart selection off (D-245). With it on, the menu waits for the text classifier's work,
         // which Robolectric delivers only sometimes (the control then saw no menu in 2 of 3 runs): not run that way.
@@ -311,7 +311,7 @@ class PrivateCutTest {
         assertTrue(TextContextMenuKeys.PasteKey in shown, "Paste still works: ${names(shown)}")
     }
 
-    private fun ordinaryMenuHoldsCutAndCopy(smart: Boolean) = withTheMenu(smart) {
+    private fun ordinaryMenuHoldsCutAndCopy() = withTheMenu {
         // The control in the same setup: the recording sees the real menu, so a filter that stopped working would show.
         val shown = menuShownOn(private = false, words = "Child One has asthma")
         assertTrue(TextContextMenuKeys.CutKey in shown && TextContextMenuKeys.CopyKey in shown, names(shown))
