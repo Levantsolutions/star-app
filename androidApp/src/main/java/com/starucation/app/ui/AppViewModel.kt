@@ -520,9 +520,12 @@ class AppViewModel @VisibleForTesting constructor(
                         locked = LockedKeys.of(session)
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
-                        withContext(io) { graph.clearSession(session.token) }
-                        // A window that started meanwhile may show it: told too (re-check M1).
-                        graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
+                        // Not cancelled by the window closing (D-249), as the clear above: the clear and its tell run.
+                        withContext(NonCancellable) {
+                            withContext(io) { graph.clearSession(session.token) }
+                            // A window that started meanwhile may show it: told too (re-check M1).
+                            graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
+                        }
                     }
                 }
             }.also { job ->
@@ -714,6 +717,22 @@ class AppViewModel @VisibleForTesting constructor(
         private var unlocks = 0
         private var unlocking = 0
 
+        /** This window, for the process's count of the windows that hold the key (D-249 M1). */
+        internal val window = SessionLock.Window { _screen.value is Screen.Signed || unlocking > 0 }
+
+        /**
+         * This window's own kept lock (D-249 CLAIM-1), set by the activity at each lock and unlock; it outlives the
+         * activity made again (a locale change). Null until first set: the activity then reads its preference.
+         */
+        var lockKept: Boolean? = null
+            private set
+
+        /** Keeps or lifts this window's lock; true while it or another live window keeps one (D-249 CLAIM-1). */
+        fun keepLock(on: Boolean): Boolean {
+            lockKept = on
+            return graph.sessionLock.keepLock(window, on)
+        }
+
         /** The end told while this window was on its lock, for its session: the unlock goes there (D-230). */
         private var endedWhileLocked: SessionEnd? = null
 
@@ -760,6 +779,10 @@ class AppViewModel @VisibleForTesting constructor(
             // Only the account's one-way key stays, so a refusal arriving while locked is matched to it (D-208).
             locked = LockedKeys.of(s.session)
             _screen.value = Screen.Locked(s.session.me.role)
+        }
+
+        init {
+            graph.sessionLock.windowOpened(window)
         }
 
         init {
@@ -990,7 +1013,8 @@ class AppViewModel @VisibleForTesting constructor(
 
         /**
          * Off the main thread; sets no screen (D-215: only the main thread's callers do). With [tokenKey], only while the
-         * store still holds that token's session (review H1 (b)).
+         * store still holds that token's session (review H1 (b)). With none, and no key learnt at a read, a store that holds
+         * a keyed session is newer and is left as it is, unwiped (rule (ii), D-249); a key-less store is wiped.
          */
         private fun forget(tokenKey: String? = null) {
             // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
@@ -1000,6 +1024,12 @@ class AppViewModel @VisibleForTesting constructor(
             lockedAtStartKey = null
             graph.sessionLock.forgetLockedAccount(tokenKey)
         }
+    }
+
+    // Closed for good, not by a configuration change: the key closes if no other window holds it (D-249 M1).
+    override fun onCleared() {
+        graph.sessionLock.windowClosed(locking.window)
+        super.onCleared()
     }
 
     fun updateRequired() {

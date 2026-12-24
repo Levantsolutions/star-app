@@ -14,6 +14,9 @@ import com.starucation.core.net.HttpResponse
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +44,72 @@ class AppLockWindowsTest {
     private fun vm(fake: LockFake) = AppViewModel(RuntimeEnvironment.getApplication(), fake, Dispatchers.Unconfined).also { idle() }
 
     @After fun clean() = ConcernDraft.clear()
+
+    /** A window whose ViewModel is cleared as when it closes for good, not by a configuration change (D-249). */
+    private fun closable(fake: LockFake, io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined): Pair<AppViewModel, ViewModelStore> {
+        val store = ViewModelStore()
+        val m = ViewModelProvider(store, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppViewModel(RuntimeEnvironment.getApplication(), fake, io) as T
+        })[AppViewModel::class.java]
+        idle()
+        return m to store
+    }
+
+    @Test
+    fun theUnlockedWindowClosingWhileALockedOneLivesClosesTheKey() {
+        // D-249 M1: A and B on the lock; A unlocks and then closes for good; B lives on its lock. No window shows the
+        // session, so the key closes, and a new window opens on the lock, not on the session unprompted.
+        val fake = LockFake(session, sealed = true, open = false)
+        val (a, aStore) = closable(fake)
+        val b = vm(fake)
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(a.screen.value)
+        aStore.clear(); idle()
+        assertFalse(fake.open, "the key is closed")
+        assertEquals(Screen.Locked(Role.TEACHER), vm(fake).screen.value, "a new window opens on the lock")
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun anUnlockOnItsWayKeepsTheKeyOpenWhenAnotherWindowCloses() {
+        // D-249 M1: B's unlock is reading (its IO held) when A, showing the session, closes for good: B's unlock holds the
+        // key, so it stays open and B shows the session.
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val (b, _) = closable(fake, io)
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value)
+        val (a, aStore) = closable(fake)
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(a.screen.value)
+        b.locking.unlocked(); idle()
+        assertTrue(b.locking.unlockPending, "B's read is on its way")
+        aStore.clear(); idle()
+        assertTrue(fake.open, "B's unlock holds the key")
+        repeat(3) { io.release(); idle() }
+        assertIs<Screen.Signed>(b.screen.value)
+    }
+
+    @Test
+    fun aWindowsOwnKeptLockStaysWhenAnotherWindowUnlocks() {
+        // D-249 CLAIM-1, as the activity keeps it: A keeps its lock; B's lock is kept, then lifted: the preference stays
+        // set for A, and A's own kept lock is still there for A made again. A closing for good keeps nothing.
+        val fake = LockFake(session, sealed = false, open = false)
+        val (a, aStore) = closable(fake)
+        val b = vm(fake)
+        assertNull(a.locking.lockKept, "a new window reads the preference")
+        assertTrue(a.locking.keepLock(true))
+        assertTrue(b.locking.keepLock(true))
+        assertTrue(b.locking.keepLock(false), "B's unlock leaves A's kept lock in the preference")
+        assertEquals(true, a.locking.lockKept)
+        assertEquals(false, b.locking.lockKept)
+        aStore.clear()
+        assertFalse(b.locking.keepLock(false), "no live window keeps a lock")
+    }
 
     @Test
     fun aLockInOneWindowLocksTheOtherWindowShowingTheSession() {

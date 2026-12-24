@@ -203,8 +203,10 @@ class MainActivity : FragmentActivity() {
             setLocked(true); vm.locking.lockNow(); return
         }
         // Locked and not yet unlocked counts as away: closing the app at the prompt, or the activity being made
-        // again (a language change), never opens it unlocked.
-        when (lockAtStart(vm.screen.value, awayLongEnough() || prefs.getBoolean(LOCKED_KEY, false), ::lockOnFor)) {
+        // again (a language change), never opens it unlocked. A window made again reads its own kept lock, which
+        // another window's unlock never lifts; a new window or process reads the preference (D-249 CLAIM-1).
+        val kept = vm.locking.lockKept ?: prefs.getBoolean(LOCKED_KEY, false)
+        when (lockAtStart(vm.screen.value, awayLongEnough() || kept, ::lockOnFor)) {
             // A sealed session also leaves memory (D-142); one that is not sealed keeps the screen-only lock.
             LockNow.LOCK -> { setLocked(true); vm.locking.lockNow() }
             LockNow.PENDING -> vm.coldLockPending.value = true
@@ -215,8 +217,9 @@ class MainActivity : FragmentActivity() {
     /** The lock, kept in preferences too until unlocked, so it outlives the activity and the process. */
     private fun setLocked(on: Boolean) {
         locked.value = on
-        // Written at once (commit), so a kill straight after locking cannot lose it.
-        prefs.edit().putBoolean(LOCKED_KEY, on).commit()
+        // Written at once (commit), so a kill straight after locking cannot lose it. An unlock leaves it set while
+        // another live window keeps its lock (D-249 CLAIM-1).
+        prefs.edit().putBoolean(LOCKED_KEY, vm.locking.keepLock(on)).commit()
     }
 
     private fun awayLongEnough(): Boolean {

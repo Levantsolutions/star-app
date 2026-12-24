@@ -80,7 +80,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         val key = ByteArray(KEY_BYTES).also(random::nextBytes)
         entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
         activeKnown = true
-        dataKey = key
+        replaceKey(key)
         return true
     }
 
@@ -104,6 +104,12 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         dataKey = null
     }
 
+    /** Holds [key] open; a data key already held is zeroed first, so no copy of it stays in memory (D-249 MEM-1). */
+    private fun replaceKey(key: ByteArray) {
+        dataKey?.takeIf { it !== key }?.fill(0)
+        dataKey = key
+    }
+
     /** How many times the key was closed (D-223). */
     val closes: Int get() = closeCount.get()
 
@@ -122,7 +128,7 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
     fun open(cipher: Cipher): Boolean = try {
         val wrapped = Base64.getDecoder().decode(checkNotNull(entries.read(WRAPPED)))
         val key = keys.unwrap(cipher, wrapped)
-        if (key.size == KEY_BYTES) { dataKey = key; true } else { key.fill(0); false }
+        if (key.size == KEY_BYTES) { replaceKey(key); true } else { key.fill(0); false }
     } catch (ignored: Exception) {
         false
     }

@@ -160,6 +160,14 @@ class AppLockStores internal constructor(
 
     override val closes: Int get() = lock.closes
 
+    private val windows = ProcessWindows(lock::isOpen, ::closeLock)
+
+    override fun windowOpened(window: SessionLock.Window) = windows.opened(window)
+
+    override fun windowClosed(window: SessionLock.Window) = windows.closed(window)
+
+    override fun keepLock(window: SessionLock.Window, kept: Boolean) = windows.keep(window, kept)
+
     // Under the account lock (re-check HIGH 1 (iii)): never the earlier session paired with a save's new key.
     override fun lockedSession(): LockedSession? = accountLock.withLock {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return@withLock null
@@ -218,7 +226,8 @@ class AppLockStores internal constructor(
             }
             // Every account's data is gone: no refusal waits for a wipe now (D-219). Only when every step above ran.
             RefusedMark.settle(uiPrefs)
-            noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED) // every window on a token it ended leaves (H1 (c))
+            // No store-wide end of its own (D-249): the forgetLockedSession above always wipes and tells it first (its
+            // own key is the stored one), and an exception there skips this line too; a second tell only took a slot.
         }
     }
 
@@ -337,5 +346,34 @@ internal class ProcessWindowTells : WindowTells {
     private companion object {
         /** How many ended sessions are kept for the other windows (D-230). */
         const val ENDS_KEPT = 8
+    }
+}
+
+/**
+ * The windows of the process (D-249), in memory only: each is its ViewModel, and nothing of the session is kept here. Lost
+ * with the process, it fails closed: a new process starts with the key closed and reads the kept lock from preferences.
+ * Main thread only.
+ */
+internal class ProcessWindows(private val keyOpen: () -> Boolean, private val closeKey: () -> Unit) {
+    private val live = LinkedHashSet<SessionLock.Window>()
+    private val kept = HashSet<SessionLock.Window>()
+
+    fun opened(window: SessionLock.Window) { live += window }
+
+    /**
+     * A window closed for good (M1): the open key closes when no other window shows the session or has an unlock of its
+     * own on its way. A kept lock of the closed window stays in preferences (its window closed at the prompt), until an
+     * unlock in a window with no other kept lock lifts it.
+     */
+    fun closed(window: SessionLock.Window) {
+        live -= window
+        kept -= window
+        if (keyOpen() && live.none { it.holdsKey() }) closeKey()
+    }
+
+    /** CLAIM-1: whether a kept lock is to stay in preferences, after [window]'s own is kept or lifted. */
+    fun keep(window: SessionLock.Window, on: Boolean): Boolean {
+        if (on && window in live) kept += window else if (!on) kept -= window
+        return on || kept.isNotEmpty()
     }
 }

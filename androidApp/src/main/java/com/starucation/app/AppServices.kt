@@ -148,6 +148,26 @@ interface SessionLock : WindowTells {
     /** Makes the app lock's key ahead of a sign-in, off the main thread. */
     fun prepareLock()
 
+    /** A window of this process (D-249): [holdsKey] while it shows the session or an unlock of its own is on its way. */
+    fun interface Window {
+        fun holdsKey(): Boolean
+    }
+
+    /** [window] began; main thread. */
+    fun windowOpened(window: Window) = Unit
+
+    /**
+     * [window] closed, other than by a configuration change (its ViewModel cleared); main thread. The open key closes
+     * when no other window holds it (D-249 M1): a new window then opens on the lock, never on the session unprompted.
+     */
+    fun windowClosed(window: Window) = Unit
+
+    /**
+     * [window]'s own lock is kept ([kept]) or lifted; main thread. True while any live window keeps its lock, or [kept]
+     * (D-249 CLAIM-1): one window's unlock never lifts another's kept lock.
+     */
+    fun keepLock(window: Window, kept: Boolean): Boolean = kept
+
     /** No app lock key (tests, and the default). */
     object None : SessionLock {
         override fun lockedSession(): LockedSession? = null
