@@ -289,6 +289,65 @@ def script_modules(kts: str) -> list:
             + [f"{g[1]}:{n[1]}" for line in kts.splitlines() for g in GROUP_KEY.findall(line)[:1] for n in NAME_KEY.findall(line)[:1]]))
 
 
+# Build plugins (D-270, #209 Part B, bypass F2's second half): a plugin runs in the build with the build's access, so
+# each plugin id is on the approved list as a library is, and each approved id is a catalogue [plugins] entry.
+PLUGIN_ID = re.compile(r"""\bid\s*\(?\s*["']([A-Za-z0-9_.\-]+)["']""")  # id("x"), id 'x', id "x"
+APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\-]+)["']""")  # apply plugin: 'x', apply(plugin = "x")
+PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
+KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
+PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
+
+
+def plugin_key(key: str) -> str:
+    """A catalogue key as its accessor reads it: `android-application`, `android_application` and `android.application`
+    are one (`libs.plugins.android.application`)."""
+    return re.sub(r"[-_.\s]+", ".", key.strip()).lower()
+
+
+def catalogue_plugins(tables: dict) -> tuple:
+    """A catalogue's [plugins] as {accessor key: id}, and findings for entries the gate cannot read (fail closed)."""
+    plugins, problems = tables.get("plugins", {}), []
+    if not isinstance(plugins, dict):
+        return {}, [f"unreadable catalogue: plugins is not a table ({type(plugins).__name__})"]
+    out = {}
+    for key, entry in plugins.items():
+        if isinstance(entry, str):
+            out[plugin_key(key)] = entry.split(":")[0]
+        elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            out[plugin_key(key)] = entry["id"]
+        else:
+            problems.append(f"unreadable catalogue plugin entry: {key}")
+    return out, problems
+
+
+def _blocks(text: str, opener) -> list:
+    """The text of each `plugins { ... }` block (braces matched, string text not read for them)."""
+    out = []
+    for m in opener.finditer(text):
+        depth, k = 1, m.end()
+        while k < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[k], 0)
+            k += 1
+        out.append(text[m.end():k])
+    return out
+
+
+def script_plugins(text: str, aliases: dict) -> tuple:
+    """The plugin ids a build or settings script applies: `id(...)` and `id '...'` anywhere, `apply plugin`, a
+    `kotlin("x")` in a plugins block (org.jetbrains.kotlin.x), and an `alias(libs.plugins.x)` resolved through the
+    catalogues' [plugins] ([aliases], accessor key to id). An alias no catalogue holds is a finding (fail closed)."""
+    ids = PLUGIN_ID.findall(text) + APPLY_PLUGIN.findall(text)
+    ids += ["org.jetbrains.kotlin." + k for block in _blocks(text, PLUGINS_BLOCK) for k in KOTLIN_PLUGIN.findall(block)]
+    problems = []
+    for _, key in PLUGIN_ALIAS.findall(text):
+        found = aliases.get(plugin_key(key))
+        if found is None:
+            problems.append(f"plugin alias that no catalogue's [plugins] holds: {' '.join(key.split())}")
+        else:
+            ids.append(found)
+    return list(dict.fromkeys(ids)), problems
+
+
 def library_file_problems(paths: list) -> list:
     """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
     return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
@@ -345,7 +404,11 @@ def main() -> None:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
     toml = TOML.read_text()
-    modules = catalogue_modules(toml, toml_tables(TOML, toml, problems))
+    main_tables = toml_tables(TOML, toml, problems)
+    modules = catalogue_modules(toml, main_tables)
+    main_plugins, plugin_problems = catalogue_plugins(main_tables)
+    problems += plugin_problems
+    aliases, plugin_ids = dict(main_plugins), list(main_plugins.values())
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
     # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
     # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
@@ -354,11 +417,33 @@ def main() -> None:
         tables = toml_tables(other, text, problems)
         if "libraries" in tables:
             modules += catalogue_modules(text, tables)
+        if "plugins" in tables:
+            found, plugin_problems = catalogue_plugins(tables)
+            problems += [f"{rel(other)}: {p}" for p in plugin_problems]
+            plugin_ids += found.values()
+            for key, value in found.items():
+                aliases.setdefault(key, value)
     for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
         script = text_of(kts, problems, unreadable)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
+        for view in (script, decoded(script)):
+            found, plugin_problems = script_plugins(view, aliases)
+            plugin_ids += found
+            problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
+    for plugin in dict.fromkeys(plugin_ids):
+        if plugin not in approved:
+            problems.append(f"build plugin not approved: {plugin} (add it to config/approved-dependencies.txt with a decision record)")
+        if any(deny_hit(d, plugin.lower(), build=True) for d in DENY):
+            problems.append(f"tracking or analytics plugin: {plugin}")
+        if any(d in plugin.lower() for d in NOT_YET):
+            problems.append(f"push, Firebase or Google project plugin waits for the owner's approval (D-061): {plugin}")
+    # Each approved plugin id (a line without a `:`) is the main catalogue's [plugins] entry, so the list names what
+    # the build can apply and no more (D-270).
+    for plugin in sorted(a for a in approved if ":" not in a):
+        if plugin not in main_plugins.values():
+            problems.append(f"approved plugin not in gradle/libs.versions.toml [plugins]: {plugin}")
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")

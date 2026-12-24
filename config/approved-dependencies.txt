@@ -38,3 +38,15 @@ androidx.profileinstaller:profileinstaller                   D-060 installs the 
 androidx.benchmark:benchmark-macro-junit4                    D-060 startup-profile generation only (baselineprofile module, CI emulator)
 androidx.test.uiautomator:uiautomator                        D-060 startup-profile generation only
 com.google.firebase:firebase-messaging                       D-103 silent config push only (owner decision D-102 of 2026-12-14)
+# Build plugins (plugin ids, D-270): each is an entry of gradle/libs.versions.toml [plugins]; the privacy gate fails a
+# plugin applied anywhere that is not listed here, and a listed one that the catalogue does not hold.
+com.android.application                                      D-270 build plugin (catalogue: android-application)
+com.android.library                                          D-270 build plugin (catalogue: android-library)
+com.android.test                                             D-270 build plugin (catalogue: android-test)
+org.jetbrains.kotlin.multiplatform                           D-270 build plugin (catalogue: kotlin-multiplatform)
+org.jetbrains.kotlin.android                                 D-270 build plugin (catalogue: kotlin-android)
+org.jetbrains.kotlin.plugin.compose                          D-270 build plugin (catalogue: kotlin-compose)
+org.jetbrains.kotlin.plugin.serialization                    D-270 build plugin (catalogue: kotlin-serialization)
+io.gitlab.arturbosch.detekt                                  D-270 build plugin (catalogue: detekt)
+io.github.takahirom.roborazzi                                D-270 build plugin (catalogue: roborazzi)
+androidx.baselineprofile                                     D-270 build plugin (catalogue: androidx-baselineprofile)

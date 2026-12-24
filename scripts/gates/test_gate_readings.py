@@ -7,6 +7,7 @@ import pathlib
 import inspect
 import io
 import tempfile
+import tomllib
 import unittest
 
 import common
@@ -854,6 +855,71 @@ class ReVerifyRound10Test(unittest.TestCase):
         took(1)  # warm
         small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
         self.assertLess(large / small, 8.0, (small, large))
+
+
+class D270PluginIdTest(unittest.TestCase):
+    """D-270 (#209 Part B, F2's second half): every plugin id is approved, and every approved one is a catalogue entry."""
+
+    CATALOGUE = '[libraries]\n[plugins]\nandroid-application = { id = "com.android.application", version = "8" }\n'
+    APPROVED = "com.android.application   D-270 build plugin\n"
+
+    def gate(self, files: dict) -> tuple:
+        base = {"gradle/libs.versions.toml": self.CATALOGUE, "config/approved-dependencies.txt": self.APPROVED}
+        base.update(files)
+        return run_main(privacy_gate, base)
+
+    def test_an_approved_plugin_through_its_alias_passes(self):
+        code, out = self.gate({"build.gradle.kts": "plugins {\n    alias(libs.plugins.android.application) apply false\n}\n"})
+        self.assertFalse(code, out)
+        self.assertIn("Privacy gate: passed", out)
+
+    def test_a_plugin_not_approved_fails_in_every_form(self):
+        for name, text in (("build.gradle.kts", 'plugins {\n    id("com.example.evil") version "1"\n}\n'),
+                           ("app/build.gradle", "plugins {\n    id 'com.example.evil'\n}\n"),
+                           ("settings.gradle.kts", 'plugins {\n    id("com.example.evil")\n}\n'),
+                           ("app/build.gradle", "apply plugin: 'com.example.evil'\n"),
+                           ("app/build.gradle.kts", 'apply(plugin = "com.example.evil")\n'),
+                           ("app/build.gradle.kts", 'plugins {\n    id("com.example.\\u0065vil")\n}\n'),
+                           ("gradle/extra.toml", '[plugins]\nevil = { id = "com.example.evil", version = "1" }\n'),
+                           ("gradle/extra.toml", '[plugins]\nevil = "com.example.evil:1"\n')):
+            with self.subTest(name=name, text=text):
+                code, out = self.gate({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn("build plugin not approved: com.example.evil", out)
+        code, out = self.gate({"build.gradle.kts": 'plugins {\n    kotlin("kapt")\n}\n'})
+        self.assertIn("build plugin not approved: org.jetbrains.kotlin.kapt", out)
+        # A catalogue's plugin not approved fails even if nothing applies it, and through its alias.
+        code, out = self.gate({"gradle/libs.versions.toml": self.CATALOGUE + 'evil = { id = "com.example.evil" }\n',
+                               "build.gradle.kts": "plugins {\n    alias(libs.plugins.evil)\n}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("build plugin not approved: com.example.evil", out)
+
+    def test_an_alias_no_catalogue_holds_fails(self):
+        code, out = self.gate({"build.gradle.kts": "plugins {\n    alias(libs.plugins.nowhere.to.be)\n}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("build.gradle.kts: plugin alias that no catalogue's [plugins] holds: nowhere.to.be", out)
+
+    def test_an_approved_plugin_the_catalogue_lacks_fails(self):
+        code, out = self.gate({"config/approved-dependencies.txt": self.APPROVED + "com.example.other   D-270\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("approved plugin not in gradle/libs.versions.toml [plugins]: com.example.other", out)
+
+    def test_kotlin_in_dependencies_is_a_library_not_a_plugin(self):
+        code, out = self.gate({"build.gradle.kts": 'dependencies {\n    implementation(kotlin("stdlib"))\n}\n'})
+        self.assertNotIn("build plugin", out)
+
+    def test_a_tracker_plugin_fails_approved_or_not(self):
+        code, out = self.gate({"config/approved-dependencies.txt": self.APPROVED + "io.sentry.android.gradle   D-1\n",
+                               "build.gradle.kts": 'plugins {\n    id("io.sentry.android.gradle")\n}\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("tracking or analytics plugin: io.sentry.android.gradle", out)
+
+    def test_the_repository_lists_exactly_its_ten_plugins(self):
+        approved = privacy_gate.listed(privacy_gate.APPROVED)
+        tables = tomllib.loads(privacy_gate.TOML.read_text())
+        ids = set(privacy_gate.catalogue_plugins(tables)[0].values())
+        self.assertEqual({a for a in approved if ":" not in a}, ids)
+        self.assertEqual(10, len(ids))
 
 
 if __name__ == "__main__":
