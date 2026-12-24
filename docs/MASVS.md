@@ -205,7 +205,8 @@ What is in place:
   window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`, `AT/StartResealHolderTest.kt`); a
   window's kept lock survives its remake and another window's unlock; the lock button asks again after a system cancel
   (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`); a seal that fails after a new key writes
-  nothing, never the session in the clear (`AT/platform/SessionSealTest.kt`). A start's pending lock is decided with the screen as it is
+  nothing, never the session in the clear (`AT/platform/SessionSealTest.kt`). The open card checkouts are sealed in the same hold as a new
+  key, so another window's lock just after it never drops them (D-261, `AT/platform/SessionSealTest.kt`). A start's pending lock is decided with the screen as it is
   when its effect runs, so a session read just after the first frame never shows unlocked (a fault found on main, D-249;
   `AT/LockButtonTest.kt`, pinned in `AT/TwoPromptsTest.kt`). The registry of
   windows is in memory only and fails closed: a new process starts with the key closed.
