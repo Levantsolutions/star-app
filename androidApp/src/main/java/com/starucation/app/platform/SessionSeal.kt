@@ -34,6 +34,7 @@ internal class SessionSeal(
         fun putBackSealed(sealed: String?)
 
         object None : Carried {
+            // Never sealed under: None carries nothing, so its value is always null.
             override val name = ""
             override fun takeOut(): String? = null
             override fun putBack(plain: String?) = Unit
