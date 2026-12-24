@@ -403,7 +403,9 @@ class ChildSafetyGateTest(unittest.TestCase):
         for src in cut:
             with self.subTest(src=src):
                 self.assertIn(1, lines(src), gate.check_source(src))
-        self.assertEqual([1], lines('val f = File(dir, "report.pdf"\n)\n'))  # the cost: an allowable finding
+        # Round 6's cost, a safe call cut before its `)` read as an allowable finding, is gone: a cut call is read whole
+        # (D-247, item 1).
+        self.assertEqual([], lines('val f = File(dir, "report.pdf"\n)\n'))
         self.assertEqual([], lines('val f = File(dir, "report.pdf")\n'))
         # A2: a header is names only; `import` is a soft keyword, so code after it on its line is checked.
         for src, line in (("/* save */ import (File(dir,child.name))\n", 1), ("import\t(File(dir,child.name))\n", 1),
@@ -483,9 +485,16 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([1], lines(src))
         for src in ("  import android.util.Log\n", "import a.B ; import android.util.Log\n", "import android.util.Log  ;  \n",
-                    "import android.util.Log\t\n", "import android.util.Log as AndroidLog\n", "import timber.log.Timber.*\n"):
+                    "import android.util.Log\t\n", "import a.b.C as D\n", "import timber.log.*\n"):
             with self.subTest(src=src):
                 self.assertEqual([], lines(src))
+        # Still read as headers, but since D-247 (items 3, 15) an alias of a log class and a star import of Timber's
+        # members are findings of their own: `AndroidLog.d(` and a bare `d(` are calls no line check sees.
+        for src in ("import android.util.Log as AndroidLog\n", "import timber.log.Timber.*\n"):
+            with self.subTest(src=src):
+                found = gate.check_source(src)
+                self.assertEqual([1], [n for n, _, _ in found])
+                self.assertTrue(all("import" in p for _, _, p in found), found)
 
     def test_round_8_kotlin_error_call_widths_header_leads_and_names(self):
         lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
@@ -927,3 +936,196 @@ class ChildSafetyGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class D247Test(unittest.TestCase):
+    """D-247: the D-240 row's items 1 to 17, each planted beside a safe twin; each fails without its fix."""
+
+    @staticmethod
+    def found(src: str) -> list:
+        return sorted({(n, p) for n, _, p in gate.check_source(src) + gate.exception_problems(src)})
+
+    def lines(self, src: str) -> list:
+        return sorted({n for n, _ in self.found(src)})
+
+    def test_1_14_a_call_cut_over_lines_is_read_whole(self):
+        for src in ("val f = File(\n    dir,\n    child.name,\n)\n", "val f = File(\n    dir, child.name)\n",
+                    "val f = java.io.File(\n    dir, child.name)\n", "val f = File(dir\n    , child.name)\n",
+                    "val t = File.createTempFile(\n    child.name, \".pdf\")\n",
+                    "val ch = NotificationChannel(\n    \"c\",\n    child.name,\n    3)\n",
+                    "val ch = NotificationChannelCompat.Builder(\n    \"c\", 3)\n", "b.setContentText(\n    child.name)\n",
+                    "b\n    .setContentTitle(\n        child.name)\n", "val p = Multipart.singleFile(\n    \"file\", child.name, m, b)\n",
+                    "val p = FilePart(\n    child.name, m, b)\n", "openInBrowser(\n    ctx,\n    origin + \"/p/\" + child.name)\n"):
+            with self.subTest(src=src):
+                want = [2] if src.startswith("b\n") else [1]
+                self.assertEqual(want, self.lines(src), self.found(src))
+        for src in ("val f = File(\n    dir,\n    \"report.pdf\",\n)\n", "val f = File(\n    dir, UUID.randomUUID().toString())\n",
+                    "b.setContentText(\n    getString(R.string.new_mark))\n", "openInBrowser(\n    ctx, \"$origin/privacy\")\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src))
+        # A trailing comma adds no argument, on one line too (missed on main: three arguments, so no check).
+        self.assertEqual([1], self.lines("val f = File(dir, child.name,)\n"))
+        # The finding is at the call's first line, and a later finding in it is not reported twice.
+        self.assertEqual([(2, "file name not from a fixed pattern: child.name")],
+                         self.found("fun f() {\n    File(\n        dir, child.name)\n}\n"))
+
+    def test_17_a_cut_calls_key_is_the_whole_call(self):
+        a = gate.check_source('val f = File(dir, "r-"\n    + child.name)\n')
+        b = gate.check_source('val f = File(dir, "r-"\n    + child.className)\n')
+        self.assertEqual(1, len(a))
+        self.assertEqual('val f = File(dir, "r-" + child.name)'.replace("val f = ", ""), a[0][1])
+        self.assertNotEqual(a[0][1], b[0][1])  # one key no longer allows both calls cut on the same line
+
+    def test_17_an_entry_for_a_cut_call_ends_when_a_later_line_changes(self):
+        src = 'fun f() {\n    File(dir, "r-"\n        + child.name)\n}\n'
+        key = 'File(dir, "r-" + child.name)'
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "config").mkdir()
+            (root / "config" / "child-safety-allow.txt").write_text(f"androidApp/src/main/A.kt|{key}|test\n")
+            saved = gate.tracked_files, gate.ALLOW_FILE
+            try:
+                for body, want in ((src, 0), (src.replace("child.name", "child.nickname"), 1)):
+                    path = root / "androidApp/src/main/A.kt"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(body)
+                    gate.tracked_files, gate.ALLOW_FILE = (lambda: [path]), root / "config" / "child-safety-allow.txt"
+                    import common
+                    saved_root, common.ROOT = common.ROOT, root
+                    try:
+                        with self.subTest(body=body):
+                            code = None
+                            import contextlib, io
+                            with contextlib.redirect_stdout(io.StringIO()):
+                                try:
+                                    gate.main()
+                                except SystemExit as e:
+                                    code = e.code
+                            self.assertEqual(want, code or 0)
+                    finally:
+                        common.ROOT = saved_root
+            finally:
+                gate.tracked_files, gate.ALLOW_FILE = saved
+
+    def test_2_url_text_over_lines(self):
+        for src in ('val u = "https://x?who=${\n    child.name}"\n', 'val u = "https://x?name="\n    + child.name\n',
+                    'val u = "https://x?name="\n    .plus(child.name)\n', 'val u = """\n?name=\n${child.name}"""\n',
+                    'val u = "https://x?name=%s".format(child.name)\n', 'val u = String.format("https://x?name=%s", child.name)\n',
+                    'val u = "https://x?$KEY=${child.name}"\n', 'val u = "https://x?${KEY}=${child.name}"\n',
+                    'api.call(X, t, query = "q="\n    + child.name)\n'):
+            with self.subTest(src=src):
+                self.assertTrue(any("URL query" in p for _, p in self.found(src)), self.found(src))
+        for src in ('val u = "https://x?id=${\n    pupil.id}"\n', 'val u = "https://x?id="\n    + pupil.id\n',
+                    'val u = "https://x?id=%s".format(pupil.id)\n', 'val u = String.format(Locale.ROOT, "https://x?id=%s", id)\n',
+                    'val u = "https://x?$KEY=$id"\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.found(src))
+
+    def test_3_15_16_aliases_references_and_static_imports(self):
+        for src in ("import kotlin.io.println as say\n", "import java.io.File as Doc\n", "import android.util.Log as L\n",
+                    "import java.lang.IllegalStateException as Oops\n", "import java.lang.System.out\n",
+                    "import java.lang.System.*\n", "import android.util.Log.d\n", "import timber.log.Timber.Forest.d\n",
+                    "val say = ::println\n", "val l = Log::d\n", "val w = System.out::println\n", "val f = ::File\n",
+                    "val e = ::IllegalStateException\n", "typealias Oops = IllegalStateException\n",
+                    "typealias Doc = java.io.File\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("import androidx.compose.ui.semantics.Role as SemanticsRole\n", "import kotlin.io.println\n",
+                    "import android.util.Log\n", "val now = System::currentTimeMillis\n", "val t = ::told\n",
+                    "typealias PageOpener = suspend (ByteArray) -> Unit\n", "val c = a.b::c\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_4_a_header_after_code_is_code(self):
+        self.assertEqual([2], self.lines("fun f() = 1\nimport java.lang.System.out\n"))
+        self.assertEqual([1], self.lines("import java.lang.System.out\n"))  # a header now, with its own finding
+        # `import android.util.Log` is a finding only when read as code: after code it is, after a file annotation not.
+        self.assertEqual([2], self.lines("val x = 1\nimport android.util.Log\n"))
+        self.assertEqual([], self.lines('@file:JvmName("X")\npackage p\nimport android.util.Log\n'))
+        self.assertEqual([], self.lines('@file:Suppress("A", "B")\n\n// note\npackage p\nimport android.util.Log\n'))
+        self.assertFalse(gate.HEADER_LINE.fullmatch("import .x"))
+
+    def test_5_rule_reach(self):
+        for src in ('val t = java.io.File.createTempFile(child.name, ".pdf")\n', 'val f = File("${dir.path}/$x.pdf")\n',
+                    'val f = File("${dir.path}/${child.name}")\n', "val f = File(pupil.name)\n",
+                    "val f = dir.resolve(child.name)\n", "val f = dir.resolveSibling(child.name)\n",
+                    'val f = java.nio.file.Files.createTempFile(dir, child.name, ".pdf")\n',
+                    'val f = Files.createTempFile(child.name, ".pdf")\n', "val f = File(dir, pupilFile.name)\n",
+                    "val f = File(dir, childTarget.name)\n", "val f = File(dir, pupilFile(child).name)\n",
+                    "val f = File(dir, file(child).name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val f = File("${dir.path}/report.pdf")\n', 'val f = Files.createTempFile("cap-", ".jpg")\n',
+                    'val f = Files.createTempFile(dir, "cap-", ".jpg")\n', 'val f = dir.resolve("config.json")\n',
+                    "val f = File(dir, file(name).name)\n", "val f = File(dir, pdfFile.name)\n", 'val f = File("/tmp/x")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_6_an_escaped_dollar_with_braces(self):
+        self.assertEqual([1], self.lines('val f = File(dir, "\\${stableHash($p)}.pdf")\n'))
+        self.assertEqual([1], self.lines('val f = File(dir, """\\${child.name}.pdf""")\n'))
+        self.assertEqual(["stableHash($p)", "p"], gate.templates('"\\${stableHash($p)}"'))
+        self.assertEqual(["stableHash(p)"], gate.templates('"\\\\${stableHash(p)}"'))  # `\\` then a real template
+        self.assertEqual([], self.lines('val f = File(dir, "${stableHash(p)}.pdf")\n'))
+
+    def test_7_many_values_on_one_line_cost_about_one_pass(self):
+        appended = "val u = " + " + ".join(f'"&k{i}=" + v{i}Id' for i in range(500)) + "\n"
+        separate = "val u = " + " + ".join(f'"&k{i}=$v{i}Id"' for i in range(5000)) + "\n"
+        for src, bound in ((appended, 1.0), (separate, 3.0)):  # main took about 21 s for the first
+            start = time.monotonic()
+            self.assertEqual([], gate.check_source(src))
+            self.assertLess(time.monotonic() - start, bound)
+        start = time.monotonic()
+        found = gate.check_source(appended.replace("v499Id", "child.name"))
+        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertEqual(1, len(found))
+
+    def test_10_a_plus_with_no_blanks_splits_text(self):
+        for src in ('val f = File(dir, "r-"+pupil.name+".pdf")\n', 'val t = File.createTempFile("r-"+child.name, ".pdf")\n',
+                    'throw IllegalStateException("bad "+note)\n', 'throw IllegalStateException("bad"+ note)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        self.assertEqual(['"r-"', "pupil.name", '".pdf"'], gate.plus_parts('"r-"+pupil.name+".pdf"'))
+        self.assertEqual(['"a+b"', "x"], gate.plus_parts('"a+b"+x'))
+        self.assertEqual(['f(a+b)', '"${a+b}"'], gate.plus_parts('f(a+b)+"${a+b}"'))
+        self.assertEqual([], self.lines('val f = File(dir, "r-"+UUID.randomUUID().toString()+".pdf")\n'))
+
+    def test_11_every_url_key_is_judged(self):
+        for key in ("filter[name]", "who-is", "w.ho", "a%5Bb%5D"):
+            with self.subTest(key=key):
+                self.assertEqual([1], self.lines(f'val u = "https://x?{key}=${{child.name}}"\n'))
+                self.assertEqual([1], self.lines(f'val u = "https://x?{key}=" + child.name\n'))
+                self.assertEqual([], self.lines(f'val u = "https://x?{key}=$id"\n'))
+
+    def test_12_notification_text_outside_the_five_setters(self):
+        for src in ("b.setStyle(NotificationCompat.BigTextStyle().bigText(child.name))\n",
+                    "s.addLine(child.name)\n", "s.setBigContentTitle(child.name)\n", "s.setSummaryText(child.name)\n",
+                    "s.setConversationTitle(child.name)\n", "b.addAction(R.drawable.x, child.name, pi)\n",
+                    "val a = NotificationCompat.Action.Builder(icon, child.name, pi)\n",
+                    "val a = Action.Builder(icon, child.name, pi)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("s.bigText(getString(R.string.mark))\n", "b.addAction(action)\n",
+                    "b.addAction(R.drawable.x, getString(R.string.open), pi)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src))
+
+    def test_13_kid_is_no_id(self):
+        for value in ("kid", "kids", "child.kid", "paid", "void"):
+            with self.subTest(value=value):
+                self.assertTrue(gate.bad_url_value(value))
+        for value in ("id", "ids", "Id", "ID", "classId", "pupilIds", "kidId", "pupil_id", "a.b.childId"):
+            with self.subTest(value=value):
+                self.assertFalse(gate.bad_url_value(value))
+
+    def test_16_throwables_rule_5_did_not_read(self):
+        for src in ('throw java.io\n    .IOException("x ${child.name}")\n', 'throw java\n    .io.IOException("x ${child.name}")\n',
+                    'throw `java`.io.IOException("x ${child.name}")\n', 'throw `Bad Exception`("x ${child.name}")\n',
+                    'throw java.lang.InternalError("x ${child.name}")\n', 'throw OutOfMemoryError("x ${child.name}")\n',
+                    'throw kotlin.`Error`("x ${child.name}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('fun f() = onError("x $p")\n', "val r = Problem.Error(r.error)\n", 'val e = showError("x $p")\n',
+                    'throw java.lang.InternalError("fixed")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
