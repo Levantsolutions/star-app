@@ -47,13 +47,15 @@ LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\(|Log\.wtf\(|println
 
 NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText", "setContentInfo")
 FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|'
-                        r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*\w+(,\s*\w+)?\))|(R\.string\.\w+))\s*$')
+                        r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*(?P<count>\w+)(,\s*(?P=count))?\))|(R\.string\.\w+))\s*$', re.ASCII)
 
-# The safe patterns judge ASCII only (re.ASCII): template names are read with Python's Unicode tables, which take more
-# letters than Kotlin 2.0.21's, so a name holding a non-ASCII character is never judged safe (D-240 round 4).
+# The safe patterns (FIXED_TEXT, SAFE_NAME_PART, SAFE_URL_VALUE, FIXED_WEB) judge ASCII only (re.ASCII): template names
+# are read with Python's Unicode tables, which take more letters than Kotlin 2.0.21's, so a name holding a non-ASCII
+# character is never judged safe (D-240 rounds 4 and 5). A plural's format argument must be its count (round 5), and
+# only a name that is a file or target (`pdfFile`, `file`, `target`) is a file already built (round 5).
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
-    r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
+    r'(System\.currentTimeMillis\(\))|((\w*File|file|target|\w*Target)(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
 # Kotlin's names: a letter (Unicode Lu, Ll, Lt, Lm, Lo) or `_`, then letters, `_` and decimal digits (Nd). Python's
 # `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review). Its
 # letters still follow the running Python's Unicode tables, newer than Kotlin's: so the safe patterns judge ASCII only.
@@ -91,7 +93,7 @@ EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exc
                             r"NotImplementedError|error|TODO)\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
-                       r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
+                       r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$', re.ASCII)
 
 
 def calls(line: str, name: str, plain: str):
@@ -174,12 +176,17 @@ def code_only(text: str) -> str:
     return _read(text)[0]
 
 
+# A line that is an import or package header and nothing else (round 5: code after `;` on such a line, or a raw
+# string's line that starts with `import `, is still checked). The blanked view has the lead (a mark) blanked.
+HEADER_LINE = re.compile(r"\s*(import|package)\s+[^\s;]+(\s+as\s+[^\s;]+)?\s*;?\s*")
+
+
 def reading_faults(text: str) -> list:
     """Where [text] reaches a state that Kotlin that compiles never reaches (D-240 review): a line break inside a
     one-quote string's text, or the file's end inside a string, a raw string, a template or a block comment. Each is
     (line, what): the line where that string, template or comment began. The reader is then out of step with Kotlin,
     so the gate fails the file rather than trust its reading (fail closed)."""
-    return _read(text)[1]
+    return list(_read(text)[1])  # a copy: the reading is cached (round 5)
 
 
 # What Kotlin skips at a file's start: a byte-order mark, then a first-line shebang (`#!/usr/bin/env kotlin`). Kotlin
@@ -692,7 +699,7 @@ def check_source(text: str) -> list:
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
     out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
-        if not line.strip() or raw.lstrip("\ufeff").strip().startswith(("import ", "package ")):
+        if not line.strip() or HEADER_LINE.fullmatch(plain):  # judged on the blanked view (round 5)
             continue
         out += [(n, raw.strip(), p) for p in check_line(line, plain)]
     return sorted(set(out), key=lambda f: (f[0], f[2]))
