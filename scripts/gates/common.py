@@ -35,7 +35,9 @@ def finish(name: str, problems: list[str]) -> None:
 
 
 _U_ESCAPE = re.compile(r"\\u+([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})")
-_CHAR_REF = re.compile(r"&#(?:[xX][0-9A-Fa-f]+|\d+);")
+_CHAR_REF = re.compile(r"&#(?:[xX][0-9A-Fa-f]{1,8}|\d{1,10});")  # bounded: a longer one is no character
+# Invisible besides category Cf: the combining grapheme joiner, variation selectors, Hangul fillers, the braille blank.
+_INVISIBLE = re.compile("[\u034f\ufe00-\ufe0f\u115f\u1160\u3164\uffa0\u2800\U000e0100-\U000e01ef]")
 
 
 def decoded(text: str) -> str:
@@ -43,6 +45,8 @@ def decoded(text: str) -> str:
     resources) and XML character references (`&#97;`, `&#x61;`) read, invisible format characters (zero-width space
     and joiner, soft hyphen, BOM, direction marks) removed, and compatibility forms (fullwidth letters) folded by NFKC.
     For the whole-text checks, beside the text as written: a word hidden in either is found."""
+    if text.isascii() and "\\u" not in text and "\\U" not in text and "&#" not in text:
+        return text  # nothing to read differently (most files): fast
     def unescape(m):
         try:
             return chr(int(m.group(1) or m.group(2), 16))
@@ -50,5 +54,5 @@ def decoded(text: str) -> str:
             return m.group(0)
     text = _U_ESCAPE.sub(unescape, text)
     text = _CHAR_REF.sub(lambda m: html.unescape(m.group(0)), text)
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = _INVISIBLE.sub("", "".join(ch for ch in text if unicodedata.category(ch) != "Cf"))
     return unicodedata.normalize("NFKC", text)

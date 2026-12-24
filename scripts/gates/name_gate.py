@@ -41,13 +41,19 @@ def _contains(text: str) -> bool:
 
 def binary_contains_word(data: bytes) -> bool:
     # Font name tables and some binary formats store text as UTF-16, so also check with the zero bytes removed.
-    return contains_word(data.decode("latin-1")) or contains_word(data.replace(b"\x00", b"").decode("latin-1"))
+    return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
 def encoding_problems(path, text: str | None) -> list:
     """A file that is not UTF-8 and not a known binary kind (D-243): every gate would skip it unread."""
-    if text is None and path.exists() and path.suffix.lower() not in BINARY_SUFFIXES:
-        return [f"{rel(path)}: not UTF-8 text, so every gate would skip it; save it as UTF-8"]
+    if path.suffix.lower() in BINARY_SUFFIXES or not path.exists():
+        return []
+    if text is None:
+        return [f"{rel(path)}: not UTF-8 text, so every gate would skip it; save it as UTF-8 (or, if it is a binary kind, "
+                f"add its suffix to BINARY_SUFFIXES)"]
+    if "\x00" in text:
+        # UTF-16 without a BOM can be valid UTF-8 byte for byte, with a NUL between letters (review, D-243).
+        return [f"{rel(path)}: text with NUL characters (UTF-16?), which every gate would misread; save it as UTF-8"]
     return []
 
 
@@ -63,6 +69,8 @@ def main() -> None:
             problems.append(f"path contains the earlier name: {rel(path)}")
         text = read_text(path)
         problems += encoding_problems(path, text)
+        if text is not None and "\x00" in text and binary_contains_word(text.encode("utf-8")):
+            problems.append(f"file with NUL characters contains the earlier name: {rel(path)}")
         if text is None:
             data = path.read_bytes() if path.exists() else b""
             if binary_contains_word(data):

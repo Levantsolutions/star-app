@@ -29,6 +29,10 @@ class DecodedTest(unittest.TestCase):
         self.assertEqual("abcdefgh", common.decoded("a\\u0062c&#100;&#x65;f\u200bg\uff48"))
         self.assertEqual("plain text, Arabic العائلة", common.decoded("plain text, Arabic العائلة"))
         self.assertEqual("\\uZZZZ", common.decoded("\\uZZZZ"))
+        self.assertEqual("a", common.decoded("\\uuuu0061"))  # Java allows any number of u
+        self.assertEqual("ab", common.decoded("a\u034fb\ufe0f\u3164\u2800"))  # invisible, outside category Cf
+        long_ref = "&#" + "9" * 5000 + ";"
+        self.assertEqual(long_ref, common.decoded(long_ref))  # no crash on a reference too long to be a character
 
 
 class StringsGateReadingTest(unittest.TestCase):
@@ -101,9 +105,20 @@ class NameGateReadingTest(unittest.TestCase):
             image.write_bytes(b"\x89PNG\xff")
             self.assertTrue(name_gate.encoding_problems(text, common.read_text(text)))
             self.assertEqual([], name_gate.encoding_problems(image, common.read_text(image)))
+            bare = pathlib.Path(d) / "y.kt"  # UTF-16 without a BOM: valid UTF-8 byte for byte, a NUL between letters
+            bare.write_bytes("val a = 1".encode("utf-16-le"))
+            self.assertTrue(name_gate.encoding_problems(bare, common.read_text(bare)))
+            fine = pathlib.Path(d) / "z.kt"
+            fine.write_text("val a = 1 // العائلة", encoding="utf-8")
+            self.assertEqual([], name_gate.encoding_problems(fine, common.read_text(fine)))
 
 
 class NoAiGateReadingTest(unittest.TestCase):
+    def test_a_key_in_escapes_is_found(self):
+        key = "sk-" + "A1b2" * 6
+        escaped = "".join(f"\\u{ord(c):04x}" for c in key)
+        self.assertTrue(no_ai_gate.file_problems("shared/src/commonMain/X.kt", "X.kt", f'val k = "{escaped}"'))
+
     def test_an_endpoint_in_escapes_is_found(self):
         host = base64.b64decode(no_ai_gate.SOURCE_PATTERNS_B64[1]).decode()
         escaped = "".join(f"\\u{ord(c):04x}" for c in host)
@@ -115,16 +130,23 @@ class PrivacyGateReadingTest(unittest.TestCase):
     def test_libraries_in_every_form_are_read(self):
         toml = ("a = { module = 'g.one:a' }\nb = { name = \"b\", group = \"g.two\", version = \"1\" }\n"
                 "c = { group = 'g.three', name = 'c' }\nd = { module = \"g.four:d\" }\n")
-        self.assertEqual(["g.one:a", "g.four:d", "g.three:c", "g.two:b"], privacy_gate.catalogue_modules(toml))
-        kts = 'implementation(group = "g.five", name = "e", version = "1")\nimplementation("g.six:f:1")'
-        self.assertEqual(["g.six:f", "g.five:e"], privacy_gate.script_modules(kts))
+        self.assertEqual(["g.one:a", "g.four:d", "g.three:c", "g.two:b"], privacy_gate.catalogue_modules("[libraries]\n" + toml))
+        # As TOML reads it: keys apart or in any order, the short form, a multi-line string, a quoted key.
+        toml = ("[libraries]\ne = { name = \"e\", version = \"1\", group = \"g.e\" }\nf = \"g.f:f:1.0\"\n"
+                "g = { \"module\" = \"\"\"g.g:g\"\"\" }\nh = { group = \"g.h\", version.ref = \"v\", name = \"h\" }\n")
+        self.assertEqual(["g.e:e", "g.f:f", "g.g:g", "g.h:h"], sorted(privacy_gate.catalogue_modules(toml)))
+        self.assertTrue(any("unreadable" in m for m in privacy_gate.catalogue_modules("[libraries]\nx = { version = \"1\" }\n")))
+        kts = 'implementation(group = "g.five", name = "e", version = "1")\nimplementation("g.six:f:1")\nimplementation(name = "n", group = "g.seven")'
+        self.assertEqual(["g.six:f", "g.five:e", "g.seven:n"], privacy_gate.script_modules(kts))
 
     def test_a_library_file_in_the_repo_fails(self):
-        self.assertTrue(privacy_gate.library_file_problems(["androidApp/libs/tracker.aar", "libs/x.jar"]))
+        for path in ("androidApp/libs/tracker.aar", "libs/x.jar", "src/main/jniLibs/arm64-v8a/libtrack.so", "x.klib", "Y.AAR"):
+            with self.subTest(path=path):
+                self.assertTrue(privacy_gate.library_file_problems([path]))
         self.assertEqual([], privacy_gate.library_file_problems(["gradle/wrapper/gradle-wrapper.jar", "a.kt"]))
 
     def test_a_card_number_with_other_spaces_is_found(self):
-        for sep in ("\u00a0", "\u2009", "\u202f", "\u2011"):
+        for sep in ("\u00a0", "\u2009", "\u202f", "\u2011", "\u2014", "\u2212"):
             with self.subTest(sep=hex(ord(sep))):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
@@ -141,6 +163,17 @@ class OsvGateReadingTest(unittest.TestCase):
             self.assertIn("127", why)
             tool.write_text('#!/bin/sh\necho \'{"results": []}\'\nexit 0\n')
             self.assertEqual((0, ""), osv_gate.scan(str(tool), [pathlib.Path(d) / "gradle.lockfile"]))
+            # No shipped dependency fails the gate itself, before any scan (the configuration names changed).
+            saved_shipped, saved_scanner = osv_gate.SHIPPED, osv_gate.scanner
+            lock = pathlib.Path(d) / "x.lockfile"
+            lock.write_text("a:b:1=debugRuntimeClasspath\nempty=\n", encoding="utf-8")
+            osv_gate.SHIPPED, osv_gate.scanner = {str(lock): {"releaseRuntimeClasspath"}}, lambda: str(tool)
+            try:
+                with self.assertRaises(SystemExit) as stop:
+                    osv_gate.main()
+                self.assertEqual(1, stop.exception.code)
+            finally:
+                osv_gate.SHIPPED, osv_gate.scanner = saved_shipped, saved_scanner
 
     def test_no_shipped_dependency_fails(self):
         saved = osv_gate.SHIPPED

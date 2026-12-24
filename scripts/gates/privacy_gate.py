@@ -12,6 +12,7 @@
 """
 import argparse
 import re
+import tomllib
 import xml.etree.ElementTree as ET
 
 from common import ROOT, decoded, finish, read_text, rel, tracked_files
@@ -56,8 +57,9 @@ GROUP_NAME = re.compile(r'''\bgroup\s*=\s*(["'])([^"']+)\1\s*,\s*name\s*=\s*(["'
 NAME_GROUP = re.compile(r'''\bname\s*=\s*(["'])([^"']+)\1\s*,\s*group\s*=\s*(["'])([^"']+)\3''')
 # A build script's named form: implementation(group = "g", name = "a", version = "v") (D-243).
 KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+)"')
+KTS_NAME_GROUP = re.compile(r'\bname\s*=\s*"([^"$]+)"\s*,\s*group\s*=\s*"([^"$]+)"')
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
-LIBRARY_FILE = re.compile(r"\.(jar|aar)$")
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib)$", re.I)
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -112,7 +114,7 @@ def manifest_permissions(path):
 # them, that passes the Luhn check counts as a card number.
 CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
-CARD_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013-]"
+CARD_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]"
 CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"?\d){12,18}(?![\d.])")
 
 
@@ -139,12 +141,26 @@ def catalogue_modules(toml: str) -> list:
     """The libraries in the version catalogue: `module =`, or `group =` and `name =` in either order, with basic or
     literal TOML strings (D-243)."""
     out = [m[1] for m in MODULE.findall(toml)] + [f"{m[1]}:{m[3]}" for m in GROUP_NAME.findall(toml)]
-    return out + [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
+    out += [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
+    # And as TOML itself reads it (review, D-243): keys in any order and place, the short form "g:a:v", any string
+    # form. A file TOML cannot read fails the gate here (fail closed). Kept beside the patterns, so only more is read.
+    for entry in tomllib.loads(toml).get("libraries", {}).values():
+        if isinstance(entry, str):
+            out.append(":".join(entry.split(":")[:2]))
+        elif isinstance(entry, dict):
+            if isinstance(entry.get("module"), str):
+                out.append(entry["module"])
+            elif isinstance(entry.get("group"), str) and isinstance(entry.get("name"), str):
+                out.append(f"{entry['group']}:{entry['name']}")
+            else:
+                out.append(f"unreadable catalogue entry: {sorted(entry)}")
+    return list(dict.fromkeys(out))
 
 
 def script_modules(kts: str) -> list:
     """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
-    return DIRECT.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+    return (DIRECT.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)])
 
 
 def library_file_problems(paths: list) -> list:

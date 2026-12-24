@@ -149,7 +149,7 @@ def hard_coded_lines(text: str) -> list[int]:
             start, depth, k = m.end(), 0, m.end()
             close = m.group(1)
             while k < len(plain):
-                if plain.startswith("${", k) and plain[k - 1:k] != "\\":
+                if plain.startswith("${", k):  # an escaped `\$` is blanked in [plain], so this is a template
                     depth, k = depth + 1, k + 2
                     continue
                 if depth and plain[k] == "}":
