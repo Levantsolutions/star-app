@@ -142,7 +142,7 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                     PrivateTextInput(cutGuard) {
                         key(ConcernDraft.generation) {
                         OutlinedTextField(
-                            value = text, onValueChange = { if (cutGuard.allows(text, it)) ConcernDraft.update(ConcernText.limit(it)) },
+                            value = text, onValueChange = { cutGuard.pass(text, it) { new -> ConcernDraft.update(ConcernText.limit(new)) } },
                             placeholder = { Text(stringResource(R.string.concern_hint), color = StarColors.textMuted) },
                             isError = bad, minLines = 5, readOnly = sending,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),

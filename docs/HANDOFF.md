@@ -93,6 +93,12 @@ Owner items (only the owner can do these):
 
 - Answer the upgrade question: AGP 9, Gradle 9.6, Kotlin, Compose. This unblocks #173 and #174.
 - Run the device test round in HANDOFF's known issues (app lock on Android 9/10 and 14, TalkBack, Android 16 rendering), on a Dev build when you ask for one.
+  - D-228 (Compose 1.11), Unverified until the device round:
+    - a private field's text menu shows only Paste and Select all (no Cut, Copy, Translate or other apps, no suggested actions);
+    - Ctrl+X and the Cut key on a hardware keyboard do nothing in a private field;
+    - Ctrl+Z after a refused cut does not bring back a deleted text;
+    - a refused cut while the keyboard is composing a word (Gboard, and one Arabic layout) keeps the text.
+    - with TalkBack, a refused cut keeps TalkBack's place, and the keyboard opening on the field made again is acceptable.
 - Add the Firebase secrets `STARUCATION_FCM_*` and `STARUCATION_DEV_FCM_*`. Provide the app-config signing keys and a Dev address the app can reach.
 - On the Control Plane, set the native sign-in and pupil switches.
 - Publish assetlinks and apple-app-site-association on the app's own website.

@@ -1,0 +1,220 @@
+package com.starucation.app
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.LayoutDirection
+import com.starucation.app.ui.components.PrivateTextInput
+import com.starucation.app.ui.theme.StarTheme
+import com.starucation.app.ui.theme.StarThemeName
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * D-228: a refused cut on a private field, under Compose 1.11 (which deletes before it copies), as the liaison asked:
+ * the deleted text never reaches the app's handler, the text stays as it was and the cursor at its start (left
+ * to right and right to left, with an input limit, with two private fields on one screen), and nothing reaches the
+ * clipboard. The control,
+ * an ordinary field cutting normally, is ConcernScreenTest.anOrdinaryFieldCopiesAndCutsInThisSetup.
+ */
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
+class PrivateCutTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun clipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
+
+    private fun clipText(): String? = clipboard().primaryClip?.getItemAt(0)?.text?.toString()
+
+    /** Every value the app's handler was given. */
+    private val given = mutableListOf<String>()
+
+    private fun privateField(
+        name: String,
+        initial: String = "",
+        limit: Int = Int.MAX_VALUE,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        second: Boolean = false,
+    ): Pair<() -> String, () -> String> {
+        var value by mutableStateOf(initial)
+        var other by mutableStateOf("other words stay")
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = direction == LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Column {
+                        PrivateTextInput(value, { given += it; value = it.take(limit) }) { guarded ->
+                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = name })
+                        }
+                        if (second) {
+                            PrivateTextInput(other, { other = it }) { guarded ->
+                                OutlinedTextField(other, guarded, modifier = Modifier.semantics { contentDescription = "other" })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return { value } to { other }
+    }
+
+    private fun SemanticsNodeInteraction.select(start: Int, end: Int) =
+        performSemanticsAction(SemanticsActions.SetSelection) { it(start, end, false) }
+
+    private fun SemanticsNodeInteraction.holds(text: String, selection: TextRange) {
+        assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+        assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, selection))
+    }
+
+    /** Types [words], selects [start] to [end] and cuts: nothing reaches the clipboard or the handler; the text stays. */
+    private fun cutChangesNothing(field: SemanticsNodeInteraction, value: () -> String, words: String, start: Int, end: Int) {
+        clipboard().clearPrimaryClip()
+        field.performTextInput(words)
+        val typed = value() // after the field's own input limit
+        field.select(start, end)
+        compose.waitForIdle()
+        val before = given.toList()
+        field.performSemanticsAction(SemanticsActions.CutText)
+        compose.waitForIdle()
+        assertEquals(null, clipText(), "nothing reaches the clipboard")
+        // Only the text as it was may reach the handler (the field made again may hand it over once more), never less.
+        assertEquals(listOf(), given.drop(before.size).filter { it != typed }, "the handler never saw the deleted text")
+        field.assertIsFocused() // made again after the refusal, it keeps the person's place
+        assertEquals(typed, value())
+        // The text stays. The field is made again after the refusal (so it forgets the refused deletion), so its cursor
+        // stands at the start, with nothing selected: a field kept as a String cannot be given its selection back (on
+        // main, before Compose 1.11, it stood where the cut began).
+        field.holds(typed, TextRange(0, 0))
+    }
+
+    @Test
+    fun aCutOfPartOfThePrivateTextLeavesItsTextAsItWas() {
+        val (value, _) = privateField("note")
+        cutChangesNothing(compose.onNodeWithContentDescription("note"), value, "Child One has asthma", 6, 9)
+    }
+
+    @Test
+    fun aCutInArabicRightToLeftLeavesItsTextAsItWas() {
+        val (value, _) = privateField("note", direction = LayoutDirection.Rtl)
+        cutChangesNothing(compose.onNodeWithContentDescription("note"), value, "الطفل لديه ربو", 6, 10)
+    }
+
+    @Test
+    fun aCutInAFieldWithAnInputLimitLeavesItsTextAsItWas() {
+        // The limit (as the concern's) shortens what is typed; a refused cut then changes nothing of what is kept.
+        val (value, _) = privateField("note", limit = 9)
+        cutChangesNothing(compose.onNodeWithContentDescription("note"), value, "Child One has asthma", 0, 5)
+        assertEquals("Child One", value())
+    }
+
+    @Test
+    fun aPrivateFieldsTextMenuKeepsOnlyPasteAndSelectAll() {
+        // D-228 review (high): Compose 1.11's text menu does not use LocalTextToolbar, so its items are filtered.
+        val keys = androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+        val keeps: (Any) -> Boolean = { com.starucation.app.ui.components.privateMenuKeepsKey(it) }
+        assertTrue(keeps(keys.PasteKey))
+        assertTrue(keeps(keys.SelectAllKey))
+        for (gone in listOf(keys.CutKey, keys.CopyKey, keys.AutofillKey, Any())) assertTrue(!keeps(gone), "$gone is left out")
+        assertTrue(!com.starucation.app.ui.components.privateMenuKeeps(androidx.compose.foundation.text.contextmenu.data.TextContextMenuSeparator))
+    }
+
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    @Test
+    fun smartSelectionIsOffFromTheAppsStart() {
+        // D-228 review (medium): no selected text goes to the text classifier or to text-processing apps.
+        com.starucation.app.ui.components.TextPrivacy.apply()
+        assertTrue(!androidx.compose.foundation.ComposeFoundationFlags.isSmartSelectionEnabled)
+        val app = listOf("src/main", "androidApp/src/main").map { java.io.File(it) }.first { it.exists() }
+            .resolve("java/com/starucation/app/StarApplication.kt").readText()
+        val onCreate = app.substringAfter("override fun onCreate() {")
+        assertTrue(onCreate.indexOf("TextPrivacy.apply()") in 0 until onCreate.indexOf("super.onCreate()"), "first, before Compose")
+        val field = listOf("src/main", "androidApp/src/main").map { java.io.File(it) }.first { it.exists() }
+            .resolve("java/com/starucation/app/ui/components/PrivateTextInput.kt").readText()
+        assertTrue("filterTextContextMenuComponents(::privateMenuKeeps)" in field, "every private field filters its menu")
+    }
+
+    @Test
+    fun aCutInOneOfTwoPrivateFieldsChangesNeither() {
+        val (value, other) = privateField("note", second = true)
+        cutChangesNothing(compose.onNodeWithContentDescription("note"), value, "Child One has asthma", 0, 9)
+        assertEquals("other words stay", other(), "the other field is untouched")
+        val second = compose.onNodeWithContentDescription("other")
+        second.select(0, 5)
+        second.performSemanticsAction(SemanticsActions.CutText)
+        compose.waitForIdle()
+        assertEquals("other words stay", other())
+        assertEquals("Child One has asthma", value(), "nothing is put into the first")
+        assertEquals(null, clipText())
+    }
+
+    @Test
+    fun deletingAfterARefusedCutStillWorks() {
+        val (value, _) = privateField("note")
+        val field = compose.onNodeWithContentDescription("note")
+        cutChangesNothing(field, value, "Child One has asthma", 0, 6)
+        field.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Child")) }
+        compose.waitForIdle()
+        assertEquals("Child", value(), "an ordinary deletion reaches the app at the end of its event")
+        assertTrue(given.last() == "Child")
+    }
+
+    @Test
+    fun theSameDeletionAfterARefusedCutReachesTheApp() {
+        // D-228 review (medium, as on main before): the field remembered the refused cut's text as its last one, so the
+        // same deletion made by hand never reached the app. The field is made again after a refused cut.
+        val (value, _) = privateField("note")
+        val field = compose.onNodeWithContentDescription("note")
+        cutChangesNothing(field, value, "Child One has asthma", 0, 6)
+        field.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("One has asthma")) }
+        compose.waitForIdle()
+        assertEquals("One has asthma", value())
+    }
+
+    @Test
+    fun ctrlXAndTheCutKeyNeverReachAPrivateField() {
+        // D-228 review: taken before the field. (This Robolectric setup does not pass Ctrl through to Compose, so the
+        // check is on the key test itself; both keys go to the same cut, which CutGuard refuses behind it.)
+        fun key(code: Int, meta: Int = 0) = android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta)
+        val ctrl = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+        assertTrue(com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_X, ctrl)))
+        assertTrue(com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_CUT)))
+        assertTrue(!com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_X)), "typing x")
+        assertTrue(!com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_V, ctrl)), "paste")
+        assertTrue(!com.starucation.app.ui.components.isCutKey(key(android.view.KeyEvent.KEYCODE_DEL)), "backspace")
+    }
+
+    @Test
+    fun noPrivateFieldKeepsItsTextInATextFieldState() {
+        // D-228 review (low): CutGuard sees changes only through onValueChange; a field kept in a TextFieldState edits
+        // its state directly on a cut, unguarded. No file with a private field may use one.
+        val main = listOf("src/main", "androidApp/src/main").map { java.io.File(it) }.first { it.exists() }
+        val users = main.walkTopDown().filter { it.extension == "kt" }
+            .filter { "PrivateTextInput(" in it.readText() && ("TextFieldState" in it.readText()) }.map { it.name }.toList()
+        assertEquals(emptyList(), users)
+    }
+}
