@@ -186,4 +186,6 @@ internal class HeldIo : kotlinx.coroutines.CoroutineDispatcher() {
     val held = mutableListOf<Runnable>()
     override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { held += block }
     fun release() { while (held.isNotEmpty()) held.removeAt(0).run() }
+    /** Runs only the oldest held work: what it dispatches stays held (re-check M1). */
+    fun releaseOne() { if (held.isNotEmpty()) held.removeAt(0).run() }
 }

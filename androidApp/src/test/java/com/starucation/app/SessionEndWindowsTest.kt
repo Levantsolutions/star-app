@@ -543,9 +543,10 @@ class SessionEndWindowsTest {
     }
 
     @Test
-    fun aWipeWithNoWordWhileThisWindowStartsShowsNothing() {
-        // The liveness check (the early read, item 1): a wipe that tells no window (the lock's own wipe called directly)
-        // under this window's read: its token is no longer live, so what it read never shows.
+    fun aWipeUnderThisWindowsStartLeavesItsReadUnshownByTheLivenessCheck() {
+        // The start's liveness check is under test (the early read, item 1): the lock's own wipe, called directly under
+        // this window's read, ends its token (the real wipe now tells too, but this start is still Starting and hears
+        // nothing): what it read never shows.
         freshStore()
         val g = graph()
         g.saveSession(real(g, "token-1"))

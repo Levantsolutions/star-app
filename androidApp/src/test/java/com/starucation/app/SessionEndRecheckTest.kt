@@ -3,6 +3,7 @@ package com.starucation.app
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.lifecycle.viewModelScope
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.KeysetHandle
@@ -21,6 +22,7 @@ import com.starucation.core.net.HttpResponse
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -367,34 +369,87 @@ class SessionEndRecheckTest {
         assertFalse(a.screen.value is Screen.Locked, "${a.screen.value}")
     }
 
+    /** B signs in on held IO; [duringSave] runs in its save; C starts once the save is done and B's next IO is held. */
+    private fun signInWhileCStarts(fake: LockFake, duringSave: (AppViewModel) -> Unit): Triple<AppViewModel, AppViewModel, HeldIo> {
+        val io = HeldIo()
+        val b = AppViewModel(app, fake, io)
+        repeat(3) { io.release(); idle() }
+        var saved = false
+        fake.duringSave = { duringSave(b); saved = true }
+        fake.queue += HttpResponse(401, platform + mapOf("Content-Type" to "application/json"), """{"error":"x","mfaRequired":true,"challenge":"c"}""")
+        fake.queue += HttpResponse(
+            200, platform,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"GUARDIAN","schoolName":"River School"},"recoveryCodesLeft":5}""",
+        )
+        b.chooseSignIn()
+        b.signIn("someone", "secret")
+        repeat(3) { io.release(); idle() }
+        b.submitCode("123456")
+        var rounds = 0
+        while (!saved && rounds++ < 20) { io.releaseOne(); idle() }
+        assertTrue(saved, "saved")
+        val c = vm(fake) // B's clear is held now
+        assertEquals("T2", (c.screen.value as? Screen.Signed)?.session?.token, "C shows T2 while B's clear is held")
+        repeat(3) { io.release(); idle() }
+        return Triple(b, c, io)
+    }
+
     @Test
     fun aSignInEndedUnderItsSaveTellsAWindowThatStartedOnIt() {
-        // M1 (T-M7): the account's sign-out is told during B's save, and C starts on the saved T2 after it: B's clear
-        // tells, so C leaves T2; B asks to sign in again.
+        // M1 (T-M7): the account's sign-out is told during B's save; C starts on the saved T2 while B's clear is held:
+        // the clear tells, so C leaves T2; B asks to sign in again.
         val fake = LockFake(null, sealed = false, open = true)
-        val b = vm(fake)
-        var c: AppViewModel? = null
-        fake.duringSave = {
+        val (b, c) = signInWhileCStarts(fake) {
             fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.SIGNED_OUT, account = account)
-            c = vm(fake)
         }
-        signInAgain(b, fake, "T2", "u1")
         assertEquals("T2", fake.clearedFor.lastOrNull())
-        assertFalse(c!!.screen.value is Screen.Signed, "${c!!.screen.value}")
+        assertFalse(c.screen.value is Screen.Signed, "${c.screen.value}")
         assertEquals(Screen.SignIn(again = true), b.screen.value)
     }
 
     @Test
     fun aSignInLeftUnderItsSaveTellsAWindowThatStartedOnIt() {
-        // M1 (T-M6): B leaves its sign-in while the save runs, and C starts on the saved T2: the clear of the left save
-        // tells, so C leaves T2.
+        // M1 (T-M6): B leaves its sign-in while the save runs; C starts on the saved T2 while B's clear is held: the
+        // clear of the left save tells, so C leaves T2.
         val fake = LockFake(null, sealed = false, open = true)
-        val b = vm(fake)
-        var c: AppViewModel? = null
-        fake.duringSave = { b.backToWelcome(); c = vm(fake) }
-        signInAgain(b, fake, "T2", "u1")
+        val (b, c) = signInWhileCStarts(fake) { it.backToWelcome() }
         assertEquals("T2", fake.clearedFor.lastOrNull())
-        assertFalse(c!!.screen.value is Screen.Signed, "${c!!.screen.value}")
+        assertFalse(c.screen.value is Screen.Signed, "${c.screen.value}")
         assertEquals(Screen.Welcome, b.screen.value)
+    }
+
+    @Test
+    fun aSignOutFromAClosedWindowStillWipesAndTells() {
+        // L6: the window's scope is gone before the sign-out (ATOMIC, NonCancellable): the wipe and the tells still run.
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        a.viewModelScope.cancel()
+        a.signOut(session); idle()
+        assertNull(fake.saved, "wiped")
+        assertEquals(Screen.Welcome, b.screen.value)
+    }
+
+    @Test
+    fun a401InAClosedWindowStillClearsAndTells() {
+        // L6, for clearAfterSaves.
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        a.viewModelScope.cancel()
+        a.sessionEnded(null, token = "T"); idle()
+        assertEquals(listOf("T"), fake.clearedFor)
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+    }
+
+    @Test
+    fun theKeyGoneInAClosedWindowStillWipesAndTells() {
+        // L6, for keyGone's wipe.
+        val fake = LockFake(session, sealed = true, open = true)
+        val (a, b) = lockedAndShown(fake)
+        a.viewModelScope.cancel()
+        assertTrue(a.locking.keyGone()); idle()
+        assertEquals(1, fake.accountFilesWiped)
+        assertFalse(b.screen.value is Screen.Signed, "${b.screen.value}")
     }
 }

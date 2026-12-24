@@ -29,6 +29,9 @@ import kotlin.test.assertTrue
  * D-230, the liaison's full review of #205 (H1 to H3, M1, CC-6): the wipes that end a newer session, a session with no
  * key beside it, a refusal on the account screens, a window closing during a sign-out or a 401's clear, and the end
  * signal's own rules. Two ViewModels on the fake graph `LockFake`; the end signal is the real `ProcessWindowTells`.
+ * Three exceptions: `theRealLocksWipeLeavesANewerTokensSession` runs on the real graph, the ends test is a unit test of
+ * `ProcessWindowTells`, and `theLockedSessionsTextHoldsNoKey` checks a text. The same-token save's test moved to the real
+ * graph (SessionEndRecheckTest, re-check M6).
  */
 @RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -105,7 +108,9 @@ class SessionEndRaceTest {
         assertTrue(a.locking.keyGone()); idle()
         assertEquals("T2", fake.saved?.token, "T2 stays saved")
         assertEquals("T2", (b.screen.value as? Screen.Signed)?.session?.token, "and shown")
+        // Kept by A's told end (the 401's), not by the store's key check: nothing was forgotten or ended by key (T-N5).
         assertEquals(0, fake.accountFilesWiped)
+        assertTrue(fake.deadKeys.isEmpty(), "no token ended by key")
     }
 
     @Test
@@ -215,16 +220,6 @@ class SessionEndRaceTest {
         assertEquals(Screen.SignIn(again = true), a.screen.value)
         assertEquals(closes + 1, fake.closeCount, "the key closed")
         assertEquals(told + 1, fake.sessionLock.windowLocks.value, "and the close told")
-    }
-
-    @Test
-    fun aSaveOfTheSameTokenTellsNoEnd() {
-        // L9: the `earlierKey != key` guard: a same-token save (a reseal, a school learnt) leaves the window shown.
-        val fake = LockFake(session, sealed = false, open = true)
-        val b = vm(fake)
-        fake.saveSession(session); idle()
-        assertTrue(fake.sessionLock.sessionEnds.value.isEmpty(), "no end told")
-        assertIs<Screen.Signed>(b.screen.value)
     }
 
     // ---- the end signal (ProcessWindowTells) -------------------------------------------------------------------
