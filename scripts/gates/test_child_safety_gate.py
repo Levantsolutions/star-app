@@ -1512,6 +1512,7 @@ class D271Test(unittest.TestCase):
         for src, line in (("import java.io\n    .File as Doc\n", 1), ("import java.lang.System\n    .out\n", 1),
                           ("import java.nio.file\n    .Files.*\n", 1), ("val x = 1\ntypealias Doc =\n    java.io.File\n", 2),
                           ("typealias Doc = java.io\n    .File\n", 1), ("typealias `My Doc` = File\n", 1),
+                          ("typealias Q =\n    java.nio.file\n    .Path\n", 1),
                           ("val r = Paths::\n    get\n", 1), ("val say = ::\n    println\n", 1), ("val r = b::\n    setContentText\n", 1)):
             with self.subTest(src=src):
                 self.assertEqual([line], self.lines(src), self.found(src))

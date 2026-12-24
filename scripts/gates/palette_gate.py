@@ -21,6 +21,7 @@ import bisect
 
 from child_safety_gate import code_only, strings_blanked
 from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files, unreadable
+from name_gate import BINARY_SUFFIXES
 
 GENERATED = {
     "androidApp/src/main/java/com/starucation/app/ui/theme/StarTokens.kt",
@@ -308,7 +309,7 @@ def main() -> None:
             continue
         text = read_text(path)
         if text is None:
-            if unreadable(path):
+            if unreadable(path) and path.suffix.lower() not in BINARY_SUFFIXES:  # a font or an image is no text
                 problems.append(f"{r}: the gate cannot read it as UTF-8 text; save it as UTF-8 (fail closed)")
             continue
         problems += literal_problems(r, path.suffix, text)

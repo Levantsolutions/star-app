@@ -2143,3 +2143,29 @@ class D271Test(unittest.TestCase):
                 self.assertEqual([], problems)
                 if ids is not None:
                     self.assertEqual(ids, found)
+
+    def test_l6_the_palette_gate_fails_ui_text_that_is_not_utf8_but_not_a_binary_kind(self):
+        ui = palette_gate.UI_ROOTS[0] if isinstance(palette_gate.UI_ROOTS, tuple) else palette_gate.UI_ROOTS
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        try:
+            for files, bad in (({ui + "x/a.kt": b"val c = 1 // \xff\n", ui + "x/f.ttf": b"\x00\xff"}, True),
+                               ({ui + "x/a.kt": b"val c = 1\n", ui + "x/f.ttf": b"\x00\xff", ui + "x/p.png": b"\x89PNG\xff"}, False)):
+                with self.subTest(files=list(files)):
+                    tree = {name: (common.ROOT / name).read_bytes() for name in ("config/brand-palette.txt",
+                                                                          "design/tokens/star-tokens.json")}
+                    tree.update(files)
+                    palette_gate.ROOT = None
+                    code, out = run_main(_RootAt(palette_gate), tree)
+                    self.assertEqual(bad, "a.kt: the gate cannot read it as UTF-8" in out, out)
+                    self.assertNotIn(".ttf", out)
+                    self.assertNotIn(".png", out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved
+
+
+class _RootAt(_WorkflowsAt):
+    """palette_gate, its ROOT taken from the tree run_main builds."""
+    def main(self):
+        self.module.ROOT = common.ROOT
+        return self.module.main()
