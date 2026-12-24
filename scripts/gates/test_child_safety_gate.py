@@ -239,7 +239,7 @@ class ChildSafetyGateTest(unittest.TestCase):
 
     def test_url_text_is_read_from_its_own_string(self):
         # D-222: a value appended to URL text, URL text after a template's string, and a pair in code (not a URL).
-        for src in ('val u = """\n  &name=""" + typed', 'val u = """&name=""" + typed', 'val u = "${f("a")}?name=" + typed',
+        for src in ('val u = """\n  &name=""" + typed', 'val u = """&name=""" + typed', 'val u = """https://x?name="""" + child.name', 'val u = "${f("a")}?name=" + typed',
                     'val u = "a${x}?name=${child.name}"', 'val u = "?q=\\${x}&name=$typed"'):
             with self.subTest(src=src):
                 self.assertTrue(any(p.startswith("URL query value") for _, _, p in gate.check_source(src)), src)

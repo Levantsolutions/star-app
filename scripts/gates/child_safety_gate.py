@@ -134,8 +134,9 @@ def unsafe_url_values(expr: str, plain: str) -> list:
     """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe. [plain] is [expr]
     with string text blanked, so a value appended is split from what follows on code only."""
     bad = [a or b for a, b in TEMPLATE.findall(expr) if bad_url_value(a or b)]
-    # Text ending in `name=` with a value appended: an ordinary string's close, or a raw string's (D-222).
-    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="(?:"")?\s*\+\s*', expr):
+    # Text ending in `name=` with a value appended: an ordinary string's close, or a raw string's, also one ending in
+    # extra quotes (D-222).
+    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="+\s*\+\s*', expr):
         rest = next(calls("x(" + expr[m.end():] + ")", "x", "x(" + plain[m.end():] + ")"), [""])[0]
         rest = re.split(r"\s\+\s", rest)[0]
         if bad_url_value(rest):
@@ -603,7 +604,7 @@ def check_source(text: str) -> list:
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
     a comma in text never ends or splits one, and URL text is read wherever its string began. Findings keep the line as
     written, so the allow-list's keys hold. If the reading ever loses a line, every line is checked as written, each
-    read alone (fail closed: nothing skipped)."""
+    read alone (fail closed: nothing skipped). [text] has `\n` line ends, as `common.read_text` gives it."""
     raw_lines = text.split("\n")
     code = code_only(text)
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
