@@ -13,20 +13,24 @@
 import argparse
 import bisect
 import itertools
+import pathlib
 import re
 import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from common import ROOT, decoded, finish, read_text, rel, tracked_files
+from name_gate import BINARY_SUFFIXES
+from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
 PERMISSIONS = ROOT / "config/allowed-permissions.txt"
 DENY = ["firebase-analytics", "firebase-crashlytics", "firebase-perf", "firebase-inappmessaging",
-        "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io",
+        "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io", "io.branch",
         "mixpanel", "amplitude", "segment", "braze", "onesignal", "newrelic", "datadog", "bugsnag",
         "sentry", "instabug", "flurry", "appcenter", "smartlook", "fullstory", "hotjar"]
+# D-270 (F10): Branch's own group and packages are io.branch (io.branch.sdk.android:library, io.branch.referral);
+# "branch.io" is only its web host.
 # Child safety (owner instruction of 2026-12-05, D-061): no push service, no Firebase or Google project and no
 # Google Play services library until the owner approves one near the store release.
 NOT_YET = ["com.google.firebase", "com.google.gms", "com.google.android.gms", "google-services", "firebase-"]
@@ -87,13 +91,13 @@ TOOLS_NS = "{http://schemas.android.com/tools}"
 
 
 def listed(path):
-    return {line.split()[0] for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
+    return {line.split()[0] for line in (read_text(path) or "").splitlines() if line.strip() and not line.startswith("#")}
 
 
 def push_manifest_problems(path, label: str) -> list:
     """With the push library in the build (D-103): the flags in PUSH_MANIFEST_FLAGS, no Firebase start-up provider,
     and every messaging service private to the app."""
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(read_bytes(path))  # the index's copy (D-270)
     app = root.find("application")
     found = {}
     problems = []
@@ -120,7 +124,7 @@ def push_manifest_problems(path, label: str) -> list:
 
 def manifest_permissions(path):
     """Permissions a manifest requests, from the parsed XML, minus tools:node="remove"."""
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(read_bytes(path))  # the index's copy (D-270)
     out = []
     for tag in ("uses-permission", "uses-permission-sdk-23"):
         for el in root.iter(tag):
@@ -132,7 +136,9 @@ def manifest_permissions(path):
 # Card numbers (owner rule for journey 14.5): demo data, the app's own words, the screenshot tests (which draw the
 # made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
 # them, that passes the Luhn check counts as a card number.
-CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
+# D-270 (F13, docs F8): every tracked text file, whatever its folder or suffix (the README, docs, the workflows, the
+# gates and their tests, the app's other source sets were outside the old list). No folder is exempt: the gates' tests
+# build their card-shaped fixtures from parts at run time, and the record describes them without a number.
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
 CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-]"  # not `_`: ids join numbers with it
 # Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
@@ -223,7 +229,7 @@ def same_place(d: str, w: str) -> bool:
 
 def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
-    after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
+    after a card never hide it (re-verifier, D-243: a card then ` / 12`, or four digits before a card), each
     window of a longer run's digit groups shaped as a card is written."""
     ibans = iban_spans(text)
     starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
@@ -309,6 +315,298 @@ def script_modules(kts: str) -> list:
             + [f"{g[1]}:{n[1]}" for line in kts.splitlines() for g in GROUP_KEY.findall(line)[:1] for n in NAME_KEY.findall(line)[:1]]))
 
 
+# Build plugins (D-270, #209 Part B, bypass F2's second half): a plugin runs in the build with the build's access, so
+# each plugin id is on the approved list as a library is, and each approved id is a catalogue [plugins] entry.
+PLUGIN_ID = re.compile(r"""\bid\s*\(?\s*["']([A-Za-z0-9_.\-]+)["']""")  # id("x"), id 'x', id "x"
+APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\-]+)["']""")  # apply plugin: 'x', apply(plugin = "x")
+# D-270 (review M4): a plugin applied by the handler (`pluginManager.apply("x")`, `project.plugins.apply("x")`) is read
+# too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
+HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins)\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
+UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=](?!\s*["'])|\bid\s*\((?!\s*["'])"""
+                           # re-verifier 4: a template in an id or a plugin value (read where strings are kept)
+                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$""")
+# Read on code with comments and string text blanked (round 2, item 7): `apply<T>()`, Project's `apply { plugin(x) }`
+# (not a value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`); its
+# questions (`withPlugin`, `hasPlugin`, `findPlugin`) apply nothing.
+UNREAD_PLUGIN_CODE = re.compile(r"""\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPluginManager\b"""
+                                r"""|\bpluginManager\b(?!\s*\.\s*(?:apply\s*\(|withPlugin\b|hasPlugin\b|findPlugin\b))""")
+PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
+KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
+PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
+
+
+def plugin_key(key: str) -> str:
+    """A catalogue key as its accessor reads it: `android-application`, `android_application` and `android.application`
+    are one (`libs.plugins.android.application`)."""
+    return re.sub(r"[-_.\s]+", ".", key.strip()).lower()
+
+
+def catalogue_plugins(tables: dict) -> tuple:
+    """A catalogue's [plugins] as {accessor key: id}, and findings for entries the gate cannot read (fail closed)."""
+    plugins, problems = tables.get("plugins", {}), []
+    if not isinstance(plugins, dict):
+        return {}, [f"unreadable catalogue: plugins is not a table ({type(plugins).__name__})"]
+    out = {}
+    for key, entry in plugins.items():
+        if isinstance(entry, str):
+            out[plugin_key(key)] = entry.split(":")[0]
+        elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            out[plugin_key(key)] = entry["id"]
+        else:
+            problems.append(f"unreadable catalogue plugin entry: {key}")
+    return out, problems
+
+
+def _blocks(text: str, opener) -> list:
+    """The text of each `plugins { ... }` block (braces matched, string text not read for them)."""
+    out, covered = [], 0
+    for m in opener.finditer(text):
+        if m.start() < covered:
+            continue  # inside a block already read: its text is in that one (linear, round 2, item 10)
+        depth, k = 1, m.end()
+        while k < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[k], 0)
+            k += 1
+        out.append(text[m.end():k])
+        covered = k
+    return out
+
+
+def script_plugins(text: str, aliases: dict) -> tuple:
+    """The plugin ids a build or settings script applies: `id(...)` and `id '...'` anywhere, `apply plugin`, a
+    `kotlin("x")` in a plugins block (org.jetbrains.kotlin.x), and an `alias(libs.plugins.x)` resolved through the
+    catalogues' [plugins] ([aliases], accessor key to id). An alias no catalogue holds is a finding (fail closed)."""
+    ids = PLUGIN_ID.findall(text) + APPLY_PLUGIN.findall(text)
+    ids += ["org.jetbrains.kotlin." + k for block in _blocks(text, PLUGINS_BLOCK) for k in KOTLIN_PLUGIN.findall(block)]
+    problems = []
+    for m in HANDLER_APPLY.finditer(text):
+        if m.group(1):
+            ids.append(m.group(1))
+        else:
+            problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
+    code = script_code(text)
+    for m in UNREAD_PLUGIN.finditer(code):
+        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
+    blank = _STRINGS.sub(lambda s: " " * len(s.group()), code)
+    for m in UNREAD_PLUGIN_CODE.finditer(blank):
+        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
+    for _, key in PLUGIN_ALIAS.findall(text):
+        found = aliases.get(plugin_key(key))
+        if found is None:
+            problems.append(f"plugin alias that no catalogue's [plugins] holds: {' '.join(key.split())}")
+        else:
+            ids.append(found)
+    return list(dict.fromkeys(ids)), problems
+
+
+# F9 (D-270): a coordinate the patterns cannot see (a variable, a template, a `+` join, a helper's value) is no
+# library the gate reads, so inside every `dependencies { }` block each declaration must be one the gate reads whole:
+# a catalogue accessor that resolves, `project(...)`, `platform(...)` or `enforcedPlatform(...)` of one, `kotlin("x")`,
+# or a literal coordinate. Anything else is a finding (fail closed).
+DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
+# A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
+_CALL_HEAD = re.compile(r"\w+\s*\(")
+# Raw strings first, each to its whole run of closing quotes (`"""a""""` is `a"`), Groovy's too (round 4).
+_STRINGS = re.compile(r'"""[\s\S]*?"{3,}|' r"""'''[\s\S]*?'{3,}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
+OTHER_HANDLER = re.compile(r"(?<!\w)(?:dependencies(?!\s*\{|\s*\.\s*\w+\s*\()(?![\w\-])|getDependencies\b)")
+DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
+NOT_DECLARATIONS = {"constraints", "components", "modules"}
+
+
+def script_code(text: str) -> str:
+    """[text] with `//` and `/* */` comments blanked (string text kept, newlines kept), so a comment between
+    arguments hides no coordinate and adds no statement (D-270)."""
+    out, i, n, quote = [], 0, len(text), None
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if text.startswith(quote, i):
+                out.append(text[i + 1:i + len(quote)])
+                i += len(quote)
+                quote = None
+                continue
+            i += 1
+        elif text.startswith('"""', i) or c in "\"'":
+            quote = '"""' if text.startswith('"""', i) else c
+            out.append(quote)
+            i += len(quote)
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def _balanced_end(text: str, start: int, opener: str, closer: str) -> int:
+    """Just past the [closer] matching the [opener] at [start] (quotes skipped), or len(text)."""
+    depth, k, quote = 0, start, None
+    while k < len(text):
+        c = text[k]
+        if quote:
+            if c == "\\":
+                k += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == opener:
+            depth += 1
+        elif c == closer:
+            depth -= 1
+            if depth == 0:
+                return k + 1
+        k += 1
+    return len(text)
+
+
+def _statements(body: str) -> list:
+    """[body]'s top-level statements: split at line ends and `;` outside brackets and quotes."""
+    out, cur, depth, quote, k = [], [], 0, None, 0
+    while k < len(body):
+        c = body[k]
+        if quote:
+            if c == "\\":
+                cur.append(body[k:k + 2])
+                k += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c in "\n;" and depth == 0:
+            out.append("".join(cur))
+            cur = []
+            k += 1
+            continue
+        cur.append(c)
+        k += 1
+    out.append("".join(cur))
+    return [" ".join(x.split()) for x in out if x.strip()]
+
+
+def library_keys(tables: dict) -> set:
+    """A catalogue's library and bundle accessors (`libs.x.y`, `libs.bundles.x`), keys normalised as Gradle does."""
+    keys = set()
+    for table, prefix in (("libraries", ""), ("bundles", "bundles.")):
+        found = tables.get(table, {})
+        if isinstance(found, dict):
+            keys |= {prefix + plugin_key(k) for k in found}
+    return keys
+
+
+def readable_dependency(arg: str, keys: set) -> tuple:
+    """Whether a declaration's argument is one the gate reads whole (`DEPENDENCIES_BLOCK`), and the module it names
+    when it is `kotlin("x")` or a literal (so each is checked for approval)."""
+    arg = arg.strip()
+    wrapped = re.fullmatch(r"(?:platform|enforcedPlatform|testFixtures)\s*\((.*)\)", arg)
+    if wrapped:
+        return readable_dependency(wrapped.group(1), keys)
+    if re.fullmatch(r"""project\s*\(\s*(?:path\s*=\s*)?["'][\w:.\-]*["']\s*\)|projects(?:\.\w+)+""", arg):
+        return True, None
+    kotlin = re.fullmatch(r"""kotlin\s*\(\s*["']([\w\-]+)["']\s*(?:,\s*["'][\w.\-]*["']\s*)?\)""", arg)
+    if kotlin:
+        return True, "org.jetbrains.kotlin:kotlin-" + kotlin.group(1)
+    accessor = re.fullmatch(r"(\w+)((?:\s*\.\s*\w+)+)", arg)
+    if accessor:  # its first part a catalogue's name (review M3), the rest one of the catalogues' keys
+        return "\0" + accessor.group(1) in keys and plugin_key(accessor.group(2).lstrip(" .")) in keys, None
+    literal = re.fullmatch(r"""(["'])([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+)(?::[A-Za-z0-9_.+\-\[\],()@]*)?\1""", arg)
+    if literal:  # any group, dotted or not (`junit:junit`), read here for approval too
+        return True, f"{literal.group(2)}:{literal.group(3)}"
+    if re.fullmatch(r"""(?:\w+\s*[=:]\s*(["'])[A-Za-z0-9_.+\-\[\],()]*\1\s*,?\s*)+""", arg):
+        values = dict(re.findall(r"""(\w+)\s*[=:]\s*["']([^"']*)["']""", arg))
+        if "group" in values and "name" in values:
+            return True, f"{values['group']}:{values['name']}"
+    return False, None
+
+
+def dependency_problems(text: str, keys: set) -> tuple:
+    """Findings for each declaration in [text]'s `dependencies { }` blocks the gate cannot read whole, and the modules
+    `kotlin("x")` names (D-270, F9)."""
+    code, problems, modules = script_code(text), [], []
+    pieces, covered = [], 0
+    # Linear (re-verifier 2): a block or call inside one already read is read as its statement; an unclosed one runs
+    # to the end once and ends the reading (a finding: what follows cannot be read).
+    for m in DEPENDENCIES_BLOCK.finditer(code):
+        if m.start() < covered:  # inside one already read (`constraints { dependencies { } }`): not read, a finding
+            problems.append("a dependencies block inside another, which the gate does not read (fail closed)")
+            continue
+        end = _balanced_end(code, m.end() - 1, "{", "}")
+        if end >= len(code) and not code.rstrip().endswith("}"):
+            problems.append("a dependencies block that is not closed, so the gate cannot read it")
+            break
+        pieces += _statements(code[m.end():end - 1])
+        covered = end
+    covered = 0
+    for m in DEPENDENCIES_CALL.finditer(code):  # each call made on the handler, read as a statement of a block
+        if m.start() < covered:
+            continue
+        call = _CALL_HEAD.match(code, m.end())
+        close = _balanced_end(code, call.end() - 1, "(", ")")
+        if close >= len(code) and not code.rstrip().endswith(")"):
+            problems.append("a call on the dependencies handler that is not closed, so the gate cannot read it")
+            break
+        pieces.append(" ".join(code[m.end():close].split()))
+        covered = close
+    # Any other use of the handler (`dependencies.apply { }`, `with(dependencies)`, `val d = dependencies`,
+    # `getDependencies()`) hides what it declares: a finding (fail closed; re-verifier 3).
+    for m in OTHER_HANDLER.finditer(_STRINGS.sub(lambda s: " " * len(s.group()), code)):  # a word in text is no use
+        problems.append(f"the dependencies handler used in a way the gate cannot read: {' '.join(code[m.start():m.start() + 60].split())}")
+    for statement in pieces:
+        call = re.match(r"(\w+)\s*\(", statement)
+        groovy = re.match(r"(\w+)\s+(?![=.({])(.+)$", statement)
+        if call:
+            name = call.group(1)
+            if name in NOT_DECLARATIONS:
+                continue
+            close = _balanced_end(statement, call.end() - 1, "(", ")")
+            args = statement[call.end():close - 1]
+            if name == "add":  # dependencies.add("conf", x) / add("conf", x)
+                parts = args.split(",", 1)
+                args = parts[1] if len(parts) == 2 and re.fullmatch(r"""\s*["']\w+["']\s*""", parts[0]) else ""
+            rest = statement[close:].strip()
+            ok, module = readable_dependency(args, keys)
+            if rest and not rest.startswith("{"):
+                ok = False  # `implementation(x) + y`, `implementation(a).b`: more than one declaration reads
+        elif groovy and groovy.group(1) not in NOT_DECLARATIONS:
+            ok, module = readable_dependency(re.sub(r"\s*\{.*$", "", groovy.group(2)), keys)
+        elif re.match(r"(\w+)\s*\{", statement) and re.match(r"\w+", statement).group(0) in NOT_DECLARATIONS:
+            continue
+        else:
+            ok, module = False, None
+        if module:
+            modules.append(module)
+        if not ok:
+            problems.append(f"a dependency the gate cannot read (a variable, template, join or helper): {statement[:120]}")
+    return problems, modules
+
+
+def build_logic(r: str) -> bool:
+    """A source of the build's own logic (buildSrc/, build-logic/, included anywhere): read as a build script (D-270)."""
+    return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
+
+
+REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://""")
+
+
 def library_file_problems(paths: list) -> list:
     """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
     return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
@@ -354,18 +652,30 @@ def text_of(path, problems: list, unreadable: set) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--merged-manifest", action="append", default=[])
+    ap.add_argument("--merged-manifest", action="append", default=[], type=pathlib.Path)  # read_bytes takes a Path (D-270)
     args = ap.parse_args()
     problems = []
     unreadable: set = set()  # files reported as unreadable: once each, whichever loop read them first
 
     approved = listed(APPROVED)
-    for line in APPROVED.read_text().splitlines():
+    for line in (read_text(APPROVED) or "").splitlines():
         if line.strip() and not line.startswith("#") and "D-" not in line:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
-    toml = TOML.read_text()
-    modules = catalogue_modules(toml, toml_tables(TOML, toml, problems))
+    toml = read_text(TOML) or ""
+    main_tables = toml_tables(TOML, toml, problems)
+    modules = catalogue_modules(toml, main_tables)
+    main_plugins, plugin_problems = catalogue_plugins(main_tables)
+    problems += plugin_problems
+    aliases, plugin_ids = dict(main_plugins), list(main_plugins.values())
+    keys = library_keys(main_tables) | {"\0libs"}
+    # D-270 (review M3): an accessor's first part must name a catalogue: libs, each gradle/<name>.versions.toml, and
+    # each name settings creates (`create("x")`), so `myDeps.okhttp` is no catalogue accessor.
+    for p in tracked_files():
+        if p.name.endswith(".versions.toml"):
+            keys.add("\0" + p.name[:-len(".versions.toml")])
+        if p.name in ("settings.gradle.kts", "settings.gradle"):
+            keys |= {"\0" + n for n in re.findall(r"""\bcreate\s*\(\s*["'](\w+)["']""", script_code(read_text(p) or ""))}
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
     # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
     # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
@@ -374,11 +684,40 @@ def main() -> None:
         tables = toml_tables(other, text, problems)
         if "libraries" in tables:
             modules += catalogue_modules(text, tables)
-    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
+        keys |= library_keys(tables)
+        if "plugins" in tables:
+            found, plugin_problems = catalogue_plugins(tables)
+            problems += [f"{rel(other)}: {p}" for p in plugin_problems]
+            plugin_ids += found.values()
+            for key, value in found.items():
+                aliases.setdefault(key, value)
+    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name) or build_logic(rel(p))):
         script = text_of(kts, problems, unreadable)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
+        if REMOTE_SCRIPT.search(script_code(script)):
+            problems.append(f"{rel(kts)}: a build script applied from a URL, which the gate cannot read (D-270, F9)")
+        unread, kotlin_modules = dependency_problems(script, keys)
+        problems += [f"{rel(kts)}: {p}" for p in unread]
+        modules += kotlin_modules
+        modules += [m for m in script_modules(script_code(script)) if m not in modules]  # comments between arguments
+        for view in (script, decoded(script)):
+            found, plugin_problems = script_plugins(view, aliases)
+            plugin_ids += found
+            problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
+    for plugin in dict.fromkeys(plugin_ids):
+        if plugin not in approved:
+            problems.append(f"build plugin not approved: {plugin} (add it to config/approved-dependencies.txt with a decision record)")
+        if any(deny_hit(d, plugin.lower(), build=True) for d in DENY):
+            problems.append(f"tracking or analytics plugin: {plugin}")
+        if any(d in plugin.lower() for d in NOT_YET):
+            problems.append(f"push, Firebase or Google project plugin waits for the owner's approval (D-061): {plugin}")
+    # Each approved plugin id (a line without a `:`) is the main catalogue's [plugins] entry, so the list names what
+    # the build can apply and no more (D-270).
+    for plugin in sorted(a for a in approved if ":" not in a):
+        if plugin not in main_plugins.values():
+            problems.append(f"approved plugin not in gradle/libs.versions.toml [plugins]: {plugin}")
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
@@ -391,12 +730,14 @@ def main() -> None:
     if push:
         main_manifest = ROOT / "androidApp/src/main/AndroidManifest.xml"
         problems += push_manifest_problems(main_manifest, "androidApp/src/main/AndroidManifest.xml")
-        removed = [el for el in ET.parse(main_manifest).getroot().iter("service")
+        removed = [el for el in ET.fromstring(read_bytes(main_manifest)).iter("service")
                    if el.get(ANDROID_NS + "name") == "com.google.firebase.messaging.FirebaseMessagingService" and el.get(TOOLS_NS + "node") == "remove"]
         if not removed:
             problems.append("androidApp/src/main/AndroidManifest.xml: must remove the library's FirebaseMessagingService (D-103)")
 
     allowed = listed(PERMISSIONS)
+    modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
+    code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/", "gradle/")
     for path in tracked_files():
         r = rel(path)
         if SECRET_NAMES.search(r):
@@ -405,7 +746,7 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
-        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
+        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(code_roots) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
             low = (source + "\n" + decoded(source)).lower()  # as written and decoded (review A8f), as no_ai reads
@@ -413,7 +754,7 @@ def main() -> None:
                 if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
-            if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
+            if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
                 if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
@@ -429,7 +770,10 @@ def main() -> None:
     # artifacts (D-102, D-103), so NOT_YET stays a check of what the project itself names.
     for path in tracked_files():
         if path.suffix == ".lockfile" or path.name == "gradle.properties":
-            low = text_of(path, problems, unreadable).lower()
+            low = text_of(path, problems, unreadable)
+            if path.suffix == ".properties":  # continued lines joined, as written and decoded (D-270)
+                low += "\n" + properties_read(low) + "\n" + decoded(properties_read(low))
+            low = low.lower()
             # A lockfile line's coordinate (before "=") by the substring rule declared modules use, so a tracker's
             # artifact whose name runs on (`dd-sdk-android`, `datadoghq`) is read too (re-verify M4); every line also
             # by the stand-alone rule.
@@ -440,8 +784,9 @@ def main() -> None:
 
     for path in tracked_files():
         r = rel(path)
-        if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
+        if path.suffix.lower() not in BINARY_SUFFIXES:
             text = text_of(path, problems, unreadable)
+
             numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
             # Decoded extras by place: a decoded finding is the same place as one as written when either's digits hold
             # the other's (decoding changes separators: NFKC turns a no-break or thin space into a space; re-check

@@ -41,9 +41,11 @@ import re
 import sys
 import unicodedata
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, finish, read_text, rel, settings_modules, shipped_source, tracked_files
 
-SCOPE = ("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/", "shared/src/iosMain/")
+# D-270: every source set of every module settings includes that is not a test set (src/release, src/debug, a
+# flavour, iosArm64Main, baselineprofile/src/main), read from settings; these two always.
+KNOWN_MODULES = {"androidApp", "shared"}
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
@@ -1418,9 +1420,10 @@ def main() -> None:
     allowed, bad_allow = allowances()
     problems += bad_allow
     used = set()
+    modules = settings_modules() | KNOWN_MODULES
     for path in tracked_files():
         r = rel(path)
-        if not (r.startswith(SCOPE) and path.suffix == ".kt"):
+        if not (shipped_source(r, modules) and path.suffix == ".kt"):
             continue
         text = read_text(path)
         if text is None and path.exists():

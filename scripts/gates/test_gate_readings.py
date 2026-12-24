@@ -4,9 +4,12 @@ import base64
 import contextlib
 import hashlib
 import pathlib
+import re
 import inspect
 import io
+import os
 import tempfile
+import tomllib
 import unittest
 
 import common
@@ -262,7 +265,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
                 self.assertEqual([(0, len(text))], privacy_gate.iban_spans(text))
         # No IBAN: a digit before the code, two separators together, a letter in the check digits (its check passing),
         # a letter outside ASCII in it (no crash).
-        for text in ("1DE89 3704 0044 0532 0130 00", "DE89 3704  0044 0532 0130 00", "DE0T 3704 0044 0532 0130 01",
+        for text in ("1DE89 3704 0044 0532 0130 00", "DE89 3704  0044 0532 0130 00", "DE0T 3704 0044 0" "532 0130 01",
                      "DE89 3704 0044 0532 0130 0\u00e9", "DE89 3704 0044 0532 0130 0\u00c9 0"):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.iban_spans(text))
@@ -276,19 +279,19 @@ class PrivacyGateReadingTest(unittest.TestCase):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
         self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
         # Digits after a card never hide it (re-verifier, round 2): every span of the digit groups is read.
-        for text in ("4242 4242 4242 4242 / 12", "4242 4242 4242 4242 - 12", "4242-4242-4242-4242  12",
-                     "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242",
-                     "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12",
-                     "AB1234 4242 4242 4242 4242", "VISA4789 754192 13638 12",  # letters touching a run that is no IBAN
-                     "NV9 7343373441979236", "Ql7908/8969/2913/0721",  # nor one whose check passes by chance
-                     "ZZ11 4242 4242 4242 4242", "DE79 4242 4242 4242 4242",  # a code not in the registry; a failed check
-                     "card is 4242 4242 4242 4242 94", "card it 4111 1111 1111 1111 51", "card no 5555 5555 5555 4444 33",
-                     "GR 8921-5176-1540-9148-5x", "de44 5001 0517 5407 3249 31",  # an English word, a wrong length, lower case: no IBAN
-                     "DE96 42 4242 4242 4242 4242", "de95 42 4242 4242 4242 4242", "XDE95 42 4242 4242 4242 4242",  # a failed check;
-                     "DE95 42 4242 4242 4242 4242x",  # lower case; no IBAN start; no IBAN end (as DE95 42 4242 4242 4242 4242 is)
-                     "DE95 42 4242 4242 4242 4242 and 2914 1777 6317 0666 12", "2914 1777 6317 0666 12 and DE95 42 4242 4242 4242 4242",
-                     "3056 930902 5904 12", "2486 8465 2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
-                     "Ref 7\u00a042424242 42424242", "4242424242 424242\u00a01", "id 3\u2013378282 246310005"):  # main's reading
+        for text in ("4242 4242 " "4242 4242 / 12", "4242 4242 " "4242 4242 - 12", "4242-4242-" "4242-4242  12",
+                     "4242 4242 " "4242 4242\t12", "card 42424242" "42424242_1", "7 4242 424" "2 4242 4242",
+                     "pay 1234 4242 42" "42 4242 4242", "3782 822" "463 10005 / 12", "3782 8224" "63 10005 12",
+                     "AB1234 4242 42" "42 4242 4242", "VISA4789 7541" "92 13638 12",  # letters touching a run that is no IBAN
+                     "NV9 7343373" "441979236", "Ql7908/8969/" "2913/0721",  # nor one whose check passes by chance
+                     "ZZ11 4242 424" "2 4242 4242", "DE79 4242 424" "2 4242 4242",  # a code not in the registry; a failed check
+                     "card is 4242 4242 4" "242 4242 94", "card it 4111 1111 1" "111 1111 51", "card no 5555 5555 5" "555 4444 33",
+                     "GR 8921-5176-" "1540-9148-5x", "de44 5001 0517 " "5407 3249 31",  # an English word, a wrong length, lower case: no IBAN
+                     "DE96 42 4242 42" "42 4242 4242", "de95 42 4242 42" "42 4242 4242", "XDE95 42 4242 42" "42 4242 4242",  # a failed check;
+                     "DE95 42 4242 42" "42 4242 4242x",  # lower case; no IBAN start; no IBAN end (as DE95 42 4242 4242 4242 4242 is)
+                     "DE95 42 4242 4242 4242 4242 and 2914 1777 6" "317 0666 12", "2914 1777 6" "317 0666 12 and DE95 42 4242 4242 4242 4242",
+                     "3056 9309" "02 5904 12", "2486 8465 " "2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
+                     "Ref 7\u00a04242424" "2 42424242", "42424242" "42 424242\u00a01", "id 3\u201337828" "2 246310005"):  # main's reading
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
         # Runs of small numbers are not cards (round 3's false positives): scores, pairs of dates.
@@ -303,7 +306,7 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "2022 2018 2016 2001 2019 61",  # nor a list of years, a short number after it
                      "IBAN DE44 5001 0517 5407 3249 31", "DE 44 5001 0517 5407 3249 31", "DE44-5001-0517-5407-3249-31",  # nor an IBAN
                      "IBAN DE44 5001 0517 5407 3249 31 to pay", "DE44 5001 0517 5407 3249 31 DE44 5001 0517 5407 3249 31",  # nor one before a word
-                     "DE44\u00a05001 0517 5407 3249 31.", "(DE44500105175407324931)",
+                     "DE44\u00a05001 0517 " "5407 3249 31.", "(DE44500105175407324931)",
                      "IT60 X054 2811 1010 0000 0123 456", "IT30 X273 6592 7709 6268 0746 467", "DE95 42 4242 4242 4242 4242", "DE44\u00a05001\u00a00517\u00a05407\u00a03249\u00a031",
                      "9312 - 88323 - 89857 - 2558"):  # nor groups not shaped as a card is written
             with self.subTest(text=text):
@@ -375,9 +378,9 @@ class PrivacyGateReviewTest(unittest.TestCase):
 
     def test_a_card_at_a_sentence_end_is_found(self):
         # A7: a full stop is a boundary only with a digit on its other side.
-        for name, text in (("shared/demo/note.json", '{"note": "Pay with 4242424242424242."}'),
-                           ("androidApp/src/main/res/values/strings.xml", "<resources><string name=\"x\">Card 4242 4242 4242 4242.</string></resources>"),
-                           ("shared/src/commonMain/kotlin/A.kt", 'val note = "Paid by 4242-4242-4242-4242."\n')):
+        for name, text in (("shared/demo/note.json", '{"note": "Pay with 42424242' '42424242."}'),
+                           ("androidApp/src/main/res/values/strings.xml", "<resources><string name=\"x\">Card 4242 4242 " "4242 4242.</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val note = "Paid by 4242-4242-' '4242-4242."\n')):
             with self.subTest(name=name):
                 code, out = self.run_privacy({name: text})
                 self.assertEqual(1, code, out)
@@ -390,7 +393,7 @@ class PrivacyGateReviewTest(unittest.TestCase):
         # (the match's `d in w` side). Correction (liaison's replay): the line-level mutant (`w in d` only) is
         # equivalent while the 8-digit shared run (`same_place`'s SAME_PLACE_RUN) is on, since the two share 13 digits;
         # this test kills it only with the shared run also off, where the decoded card is then a second finding.
-        text = 'val note = "\\u00a04211112421200"\n'
+        text = 'val note = "\\u00a0421111' '2421200"\n'
         self.assertEqual(1, len(privacy_gate.card_numbers(text)))
         code, out = self.run_privacy({"shared/src/commonMain/kotlin/A.kt": text})
         self.assertEqual(1, code, out)
@@ -399,15 +402,15 @@ class PrivacyGateReviewTest(unittest.TestCase):
     def test_r11_6_one_card_whose_digits_decoding_changes_is_one_finding(self):
         # D-247 (R11-6): fullwidth and math bold digits are `\\d` as written and ASCII once decoded (NFKC); a
         # reference inside a run lets the two readings take overlapping windows that neither holds. One card, once.
-        card = "4242424242424176"
-        for text in (card[:5] + "\uff12" + card[6:], card[:5] + "\U0001d7d0" + card[6:], "61 973477084004038&#52;465",
-                     "0440&#56;84176246243452 9819", "5001&#57;89060219997 93262"):  # the last share 11 digits
+        card = "42424242" "42424176"
+        for text in (card[:5] + "\uff12" + card[6:], card[:5] + "\U0001d7d0" + card[6:], "61 973477" "084004038&#52;465",
+                     "0440&#56;8" "41762462" "43452 9819", "5001&#57;89060219" "997 93262"):  # the last share 11 digits
             with self.subTest(text=text):
                 code, out = self.run_privacy({"shared/demo/a.json": text})
                 self.assertEqual(1, code, out)
                 self.assertEqual(1, out.count("looks like a card number"), out)
         # Two cards are still two, and the same card in two places is still two.
-        for text in (card + " and " + "4111111111111111", card + " and " + card):
+        for text in (card + " and " + "41111111" "11111111", card + " and " + card):
             with self.subTest(text=text):
                 self.assertEqual(2, self.run_privacy({"shared/demo/a.json": text})[1].count("looks like a card number"))
         self.assertEqual("42242", privacy_gate.card_digits("4\uff12\U0001d7d04-2"))
@@ -470,14 +473,14 @@ class ReviewTestsThatCouldNotFailTest(unittest.TestCase):
         for sep in "\u0020\t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-":
             with self.subTest(sep=hex(ord(sep))):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
-        for text in ("4242 2019 0000 0005 12", "4242 4242 4242 4242 6 12", "4242\u2013424242424242", "424242\u202f4242424242"):
+        for text in ("4242 2019 0" "000 0005 12", "4242 4242 4" "242 4242 6 12", "4242\u201342" "4242424242", "424242\u202f" "4242424242"):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
 
     def test_t02_the_decoded_card_reading_is_used(self):
         for name, text in (("androidApp/src/main/res/values/strings.xml",
-                            "<resources><string name=\"x\">&#52;242 4242 4242 4242</string></resources>"),
-                           ("shared/src/commonMain/kotlin/A.kt", 'val c = "\\u0034242 4242 4242 4242"\n')):
+                            "<resources><string name=\"x\">&#52;242 424" "2 4242 4242</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val c = "\\u0034242 42' '42 4242 4242"\n')):
             with self.subTest(name=name):
                 code, out = run_main(privacy_gate, {name: text})
                 self.assertEqual(1, code, out)
@@ -549,8 +552,8 @@ class ReviewTestsThatCouldNotFailTest(unittest.TestCase):
 
     def test_f5_an_unregistered_iban_country_gets_the_windows(self):
         # `IBAN_LENGTHS.get(...) or 22` survived: ZZ is no IBAN country, so the card after it is read.
-        self.assertTrue(privacy_gate.card_numbers("ZZ11 4242 4242 4242 4242"))
-        self.assertTrue(privacy_gate.card_numbers("QQ39 42 4242 4242 4242 4242"))  # its check passes at length 22
+        self.assertTrue(privacy_gate.card_numbers("ZZ11 4242 424" "2 4242 4242"))
+        self.assertTrue(privacy_gate.card_numbers("QQ39 42 4242 42" "42 4242 4242"))  # its check passes at length 22
 
 
 class OsvGateReadingTest(unittest.TestCase):
@@ -724,7 +727,8 @@ class WiringTest(unittest.TestCase):
                     self.assertIn(call, source)
         self.assertIn("xml_comments_blanked(text)", inspect.getsource(palette_gate.literal_problems))
         self.assertIn("in MARKUP_SUFFIXES and contains_word(shown_by_markup(text))", inspect.getsource(name_gate.main))
-        self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.signed_shell_problems))
+        self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.secure_calls))  # D-270: the reader moved
+        self.assertIn("secure_calls(source)", inspect.getsource(manifest_gate.signed_shell_problems))
 
 
 class ReVerifyRound10Test(unittest.TestCase):
@@ -734,31 +738,31 @@ class ReVerifyRound10Test(unittest.TestCase):
         return run_main(privacy_gate, files)
 
     def test_h2_main_flags_these_so_the_gate_does(self):
-        for name, text in (("shared/demo/a.json", '{"a": "4222222222222 123456."}'),
-                           ("shared/demo/b.json", '{"a": "Ref.12345 4222222222222"}'),
-                           ("androidApp/src/main/res/values/c.xml", '<resources><string name="x">Receipt no.20241 4242 4242 4242 4242</string></resources>'),
-                           ("shared/demo/d.json", '{"note": "Paid with 42424242 42424242 12."}'),
-                           ("androidApp/src/main/res/values/e.xml", '<resources><string name="x">Pay GB05 AB 4000 0566 5566 5556 now</string></resources>')):
+        for name, text in (("shared/demo/a.json", '{"a": "422222' '2222222 123456."}'),
+                           ("shared/demo/b.json", '{"a": "Ref.12345 422222' '2222222"}'),
+                           ("androidApp/src/main/res/values/c.xml", '<resources><string name="x">Receipt no.20241 4242 4242 ' '4242 4242</string></resources>'),
+                           ("shared/demo/d.json", '{"note": "Paid with 42424242 ' '42424242 12."}'),
+                           ("androidApp/src/main/res/values/e.xml", '<resources><string name="x">Pay GB05 AB 4000 0566 ' '5566 5556 now</string></resources>')):
             with self.subTest(text=text):
                 code, out = self.privacy({name: text})
                 self.assertEqual(1, code, out)
                 self.assertIn(f"{name}: looks like a card number", out)
         # Main's reading, exactly main's (main privacy_gate.py:107): a run cannot end before a stop, so it gives the card back.
-        self.assertEqual(["42424242 42424242"], [m.group(0) for m in privacy_gate.MAIN_CARD_RUN.finditer("Paid with 42424242 42424242 12.")])
+        self.assertEqual(["42424242 " "42424242"], [m.group(0) for m in privacy_gate.MAIN_CARD_RUN.finditer("Paid with 42424242 " "42424242 12.")])
         self.assertEqual("(?<![\\d.])\\d(?:[ -]?\\d){12,18}(?![\\d.])", privacy_gate.MAIN_CARD_RUN.pattern)
         # The A7 gains stay.
-        for text in ("No.4242 4242 4242 4242", "Pay with 4242424242424242."):
+        for text in ("No.4242 4242 " "4242 4242", "Pay with 42424242" "42424242."):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
 
     def test_l3_a_valid_iban_that_only_card_run_reads_is_no_card(self):
-        text = "Pay DE97\u00a09390\u00a07283\u00a06715\u00a04225\u00a022 now"
+        text = "Pay DE97\u00a09390\u00a07283\u00a0" "6715\u00a04225\u00a022 now"
         self.assertTrue(privacy_gate.iban_spans(text))
         self.assertEqual([], privacy_gate.card_numbers(text))
 
     def test_l4_each_new_readings_full_stop_boundary(self):
-        for text in ('{"a": "Pay 4242424\u2013242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}',
-                     '{"a": "No.4242424\u2013242424242"}', '{"a": "No.4242\t4242\t4242\t4242"}'):  # each boundary (TS5)
+        for text in ('{"a": "Pay 4242424\u2013' '242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}',
+                     '{"a": "No.4242424\u2013' '242424242"}', '{"a": "No.4242\t4242\t4242\t4242"}'):  # each boundary (TS5)
             with self.subTest(text=text):
                 code, out = self.privacy({"shared/demo/x.json": text})
                 self.assertEqual(1, code, out)
@@ -772,11 +776,11 @@ class ReVerifyRound10Test(unittest.TestCase):
                 self.assertTrue(privacy_gate.card_numbers("No.4242" + sep + "424242424242"))
 
     def test_l9_l11_one_finding_per_place(self):
-        code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}'})
+        code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 ' '4242 4242", "b": "&#52;' '242 4242 4242 4242"}'})
         self.assertEqual(2, out.count("shared/demo/r.json: looks like a card number"), out)
-        code, out = self.privacy({"shared/demo/m.json": '{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}'})
+        code, out = self.privacy({"shared/demo/m.json": '{"a": "4242 4242 ' '4242 4242", "b": "4242 4242 ' '4242 4242"}'})
         self.assertEqual(2, out.count("shared/demo/m.json: looks like a card number"), out)  # M1's fixture (TS9)
-        for text in ("4242 4242 4242 4242\u00a012", "Card 4242 4242 4242 4242 12."):
+        for text in ("4242 4242 " "4242 4242\u00a012", "Card 4242 4242 " "4242 4242 12."):
             with self.subTest(text=text):
                 self.assertEqual(1, len(privacy_gate.card_numbers(text)), privacy_gate.card_numbers(text))
         # One card where decoding changes its separators is one finding (re-check M-a).
@@ -785,24 +789,24 @@ class ReVerifyRound10Test(unittest.TestCase):
                 code, out = self.privacy({"shared/demo/s.json": '{"a": "' + sep.join(["4242"] * 4) + '"}'})
                 self.assertEqual(1, out.count("shared/demo/s.json: looks like a card number"), out)
         # Two cards a new reading bridges stay two (re-check L-b); the second and third give 1 on round 10 (R11-1).
-        for text in ("4242 4242 4242 4242\u20134000 0566 5566 5556", "3178766935408\u20133178 7669 3540 8",
-                     "6643180396648552\u2212664-3-18-03-9-664-8-552"):
+        for text in ("4242 4242 " "4242 4242\u201340" "00 0566 5566 5556", "317876" "6935408\u20133" "178 7669 3540 8",
+                     "66431803" "96648552\u221266" "4-3-18-03-9-664-8-552"):
             with self.subTest(text=text):
                 self.assertEqual(2, len(privacy_gate.card_numbers(text)))
                 code, out = self.privacy({"shared/demo/b.json": '{"a": "' + text + '"}'})
                 self.assertEqual(2, out.count("shared/demo/b.json: looks like a card number"), out)
         # The same card twice, each with an escape decoded the same: two, not one by value (R11-2).
-        code, out = self.privacy({"shared/demo/v.json": '{"a": "4242 4242 4242 4242\\u0031", "b": "4242 4242 4242 4242\\u0031"}'})
+        code, out = self.privacy({"shared/demo/v.json": '{"a": "4242 4242 ' '4242 4242\\u0031", "b": "4242 4242 ' '4242 4242\\u0031"}'})
         self.assertEqual(2, out.count("shared/demo/v.json: looks like a card number"), out)
         # Matching by digits, either way, each written finding answering for one decoded one (R11-4).
-        for text, n in (('{"a": "4242 4242 4242 4242\u00a012"}', 1),
-                        ('{"a": "4242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}', 2)):
+        for text, n in (('{"a": "4242 4242 ' '4242 4242\u00a012"}', 1),
+                        ('{"a": "4242 4242 ' '4242 4242", "b": "&#52;24' '2 4242 4242 4242"}', 2)):
             with self.subTest(text=text):
                 code, out = self.privacy({"shared/demo/w.json": text})
                 self.assertEqual(n, out.count("shared/demo/w.json: looks like a card number"), out)
 
     def test_m2_each_gate_runs_its_reading(self):
-        code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://api.openai.com/v1"\n'})
+        code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://' + base64.b64decode(no_ai_gate.SOURCE_PATTERNS_B64[1]).decode() + '/v1"\n'})  # encoded, as the gate's own list is (D-270: tests are read too)
         self.assertEqual((1, True), (code, "shared/src/commonMain/kotlin/A.kt: AI provider endpoint or key" in out), out)
         code, out = run_main(no_ai_gate, {"androidApp/src/main/res/values/a.xml":
                                           '<resources><string name="x">api.open\\ai.com</string></resources>'})
@@ -903,6 +907,1091 @@ class ReVerifyRound10Test(unittest.TestCase):
         took(1)  # warm
         small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
         self.assertLess(large / small, 8.0, (small, large))
+
+
+class D270PluginIdTest(unittest.TestCase):
+    """D-270 (#209 Part B, F2's second half): every plugin id is approved, and every approved one is a catalogue entry."""
+
+    CATALOGUE = '[libraries]\n[plugins]\nandroid-application = { id = "com.android.application", version = "8" }\n'
+    APPROVED = "com.android.application   D-270 build plugin\n"
+
+    def gate(self, files: dict) -> tuple:
+        base = {"gradle/libs.versions.toml": self.CATALOGUE, "config/approved-dependencies.txt": self.APPROVED}
+        base.update(files)
+        return run_main(privacy_gate, base)
+
+    def test_an_approved_plugin_through_its_alias_passes(self):
+        code, out = self.gate({"build.gradle.kts": "plugins {\n    alias(libs.plugins.android.application) apply false\n}\n"})
+        self.assertFalse(code, out)
+        self.assertIn("Privacy gate: passed", out)
+
+    def test_a_plugin_not_approved_fails_in_every_form(self):
+        for name, text in (("build.gradle.kts", 'plugins {\n    id("com.example.evil") version "1"\n}\n'),
+                           ("app/build.gradle", "plugins {\n    id 'com.example.evil'\n}\n"),
+                           ("settings.gradle.kts", 'plugins {\n    id("com.example.evil")\n}\n'),
+                           ("app/build.gradle", "apply plugin: 'com.example.evil'\n"),
+                           ("app/build.gradle.kts", 'apply(plugin = "com.example.evil")\n'),
+                           ("app/build.gradle.kts", 'plugins {\n    id("com.example.\\u0065vil")\n}\n'),
+                           ("gradle/extra.toml", '[plugins]\nevil = { id = "com.example.evil", version = "1" }\n'),
+                           ("gradle/extra.toml", '[plugins]\nevil = "com.example.evil:1"\n')):
+            with self.subTest(name=name, text=text):
+                code, out = self.gate({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn("build plugin not approved: com.example.evil", out)
+        code, out = self.gate({"build.gradle.kts": 'plugins {\n    kotlin("kapt")\n}\n'})
+        self.assertIn("build plugin not approved: org.jetbrains.kotlin.kapt", out)
+        # A catalogue's plugin not approved fails even if nothing applies it, and through its alias.
+        code, out = self.gate({"gradle/libs.versions.toml": self.CATALOGUE + 'evil = { id = "com.example.evil" }\n',
+                               "build.gradle.kts": "plugins {\n    alias(libs.plugins.evil)\n}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("build plugin not approved: com.example.evil", out)
+
+    def test_an_alias_no_catalogue_holds_fails(self):
+        code, out = self.gate({"build.gradle.kts": "plugins {\n    alias(libs.plugins.nowhere.to.be)\n}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("build.gradle.kts: plugin alias that no catalogue's [plugins] holds: nowhere.to.be", out)
+
+    def test_an_approved_plugin_the_catalogue_lacks_fails(self):
+        code, out = self.gate({"config/approved-dependencies.txt": self.APPROVED + "com.example.other   D-270\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("approved plugin not in gradle/libs.versions.toml [plugins]: com.example.other", out)
+
+    def test_kotlin_in_dependencies_is_a_library_not_a_plugin(self):
+        code, out = self.gate({"build.gradle.kts": 'dependencies {\n    implementation(kotlin("stdlib"))\n}\n'})
+        self.assertNotIn("build plugin", out)
+
+    def test_a_tracker_plugin_fails_approved_or_not(self):
+        code, out = self.gate({"config/approved-dependencies.txt": self.APPROVED + "io.sentry.android.gradle   D-1\n",
+                               "build.gradle.kts": 'plugins {\n    id("io.sentry.android.gradle")\n}\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("tracking or analytics plugin: io.sentry.android.gradle", out)
+
+    def test_the_repository_lists_exactly_its_ten_plugins(self):
+        approved = privacy_gate.listed(privacy_gate.APPROVED)
+        tables = tomllib.loads(privacy_gate.TOML.read_text())
+        ids = set(privacy_gate.catalogue_plugins(tables)[0].values())
+        self.assertEqual({a for a in approved if ":" not in a}, ids)
+        self.assertEqual(10, len(ids))
+
+
+class D270NoAiReachTest(unittest.TestCase):
+    """D-270 (F6, L-06): dependency words in every build file, endpoints in every file outside docs/, SDK packages."""
+
+    @staticmethod
+    def word(k: int) -> str:
+        return base64.b64decode(no_ai_gate.DEPENDENCY_PATTERNS_B64[k]).decode()
+
+    def test_dependency_words_in_every_build_file(self):
+        dep = self.word(1)
+        for r in ("gradle/extra.toml", "app/build.gradle", "gradle.properties", "gradle/verification.lockfile",
+                  "buildSrc/src/main/kotlin/Deps.kt", "build-logic/convention/src/main/kotlin/A.kt", "iosApp/Podfile.lock",
+                  "settings-gradle.lockfile"):
+            with self.subTest(r=r):
+                found = no_ai_gate.file_problems(r, r.rsplit("/", 1)[-1], f'x = "com.example:{dep}-client:1"\n')
+                self.assertIn(f"{r}: dependency looks like an AI/LLM SDK", found)
+        self.assertEqual([], no_ai_gate.file_problems("README.md", "README.md", f"{dep}\n"))
+
+    def test_endpoints_in_every_file_outside_docs(self):
+        host = base64.b64decode(no_ai_gate.SOURCE_PATTERNS_B64[1]).decode()
+        for r in ("scripts/tool.py", "README.md", ".github/workflows/x.yml", "baselineprofile/src/main/A.kt"):
+            with self.subTest(r=r):
+                self.assertIn(f"{r}: AI provider endpoint or key", no_ai_gate.file_problems(r, r.rsplit("/", 1)[-1], f"u = 'https://{host}'\n"))
+        self.assertEqual([], no_ai_gate.file_problems("docs/TOOLS.md", "TOOLS.md", f"https://{host}\n"))
+
+    def test_sdk_packages_and_swift_modules_in_sources(self):
+        pkg = base64.b64decode(no_ai_gate.PACKAGE_PATTERNS_B64[3]).decode()
+        mod = base64.b64decode(no_ai_gate.SWIFT_MODULES_B64[1]).decode()
+        found = no_ai_gate.file_problems("shared/src/commonMain/A.kt", "A.kt", f"import {pkg}.GenerativeModel\n")
+        self.assertIn("shared/src/commonMain/A.kt: AI/LLM SDK package", found)
+        found = no_ai_gate.file_problems("iosApp/A.swift", "A.swift", f"@preconcurrency import {mod}\n")
+        self.assertIn("iosApp/A.swift: AI/LLM SDK module import", found)
+        found = no_ai_gate.file_problems("iosApp/B.swift", "B.swift", f"import struct {mod}.GenerativeModel\n")
+        self.assertIn("iosApp/B.swift: AI/LLM SDK module import", found)  # an import of one declaration
+        # A longer package that only begins with one, and the module's name in prose, are not.
+        self.assertEqual([], no_ai_gate.file_problems("shared/A.kt", "A.kt", f"import x{pkg}.Y\nimport {pkg}x.Y\n"))
+        self.assertEqual([], no_ai_gate.file_problems("iosApp/A.swift", "A.swift", f"// see {mod}\nlet x = 1\n"))
+
+
+class D270CoordinateTest(unittest.TestCase):
+    """D-270 (F9): a coordinate the patterns cannot see is a finding; every form the gate reads whole passes."""
+
+    CATALOGUE = '[libraries]\njunit4 = { module = "junit:junit", version = "4" }\n[bundles]\ntests = ["junit4"]\n'
+    APPROVED = "junit:junit   D-5\norg.jetbrains.kotlin:kotlin-test   D-4\n"
+
+    def gate(self, files: dict) -> tuple:
+        base = {"gradle/libs.versions.toml": self.CATALOGUE, "config/approved-dependencies.txt": self.APPROVED}
+        base.update(files)
+        return run_main(privacy_gate, base)
+
+    def test_hidden_coordinates_fail(self):
+        for name, text in (("a/build.gradle.kts", 'val g = "com.evil"\ndependencies {\n    implementation("$g:lib:1")\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation("com.evil" + ":lib:1")\n}\n'),
+                           ("a/build.gradle.kts", 'val c = "com.evil:lib:1"\ndependencies {\n    implementation(c)\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(evil())\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    add("implementation", c)\n}\n'),
+                           ("a/build.gradle.kts", 'kotlin { sourceSets { commonMain.dependencies {\n    api(c)\n} } }\n'),
+                           ("a/build.gradle", "dependencies {\n    implementation coord\n}\n"),
+                           ("a/build.gradle", 'dependencies {\n    implementation "${g}:lib:1"\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(libs.not.there)\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(libs.junit4).also { implementation(c) }\n}\n'),
+                           ("a/build.gradle.kts", 'dependencies {\n    implementation(group = g, name = "lib")\n}\n'),
+                           ("buildSrc/src/main/kotlin/Deps.kt", 'fun DependencyHandler.x() {}\nval d = dependencies {\n    implementation(c)\n}\n')):
+            with self.subTest(name=name, text=text):
+                code, out = self.gate({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: a dependency the gate cannot read", out)
+
+    def test_readable_declarations_pass(self):
+        text = ('dependencies {\n    implementation(libs.junit4)\n    testImplementation(libs.bundles.tests)\n'
+                '    implementation(platform(libs.junit4))\n    implementation(project(":shared"))\n'
+                '    testImplementation(kotlin("test"))\n    implementation("junit:junit:4.13") { because("x") }\n'
+                '    implementation(group = "junit", name = "junit", version = "4")\n    constraints { x(y) }\n'
+                '    // implementation(c)\n    /* api(c) */\n}\n')
+        code, out = self.gate({"a/build.gradle.kts": text, "b/build.gradle": "dependencies {\n    implementation 'junit:junit:4'\n}\n"})
+        self.assertFalse(code, out)
+
+    def test_kotlin_shorthand_is_a_library_to_approve(self):
+        code, out = self.gate({"a/build.gradle.kts": 'dependencies {\n    implementation(kotlin("reflect"))\n}\n'})
+        self.assertIn("library not approved: org.jetbrains.kotlin:kotlin-reflect", out)
+        for text in ('dependencies {\n    implementation("evil:lib:1")\n}\n',
+                     'dependencies {\n    implementation(group = "evil", version = "1", name = "lib")\n}\n',
+                     'dependencies {\n    implementation(\n        group = "evil",\n        name = "lib",\n    )\n}\n'):
+            with self.subTest(text=text):  # a group with no dot, and named literals, are read for approval too
+                self.assertIn("library not approved: evil:lib", self.gate({"a/build.gradle.kts": text})[1])
+
+    def test_a_comment_between_settings_library_arguments_hides_nothing(self):
+        text = 'dependencyResolutionManagement { versionCatalogs { create("x") {\n    library("e", /* c */ "com.evil", "lib").version("1")\n} } }\n'
+        code, out = self.gate({"settings.gradle.kts": text})
+        self.assertIn("library not approved: com.evil:lib", out)
+
+    def test_a_script_applied_from_a_url_fails(self):
+        code, out = self.gate({"a/build.gradle": "apply from: 'https://example.org/x.gradle'\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("a build script applied from a URL", out)
+
+
+class D270ArabicFormsTest(unittest.TestCase):
+    """D-270 (F7): the retired Arabic word for family is found in its ordinary forms, in what ships."""
+
+    def gate(self, text: str) -> tuple:
+        return run_main(strings_gate, {"androidApp/src/main/res/values-ar/extra.xml": f'<resources><string name="x">{text}</string></resources>'})
+
+    def test_ordinary_forms_fail(self):
+        for form in ("الاسرة", "الأُسْرَة", "الأســرة", "ٱلأسرة", "ﺍﻷﺳﺮﺓ", "أسرة", "إسرة", "آسرة", "وللأسرة", "بالأسرة",
+                     "فبالأسرة", "كالأسرة", "لأسرتي", "أسرتهم", "الأسرتان", "أسرتين", "مع أسرتك.", "أسرةٌ"):
+            with self.subTest(form=form):
+                self.assertTrue(strings_gate.forbidden_arabic(form), form)
+                code, out = self.gate(form)
+                self.assertEqual(1, code, out)
+                self.assertIn("use العائلة for family", out)
+        self.assertTrue(strings_gate.forbidden_arabic("ستاريكِيشن"))  # the misspelt name, with a mark, too
+
+    def test_other_words_pass(self):
+        # العائلة; a longer word (the fastest); a word that only ends in the letters (bareheaded); the bare plural, the
+        # glossary owner's call; the verb form with no ending.
+        for word in ("العائلة", "الأسرع", "حاسرة", "الأسر", "أسر", "أسرت", "ستاريوكيشن"):
+            with self.subTest(word=word):
+                self.assertEqual([], strings_gate.forbidden_arabic(word), word)
+        code, out = self.gate("العائلة والأسرع")
+        self.assertFalse(code, out)
+
+
+class D270ScopeTest(unittest.TestCase):
+    """D-270: the gates' scopes come from settings.gradle(.kts): every included module, every source set but tests."""
+
+    LEAK = "fun f(child: P) = println(child.name)\n"
+
+    def test_test_sets_are_told_from_the_others(self):
+        for name in ("test", "androidTest", "testDebug", "androidTestDebug", "commonTest", "androidUnitTest", "iosArm64Test",
+                     "androidInstrumentedTest", "testFixtures", "testFixturesRelease", "freeTest"):
+            with self.subTest(name=name):
+                self.assertTrue(common.is_test_set(name))
+        for name in ("main", "debug", "release", "free", "freeDebug", "commonMain", "androidMain", "iosMain", "iosArm64Main",
+                     "contest", "latest", "attestation", "Test"):
+            with self.subTest(name=name):
+                self.assertFalse(common.is_test_set(name))
+
+    def test_settings_are_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "settings.gradle.kts").write_text('include(":shared", ":feature:x")\ninclude(\n    ":more",\n)\n'
+                                                      '// include(":ghost")\n/* include(":ghost2") */\n', encoding="utf-8")
+            (root / "settings.gradle").write_text("include ':groovy', ':two'\n", encoding="utf-8")
+            self.assertEqual({"shared", "feature/x", "more", "groovy", "two"}, common.settings_modules(root))
+        self.assertIn("baselineprofile", common.settings_modules())  # the repository's own settings
+        mods = {"androidApp", "feature/x"}
+        self.assertTrue(common.shipped_source("feature/x/src/release/kotlin/A.kt", mods))
+        self.assertTrue(common.shipped_source("iosApp/A.swift", mods))
+        for r in ("feature/x/src/test/A.kt", "feature/x/build.gradle.kts", "feature/y/src/main/A.kt", "androidApp/src/A.kt"):
+            with self.subTest(r=r):
+                self.assertFalse(common.shipped_source(r, mods))
+
+    def test_code_outside_the_old_scopes_is_read(self):
+        files = {"settings.gradle.kts": 'include(":feature:x")\n', "feature/x/src/main/kotlin/A.kt": self.LEAK,
+                 "androidApp/src/release/kotlin/B.kt": self.LEAK, "androidApp/src/free/kotlin/E.kt": self.LEAK,
+                 "shared/src/iosArm64Main/kotlin/C.kt": self.LEAK, "baselineprofile/src/main/kotlin/F.kt": self.LEAK,
+                 "androidApp/src/testDebug/kotlin/D.kt": self.LEAK, "shared/src/iosArm64Test/kotlin/G.kt": self.LEAK}
+        files["settings.gradle.kts"] = 'include(":feature:x", ":baselineprofile")\n'
+        import child_safety_gate
+        shipped = ("feature/x/src/main/kotlin/A.kt", "androidApp/src/release/kotlin/B.kt", "androidApp/src/free/kotlin/E.kt",
+                   "shared/src/iosArm64Main/kotlin/C.kt", "baselineprofile/src/main/kotlin/F.kt")
+        out = run_main(child_safety_gate, files)[1]
+        for r in shipped:
+            self.assertIn(f"{r}:1: logging", out)
+        out_p = run_main(privacy_gate, files)[1]
+        for r in shipped:
+            self.assertIn(f"{r}: logging in app code", out_p)
+        for r in ("D.kt", "G.kt"):
+            self.assertNotIn(r, out + out_p)
+        out_s = run_main(strings_gate, {"settings.gradle": "include ':feature'\n",
+                                        "androidApp/src/debug/kotlin/D.kt": 'fun x() { Text("Hello") }\n',
+                                        "feature/src/main/res/values/s.xml": '<resources><string name="a">الأسرة</string></resources>',
+                                        "feature/src/free/kotlin/A.kt": 'val s = "\\u0627\\u0644\\u0623\\u0633\\u0631\\u0629"\n'})[1]
+        self.assertIn("androidApp/src/debug/kotlin/D.kt:1: hard-coded user-facing text", out_s)
+        self.assertIn("feature/src/main/res/values/s.xml: contains الأسرة", out_s)
+        self.assertIn("feature/src/free/kotlin/A.kt: contains الأسرة", out_s)
+        out_t = run_main(privacy_gate, {"settings.gradle.kts": 'include(":feature")\n',
+                                        "feature/src/main/kotlin/T.kt": "import com.google.firebase.analytics.FirebaseAnalytics\n"})[1]
+        self.assertIn("feature/src/main/kotlin/T.kt: push, Firebase", out_t)
+
+
+class D270CommitRangeTest(unittest.TestCase):
+    """D-270: run_all.sh checks origin/main..HEAD's commit messages when no range is given; a range git cannot read
+    fails; an explicit "" checks none and says so."""
+
+    def name_args(self, *args) -> str:
+        import subprocess
+        script = (pathlib.Path(__file__).parent / "run_all.sh").read_text(encoding="utf-8")
+        head = script.split("python3 palette_gate.py")[0].replace("python3 name_gate.py", "echo name_gate")
+        return subprocess.run(["bash", "-c", head, "run_all.sh", *args], capture_output=True, text=True,
+                              cwd=pathlib.Path(__file__).parent).stdout
+
+    def test_the_default_range(self):
+        self.assertEqual("name_gate --commits origin/main..HEAD\n", self.name_args())
+        self.assertEqual("name_gate --commits a..b\n", self.name_args("a..b"))
+        self.assertEqual("name_gate\nName gate: commit messages not checked (an empty range was given)\n", self.name_args(""))
+
+    def test_an_unreadable_range_fails(self):
+        code, out = run_main(name_gate, {"a.txt": "x\n"}, argv=("gate", "--commits", "no-such-ref..HEAD", "--branch", "b"))
+        self.assertEqual(1, code, out)
+        self.assertIn("the commit range no-such-ref..HEAD cannot be read", out)
+        code, out = run_main(name_gate, {"a.txt": "x\n"}, argv=("gate", "--commits", "HEAD..HEAD", "--branch", "b"))
+        self.assertFalse(code, out)
+
+
+class D270IndexTest(unittest.TestCase):
+    """D-270: the gates read the index (what is committed), not the working tree."""
+
+    def repo(self, d: str, staged: dict, worktree: dict) -> pathlib.Path:
+        import subprocess
+        root = pathlib.Path(d)
+        git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+        git("init", "-q")
+        for name, text in staged.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(text.encode("utf-8"))
+        git("add", "-A")
+        for name, text in worktree.items():
+            if text is None:
+                (root / name).unlink()
+            else:
+                (root / name).write_bytes(text.encode("utf-8"))
+        return root
+
+    def in_repo(self, root, fn):
+        saved = common.ROOT
+        common.ROOT = root
+        try:
+            common.drop_index()
+            return fn()
+        finally:
+            common.ROOT = saved
+            common.drop_index()
+
+    def test_the_index_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {"a.txt": "staged\r\nline", "gone.txt": "kept", "bin.dat": "x"},
+                             {"a.txt": "work tree", "gone.txt": None})
+            (root / "new.txt").write_text("untracked", encoding="utf-8")
+            got = self.in_repo(root, lambda: [common.read_text(root / n) for n in ("a.txt", "gone.txt", "new.txt", "no.txt")])
+            self.assertEqual(["staged\nline", "kept", "untracked", None], got)
+            self.assertEqual(b"staged\r\nline", self.in_repo(root, lambda: common.read_bytes(root / "a.txt")))
+        with tempfile.TemporaryDirectory() as d:  # each run (tracked_files) reads the index anew
+            import subprocess
+            root = self.repo(d, {"a.txt": "one"}, {})
+
+            def twice():
+                first = common.read_text(root / "a.txt")
+                (root / "a.txt").write_text("two", encoding="utf-8")
+                subprocess.run(["git", "add", "a.txt"], cwd=root, check=True)
+                common.tracked_files()
+                return first, common.read_text(root / "a.txt")
+            self.assertEqual(("one", "two"), self.in_repo(root, twice))
+        with tempfile.TemporaryDirectory() as d:  # a folder inside a work tree is not one: its files are read
+            root = self.repo(d, {"sub/a.txt": "staged"}, {"sub/a.txt": "work"})
+            self.assertEqual("work", self.in_repo(root / "sub", lambda: common.read_text(root / "sub/a.txt")))
+        with tempfile.TemporaryDirectory() as d:  # outside a work tree: the files
+            (pathlib.Path(d) / "a.txt").write_text("disk", encoding="utf-8")
+            self.assertEqual("disk", self.in_repo(pathlib.Path(d), lambda: common.read_text(pathlib.Path(d) / "a.txt")))
+
+    def test_a_gate_reads_what_is_staged(self):
+        leak, clean = "fun f(child: P) = println(child.name)\n", "fun f() = Unit\n"
+        name = "androidApp/src/main/kotlin/A.kt"
+
+        def run(module):
+            import contextlib, io, sys
+            out, saved = io.StringIO(), sys.argv
+            sys.argv = ["gate"]
+            try:
+                with contextlib.redirect_stdout(out):
+                    try:
+                        module.main()
+                        code = 0
+                    except SystemExit as e:
+                        code = e.code or 0
+            finally:
+                sys.argv = saved
+            return code, out.getvalue()
+
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {name: leak}, {name: clean})
+            out = self.in_repo(root, lambda: run(privacy_gate))[1]
+            self.assertIn(f"{name}: logging in app code", out)
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {name: clean}, {name: leak})
+            out = self.in_repo(root, lambda: run(privacy_gate))[1]
+            self.assertNotIn(name, out)
+        import ci_gate
+        with tempfile.TemporaryDirectory() as d:
+            wf = ".github/workflows/a.yml"
+            root = self.repo(d, {wf: "on:\n  schedule:\n    - cron: '0 0 * * *'\n"}, {wf: "on:\n  workflow_dispatch:\n"})
+            (root / ".github/workflows/untracked.yml").write_text("on:\n  schedule:\n", encoding="utf-8")
+            saved = ci_gate.WORKFLOWS
+            ci_gate.WORKFLOWS = root / ".github" / "workflows"
+            try:
+                out = self.in_repo(root, lambda: run(ci_gate))[1]
+            finally:
+                ci_gate.WORKFLOWS = saved
+            self.assertIn("a.yml", out)
+            self.assertNotIn("untracked.yml", out)
+
+
+class D270DtdTest(unittest.TestCase):
+    """D-270: an XML document type that can declare entities is a finding in every markup file."""
+
+    def test_entities_fail(self):
+        for name, text in (("a/res/values/s.xml", '<!DOCTYPE resources [ <!ENTITY w "x"> ]>\n<resources><string name="a">&w;</string></resources>'),
+                           ("a/res/values/s.xml", '<!doctype resources [\n]>\n<resources/>'),
+                           ("a/b.svg", '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/x.dtd">\n<svg/>'),
+                           ("a/b.xml", '<!DOCTYPE r SYSTEM "r.dtd">\n<r/>'),
+                           ("a/c.html", "<!ENTITY a 'b'>"), ("a/d.plist", "<!Entity a 'b'>")):
+            with self.subTest(name=name, text=text):
+                code, out = run_main(name_gate, {name: text}, argv=("gate", "--branch", "b"))
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: an XML document type that can declare entities", out)
+
+    def test_other_files_pass(self):
+        for name, text in (("a/c.html", "<!DOCTYPE html>\n<html></html>"), ("a/b.xml", "<r>DOCTYPE [</r>"),
+                           ("a/T.kt", 'val s = "<!DOCTYPE r [ <!ENTITY a \'b\'> ]>"')):
+            with self.subTest(name=name):
+                code, out = run_main(name_gate, {name: text}, argv=("gate", "--branch", "b"))
+                self.assertFalse(code, out)
+
+
+class D270BidiTest(unittest.TestCase):
+    """D-270: bidi controls written as is are findings; a word shown reversed by an override is read as shown."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def test_a_word_reversed_by_an_override_is_found(self):
+        for text in ("x = \"\\u202Ehgfedcba\"", "\u202dhgfedcba\u202c tail", "s=\\u202e hgfedcba", "&#x202E;hgfedcba"):
+            with self.subTest(text=text):
+                self.assertTrue(name_gate.contains_word(text))
+        self.assertFalse(name_gate.contains_word("\\u202Ehgfe\\u202Cdcba"))  # the pop ends it
+        self.assertFalse(name_gate.contains_word("hgfedcba"))
+        self.assertTrue(name_gate.contains_word("\\u202E\\u0061bcdefgh"))  # read in its order too, as code compiles it
+        self.assertFalse(name_gate.contains_word("\\u202Eab\nhgfedcba"))  # a run ends at the line's end
+        self.assertFalse(name_gate.contains_word("\\u202Ehgfe\\u2069dcba"))  # and at an isolate's end
+        escaped = "".join(f"\\u{ord(c):04x}" for c in "الأسرة"[::-1])
+        self.assertTrue(strings_gate.forbidden_arabic(common.decoded(f'val s = "\\u202D{escaped}"')))
+
+    def test_controls_written_as_is_fail(self):
+        for ch in ("\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"):
+            with self.subTest(ch=hex(ord(ch))):
+                code, out = run_main(name_gate, {"a/T.kt": f"val a = 1\nval s = \"x{ch}y\"\n"}, argv=("gate", "--branch", "b"))
+                self.assertEqual(1, code, out)
+                self.assertIn(f"a/T.kt:2: a bidi control character written as is (U+{ord(ch):04X})", out)
+        code, out = run_main(name_gate, {"a/T.kt": 'val s = "x\\u202Ey\u200f"\n'}, argv=("gate", "--branch", "b"))
+        self.assertFalse(code, out)  # an escape, and a direction mark, pass
+
+
+class D270SplitsTest(unittest.TestCase):
+    """D-270: Java octal escapes, Markdown emphasis and .properties continued lines hide no word."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def name(self, files: dict) -> tuple:
+        return run_main(name_gate, files, argv=("gate", "--branch", "b"))
+
+    def test_octal_escapes_are_read(self):
+        self.assertEqual("abc", common.decoded("\\141b\\143"))
+        self.assertEqual("a1", common.decoded("\\1411"))  # three digits at most
+        self.assertEqual(" 0", common.decoded("\\400"))  # \40 then 0: above \377 is two digits
+        self.assertEqual("\x07", common.decoded("\\7"))
+        code, out = self.name({"a/X.java": 'String s = "abc\\144efgh";\n'})
+        self.assertIn("a/X.java:1", out)
+
+    def test_markdown_emphasis_is_read(self):
+        for text in ("abc*defgh*", "ab__cdef__gh", "abc`defgh`", "abc~~d~~efgh", "abcd<b>efgh</b>", "abcd<!-- x\ny -->efgh"):
+            with self.subTest(text=text):
+                code, out = self.name({"README.md": f"# Title\n{text}\n"})
+                self.assertIn("README.md: contains the earlier name as the Markdown is shown", out)
+        self.assertFalse(self.name({"README.md": "abc*d efgh\n", "a.txt": "abc*defgh"})[0])  # a word apart; not Markdown
+
+    def test_properties_continuations_are_joined(self):
+        self.assertEqual("k=abcd\nj=2", common.properties_read("k=ab\\\n   cd\nj=2"))
+        self.assertEqual("k=ab\\\\\ncd", common.properties_read("k=ab\\\\\ncd"))  # an escaped backslash ends the line
+        self.assertEqual("k=ab\\\\cd", common.properties_read("k=ab\\\\\\\n cd"))  # three: the last goes on
+        code, out = self.name({"gradle.properties": "k=abcd\\\n    efgh\n"})
+        self.assertIn("gradle.properties: contains the earlier name once its continued lines are joined", out)
+        self.assertFalse(self.name({"gradle.properties": "k=abcd\\\\\nefgh\n"})[0])
+        code, out = run_main(privacy_gate, {"gradle.properties": "x=mix\\\n   panel\n"})
+        self.assertIn("gradle.properties: tracking or analytics library: mixpanel", out)
+        code, out = run_main(privacy_gate, {"gradle.properties": "x=mix\\\n   \\u0070anel\n"})
+        self.assertIn("gradle.properties: tracking or analytics library: mixpanel", out)
+
+    def test_no_ai_reads_both(self):
+        endpoint = no_ai_gate.decode(no_ai_gate.SOURCE_PATTERNS_B64)[0]
+        a, b = endpoint[:3], endpoint[3:]
+        for r, text in (("gradle.properties", f"k={a}\\\n   {b}\n"), ("README.md", f"see {a}*{b}*\n")):
+            with self.subTest(r=r):
+                self.assertIn(f"{r}: AI provider endpoint or key", no_ai_gate.file_problems(r, r, text))
+
+
+class D270BranchTest(unittest.TestCase):
+    """D-270 (F10): Branch's library is found by its group and packages (io.branch), not only its web host."""
+
+    def test_branch_is_found(self):
+        for name, text in (("a/build.gradle.kts", 'dependencies {\n    implementation("io.branch.sdk.android:library:5.0.0")\n}\n'),
+                           ("gradle/libs.versions.toml", '[libraries]\nb = { module = "io.branch.sdk.android:library", version = "5" }\n'),
+                           ("androidApp/src/main/kotlin/A.kt", "import io.branch.referral.Branch\n"),
+                           ("gradle.lockfile", "io.branch.sdk.android:library:5.0.0=releaseRuntimeClasspath\n")):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: text})
+                self.assertIn(f"{name}: tracking or analytics", out)
+                self.assertIn("io.branch", out)
+        code, out = run_main(privacy_gate, {"androidApp/src/main/kotlin/A.kt": "val io = 1\nval branch = io.branchName\n"})
+        self.assertNotIn("io.branch", out)  # a plain name in code is no reference
+
+
+class D270CardReachTest(unittest.TestCase):
+    """D-270 (F13, docs F8): the card scan reads every tracked text file, no folder exempt."""
+
+    CARD = "4242 4242 " "4242 4242"
+
+    def test_every_text_file_is_read(self):
+        names = ("README.md", "docs/guide.md", ".github/workflows/a.yml", "androidApp/src/debug/kotlin/A.kt",
+                 "shared/src/iosMain/kotlin/B.kt", "scripts/demo/data.csv", "androidApp/src/main/assets/x.html", "Notes")
+        code, out = run_main(privacy_gate, {n: f"paid with {self.CARD}\n" for n in names})
+        for n in names:
+            self.assertIn(f"{n}: looks like a card number", out)
+
+    def test_no_folder_is_exempt(self):
+        files = {"scripts/gates/test_x.py": f"x = '{self.CARD}'\n", "docs/DECISIONS.md": f"`{self.CARD}`\n"}
+        code, out = run_main(privacy_gate, files)
+        for n in files:
+            self.assertIn(f"{n}: looks like a card number", out)
+        # A fixture built from parts at run time holds no card as written, and a binary kind is not read.
+        split = 'x = "4242 4242 " "4242 4242"\n'
+        self.assertNotIn(self.CARD, split)
+        code, out = run_main(privacy_gate, {"scripts/gates/test_y.py": split,
+                                            "androidApp/src/main/res/drawable/a.png": self.CARD.encode("ascii") + b"\xff\xfe"})
+        self.assertFalse(code, out)
+        code, out = run_main(privacy_gate, {"docs/other.md": b"\xff\xfe not text"})
+        self.assertIn("docs/other.md:", out)  # a text file that is not UTF-8 is still a finding
+        self.assertEqual([], privacy_gate.card_numbers((pathlib.Path(__file__).read_text(encoding="utf-8"))))
+
+
+class D270SymlinkTest(unittest.TestCase):
+    """D-270 (F15, R10): a tracked symbolic link is a finding, in the index and outside a work tree."""
+
+    def run_name(self, root):
+        import contextlib, io, sys
+        saved, argv = common.ROOT, sys.argv
+        common.ROOT, sys.argv = root, ["gate", "--branch", "b"]
+        out = io.StringIO()
+        try:
+            common.drop_index()
+            with contextlib.redirect_stdout(out):
+                try:
+                    name_gate.main()
+                    code = 0
+                except SystemExit as e:
+                    code = e.code or 0
+        finally:
+            common.ROOT, sys.argv = saved, argv
+            common.drop_index()
+        return code, out.getvalue()
+
+    def test_a_link_fails(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("plain\n", encoding="utf-8")
+            (root / "link.xml").symlink_to("a.txt")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            code, out = self.run_name(root)
+            self.assertEqual(1, code, out)
+            self.assertIn("link.xml: a symbolic link", out)
+            self.assertNotIn("a.txt: a symbolic link", out)
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("plain\n", encoding="utf-8")
+            (root / "b").symlink_to("a.txt")
+            saved = common.ROOT
+            common.ROOT = root
+            try:
+                common.drop_index()
+                self.assertEqual([root / "b"], common.tracked_links([root / "a.txt", root / "b"]))
+            finally:
+                common.ROOT = saved
+                common.drop_index()
+
+
+class D270OsvTest(unittest.TestCase):
+    """D-270: a scan that hangs is a scan that did not run (R11); blanks in a lockfile hide no entry (R14)."""
+
+    def test_a_hung_scan_did_not_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = pathlib.Path(d) / "osv-scanner"
+            fake.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+            fake.chmod(0o755)
+            saved = os.environ.get("OSV_TIMEOUT")
+            os.environ["OSV_TIMEOUT"] = "1"
+            try:
+                self.assertEqual((-1, "OSV-Scanner did not finish within 1 s"), osv_gate.scan(str(fake), []))
+            finally:
+                os.environ.pop("OSV_TIMEOUT") if saved is None else os.environ.__setitem__("OSV_TIMEOUT", saved)
+        self.assertEqual(900, osv_gate.SCAN_TIMEOUT)
+
+    def test_blanks_hide_no_entry(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = pathlib.Path(d) / "gradle.lockfile"
+            lock.write_text("a:b:1=releaseRuntimeClasspath \n c:d:2 = debugRuntimeClasspath, releaseRuntimeClasspath\n"
+                            "e:f:3=debugRuntimeClasspath\nempty=\n", encoding="utf-8")
+            saved = osv_gate.SHIPPED
+            osv_gate.SHIPPED = {str(lock): {"releaseRuntimeClasspath"}}
+            try:
+                self.assertEqual({str(lock): {"a:b:1", "c:d:2"}}, osv_gate.shipped_by_lockfile())
+            finally:
+                osv_gate.SHIPPED = saved
+
+
+class D270TestRunnerTest(unittest.TestCase):
+    """D-270 (L-04): every test module runs, and each failing or skipped test is named; a skip fails in strict mode."""
+
+    MODULES = {
+        "test_fake_ok.py": "import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n"
+                           "    def test_s(self): self.skipTest('no tool here')\n",
+        "test_fake_bad.py": "import unittest\nclass B(unittest.TestCase):\n    def test_f(self): self.fail('x')\n"
+                            "    def test_e(self): raise KeyError(1)\n    @unittest.expectedFailure\n    def test_u(self): pass\n",
+        "test_fake_broken.py": "import no_such_module_here\n",
+        "test_fake_empty.py": "x = 1\n",
+    }
+
+    def run_in(self, names: list, strict: bool) -> tuple:
+        import subprocess, shutil, sys
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in self.MODULES.items():
+                (pathlib.Path(d) / name).write_text(text, encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            env = {k: v for k, v in os.environ.items() if k != "OSV_STRICT"}
+            if strict:
+                env["OSV_STRICT"] = "1"
+            r = subprocess.run([sys.executable, "run_tests.py", *names], cwd=d, capture_output=True, text=True, env=env)
+            return r.returncode, r.stdout
+
+    def test_each_outcome_is_named(self):
+        code, out = self.run_in([], strict=False)  # every test_*.py of the folder
+        self.assertEqual(1, code, out)
+        self.assertIn("test_fake_ok: OK, 2 tests, 1 skipped\n  SKIPPED: test_fake_ok.A.test_s: no tool here", out)
+        self.assertIn("test_fake_bad: FAILED, 3 tests\n  FAIL: test_fake_bad.B.test_f\n  ERROR: test_fake_bad.B.test_e\n"
+                      "  UNEXPECTED SUCCESS: test_fake_bad.B.test_u", out)
+        self.assertIn("test_fake_broken: FAILED, cannot be loaded", out)
+        self.assertIn("test_fake_empty: FAILED, 0 tests", out)
+        self.assertEqual((0, "test_fake_ok: OK, 2 tests, 1 skipped\n  SKIPPED: test_fake_ok.A.test_s: no tool here\n"),
+                         self.run_in(["test_fake_ok"], strict=False))
+        self.assertEqual(1, self.run_in(["test_fake_ok"], strict=True)[0])  # a check that did not run is no pass
+        self.assertEqual(1, self.run_in(["test_fake_empty"], strict=False)[0])  # no test ran
+        self.assertEqual(1, self.run_in(["test_fake_broken"], strict=False)[0])
+
+    def test_run_all_runs_it(self):
+        script = (pathlib.Path(__file__).parent / "run_all.sh").read_text(encoding="utf-8")
+        self.assertIn("\npython3 run_tests.py || status=1\n", script)
+        self.assertNotIn("unittest", script)
+
+
+class D270TemplatesTest(unittest.TestCase):
+    """D-270 (F14): a template that joins a file's constants is read as what it shows."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def test_constants_are_put_in(self):
+        text = ('const val A = "abcd"\nprivate val B: String = "ef"\nlet C = "g"\ndef D = \'h\'\n'
+                'val s = "$A${ B }\\( C )$D $OTHER ${ E }"\n')
+        self.assertIn('val s = "abcdefgh $OTHER ${ E }"', common.templates_joined(text))
+        self.assertEqual("", common.templates_joined('val s = "$A"\n'))  # no constant declared
+        self.assertEqual("", common.templates_joined('val A = "x"\nval s = "plain"\n'))  # none named
+        self.assertEqual("", common.templates_joined('val A = "$B"\nval s = "$A"\n'))  # not a plain string
+        for decl in ('val A = "abcd"', 'var A = "abcd"', 'internal const val A = "abcd"', 'public static final String A = "abcd"',
+                     "def A = 'abcd'", 'let A = "abcd"', 'val A: String = "abcd"'):
+            with self.subTest(decl=decl):
+                self.assertIn('"abcdefgh"', common.templates_joined(decl + '\nval s = "${A}efgh"\n'))
+
+    def test_the_gates_read_it(self):
+        code, out = run_main(name_gate, {"a/A.kt": 'const val A = "abcd"\nconst val B = "efgh"\nval s = "$A$B"\n'},
+                             argv=("gate", "--branch", "b"))
+        self.assertIn("a/A.kt: contains the earlier name once its templates' constants are put in", out)
+        endpoint = no_ai_gate.decode(no_ai_gate.SOURCE_PATTERNS_B64)[0]
+        text = f'val H = "{endpoint[:4]}"\nval P = "{endpoint[4:]}"\nval u = "https://${{H}}$P"\n'
+        self.assertIn("a/B.kt: AI provider endpoint or key", no_ai_gate.file_problems("a/B.kt", "B.kt", text))
+        word = "الأسرة"
+        code, out = run_main(strings_gate, {"androidApp/src/main/kotlin/C.kt": f'val A = "{word[:3]}"\nval B = "{word[3:]}"\nval s = "$A$B"\n'})
+        self.assertIn("androidApp/src/main/kotlin/C.kt: contains الأسرة", out)
+
+
+class D270SignedShellTest(unittest.TestCase):
+    """D-270 (Manifest: REG-5, dead code, F12, R12): SecureWindow() is a call that always runs in SignedShell's
+    brace-matched body; the self-test makes its regressions at the calls found; linear in the file's length."""
+
+    OK = ("        SecureWindow()", "        SecureWindow( )", "        SecureWindow(/* why */)", "        run { SecureWindow() }",
+          '        val s = "${SecureWindow()}"',
+          "        SecureWindow(); val a = 1", "        try {\n            SecureWindow()\n        } finally { }",
+          "        with(a) {\n            SecureWindow()\n        }", "        run { return@run }\n        SecureWindow()",
+          "        val returned = 1\n        foo(a)\n        SecureWindow()\n        return")
+    DEAD = ("        if (false) SecureWindow()", "        if (false) {\n            SecureWindow()\n        }",
+            "        if (BuildConfig.DEBUG) {\n            SecureWindow()\n        }", "        val f = {\n            SecureWindow()\n        }",
+            "        fun local() {\n            SecureWindow()\n        }", "        when (x) {\n            1 -> SecureWindow()\n        }",
+            "        x?.let {\n            SecureWindow()\n        }", "        if (a) { } else {\n            SecureWindow()\n        }",
+            "        for (i in l) {\n            SecureWindow()\n        }", "        while (x) {\n            SecureWindow()\n        }",
+            "        false && SecureWindow()", "        x.SecureWindow()", "        // SecureWindow()", '        val s = "SecureWindow()"',
+            "        if (x) when (y) {\n            else -> { SecureWindow() }\n        }",
+            "        if (f(g(x))) {\n            SecureWindow()\n        }", "        x\n            .SecureWindow()",
+            # review M2: a bare head on the line before, a leave before it (also under a condition), a block whose
+            # head is not known to run it (forEach, a composable's content), after `?.`.
+            "        if (BuildConfig.DEBUG)\n            SecureWindow()", "        if (BuildConfig.DEBUG) return\n        SecureWindow()",
+            "        throw IllegalStateException()\n        SecureWindow()", "        x ?: return\n        SecureWindow()",
+            "        emptyList<Int>().forEach { SecureWindow() }", "        Box {\n            SecureWindow()\n        }",
+            "        x?.run {\n            SecureWindow()\n        }", "        val y =\n            SecureWindow()",
+            # re-verifier 1: a run-now head governed by a condition, a return in an inner block, a local function.
+            "        if (debug) run {\n            SecureWindow()\n        }", "        if (a) { } else run {\n            SecureWindow()\n        }",
+            "        x ?: run {\n            SecureWindow()\n        }", "        for (i in xs) run {\n            SecureWindow()\n        }",
+            "        if (debug) with(look) {\n            SecureWindow()\n        }", "        if (x) {\n            return\n        }\n        SecureWindow()",
+            "        when (x) { else -> return }\n        SecureWindow()", "        run { if (x) return }\n        SecureWindow()",
+            "        fun never() = run {\n            SecureWindow()\n        }", "        maybe ?:\n            SecureWindow()",
+            "        x.also {\n            SecureWindow()\n        }", "        a && SecureWindow()", "        a &&\n            SecureWindow()")
+
+    @staticmethod
+    def shell(body: str, extra: str = "") -> str:
+        return f"class A {{\n    @Composable\n    private fun SignedShell(s: S, look: L) {{\n{body}\n    }}\n{extra}}}\n"
+
+    def test_calls_that_run_pass_and_dead_ones_fail(self):
+        for body in self.OK:
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in self.DEAD:
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+
+    def test_the_body_is_brace_matched(self):
+        # F12: a nested block closing at the body's own indent no longer ends it.
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        if (x) {\n    }\n        SecureWindow()")))
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell('        val s = "}"\n        SecureWindow()')))
+        self.assertIn("must call", manifest_gate.signed_shell_problems(self.shell("        a()", "    fun b() {\n        SecureWindow()\n    }\n"))[0])
+        for source, why in ((self.shell("        SecureWindow()", "    private fun SignedShell(x: Int) { }\n"), "more than one"),
+                            ("class A { fun Other() { SecureWindow() } }", "not found"),
+                            ("class A { fun SignedShell() = SecureWindow() }", "body not found"),
+                            ("class A { fun SignedShell() = run { SecureWindow() } }", "body not found"),
+                            ("class A { fun SignedShell() { SecureWindow()", "not closed"),
+                            ("class A { fun SignedShell(): Unit { SecureWindow() } }", None)):
+            with self.subTest(source=source):
+                got = manifest_gate.signed_shell_problems(source)
+                self.assertEqual([], got) if why is None else self.assertIn(why, " ".join(got))
+
+    def test_the_self_test_takes_valid_calls(self):
+        manifest = common.read_text(manifest_gate.MAIN)
+        reader = lambda app, attr, out: manifest_gate.xml_ref(app, attr, "AndroidManifest.xml", out)
+        for body in self.OK:
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.self_test(manifest, reader, self.shell(body)))
+
+    def test_the_self_test_makes_the_dead_cases(self):
+        manifest = common.read_text(manifest_gate.MAIN)
+        reader = lambda app, attr, out: manifest_gate.xml_ref(app, attr, "AndroidManifest.xml", out)
+        saved = manifest_gate._RUN_HEAD
+        manifest_gate._RUN_HEAD = re.compile(r"")  # the dead-code rule lost (every head runs): the self-test must say so
+        try:
+            got = " ".join(manifest_gate.self_test(manifest, reader, self.shell("        SecureWindow()")))
+        finally:
+            manifest_gate._RUN_HEAD = saved
+        for name in ("under if (false)", "under if (BuildConfig.DEBUG)", "in a lambda never called"):
+            self.assertIn(f"SecureWindow {name}", got)
+
+    def test_linear(self):
+        import time
+        sources = (self.shell("        SecureWindow()") + "fun SignedShell(" * 5000,
+                   self.shell("        SecureWindow()\n" + "        run {\n" * 5000),
+                   self.shell("        run { SecureWindow() }\n" * 3000),
+                   self.shell("        if (x) {\n" * 3000 + "        SecureWindow()\n" + "        }\n" * 3000),
+                   "fun SignedShell(" + "(" * 5000)
+        for source in sources:
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(source)
+            self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270ReviewTest(unittest.TestCase):
+    """D-270's cold review: each finding's witness, fixed (H1, M2 in D270SignedShellTest, M3 to M5, L7)."""
+
+    def test_an_intent_to_add_file_is_read_from_disk(self):  # H1: the fonts job's `git add -N`
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("x", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            (root / "font.ttf").write_bytes(b"\x00\x01abcdefgh")
+            subprocess.run(["git", "add", "-N", "font.ttf"], cwd=root, check=True)
+            saved = common.ROOT
+            common.ROOT = root
+            try:
+                common.drop_index()
+                self.assertEqual(b"\x00\x01abcdefgh", common.read_bytes(root / "font.ttf"))
+            finally:
+                common.ROOT = saved
+                common.drop_index()
+
+    def test_hidden_dependencies_fail(self):  # M3
+        keys = {"okhttp", "\0libs"}
+        for text in ("dependencies { implementation(myDeps.okhttp) }",
+                     "kotlin { sourceSets.commonMain.dependencies { implementation(lib) } }",
+                     'kotlin { sourceSets["commonMain"].dependencies { implementation(lib) } }',
+                     'dependencies.add("implementation", "com.ev" + "il:sdk:1")',
+                     'project.dependencies.implementation(coord)'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, keys)[0])
+        self.assertEqual(([], []), privacy_gate.dependency_problems("dependencies { implementation(libs.okhttp) }", keys))
+        self.assertEqual([], privacy_gate.dependency_problems('dependencies.add("implementation", libs.okhttp)', keys)[0])
+        code, out = run_main(privacy_gate, {"gradle/libs.versions.toml": '[libraries]\nok = { module = "a:b", version = "1" }\n',
+                                            "gradle/more.versions.toml": '[libraries]\nx = { module = "a:b", version = "1" }\n',
+                                            "config/approved-dependencies.txt": "a:b   D-1\n",
+                                            "settings.gradle.kts": 'dependencyResolutionManagement { versionCatalogs { create("tools") { } } }\n',
+                                            "a/build.gradle.kts": "dependencies {\n    implementation(libs.ok)\n    implementation(more.x)\n"
+                                                                  "    implementation(tools.ok)\n    implementation(other.ok)\n}\n"})
+        self.assertEqual(1, out.count("a dependency the gate cannot read"), out)
+        self.assertIn("other.ok", out)
+
+    def test_plugins_applied_by_the_handler_are_read(self):  # M4
+        for text, ids, bad in (('pluginManager.apply("kotlin-parcelize")', ["kotlin-parcelize"], 0),
+                               ('project.plugins.apply("com.x")', ["com.x"], 0),
+                               ("apply(plugin = name)", [], 1), ("plugins { id(name) }", [], 1),
+                               ("pluginManager.apply(Foo::class)", [], 1), ('plugins { id("a.b") }', ["a.b"], 0)):
+            with self.subTest(text=text):
+                found, problems = privacy_gate.script_plugins(text, {})
+                self.assertEqual(ids, found)
+                self.assertEqual(bad, len(problems), problems)
+
+    def test_markdown_is_linear(self):  # M5
+        import time
+        start = time.monotonic()
+        self.assertEqual("", common.markdown_read("<!--x" * 20000))
+        self.assertLess(time.monotonic() - start, 1.0)
+
+    def test_a_module_that_exits_fails(self):  # L7
+        import subprocess, shutil, sys
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "test_quits.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            r = subprocess.run([sys.executable, "run_tests.py"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(1, r.returncode, r.stdout)
+            self.assertIn("test_quits: FAILED, cannot be loaded: SystemExit", r.stdout)
+
+
+class D270ReVerifyTest(unittest.TestCase):
+    """D-270's re-verifier, round 1: each variant that still passed, now a finding (2 to 5; 1 in D270SignedShellTest)."""
+
+    def test_the_handler_scan_is_linear(self):  # 2
+        import time
+        for text in ("dependencies.x(" * 5000, "dependencies {" * 5000, "dependencies { a(b) }\n" * 3000,
+                     "dependencies { " * 3000 + "}" * 3000, "dependencies.x(" * 3000 + ")" * 3000):
+            start = time.monotonic()
+            privacy_gate.dependency_problems(text, set())
+            privacy_gate.script_plugins(text, {})
+            self.assertLess(time.monotonic() - start, 2.0)
+        self.assertIn("not closed", " ".join(privacy_gate.dependency_problems("dependencies { implementation(x)", set())[0]))
+        self.assertIn("not closed", " ".join(privacy_gate.dependency_problems('dependencies.add("i", x', set())[0]))
+
+    def test_other_uses_of_the_handler_fail(self):  # 3
+        keys = {"ok", "\0libs"}
+        for text in ('dependencies.apply { add("implementation", coord) }', "dependencies.run { }",
+                     'with(dependencies) { add("implementation", coord) }', 'val d = dependencies\nd.add("implementation", coord)',
+                     'project.getDependencies().add("implementation", coord)'):
+            with self.subTest(text=text):
+                self.assertIn("handler used in a way", " ".join(privacy_gate.dependency_problems(text, keys)[0]))
+        for text in ("dependencies { implementation(libs.ok) }", 'dependencies.add("implementation", libs.ok)',
+                     "// the dependencies above\n", "/* dependencies */"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.dependency_problems(text, keys)[0])
+
+    def test_other_plugin_forms_fail(self):  # 4
+        for text in ('plugins { id("$name") }', 'plugins { id("a.${x}") }', "apply<EvilPlugin>()", "apply { plugin(x) }",
+                     'getPluginManager().apply("evil.p")', 'val pm = pluginManager\npm.apply("evil.p")',
+                     "apply plugin: name", 'apply(plugin = "a.$x")'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.script_plugins(text, {})[1])
+        for text, ids in (('apply plugin: "a.b"', ["a.b"]), ('id( "a.b")', ["a.b"]), ("Properties().apply { load(x) }", []),
+                          ('pluginManager.apply("a.b")', ["a.b"])):
+            with self.subTest(text=text):
+                self.assertEqual((ids, []), privacy_gate.script_plugins(text, {}))
+
+    def test_a_module_that_ends_the_run_fails(self):  # 5
+        import subprocess, shutil, sys
+        mods = {"test_a_setup.py": "import sys, unittest\ndef setUpModule(): sys.exit(0)\nclass A(unittest.TestCase):\n    def test_a(self): pass\n",
+                "test_b_class.py": "import unittest\nclass B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls): raise SystemExit(0)\n    def test_b(self): pass\n",
+                "test_c_osexit.py": "import os, unittest\nclass C(unittest.TestCase):\n    def test_c(self): os._exit(0)\n",
+                "test_d_ok.py": "import unittest\nclass D(unittest.TestCase):\n    def test_d(self): pass\n"}
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in mods.items():
+                (pathlib.Path(d) / name).write_text(text, encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            r = subprocess.run([sys.executable, "run_tests.py"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(1, r.returncode, r.stdout)
+            self.assertIn("test_a_setup: FAILED", r.stdout)
+            self.assertIn("test_b_class: FAILED", r.stdout)
+            self.assertIn("test_c_osexit: FAILED, its run ended early (exit 0)", r.stdout)
+            self.assertIn("test_d_ok: OK, 1 tests", r.stdout)  # the modules after still run
+
+
+class D270ReVerify2Test(unittest.TestCase):
+    """D-270's re-verifier, round 2: items 1 to 5, 7, 8 and 10 fixed (6, 9 and 11 recorded)."""
+
+    @staticmethod
+    def shell(body: str) -> str:
+        return f"class A {{\n    private fun SignedShell(s: S) {{\n{body}\n    }}\n}}\n"
+
+    def test_secure_window(self):  # 2, 3, 4, 8
+        for body in ("        return@SignedShell\n        SecureWindow()", "        xs.forEach { return@SignedShell }\n        SecureWindow()",
+                     '        if (debug) "${SecureWindow()}"', '        val s = if (d) "${SecureWindow()}" else ""',
+                     '        if (d) foo("${SecureWindow()}")', '        val s = x?.let { "${SecureWindow()}" }', '        val s = x?.f("${SecureWindow()}")',
+                     "        if (x) { return }\n        SecureWindow()", "        for (i in xs) { return }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        for (i in xs) { if (i > 2) break }\n        SecureWindow()",
+                     "        while (a) { continue }\n        SecureWindow()", "        run { return@run }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        import time
+        for body in ("run {\n" * 2500 + "SecureWindow()\n" * 2500, "try {\n" * 1000 + "SecureWindow()\n" * 1000,
+                     "run {\n" * 2500 + "throw x\n" * 2500, "for (i in x) {\n" * 2500 + "break\n" * 2500):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+
+    def test_privacy(self):  # 1, 5, 7, 10
+        keys = {"ok", "\0libs"}
+        for text in ("dependencies { constraints { dependencies { implementation(evil) } } }",
+                     "dependencies { components { dependencies { implementation(evil) } } }"):
+            with self.subTest(text=text):
+                self.assertIn("inside another", " ".join(privacy_gate.dependency_problems(text, keys)[0]))
+        for text in ('tasks.named("dependencies")', 'description = "Prints the dependencies"', "val s = 'dependencies'"):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.dependency_problems(text, keys)[0])
+        for text in ('pluginManager.withPlugin("x") { }', 'pluginManager.hasPlugin("a.b")', 'pluginManager.findPlugin("a")',
+                     "// the pluginManager applies them", "/* apply { } */", 'val s = "use pluginManager"', 'val t = "apply<X>"'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.script_plugins(text, {})[1])
+        for text in ("apply<X>()", 'plugins { id("$n") }', "apply { plugin(x) }", "getPluginManager()", "val pm = pluginManager"):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.script_plugins(text, {})[1])
+        import time
+        start = time.monotonic()
+        privacy_gate.script_plugins("plugins { " * 5000 + "}" * 5000, {})
+        self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270ReVerify3Test(unittest.TestCase):
+    """D-270's re-verifier, round 3: items 1 to 4 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_3(self):
+        for body in ("        fun h() = 1\n        if (x) { return }\n        SecureWindow()",  # 1
+                     "        try { throw E() } finally { }\n        SecureWindow()",
+                     '        fun g(a: String = "${SecureWindow()}") {}', '        class L(val a: String = "${SecureWindow()}")'):  # 4
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        for (i in xs) { if (c) { break } }\n        SecureWindow()",):  # the flag holds for inner blocks
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        import time
+        for body in ("run {\n" * 2500 + "for (i in x) {\n" + "break\n" * 2500,  # 2
+                     "run {\n" * 5000 + "fun f() {\n" + "return\n" * 5000, "for (i in x) {\n" * 5000 + "break\n" * 5000):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+        raw = 'val s = """a"b"""; '  # 3: a raw string with an odd count of quotes hides no code
+        for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"', raw + 'val d = dependencies; val t = "z"'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, {"\0libs"})[0])
+        self.assertTrue(privacy_gate.script_plugins(raw + 'apply<X>(); val t = "z"', {})[1])
+        self.assertEqual([], privacy_gate.dependency_problems('val s = """the dependencies"""', {"\0libs"})[0])
+
+
+class D270ReVerify4Test(unittest.TestCase):
+    """D-270's re-verifier, round 4: items 1 to 4 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_4(self):
+        for body in ('        fun g(\n            a: String = "${SecureWindow()}"\n        ) {}',  # 1
+                     '        class L(\n            val a: String = "${SecureWindow()}"\n        )',
+                     '        constructor(\n            a: String = "${SecureWindow()}"\n        )'):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        fun h(a: Int = 1) { if (c) { return } }\n        SecureWindow()",  # 3; round 7: fail closed
+                     "        fun h(): Map<String, Int> { return m }\n        SecureWindow()",
+                     "        fun h(): () -> Unit { return {} }\n        SecureWindow()", '        foo(a, "${SecureWindow()}")'):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        raw = 'val s = "' '""a""' '""; '  # a raw string ending in four quotes
+        for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"',  # 2
+                     "def s = '" "''a'b''" "'; def d = dependencies; def t = 'z'"):  # 4
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, {"\0libs"})[0])
+        self.assertTrue(privacy_gate.script_plugins(raw + 'apply<X>(); val t = "z"', {})[1])
+        self.assertEqual([], privacy_gate.dependency_problems("def s = '" "''the dependencies''" "'", {"\0libs"})[0])
+
+
+class D270ReVerify5Test(unittest.TestCase):
+    """D-270's re-verifier, round 5: items 1 and 2 fixed."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_5(self):
+        for body in ("        listOf(fun(a: Int) = a).forEach { return }\n        SecureWindow()",  # 1
+                     "        run(fun() = 1) { throw E() }\n        SecureWindow()",
+                     "        if (ok(fun() = 1)) { return }\n        SecureWindow()",
+                     '        fun g(\n            a: () -> Unit = {},\n            b: String = "${SecureWindow()}"\n        ) {}',  # 2
+                     '        fun g(a: String = "${x}", b: String = "${SecureWindow()}") {}'):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ("        private fun h(): Map<String, Int> { return m }\n        SecureWindow()",  # round 7: fail closed
+                     "        val f = fun(): Int { return 1 }\n        SecureWindow()",
+                     "        val g: () -> Int = fun(): Int { throw E() }\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+
+
+class D270ReVerify6Test(unittest.TestCase):
+    """D-270's re-verifier, round 6: an argument's `fun` over lines, and a declaration past a long default."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_6(self):
+        for body in ("        listOf(\n            fun(a: Int) = a).forEach { return }\n        SecureWindow()",
+                     "        if (ok(\n            fun() = 1)) { return }\n        SecureWindow()",
+                     '        fun g(\n            a: String = "' + "x" * 400 + '",\n            b: String = "${SecureWindow()}"\n        ) {}'):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        self.assertTrue(manifest_gate.signed_shell_problems(self.shell('        foo(bar(1), "${SecureWindow()}")')))  # round 7
+        far = "        fun h(x: Int) = 1\n" + "        val pad = 1\n" * 30 + '        val s = "${SecureWindow()}"'
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(far)))  # a closed paren list is none
+        import time
+        for body in ('        val s = "${SecureWindow()}"\n' * 5000, "        foo(\n" * 5000 + '"${SecureWindow()}"'):
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell(body))
+            self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270ReVerify7Test(unittest.TestCase):
+    """D-270's re-verifier, round 7: a template counts in one plain form only; any exit before the call but a loop's
+    break or continue makes it dead."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_7(self):
+        for body in ("        foo(\n            fun() = 1, bar { return })\n        SecureWindow()",
+                     '        fun g(\n            a: String = "' + "x" * 400 + '",\n            b: String = id("${SecureWindow()}")\n        ) {}',
+                     '        fun g(\n            a: Int = 1\n        ): String = "${SecureWindow()}"', '        class L(a: Int) : B("${SecureWindow()}")',
+                     '        class L(\n            val a: String = "${SecureWindow()}"\n        )', '        fun g() =\n            "${SecureWindow()}"',
+                     '        foo("${SecureWindow()}")'):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ('        val s = "${SecureWindow()}"', '        "${SecureWindow()}"', '        val s: String = "${SecureWindow()}"',
+                     '        run {\n            val s = "${SecureWindow()}"\n        }', '        val s = "a ${SecureWindow()}"'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
+
+class D270ReVerify8Test(unittest.TestCase):
+    """D-270's re-verifier, round 8: a bare head's condition is matched by parentheses, however deep."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_8(self):
+        for body in ('        if (f(g(h())))\n            "${SecureWindow()}"', '        for (x in f(g(h(i()))))\n            "${SecureWindow()}"',
+                     "        if (f(g(h())))\n            SecureWindow()", "        while (a(b(c(d(e())))))\n            SecureWindow()",
+                     "        if (" + "(" * 1500 + "x" + ")" * 1500 + ")\n            SecureWindow()",
+                     # round 9: the keyword far from its `(`, by blanks or a comment
+                     "        if" + " " * 45 + "((((x))))\n            SecureWindow()",
+                     "        if /*" + "c" * 45 + "*/ ((((x))))\n            SecureWindow()",
+                     "        while\n/*" + "c" * 45 + "*/\n((((x))))\n            SecureWindow()",
+                     "        for" + " " * 45 + "(i in ((((xs)))))\n            SecureWindow()",
+                     "        if" + " " * 2100 + "((((x))))\n            SecureWindow()"):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        foo(a(b(c(d()))))\n        SecureWindow()")))
+        import time
+        start = time.monotonic()
+        manifest_gate.signed_shell_problems(self.shell("        foo(a(b()))\n        SecureWindow()\n" * 5000))
+        self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270MergedManifestTest(unittest.TestCase):
+    """D-270: the privacy gate's --merged-manifest reads its file (a str from argparse once crashed read_bytes)."""
+
+    MANIFEST = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission '
+                'android:name="android.permission.{}"/><application/></manifest>')
+
+    def run_merged(self, permission: str) -> tuple:
+        with tempfile.TemporaryDirectory() as d:
+            merged = pathlib.Path(d) / "AndroidManifest.xml"
+            merged.write_text(self.MANIFEST.format(permission), encoding="utf-8")
+            return run_main(privacy_gate, {"config/allowed-permissions.txt": "android.permission.INTERNET\n"},
+                            argv=("gate", "--merged-manifest", str(merged)))
+
+    def test_allowed_passes_and_other_fails(self):
+        code, out = self.run_merged("INTERNET")
+        self.assertFalse(code, out)
+        code, out = self.run_merged("READ_CONTACTS")
+        self.assertEqual(1, code, out)
+        self.assertIn("merged manifest: permission added by a library: android.permission.READ_CONTACTS", out)
 
 
 if __name__ == "__main__":

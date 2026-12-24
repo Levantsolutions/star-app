@@ -60,7 +60,7 @@ class FormatTest {
         assertEquals(TextDir.LTR, firstStrongDirection("123 Hello مرحبا", TextDir.RTL))
         assertEquals(TextDir.RTL, firstStrongDirection("123 !?", TextDir.RTL))
         assertEquals(TextDir.LTR, firstStrongDirection("Élève", TextDir.RTL))
-        assertEquals("abc", stripBidiControls("a‮b⁦c"))
+        assertEquals("abc", stripBidiControls("a\u202Eb\u2066c"))
     }
 
     @Test

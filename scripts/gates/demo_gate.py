@@ -15,7 +15,7 @@ import sys
 import json
 import re
 
-from common import ROOT, finish, rel, tracked_files
+from common import ROOT, finish, read_bytes, read_text, rel, tracked_files
 
 SCRIPT = ROOT / "scripts" / "demo" / "build_demo_dataset.py"
 
@@ -69,7 +69,7 @@ def main() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     # Bytes, not text: reading as text would turn CRLF line ends into LF and hide them.
-    built_bytes, committed_bytes = module.render().encode("utf-8"), module.OUT.read_bytes()
+    built_bytes, committed_bytes = module.render().encode("utf-8"), (read_bytes(module.OUT) or b"")
     built, committed = built_bytes.decode("utf-8"), committed_bytes.decode("utf-8", errors="replace")
     problems = []
     if built_bytes != committed_bytes:
@@ -84,7 +84,7 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(SHOTS) and path.suffix == ".kt":
-            for n, name in titled_name_problems(path.read_text(encoding="utf-8"), names):
+            for n, name in titled_name_problems(read_text(path) or "", names):
                 problems.append(f"{r}:{n}: \"{name}\" is not a demo dataset name or a placeholder (D-061, GAP-17)")
     finish("Demo gate", problems)
 
