@@ -908,38 +908,42 @@ def _one_path(args):
 
 # A folder argument: `dir`, `directory`, `root`, `folder`, or a name ending in Dir or Directory (`cacheDir`), with no
 # person's word in it (`childDir`, `parentName` are no folders: re-verify round 2).
-FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|\w*Dir|\w*Directory)(?:\(\))?\s*$")
+FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|\w*Dir|\w*Directory)(?:\(\))?(?:\.toPath\(\))?\s*$")
 
 
 def _temp_parts(args, folder_first: bool | None = False) -> list:
-    """A temporary file's prefix and suffix among [args] (D-247, item 5; re-verify, low 2): the first two arguments, or
-    the two after a folder when one comes first (`Files.createTempFile(dir, prefix, suffix)`, Kotlin's path form). A
-    folder is a first argument that is not text and is named as one (never for the io form: [folder_first] None);
-    `null` and a named argument's text count as given."""
-    args = [re.sub(r"^\w+\s*=\s*", "", a) for a in args]
-    # Only a first argument named as a folder is one: `Files.createTempFile(prefix, suffix, attrs)` takes a string
-    # first too, so three arguments say nothing (re-verify round 3).
-    first_is_folder = folder_first is not None and len(args) >= 2 and not args[0].lstrip().startswith('"') and (
-        FOLDER.match(args[0]) and not PERSON_WORD.search(args[0]))
-    parts = args[1:3] if first_is_folder else args[:2]
+    """The parts of a temporary file's name among [args] that are not fixed (D-247, item 5; re-verify rounds 1 to 4).
+    The io form (`File.createTempFile(prefix, suffix, directory)`, [folder_first] None) names it by its first two
+    arguments. The path forms (`Files.createTempFile([dir,] prefix, suffix, attrs...)`) and the bare form, which may be
+    either, are judged on each of their first three arguments, all but a folder: one named as a folder with no
+    person's word (`dir`, `cacheDir`, `cacheDir.toPath()`), or given as `directory =`. A constant or attribute is
+    upper-case and passes; any other value fails closed. `null` counts as given."""
+    named = [(m.group(1) if (m := re.match(r"^\s*(\w+)\s*=\s*", a)) else None, re.sub(r"^\s*\w+\s*=\s*", "", a))
+             for a in args]
+    if folder_first is None:
+        parts = [v for label, v in named[:2] if label not in ("directory", "dir")]
+    else:
+        parts = [v for i, (label, v) in enumerate(named[:3])
+                 if label not in ("directory", "dir") and not (
+                     i == 0 and not v.lstrip().startswith('"') and FOLDER.match(v) and not PERSON_WORD.search(v))]
     return [p for p in parts if p.strip() != "null" and not safe_name(p)]
 
 
 def _io_temp(args):
     """`File.createTempFile(prefix, suffix[, dir])`, `kotlin.io.createTempFile(prefix, suffix, directory)`: the first
     two arguments, never a folder (re-verify round 2)."""
-    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args, folder_first=None)]
+    return [f"temporary file name part (prefix or suffix) not fixed: {p}" for p in _temp_parts(args, folder_first=None)]
 
 
 def _bare_temp(args):
     """A bare `createTempFile(...)`: Kotlin's io form by default, or the path form after an import (itself a finding):
     a first argument is a folder only when named as one."""
-    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args)]
+    return [f"temporary file name part (prefix or suffix) not fixed: {p}" for p in _temp_parts(args)]
 
 
 def _nio_temp(args):
     """`java.nio.file.Files.createTempFile([dir,] prefix, suffix, ...)` and `kotlin.io.path.createTempFile`."""
-    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args, folder_first=True)]
+    return [f"temporary file name part (prefix or suffix) not fixed: {p}" for p in _temp_parts(args, folder_first=True)]
 
 
 def _last_part(args):

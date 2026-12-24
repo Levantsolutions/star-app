@@ -1317,3 +1317,19 @@ class D247ReVerifyTest(unittest.TestCase):
                 self.assertEqual([1], self.lines(src), self.found(src))
         # A lone backtick (no Kotlin that compiles) shifts no pair on a later line.
         self.assertEqual([2, 3], self.lines("val a = `x\n`Log`.d(T, p.name)\n`Log`.d(T, p.name)\n"))
+
+    def test_round_4_every_part_of_a_path_forms_name(self):
+        # The path forms and the bare form judge each of their first three arguments but a folder: a constant folder
+        # not named as one no longer hides the suffix (re-verify round 4), and a `directory =` label is a folder.
+        for src in ('val t = Files.createTempFile(TEMP_DIR, "x-", "-${p.name}")\n', 'val t = Files.createTempFile(TEMP_ROOT, "x-", p.name)\n',
+                    'val t = kotlin.io.path.createTempFile(CACHE, "x-", p.name)\n',
+                    'val t = Files.createTempFile(TMP, "a", p.name, OWNER_ONLY)\n',
+                    'val t = Files.createTempFile(photoFile.name, "x-", p.name)\n',
+                    'val t = Files.createTempFile(directory = TMP, prefix = "a", suffix = p.name)\n',
+                    'val t = createTempFile(TMP, "a", p.name)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val t = Files.createTempFile(cacheDir.toPath(), "x-", ".jpg")\n', 'val t = Files.createTempFile(TMP, "a", ".x", OWNER_ONLY)\n',
+                    'val t = Files.createTempFile(directory = workPath, prefix = "a", suffix = ".x")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
