@@ -559,7 +559,7 @@ class AppLockKeyFlowTest {
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         io.release(); idle()
         fake.open = true
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        fake.duringRead = { fake.open = false; fake.closeCount++; fake.sealed = false } // the reseal's own close tells no window (D-230)
         m.locking.unlocked(); idle()
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead, "the reseal came during the read")
@@ -573,7 +573,7 @@ class AppLockKeyFlowTest {
         // lock off) is no other window's lock: the session shows.
         val fake = LockFake(session, sealed = true, open = true)
         val io = HeldIo()
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        fake.duringRead = { fake.open = false; fake.closeCount++; fake.sealed = false } // the reseal's own close tells no window (D-230)
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead)
