@@ -1276,3 +1276,33 @@ class D247ReVerifyTest(unittest.TestCase):
                 self.assertEqual([], self.lines(src), self.found(src))
         self.assertEqual([1], self.lines("fun f() = x.resolve(child.name)\n"))
         self.assertEqual([1], self.lines("fun f(x: File) = x.resolve(\n    child.name)\n"))
+
+    def test_round_2_person_named_folders_keywords_and_long_backticks(self):
+        # A person's name shaped like a folder is a prefix, never a folder; `File.createTempFile` and kotlin.io's never
+        # take a folder first.
+        for src in ('val t = File.createTempFile(p.parentName, ".tmp")\n', 'val t = File.createTempFile(parentName, ".tmp")\n',
+                    'val t = File.createTempFile(prefix = guardian.parentFirstName, suffix = ".x")\n',
+                    'val t = Files.createTempFile(p.parentName, ".tmp")\n', "val t = kotlin.io.createTempFile(childDir, null)\n",
+                    'val t = createTempFile(pupilRoot, ".x")\n', 'val t = File.createTempFile(p.guardianFolder, ".tmp", dir)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        self.assertIn("p.guardianFolder", self.found('val t = File.createTempFile(p.guardianFolder, ".tmp", dir)\n')[0][1])
+        for src in ('val t = createTempFile(dir, "x")\n', 'val t = Files.createTempFile(cacheDir, "cap-", ".jpg")\n',
+                    'val t = File.createTempFile("cap-", ".jpg", tmpDir)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # A backtick keyword stays a name: an infix call, not a declaration.
+        for src in ("x `fun` File(dir, n)\n", "x `class` File(dir, n)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # A long backtick qualifier part, a backtick in a string before a backtick name, a name cut at the window.
+        self.assertEqual([1], self.lines("throw `" + "c" * 280 + '`.IOException("x $n")\n'))
+        self.assertEqual([1], self.lines('val s = "x`"; `Log`.d("t", n)\n'))
+        self.assertEqual([1], self.lines("a" * 200 + "myfun File(dir, n)\n"))
+        self.assertEqual([1], self.lines("myfun" + " " * 125 + "File(dir, n)\n"))  # cut exactly at `fun`
+        # The io form never takes a folder first; the path form takes a folder only when named as one, with no
+        # person's word, and only `dir`, `directory`, `root`, `folder` or a name ending in Dir or Directory.
+        for src in ('val t = File.createTempFile(tmpDir, ".x")\n', 'val t = createTempFile(childDir, ".x")\n',
+                    'val t = createTempFile(reportRoot, ".x")\n', 'val t = Files.createTempFile(parentFolder, ".x")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))

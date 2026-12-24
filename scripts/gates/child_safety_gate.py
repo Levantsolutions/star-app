@@ -157,6 +157,12 @@ def exception_calls(code: str) -> list:
             k -= 1
             while k > 0 and code[k - 1] in KOTLIN_SPACE:
                 k -= 1
+            if code[k - 1] == "`":  # a backtick part, read back to its opening backtick however long (round 2)
+                j = code.rfind("`", 0, k - 1)
+                if j >= 0 and "\n" not in code[j:k]:
+                    parts.insert(0, code[j + 1:k - 1])
+                    at = j
+                    continue
             part = _QUALIFIER_PART.search(code, max(0, k - 256), k)
             if not part:
                 at = -1  # a call on a value (`x().Error(`, `a?.Error(`): no throwable
@@ -196,9 +202,17 @@ def calls(line: str, name: str, plain: str):
 DECLARED = r"\b(?:class|interface|object|fun(?:\s*<[^>]*>)?(?:\s+[\w.<>?]+)?)[.\s]*$"
 
 
+def before(plain: str, pos: int) -> str:
+    """Up to 128 characters of [plain] before [pos]; a name cut at the window's start is marked as one (`x`), so its
+    end is never read as a keyword's (re-verify round 2: `myfun` cut to `fun`)."""
+    start = max(0, pos - 128)
+    cut = start > 0 and (plain[start - 1].isalnum() or plain[start - 1] == "_")
+    return ("x" if cut else "") + plain[start:pos]
+
+
 def _calls_by_reader(line: str, name: str, plain: str):
     for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
-        if re.search(DECLARED, plain[max(0, m.start() - 128):m.start()]):
+        if re.search(DECLARED, before(plain, m.start())):
             continue
         args, depth, cur = [], 0, ""
         for k in range(m.end(), len(plain)):
@@ -375,6 +389,11 @@ REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\
                        r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
 
 
+# A backtick keyword stays a name (`` x `fun` File(...) `` is an infix call): Kotlin's hard keywords (re-verify round 2).
+HARD_KEYWORDS = frozenset("as break class continue do else false for fun if in interface is null object package "
+                          "return super this throw true try typealias typeof val var when while".split())
+
+
 def unwrap_names(code: str) -> tuple:
     """[code] (comments blanked) and its blanked view, with the backticks of every backtick name in code that is a plain
     name removed from both (newlines kept, so line numbers hold). Imports, calls, references and log calls written with
@@ -383,10 +402,12 @@ def unwrap_names(code: str) -> tuple:
     if "`" not in code:
         return code, plain
     keep, shown = [True] * len(code), list(plain)
-    for m in BACKTICK_NAME.finditer(code):
-        if plain[m.start()] == "`" and plain[m.end() - 1] == "`" and re.fullmatch(NAME, code[m.start() + 1:m.end() - 1]):
-            keep[m.start()] = keep[m.end() - 1] = False
-            shown[m.start() + 1:m.end() - 1] = code[m.start() + 1:m.end() - 1]  # the blanked view had blanked the name
+    ticks = [i for i, c in enumerate(plain) if c == "`"]  # code's backticks only: a string's are blanked (round 2)
+    for a, b in zip(ticks[::2], ticks[1::2]):
+        inner = code[a + 1:b]
+        if "\n" not in inner and re.fullmatch(NAME, inner) and inner not in HARD_KEYWORDS:
+            keep[a] = keep[b] = False
+            shown[a + 1:b] = inner  # the blanked view had blanked the name
     return ("".join(c for c, k in zip(code, keep) if k), "".join(c for c, k in zip(shown, keep) if k))
 
 
@@ -876,23 +897,32 @@ def _one_path(args):
     return [] if safe_path(args[0]) else [f"file name not from a fixed pattern: {args[0]}"]
 
 
-FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?\w*(?:[dD]ir|[dD]irectory|[fF]older|[rR]oot|[pP]arent\w*)(?:\(\))?\s*$")
+# A folder argument: `dir`, `directory`, `root`, `folder`, or a name ending in Dir or Directory (`cacheDir`), with no
+# person's word in it (`childDir`, `parentName` are no folders: re-verify round 2).
+FOLDER = re.compile(r"^\s*(?:[\w.]*\.)?(?:dir|directory|root|folder|\w*Dir|\w*Directory)(?:\(\))?\s*$")
 
 
-def _temp_parts(args, folder_first: bool = False) -> list:
+def _temp_parts(args, folder_first: bool | None = False) -> list:
     """A temporary file's prefix and suffix among [args] (D-247, item 5; re-verify, low 2): the first two arguments, or
     the two after a folder when one comes first (`Files.createTempFile(dir, prefix, suffix)`, Kotlin's path form). A
     folder is the first argument when [folder_first] and it is not text, or when it is named as one; `null` and a
     named argument's text count as given."""
     args = [re.sub(r"^\w+\s*=\s*", "", a) for a in args]
-    first_is_folder = len(args) >= 2 and not args[0].lstrip().startswith('"') and (
-        FOLDER.match(args[0]) or (folder_first and len(args) >= 3))
+    first_is_folder = folder_first is not None and len(args) >= 2 and not args[0].lstrip().startswith('"') and (
+        (FOLDER.match(args[0]) and not PERSON_WORD.search(args[0])) or (folder_first and len(args) >= 3))
     parts = args[1:3] if first_is_folder else args[:2]
     return [p for p in parts if p.strip() != "null" and not safe_name(p)]
 
 
 def _io_temp(args):
-    """`File.createTempFile(prefix, suffix[, dir])`, Kotlin's `createTempFile(prefix, suffix, directory)`."""
+    """`File.createTempFile(prefix, suffix[, dir])`, `kotlin.io.createTempFile(prefix, suffix, directory)`: the first
+    two arguments, never a folder (re-verify round 2)."""
+    return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args, folder_first=None)]
+
+
+def _bare_temp(args):
+    """A bare `createTempFile(...)`: Kotlin's io form by default, or the path form after an import (itself a finding):
+    a first argument is a folder only when named as one."""
     return [f"temporary file prefix not fixed: {p}" for p in _temp_parts(args)]
 
 
@@ -929,7 +959,8 @@ CALL_SINKS = (
     + [("resolve", True, _file_name(0, "file name not from a fixed pattern")),
        ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
     + [(name, False, _io_temp) for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile",
-                                           "createTempFile", r"kotlin\.io\.createTempFile")]
+                                           r"kotlin\.io\.createTempFile")]
+    + [("createTempFile", False, _bare_temp)]
     + [(name, False, _nio_temp) for name in (r"Files\.createTempFile", r"java\.nio\.file\.Files\.createTempFile",
                                             r"kotlin\.io\.path\.createTempFile")]
     # A path's last part (review M3): `Paths.get(dir, name)`, `Path.of(dir, name)`.
@@ -994,7 +1025,7 @@ def cut_call_problems(code: str) -> list:
         if needle not in plain:
             continue
         for m in finder.finditer(plain):
-            if re.search(DECLARED, plain[max(0, m.start() - 128):m.start()]):
+            if re.search(DECLARED, before(plain, m.start())):
                 continue  # a declaration of that name, not a call
             opened = plain.index("(", m.end())
             line_end = plain.find("\n", m.start())
