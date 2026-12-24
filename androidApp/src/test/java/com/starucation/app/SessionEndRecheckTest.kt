@@ -251,6 +251,10 @@ class SessionEndRecheckTest {
             "sessionStore.write(SESSIONS, stored)",
         ).map { save.indexOf(it) }
         assertTrue(order.all { it >= 0 } && order == order.sorted(), "the save's order (L1): $order")
+        // SAFETY-L1 (L8): the activity's collector drops the UI of a window that left its session while stopped.
+        val activity = File(dir, "MainActivity.kt").readText().lines().map { it.trim() }
+        assertTrue("val left = was is Screen.Signed && it !is Screen.Signed" in activity, "SAFETY-L1, what left is")
+        assertTrue("if ((it is Screen.Locked || left) && !started && !uiDropped) dropUi()" in activity, "SAFETY-L1, the drop")
     }
     @Test
     fun theSendersTellTheirTokensEnd() {
@@ -451,5 +455,97 @@ class SessionEndRecheckTest {
         assertTrue(a.locking.keyGone()); idle()
         assertEquals(1, fake.accountFilesWiped)
         assertFalse(b.screen.value is Screen.Signed, "${b.screen.value}")
+    }
+
+    /** HIGH 1's key-less order with [inB] ending T in B (after B's unlock read): A's tap then wipes nothing of T2. */
+    private fun keyLessTapAfter(fake: LockFake, a: AppViewModel, b: AppViewModel, inB: () -> Unit) {
+        inB(); idle()
+        if (b.screen.value !is Screen.Signed) signInAgain(b, fake, "T2", "u2")
+        assertEquals("T2", (b.screen.value as? Screen.Signed)?.session?.token)
+        assertTrue(a.locking.keyGone()); idle()
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertEquals("T2", fake.saved?.token, "T2 stays saved")
+        assertEquals("T2", (b.screen.value as? Screen.Signed)?.session?.token, "and shown in B")
+    }
+
+    private fun keyLessPair(fake: LockFake): Pair<AppViewModel, AppViewModel> {
+        fake.noKey = true
+        val a = vm(fake)
+        assertIs<Screen.Locked>(a.screen.value)
+        fake.open = true
+        val b = vm(fake)
+        assertIs<Screen.Signed>(b.screen.value)
+        return a to b
+    }
+
+    @Test
+    fun aKeyLessLocksTapAfterAPasswordChangesSaveWipesNothing() {
+        // HIGH 1, the password-change variant: the same person's new session T2 is saved over T in B.
+        val fake = LockFake(session, sealed = true, open = false)
+        val (a, b) = keyLessPair(fake)
+        keyLessTapAfter(fake, a, b) { fake.saveSession(session.copy(token = "T2")); b.sessionEnded(null, token = "T") }
+        assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun aKeyLessLocksTapAfterAnExpiryAtAnotherWindowsReadWipesNothing() {
+        // HIGH 1, the expiry variant: B starts on the session after it expired; its read clears T and tells.
+        val fake = LockFake(session, sealed = true, open = false)
+        fake.noKey = true
+        val a = vm(fake)
+        assertIs<Screen.Locked>(a.screen.value)
+        fake.saved = session.copy(expiresAtMillis = 1L) // expired since A started
+        fake.open = true
+        val b = vm(fake)
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        keyLessTapAfter(fake, a, b) {}
+        assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun aKeyLessLocksTapAfterTheKeyGoneInAnotherWindowWipesNothingMore() {
+        // HIGH 1, the key-gone variant: B locks, finds its key gone and wipes; then another person signs in in B.
+        val fake = LockFake(session, sealed = true, open = false)
+        val (a, b) = keyLessPair(fake)
+        keyLessTapAfter(fake, a, b) {
+            assertTrue(b.locking.lockNow()); idle()
+            assertTrue(b.locking.keyGone()); idle()
+            fake.sealed = false
+        }
+        assertEquals(1, fake.accountFilesWiped, "only B's own wipe")
+    }
+
+    @Test
+    fun theRealForgetFollowsRuleTwoInItsThreeCases() {
+        // L3 (rule (ii) on the real store): a key-less store, no key learnt, is wiped; the lock's own key wipes; another
+        // token's key leaves the store, and only onlyFor's token ends.
+        graph().let { it.saveSession(real(it, "token-1")) }
+        SecureStore(app, "session", null) { SecureStore.OpenedKeyset(key, usingKeystore = true) }.delete(AppLockStores.SESSION_KEY)
+        graph().sessionLock.forgetLockedAccount(null)
+        assertNull(graph().savedSession(), "a key-less store is wiped")
+        val g = graph()
+        g.saveSession(real(g, "token-2"))
+        g.sessionLock.forgetLockedSession(Refusals.tokenKey("token-0"))
+        assertEquals("token-2", g.savedSession()?.token, "another key: left")
+        assertFalse(g.sessionLock.sessionLive("token-0"), "onlyFor's token ended")
+        assertTrue(g.sessionLock.sessionLive("token-2"))
+        g.sessionLock.forgetLockedSession(Refusals.tokenKey("token-2"))
+        assertNull(g.savedSession(), "the lock's own key wipes")
+    }
+
+    @Test
+    fun aToldSignOutAndAToldRefusalResetTheAccountScreens() {
+        // L12: a window that leaves for a told sign-out or refusal has its account screens reset (the refusal keys, private,
+        // are cleared by the same leave; not observable here).
+        for (cause in listOf(SessionEnd.Cause.SIGNED_OUT, SessionEnd.Cause.REFUSED)) {
+            val fake = LockFake(session, sealed = false, open = true)
+            val b = vm(fake)
+            b.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD); idle()
+            assertTrue(b.account.state.value != null, "open")
+            val refusal = Refusal.STUDENT_WEB_ONLY.takeIf { cause == SessionEnd.Cause.REFUSED }
+            fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), cause, refusal, account); idle()
+            assertFalse(b.screen.value is Screen.Signed, "$cause: left")
+            assertNull(b.account.state.value, "$cause: account screens reset")
+        }
     }
 }

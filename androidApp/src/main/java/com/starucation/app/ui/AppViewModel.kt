@@ -802,16 +802,13 @@ class AppViewModel @VisibleForTesting constructor(
             // A wipe of the whole store (review H1 (c)): every window whose shown token it ended leaves, whatever its
             // keys say; a window on its lock goes where the wipe went at its unlock, wiping nothing more.
             if (end.tokenKey == SessionEnd.WIPED) {
-                when (val now = _screen.value) {
-                    is Screen.Signed -> if (!graph.sessionLock.sessionLive(now.session.token)) {
-                        _screen.value = leave(end)
-                        // Only a refusal's wipe is followed by that refusal's own end (re-check L5).
-                        if (end.cause == SessionEnd.Cause.REFUSED) leftByWipe = LockedKeys.of(now.session)
-                    }
-                    // A sign-out or refusal told before stands over a later 401-like wipe (CC-6, re-check L4).
-                    is Screen.Locked -> endedWhileLocked = end.over(endedWhileLocked)
-                    else -> Unit
-                }
+                val now = _screen.value
+                // A sign-out or refusal told before stands over a later 401-like wipe (CC-6, re-check L4).
+                if (now is Screen.Locked) endedWhileLocked = end.over(endedWhileLocked)
+                if (now !is Screen.Signed || graph.sessionLock.sessionLive(now.session.token)) return
+                _screen.value = leave(end)
+                // Only a refusal's wipe is followed by that refusal's own end (re-check L5).
+                if (end.cause == SessionEnd.Cause.REFUSED) leftByWipe = LockedKeys.of(now.session)
                 return
             }
             // The refusal's own end after its wipe already sent this window to sign in: it moves on to that refusal's
