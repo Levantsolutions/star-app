@@ -1957,7 +1957,13 @@ class D270ReVerify8Test(unittest.TestCase):
     def test_round_8(self):
         for body in ('        if (f(g(h())))\n            "${SecureWindow()}"', '        for (x in f(g(h(i()))))\n            "${SecureWindow()}"',
                      "        if (f(g(h())))\n            SecureWindow()", "        while (a(b(c(d(e())))))\n            SecureWindow()",
-                     "        if (" + "(" * 1500 + "x" + ")" * 1500 + ")\n            SecureWindow()"):
+                     "        if (" + "(" * 1500 + "x" + ")" * 1500 + ")\n            SecureWindow()",
+                     # round 9: the keyword far from its `(`, by blanks or a comment
+                     "        if" + " " * 45 + "((((x))))\n            SecureWindow()",
+                     "        if /*" + "c" * 45 + "*/ ((((x))))\n            SecureWindow()",
+                     "        while\n/*" + "c" * 45 + "*/\n((((x))))\n            SecureWindow()",
+                     "        for" + " " * 45 + "(i in ((((xs)))))\n            SecureWindow()",
+                     "        if" + " " * 2100 + "((((x))))\n            SecureWindow()"):
             with self.subTest(body=body[:60]):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
         self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        foo(a(b(c(d()))))\n        SecureWindow()")))

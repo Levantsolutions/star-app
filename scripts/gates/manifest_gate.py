@@ -237,7 +237,13 @@ def secure_calls(source: str) -> tuple[list, list]:
         for i in range(end - 1, floor - 1, -1):
             depth += {")": 1, "(": -1}.get(b[i], 0)
             if depth == 0:
-                return re.search(r"\b(?:if|while|for)\s*\Z", b[max(lo, i - 40):i]) is not None
+                # Blanks (and blanked comments) between the keyword and its `(` skipped, however long (round 9).
+                j, stop = i, max(lo, i - 2000)
+                while j > stop and b[j - 1].isspace():
+                    j -= 1
+                if j == stop and j > lo:
+                    return True  # blanks beyond reach: fail closed
+                return re.search(r"\b(?:if|while|for)\Z", b[max(lo, j - 10):j]) is not None
         return True  # no matching paren within reach: fail closed
 
     def starts_statement(start, k, block):
