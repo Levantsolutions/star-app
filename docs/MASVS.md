@@ -478,13 +478,13 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
 - The app never writes to the clipboard itself: no `ClipboardManager.setPrimaryClip`, `setText` or `setClip`
   call outside `PrivateTextInput.kt`, and no `SelectionContainer`. Recovery codes and the set-up key are plain
   text that cannot be selected.
-- The concern field is wrapped in `PrivateTextInput` with a `CutGuard` (`A/ui/screens/Concern.kt:141-160`):
-  - the text menu has no Copy or Cut (`A/ui/components/PrivateTextInput.kt:68-80`);
+- The concern field is wrapped in `PrivateTextInput` with a `CutGuard` (`A/ui/screens/Concern.kt`, `ConcernContent`):
+  - the text menu has no Copy or Cut (`A/ui/components/PrivateTextInput.kt`, `privateMenuKeeps`, `NoCopyToolbar`);
   - the clipboard the field sees accepts nothing, so screen-reader Copy, Ctrl+C and Ctrl+X do nothing;
-    paste still works (lines 83-96);
-  - the keyboard's own Copy and Cut are refused at the input connection (lines 99-105);
-  - a refused Cut does not delete the text (lines 112-123);
-  - the keyboard is asked not to learn the words (line 51).
+    paste still works (`PasteOnlyClipboard`);
+  - the keyboard's own Copy and Cut are refused at the input connection (`NoCopyConnection`);
+  - a refused Cut does not delete the text (`CutGuard`);
+  - the keyboard is asked not to learn the words (the interceptor in `PrivateTextInput`).
 - Tests: `AT/ConcernScreenTest.kt` (`theScreenReadersCopyReachesNothing`,
   `theScreenReadersCutReachesNothingAndDeletesNothing`, `theKeyboardsOwnCopyAndCutAreRefused`, and
   `anOrdinaryFieldCopiesAndCutsInThisSetup` as the control case).
@@ -497,6 +497,31 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
   (`A/ui/screens/Expenses.kt:342`) and the slip signer's name (`A/ui/screens/Forms.kt:248`).
 - The same free-text fields now set `IME_FLAG_NO_PERSONALIZED_LEARNING`, and the absence and pickup note has
   autocorrect off (D-140).
+- Since then, each route out of a private field is tested end to end in Robolectric, with an ordinary field as the
+  control:
+  - every copy and cut route: menu, keys, TalkBack, the keyboard's connection, undo and redo (D-241, D-242,
+    `AT/PrivateCutTest.kt`, `AT/PrivateRoutesTest.kt`);
+  - the keyboard is asked for no full screen and no extract view; its shortcut keys are refused (D-244,
+    `AT/PrivateFieldsTest.kt`, `AT/PrivateRoutesTest.kt`);
+  - an ordinary autofill request reads no text: the screen is hidden from autofill while a private field is shown,
+    and the field is no text to autofill and shows autofill one empty value that never changes, so focusing and
+    typing in it send autofill none of its text (D-248, `AT/PrivateReadersTest.kt` with `RecordingAutofillManager`,
+    `AT/PrivateScreenFieldsTest.kt` on every real screen, `AT/PrivateFieldsSourceTest.kt`).
+    A request that includes unimportant views (for example a manual "Autofill" request from an ordinary field in the
+    same window, PCC detection or compat mode) also holds none of the text, in Robolectric with a recorder modelled on
+    Android 16's builder (D-248 round 2; D-250 is the device round). Residual, pinned by a test: focusing a private field still tells autofill it was entered, so a
+    session starts with the field's id and bounds and none of its text (D-248 review S4; Compose enters every text
+    field, with no acceptable opt-out);
+  - on Android 14 and later the field's node is withheld from services that do not declare themselves
+    accessibility tools (the declaration is the service's own; Play reviews it); every service still gets it below
+    Android 14; its text-changed events are marked sensitive by Compose, and the platform's filtering of them is
+    unverified (device round); on Android 16 the
+    keyboard is asked to offer no writing tools (D-248);
+  - a masked step-up code copies and cuts nothing by the routes pinned: the shortcut keys and Compose's copy and cut
+    keys on the field, the keyboard's menu copy and cut, and its Copy and Cut keys (D-248);
+  - the date dialog offers no typed date, so no ordinary text field opens over a private one (D-248, S1).
+- Outside the app's control, and on the owner's device round: a keyboard reads the text through its connection, as
+  it must to work, and could copy it itself; content capture is disabled by the app (D-248, the liaison's ruling): no text reaches the service, which still learns that the activity started.
 - Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
   matter for copies the app makes or lets through.
 - Password fields use `PasswordVisualTransformation`. Verified in D-167 (`PrivateFieldsTest`): a masked password

@@ -90,12 +90,12 @@ class PrivateCutTest {
             StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = direction == LayoutDirection.Rtl) {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     Column {
-                        PrivateTextInput(value, { given += it; value = it.take(limit) }) { guarded ->
-                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = name })
+                        PrivateTextInput(value, { given += it; value = it.take(limit) }) { guarded, privateField ->
+                            OutlinedTextField(value, guarded, modifier = privateField then Modifier.semantics { contentDescription = name })
                         }
                         if (second) {
-                            PrivateTextInput(other, { other = it }) { guarded ->
-                                OutlinedTextField(other, guarded, modifier = Modifier.semantics { contentDescription = "other" })
+                            PrivateTextInput(other, { other = it }) { guarded, privateField ->
+                                OutlinedTextField(other, guarded, modifier = privateField then Modifier.semantics { contentDescription = "other" })
                             }
                         }
                     }
@@ -247,8 +247,8 @@ class PrivateCutTest {
             StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
                 CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar, LocalTextContextMenuDropdownProvider provides dropdown) {
                     if (private) {
-                        PrivateTextInput(value, { value = it }) { guarded ->
-                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
+                        PrivateTextInput(value, { value = it }) { guarded, privateField ->
+                            OutlinedTextField(value, guarded, modifier = privateField then Modifier.semantics { contentDescription = "field" })
                         }
                     } else {
                         OutlinedTextField(value, { value = it }, modifier = Modifier.semantics { contentDescription = "field" })

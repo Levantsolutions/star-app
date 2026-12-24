@@ -203,7 +203,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
         // It can hold a child's health or personal details: no copy, no keyboard learning, no autocorrect (MASVS-GAP-3).
-        PrivateTextInput(d.text, model::editReply) { guarded ->
+        PrivateTextInput(d.text, model::editReply) { guarded, privateField ->
             OutlinedTextField(
                 value = d.text, onValueChange = guarded, minLines = 4, isError = d.empty || d.tooLong, enabled = !state.sending,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
@@ -213,7 +213,7 @@ private fun ReplyForm(d: ReplyDraft, state: InboxState, model: InboxModel) {
                         { Text(stringResource(R.string.notices_note_count, n.toString(), MailRules.MAX_BODY.toString())) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                modifier = privateField then Modifier.fillMaxWidth().semantics { contentDescription = label },
             )
         }
         if (d.empty) Notice(stringResource(R.string.inbox_reply_empty), NoticeTone.ERROR)
