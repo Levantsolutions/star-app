@@ -1949,5 +1949,23 @@ class D270ReVerify7Test(unittest.TestCase):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
 
 
+class D270ReVerify8Test(unittest.TestCase):
+    """D-270's re-verifier, round 8: a bare head's condition is matched by parentheses, however deep."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_8(self):
+        for body in ('        if (f(g(h())))\n            "${SecureWindow()}"', '        for (x in f(g(h(i()))))\n            "${SecureWindow()}"',
+                     "        if (f(g(h())))\n            SecureWindow()", "        while (a(b(c(d(e())))))\n            SecureWindow()",
+                     "        if (" + "(" * 1500 + "x" + ")" * 1500 + ")\n            SecureWindow()"):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        foo(a(b(c(d()))))\n        SecureWindow()")))
+        import time
+        start = time.monotonic()
+        manifest_gate.signed_shell_problems(self.shell("        foo(a(b()))\n        SecureWindow()\n" * 5000))
+        self.assertLess(time.monotonic() - start, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

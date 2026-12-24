@@ -221,9 +221,28 @@ def secure_calls(source: str) -> tuple[list, list]:
         lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
         return max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1)
 
+    def bare_head(start, lo):
+        """The statement at [start] is the body of a bare head before it (`if (x)`, `else`, `?:`, ...). A head's
+        condition is matched by parentheses, however deep (round 8): when the text before ends in `)`, its `(` is found
+        by a backward scan (2,000 characters at most, else fail closed) and an `if`, `while` or `for` before it is one."""
+        before = b[max(lo, start - 300):start].rstrip()
+        if _BARE_HEAD.search(before):
+            return True
+        end = start
+        while end > lo and b[end - 1].isspace():
+            end -= 1
+        if end == 0 or b[end - 1] != ")" or end - 1 < lo:
+            return False
+        depth, floor = 0, max(lo, end - 2000)
+        for i in range(end - 1, floor - 1, -1):
+            depth += {")": 1, "(": -1}.get(b[i], 0)
+            if depth == 0:
+                return re.search(r"\b(?:if|while|for)\s*\Z", b[max(lo, i - 40):i]) is not None
+        return True  # no matching paren within reach: fail closed
+
     def starts_statement(start, k, block):
         """Nothing before [k] on its statement, and no bare head or skipping operator before that statement."""
-        return b[start:k].strip() == "" and not _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())
+        return b[start:k].strip() == "" and not bare_head(start, block)
 
     def runs_at_once(q):
         """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement. A template
@@ -236,7 +255,7 @@ def secure_calls(source: str) -> tuple[list, list]:
         if b[q - 1] == "$":
             start = statement_start(q)
             return (not parens and _PLAIN_TEMPLATE.fullmatch(b[start:q - 1]) is not None
-                    and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip()))
+                    and not bare_head(start, open_at + 1))
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
