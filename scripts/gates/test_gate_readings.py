@@ -1295,5 +1295,37 @@ class D270DtdTest(unittest.TestCase):
                 self.assertFalse(code, out)
 
 
+class D270BidiTest(unittest.TestCase):
+    """D-270: bidi controls written as is are findings; a word shown reversed by an override is read as shown."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def test_a_word_reversed_by_an_override_is_found(self):
+        for text in ("x = \"\\u202Ehgfedcba\"", "\u202dhgfedcba\u202c tail", "s=\\u202e hgfedcba", "&#x202E;hgfedcba"):
+            with self.subTest(text=text):
+                self.assertTrue(name_gate.contains_word(text))
+        self.assertFalse(name_gate.contains_word("\\u202Ehgfe\\u202Cdcba"))  # the pop ends it
+        self.assertFalse(name_gate.contains_word("hgfedcba"))
+        self.assertTrue(name_gate.contains_word("\\u202E\\u0061bcdefgh"))  # read in its order too, as code compiles it
+        self.assertFalse(name_gate.contains_word("\\u202Eab\nhgfedcba"))  # a run ends at the line's end
+        self.assertFalse(name_gate.contains_word("\\u202Ehgfe\\u2069dcba"))  # and at an isolate's end
+        escaped = "".join(f"\\u{ord(c):04x}" for c in "الأسرة"[::-1])
+        self.assertTrue(strings_gate.forbidden_arabic(common.decoded(f'val s = "\\u202D{escaped}"')))
+
+    def test_controls_written_as_is_fail(self):
+        for ch in ("\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"):
+            with self.subTest(ch=hex(ord(ch))):
+                code, out = run_main(name_gate, {"a/T.kt": f"val a = 1\nval s = \"x{ch}y\"\n"}, argv=("gate", "--branch", "b"))
+                self.assertEqual(1, code, out)
+                self.assertIn(f"a/T.kt:2: a bidi control character written as is (U+{ord(ch):04X})", out)
+        code, out = run_main(name_gate, {"a/T.kt": 'val s = "x\\u202Ey\u200f"\n'}, argv=("gate", "--branch", "b"))
+        self.assertFalse(code, out)  # an escape, and a direction mark, pass
+
+
 if __name__ == "__main__":
     unittest.main()

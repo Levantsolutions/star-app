@@ -49,6 +49,9 @@ def binary_contains_word(data: bytes) -> bool:
     return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
+# D-270: a bidi embedding, override or isolate written as the character itself reorders how the text is shown, so a
+# reader sees other code than what is compiled (Trojan Source, CVE-2021-42574); an escape (`\u202E`) shows itself.
+BIDI_CONTROL = re.compile("[\u202a-\u202e\u2066-\u2069]")
 # D-270: an XML document type with declarations (an internal subset, or an external DTD by SYSTEM or PUBLIC) can define
 # entities, which no gate reads as the text they stand for (`<!ENTITY a "..."> &a;`); no file of the app needs one, so
 # one is a finding in every markup file. A bare `<!DOCTYPE html>` declares nothing and passes.
@@ -110,6 +113,10 @@ def main() -> None:
             if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
+        bidi = BIDI_CONTROL.search(text)
+        if bidi:
+            problems.append(f"{rel(path)}:{text.count(chr(10), 0, bidi.start()) + 1}: a bidi control character written "
+                            f"as is (U+{ord(bidi.group()):04X}), which reorders what a reader sees; write it as an escape")
         if path.suffix.lower() in DTD_SUFFIXES and DTD.search(text):
             problems.append(f"{rel(path)}: an XML document type that can declare entities, which the gates do not read; "
                             f"remove it (D-270)")
