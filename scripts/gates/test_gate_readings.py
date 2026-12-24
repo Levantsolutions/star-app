@@ -2350,3 +2350,41 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertEqual("'x'", privacy_gate._argument("'x')", 0, paren=False)[:3])
         # In the gate: the copy's URL hidden after a `)` in a string is read.
         self.assertTrue(privacy_gate.remote_script('tasks.register<Copy>("c") { from("a)" + "https://e/x") }\n'))
+
+    def test_a_tokens_value_of_another_shape_is_a_finding(self):
+        # #220's list: a tokens JSON value that is not an object crashed the gate (a TypeError or KeyError).
+        ok = {"color": {"a": "#ffffff"}, "tags": {"t": {"bg": "#000000"}}, "themes": {"x": {"p": "#111111"}},
+              "darkColor": {"b": "#222222"}, "accents": {"f": {"a": "#333333"}}}
+        problems = []
+        self.assertEqual(["#FFFFFF", "#222222", "#000000", "#111111", "#333333"], palette_gate.token_colours(ok, problems))
+        self.assertEqual([], problems)
+        for tokens, word in (([], "not a JSON object"), ("x", "not a JSON object"), (1, "not a JSON object"),
+                             ({**ok, "color": ["#fff"]}, "color is not an object"),
+                             ({**ok, "tags": {"t": "#fff"}}, "tags.t is not an object"),
+                             ({**ok, "themes": {"x": {"p": 1}}}, "themes.x.p is not a colour text"),
+                             ({**ok, "color": {"a": None}}, "color.a is not a colour text"),
+                             ({**ok, "darkColor": "x"}, "darkColor is not an object"),
+                             ({**ok, "accents": {"f": ["#fff"]}}, "accents.f is not an object"),
+                             ({k: v for k, v in ok.items() if k != "themes"}, "themes is missing")):
+            with self.subTest(tokens=tokens):
+                problems = []
+                palette_gate.token_colours(tokens, problems)
+                self.assertIn(word, " ".join(problems))
+        # What can be read is still read; an optional section may be missing.
+        problems = []
+        self.assertIn("#111111", palette_gate.token_colours({**ok, "color": [1]}, problems))
+        self.assertEqual(["#FFFFFF", "#000000", "#111111"], palette_gate.token_colours(
+            {k: v for k, v in ok.items() if k not in ("darkColor", "accents")}, problems := []))
+        self.assertEqual([], problems)
+        # In the gate: a clear message and exit 1, also for text that is not JSON.
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        palette = {"config/brand-palette.txt": (common.ROOT / "config/brand-palette.txt").read_bytes()}
+        try:
+            for text, word in (("[1]", "not a JSON object"), ("{nope", "is not JSON"), ('{"color": 1}', "color is not an object")):
+                with self.subTest(text=text):
+                    code, out = run_main(_RootAt(palette_gate), {**palette, "design/tokens/star-tokens.json": text})
+                    self.assertEqual(1, code)
+                    self.assertIn(word, out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved

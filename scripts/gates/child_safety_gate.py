@@ -1118,6 +1118,15 @@ def _two_part_file(args):
     return _file_name(1, "file name not from a fixed pattern", arity=2)(args)
 
 
+def _resolved(args):
+    """`base.resolve(name)`, `base.resolveSibling(name)`: the name; one that names no file (`"."`, `""`, `"\\u002E"`)
+    or a folder above (`".."`) leaves the receiver, which a call's arguments do not show, as the name: a finding
+    (D-272, fail closed)."""
+    if args and not child_parts(args[0]):
+        return [f"file name that names no file, so the receiver is the name: {args[0]}"]
+    return _file_name(0, "file name not from a fixed pattern")(args)
+
+
 def _one_path(args):
     """`File(path)` with one argument: the name is the path's last part (D-247, item 5)."""
     if len(args) != 1 or not args[0].strip():
@@ -1220,8 +1229,7 @@ CALL_SINKS = (
        for name in ("NotificationChannel", "NotificationChannelCompat.Builder")]
     + [(name, False, _two_part_file) for name in ("File", r"java\.io\.File")]
     + [(name, False, _one_path) for name in ("File", r"java\.io\.File")]
-    + [("resolve", True, _file_name(0, "file name not from a fixed pattern")),
-       ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
+    + [("resolve", True, _resolved), ("resolveSibling", True, _resolved)]
     + [(name, False, _io_temp) for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile",
                                            r"kotlin\.io\.createTempFile")]
     + [("createTempFile", False, _bare_temp)]

@@ -1778,3 +1778,13 @@ class D272Test(unittest.TestCase):
                     'val st = NotificationCompat.MessagingStyle.Message("a", 1L, me)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_a_resolved_name_that_names_no_file_leaves_the_receiver(self):
+        for src in ('val f = dir.resolve(".")\n', 'val f = dir.resolve("")\n', 'val f = dir.resolve("\\u002E")\n',
+                    'val f = dir.resolve("a/..")\n', 'val f = dir.resolveSibling("./")\n', 'val f = p.resolve("""/""")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = dir.resolve("report.pdf")\n', 'val f = dir.resolve("./report.pdf")\n',
+                    'val f = dir.resolveSibling("x.pdf")\n', 'val f = dir.resolve(REPORT)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
