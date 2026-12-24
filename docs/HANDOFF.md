@@ -98,6 +98,7 @@ Owner items (only the owner can do these):
     - Ctrl+X and the Cut key on a hardware keyboard do nothing in a private field;
     - Ctrl+Z after a refused cut does not bring back a deleted text;
     - a refused cut while the keyboard is composing a word (Gboard, and one Arabic layout) keeps the text.
+    - with TalkBack, a refused cut keeps TalkBack's place, and the keyboard opening on the field made again is acceptable.
 - Add the Firebase secrets `STARUCATION_FCM_*` and `STARUCATION_DEV_FCM_*`. Provide the app-config signing keys and a Dev address the app can reach.
 - On the Control Plane, set the native sign-in and pupil switches.
 - Publish assetlinks and apple-app-site-association on the app's own website.

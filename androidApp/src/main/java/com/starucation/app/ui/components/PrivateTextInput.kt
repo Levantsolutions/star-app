@@ -47,8 +47,9 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *   the field ([isCutKey]).
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
- *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). Every cut (TalkBack's action,
- *   Ctrl+X, the Cut key) is one call that deletes, then copies through [LocalClipboard].
+ *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). A cut that reaches the field
+ *   (TalkBack's action; Ctrl+X and the Cut key are taken before it, this is their backup) is one call that deletes,
+ *   then copies through [LocalClipboard].
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -119,7 +120,6 @@ private class NoCopyToolbar(private val inner: TextToolbar) : TextToolbar {
         onSelectAllRequested: (() -> Unit)?,
     ) = inner.showMenu(rect, null, onPasteRequested, null, onSelectAllRequested)
 }
-
 
 private class PasteOnlyClipboard(private val inner: Clipboard, private val guard: CutGuard) : Clipboard {
     override suspend fun getClipEntry(): ClipEntry? = inner.getClipEntry()
