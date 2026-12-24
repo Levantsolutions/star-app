@@ -42,7 +42,6 @@ HARD_CODED = re.compile(r'''(?:\bText\(\s*|contentDescription\s*=\s*|\b(?:label|
 # no longer hides the text; the string must open in code.
 HARD_CODED_OPEN = re.compile(r'''(?:\bText\(\s*|contentDescription\s*=\s*|\b(?:label|title|text|placeholder)\s*=\s*)("""|")''')
 LETTER = re.compile(r"[^\W\d_]")
-ANDROID_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|.)", re.S)
 SAME_AS_ENGLISH = ROOT / "config/strings-same-as-english.txt"
 EASTERN_DIGITS = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 WORDS = re.compile(r"[A-Za-z]{3}")

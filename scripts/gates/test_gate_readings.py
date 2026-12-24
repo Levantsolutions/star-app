@@ -1,9 +1,11 @@
 """D-243: the repository gates' reading gaps, closed. For each, a planted violation the gate missed before now fails,
 and a negative control (what must still pass) passes."""
 import base64
+import contextlib
 import hashlib
 import pathlib
 import inspect
+import io
 import tempfile
 import unittest
 
@@ -119,7 +121,8 @@ class NameGateReadingTest(unittest.TestCase):
         self.assertTrue(name_gate.contains_word("abc&#92;u0064efgh"))
         self.assertTrue(name_gate.contains_word(common.shown_resources('<resources><string name="x">abc\\defgh</string></resources>')))
         self.assertTrue(name_gate.contains_word(common.shown_resources('<resources><string name="x">abcd<b>efgh</b></string></resources>')))
-        for ch in ("\u2065", "\ufff0", "\ufff8", "\U000e0000", "\U000e0fff", "\U0001bca0", "\U0001d17a", "\u061c", "\u00ad"):
+        for ch in ("\u2065", "\ufff0", "\ufff8", "\U000e0000", "\U000e0fff", "\U0001bca0", "\U0001d17a", "\u061c", "\u00ad",
+                   "\u115f", "\u1160", "\uffa0", "\u17b5", "\u180f"):
             with self.subTest(ch=hex(ord(ch))):
                 self.assertTrue(name_gate.contains_word("abcd" + ch + "efgh"))
         self.assertTrue(name_gate.contains_word("a\\uD835\\uDC1Bcdefgh"))  # MATHEMATICAL BOLD SMALL B, escaped as a pair
@@ -313,24 +316,7 @@ class PrivacyGateReviewTest(unittest.TestCase):
 
     def run_privacy(self, files: dict) -> tuple:
         """privacy_gate.main over [files] alone (path: text), in a tree outside the repository: exit code, output."""
-        import contextlib, io, sys, tempfile, pathlib, common
-        with tempfile.TemporaryDirectory() as d:
-            root = pathlib.Path(d)
-            for name, text in files.items():
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                (root / name).write_text(text, encoding="utf-8")
-            saved = privacy_gate.tracked_files, sys.argv, common.ROOT
-            privacy_gate.tracked_files, sys.argv, common.ROOT = (lambda: [root / f for f in files]), ["gate"], root
-            out, code = io.StringIO(), None
-            try:
-                with contextlib.redirect_stdout(out):
-                    try:
-                        privacy_gate.main()
-                    except SystemExit as e:
-                        code = e.code
-            finally:
-                privacy_gate.tracked_files, sys.argv, common.ROOT = saved
-            return code, out.getvalue()
+        return run_main(privacy_gate, files)
 
     def test_a_toml_file_toml_cannot_read_is_a_finding(self):
         # A4: a traceback before; now a finding that names the file. A byte-order mark is reported, not stripped.
@@ -350,7 +336,7 @@ class PrivacyGateReviewTest(unittest.TestCase):
             with self.subTest(text=text):
                 code, out = self.run_privacy({name: text})
                 self.assertEqual(1, code, out)
-                self.assertIn("tracking or analytics", out)
+                self.assertIn(f"{name}: tracking or analytics", out)
         # In sources: a tracker's package on an import line fails; the app's own word or class does not.
         self.assertTrue(any(privacy_gate.deny_hit(d, "import io.sentry.sentry", False) for d in privacy_gate.DENY))
         self.assertFalse(any(privacy_gate.deny_hit(d, "import com.starucation.app.ui.components.segment\nval segment = 1", False)
@@ -363,7 +349,7 @@ class PrivacyGateReviewTest(unittest.TestCase):
         self.assertIn("androidApp/gradle.lockfile: tracking or analytics library: sentry", out)
         code, out = self.run_privacy({"androidApp/gradle.lockfile": "com.google.firebase:firebase-messaging:24.0.0=releaseRuntimeClasspath\n"
                                                                     "com.google.android.gms:play-services-basement:18.0.0=releaseRuntimeClasspath\n"})
-        self.assertNotIn("lockfile", out)
+        self.assertEqual((None, "Privacy gate: passed\n"), (code, out))
 
     def test_an_escaped_coordinate_in_a_build_script_fails(self):
         # A8f: one Kotlin \\u escape in a coordinate once passed the approved list and the tracker scan.
@@ -409,6 +395,17 @@ def run_main(module, files: dict, argv=("gate",)) -> tuple:
             (root / name).write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
         saved = module.tracked_files, sys.argv, common.ROOT
         module.tracked_files, sys.argv, common.ROOT = (lambda: [root / f for f in files]), list(argv), root
+        own = None
+        if module is privacy_gate:  # its own files bound at import: the tree's, or minimal ones, never the repository's (L10)
+            own = privacy_gate.TOML, privacy_gate.APPROVED, privacy_gate.PERMISSIONS
+            picked = []
+            for name, minimal in (("gradle/libs.versions.toml", "[libraries]\n"), ("config/approved-dependencies.txt", ""),
+                                  ("config/allowed-permissions.txt", "")):
+                if name not in files:
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(minimal, encoding="utf-8")
+                picked.append(root / name)
+            privacy_gate.TOML, privacy_gate.APPROVED, privacy_gate.PERMISSIONS = picked
         out, code = io.StringIO(), None
         try:
             with contextlib.redirect_stdout(out):
@@ -418,6 +415,8 @@ def run_main(module, files: dict, argv=("gate",)) -> tuple:
                     code = e.code
         finally:
             module.tracked_files, sys.argv, common.ROOT = saved
+            if own:
+                privacy_gate.TOML, privacy_gate.APPROVED, privacy_gate.PERMISSIONS = own
         return code, out.getvalue()
 
 
@@ -557,6 +556,49 @@ class OsvGateReadingTest(unittest.TestCase):
                     tool.chmod(0o755)
                     self.assertEqual(expected, osv_gate.scan(str(tool), lock)[0])
 
+    def test_a_report_that_cannot_be_read_is_a_scan_that_did_not_run(self):
+        # Re-verify H1: at exit 0, an unreadable report or one of another shape is no "none found"; a vulnerability
+        # that can be read still fails beside a part that cannot.
+        with tempfile.TemporaryDirectory() as d:
+            tool = pathlib.Path(d) / "osv-scanner"
+            lock = [pathlib.Path(d) / "gradle.lockfile"]
+            cut = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}'
+            for out in ("", "a text line", cut, "[]", "null", '{"results": null}', '{"results": [{"packages": null}]}',
+                        '{"results": [null]}', '{"results": [{"packages": [{"vulnerabilities": null}]}]}', "[" * 5000):
+                with self.subTest(out=out[:40]):
+                    tool.write_text("#!/bin/sh\ncat <<'EOF'\n" + out + "\nEOF\nexit 0\n")
+                    tool.chmod(0o755)
+                    self.assertEqual(-1, osv_gate.scan(str(tool), lock)[0])
+            mixed = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}]}, {"packages": null}]}'
+            tool.write_text(f"#!/bin/sh\necho '{mixed}'\nexit 0\n")
+            self.assertEqual(1, osv_gate.scan(str(tool), lock)[0])
+
+    def test_strict_main_fails_an_unreadable_report_and_an_untrusted_exit_1(self):
+        saved_shipped, saved_scanner, saved_env = osv_gate.SHIPPED, osv_gate.scanner, osv_gate.os.environ.get("OSV_STRICT")
+        with tempfile.TemporaryDirectory() as d:
+            tool = pathlib.Path(d) / "osv-scanner"
+            lock = pathlib.Path(d) / "x.lockfile"
+            lock.write_text("a:b:1=releaseRuntimeClasspath\nempty=\n", encoding="utf-8")
+            osv_gate.SHIPPED, osv_gate.scanner = {str(lock): {"releaseRuntimeClasspath"}}, lambda: str(tool)
+            osv_gate.os.environ["OSV_STRICT"] = "1"
+            try:
+                for body, said in (("echo 'garbage'\nexit 0\n", "its report could not be read"),
+                                   ("echo '{\"results\": []}'\nexit 1\n", "cannot be trusted")):
+                    with self.subTest(body=body):
+                        tool.write_text("#!/bin/sh\n" + body)
+                        tool.chmod(0o755)
+                        out = io.StringIO()
+                        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(out):
+                            osv_gate.main()
+                        self.assertEqual(1, stop.exception.code)
+                        self.assertIn(said, out.getvalue())
+            finally:
+                osv_gate.SHIPPED, osv_gate.scanner = saved_shipped, saved_scanner
+                if saved_env is None:
+                    osv_gate.os.environ.pop("OSV_STRICT", None)
+                else:
+                    osv_gate.os.environ["OSV_STRICT"] = saved_env
+
     def test_one_modules_renamed_configuration_fails(self):
         # Review A9: counted per lockfile, so the other module's entries no longer hide an emptied one.
         saved = osv_gate.SHIPPED
@@ -589,13 +631,14 @@ class OsvGateReadingTest(unittest.TestCase):
 
 class WiringTest(unittest.TestCase):
     def test_each_gate_runs_its_fix(self):
-        # The helpers above are what each gate's main() calls; a fix left uncalled would pass the tests above.
-        for gate, calls in ((name_gate, ["encoding_problems(path, text)", "contains_word(shown_by_markup(text))"]), (no_ai_gate, ["file_problems("]),
-                            (privacy_gate, ["catalogue_modules(toml, toml_tables(", "catalogue_modules(text, tables)", "BUILD_SCRIPT.search(p.name)",
+        # The helpers above are what each gate's main() calls; a fix left uncalled would pass the tests above. The
+        # no-AI and strings gates' wiring and the main catalogue's TOML reading are tested through main() now
+        # (ReVerifyRound10Test, re-verify M2 and L10), so their source pins are gone.
+        for gate, calls in ((name_gate, ["encoding_problems(path, text)", "contains_word(shown_by_markup(text))"]), 
+                            (privacy_gate, ["catalogue_modules(text, tables)", "BUILD_SCRIPT.search(p.name)",
                                             "or BUILD_SCRIPT.search(path.name)", '".gradle")', '"libraries" in tables',
                                             "script_modules(", "library_file_problems(",
                                             "card_numbers(decoded(text))"]),
-                            (strings_gate, ["hard_coded_lines(text)", "word in shown"]),
                             (osv_gate, ["if empty_lockfiles():"])):
             source = inspect.getsource(gate.main)
             for call in calls:
@@ -604,6 +647,144 @@ class WiringTest(unittest.TestCase):
         self.assertIn("xml_comments_blanked(text)", inspect.getsource(palette_gate.literal_problems))
         self.assertIn("in MARKUP_SUFFIXES and contains_word(shown_by_markup(text))", inspect.getsource(name_gate.main))
         self.assertIn("strings_blanked(code_only(source))", inspect.getsource(manifest_gate.signed_shell_problems))
+
+
+class ReVerifyRound10Test(unittest.TestCase):
+    """The liaison's re-verify of d181358a: each case fails on its mutant (H1 and the OSV cases are in OsvGateReadingTest)."""
+
+    def privacy(self, files):
+        return run_main(privacy_gate, files)
+
+    def test_h2_main_flags_these_so_the_gate_does(self):
+        for name, text in (("shared/demo/a.json", '{"a": "4222222222222 123456."}'),
+                           ("shared/demo/b.json", '{"a": "Ref.12345 4222222222222"}'),
+                           ("androidApp/src/main/res/values/c.xml", '<resources><string name="x">Receipt no.20241 4242 4242 4242 4242</string></resources>'),
+                           ("shared/demo/d.json", '{"note": "Paid with 42424242 42424242 12."}'),
+                           ("androidApp/src/main/res/values/e.xml", '<resources><string name="x">Pay GB05 AB 4000 0566 5566 5556 now</string></resources>')):
+            with self.subTest(text=text):
+                code, out = self.privacy({name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: looks like a card number", out)
+        # Main's reading, exactly main's (main privacy_gate.py:107): a run cannot end before a stop, so it gives the card back.
+        self.assertEqual(["42424242 42424242"], [m.group(0) for m in privacy_gate.MAIN_CARD_RUN.finditer("Paid with 42424242 42424242 12.")])
+        self.assertEqual("(?<![\\d.])\\d(?:[ -]?\\d){12,18}(?![\\d.])", privacy_gate.MAIN_CARD_RUN.pattern)
+        # The A7 gains stay.
+        for text in ("No.4242 4242 4242 4242", "Pay with 4242424242424242."):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.card_numbers(text))
+
+    def test_l3_a_valid_iban_that_only_card_run_reads_is_no_card(self):
+        text = "Pay DE97\u00a09390\u00a07283\u00a06715\u00a04225\u00a022 now"
+        self.assertTrue(privacy_gate.iban_spans(text))
+        self.assertEqual([], privacy_gate.card_numbers(text))
+
+    def test_l4_each_new_readings_full_stop_boundary(self):
+        for text in ('{"a": "Pay 4242424\u2013242424242."}', '{"a": "Ref 1234\t4242\t4242\t4242\t4242."}'):
+            with self.subTest(text=text):
+                code, out = self.privacy({"shared/demo/x.json": text})
+                self.assertEqual(1, code, out)
+                self.assertIn("shared/demo/x.json: looks like a card number", out)
+
+    def test_l5_every_whole_separator_inside_a_run(self):
+        for sep in privacy_gate.WHOLE_SEP[1:-1]:
+            with self.subTest(sep=hex(ord(sep))):
+                self.assertTrue(privacy_gate.card_numbers("4242" + sep + "424242424242"))
+
+    def test_l9_l11_one_finding_per_place(self):
+        code, out = self.privacy({"shared/demo/r.json": '{"a": "&#52;242 4242 4242 4242", "b": "&#52;242 4242 4242 4242"}'})
+        self.assertEqual(2, out.count("shared/demo/r.json: looks like a card number"), out)
+        for text in ("4242 4242 4242 4242\u00a012", "Card 4242 4242 4242 4242 12."):
+            with self.subTest(text=text):
+                self.assertEqual(1, len(privacy_gate.card_numbers(text)), privacy_gate.card_numbers(text))
+
+    def test_m2_each_gate_runs_its_reading(self):
+        code, out = run_main(no_ai_gate, {"shared/src/commonMain/kotlin/A.kt": 'val u = "https://api.openai.com/v1"\n'})
+        self.assertEqual((1, True), (code, "shared/src/commonMain/kotlin/A.kt: AI provider endpoint or key" in out), out)
+        code, out = run_main(no_ai_gate, {"androidApp/src/main/res/values/a.xml":
+                                          '<resources><string name="x">api.open\\ai.com</string></resources>'})
+        self.assertEqual((1, True), (code, "androidApp/src/main/res/values/a.xml: AI provider endpoint or key" in out), out)
+        code, out = run_main(strings_gate, {"androidApp/src/main/java/A.kt": 'fun f() { Text("Hello there") }\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/src/main/java/A.kt:1: hard-coded user-facing text; use a string resource", out)
+        code, out = run_main(strings_gate, {"androidApp/src/main/res/values-ar/a.xml":
+                                            '<resources><string name="x">\u0627\u0644\u0623\u0633\\\u0631\u0629</string></resources>'})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/src/main/res/values-ar/a.xml: contains \u0627\u0644\u0623\u0633\u0631\u0629", out)
+        for text, word in (('plugins { id("io.sen\\u0074ry.android.gradle") version "4.0.0" }\n', "tracking or analytics reference: sentry"),
+                           ('plugins { id("com.google.\\u0067ms.google-services") }\n', "push, Firebase or Google project reference")):
+            with self.subTest(text=text):
+                code, out = self.privacy({"androidApp/build.gradle.kts": text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"androidApp/build.gradle.kts: {word}", out)
+
+    def test_m2_l7_the_name_gate_reads_resources_and_references(self):
+        saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"qzxjvkwp").hexdigest()  # a stand-in word of the same length
+        try:
+            code, out = run_main(name_gate, {"androidApp/src/main/res/values/a.xml":
+                                             '<resources><string name="x">qzxj\\vkwp</string></resources>'}, ("gate", "--branch", "b"))
+            self.assertEqual(1, code, out)
+            self.assertIn("a.xml: contains the earlier name as the app shows its resources", out)
+            code, out = run_main(name_gate, {"docs/zz.md": "qzx\\u0026#106;vkwp\n"}, ("gate", "--branch", "b"))
+            self.assertEqual(1, code, out)
+            self.assertIn("docs/zz.md:1", out)
+            code, out = run_main(name_gate, {"androidApp/libs/a.klib": b"\xff\xfe\x00 not text"}, ("gate", "--branch", "b"))
+            self.assertEqual((None, "Name gate: passed\n"), (code, out))  # L3: a binary kind, not a text file that is not UTF-8
+        finally:
+            name_gate.WORD_SHA256 = saved
+
+    def test_m3_l7_invisible_ranges_and_the_second_reference_pass(self):
+        for ch in ("\u115f", "\u1160", "\uffa0", "\u17b5", "\u180f"):
+            with self.subTest(ch=hex(ord(ch))):
+                self.assertEqual("ab", common.decoded("a" + ch + "b"))
+        self.assertEqual("a", common.decoded("\\u0026#97;"))
+
+    def test_m4_trackers_in_lockfiles_and_properties(self):
+        for name in ("androidApp/gradle.lockfile", "shared/gradle.lockfile"):
+            with self.subTest(name=name):
+                code, out = self.privacy({name: "com.datadoghq:dd-sdk-android-rum:2.14.0=releaseRuntimeClasspath\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: tracking or analytics library: datadog", out)
+                code, out = self.privacy({name: "empty=io.sentry\n"})  # only the stand-alone rule reads this line
+                self.assertIn(f"{name}: tracking or analytics library: sentry", out)
+        code, out = self.privacy({"gradle.properties": "plugin.id=io.sentry.android.gradle\n"})
+        self.assertIn("gradle.properties: tracking or analytics library: sentry", out)
+        code, out = self.privacy({"androidApp/gradle.lockfile": b"io.s\xe9ntry:x:1=releaseRuntimeClasspath\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/gradle.lockfile: the gate cannot read it as UTF-8 text", out)
+
+    def test_m5_a_catalogue_nested_too_deep_is_a_finding(self):
+        code, out = self.privacy({"gradle/zz_deep.toml": "x = " + "[" * 600 + "]" * 600 + "\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("gradle/zz_deep.toml: not valid TOML", out)
+
+    def test_l1_the_build_rules_edges(self):
+        for name, text in (("androidApp/build.gradle.kts", 'val provider = "sentry2"\n'),
+                           ("gradle/extra.toml", '[libraries]\ns = { id = "sentry2", version = "1" }\n')):
+            with self.subTest(text=text):
+                code, out = self.privacy({name: text})
+                self.assertIn(f"{name}: tracking or analytics reference: sentry", out)
+        self.assertFalse(privacy_gate.deny_hit("sentry", 'val a = "my-sentry"', True))
+        self.assertFalse(privacy_gate.deny_hit("sentry", 'val a = "presentryx"', True))
+
+    def test_l10_the_main_catalogue_toml_cannot_read_is_a_finding(self):
+        code, out = self.privacy({"gradle/libs.versions.toml": "[libraries\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("gradle/libs.versions.toml: not valid TOML", out)
+
+    def test_l6_plural_items_are_shown(self):
+        self.assertIn("abcdefgh", common.shown_resources('<resources><plurals name="x"><item quantity="one">abcd\\efgh</item></plurals></resources>'))
+
+    def test_l8_hard_coded_lines_in_linear_time(self):
+        import time
+
+        def took(k: int) -> float:
+            start = time.monotonic()
+            strings_gate.hard_coded_lines('Text("Hello there")\n' * (6000 * k))  # every line a finding
+            return time.monotonic() - start
+        took(1)  # warm
+        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
+        self.assertLess(large / small, 8.0, (small, large))
 
 
 if __name__ == "__main__":

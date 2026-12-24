@@ -12,6 +12,7 @@
 """
 import argparse
 import bisect
+import collections
 import itertools
 import re
 import tomllib
@@ -143,7 +144,7 @@ CARD_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + WHOLE_SEP + r"?\d){12,18}(?!\d)
 # never hide it, and a run of small numbers (scores, dates) is not read as one.
 LONG_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?!\d)(?!\.\d)")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
-MAIN_CARD_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d)(?!\.\d)")  # main's own reading, kept as it was
+MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
 YEAR = re.compile(r"(19|20)\d\d")
 # IBANs (ISO 13616): each registered country code (upper case, as IBANs are written) and its IBAN length; the token as
 # written (letters allowed after the check digits; grouped by a space, a no-break space or a dash, or not at all) is
@@ -212,14 +213,15 @@ def card_numbers(text: str) -> list:
         k = bisect.bisect_right(starts, m.start()) - 1
         return k >= 0 and reach[k] >= m.end()
 
-    # Every reading skips a run inside a valid IBAN token, as the windows do (review A7: a full stop is no boundary
-    # now, so an IBAN at a sentence's end is read): a valid IBAN is no card (only the accepted coincidence of an
-    # upper-case code, its exact length and mod 97 could hide one).
-    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0))) and not in_iban(m)]
+    # Main's reading stays exactly main's, with no skip, so nothing main flags can pass (re-verify H2). The new
+    # readings skip a run inside a valid IBAN token (review A7: a full stop is no boundary for them, so an IBAN at a
+    # sentence's end is read): a valid IBAN is no card for them (only the accepted coincidence of an upper-case code,
+    # its exact length and mod 97 could hide one, and main's reading still reads it).
+    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
     found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0))) and not in_iban(m)]
     for m in LONG_RUN.finditer(text):
         if in_iban(m):
-            continue  # inside a valid IBAN: not a card (rounds 6 to 8); main's reading still applies
+            continue  # inside a valid IBAN: not a card for this reading (rounds 6 to 8)
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
         total, k = sum(len(g) for g in groups), len(groups)
         # Only windows at the run's start or end (a card with a little before or after it), with at most four digits
@@ -233,8 +235,16 @@ def card_numbers(text: str) -> list:
                     and is_card("".join(window))):
                 found.append(m)
                 break
-    # One finding per place a card stands (two readings of one place are one; the same card written twice, two).
-    return list({m.span(): m.group(0) for m in found}.values())
+    # One finding per place a card stands: readings whose digit spans overlap are one place (re-verify L11); the same
+    # card written twice, in two places, is two.
+    out, end = [], -1
+    for m in sorted(found, key=lambda m: m.span()):
+        if m.start() < end:
+            end = max(end, m.end())
+            continue
+        out.append(m.group(0))
+        end = m.end()
+    return out
 
 
 def catalogue_modules(toml: str, tables: dict | None = None) -> list:
@@ -284,7 +294,7 @@ def deny_hit(token: str, low: str, build: bool) -> bool:
     entry (review A5). In sources, after a quote or colon (a library or class name in text; a word that only begins
     with one, "adjustment_requested", is no reference), or as a package part on an import line (`import io.sentry.Sentry`, not the app's own
     `import ...components.Segment`); a plain word in code ("segment") is no reference."""
-    alone = r"(?<![a-z0-9_-])" + re.escape(token) + r"(?![a-z0-9_])"
+    alone = r"(?<![a-z0-9_-])" + re.escape(token) + r"(?![a-z_])"  # main's trailing edge: "sentry2" still a hit (L1)
     if build:
         return re.search(alone, low) is not None
     return re.search(r'''[":']''' + re.escape(token) + r"(?![a-z_])", low) is not None or \
@@ -296,7 +306,7 @@ def toml_tables(path, text: str, problems: list) -> dict:
     reader takes none of them) is a finding that names it, read as empty (fail closed; D-243 review A4)."""
     try:
         return tomllib.loads(text)
-    except tomllib.TOMLDecodeError as e:
+    except (tomllib.TOMLDecodeError, RecursionError) as e:  # a nesting too deep for the reader too (re-verify M5)
         problems.append(f"{rel(path)}: not valid TOML, so the gate cannot read its libraries ({e}); fix it (fail closed)")
         return {}
 
@@ -393,8 +403,12 @@ def main() -> None:
     for path in tracked_files():
         if path.suffix == ".lockfile" or path.name == "gradle.properties":
             low = text_of(path, problems, unreadable).lower()
+            # A lockfile line's coordinate (before "=") by the substring rule declared modules use, so a tracker's
+            # artifact whose name runs on (`dd-sdk-android`, `datadoghq`) is read too (re-verify M4); every line also
+            # by the stand-alone rule.
+            coords = [line.split("=", 1)[0] for line in low.splitlines()] if path.suffix == ".lockfile" else []
             for d in DENY:
-                if deny_hit(d, low, build=True):
+                if deny_hit(d, low, build=True) or any(d in c for c in coords):
                     problems.append(f"{rel(path)}: tracking or analytics library: {d}")
 
     for path in tracked_files():
@@ -402,7 +416,9 @@ def main() -> None:
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
             text = text_of(path, problems, unreadable)
             numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
-            for number in numbers + [n for n in dict.fromkeys(card_numbers(decoded(text))) if n not in numbers]:
+            # Decoded extras as a multiset: the same card written twice as character references is two (L9).
+            extra = collections.Counter(card_numbers(decoded(text))) - collections.Counter(numbers)
+            for number in numbers + list(extra.elements()):
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:

@@ -30,7 +30,7 @@ class OsvGateTest(unittest.TestCase):
 
     def run_gate(self, env_extra: dict, *args) -> subprocess.CompletedProcess:
         with tempfile.TemporaryDirectory() as home:
-            env = {"PATH": "/usr/bin:/bin", "HOME": home, "OSV_SCANNER": "/nonexistent", **env_extra}
+            env = {"PATH": "/usr/bin:/bin", "HOME": home, "OSV_SCANNER": "/nonexistent", "PYTHONDONTWRITEBYTECODE": "1", **env_extra}
             return subprocess.run([sys.executable, "osv_gate.py", *args], cwd=pathlib.Path(__file__).parent,
                                   env=env, capture_output=True, text=True)
 

@@ -85,18 +85,43 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     # The report is read first: a vulnerability it lists fails, whatever the exit (review A9). OSV-Scanner exits 0
     # with nothing found and 1 with vulnerabilities found; any other exit is an error (D-243: an error's JSON can hold
     # no results, which read as none found), and exit 1 with none listed is a report that cannot be trusted (-2).
-    try:
-        report = json.loads(run.stdout)
-        found = sum(len(p.get("vulnerabilities", [])) for r in report.get("results", []) for p in r.get("packages", []))
-    except (json.JSONDecodeError, AttributeError, TypeError):
-        found = 0 if run.returncode == 0 else None
+    # A report that cannot be read, or any part of it not of the expected shape, means the scan could not run, at any
+    # exit (D-243 re-verify H1: an exit-0 report cut off, empty or of another shape read as none found).
+    found, readable = report_count(run.stdout)
     if found:
         return found, ""
     if run.returncode == 1:
         return -2, "OSV-Scanner exited 1 (vulnerabilities found) but its report lists none"
-    if run.returncode != 0 or found is None:
-        return -1, f"OSV-Scanner exited {run.returncode}: {last}"
+    if run.returncode != 0 or not readable:
+        reason = last if run.returncode != 0 else "its report could not be read"
+        return -1, f"OSV-Scanner exited {run.returncode}: {reason}"
     return 0, ""
+
+
+def report_count(text: str) -> tuple[int, bool]:
+    """The vulnerabilities a report lists, and whether all of it had the expected shape: a dict whose "results" is a
+    list of dicts, each with a list "packages" of dicts whose "vulnerabilities", if present, is a list. Vulnerabilities
+    are counted in the parts of that shape, so one that can be read fails even beside a part that cannot."""
+    try:
+        report = json.loads(text)
+    except (json.JSONDecodeError, RecursionError):
+        return 0, False
+    results = report.get("results") if isinstance(report, dict) else None
+    if not isinstance(results, list):
+        return 0, False
+    found, readable = 0, True
+    for r in results:
+        packages = r.get("packages") if isinstance(r, dict) else None
+        if not isinstance(packages, list):
+            readable = False
+            continue
+        for p in packages:
+            vulns = p.get("vulnerabilities", []) if isinstance(p, dict) else None
+            if not isinstance(vulns, list):
+                readable = False
+                continue
+            found += len(vulns)
+    return found, readable
 
 
 def skipped(reason: str, strict: bool) -> None:
@@ -129,7 +154,7 @@ def main() -> None:
         if found == -2:
             finish("OSV gate", [f"the scan's report cannot be trusted: {why} (fail closed)"])
         if found < 0:
-            skipped(f"the offline database could not be loaded: {why}", strict)
+            skipped(f"the offline database could not be loaded, or the report read: {why}", strict)
             return
         if found:
             problems.append(f"{found} known vulnerabilities in the {n} dependencies the release app ships; "
