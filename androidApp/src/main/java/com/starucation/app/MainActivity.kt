@@ -355,7 +355,9 @@ class MainActivity : FragmentActivity() {
             if (pendingLock && screen != Screen.Starting) {
                 vm.coldLockPending.value = false
                 // A sealed session drops out of memory here too, so the unlock is the key's prompt, not the screen-only one (E2).
-                if (holdForLock) { setLocked(true); vm.locking.lockNow(); askToUnlock() }
+                // Decided with the screen as it is now, as the line above: the value of the frame that launched this effect
+                // may be Starting's, which would drop the pending lock unlocked (D-249, a fault found on main).
+                if (holdForColdLock(screen, true, ::lockOnFor)) { setLocked(true); vm.locking.lockNow(); askToUnlock() }
             }
         }
         val isLocked = locked.value || holdForLock || screen is Screen.Locked
