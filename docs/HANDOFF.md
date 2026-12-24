@@ -80,7 +80,8 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
 
 Open or blocked, and why:
 
-- **Open: #211 (D-248, session B):** other services that can read a private field's text (autofill, accessibility, writing tools, content capture, windows). Draft, under review.
+- **Merged 24 Dec:** #211 (D-248, other services that can read a private field's text: autofill, accessibility, writing tools, content capture, windows), #214 (D-251, every text field in the app is classified, whichever file it is in) and #215 (D-250, the owner's device round in one checklist, docs only).
+- **Open:** #213 (D-247, gates, under the liaison's replay) and #216 (D-270, the gates' reach, draft).
 - **Starting now (24 Dec); sessions B2 and C report merges and session A records them here:**
   - session A, D-232 (one PR): the app-lock follow-ups (M1, CLAIM-1, MEM-1 and the click, system cancel, click test in the follow-ups line below), four lows from #205's last re-verifier, and four lows from the #210 replay (TwoPromptsTest's exact MainActivity path, reflection and respelled forms, shared's androidInstrumentedTest skip, KDoc reflow);
   - session C: D-247 (scripts/gates only);
@@ -441,6 +442,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 - **Session GitHub access:** pull requests and merges work through the REST API. GraphQL, artifact downloads and the Actions secrets and variables APIs are refused. Local Android builds: the default cloud environment blocks Google Maven, so Gradle cannot build the app; use CI, or the personal environment `star-app` (allows dl.google.com) for new sessions.
 - **CI actions:** pinned by full SHA (D-104). Updating any of them is a workflow edit and needs the owner's approval first.
 - **Device checks not run here:**
+  - The owner's whole device round is gathered in docs/DEVICE-ROUND.md (D-250): each check with its decision id, phone and Android version, steps, expected result and fail.
   - D-065: hardware copy and cut keys, TalkBack copy, and phone lock with the app in the background;
   - the language switch also showing in Android Settings;
   - edge to edge on Android 15;
