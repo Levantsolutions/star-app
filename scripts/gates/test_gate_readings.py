@@ -222,6 +222,11 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "AB1234 4242 4242 4242 4242", "VISA4789 754192 13638 12",  # letters touching a run that is no IBAN
                      "NV9 7343373441979236", "Ql7908/8969/2913/0721",  # nor one whose check passes by chance
                      "ZZ11 4242 4242 4242 4242", "DE79 4242 4242 4242 4242",  # a code not in the registry; a failed check
+                     "card is 4242 4242 4242 4242 94", "card it 4111 1111 1111 1111 51", "card no 5555 5555 5555 4444 33",
+                     "GR 8921-5176-1540-9148-5x", "de44 5001 0517 5407 3249 31",  # an English word, a wrong length, lower case: no IBAN
+                     "DE96 42 4242 4242 4242 4242", "de95 42 4242 4242 4242 4242", "XDE95 42 4242 4242 4242 4242",  # a failed check;
+                     "DE95 42 4242 4242 4242 4242x",  # lower case; no IBAN start; no IBAN end (as DE95 42 4242 4242 4242 4242 is)
+                     "DE95 42 4242 4242 4242 4242 and 2914 1777 6317 0666 12", "2914 1777 6317 0666 12 and DE95 42 4242 4242 4242 4242",
                      "3056 930902 5904 12", "2486 8465 2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
                      "Ref 7\u00a042424242 42424242", "4242424242 424242\u00a01", "id 3\u2013378282 246310005"):  # main's reading
             with self.subTest(text=text):
@@ -236,8 +241,10 @@ class PrivacyGateReadingTest(unittest.TestCase):
                      "96 8555 3637 9363 9976 41",  # nor one with digits on both sides
                      "3303 9011 0756 9894 8271 0928",  # nor one with more than four digits beside it
                      "2022 2018 2016 2001 2019 61",  # nor a list of years, a short number after it
-                     "IBAN DE44 5001 0517 5407 3249 31", "de44 5001 0517 5407 3249 31", "DE 44 5001 0517 5407 3249 31",  # nor an IBAN
-                     "IT60 X054 2811 1010 0000 0123 456", "DE44\u00a05001\u00a00517\u00a05407\u00a03249\u00a031",
+                     "IBAN DE44 5001 0517 5407 3249 31", "DE 44 5001 0517 5407 3249 31", "DE44-5001-0517-5407-3249-31",  # nor an IBAN
+                     "IBAN DE44 5001 0517 5407 3249 31 to pay", "DE44 5001 0517 5407 3249 31 DE44 5001 0517 5407 3249 31",  # nor one before a word
+                     "DE44\u00a05001 0517 5407 3249 31.", "(DE44500105175407324931)",
+                     "IT60 X054 2811 1010 0000 0123 456", "IT30 X273 6592 7709 6268 0746 467", "DE95 42 4242 4242 4242 4242", "DE44\u00a05001\u00a00517\u00a05407\u00a03249\u00a031",
                      "9312 - 88323 - 89857 - 2558"):  # nor groups not shaped as a card is written
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))

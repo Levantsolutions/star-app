@@ -11,6 +11,8 @@
   local.properties, .env files, service-account files, signing certificates.
 """
 import argparse
+import bisect
+import itertools
 import re
 import tomllib
 import xml.etree.ElementTree as ET
@@ -143,23 +145,39 @@ LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
 MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
 YEAR = re.compile(r"(19|20)\d\d")
-# IBANs (ISO 13616): the registry's country codes, then the token as written (letters allowed after the check digits;
-# grouped by a space, a no-break space or a dash, or not at all), valid only if its mod-97 check passes (rounds 6 to 8).
-IBAN_COUNTRIES = set("AD AE AL AT AZ BA BE BG BH BI BR BY CH CR CY CZ DE DJ DK DO EE EG ES FI FK FO FR GB GE GI GL GR GT "
-                     "HR HU IE IL IQ IS IT JO KW KZ LB LC LI LT LU LV LY MC MD ME MK MN MR MT MU NI NL NO OM PK PL PS PT QA "
-                     "RO RS RU SA SC SD SE SI SK SM SO ST SV TL TN TR UA VA VG XK YE".split())
-IBAN_TOKEN = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2})[ \u00a0-]?(\d{2}(?:[ \u00a0-]?[A-Za-z0-9]){9,30})(?![A-Za-z0-9])")
+# IBANs (ISO 13616): each registered country code (upper case, as IBANs are written) and its IBAN length; the token as
+# written (letters allowed after the check digits; grouped by a space, a no-break space or a dash, or not at all) is
+# read for exactly that length and must end there, then pass its mod-97 check (rounds 6 to 9). A code missing here
+# only means the card windows still apply (fail toward flagging).
+IBAN_LENGTHS = dict((c[:2], int(c[2:])) for c in (
+    "AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DJ27 DK18 DO28 EE20 EG29 "
+    "ES24 FI18 FK18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 "
+    "LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MN20 MR27 MT31 MU30 NI28 NL18 NO15 OM23 PK24 PL28 PS29 PT25 "
+    "QA29 RO24 RS22 RU33 SA24 SC31 SD18 SE24 SI19 SK24 SM27 SO23 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20 YE30"
+).split())
+IBAN_START = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}(?=[ \u00a0-]?\d\d)")
+IBAN_SEP = " \u00a0-"
 
 
 def iban_spans(text: str) -> list:
-    """Where valid IBANs stand in [text]: their country code is the registry's and their check passes."""
+    """Where valid IBANs stand in [text], in order: a registered country code, exactly its length, the check passing."""
     spans = []
-    for m in IBAN_TOKEN.finditer(text):
-        country, rest = m.group(1).upper(), re.sub(r"[ \u00a0-]", "", m.group(2)).upper()
-        if country in IBAN_COUNTRIES and 13 <= len(rest) + 2 <= 34:
-            moved = "".join(str(int(c, 36)) for c in rest[2:] + country + rest[:2])
-            if int(moved) % 97 == 1:
-                spans.append((m.start(), m.end()))
+    for m in IBAN_START.finditer(text):
+        length = IBAN_LENGTHS.get(m.group(0))
+        if length is None:
+            continue
+        i, chars = m.end() + (text[m.end()] in IBAN_SEP), []
+        while i < len(text) and len(chars) < length - 2:
+            if text[i].isascii() and text[i].isalnum():
+                chars.append(text[i].upper())
+            elif not (chars and text[i] in IBAN_SEP and text[i + 1:i + 2].isascii() and text[i + 1:i + 2].isalnum()):
+                break
+            i += 1
+        if len(chars) != length - 2 or (i < len(text) and text[i].isascii() and text[i].isalnum()):
+            continue
+        rest = "".join(chars)
+        if int("".join(str(int(c, 36)) for c in rest[2:] + m.group(0) + rest[:2])) % 97 == 1:
+            spans.append((m.start(), i))
     return spans
 
 
@@ -190,8 +208,10 @@ def card_numbers(text: str) -> list:
     found = [m.group(0) for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
     found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     ibans = iban_spans(text)
+    starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
     for m in LONG_RUN.finditer(text):
-        if any(start <= m.start() and m.end() <= end for start, end in ibans):
+        k = bisect.bisect_right(starts, m.start()) - 1
+        if k >= 0 and reach[k] >= m.end():
             continue  # inside a valid IBAN: not a card (rounds 6 to 8); main's reading still applies
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
         total, k = sum(len(g) for g in groups), len(groups)
