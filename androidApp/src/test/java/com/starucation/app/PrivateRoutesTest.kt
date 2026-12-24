@@ -1,0 +1,273 @@
+package com.starucation.app
+
+import android.app.Application
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.KeyInjectionScope
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.LayoutDirection
+import com.starucation.app.ui.components.PrivateTextInput
+import com.starucation.app.ui.theme.StarTheme
+import com.starucation.app.ui.theme.StarThemeName
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * D-242: every route that can copy or cut a private field's text, end to end in this Robolectric setup (D-228's device
+ * round items): the keys Compose 1.11 maps to copy and cut (its KeyMapping: Ctrl+C, Ctrl+Insert, Ctrl+NumPadInsert and
+ * the Copy key copy; Ctrl+X and the Cut key cut; Shift+Delete is no cut there), the keyboard's own route on the field's
+ * input connection (performContextMenuAction and sendKeyEvent, with a selection and while composing, in English and
+ * Arabic), and undo and redo after a refused cut. For each: nothing of the text reaches the clipboard and the text stays.
+ * An ordinary field in the same setup is the control: there each route really copies or cuts.
+ */
+@RunWith(StarTestRunner::class)
+// The phone's character map for key chords (Robolectric's gives Ctrl+C a `c`, which Compose would type).
+@Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi", shadows = [GenericKeyCharacterMap::class])
+class PrivateRoutesTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val clipboard get() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
+
+    private fun clipText(): String? = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+
+    /** Every value the app's handler was given. */
+    private val given = mutableListOf<String>()
+
+    private val words = "Child One has asthma"
+    private val arabic = "الطفل لديه ربو"
+
+    /** A field holding [initial], private or [ordinary]; gives what the app holds. The field is focused. */
+    private fun field(initial: String, ordinary: Boolean = false, rtl: Boolean = false): () -> String {
+        var value by mutableStateOf(initial)
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    val change: (String) -> Unit = { given += it; value = it }
+                    if (ordinary) {
+                        OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" })
+                    } else {
+                        PrivateTextInput(value, change) { guarded ->
+                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
+                        }
+                    }
+                }
+            }
+        }
+        node().performClick()
+        compose.waitForIdle()
+        clipboard.clearPrimaryClip()
+        return { value }
+    }
+
+    private fun node() = compose.onNodeWithContentDescription("field")
+
+    private fun SemanticsNodeInteraction.select(start: Int, end: Int) {
+        performSemanticsAction(SemanticsActions.SetSelection) { it(start, end, false) }
+        compose.waitForIdle()
+    }
+
+    /** The field shows [text] (as text: while composing, the composed part carries an underline). */
+    private fun SemanticsNodeInteraction.shows(text: String) =
+        assertEquals(text, fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+    /** The focused field's input connection, as the keyboard gets it (through PrivateTextInput's interceptor). */
+    private fun connection(): InputConnection {
+        var made: InputConnection? = null
+        compose.runOnUiThread {
+            val focused: View? = compose.activity.window.decorView.findFocus()
+            made = focused?.onCreateInputConnection(EditorInfo())
+        }
+        return assertNotNull(made, "the focused field gives the keyboard a connection")
+    }
+
+    private fun onUi(block: () -> Unit) {
+        compose.runOnUiThread(block)
+        compose.waitForIdle()
+    }
+
+    /** After a route on a private field: nothing of [text] on the clipboard, the app and the field hold [text]. */
+    private fun nothingLeft(value: () -> String, text: String) {
+        assertTrue(clipText()?.let { it.isNotEmpty() && (it in text || text.contains(it)) } != true, "clipboard: ${clipText()}")
+        assertEquals(text, value())
+        node().shows(text)
+        assertEquals(emptyList(), given.filter { it != text }, "the app never saw the text change")
+    }
+
+    private fun keys(block: KeyInjectionScope.() -> Unit) {
+        node().performKeyInput(block)
+        compose.waitForIdle()
+    }
+
+    private fun press(block: KeyInjectionScope.() -> Unit) = block
+
+    private fun ctrl(key: Key) = press { withKeyDown(Key.CtrlLeft) { pressKey(key) } }
+
+    private val shiftDelete = press { withKeyDown(Key.ShiftLeft) { pressKey(Key.Delete) } }
+
+    private val copyKeys = listOf("Ctrl+C" to ctrl(Key.C), "Ctrl+Insert" to ctrl(Key.Insert),
+        "Ctrl+NumPadInsert" to ctrl(Key.NumPadInsert), "Copy" to press { pressKey(Key.Copy) })
+    private val cutKeys = listOf("Ctrl+X" to ctrl(Key.X), "Cut" to press { pressKey(Key.Cut) })
+
+    @Test
+    fun noCopyKeyCopiesAPrivateField() {
+        val value = field(words)
+        for ((name, press) in copyKeys) {
+            node().select(0, 9)
+            keys(press)
+            assertEquals(null, clipText(), name)
+            nothingLeft(value, words)
+        }
+    }
+
+    @Test
+    fun noCutKeyCutsAPrivateField() {
+        val value = field(words)
+        for ((name, press) in cutKeys + ("Shift+Delete" to shiftDelete)) {
+            node().select(6, 9)
+            keys(press)
+            assertEquals(null, clipText(), name)
+            nothingLeft(value, words)
+        }
+    }
+
+    @Test
+    fun controlEachCopyKeyCopiesAnOrdinaryField() {
+        val value = field(words, ordinary = true)
+        for ((name, press) in copyKeys) {
+            clipboard.clearPrimaryClip()
+            node().select(0, 9)
+            keys(press)
+            assertEquals("Child One", clipText(), name)
+        }
+        assertEquals(words, value())
+    }
+
+    @Test
+    fun controlEachCutKeyCutsAnOrdinaryField() {
+        val value = field(words, ordinary = true)
+        for ((name, press) in cutKeys) {
+            clipboard.clearPrimaryClip()
+            node().performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(words)) }
+            compose.waitForIdle()
+            node().select(6, 10)
+            keys(press)
+            assertEquals("One ", clipText(), name)
+            assertEquals("Child has asthma", value(), name)
+        }
+        // Shift+Delete is not a cut in Compose 1.11 (its KeyMapping has no such chord): nothing is copied there either.
+        clipboard.clearPrimaryClip()
+        node().select(0, 5)
+        keys(shiftDelete)
+        assertEquals(null, clipText())
+    }
+
+    /** The keyboard's own copy and cut, by menu action and by key, on [text] selected or being composed. */
+    private fun keyboardRoutes(value: () -> String, text: String, composing: Boolean) {
+        val ic = connection()
+        val routes = listOf<Pair<String, (InputConnection) -> Unit>>(
+            "menu copy" to { it.performContextMenuAction(android.R.id.copy) },
+            "menu cut" to { it.performContextMenuAction(android.R.id.cut) },
+            "key copy" to { it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)); it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_COPY)) },
+            "key cut" to { it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CUT)); it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CUT)) },
+        )
+        var expected = text
+        if (composing) {
+            onUi { ic.setComposingText(" x", 1) }
+            expected = value()
+            assertTrue(expected.endsWith(" x"), "composing reaches the app: $expected")
+            given.clear()
+            given += expected
+        }
+        for ((name, route) in routes) {
+            onUi { ic.setSelection(0, 5) }
+            onUi { route(ic) }
+            assertEquals(null, clipText(), name)
+            nothingLeft(value, expected)
+        }
+    }
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachAPrivateField() = keyboardRoutes(field(words), words, composing = false)
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachAPrivateFieldWhileComposing() = keyboardRoutes(field(words), words, composing = true)
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachAPrivateFieldInArabic() = keyboardRoutes(field(arabic, rtl = true), arabic, composing = false)
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachAPrivateFieldInArabicWhileComposing() =
+        keyboardRoutes(field(arabic, rtl = true), arabic, composing = true)
+
+    @Test
+    fun controlTheKeyboardsCopyAndCutWorkOnAnOrdinaryField() {
+        val value = field(words, ordinary = true)
+        val ic = connection()
+        onUi { ic.setSelection(0, 5) }
+        onUi { ic.performContextMenuAction(android.R.id.copy) }
+        assertEquals("Child", clipText(), "menu copy")
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 6) }
+        onUi { ic.performContextMenuAction(android.R.id.cut) }
+        assertEquals("Child ", clipText(), "menu cut")
+        assertEquals("One has asthma", value())
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 3) }
+        onUi { ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)) }
+        assertEquals("One", clipText(), "key copy")
+    }
+
+    @Test
+    fun undoAndRedoAfterARefusedCutNeverBringBackOrHideText() {
+        val value = field(words)
+        node().select(6, 10)
+        keys(ctrl(Key.X))
+        nothingLeft(value, words)
+        for ((name, press) in listOf("Ctrl+Z" to ctrl(Key.Z), "Ctrl+Shift+Z" to press { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Z) } } }, "Ctrl+Y" to ctrl(Key.Y))) {
+            keys(press)
+            // The field shows only what the app holds, and the app holds the text whole.
+            val shown = node().fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+            assertEquals(value(), shown, name)
+            assertEquals(words, value(), name)
+        }
+        assertEquals(null, clipText())
+    }
+
+    @Test
+    fun controlUndoOnAnOrdinaryFieldBringsBackACut() {
+        val value = field(words, ordinary = true)
+        node().select(6, 10)
+        keys(ctrl(Key.X))
+        assertEquals("Child has asthma", value())
+        keys(ctrl(Key.Z))
+        assertEquals(words, value(), "undo works in this setup")
+    }
+}
