@@ -177,7 +177,12 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
                      # and an endless loop (`while (true)`; one that breaks is read as endless too: fail closed).
-                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?(?:TODO|error|exitProcess)\s*\(|while\s*\(\s*true\s*\))")
+                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?(?:TODO|error|exitProcess)\s*\(|"
+                     # D-272: a loop whose condition holds no name (`while (!false)`, `while (true && true)`, `(1 == 1)`).
+                     r"while\s*\((?:\s|[()!&|=<>+\-*/%0-9.]|\btrue\b|\bfalse\b)*\))"
+                     # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
+                     # `Runtime.getRuntime().halt(1)`, `r.exit(0)`, `Process.killProcess(pid)`; fail closed).
+                     r"|(?<!\w)(?:exit|halt|killProcess)\s*\(")
 # An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
 # the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")

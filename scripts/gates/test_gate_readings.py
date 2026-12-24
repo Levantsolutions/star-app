@@ -2132,6 +2132,23 @@ class D271Test(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
 
+    def test_jvm_exits_and_constant_loops_before_secure_window_make_it_dead(self):
+        # #220's list (D-272): the JVM's and Android's exits, and a loop whose condition holds no name.
+        for body in ("        System.exit(0)\n        SecureWindow()", "        java.lang.System.exit(0)\n        SecureWindow()",
+                     "        Runtime.getRuntime().exit(0)\n        SecureWindow()",
+                     "        Runtime.getRuntime().halt(1)\n        SecureWindow()", "        r.\n            exit(0)\n        SecureWindow()",
+                     "        exit(0)\n        SecureWindow()", "        Process.killProcess(Process.myPid())\n        SecureWindow()",
+                     "        while (!false) { }\n        SecureWindow()", "        while (true && true) { }\n        SecureWindow()",
+                     "        while ((1 == 1)) { }\n        SecureWindow()", "        do { } while (!false)\n        SecureWindow()",
+                     "        if (x) System.exit(0)\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+        for body in ("        SecureWindow()\n        System.exit(0)", "        while (!x) { }\n        SecureWindow()",
+                     "        while (x == 1) { }\n        SecureWindow()", "        val exitCode = 1\n        SecureWindow()",
+                     "        onExit(1)\n        x.exitNow()\n        SecureWindow()", "        val halted = 0\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
     def test_plugin_forms_d270_recorded(self):
         for text in ('project.getPlugins().apply(name)\n', 'val p = plugins\np.apply("com.x.y")\n',
                      'val p = project.plugins\np.apply("com.x.y")\n', 'project.apply {\n    plugin("com.x.y")\n}\n',
