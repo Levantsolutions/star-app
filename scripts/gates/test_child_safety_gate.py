@@ -1389,13 +1389,20 @@ class D247ReplayTest(unittest.TestCase):
                 self.assertEqual(1, len(found), found)
                 self.assertTrue(found[0][2].endswith(": " + value), found)
         self.assertEqual([], gate.exception_problems('fun f() { error("bad "+"input"+".") }\n'))
+        # A number's exponent sign is no `+` between parts (the replay review's nit): the value is the number.
+        found = gate.exception_problems('fun f() { error("x" + 1e+5) }\n')
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0][2].endswith(": 1e+5"), found)
+        self.assertEqual(["a", "b1e", "5"], gate.plus_parts("a + b1e+5"))
 
     def test_m4_paths_and_path_imports(self):
         for src in ("import java.nio.file.Paths as P\n", "import java.nio.file.Path as Q\n",
                     "import java.nio.file.Paths.get\n", "import java.nio.file.Path.of\n", "import java.nio.file.Paths.*\n"):
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), self.found(src))
-        for src in ("import java.nio.file.Paths\n", "import java.nio.file.Path\n"):
+        for src in ("import java.nio.file.Paths\n", "import java.nio.file.Path\n",
+                    "import androidx.compose.ui.graphics.Path as GPath\n", "typealias P = androidx.compose.ui.graphics.Path\n",
+                    "val f = ::Path\n"):  # graphics `Path` is no sink (the replay review's low)
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
 

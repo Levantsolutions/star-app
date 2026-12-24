@@ -265,6 +265,16 @@ def methods(line: str, name: str, plain: str):
         yield args
 
 
+def _exponent(plain: str, i: int) -> bool:
+    """Whether the `+` at [i] is a number's exponent sign (`1e+5`, `2.5E+3`): read back over the number only."""
+    if i < 2 or plain[i - 1] not in "eE":
+        return False
+    k = i - 1
+    while k > 0 and (plain[k - 1].isdigit() or plain[k - 1] in "._"):
+        k -= 1
+    return k < i - 1 and plain[k].isdigit() and (k == 0 or not (plain[k - 1].isalnum() or plain[k - 1] == "_"))
+
+
 def plus_parts(expr: str) -> list:
     """[expr] split on its top-level `+`, read on code only (`strings_blanked`), spaced or not: `"r-"+pupil.name+".pdf"`
     is three parts (D-247, item 10: a spaced `+` alone was split, so that was one literal and passed)."""
@@ -275,7 +285,7 @@ def plus_parts(expr: str) -> list:
             depth += 1
         elif c in ")]}":
             depth -= 1
-        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and plain[:i].strip():
+        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and plain[:i].strip() and not _exponent(plain, i):
             parts.append(expr[last:i])
             last = i + 1
     parts.append(expr[last:])
@@ -385,7 +395,7 @@ FILE_ANNOTATION = re.compile(r"(?:\s*@file\s*:\s*(?:\w+(?:\.\w+)*(?:\((?:[^()]|\
 # What the line checks find by name: an alias or a reference of one hides its calls from them (D-247, item 3), so an
 # import alias, a typealias or a callable reference of one is a finding.
 SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|createTempFile|Multipart|singleFile|FilePart|"
-              r"Paths|Path|openInBrowser|NotificationChannel|NotificationChannelCompat|NotificationCompat|Notification|Action|"
+              r"Paths|openInBrowser|NotificationChannel|NotificationChannelCompat|NotificationCompat|Notification|Action|"
               r"error|TODO|require|check|requireNotNull|checkNotNull|Throwable|\w*Exception|\w*Error|"
               + "|".join(NOTIFY_SETTERS + NOTIFY_STYLE_SETTERS) + "|addAction|resolve|resolveSibling")
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
@@ -395,7 +405,8 @@ STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
 STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\.(?:get|\*)$|(?:^|\.)Path\.(?:of|\*)$|^kotlin\.io\.path\.(?:createTempFile|\*)$")
-ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
+# `Path` only as java.nio.file's: Compose's and Android's graphics `Path` is no sink (D-247 replay review, low).
+ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
 TYPEALIAS = re.compile(r"\btypealias\s+\w+\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")
 REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\s*`?(?:" + SINK_NAMES +
                        r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
