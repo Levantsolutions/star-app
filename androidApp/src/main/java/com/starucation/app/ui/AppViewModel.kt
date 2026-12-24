@@ -15,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import com.starucation.app.BuildConfig
 import com.starucation.app.AccountKeys
 import com.starucation.app.AppServices
+import com.starucation.app.SessionEnd
+import com.starucation.app.SessionLock
 import com.starucation.app.StarApplication
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.NewSession
@@ -128,6 +130,12 @@ class AppViewModel @VisibleForTesting constructor(
     // The locked session's keys, its own and the one from before it learnt its school, in one holder: each write is one
     // assignment, so both are always the same session's (D-224, D-219's low 2).
     @Volatile private var locked: LockedKeys? = null
+
+    /**
+     * The token key of the sealed session a start (or an unlock's read) found locked, read from beside it (D-230): a window
+     * that starts on its lock knows no other key of it, and an end told by another window is matched by this one.
+     */
+    @Volatile private var lockedAtStartKey: String? = null
     private val lockedAccount: String? get() = locked?.account
     /** Refusals that matched no account noted this run: counted only, nothing else is kept of them (D-208). */
     internal var unmatchedRefusals = 0
@@ -180,10 +188,28 @@ class AppViewModel @VisibleForTesting constructor(
              * again: an unlock another window made since keeps its key. A close by the read's own reseal turning the lock
              * off is no lock, unless a lock was told under the read: another window's lock then wiping (the key gone,
              * "Sign in again instead") also leaves the session unsealed, so only a told lock tells them apart (review F1).
-             * Local, not a member: it runs inside init and so uses only what is declared before it.
+             * A session that ended in another window under the read is not shown either (D-230). Local, not a member: it
+             * runs inside init and so uses only what is declared before it.
              */
-            fun lockedUnderStart(opened: Screen): Screen.Locked? {
+            fun shownAtStart(opened: Screen): Screen? {
+                // A start that lands on its lock with its session already ended elsewhere goes there now, unread, with
+                // nothing wiped (the end came while it read; the re-verifier's low 2).
+                if (opened is Screen.Locked) {
+                    val key = lockedAtStartKey ?: return null
+                    return graph.sessionLock.sessionEnds.value.lastOrNull { it.tokenKey == key }?.nextScreen()
+                }
                 val s = opened as? Screen.Signed ?: return null
+                // Its session ended in another window while it was read, or was wiped there with no word (D-230): never
+                // shown; it goes where that window went, with nothing of it kept (no account screen opened yet).
+                val ended = graph.sessionLock.endOf(s.session.token)
+                    ?: SessionEnd(0, Refusals.tokenKey(s.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLock.sessionLive(s.session.token) }
+                ended?.let { end ->
+                    recoveryHint.clear()
+                    dropKept()
+                    if (end.cause != SessionEnd.Cause.ENDED) refusals.clear()
+                    flow = newFlow()
+                    return end.nextScreen()
+                }
                 val told = graph.sessionLock.windowLocks.value != toldAt
                 if (!told && (graph.sessionLock.closes == closedAt || !graph.sessionLock.sealsSession())) return null
                 // As a lock (SessionLocking.lock): nothing of the session stays but its one-way keys. The account
@@ -196,12 +222,23 @@ class AppViewModel @VisibleForTesting constructor(
             // A store that cannot be opened (the Keystore failing, the disk full) asks for sign-in again rather than
             // crashing at every start; nothing of the session is shown.
             @Suppress("TooGenericExceptionCaught")
-            val opened = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
+            suspend fun open() = try { withContext(io) { openAtStart() } } catch (e: CancellationException) {
                 throw e
             } catch (ignored: Exception) {
                 Screen.SignIn(again = true)
             }
-            if (_screen.value == Screen.Starting) _screen.value = lockedUnderStart(opened) ?: opened
+            // A whole-store wipe while this start read its lock (told only to windows past Starting) left nothing of
+            // that session: it reads again, as a fresh start would (re-check L13). Twice at most, then it stays.
+            var wipesAt = graph.sessionLock.wipes
+            var opened = open()
+            repeat(2) {
+                if (opened is Screen.Locked && graph.sessionLock.wipes != wipesAt) {
+                    wipesAt = graph.sessionLock.wipes
+                    lockedAtStartKey = null
+                    opened = open()
+                }
+            }
+            if (_screen.value == Screen.Starting) _screen.value = shownAtStart(opened) ?: opened
         }
     }
 
@@ -213,12 +250,17 @@ class AppViewModel @VisibleForTesting constructor(
             // Sealed at the start: whose it is cannot be read, and no screen of it has asked anything yet (D-208).
             // The lock's account is left as it is: null at a start (a new ViewModel), the lock's at an unlock (as the lock
             // or a password change's save under it set it), so a refusal while still locked is matched (D-208, D-223).
-            if (!locked.isExpired(System.currentTimeMillis())) return Screen.Locked(locked.role)
+            if (!locked.isExpired(System.currentTimeMillis())) {
+                lockedAtStartKey = locked.tokenKey
+                return Screen.Locked(locked.role)
+            }
             // Expired, it was the same person's, so their checkouts wait for them as after a 401 (D-139). With no
             // readable role and expiry, whose it was is unknown too: what sign-out wipes goes (D-153).
             // A refusal's mark left by a process end: that account goes whole, its files too (D-219, review round 1).
             val wholly = locked.role == null || graph.accountRefusals.marks().isNotEmpty()
-            if (wholly) graph.sessionLock.forgetLockedAccount() else graph.sessionLock.forgetLockedSession()
+            // Only the lock's own session (re-check HIGH 1 (ii)); the store-wide end and its token are told.
+            if (wholly) graph.sessionLock.forgetLockedAccount(locked.tokenKey) else graph.sessionLock.forgetLockedSession(locked.tokenKey)
+            locked.tokenKey?.let { graph.sessionLock.noteSessionEnd(it, SessionEnd.Cause.ENDED) }
             // What a 401 left goes once too old, as for any start with no usable session (D-139; E2).
             runCatching { graph.savedSession() }
             return Screen.SignIn(again = true)
@@ -243,10 +285,12 @@ class AppViewModel @VisibleForTesting constructor(
         // D-223 review). Still locked, and no refusal's mark is settled: the unlock decides, as for a closed key.
         val sealedAgain = if (saved == null && !unread) graph.sessionLock.lockedSession() else null
         if (sealedAgain == null) settleMarks(graph, marks, saved, unread)?.let { return it }
-        saved ?: return sealedAgain?.let { Screen.Locked(it.role) } ?: Screen.Welcome
+        saved ?: return sealedAgain?.let { lockedAtStartKey = it.tokenKey; Screen.Locked(it.role) } ?: Screen.Welcome
         if (saved.isExpired(System.currentTimeMillis())) {
-            // An expired session is of no use: it goes, and the lock's data key with it (E2).
-            graph.clearSession()
+            // An expired session is of no use: it goes, and the lock's data key with it (E2). A window still showing it
+            // leaves it too (D-230), told after the clear.
+            graph.clearSession(saved.token)
+            graph.sessionLock.noteSessionEnd(Refusals.tokenKey(saved.token), SessionEnd.Cause.ENDED)
             return Screen.SignIn(again = true)
         }
         return enterSessionScreen(saved)
@@ -352,9 +396,19 @@ class AppViewModel @VisibleForTesting constructor(
         /** Runs [block] after any save in progress and before any later one (D-214). */
         suspend fun <T> inTurn(block: suspend () -> T): T = saves.withLock { block() }
 
-        /** A 401: the saved session goes off the main thread, after any save in progress and before any later one. */
-        fun clearAfterSaves() {
-            viewModelScope.launch { saves.withLock { withContext(io) { graph.clearSession() } } }
+        /**
+         * A 401 for [token]: the saved session goes off the main thread, after any save in progress and before any later
+         * one, only when it is [token]'s (D-230). Then every other window showing that session is told: after the clear,
+         * so a told window's own sign-in again saves after it and is never cleared by it.
+         */
+        fun clearAfterSaves(token: String) {
+            // Not cancelled by the window closing (review M1): the clear and its tell always run.
+            viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+                withContext(NonCancellable) {
+                    saves.withLock { withContext(io) { graph.clearSession(token) } }
+                    graph.sessionLock.noteSessionEnd(Refusals.tokenKey(token), SessionEnd.Cause.ENDED)
+                }
+            }
         }
 
         /**
@@ -363,7 +417,7 @@ class AppViewModel @VisibleForTesting constructor(
          * one, so a sign-in from the refusal's screen always saves after it. Once started it is not cancelled (D-206).
          * If an account is in by its turn, only the refused one's last child goes (D-208).
          */
-        fun dropRefusedAfterSaves(refused: String?) {
+        fun dropRefusedAfterSaves(refused: String?, then: () -> Unit = {}) {
             // ATOMIC: the body runs even if the scope is already cancelled (the screen gone); NonCancellable keeps it going.
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
                 withContext(NonCancellable) {
@@ -377,6 +431,7 @@ class AppViewModel @VisibleForTesting constructor(
                             refused != null -> withContext(io) { graph.accountRefusals.forgetChild(refused) }
                         }
                     }
+                    then()
                 }
             }
         }
@@ -430,10 +485,25 @@ class AppViewModel @VisibleForTesting constructor(
             }?.token
             // In order: a later sign-in waits for an earlier save to finish (and be removed, if its person left), so
             // the earlier one's removal can never delete the later one's session.
+            // The ends told from here on (review CC-4): one that ends this session before it is entered stops it.
+            val endsAt = graph.sessionLock.sessionEnds.value.lastOrNull()?.seq ?: 0
             saving = viewModelScope.launch {
                 saves.withLock {
                     withContext(io) { graph.saveSession(session) }
                     if (handOver) { handedOver = session; return@withLock }
+                    // Another window's sign-out or refusal of this account (or a wipe of the store) landed while it was
+                    // saved: it is never entered, and what its save wrote goes (review CC-4).
+                    if (endedSince(session, endsAt)) {
+                        // Not cancelled by the window closing (re-check M1): the clear and its tell always run.
+                        withContext(NonCancellable) {
+                            withContext(io) { graph.clearSession(session.token) }
+                            // A window that started meanwhile may show it: told too (re-check M1).
+                            graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
+                        }
+                        // A sign-in still waiting on its screen asks again, never left busy.
+                        if (_screen.value === from) { flow = newFlow(); _screen.value = Screen.SignIn(again = true) }
+                        return@withLock
+                    }
                     val still = if (replacing == null) _screen.value === from else signedToken == replacing
                     // Kept, shown now or after the unlock, it is the account's valid session (D-220).
                     if (still || (replacing != null && _screen.value is Screen.Locked)) replaced?.let { refusals.alias(it, session) }
@@ -443,13 +513,16 @@ class AppViewModel @VisibleForTesting constructor(
                         // The lock fell while a password change's new session was saved: that session is the valid one,
                         // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2),
                         // unless an unlock is already waiting to read it: then that unlock's key is the one to keep.
+                        // That close tells the other windows (D-230): one still showing the session locks too.
                         if (!unlockWaiting) graph.sessionLock.closeLock()
                         // The sealed session is this one now, whoever's: a refusal while locked is matched to its account
                         // (D-220), so a refusal for the replaced token of another person ends nothing of it.
                         locked = LockedKeys.of(session)
                     } else {
                         // The person left (back, the lock) while it was saved: what was saved does not outlive that.
-                        withContext(io) { graph.clearSession() }
+                        withContext(io) { graph.clearSession(session.token) }
+                        // A window that started meanwhile may show it: told too (re-check M1).
+                        graph.sessionLock.noteSessionEnd(Refusals.tokenKey(session.token), SessionEnd.Cause.ENDED)
                     }
                 }
             }.also { job ->
@@ -459,6 +532,14 @@ class AppViewModel @VisibleForTesting constructor(
                     if (savingFrom === from) savingFrom = null
                 }
             }
+        }
+
+        /** [session]'s token is no longer live, or an end told after [endsAt] ends it (review CC-4). */
+        private fun endedSince(session: SchoolSession, endsAt: Int): Boolean {
+            val key = Refusals.tokenKey(session.token)
+            val account = AccountKeys.account(AccountScope.person(session))
+            return !graph.sessionLock.sessionLive(session.token) ||
+                graph.sessionLock.sessionEnds.value.any { it.seq > endsAt && it.endsSession(key, account, earlierKeyOf(session)) }
         }
 
         /** The token a password change's new session, still being saved, replaces: already ended by the change (D-156). */
@@ -558,7 +639,7 @@ class AppViewModel @VisibleForTesting constructor(
         kept.keepFor(signed.session, work)
         // Off the main thread (it waits for the account lock, which a save may hold while it seals, D-152), and after
         // any save in progress, so the next sign-in's save always lands after it.
-        newSessions.clearAfterSaves()
+        newSessions.clearAfterSaves(signed.session.token)
         flow = newFlow()
         _screen.value = Screen.SignIn(again = true)
     }
@@ -606,14 +687,16 @@ class AppViewModel @VisibleForTesting constructor(
                     flow = newFlow()
                     // The screen first: the wipe's check in turn (which may run at once) then finds no account in (D-208).
                     _screen.value = Screen.Refused(refusal)
-                    newSessions.dropRefusedAfterSaves(live)
+                    // The other windows showing the refused session go to its screen too, after the wipe (D-230).
+                    newSessions.dropRefusedAfterSaves(live) { graph.sessionLock.tellEnd(token, SessionEnd.Cause.REFUSED, refusal, live) }
                 }
                 live != null || refusedAccount != refusals.newest() -> newSessions.forgetChildAfterSaves(refusedAccount)
                 else -> {
                     // On disk first (D-219), with the account's key from before it learnt its school (D-226).
                     graph.accountRefusals.mark(refusedAccount, refusedEarlier)
                     dropKept() // the words kept at its 401 are the refused person's (D-131)
-                    newSessions.dropRefusedAfterSaves(refusedAccount)
+                    // Another window may still show the refused session: it goes to the refusal's screen (D-230).
+                    newSessions.dropRefusedAfterSaves(refusedAccount) { graph.sessionLock.tellEnd(token, SessionEnd.Cause.REFUSED, refusal, refusedAccount) }
                 }
             }
         }
@@ -625,6 +708,32 @@ class AppViewModel @VisibleForTesting constructor(
     val locking = SessionLocking()
 
     inner class SessionLocking internal constructor() {
+        // Main thread only, as the rest of SessionLocking (D-217): locks taken, unlocks started, unlocks on their way.
+        // Declared first, before the watches below start (D-230 review L2).
+        private var locks = 0
+        private var unlocks = 0
+        private var unlocking = 0
+
+        /** The end told while this window was on its lock, for its session: the unlock goes there (D-230). */
+        private var endedWhileLocked: SessionEnd? = null
+
+        /** [end]'s refusal, when it is the refusal of the session a store-wide end just sent this window away from. */
+        private fun refusalOfWiped(end: SessionEnd): Refusal? {
+            val from = leftByWipe ?: return null
+            if (_screen.value != Screen.SignIn(again = true) || end.cause != SessionEnd.Cause.REFUSED) return null
+            return end.refusal?.takeIf { end.endsSession(from.tokenKey, from.account, from.earlier) }
+        }
+
+        /** The keys of the session a store-wide end sent this window away from, until a refusal's own end names it. */
+        private var leftByWipe: LockedKeys? = null
+
+        /** The locked session's token key: from its keys when this window locked, else from beside it at a start (D-230). */
+        private val lockedTokenKey: String? get() = locked?.tokenKey ?: lockedAtStartKey ?: graph.sessionLock.learntKey
+
+        /** True when [end] ends the session this window holds on its lock (D-230). */
+        private fun endsLocked(end: SessionEnd) =
+            end.tokenKey == SessionEnd.WIPED || end.endsSession(lockedTokenKey, locked?.account, locked?.earlier)
+
         /**
          * Locks a signed-in session whose saved copy is sealed under the app lock: the data key, the session, its
          * screens, kept work and the account screens leave memory, so nothing personal stays while locked. False when
@@ -635,15 +744,16 @@ class AppViewModel @VisibleForTesting constructor(
             val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
             lock(s)
+            // The close tells the other windows showing the session, which lock too (D-227, D-230). After this window's
+            // screen moved, so its own watch finds it locked already.
             graph.sessionLock.closeLock()
-            // The other windows showing the session lock too (D-227). Told after this window's screen moved, so its own
-            // watch finds it locked already.
-            graph.sessionLock.noteWindowLock()
             return true
         }
 
         private fun lock(s: Screen.Signed) {
             locks++
+            // A new lock: an end told for an earlier lock is no longer this one's (review H1).
+            endedWhileLocked = null
             account.reset()
             recoveryHint.clear()
             dropKept()
@@ -666,8 +776,105 @@ class AppViewModel @VisibleForTesting constructor(
             }
         }
 
+        init {
+            // The wipe's session is left behind once the screen moves on from signing in again, or a session is entered
+            // (re-check L5): a later refusal's end for it then moves nothing.
+            viewModelScope.launch { _screen.collect { if (it != Screen.SignIn(again = true)) leftByWipe = null } }
+        }
+
+        init {
+            // A session ended in another window (D-230: a 401, an expiry, a sign-out, a refusal, the key gone at the lock).
+            // A window showing it leaves it as that window did, so it never stays in memory, unsealed, under a screen-only
+            // lock; one on its lock goes there at its unlock. Only ends after this window began count (news only). A
+            // password change's replaced token ends nothing here (D-156). The store is not cleared again here.
+            val seenTo = graph.sessionLock.sessionEnds.value.lastOrNull()?.seq ?: 0
+            var seen = seenTo
+            viewModelScope.launch {
+                graph.sessionLock.sessionEnds.collect { ends ->
+                    val news = ends.filter { it.seq > seen }
+                    seen = ends.lastOrNull()?.seq ?: seen
+                    news.forEach(::told)
+                }
+            }
+        }
+
+        private fun told(end: SessionEnd) {
+            // A wipe of the whole store (review H1 (c)): every window whose shown token it ended leaves, whatever its
+            // keys say; a window on its lock goes where the wipe went at its unlock, wiping nothing more.
+            if (end.tokenKey == SessionEnd.WIPED) {
+                val now = _screen.value
+                // A sign-out or refusal told before stands over a later 401-like wipe (CC-6, re-check L4).
+                if (now is Screen.Locked) endedWhileLocked = end.over(endedWhileLocked)
+                if (now !is Screen.Signed || graph.sessionLock.sessionLive(now.session.token)) return
+                _screen.value = leave(end)
+                // Only a refusal's wipe is followed by that refusal's own end (re-check L5).
+                if (end.cause == SessionEnd.Cause.REFUSED) leftByWipe = LockedKeys.of(now.session)
+                return
+            }
+            // The refusal's own end after its wipe already sent this window to sign in: it moves on to that refusal's
+            // screen, as the refused window did (the wipe's end names no refusal).
+            refusalOfWiped(end)?.let {
+                leftByWipe = null
+                _screen.value = Screen.Refused(it)
+                return
+            }
+            when (val now = _screen.value) {
+                is Screen.Signed -> {
+                    val s = now.session
+                    val mine = end.endsSession(Refusals.tokenKey(s.token), AccountKeys.account(AccountScope.person(s)), earlierKeyOf(s))
+                    // A password change's replaced token: its 401 ends nothing of the new session (D-156); a sign-out
+                    // or a refusal of the account ends it all the same (review M2).
+                    val replaced = end.cause == SessionEnd.Cause.ENDED && s.token == newSessions.replacingToken
+                    if (mine && !replaced) {
+                        _screen.value = leave(end)
+                        // Ended by its account under another token (a sign-out or refusal): its own save goes too, by its key
+                        // (re-check M2); a newer session is untouched.
+                        if (Refusals.tokenKey(s.token) != end.tokenKey) newSessions.clearAfterSaves(s.token)
+                    }
+                }
+                // A password change's replaced token, saved under this window's lock, ends nothing of it (D-156, D-220).
+                is Screen.Locked -> if (endsLocked(end) &&
+                    !(end.cause == SessionEnd.Cause.ENDED && end.tokenKey == newSessions.replacingToken?.let(Refusals::tokenKey))
+                ) {
+                    endedWhileLocked = end.over(endedWhileLocked)
+                }
+                else -> Unit
+            }
+        }
+
+        /**
+         * Where a window goes when its session ended elsewhere (D-230): as that window did, with the account screens,
+         * the hint, kept work and the concern gone (nothing kept: this window's screen handed no work over; accepted by
+         * the liaison, D-131, D-173). A sign-out or refusal drops the one-way keys too. The store is left as it is.
+         */
+        private fun leave(end: SessionEnd): Screen {
+            endedWhileLocked = null
+            leftByWipe = null
+            account.reset()
+            recoveryHint.clear()
+            // Kept work and the concern go. The concern is one per process, so this also clears one being written by the
+            // same person in a window that continues (a password change's, exempt from the tell): accepted, fail-safe
+            // (review L3): kept, it could outlive a sign-in by someone else in this process.
+            dropKept()
+            if (end.cause != SessionEnd.Cause.ENDED) { refusals.clear(); locked = null }
+            flow = newFlow()
+            return end.nextScreen()
+        }
+
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
         fun unlocked() {
+            // The locked session ended in another window while locked (D-230): the person proved it is them; it goes
+            // where that window went, unread, and nothing is wiped as at sign-out.
+            // Checked again: only an end of the session locked now counts (review H1).
+            endedWhileLocked?.takeIf(::endsLocked)?.let { end ->
+                if (_screen.value !is Screen.Locked) return
+                _screen.value = leave(end)
+                // The key this unlock's prompt opened leaves memory: nothing is shown under it (review L1). Its close
+                // tells the other windows, as any close (a window showing a sealed session locks: fail-safe).
+                graph.sessionLock.closeLock()
+                return
+            }
+            endedWhileLocked = null
             val lockedAt = locks
             val mine = ++unlocks
             // The key is every window's: another window's lock may close it under this read (D-223).
@@ -710,6 +917,8 @@ class AppViewModel @VisibleForTesting constructor(
                     // hint goes too, as at any lock (D-229 review TA-3).
                     dropKept()
                     recoveryHint.clear()
+                    // That close tells the other windows (D-230): one whose prompt opened the key since and that shows
+                    // the session now locks too, as at any lock (D-217 fails safe).
                     if (unlocks == mine && !closedUnder) graph.sessionLock.closeLock()
                     // The read noted the token under the session as read (its school perhaps learnt since the lock): the
                     // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).
@@ -723,18 +932,30 @@ class AppViewModel @VisibleForTesting constructor(
                     return@launch
                 }
                 val openedNothing = opened is Screen.Locked || opened == Screen.Welcome
-                if (openedNothing) withContext(io) { forget() }
-                _screen.value = if (openedNothing) Screen.SignIn(again = true) else opened
+                // In turn with the saves, as keyGone's (review): the wipe tells every window itself (the store-wide end).
+                if (openedNothing) newSessions.inTurn { withContext(io) { forget(lockedTokenKey) } }
+                // A session that ended in another window under the read is not shown (D-230): the watch acts only on news.
+                // A session wiped under the read with no word (its token no longer live) is not shown either.
+                val endedUnder = endedUnderRead(opened)
+                _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
             }
+        }
+
+        /**
+         * Why the session an unlock read is not shown, if it is not (D-230): it is not the lock's own session (re-check
+         * HIGH 1 (iv): a newer one saved by another window while this one was locked), it ended in another window under
+         * the read (the watch acts only on news), or it was wiped there with no word (its token no longer live).
+         */
+        private fun endedUnderRead(opened: Screen?): SessionEnd? {
+            val o = opened as? Screen.Signed ?: return null
+            val key = Refusals.tokenKey(o.session.token)
+            return SessionEnd(0, key, SessionEnd.Cause.ENDED).takeIf { lockedTokenKey != key }
+                ?: graph.sessionLock.endOf(o.session.token)
+                ?: SessionEnd(0, key, SessionEnd.Cause.ENDED).takeIf { !graph.sessionLock.sessionLive(o.session.token) }
         }
 
         /** True while an unlock is on its way: a return after long enough away locks it again (D-217). */
         val unlockPending: Boolean get() = unlocking > 0
-
-        // Main thread only, as the rest of SessionLocking (D-217): locks taken, unlocks started, unlocks on their way.
-        private var locks = 0
-        private var unlocks = 0
-        private var unlocking = 0
 
         /**
          * The key is gone for good (the screen lock removed), or the person chose to sign in again from the lock: the
@@ -744,22 +965,40 @@ class AppViewModel @VisibleForTesting constructor(
             // Only from the lock: a stale tap, or a late "key gone" after an unlock finished, never wipes a live session.
             // False then, so the activity keeps its own lock as it is (D-214).
             if (_screen.value !is Screen.Locked) return false
+            // The locked session ended in another window already (D-230 review H1 (a)): its wipe or clear was done
+            // there, and the store may hold a newer session now: sign in again, wiping nothing, as the unlock does.
+            endedWhileLocked?.takeIf(::endsLocked)?.let {
+                _screen.value = leave(it)
+                return true
+            }
             // The lock is left at once (D-214): an unlock already reading the session then finds the screen no longer
             // locked and shows nothing. The wipe runs in turn with the saves, after that read, and is not cancelled.
             _screen.value = Screen.SignIn(again = true)
+            val gone = lockedTokenKey
+            endedWhileLocked = null
             viewModelScope.launch(start = CoroutineStart.ATOMIC) {
-                withContext(NonCancellable) { newSessions.inTurn { withContext(io) { forget() } } }
+                withContext(NonCancellable) {
+                    // Only the lock's own session is wiped (review H1 (b)): a store holding another token's session (a
+                    // sign-in since, in another window) is left as it is, and only the lock's own token is ended. The
+                    // wipe itself tells every window (the store-wide end, review H1 (c)); this tells the token too.
+                    newSessions.inTurn { withContext(io) { forget(gone) } }
+                    gone?.let { graph.sessionLock.noteSessionEnd(it, SessionEnd.Cause.ENDED) }
+                }
             }
             return true
         }
 
-        /** Off the main thread; sets no screen (D-215: only the main thread's callers do). */
-        private fun forget() {
+        /**
+         * Off the main thread; sets no screen (D-215: only the main thread's callers do). With [tokenKey], only while the
+         * store still holds that token's session (review H1 (b)).
+         */
+        private fun forget(tokenKey: String? = null) {
             // Whoever signs in next may be someone else: what sign-out wipes goes too (D-153), and so do the keys a
             // refusal is matched by (D-208).
             refusals.clear()
             locked = null
-            graph.sessionLock.forgetLockedAccount()
+            lockedAtStartKey = null
+            graph.sessionLock.forgetLockedAccount(tokenKey)
         }
     }
 
@@ -778,13 +1017,21 @@ class AppViewModel @VisibleForTesting constructor(
         account.reset()
         recoveryHint.clear()
         dropKept()
-        viewModelScope.launch {
-            // A password change's new session still being saved is handed over, never shown, so the sign-out ends that
-            // one, not the token the change already ended (D-143).
-            val replaced = newSessions.takeForSignOut()
-            // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
-            withContext(io) { graph.signOut(replaced ?: session) }
-            _screen.value = Screen.Welcome
+        // Not cancelled by the window closing (review M1): the wipe, the platform's end and the tells always run.
+        viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+            withContext(NonCancellable) {
+                // A password change's new session still being saved is handed over, never shown, so the sign-out ends
+                // that one, not the token the change already ended (D-143).
+                val replaced = newSessions.takeForSignOut()
+                // The phone is wiped before Welcome shows; the platform calls carry on in the app's scope (SEC-2).
+                withContext(io) { graph.signOut(replaced ?: session) }
+                _screen.value = Screen.Welcome
+                // Every other window showing the account leaves it too, to Welcome, after the wipe (D-230), by the
+                // account too: the platform's sign-out ends every session of it, whatever its token.
+                val signedOut = AccountKeys.account(AccountScope.person(session))
+                graph.sessionLock.tellEnd(session.token, SessionEnd.Cause.SIGNED_OUT, account = signedOut)
+                graph.sessionLock.tellEnd(replaced?.token, SessionEnd.Cause.SIGNED_OUT, account = signedOut)
+            }
         }
     }
 
@@ -812,8 +1059,12 @@ class AppViewModel @VisibleForTesting constructor(
                     // On disk before the wipe is queued (D-219). Never null here: a refusal's outcome needs a shown session.
                     refusedAccount?.let { graph.accountRefusals.mark(it, liveEarlierAccount) }
                     flow = newFlow()
+                    // The other windows on the refused account go to the refusal's screen too, after the wipe (review H3).
+                    val shownToken = signedToken
                     _screen.value = Screen.Refused(refusal)
-                    newSessions.dropRefusedAfterSaves(refusedAccount)
+                    newSessions.dropRefusedAfterSaves(refusedAccount) {
+                        graph.sessionLock.tellEnd(sentWith ?: shownToken, SessionEnd.Cause.REFUSED, refusal, refusedAccount)
+                    }
                 } ?: sessionEnded(null, token = sentWith) // a late 401 for a replaced token ends nothing (D-156)
                 else -> updateRequired()
             }
@@ -932,6 +1183,29 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
 internal fun earlierKeyOf(s: SchoolSession): String? =
     AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
+/** Tells the other windows that [token]'s session ended for [cause] (D-230); nothing for no token. */
+private fun SessionLock.tellEnd(token: String?, cause: SessionEnd.Cause, refusal: Refusal? = null, account: String? = null) {
+    token?.let { noteSessionEnd(Refusals.tokenKey(it), cause, refusal, account) }
+}
+
+/**
+ * True when [end] is the end of this session (D-230): its token; or, for a sign-out or a refusal, which end every session
+ * of the account, its account by either of its one-way keys (review M1). A 401 or an expiry says nothing of another token.
+ */
+private fun SessionEnd.endsSession(tokenKey: String?, account: String?, earlier: String?): Boolean =
+    tokenKey != null && tokenKey == this.tokenKey ||
+        cause != SessionEnd.Cause.ENDED && this.account != null && (this.account == account || this.account == earlier)
+
+/** The end told for [token]'s session, if any (D-230). */
+internal fun SessionLock.endOf(token: String): SessionEnd? = Refusals.tokenKey(token).let { k -> sessionEnds.value.lastOrNull { it.tokenKey == k } }
+
+/** Where a window goes whose session ended so (D-230): sign in again, Welcome, or the refusal's screen. */
+internal fun SessionEnd.nextScreen(): Screen = when (cause) {
+    SessionEnd.Cause.ENDED -> Screen.SignIn(again = true)
+    SessionEnd.Cause.SIGNED_OUT -> Screen.Welcome
+    SessionEnd.Cause.REFUSED -> refusal?.let { Screen.Refused(it) } ?: Screen.SignIn(again = true)
+}
+
 /**
  * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
  * reads a shown session's keys through it (D-226), where its token's hash goes unused.
@@ -941,6 +1215,9 @@ internal class LockedKeys private constructor(val account: String, val earlier: 
         fun of(s: SchoolSession) =
             LockedKeys(AccountKeys.account(AccountScope.person(s)), earlierKeyOf(s), Refusals.tokenKey(s.token))
     }
+
+    /** The locked session's token's one-way key, matched against the ends told by other windows (D-230). */
+    val tokenKey: String get() = token
 
     /** True when [token] is the locked session's own: the same session, whatever key it was noted under since (D-225). */
     fun isFor(token: String): Boolean = Refusals.tokenKey(token) == this.token

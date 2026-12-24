@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -38,9 +39,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** A ViewStructure that keeps every piece of text given to it, in it or any child. */
-class RecordingStructure(private val texts: MutableList<String> = mutableListOf()) : ViewStructure() {
-    val all: List<String> get() = texts
+/**
+ * A ViewStructure that keeps every piece of text given to it, in it or any child. A node's autofill value is kept as
+ * the platform's builder keeps it: the last one set wins (D-248 review: Compose sets it twice, from the text and then
+ * from fillableData, and AssistStructure's builder stores only the last).
+ */
+class RecordingStructure(
+    private val texts: MutableList<String> = mutableListOf(),
+    private val values: MutableMap<RecordingStructure, String> = LinkedHashMap(),
+) : ViewStructure() {
+    val all: List<String> get() = texts + values.values.filter { it.isNotEmpty() }
     private var count = 0
     private val children = mutableMapOf<Int, RecordingStructure>()
     private fun keep(t: CharSequence?) { if (t != null && t.isNotEmpty()) texts += t.toString() }
@@ -78,14 +86,14 @@ class RecordingStructure(private val texts: MutableList<String> = mutableListOf(
     override fun setChildCount(num: Int) { count = num }
     override fun addChildCount(num: Int): Int { val at = count; count += num; return at }
     override fun getChildCount(): Int = count
-    override fun newChild(index: Int): ViewStructure = children.getOrPut(index) { RecordingStructure(texts) }
+    override fun newChild(index: Int): ViewStructure = children.getOrPut(index) { RecordingStructure(texts, values) }
     override fun asyncNewChild(index: Int): ViewStructure = newChild(index)
     override fun getAutofillId(): AutofillId? = null
     override fun setAutofillId(id: AutofillId) = Unit
     override fun setAutofillId(parentId: AutofillId, virtualId: Int) = Unit
     override fun setAutofillType(type: Int) = Unit
     override fun setAutofillHints(hint: Array<out String>?) { hint?.forEach { texts += "hint:$it" } }
-    override fun setAutofillValue(value: AutofillValue?) { if (value != null && value.isText) keep(value.textValue) }
+    override fun setAutofillValue(value: AutofillValue?) { if (value != null && value.isText) values[this] = value.textValue.toString() else values.remove(this) }
     override fun setAutofillOptions(options: Array<out CharSequence>?) = Unit
     override fun setInputType(inputType: Int) = Unit
     override fun setDataIsSensitive(sensitive: Boolean) { texts += "sensitive:$sensitive" }
@@ -152,19 +160,37 @@ class PrivateReadersTest {
         return mode
     }
 
-    /**
-     * The known residual (D-248, cold review M1): a structure that includes unimportant views (a manual Autofill
-     * request, PCC detection, compat mode, or the platform's include-all or trigger-on-unimportant flags) still holds
-     * the private text, as Compose writes it whatever the ContentDataType. D-249 closes it; this test then flips.
-     */
-    @Test
-    fun residualAStructureWithUnimportantViewsStillHoldsThePrivateText() {
-        screen(private = true)
+    /** Every text a structure that includes unimportant views holds, as a manual Autofill request builds it. */
+    private fun everyViewTexts(): List<String> {
         val s = RecordingStructure()
         compose.runOnUiThread {
-            compose.activity.window.decorView.dispatchProvideAutofillStructure(s, android.view.View.AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS)
+            compose.activity.window.decorView.dispatchProvideAutofillStructure(s, View.AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS)
         }
-        assertTrue(s.all.any { words in it }, "the residual is as recorded: ${s.all}")
+        return s.all
+    }
+
+    /**
+     * Was the D-248 residual (cold review M1): a structure that includes unimportant views (a manual Autofill request,
+     * PCC detection, compat mode, or the platform's include-all or trigger-on-unimportant flags) reads every child
+     * whatever its importance, and held the private text. Compose writes a field's value twice, from its text and then
+     * from its fillableData, and the platform's builder keeps the last; the private field's fillableData is empty
+     * (S4), so the structure holds none of its text (round 2, part 2; the recorder keeps the last value, as the
+     * platform does). The control below shows such a structure holds an ordinary field's text.
+     */
+    @Test
+    fun aStructureWithUnimportantViewsHoldsNoPrivateText() {
+        screen(private = true)
+        val texts = everyViewTexts()
+        // The private fields' nodes are in it (their content descriptions and sensitive marks), so this is not an
+        // empty structure passing: the shield does not stop a request that includes unimportant views.
+        assertTrue("field" in texts && "other" in texts && texts.count { it == "sensitive:true" } >= 2, "$texts")
+        assertTrue(texts.none { words in it || "Other note" in it }, "$texts")
+    }
+
+    @Test
+    fun controlAStructureWithUnimportantViewsHoldsAnOrdinaryFieldsText() {
+        screen(private = false)
+        assertTrue(everyViewTexts().any { words in it }, "${everyViewTexts()}")
     }
 
     @Test
@@ -177,6 +203,52 @@ class PrivateReadersTest {
     fun aPrivateFieldIsNoTextToAutofill() {
         screen(private = true)
         assertEquals(ContentDataType.None, dataType())
+    }
+
+    /** What Compose told the platform's autofill manager about the field (RecordingAutofillManager), after focus and typing. */
+    private fun toldAutofill(private: Boolean): Pair<Boolean, List<String>> {
+        RecordingAutofillManager.clear()
+        screen(private)
+        val field = compose.onNodeWithContentDescription("field", useUnmergedTree = true)
+        val id = field.fetchSemanticsNode().id
+        compose.onNodeWithContentDescription("field").performTextInput(" today")
+        compose.waitForIdle()
+        assertEquals("$words today", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text, "the typing reached the field")
+        return (id in RecordingAutofillManager.entered) to RecordingAutofillManager.changed.filter { it.startsWith("$id:") }
+    }
+
+    /**
+     * D-248 review S4: lever 1's effect, not only its property. Focusing and typing in a private field sends autofill
+     * none of its values (Compose sends a value only for ContentDataType.Text).
+     */
+    @Test
+    @Config(shadows = [RecordingAutofillManager::class])
+    fun aPrivateFieldSendsAutofillNoValueWhenFocusedOrTyped() {
+        val (_, values) = toldAutofill(private = true)
+        assertEquals(emptyList(), values, "no value of the private field is sent")
+    }
+
+    /**
+     * The residual S4 found (D-248 review, round 2): focusing a private field still tells autofill it was entered, so a
+     * platform session starts for it. Compose 1.11.4 enters any field that has `onFillData`, which its text field core
+     * sets with no opt-out, whatever the ContentDataType; the platform checks no importance for a virtual field
+     * (Android 16, `notifyViewEnteredLocked`). The session gets the field's id and bounds, no text: the structure it
+     * asks for holds none (lever 2) and no value is sent (above). This test pins it as it is; it flips if it is closed.
+     */
+    @Test
+    @Config(shadows = [RecordingAutofillManager::class])
+    fun residualAPrivateFieldIsStillEnteredForAutofill() {
+        val (entered, _) = toldAutofill(private = true)
+        assertTrue(entered, "the residual is as recorded")
+    }
+
+    /** The control: an ordinary field in the same setup is entered and its value sent, so the recording works. */
+    @Test
+    @Config(shadows = [RecordingAutofillManager::class])
+    fun controlAnOrdinaryFieldIsEnteredAndItsValueSent() {
+        val (entered, values) = toldAutofill(private = false)
+        assertTrue(entered, "the ordinary field is entered")
+        assertTrue(values.any { "$words today" in it }, "its value is sent: $values")
     }
 
     /** The field's accessibility node as a service that is not an accessibility tool asks for it (Android 14+). */

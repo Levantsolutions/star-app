@@ -50,7 +50,7 @@ class PhotosWipeTest {
     fun signOutsWipeAndARefusedSession() { graph().dropRefusedSession("person-1"); assertNoPhotos() }
 
     @Test
-    fun a401OrAnExpiredSession() { graph().clearSession(); assertNoPhotos() }
+    fun a401OrAnExpiredSession() { graph().clearSession("token-a"); assertNoPhotos() }
 
     @Test
     fun anExpiredSealedSessionAtAStart() { graph().sessionLock.forgetLockedSession(); assertNoPhotos() }
@@ -70,7 +70,7 @@ class PhotosWipeTest {
 
     @Test
     fun aPhotoScreenClosingAfterAWipeDoesNotMakeTheFolderAgain() {
-        graph().clearSession()
+        graph().clearSession("token-a")
         // The photo screen's close sweep: before, it made the folder again, so a camera app still open could write into it.
         AndroidScratchFiles.scratch(app).sweep()
         AndroidScratchFiles(app).delete("capture-1.jpg")

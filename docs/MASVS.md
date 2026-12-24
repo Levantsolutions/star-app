@@ -499,10 +499,14 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
   - the keyboard is asked for no full screen and no extract view; its shortcut keys are refused (D-244,
     `AT/PrivateFieldsTest.kt`, `AT/PrivateRoutesTest.kt`);
   - an ordinary autofill request reads no text: the screen is hidden from autofill while a private field is shown,
-    and the field is no text to autofill (D-248, `AT/PrivateReadersTest.kt`, `AT/PrivateFieldsSourceTest.kt`).
-    Residual: a request that includes unimportant views (for example a manual "Autofill" request from an ordinary
-    field in the same window, PCC detection or compat mode) does read it; no screen today shows an ordinary field
-    beside a private one (D-248, pinned by a test; D-249 closes it);
+    and the field is no text to autofill and shows autofill one empty value that never changes, so focusing and
+    typing in it send autofill none of its text (D-248, `AT/PrivateReadersTest.kt` with `RecordingAutofillManager`,
+    `AT/PrivateScreenFieldsTest.kt` on every real screen, `AT/PrivateFieldsSourceTest.kt`).
+    A request that includes unimportant views (for example a manual "Autofill" request from an ordinary field in the
+    same window, PCC detection or compat mode) also holds none of the text, in Robolectric with a recorder modelled on
+    Android 16's builder (D-248 round 2; D-250 is the device round). Residual, pinned by a test: focusing a private field still tells autofill it was entered, so a
+    session starts with the field's id and bounds and none of its text (D-248 review S4; Compose enters every text
+    field, with no acceptable opt-out);
   - on Android 14 and later the field's node is withheld from services that do not declare themselves
     accessibility tools (the declaration is the service's own; Play reviews it); every service still gets it below
     Android 14; its text-changed events are marked sensitive by Compose, and the platform's filtering of them is
@@ -608,7 +612,7 @@ Status: one low finding open (GAP-19, owner); GAP-20 fixed in D-141.
 
 | Where | What | Protection |
 |---|---|---|
-| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name, school id when sent (D-199) | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
+| `noBackupFilesDir/secure/session-*` | token, expiry, person id, name, role, school name, school id when sent (D-199); the token's one-way hash (D-230) | Tink AES-256-GCM, Keystore-wrapped key; with the app lock on, also sealed under the lock's key (D-142) |
 | `noBackupFilesDir/secure/pending-*`, `pending2-*` | tokens of unconfirmed sign-outs (at most 10 a slot), two slots (D-139) | same |
 | `noBackupFilesDir/secure/offline-*` | offline copy: last Today per child, latest Today, up to 50 notifications, owner tag | same |
 | `noBackupFilesDir/secure/checkout-*` | open card checkout: ref, invoice id, start time, owner tag | same |

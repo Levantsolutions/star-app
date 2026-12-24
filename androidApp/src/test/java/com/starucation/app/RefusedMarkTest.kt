@@ -113,7 +113,7 @@ class RefusedMarkTest {
         g.offlineStore(r).write("inbox", "made-up")
         g.checkoutMemory(r).save("made-up")
         g.accountRefusals.mark(accountOf(r))
-        g.clearSession()
+        g.clearSession("token-r")
         assertTrue(secure().any { it.startsWith("offline-") }, "the offline copy stayed after the 401")
 
         val (next, m) = nextStart()

@@ -430,7 +430,7 @@ class AppLockKeyFlowTest {
         // D-214 (the D-209 re-verifier's low): a wipe never runs half way through the start's claim.
         val graph = listOf("src/main/java/com/starucation/app/AppGraph.kt", "androidApp/src/main/java/com/starucation/app/AppGraph.kt")
             .map(::File).first { it.exists() }.readText()
-        assertTrue("accountLock.withLock { sessionLock.claimChoiceAtStart(it) }" in graph)
+        assertTrue("accountLock.withLock {\n                if (claimable(it.token)) {\n                    sessionLock.claimChoiceAtStart(it)" in graph)
     }
 
     @After fun clean() = ConcernDraft.clear()
@@ -559,7 +559,7 @@ class AppLockKeyFlowTest {
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         io.release(); idle()
         fake.open = true
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        fake.duringRead = { fake.open = false; fake.closeCount++; fake.sealed = false } // the reseal's own close tells no window (D-230)
         m.locking.unlocked(); idle()
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead, "the reseal came during the read")
@@ -573,7 +573,7 @@ class AppLockKeyFlowTest {
         // lock off) is no other window's lock: the session shows.
         val fake = LockFake(session, sealed = true, open = true)
         val io = HeldIo()
-        fake.duringRead = { fake.sessionLock.closeLock(); fake.sealed = false }
+        fake.duringRead = { fake.open = false; fake.closeCount++; fake.sealed = false } // the reseal's own close tells no window (D-230)
         val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io)
         repeat(3) { io.release(); idle() }
         assertNull(fake.duringRead)

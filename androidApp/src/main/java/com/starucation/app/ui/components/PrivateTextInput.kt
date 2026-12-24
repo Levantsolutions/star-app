@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentDataType
+import androidx.compose.ui.autofill.FillableData
+import androidx.compose.ui.autofill.createFromText
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -40,6 +42,7 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.fillableData
 import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.semantics
 import java.util.WeakHashMap
@@ -67,10 +70,13 @@ import java.util.WeakHashMap
  *   it itself: that is outside the app's control.
  * - autofill never reads the text (D-248): Compose 1.11.4 makes every text field autofillable, with no opt-out of its
  *   own. While a private field is shown, the view above the screen's Compose view excludes its descendants from
- *   autofill ([AutofillShield]), so no ordinary autofill structure holds the text (except a request that includes
- *   unimportant views: the D-248 residual, closed by D-249); and the field itself, given [content]'s
- *   modifier, is no text to autofill (ContentDataType.None), so Compose sends the autofill session none of its values.
- *   Other fields on that screen get no autofill meanwhile; sign-in and the step-up code have no private field;
+ *   autofill ([AutofillShield]), so no ordinary autofill structure holds the text; and the field itself, given
+ *   [content]'s modifier, is no text to autofill (ContentDataType.None) and shows autofill one unchanging empty value,
+ *   so Compose sends the autofill session none of its values, and a structure that includes unimportant views (which
+ *   the shield does not cover) holds the empty value, not the text (D-248 round 2; device round: D-250). Focusing
+ *   it still tells autofill it was entered (its id and bounds, no text): Compose enters every text field, with no
+ *   acceptable opt-out (the S4 residual). Other fields on that screen get no autofill meanwhile; sign-in and the
+ *   step-up code have no private field;
  * - the keyboard is asked to offer no writing tools (Android 16, EditorInfo.setWritingToolsEnabled; D-248);
  * - the field's data is sensitive (D-248): on Android 14 and later its node is withheld from services that do not
  *   declare themselves accessibility tools (the declaration is the service's own; Play reviews it), while TalkBack
@@ -158,11 +164,19 @@ fun PrivateTextInput(
  * The modifier a private text field carries (D-248): it is no text to autofill, so Compose never sends its value; and
  * its data is sensitive, so on Android 14 and later Compose gives it only to accessibility tools (TalkBack is one), not
  * to other accessibility services; below 14 every service counts as a tool (androidx core), so nothing changes there.
+ * ContentDataType.None alone stops only one of Compose 1.11.4's two value paths: it also sends the field's
+ * `fillableData` whenever that changes, whatever the type, and its text field sets it to the whole text (D-248 review
+ * S4, found by RecordingAutofillManager). So the field's fillableData is one empty value that never changes ([NoText]):
+ * this modifier's semantics win over the text field's own for the same key, as for the type.
  */
 private val PrivateField = Modifier.semantics {
     contentDataType = ContentDataType.None
     isSensitiveData = true
+    NoText?.let { fillableData = it }
 }
+
+/** The one fillable value every private field shows autofill: empty, and the same object, so it never changes. */
+private val NoText: FillableData? = FillableData.createFromText("")
 
 /**
  * While a private field is shown, the view above the screen's Compose view excludes its descendants from autofill:

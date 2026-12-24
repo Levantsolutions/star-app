@@ -485,6 +485,7 @@ class PrivateRoutesTest {
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning on the second connection")
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view on the second connection")
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0, "no full screen (Compose's)")
+        assertTrue(!info.isWritingToolsEnabled, "no writing tools on the second connection (D-248 review T4)")
     }
 
     @Test
@@ -492,6 +493,9 @@ class PrivateRoutesTest {
         // A refused cut makes the field again (key(refused)) and it takes the focus back: a new input session, through
         // the interceptor again (D-248, from the re-check of #208).
         val value = field(words)
+        // The keyboard's connection before the cut, as a keyboard has one: the one after is not the field's first.
+        assertTrue(!EditorInfo().also { info -> compose.runOnUiThread { compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) } }
+            .isWritingToolsEnabled, "no writing tools before the cut")
         node().select(6, 10)
         node().performSemanticsAction(SemanticsActions.CutText)
         compose.waitForIdle()
@@ -503,12 +507,23 @@ class PrivateRoutesTest {
         assertTrue(unwrapped(assertNotNull(made, "the field has the focus back")) is com.starucation.app.ui.components.NoCopyConnection)
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning after a refused cut")
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view after a refused cut")
+        assertTrue(!info.isWritingToolsEnabled, "no writing tools after a refused cut (D-248 review T4)")
+        // The field made again is still private to autofill and to services that are no accessibility tool (T5).
+        val rebuilt = compose.onNodeWithContentDescription("field", useUnmergedTree = true).fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.autofill.ContentDataType.None, rebuilt.getOrElseNullable(SemanticsProperties.ContentDataType) { null })
+        assertEquals(true, rebuilt.getOrElseNullable(SemanticsProperties.IsSensitiveData) { null })
+        assertEquals("", rebuilt.getOrElseNullable(SemanticsProperties.FillableData) { null }?.textValue?.toString())
     }
 
     @Test
     fun controlAnOrdinaryFieldsConnectionIsNotWrapped() {
         field(words, ordinary = true)
-        assertTrue(unwrapped(connection()) !is com.starucation.app.ui.components.NoCopyConnection)
+        val info = EditorInfo()
+        var made: InputConnection? = null
+        compose.runOnUiThread { made = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
+        assertTrue(unwrapped(assertNotNull(made)) !is com.starucation.app.ui.components.NoCopyConnection)
+        // The control for the writing-tools checks above: an ordinary field's connection leaves them on.
+        assertTrue(info.isWritingToolsEnabled, "an ordinary field leaves writing tools on")
     }
 
     @Test

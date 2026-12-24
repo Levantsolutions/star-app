@@ -152,7 +152,15 @@ class MainActivity : FragmentActivity() {
         liveWindows.incrementAndGet()
         // Locked by another window's lock while this one is in the background (D-227): its composition goes too, as at
         // its own lock in the background, so the session's screens leave memory now, not at the return.
-        windowScope.launch { vm.screen.collect { if (it is Screen.Locked && !started && !uiDropped) dropUi() } }
+        // A session ended in another window (D-230 review L1) drops it too: its screens leave memory now, not at the return.
+        windowScope.launch {
+            var was: Screen? = null
+            vm.screen.collect {
+                val left = was is Screen.Signed && it !is Screen.Signed
+                was = it
+                if ((it is Screen.Locked || left) && !started && !uiDropped) dropUi()
+            }
+        }
         enableEdgeToEdge()
         // Cold start with a restored session: lock if the app was away long enough (also after process death). The
         // session may still be opening (Starting): then the lock is decided as it first shows.
