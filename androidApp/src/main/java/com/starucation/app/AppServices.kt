@@ -80,8 +80,8 @@ interface WindowTells {
     val windowLocks: StateFlow<Int> get() = NoWindowLocks
 
     /**
-     * A close by [SessionLock.closeLock] ([windowLocks]): a lock's, a stale unlock's, a password change's saved under the
-     * lock, the last window's. Closes by a turn-off (a wipe, the lock turned off, the reseal) tell none: a wipe's end is
+     * Every close by [SessionLock.closeLock] ([windowLocks]): a lock, a stale unlock, a told unlock, a password change
+     * saved under the lock, the last window's. Closes by a turn-off (a wipe, the lock turned off, the reseal) tell none: a wipe's end is
      * told by [noteSessionEnd]; the lock turned off by choice or by the read's own reseal is the same person's window.
      */
     fun noteWindowLock() = Unit

@@ -1138,10 +1138,6 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
 internal fun earlierKeyOf(s: SchoolSession): String? =
     AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
-/**
- * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
- * reads a shown session's keys through it (D-226), where its token's hash goes unused.
- */
 /** Tells the other windows that [token]'s session ended for [cause] (D-230); nothing for no token. */
 private fun SessionLock.tellEnd(token: String?, cause: SessionEnd.Cause, refusal: Refusal? = null, account: String? = null) {
     token?.let { noteSessionEnd(Refusals.tokenKey(it), cause, refusal, account) }
@@ -1165,6 +1161,10 @@ internal fun SessionEnd.nextScreen(): Screen = when (cause) {
     SessionEnd.Cause.REFUSED -> refusal?.let { Screen.Refused(it) } ?: Screen.SignIn(again = true)
 }
 
+/**
+ * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
+ * reads a shown session's keys through it (D-226), where its token's hash goes unused.
+ */
 internal class LockedKeys private constructor(val account: String, val earlier: String?, private val token: String) {
     companion object {
         fun of(s: SchoolSession) =

@@ -466,8 +466,9 @@ class SessionEndWindowsTest {
     }
 
     @Test
-    fun a401ForTheOldTokenInAnotherWindowLeavesThePasswordChangesNewSession() {
-        // Window B shows T1 and gets its 401 after window A's password change saved T2: through B's own ViewModel.
+    fun aPasswordChangesSaveSendsTheOldTokensWindowAwayAndItsLate401LeavesTheNewSession() {
+        // Window B shows T1; window A's password change saves T2, whose save tells T1's end, so B leaves at once; B's late
+        // 401 for T1 then clears nothing of T2 (the review's M3: it ends at the tell, not through B's own 401).
         freshStore()
         val g = graph()
         g.sessionLock.prepareLock()

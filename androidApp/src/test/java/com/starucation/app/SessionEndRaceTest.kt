@@ -202,6 +202,31 @@ class SessionEndRaceTest {
         assertEquals(null, g.savedSession(), "its own token's session is wiped")
     }
 
+    @Test
+    fun anUnlockThatGoesWhereAToldEndWentClosesTheKeyAndTellsIt() {
+        // L10: the key its prompt opened leaves memory, and the close counts as a told lock.
+        val fake = LockFake(session, sealed = true, open = true)
+        val (a, b) = lockedAndShown(fake)
+        b.sessionEnded(null, token = "T"); idle()
+        val closes = fake.closeCount
+        val told = fake.sessionLock.windowLocks.value
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertEquals(closes + 1, fake.closeCount, "the key closed")
+        assertEquals(told + 1, fake.sessionLock.windowLocks.value, "and the close told")
+    }
+
+    @Test
+    fun aSaveOfTheSameTokenTellsNoEnd() {
+        // L9: the `earlierKey != key` guard: a same-token save (a reseal, a school learnt) leaves the window shown.
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        fake.saveSession(session); idle()
+        assertTrue(fake.sessionLock.sessionEnds.value.isEmpty(), "no end told")
+        assertIs<Screen.Signed>(b.screen.value)
+    }
+
     // ---- the end signal (ProcessWindowTells) -------------------------------------------------------------------
 
     @Test
