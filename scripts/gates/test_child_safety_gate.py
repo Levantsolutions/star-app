@@ -822,6 +822,21 @@ class ChildSafetyGateTest(unittest.TestCase):
                 module.TOML, module.APPROVED, module.PERMISSIONS = paths
         return code, out.getvalue()
 
+    def test_the_helper_points_the_privacy_gate_at_the_trees_files_and_back(self):
+        # D-247 (R11-10, TS6): run_main gives privacy_gate minimal files of the tree's own. A library the repository
+        # approves is not approved by the tree's empty list, so it fails here; read against the repository's list it
+        # would pass. After the run the gate's own files are the repository's again.
+        import privacy_gate
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "gradle").mkdir()
+            (root / "gradle/extra.toml").write_text('[libraries]\nc = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.0"\n')
+            code, out = self.run_main(privacy_gate, root, ["gradle/extra.toml"])
+        self.assertEqual(1, code, out)
+        self.assertIn("kotlinx-coroutines-core", out)
+        self.assertEqual(gate.ROOT / "config/approved-dependencies.txt", privacy_gate.APPROVED)
+        self.assertEqual(gate.ROOT / "gradle/libs.versions.toml", privacy_gate.TOML)
+
     def test_a_file_that_is_not_utf8_fails_both_gates(self):
         # Review R3: kotlinc can compile a file that is not UTF-8; read as empty, its leak passed both gates. Each case
         # tracks one file alone, in a tree outside the repository (the demo folder is packaged), with an empty allow
