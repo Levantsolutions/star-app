@@ -186,16 +186,74 @@ class ChildSafetyGateTest(unittest.TestCase):
     def test_the_reader_never_takes_text_for_a_call(self):
         self.assertEqual([], gate.check_source('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
 
-    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
-        # D-222: with the reader the only reading, a reading that ever loses a line has every line checked as written,
-        # each read alone, so nothing is skipped (a comment line too).
-        real = gate.code_only
-        gate.code_only = lambda text: real(text).replace("\n", "", 1)
-        try:
-            found = gate.check_source("// File(dir, child.name)\nval a = 1\nval f = File(dir, child.name)\n")
-        finally:
-            gate.code_only = real
-        self.assertEqual([1, 3], sorted(n for n, _, _ in found))
+    def test_a_source_the_reader_cannot_read_as_kotlin_fails_where_it_began(self):
+        # D-240 review: states compiling Kotlin never reaches fail the file (fail closed), at the line where they began;
+        # before, a guard compared line counts, which no real fault could change.
+        for src, line, what in (
+            ('val a = 1\nval s = "abc\nFile(dir, child.name)"\n', 2, "a line break inside a one-quote string"),
+            ('val a = 1\n/* x\nFile(dir, child.name)\n', 2, "the file ends inside a block comment"),
+            ('val s = """abc\nFile(dir, child.name)\n', 1, "the file ends inside a raw string"),
+            ('val s = "${ f(\n  a\n', 1, "the file ends inside a string"),
+        ):
+            with self.subTest(src=src):
+                faults = [(n, p) for n, _, p in gate.check_source(src) if p.startswith("the reader cannot read")]
+                self.assertEqual(1, len(faults), faults)
+                self.assertEqual(line, faults[0][0])
+                self.assertIn(what, faults[0][1])
+        for src in ('val s = "${\n a }"', 'val s = """a\nb"""', '/* a /* b */\n c */', "val c = '\"'", 'val s = "$`a"b` x"'):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
+
+    def test_a_short_template_with_a_backtick_name_is_one_token(self):
+        # D-240 review, W1/R1: `$` and a backtick name holding `"`, `${` or `"""` read as one template, so the reader
+        # stays in step; the leaks on that line and after it are found (main's line readings found them).
+        cases = [
+            ('fun f(): String {\n    var out = ""\n    for (`pupil"` in items) {\n        out += "Roll $`pupil"`"\n    }\n'
+             '    builder.setContentTitle(child.name)\n    return out\n}\n', [(6, "notification")]),
+            ('fun f() {\n    val `a"b` = 1\n    val s = "x$`a"b`y"\n    builder.setContentTitle(child.name)\n'
+             '    val f = File(dir, child.name)\n    openInBrowser(ctx, origin + "/p/" + child.name)\n'
+             '    val u = "https://x/y?name=${child.name}"\n    val glob = "/*"\n    Log.d(TAG, child.name)\n}\n',
+             [(4, "notification"), (5, "file name"), (6, "browser"), (7, "URL query"), (9, "logging")]),
+            ('val `a${` = 1\nval tag = "$`a${`"\nbuilder.setContentTitle(pupilName)\nval f = File(context.cacheDir, pupilName + ".pdf")\n',
+             [(3, "notification"), (4, "file name")]),
+            ('val t = """raw $`a"""b` text"""; File(dir, child.name)\nn.setContentText(name)\n', [(1, "file name"), (2, "notification")]),
+            ("val t = \"$`it's`\"; File(dir, child.name)\n", [(1, "file name")]),
+            ('val t = "$`a}b`"; File(dir, child.name)\n', [(1, "file name")]),
+            ('val t = "$`a//b`"; File(dir, child.name)\n', [(1, "file name")]),
+            ('val t = "$`a/*b`"; File(dir, child.name)\nn.setContentText(name)\n', [(1, "file name"), (2, "notification")]),
+        ]
+        for src, expected in cases:
+            with self.subTest(src=src):
+                found = gate.check_source(src)
+                self.assertEqual([], [f for f in found if f[2].startswith("the reader cannot read")])
+                for line, check in expected:
+                    self.assertTrue(any(n == line and p.lower().startswith(check.lower()) for n, _, p in found), (line, check, found))
+
+    def test_a_shebang_first_line_is_a_comment(self):
+        # D-240 review, R2: Kotlin accepts `#!` at the very start of a file; `#!.../*` or `#!"` must open nothing.
+        for first in ("#!/usr/bin/env -S kotlin -cp lib/*", "#!/*", '#!"'):
+            with self.subTest(first=first):
+                src = first + "\nbuilder.setContentTitle(child.name)\nval f = File(dir, child.name)\n"
+                found = gate.check_source(src)
+                self.assertEqual([(2, "notification"), (3, "file name")],
+                                 [(n, p.split()[0].replace("file", "file name")) for n, _, p in found if not p.startswith("the reader")])
+                self.assertEqual([], gate.reading_faults(src))
+        self.assertTrue(gate.reading_faults('val a = 1\n#!/*\nx'), "only the first line can be a shebang")
+
+    def test_the_reader_counts_a_templates_braces_and_reads_its_comments(self):
+        # Mutants M29 (a template's brace depth not counted) and M30 (`//` and `/*` in a template's code not comments).
+        for src, comment in (('val s = "${ if (a) { "x" } else "y" }"\nval t = "ok"\n', None),
+                             ('val s = "${ m { 1 } /* c */ }"\nval t = "ok"\n', "/* c */"),
+                             ('val s = "${ a /* " */ }"\nval t = "ok"\n', '/* " */'),
+                             ('val s = "${ a // " }\n }"\nval t = "ok"\n', '// " }')):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
+                expected = src.replace(comment, " " * len(comment)) if comment else src
+                self.assertEqual(expected, gate.code_only(src))
+
+    def test_url_text_takes_its_start_from_the_reader(self):
+        # Mutant M15: the last quote before the URL text is the reader's, not an escaped quote in the text.
+        self.assertTrue(any(p.startswith("URL query") for _, _, p in gate.check_source('val u = "$typed\\"?name=x"')))
 
     def test_what_each_retired_reading_caught_still_fails(self):
         # D-222's negative controls: lines that only one of the retired readings caught on main (before D-222 the gate
@@ -209,10 +267,11 @@ class ChildSafetyGateTest(unittest.TestCase):
             'val u = """\n    https://x/y?name=${child.name}\n"""',
             'val u = "https://x?id=${\n    id}&name=${child.name}"',
         ]
-        for src, line in [(main_only, 1)] + [(v, v.count("\n") and 2 or 1) for v in view_only]:
+        checks = ["notification", "file name", "file name", "file name", "file name", "URL query", "URL query"]
+        for (src, line), check in zip([(main_only, 1)] + [(v, v.count("\n") and 2 or 1) for v in view_only], checks):
             with self.subTest(src=src):
                 found = gate.check_source(src)
-                self.assertTrue(any(n == line for n, _, _ in found), found)
+                self.assertTrue(any(n == line and p.startswith(check) for n, _, p in found), (check, found))
                 self.assertTrue(all(key == src.split("\n")[n - 1].strip() for n, key, _ in found), found)
 
     def test_a_call_in_a_comment_after_code_is_not_code(self):

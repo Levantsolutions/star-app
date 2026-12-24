@@ -148,16 +148,40 @@ def code_only(text: str) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
     taken for the start of a string or a comment (D-183)."""
-    return _read(text)
+    return _read(text)[0]
 
 
-def _read(text: str) -> str:
-    """The reading behind `code_only`: the text with comments blanked."""
+def reading_faults(text: str) -> list:
+    """Where [text] reaches a state that Kotlin that compiles never reaches (D-240 review): a line break inside a
+    one-quote string's text, or the file's end inside a string, a raw string, a template or a block comment. Each is
+    (line, what): the line where that string, template or comment began. The reader is then out of step with Kotlin,
+    so the gate fails the file rather than trust its reading (fail closed)."""
+    return _read(text)[1]
+
+
+SHEBANG = re.compile(r"#![^\n]*")
+SHORT_TEMPLATE = re.compile(r"\$(?:`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*)")
+
+
+@functools.lru_cache(maxsize=8)
+def _read(text: str) -> tuple:
+    """The reading behind `code_only` and `reading_faults`: the text with comments blanked, and the faults."""
     out, i, n = [], 0, len(text)
-    stack: list = []
-    # stack: the open contexts, "str" | "raw" for text, ["tpl", depth] for a template's code
+    faults: list = []
+    stack: list = []  # the open contexts: ["str", start] or ["raw", start] for text, ["tpl", depth, start] for a template
+
+    def line(at: int) -> int:
+        return text.count("\n", 0, at) + 1
+
+    if text.startswith("#!"):
+        # A first-line shebang (`#!/usr/bin/env kotlin`) is Kotlin's; read as a comment, so `#!/*` or `#!"` opens
+        # nothing (D-240 review).
+        m = SHEBANG.match(text)
+        out.append(" " * m.end())
+        i = m.end()
     while i < n:
-        ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
+        top = stack[-1][0] if stack else "code"
+        ctx = top if top in ("str", "raw") else "code"
         c = text[i]
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
@@ -165,9 +189,15 @@ def _read(text: str) -> str:
                 out.append(pair)
                 i += 2
             elif text.startswith("${", i):
-                stack.append(["tpl", 0])
+                stack.append(["tpl", 0, i])
                 out.append("${")
                 i += 2
+            elif c == "$" and SHORT_TEMPLATE.match(text, i):
+                # A short template, `$name` or `$`a name``: one token, so a quote, `${` or `"""` inside a backtick
+                # name is the name's, never the string's (D-240 review).
+                m = SHORT_TEMPLATE.match(text, i)
+                out.append(m.group(0))
+                i = m.end()
             elif ctx == "raw" and text.startswith('"""', i):
                 j = i + 3
                 while j < n and text[j] == '"':
@@ -180,16 +210,18 @@ def _read(text: str) -> str:
                 out.append(c)
                 i += 1
             else:
+                if c == "\n" and ctx == "str":
+                    faults.append((line(stack[-1][1]), "a line break inside a one-quote string"))
                 out.append(c)
                 i += 1
             continue
         # code (top level or inside a template)
         if text.startswith('"""', i):
-            stack.append("raw")
+            stack.append(["raw", i])
             out.append('"""')
             i += 3
         elif c == '"':
-            stack.append("str")
+            stack.append(["str", i])
             out.append(c)
             i += 1
         elif c == "'" and CHAR_LITERAL.match(text, i):
@@ -216,10 +248,12 @@ def _read(text: str) -> str:
                     depth, j = depth - 1, j + 2
                 else:
                     j += 1
+            if depth:
+                faults.append((line(i), "the file ends inside a block comment"))
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
             i = j
         else:
-            if stack and stack[-1] not in ("str", "raw"):
+            if stack and stack[-1][0] == "tpl":
                 if c == "{":
                     stack[-1][1] += 1
                 elif c == "}":
@@ -229,7 +263,10 @@ def _read(text: str) -> str:
                         stack[-1][1] -= 1
             out.append(c)
             i += 1
-    return "".join(out)
+    if stack:
+        kind = {"str": "a string", "raw": "a raw string", "tpl": "a template's code"}[stack[0][0]]
+        faults.append((line(stack[0][-1]), f"the file ends inside {kind}"))
+    return "".join(out), faults
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
@@ -303,6 +340,11 @@ def strings_blanked(code: str) -> str:
         if out[j] != "\n":
             out[j] = " "
 
+    if code.startswith("#!"):
+        # A first-line shebang is a comment (D-240 review); `code_only` has already blanked it.
+        for k in range(SHEBANG.match(code).end()):
+            blank(k)
+        i = SHEBANG.match(code).end()
     while i < n:
         ctx = stack[-1][0] if stack else "code"
         c = code[i]
@@ -316,6 +358,14 @@ def strings_blanked(code: str) -> str:
             if code.startswith("${", i):
                 stack.append(["tpl", 0])
                 i += 2
+                continue
+            if c == "$" and SHORT_TEMPLATE.match(code, i):
+                # `$name` or `$`a name``: one token of text, so a quote, `${` or `"""` in a backtick name never ends
+                # or opens anything (D-240 review), as `_read` reads it.
+                end = SHORT_TEMPLATE.match(code, i).end()
+                for k in range(i, end):
+                    blank(k)
+                i = end
                 continue
             if ctx == "raw" and code.startswith('"""', i):
                 j = i + 3
@@ -603,15 +653,15 @@ def check_source(text: str) -> list:
     """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
     a comma in text never ends or splits one, and URL text is read wherever its string began. Findings keep the line as
-    written, so the allow-list's keys hold. If the reading ever loses a line, every line is checked as written, each
-    read alone (fail closed: nothing skipped). [text] has `\n` line ends, as `common.read_text` gives it."""
+    written, so the allow-list's keys hold. Where the reader reaches a state that compiling Kotlin never reaches
+    (`reading_faults`), the file fails at the line where it began: the reader is out of step there, so no check of the
+    file can be trusted (fail closed, D-240 review)."""
     raw_lines = text.split("\n")
     code = code_only(text)
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
-    if not (len(raw_lines) == len(code_lines) == len(plain_lines)):
-        code_lines = raw_lines
-        plain_lines = [strings_blanked(line) for line in raw_lines]
-    out = []
+    out = [(n, raw_lines[n - 1].strip(), f"the reader cannot read this as Kotlin that compiles ({what}), so no check of "
+                                          f"this file can be trusted: fix the source, or the reader")
+           for n, what in reading_faults(text)]
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip() or raw.strip().startswith(("import ", "package ")):
             continue
