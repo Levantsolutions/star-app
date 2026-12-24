@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import android_text, shown_resources, ROOT, decoded, finish, read_text, rel, settings_modules, shipped_source, tracked_files
+from common import android_text, shown_resources, ROOT, decoded, finish, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 RES = ROOT / "androidApp/src/main/res"
 EN = RES / "values/strings.xml"
@@ -77,7 +77,7 @@ def forbidden_arabic(text: str) -> list[tuple[str, str]]:
 
 
 def catalogue(path):
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(read_bytes(path))  # the index's copy (D-270)
     out = {}
     for el in root:
         if el.get("translatable") == "false":

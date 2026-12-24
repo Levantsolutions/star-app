@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 
-from common import ROOT, finish
+from common import ROOT, finish, read_text
 
 SHIPPED = {
     "androidApp/gradle.lockfile": {"releaseRuntimeClasspath"},
@@ -45,7 +45,7 @@ def shipped_by_lockfile() -> dict:
         path = ROOT / name
         if not path.exists():
             raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
-        for line in path.read_text(encoding="utf-8-sig").splitlines():  # a BOM never hides the first entry (D-243)
+        for line in (read_text(path) or "").removeprefix("\ufeff").splitlines():  # the index's copy (D-270)  # a BOM never hides the first entry (D-243)
             if "=" not in line or line.startswith("#"):
                 continue
             dep, used = line.split("=", 1)

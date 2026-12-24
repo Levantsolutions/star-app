@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 
-from common import shown_resources, ROOT, decoded, finish, read_text, rel, tracked_files
+from common import shown_resources, ROOT, decoded, finish, read_bytes, read_text, rel, tracked_files
 
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
@@ -101,7 +101,7 @@ def main() -> None:
         if text is not None and "\x00" in text and binary_contains_word(text.encode("utf-8")):
             problems.append(f"file with NUL characters contains the earlier name: {rel(path)}")
         if text is None:
-            data = path.read_bytes() if path.exists() else b""
+            data = read_bytes(path) or b""
             if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue

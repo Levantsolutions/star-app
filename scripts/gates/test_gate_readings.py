@@ -1176,5 +1176,102 @@ class D270CommitRangeTest(unittest.TestCase):
         self.assertFalse(code, out)
 
 
+class D270IndexTest(unittest.TestCase):
+    """D-270: the gates read the index (what is committed), not the working tree."""
+
+    def repo(self, d: str, staged: dict, worktree: dict) -> pathlib.Path:
+        import subprocess
+        root = pathlib.Path(d)
+        git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+        git("init", "-q")
+        for name, text in staged.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(text.encode("utf-8"))
+        git("add", "-A")
+        for name, text in worktree.items():
+            if text is None:
+                (root / name).unlink()
+            else:
+                (root / name).write_bytes(text.encode("utf-8"))
+        return root
+
+    def in_repo(self, root, fn):
+        saved = common.ROOT
+        common.ROOT = root
+        try:
+            common.drop_index()
+            return fn()
+        finally:
+            common.ROOT = saved
+            common.drop_index()
+
+    def test_the_index_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {"a.txt": "staged\r\nline", "gone.txt": "kept", "bin.dat": "x"},
+                             {"a.txt": "work tree", "gone.txt": None})
+            (root / "new.txt").write_text("untracked", encoding="utf-8")
+            got = self.in_repo(root, lambda: [common.read_text(root / n) for n in ("a.txt", "gone.txt", "new.txt", "no.txt")])
+            self.assertEqual(["staged\nline", "kept", "untracked", None], got)
+            self.assertEqual(b"staged\r\nline", self.in_repo(root, lambda: common.read_bytes(root / "a.txt")))
+        with tempfile.TemporaryDirectory() as d:  # each run (tracked_files) reads the index anew
+            import subprocess
+            root = self.repo(d, {"a.txt": "one"}, {})
+
+            def twice():
+                first = common.read_text(root / "a.txt")
+                (root / "a.txt").write_text("two", encoding="utf-8")
+                subprocess.run(["git", "add", "a.txt"], cwd=root, check=True)
+                common.tracked_files()
+                return first, common.read_text(root / "a.txt")
+            self.assertEqual(("one", "two"), self.in_repo(root, twice))
+        with tempfile.TemporaryDirectory() as d:  # a folder inside a work tree is not one: its files are read
+            root = self.repo(d, {"sub/a.txt": "staged"}, {"sub/a.txt": "work"})
+            self.assertEqual("work", self.in_repo(root / "sub", lambda: common.read_text(root / "sub/a.txt")))
+        with tempfile.TemporaryDirectory() as d:  # outside a work tree: the files
+            (pathlib.Path(d) / "a.txt").write_text("disk", encoding="utf-8")
+            self.assertEqual("disk", self.in_repo(pathlib.Path(d), lambda: common.read_text(pathlib.Path(d) / "a.txt")))
+
+    def test_a_gate_reads_what_is_staged(self):
+        leak, clean = "fun f(child: P) = println(child.name)\n", "fun f() = Unit\n"
+        name = "androidApp/src/main/kotlin/A.kt"
+
+        def run(module):
+            import contextlib, io, sys
+            out, saved = io.StringIO(), sys.argv
+            sys.argv = ["gate"]
+            try:
+                with contextlib.redirect_stdout(out):
+                    try:
+                        module.main()
+                        code = 0
+                    except SystemExit as e:
+                        code = e.code or 0
+            finally:
+                sys.argv = saved
+            return code, out.getvalue()
+
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {name: leak}, {name: clean})
+            out = self.in_repo(root, lambda: run(privacy_gate))[1]
+            self.assertIn(f"{name}: logging in app code", out)
+        with tempfile.TemporaryDirectory() as d:
+            root = self.repo(d, {name: clean}, {name: leak})
+            out = self.in_repo(root, lambda: run(privacy_gate))[1]
+            self.assertNotIn(name, out)
+        import ci_gate
+        with tempfile.TemporaryDirectory() as d:
+            wf = ".github/workflows/a.yml"
+            root = self.repo(d, {wf: "on:\n  schedule:\n    - cron: '0 0 * * *'\n"}, {wf: "on:\n  workflow_dispatch:\n"})
+            (root / ".github/workflows/untracked.yml").write_text("on:\n  schedule:\n", encoding="utf-8")
+            saved = ci_gate.WORKFLOWS
+            ci_gate.WORKFLOWS = root / ".github" / "workflows"
+            try:
+                out = self.in_repo(root, lambda: run(ci_gate))[1]
+            finally:
+                ci_gate.WORKFLOWS = saved
+            self.assertIn("a.yml", out)
+            self.assertNotIn("untracked.yml", out)
+
+
 if __name__ == "__main__":
     unittest.main()

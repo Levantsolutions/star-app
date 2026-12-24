@@ -18,7 +18,7 @@ import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from common import ROOT, decoded, finish, read_text, rel, settings_modules, shipped_source, tracked_files
+from common import ROOT, decoded, finish, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
@@ -87,13 +87,13 @@ TOOLS_NS = "{http://schemas.android.com/tools}"
 
 
 def listed(path):
-    return {line.split()[0] for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
+    return {line.split()[0] for line in (read_text(path) or "").splitlines() if line.strip() and not line.startswith("#")}
 
 
 def push_manifest_problems(path, label: str) -> list:
     """With the push library in the build (D-103): the flags in PUSH_MANIFEST_FLAGS, no Firebase start-up provider,
     and every messaging service private to the app."""
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(read_bytes(path))  # the index's copy (D-270)
     app = root.find("application")
     found = {}
     problems = []
@@ -120,7 +120,7 @@ def push_manifest_problems(path, label: str) -> list:
 
 def manifest_permissions(path):
     """Permissions a manifest requests, from the parsed XML, minus tools:node="remove"."""
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(read_bytes(path))  # the index's copy (D-270)
     out = []
     for tag in ("uses-permission", "uses-permission-sdk-23"):
         for el in root.iter(tag):
@@ -595,11 +595,11 @@ def main() -> None:
     unreadable: set = set()  # files reported as unreadable: once each, whichever loop read them first
 
     approved = listed(APPROVED)
-    for line in APPROVED.read_text().splitlines():
+    for line in (read_text(APPROVED) or "").splitlines():
         if line.strip() and not line.startswith("#") and "D-" not in line:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
-    toml = TOML.read_text()
+    toml = read_text(TOML) or ""
     main_tables = toml_tables(TOML, toml, problems)
     modules = catalogue_modules(toml, main_tables)
     main_plugins, plugin_problems = catalogue_plugins(main_tables)
@@ -660,7 +660,7 @@ def main() -> None:
     if push:
         main_manifest = ROOT / "androidApp/src/main/AndroidManifest.xml"
         problems += push_manifest_problems(main_manifest, "androidApp/src/main/AndroidManifest.xml")
-        removed = [el for el in ET.parse(main_manifest).getroot().iter("service")
+        removed = [el for el in ET.fromstring(read_bytes(main_manifest)).iter("service")
                    if el.get(ANDROID_NS + "name") == "com.google.firebase.messaging.FirebaseMessagingService" and el.get(TOOLS_NS + "node") == "remove"]
         if not removed:
             problems.append("androidApp/src/main/AndroidManifest.xml: must remove the library's FirebaseMessagingService (D-103)")

@@ -27,7 +27,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish
+from common import ROOT, finish, read_text
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -134,7 +134,7 @@ def xml_ref(app, attr: str, label: str, problems: list) -> str | None:
     if not path.exists():
         problems.append(f"{label}: android:{attr} points at a missing file: {path.name}")
         return None
-    return path.read_text(encoding="utf-8")
+    return read_text(path)
 
 
 def manifest_problems(manifest: str, read_xml, label: str) -> list:
@@ -209,8 +209,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
     args = ap.parse_args()
-    manifest = MAIN.read_text(encoding="utf-8")
-    source = MAIN_ACTIVITY.read_text(encoding="utf-8")
+    manifest = read_text(MAIN) or ""  # the index's copies (D-270)
+    source = read_text(MAIN_ACTIVITY) or ""
     problems = manifest_problems(manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out),
                                  "AndroidManifest.xml")
     problems += signed_shell_problems(source)

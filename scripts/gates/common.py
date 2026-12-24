@@ -10,14 +10,72 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def tracked_files() -> list[pathlib.Path]:
+    drop_index()  # each gate's run reads the index as it is now
     out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
     return [ROOT / p for p in out.decode("utf-8").split("\0") if p]
 
 
-def read_text(path: pathlib.Path) -> str | None:
+# D-270: the gates read what is committed, the index, not the working tree: an edit not yet staged neither hides a
+# finding that is staged nor lends a pass to one. Outside a git work tree (the tests' trees) the files are read.
+_INDEX: dict = {}
+
+
+def drop_index() -> None:
+    for index in _INDEX.values():
+        if index is not None:
+            index[1].stdin.close()
+            index[1].stdout.close()
+            index[1].wait()
+    _INDEX.clear()
+
+
+def _index_of(root: pathlib.Path):
+    if root not in _INDEX:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True)
+        if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != root.resolve():
+            _INDEX[root] = None
+        else:
+            out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, capture_output=True, check=True).stdout
+            entries = {}
+            for item in out.decode("utf-8").split("\0"):
+                if item:
+                    meta, name = item.split("\t", 1)
+                    mode, sha, _stage = meta.split()
+                    if mode != "160000":  # a submodule has no blob
+                        entries[name] = sha
+            _INDEX[root] = (entries, subprocess.Popen(["git", "cat-file", "--batch"], cwd=root, stdin=subprocess.PIPE,
+                                                      stdout=subprocess.PIPE))
+    return _INDEX[root]
+
+
+def read_bytes(path: pathlib.Path) -> bytes | None:
+    """[path]'s bytes as the index holds them (D-270); a file not in the index (or outside a work tree) from disk."""
+    index = _index_of(ROOT)
+    if index is not None:
+        try:
+            name = path.resolve().relative_to(ROOT.resolve()).as_posix()
+        except ValueError:
+            name = None
+        if name in index[0]:
+            proc = index[1]
+            proc.stdin.write(index[0][name].encode("ascii") + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            data = proc.stdout.read(int(header[2]))
+            proc.stdout.read(1)  # the newline after each object
+            return data
     try:
-        return path.read_text(encoding="utf-8")
-    except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+        return path.read_bytes()
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return None
+
+
+def read_text(path: pathlib.Path) -> str | None:
+    data = read_bytes(path)
+    try:
+        # Line ends read as Python's text mode reads them, as before (CRLF and CR are LF).
+        return None if data is None else data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
         return None
 
 
