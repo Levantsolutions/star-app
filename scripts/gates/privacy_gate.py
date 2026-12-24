@@ -338,7 +338,9 @@ def main() -> None:
         if "libraries" in tables:
             modules += catalogue_modules(text, tables)
     for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
-        modules += script_modules(text_of(kts, problems, unreadable))
+        script = text_of(kts, problems, unreadable)
+        # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
+        modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
     problems += library_file_problems([rel(p) for p in tracked_files()])
     for module in modules:
         if module not in approved:
@@ -369,7 +371,7 @@ def main() -> None:
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
-            low = source.lower()
+            low = (source + "\n" + decoded(source)).lower()  # as written and decoded (review A8f), as no_ai reads
             for d in DENY:
                 if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")

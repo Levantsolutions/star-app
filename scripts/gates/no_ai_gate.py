@@ -12,7 +12,7 @@ used to design and build the app, which the app itself never calls.
 import base64
 import re
 
-from common import decoded, finish, read_text, rel, tracked_files
+from common import shown_resources, decoded, finish, read_text, rel, tracked_files
 
 # Dependency coordinates and package names of AI / LLM SDKs (lower case).
 DEPENDENCY_PATTERNS_B64 = [
@@ -62,6 +62,8 @@ def file_problems(r: str, name: str, text: str) -> list:
     problems = []
     # As written and as a build would read it (D-243: escapes, character references, invisible characters).
     low = text.lower() + "\n" + decoded(text).lower()
+    if name.endswith(".xml"):
+        low += "\n" + shown_resources(text).lower()  # resources as the app shows them (review A8b)
     if name in DEPENDENCY_FILES or name.endswith(".gradle.kts"):
         for d in deps:
             if d in low:

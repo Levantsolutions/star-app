@@ -107,6 +107,19 @@ class NameGateReadingTest(unittest.TestCase):
     def tearDown(self):
         name_gate.WORD_SHA256 = self.saved
 
+    def test_the_word_as_the_build_and_the_screen_show_it_is_found(self):
+        # Review A8: a reference before an escape (a), aapt2's backslash rule and inline markup in resources (b),
+        # unassigned invisible code points (c), an escaped surrogate pair (d), Swift's \\u{...} (e).
+        self.assertTrue(name_gate.contains_word("abc&#92;u0064efgh"))
+        self.assertTrue(name_gate.contains_word(common.shown_resources('<resources><string name="x">abc\\defgh</string></resources>')))
+        self.assertTrue(name_gate.contains_word(common.shown_resources('<resources><string name="x">abcd<b>efgh</b></string></resources>')))
+        for ch in ("\u2065", "\ufff0", "\ufff8", "\U000e0000", "\U000e0fff", "\U0001bca0", "\U0001d17a", "\u061c", "\u00ad"):
+            with self.subTest(ch=hex(ord(ch))):
+                self.assertTrue(name_gate.contains_word("abcd" + ch + "efgh"))
+        self.assertTrue(name_gate.contains_word("a\\uD835\\uDC1Bcdefgh"))  # MATHEMATICAL BOLD SMALL B, escaped as a pair
+        self.assertTrue(name_gate.contains_word("abc\\u{64}efgh"))
+        self.assertEqual("\\UFFFFFFFF", common.decoded("\\UFFFFFFFF"))  # no crash
+
     def test_the_word_hidden_by_escapes_references_or_invisible_characters_is_found(self):
         for text in ("abcdefgh", "a\\u0062cdefgh", "abc&#100;efgh", "abcd\u200befgh", "ABCD\u00adEFGH", "\uff41bcdefgh"):
             with self.subTest(text=text):
@@ -334,6 +347,28 @@ class PrivacyGateReviewTest(unittest.TestCase):
         code, out = self.run_privacy({"androidApp/gradle.lockfile": "com.google.firebase:firebase-messaging:24.0.0=releaseRuntimeClasspath\n"
                                                                     "com.google.android.gms:play-services-basement:18.0.0=releaseRuntimeClasspath\n"})
         self.assertNotIn("lockfile", out)
+
+    def test_an_escaped_coordinate_in_a_build_script_fails(self):
+        # A8f: one Kotlin \\u escape in a coordinate once passed the approved list and the tracker scan.
+        code, out = self.run_privacy({"androidApp/build.gradle.kts":
+                                      'dependencies { implementation("com.mix\\u0070anel.android:mixpanel-android:7.0") }\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("library not approved: com.mixpanel.android:mixpanel-android", out)
+        self.assertIn("tracking or analytics", out)
+
+    def test_swift_escapes_and_an_escaped_ai_library_are_read(self):
+        # A8e and T-11: Swift's \\u{...} under iosApp/, and a Kotlin \\u escape in an AI library's coordinate.
+        import no_ai_gate
+        self.assertTrue(no_ai_gate.file_problems("iosApp/App/A.swift", "A.swift", 'let u = "https://api.\\u{6f}penai.com/v1"'))
+        self.assertTrue(no_ai_gate.file_problems("androidApp/build.gradle.kts", "build.gradle.kts", 'implementation("com.\\u006fpenai:openai-java:1")'))
+
+    def test_the_retired_arabic_word_in_resource_markup_or_escapes_fails(self):
+        # A8b: the word split by inline markup, or by aapt2's backslash rule, in a shipped resource.
+        import strings_gate
+        word = next(w for w in strings_gate.FORBIDDEN_AR if w != "ستاريكيشن")
+        for value in (word[:2] + "<b>" + word[2:] + "</b>", word[:2] + "\\" + word[2:]):
+            with self.subTest(value=value):
+                self.assertIn(word, common.shown_resources(f'<resources><string name="x">{value}</string></resources>'))
 
     def test_a_card_at_a_sentence_end_is_found(self):
         # A7: a full stop is a boundary only with a digit on its other side.

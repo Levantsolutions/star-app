@@ -18,7 +18,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, decoded, finish, read_text, rel, tracked_files
+from common import android_text, shown_resources, ROOT, decoded, finish, read_text, rel, tracked_files
 
 RES = ROOT / "androidApp/src/main/res"
 EN = RES / "values/strings.xml"
@@ -48,17 +48,6 @@ WORDS = re.compile(r"[A-Za-z]{3}")
 # English word -> the Arabic glossary word it must be, and the words that must not stand for it.
 AR_GLOSSARY = {r"\bdownload": ("تحميل", ("تنزيل",)), r"\bexport": ("تصدير", ())}
 FORBIDDEN_AR = {"ستاريكيشن": "Arabic product name is ستاريوكيشن", "الأسرة": "use العائلة for family"}
-
-
-def android_text(el) -> str:
-    """An entry's text as the app shows it (D-243): all of it, also after an inline element (`<b>`, `<xliff:g>`), with
-    Android's own escapes read (`\\u0663` is the digit, `\\'` the apostrophe)."""
-    def unescape(m):
-        e = m.group(1)
-        if e.startswith("u") and len(e) == 5:
-            return chr(int(e[1:], 16))
-        return {"n": "\n", "t": "\t"}.get(e, e)
-    return ANDROID_ESCAPE.sub(unescape, "".join(el.itertext()))
 
 
 def catalogue(path):
@@ -217,6 +206,8 @@ def main() -> None:
             # What ships is read as the build reads it too (D-243); a test may spell a forbidden word in escapes to
             # check it is absent (DemoDatasetTest).
             shown = decoded(text) if re.search(r"/src/(main|commonMain|androidMain|iosMain)/|^iosApp/", r) else text
+            if path.suffix == ".xml" and "/res/values" in r:
+                shown += "\n" + shown_resources(text)  # inline markup and aapt2's escapes read (review A8b)
             for word, why in FORBIDDEN_AR.items():
                 if word in text or word in shown:
                     problems.append(f"{r}: contains {word} ({why})")
