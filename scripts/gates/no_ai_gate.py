@@ -12,7 +12,7 @@ used to design and build the app, which the app itself never calls.
 import base64
 import re
 
-from common import finish, read_text, rel, tracked_files
+from common import decoded, finish, read_text, rel, tracked_files
 
 # Dependency coordinates and package names of AI / LLM SDKs (lower case).
 DEPENDENCY_PATTERNS_B64 = [
@@ -56,25 +56,31 @@ DEPENDENCY_FILES = ("libs.versions.toml", "Podfile", "Package.swift", "Package.r
 KEY_SHAPE = re.compile(r"\bsk-[A-Za-z0-9]{20,}")
 
 
-def main() -> None:
+def file_problems(r: str, name: str, text: str) -> list:
+    """What one tracked file [r] (its [name] and [text]) holds of an AI SDK, endpoint or key."""
     deps, sources = decode(DEPENDENCY_PATTERNS_B64), decode(SOURCE_PATTERNS_B64)
     problems = []
+    # As written and as a build would read it (D-243: escapes, character references, invisible characters).
+    low = text.lower() + "\n" + decoded(text).lower()
+    if name in DEPENDENCY_FILES or name.endswith(".gradle.kts"):
+        for d in deps:
+            if d in low:
+                problems.append(f"{r}: dependency looks like an AI/LLM SDK")
+    if r.startswith(("androidApp/", "shared/", "iosApp/", "config/")) or name.endswith(".gradle.kts"):
+        for s in sources:
+            if s in low:
+                problems.append(f"{r}: AI provider endpoint or key")
+        if KEY_SHAPE.search(text) or KEY_SHAPE.search(decoded(text)):
+            problems.append(f"{r}: looks like an AI provider key")
+    return problems
+
+
+def main() -> None:
+    problems = []
     for path in tracked_files():
-        r = rel(path)
         text = read_text(path)
-        if text is None:
-            continue
-        low = text.lower()
-        if path.name in DEPENDENCY_FILES or path.name.endswith(".gradle.kts"):
-            for d in deps:
-                if d in low:
-                    problems.append(f"{r}: dependency looks like an AI/LLM SDK")
-        if r.startswith(("androidApp/", "shared/", "iosApp/", "config/")) or path.name.endswith(".gradle.kts"):
-            for s in sources:
-                if s in low:
-                    problems.append(f"{r}: AI provider endpoint or key")
-            if KEY_SHAPE.search(text):
-                problems.append(f"{r}: looks like an AI provider key")
+        if text is not None:
+            problems += file_problems(rel(path), path.name, text)
     finish("No-AI gate", sorted(set(problems)))
 
 

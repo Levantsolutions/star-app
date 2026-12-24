@@ -38,7 +38,7 @@ def shipped_entries() -> list:
         path = ROOT / name
         if not path.exists():
             raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():  # a BOM never hides the first entry (D-243)
             if "=" not in line or line.startswith("#"):
                 continue
             dep, used = line.split("=", 1)
@@ -67,6 +67,10 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     for f in lockfiles:
         args += ["-L", str(f)]
     run = subprocess.run(args, capture_output=True, text=True)
+    # OSV-Scanner exits 0 with nothing found and 1 with vulnerabilities found; anything else is an error, whatever it
+    # printed (D-243: an error's JSON can hold no results, which read as none found).
+    if run.returncode not in (0, 1):
+        return -1, f"OSV-Scanner exited {run.returncode}: " + (run.stderr.strip().splitlines() or ["no output"])[-1]
     try:
         report = json.loads(run.stdout)
     except json.JSONDecodeError:
@@ -97,6 +101,9 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as d:
         shipped = pathlib.Path(d) / "gradle.lockfile"
         n = write_shipped(shipped)
+        if n == 0:
+            finish("OSV gate", ["no shipped dependency found in the lockfiles' release classpaths, so nothing would be "
+                                "scanned; the configuration names in SHIPPED no longer match (D-243)"])
         found, why = scan(tool, [shipped])
         if found < 0:
             skipped(f"the offline database could not be loaded: {why}", strict)

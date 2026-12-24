@@ -14,15 +14,24 @@ import os
 import re
 import subprocess
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, decoded, finish, read_text, rel, tracked_files
 
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
 LETTER_RUN = re.compile(r"[a-z]{%d,}" % WORD_LENGTH)
+# Every gate reads text as UTF-8 and skips a file it cannot read, so a text file in another encoding (UTF-16, Latin-1)
+# would pass every check unread (D-243). Only these kinds of file may be other than UTF-8.
+BINARY_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".jar", ".aar",
+                   ".zip", ".so", ".pdf", ".mp3", ".mp4", ".ogg", ".wav"}
 
 
 def contains_word(text: str) -> bool:
-    """True if the earlier name appears in text, in any letter case, also inside a longer word."""
+    """True if the earlier name appears in text, in any letter case, also inside a longer word, as written or as a
+    build or a screen would show it (`decoded`, D-243: escapes, character references, invisible characters)."""
+    return _contains(text) or _contains(decoded(text))
+
+
+def _contains(text: str) -> bool:
     for run in LETTER_RUN.findall(text.lower()):
         for i in range(len(run) - WORD_LENGTH + 1):
             if hashlib.sha256(run[i:i + WORD_LENGTH].encode("ascii")).hexdigest() == WORD_SHA256:
@@ -33,6 +42,13 @@ def contains_word(text: str) -> bool:
 def binary_contains_word(data: bytes) -> bool:
     # Font name tables and some binary formats store text as UTF-16, so also check with the zero bytes removed.
     return contains_word(data.decode("latin-1")) or contains_word(data.replace(b"\x00", b"").decode("latin-1"))
+
+
+def encoding_problems(path, text: str | None) -> list:
+    """A file that is not UTF-8 and not a known binary kind (D-243): every gate would skip it unread."""
+    if text is None and path.exists() and path.suffix.lower() not in BINARY_SUFFIXES:
+        return [f"{rel(path)}: not UTF-8 text, so every gate would skip it; save it as UTF-8"]
+    return []
 
 
 def main() -> None:
@@ -46,6 +62,7 @@ def main() -> None:
         if contains_word(rel(path)):
             problems.append(f"path contains the earlier name: {rel(path)}")
         text = read_text(path)
+        problems += encoding_problems(path, text)
         if text is None:
             data = path.read_bytes() if path.exists() else b""
             if binary_contains_word(data):

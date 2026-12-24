@@ -234,6 +234,15 @@ def swift_comments_blanked(text: str) -> str:
     return "".join(out)
 
 
+XML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+
+
+def xml_comments_blanked(text: str) -> str:
+    """[text] with XML comments blanked, newlines kept (D-243): a colour on a line that also holds a comment is read,
+    and a colour inside a comment over lines is not. Before, a line with `<!--` was skipped whole."""
+    return XML_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
 def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     """The colour literals in one UI file [r] (its [suffix] and [text]); Kotlin comments are skipped."""
     problems = []
@@ -248,6 +257,8 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
         code_text = code_only(text)
     elif suffix == ".swift":
         code_text = "\n".join(line.split("//")[0] for line in text.splitlines())
+    elif suffix == ".xml":
+        code_text = xml_comments_blanked(text)
     else:
         code_text = text
     if len(code_text.splitlines()) != len(text.splitlines()):
@@ -261,7 +272,7 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     for n, (line, code) in enumerate(zip(text.splitlines(), code_text.splitlines()), 1):
         if swift_lines:
             code = code + "\n" + swift_lines[n - 1]  # both readings of the line (D-213)
-        if suffix in (".kt", ".swift", ".xml") and HEX.search(code) and (suffix != ".xml" or "<!--" not in line):
+        if suffix in (".kt", ".swift", ".xml") and HEX.search(code):
             problems.append(f"{r}:{n}: colour literal; use a token")
         if suffix == ".kt" and (KT_LITERAL.search(code) or n in kt_lines):
             problems.append(f"{r}:{n}: colour literal; use StarColors or the theme")

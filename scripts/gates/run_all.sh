@@ -8,6 +8,7 @@ python3 name_gate.py ${1:+--commits "$1"} || status=1
 python3 palette_gate.py || status=1
 python3 -m unittest -q test_palette_gate 2>&1 | tail -n 1 || status=1
 python3 strings_gate.py || status=1
+python3 -m unittest -q test_strings_gate 2>&1 | tail -n 1 || status=1
 python3 no_ai_gate.py || status=1
 python3 privacy_gate.py || status=1
 # The merged-manifest check (D-141) runs here when a local debug build has made the merged manifest; CI's gates job has
@@ -26,6 +27,8 @@ python3 -m unittest -q test_child_safety_gate 2>&1 | tail -n 1 || status=1
 osv_out=$(python3 osv_gate.py 2>&1) || status=1
 echo "$osv_out"
 python3 -m unittest -q test_osv_gate 2>&1 | tail -n 1 || status=1
+# The gates' reading gaps, closed (D-243): each fix's planted violations and negative controls.
+python3 -m unittest -q test_gate_readings 2>&1 | tail -n 1 || status=1
 # The summary says plainly when the vulnerability check did not run, so a skipped check is never read as a pass.
 if grep -q "SKIPPED" <<<"$osv_out"; then
   echo "Summary: OSV known-vulnerability check SKIPPED; this is not a full check. Before a release or test build run"

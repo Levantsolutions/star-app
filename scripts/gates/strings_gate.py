@@ -17,7 +17,8 @@
 import re
 import xml.etree.ElementTree as ET
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from child_safety_gate import code_only, strings_blanked
+from common import ROOT, decoded, finish, read_text, rel, tracked_files
 
 RES = ROOT / "androidApp/src/main/res"
 EN = RES / "values/strings.xml"
@@ -31,17 +32,33 @@ ENGLISH_QUANTITIES = {"one", "other"}
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[sdf]|\{[dmy]\}")
 # Informal "you" in any form, as a whole word (case-insensitive).
 INFORMAL = {
-    "French": re.compile(r"\b(?:tu|toi|ton|ta|tes|t’|te)\b", re.IGNORECASE),
+    "French": re.compile(r"\b(?:tu|toi|ton|ta|tes|te)\b|\bt['’]", re.IGNORECASE),
     "German": re.compile(r"\b(?:du|dich|dir|dein|deine|deinen|deinem|deiner|deines)\b", re.IGNORECASE),
 }
 HARD_CODED = re.compile(r'''(?:\bText\(\s*|contentDescription\s*=\s*|\b(?:label|title|text|placeholder)\s*=\s*)"([^"]*\p{L}[^"]*)"'''
                         .replace(r"\p{L}", r"[^\W\d_]"))
+# D-243: the same openers read by the shared reader, so a `//` in a string, a raw string or a string on the next line
+# no longer hides the text; the string must open in code.
+HARD_CODED_OPEN = re.compile(r'''(?:\bText\(\s*|contentDescription\s*=\s*|\b(?:label|title|text|placeholder)\s*=\s*)("""|")''')
+LETTER = re.compile(r"[^\W\d_]")
+ANDROID_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|.)", re.S)
 SAME_AS_ENGLISH = ROOT / "config/strings-same-as-english.txt"
 EASTERN_DIGITS = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 WORDS = re.compile(r"[A-Za-z]{3}")
 # English word -> the Arabic glossary word it must be, and the words that must not stand for it.
 AR_GLOSSARY = {r"\bdownload": ("تحميل", ("تنزيل",)), r"\bexport": ("تصدير", ())}
 FORBIDDEN_AR = {"ستاريكيشن": "Arabic product name is ستاريوكيشن", "الأسرة": "use العائلة for family"}
+
+
+def android_text(el) -> str:
+    """An entry's text as the app shows it (D-243): all of it, also after an inline element (`<b>`, `<xliff:g>`), with
+    Android's own escapes read (`\\u0663` is the digit, `\\'` the apostrophe)."""
+    def unescape(m):
+        e = m.group(1)
+        if e.startswith("u") and len(e) == 5:
+            return chr(int(e[1:], 16))
+        return {"n": "\n", "t": "\t"}.get(e, e)
+    return ANDROID_ESCAPE.sub(unescape, "".join(el.itertext()))
 
 
 def catalogue(path):
@@ -52,11 +69,11 @@ def catalogue(path):
             continue
         name = f"{el.tag}:{el.get('name')}"
         if el.tag == "plurals":
-            out[name] = {i.get("quantity"): i.text or "" for i in el}
+            out[name] = {i.get("quantity"): android_text(i) for i in el}
         elif el.tag == "string-array":
-            out[name] = [i.text or "" for i in el]
+            out[name] = [android_text(i) for i in el]
         else:
-            out[name] = el.text or ""
+            out[name] = android_text(el)
     return out
 
 
@@ -120,6 +137,34 @@ def arabic_problems(en: dict, ar: dict) -> list[str]:
     return out
 
 
+def hard_coded_lines(text: str) -> list[int]:
+    """The lines where Kotlin [text] gives UI text a string literal with letters in it (D-243): read by the shared
+    reader, comments blanked and the literal found whole, also a raw string or one that opens on the next line. With the
+    line rule kept beside it (a line cut at its first `//`), so the reader can only add lines."""
+    code = code_only(text)
+    plain = strings_blanked(code)
+    lines = set()
+    if len(code) == len(text):
+        for m in HARD_CODED_OPEN.finditer(plain):
+            start, depth, k = m.end(), 0, m.end()
+            close = m.group(1)
+            while k < len(plain):
+                if plain.startswith("${", k) and plain[k - 1:k] != "\\":
+                    depth, k = depth + 1, k + 2
+                    continue
+                if depth and plain[k] == "}":
+                    depth -= 1
+                elif not depth and plain.startswith(close, k):
+                    break
+                k += 1
+            if LETTER.search(code[start:k]):
+                lines.add(code.count("\n", 0, m.start()) + 1)
+    for n, line in enumerate(text.splitlines(), 1):
+        if HARD_CODED.search(line.split("//")[0]):
+            lines.add(n)
+    return sorted(lines)
+
+
 def main() -> None:
     problems: list[str] = []
     allowed_same = {}
@@ -166,13 +211,14 @@ def main() -> None:
         if text is None:
             continue
         if path.suffix == ".kt" and r.startswith("androidApp/src/main/"):
-            for n, line in enumerate(text.splitlines(), 1):
-                code = line.split("//")[0]
-                if HARD_CODED.search(code):
-                    problems.append(f"{r}:{n}: hard-coded user-facing text; use a string resource")
+            for n in hard_coded_lines(text):
+                problems.append(f"{r}:{n}: hard-coded user-facing text; use a string resource")
         if r.startswith(("androidApp/", "shared/", "iosApp/")):
+            # What ships is read as the build reads it too (D-243); a test may spell a forbidden word in escapes to
+            # check it is absent (DemoDatasetTest).
+            shown = decoded(text) if re.search(r"/src/(main|commonMain|androidMain|iosMain)/|^iosApp/", r) else text
             for word, why in FORBIDDEN_AR.items():
-                if word in text:
+                if word in text or word in shown:
                     problems.append(f"{r}: contains {word} ({why})")
 
     finish("Strings gate", problems)

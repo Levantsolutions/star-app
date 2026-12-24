@@ -14,7 +14,7 @@ import argparse
 import re
 import xml.etree.ElementTree as ET
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, decoded, finish, read_text, rel, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
@@ -50,8 +50,15 @@ LIBRARY_INTERNAL = {
 }
 SECRET_NAMES = re.compile(r"(^|/)(google-services\.json|GoogleService-Info\.plist|local\.properties|\.env(\..*)?|"
                           r".*\.(jks|keystore|p12|p8|pem|mobileprovision|cer)|.*service-account.*\.json)$")
-MODULE = re.compile(r'module\s*=\s*"([^"]+)"')
-GROUP_NAME = re.compile(r'group\s*=\s*"([^"]+)"\s*,\s*name\s*=\s*"([^"]+)"')
+# TOML strings may be basic ("...") or literal ('...'), and an inline table's keys come in any order (D-243).
+MODULE = re.compile(r'''\bmodule\s*=\s*(["'])([^"']+)\1''')
+GROUP_NAME = re.compile(r'''\bgroup\s*=\s*(["'])([^"']+)\1\s*,\s*name\s*=\s*(["'])([^"']+)\3''')
+NAME_GROUP = re.compile(r'''\bname\s*=\s*(["'])([^"']+)\1\s*,\s*group\s*=\s*(["'])([^"']+)\3''')
+# A build script's named form: implementation(group = "g", name = "a", version = "v") (D-243).
+KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+)"')
+# A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
+LIBRARY_FILE = re.compile(r"\.(jar|aar)$")
+WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 TOOLS_NS = "{http://schemas.android.com/tools}"
@@ -104,7 +111,9 @@ def manifest_permissions(path):
 # made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
 # them, that passes the Luhn check counts as a card number.
 CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
-CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")
+# Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
+CARD_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013-]"
+CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"?\d){12,18}(?![\d.])")
 
 
 def luhn(digits: str) -> bool:
@@ -120,10 +129,28 @@ def luhn(digits: str) -> bool:
 def card_numbers(text: str) -> list:
     found = []
     for m in CARD_RUN.finditer(text):
-        digits = re.sub(r"[ -]", "", m.group(0))
+        digits = re.sub(CARD_SEP, "", m.group(0))
         if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
             found.append(m.group(0))
     return found
+
+
+def catalogue_modules(toml: str) -> list:
+    """The libraries in the version catalogue: `module =`, or `group =` and `name =` in either order, with basic or
+    literal TOML strings (D-243)."""
+    out = [m[1] for m in MODULE.findall(toml)] + [f"{m[1]}:{m[3]}" for m in GROUP_NAME.findall(toml)]
+    return out + [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
+
+
+def script_modules(kts: str) -> list:
+    """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
+    return DIRECT.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+
+
+def library_file_problems(paths: list) -> list:
+    """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
+    return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
+            if LIBRARY_FILE.search(r) and r != WRAPPER]
 
 
 def main() -> None:
@@ -138,9 +165,10 @@ def main() -> None:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
     toml = TOML.read_text()
-    modules = MODULE.findall(toml) + [f"{g}:{n}" for g, n in GROUP_NAME.findall(toml)]
+    modules = catalogue_modules(toml)
     for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
-        modules += DIRECT.findall(read_text(kts) or "")
+        modules += script_modules(read_text(kts) or "")
+    problems += library_file_problems([rel(p) for p in tracked_files()])
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
@@ -188,7 +216,8 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
-            for number in card_numbers(read_text(path) or ""):
+            text = read_text(path) or ""
+            for number in sorted(set(card_numbers(text)) | set(card_numbers(decoded(text)))):
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:
