@@ -245,6 +245,12 @@ class SessionEndRaceTest {
         assertEquals("acct", k10.account)
         assertEquals(seqs.max() + 2, k10.seq, "with the newest seq")
         assertTrue(Refusals.tokenKey("T").length == 64)
+        // The store-wide end is shared by every wipe: a later wipe keeps its own cause, never an earlier sign-out's.
+        tells.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.SIGNED_OUT, account = "acct")
+        tells.noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED)
+        val wiped = tells.sessionEnds.value.single { it.tokenKey == SessionEnd.WIPED }
+        assertEquals(SessionEnd.Cause.ENDED, wiped.cause)
+        assertEquals(null, wiped.account)
     }
 
     @Test

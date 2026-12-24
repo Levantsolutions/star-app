@@ -313,7 +313,9 @@ internal class ProcessWindowTells : WindowTells {
             val seq = (list.lastOrNull()?.seq ?: 0) + 1
             // A later 401 or expiry of the same token never weakens an earlier sign-out's or refusal's end (review
             // CC-6): its cause, refusal and account are kept.
-            val earlier = list.lastOrNull { it.tokenKey == tokenKey }?.takeIf { it.cause != SessionEnd.Cause.ENDED && cause == SessionEnd.Cause.ENDED }
+            // Not for the store-wide end, which every wipe shares: each wipe's own cause and account stand (re-verifier).
+            val earlier = list.lastOrNull { it.tokenKey == tokenKey && tokenKey != SessionEnd.WIPED }
+                ?.takeIf { it.cause != SessionEnd.Cause.ENDED && cause == SessionEnd.Cause.ENDED }
             val end = earlier?.copy(seq = seq) ?: SessionEnd(seq, tokenKey, cause, refusal, account)
             (list.filter { it.tokenKey != tokenKey } + end).takeLast(ENDS_KEPT)
         }
