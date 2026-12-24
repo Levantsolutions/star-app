@@ -38,30 +38,30 @@ class RecordingStructure(private val texts: MutableList<String> = mutableListOf(
     private var count = 0
     private val children = mutableMapOf<Int, RecordingStructure>()
     private fun keep(t: CharSequence?) { if (t != null && t.isNotEmpty()) texts += t.toString() }
-    override fun setId(id: Int, packageName: String?, typeName: String?, entryName: String?) {}
-    override fun setDimens(left: Int, top: Int, scrollX: Int, scrollY: Int, width: Int, height: Int) {}
-    override fun setTransformation(matrix: Matrix?) {}
-    override fun setElevation(elevation: Float) {}
-    override fun setAlpha(alpha: Float) {}
-    override fun setVisibility(visibility: Int) {}
-    override fun setEnabled(state: Boolean) {}
-    override fun setClickable(state: Boolean) {}
-    override fun setLongClickable(state: Boolean) {}
-    override fun setContextClickable(state: Boolean) {}
-    override fun setFocusable(state: Boolean) {}
-    override fun setFocused(state: Boolean) {}
-    override fun setAccessibilityFocused(state: Boolean) {}
-    override fun setCheckable(state: Boolean) {}
-    override fun setChecked(state: Boolean) {}
-    override fun setSelected(state: Boolean) {}
-    override fun setActivated(state: Boolean) {}
-    override fun setOpaque(opaque: Boolean) {}
-    override fun setClassName(className: String?) {}
+    override fun setId(id: Int, packageName: String?, typeName: String?, entryName: String?) = Unit
+    override fun setDimens(left: Int, top: Int, scrollX: Int, scrollY: Int, width: Int, height: Int) = Unit
+    override fun setTransformation(matrix: Matrix?) = Unit
+    override fun setElevation(elevation: Float) = Unit
+    override fun setAlpha(alpha: Float) = Unit
+    override fun setVisibility(visibility: Int) = Unit
+    override fun setEnabled(state: Boolean) = Unit
+    override fun setClickable(state: Boolean) = Unit
+    override fun setLongClickable(state: Boolean) = Unit
+    override fun setContextClickable(state: Boolean) = Unit
+    override fun setFocusable(state: Boolean) = Unit
+    override fun setFocused(state: Boolean) = Unit
+    override fun setAccessibilityFocused(state: Boolean) = Unit
+    override fun setCheckable(state: Boolean) = Unit
+    override fun setChecked(state: Boolean) = Unit
+    override fun setSelected(state: Boolean) = Unit
+    override fun setActivated(state: Boolean) = Unit
+    override fun setOpaque(opaque: Boolean) = Unit
+    override fun setClassName(className: String?) = Unit
     override fun setContentDescription(contentDescription: CharSequence?) = keep(contentDescription)
     override fun setText(text: CharSequence?) = keep(text)
     override fun setText(text: CharSequence?, selectionStart: Int, selectionEnd: Int) = keep(text)
-    override fun setTextStyle(size: Float, fgColor: Int, bgColor: Int, style: Int) {}
-    override fun setTextLines(charOffsets: IntArray?, baselines: IntArray?) {}
+    override fun setTextStyle(size: Float, fgColor: Int, bgColor: Int, style: Int) = Unit
+    override fun setTextLines(charOffsets: IntArray?, baselines: IntArray?) = Unit
     override fun setHint(hint: CharSequence?) = keep(hint)
     override fun getText(): CharSequence? = null
     override fun getTextSelectionStart(): Int = -1
@@ -75,19 +75,19 @@ class RecordingStructure(private val texts: MutableList<String> = mutableListOf(
     override fun newChild(index: Int): ViewStructure = children.getOrPut(index) { RecordingStructure(texts) }
     override fun asyncNewChild(index: Int): ViewStructure = newChild(index)
     override fun getAutofillId(): AutofillId? = null
-    override fun setAutofillId(id: AutofillId) {}
-    override fun setAutofillId(parentId: AutofillId, virtualId: Int) {}
-    override fun setAutofillType(type: Int) {}
+    override fun setAutofillId(id: AutofillId) = Unit
+    override fun setAutofillId(parentId: AutofillId, virtualId: Int) = Unit
+    override fun setAutofillType(type: Int) = Unit
     override fun setAutofillHints(hint: Array<out String>?) { hint?.forEach { texts += "hint:$it" } }
     override fun setAutofillValue(value: AutofillValue?) { if (value != null && value.isText) keep(value.textValue) }
-    override fun setAutofillOptions(options: Array<out CharSequence>?) {}
-    override fun setInputType(inputType: Int) {}
+    override fun setAutofillOptions(options: Array<out CharSequence>?) = Unit
+    override fun setInputType(inputType: Int) = Unit
     override fun setDataIsSensitive(sensitive: Boolean) { texts += "sensitive:$sensitive" }
-    override fun asyncCommit() {}
-    override fun setWebDomain(domain: String?) {}
-    override fun setLocaleList(localeList: LocaleList?) {}
+    override fun asyncCommit() = Unit
+    override fun setWebDomain(domain: String?) = Unit
+    override fun setLocaleList(localeList: LocaleList?) = Unit
     override fun newHtmlInfoBuilder(tagName: String): HtmlInfo.Builder = throw UnsupportedOperationException()
-    override fun setHtmlInfo(htmlInfo: HtmlInfo) {}
+    override fun setHtmlInfo(htmlInfo: HtmlInfo) = Unit
 }
 
 /**
@@ -156,6 +156,35 @@ class PrivateReadersTest {
     fun aPrivateFieldIsNoTextToAutofill() {
         screen(private = true)
         assertEquals(ContentDataType.None, dataType())
+    }
+
+    /** The field's accessibility node as a service that is not an accessibility tool asks for it (Android 14+). */
+    private fun nodeForAService(): android.view.accessibility.AccessibilityNodeInfo? {
+        val id = compose.onNodeWithContentDescription("field", useUnmergedTree = true).fetchSemanticsNode().id
+        var info: android.view.accessibility.AccessibilityNodeInfo? = null
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView.findFocus()!!
+            info = view.accessibilityNodeProvider?.createAccessibilityNodeInfo(id)
+        }
+        return info
+    }
+
+    @Test
+    fun aPrivateFieldIsSensitiveForAccessibilityServices() {
+        screen(private = true)
+        val cfg = compose.onNodeWithContentDescription("field", useUnmergedTree = true).fetchSemanticsNode().config
+        assertEquals(true, cfg.getOrElseNullable(SemanticsProperties.IsSensitiveData) { null })
+        ToolAccessibilityManager.fromTool = false  // a service that is no accessibility tool asks
+        assertEquals(null, nodeForAService(), "a service that is no accessibility tool is not given the node")
+        ToolAccessibilityManager.fromTool = true
+        assertTrue(nodeForAService() != null, "an accessibility tool (TalkBack) is still given it")
+    }
+
+    @Test
+    fun controlAnOrdinaryFieldIsGivenToAccessibilityServices() {
+        screen(private = false)
+        ToolAccessibilityManager.fromTool = false
+        assertTrue(nodeForAService() != null)
     }
 
     @Test

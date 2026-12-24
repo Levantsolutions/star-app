@@ -65,13 +65,17 @@ class PrivateRoutesTest {
     private val arabic = "الطفل لديه ربو"
 
     /** A field holding [initial], private or [ordinary]; gives what the app holds. The field is focused. */
-    private fun field(initial: String, ordinary: Boolean = false, rtl: Boolean = false): () -> String {
+    private fun field(initial: String, ordinary: Boolean = false, rtl: Boolean = false, masked: Boolean = false): () -> String {
         var value by mutableStateOf(initial)
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = rtl) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     val change: (String) -> Unit = { given += it; value = it }
-                    if (ordinary) {
+                    if (masked) {
+                        // As the step-up code fields are (D-167): masked, not a private input.
+                        OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    } else if (ordinary) {
                         OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" })
                     } else {
                         PrivateTextInput(value, change) { guarded, privateField ->
@@ -340,6 +344,45 @@ class PrivateRoutesTest {
         onUi { ic.setSelection(0, 3) }
         onUi { ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)) }
         assertEquals("One", clipText(), "key copy")
+    }
+
+    @Test
+    fun aMaskedCodeFieldCopiesAndCutsNothingByAnyRoute() {
+        // D-248 S6: the step-up code fields are masked (D-167), not private inputs; Compose offers no copy or cut on a
+        // password field. Every key and keyboard route, as on the private fields: nothing reaches the clipboard and the
+        // code stays.
+        val code = "482913"
+        val value = field(code, masked = true)
+        for ((name, chordKey) in connectionChords) {
+            val ic = connection()
+            clipboard.clearPrimaryClip()
+            onUi { ic.setSelection(0, 3) }
+            chord(ic, chordKey.first, chordKey.second)
+            assertEquals(null, clipText(), name)
+            assertEquals(code, value(), name)
+        }
+        for (id in listOf(android.R.id.copy, android.R.id.cut)) {
+            val ic = connection()
+            onUi { ic.setSelection(0, 3) }
+            onUi { ic.performContextMenuAction(id) }
+            assertEquals(null, clipText(), "menu $id")
+            assertEquals(code, value())
+        }
+        for (key in listOf(android.view.KeyEvent.KEYCODE_COPY, android.view.KeyEvent.KEYCODE_CUT)) {
+            val ic = connection()
+            onUi { ic.setSelection(0, 3) }
+            chord(ic, key, 0)
+            assertEquals(null, clipText(), "key $key")
+            assertEquals(code, value())
+        }
+        // Compose's own keys on the field, as a hardware keyboard sends them.
+        // (The controls above show each of these routes copying or cutting an ordinary field in this same setup.)
+        for ((name, keys) in copyKeys + cutKeys) {
+            node().select(0, 3)
+            keys(keys)
+            assertEquals(null, clipText(), name)
+            assertEquals(code, value(), name)
+        }
     }
 
     /** An input connection that records every call made to it. */

@@ -1,5 +1,6 @@
 package com.starucation.app.ui.components
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.semantics
 import java.util.WeakHashMap
 
@@ -66,6 +68,9 @@ import java.util.WeakHashMap
  *   autofill ([AutofillShield]), so no autofill structure holds the text; and the field itself, given [content]'s
  *   modifier, is no text to autofill (ContentDataType.None), so Compose sends the autofill session none of its values.
  *   Other fields on that screen get no autofill meanwhile; sign-in and the step-up code have no private field;
+ * - the keyboard is asked to offer no writing tools (Android 16, EditorInfo.setWritingToolsEnabled; D-248);
+ * - other accessibility services never read the text (D-248): the field's data is sensitive, so on Android 14 and
+ *   later only accessibility tools such as TalkBack are given it;
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
  *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). A cut that reaches the field
@@ -92,6 +97,8 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable (privateField: Modifi
                     val connection = request.createInputConnection(outAttributes)
                     outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
                         EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+                    // Android 16's writing tools rewrite a field's text, possibly off the phone: never a private one (D-248).
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) outAttributes.isWritingToolsEnabled = false
                     return NoCopyConnection(connection)
                 }
             }
@@ -139,8 +146,15 @@ fun PrivateTextInput(
     PrivateTextInput(guard) { privateField -> field({ guard.pass(value, it, onValueChange) }, privateField) }
 }
 
-/** The modifier a private text field carries: it is no text to autofill, so Compose never sends its value (D-248). */
-private val PrivateField = Modifier.semantics { contentDataType = ContentDataType.None }
+/**
+ * The modifier a private text field carries (D-248): it is no text to autofill, so Compose never sends its value; and
+ * its data is sensitive, so on Android 14 and later Compose gives it only to accessibility tools (TalkBack is one), not
+ * to other accessibility services; below 14 every service counts as a tool (androidx core), so nothing changes there.
+ */
+private val PrivateField = Modifier.semantics {
+    contentDataType = ContentDataType.None
+    isSensitiveData = true
+}
 
 /**
  * While a private field is shown, the view above the screen's Compose view excludes its descendants from autofill:
