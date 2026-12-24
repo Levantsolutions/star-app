@@ -33,18 +33,32 @@ ALL_LOCKFILES = ["gradle.lockfile", "androidApp/gradle.lockfile", "shared/gradle
 
 
 def shipped_entries() -> list:
-    out = set()
+    return sorted(set().union(*shipped_by_lockfile().values()))
+
+
+def shipped_by_lockfile() -> dict:
+    """Each SHIPPED lockfile's shipped entries, on their own: one module's release configuration renamed (a product
+    flavour) empties its own list, which the other's entries no longer hide (review A9)."""
+    found = {}
     for name, confs in SHIPPED.items():
+        out = found.setdefault(name, set())
         path = ROOT / name
         if not path.exists():
             raise SystemExit(f"OSV gate: {name} is missing; dependency locking writes it (docs/RUNBOOK.md)")
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():  # a BOM never hides the first entry (D-243)
             if "=" not in line or line.startswith("#"):
                 continue
             dep, used = line.split("=", 1)
             if dep != "empty" and confs & set(used.split(",")):
                 out.add(dep)
-    return sorted(out)
+    return found
+
+
+def empty_lockfiles() -> list:
+    """The findings for each SHIPPED lockfile with no shipped entry (fail closed)."""
+    return [f"no shipped dependency found in {name}'s release classpaths ({', '.join(sorted(SHIPPED[name]))}), so its "
+            f"dependencies would not be scanned; the configuration names in SHIPPED no longer match (D-243)"
+            for name, deps in shipped_by_lockfile().items() if not deps]
 
 
 def write_shipped(path: pathlib.Path) -> int:
@@ -67,12 +81,47 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     for f in lockfiles:
         args += ["-L", str(f)]
     run = subprocess.run(args, capture_output=True, text=True)
+    last = (run.stderr.strip().splitlines() or ["no output"])[-1]
+    # The report is read first: a vulnerability it lists fails, whatever the exit (review A9). OSV-Scanner exits 0
+    # with nothing found and 1 with vulnerabilities found; any other exit is an error (D-243: an error's JSON can hold
+    # no results, which read as none found), and exit 1 with none listed is a report that cannot be trusted (-2).
+    # A report that cannot be read, or any part of it not of the expected shape, means the scan could not run, at any
+    # exit (D-243 re-verify H1: an exit-0 report cut off, empty or of another shape read as none found).
+    found, readable = report_count(run.stdout)
+    if found:
+        return found, ""
+    if run.returncode == 1:
+        return -2, "OSV-Scanner exited 1 (vulnerabilities found) but its report lists none"
+    if run.returncode != 0 or not readable:
+        reason = last if run.returncode != 0 else "its report could not be read"
+        return -1, f"OSV-Scanner exited {run.returncode}: {reason}"
+    return 0, ""
+
+
+def report_count(text: str) -> tuple[int, bool]:
+    """The vulnerabilities a report lists, and whether all of it had the expected shape: a dict whose "results" is a
+    list of dicts, each with a list "packages" of dicts whose "vulnerabilities", if present, is a list. Vulnerabilities
+    are counted in the parts of that shape, so one that can be read fails even beside a part that cannot."""
     try:
-        report = json.loads(run.stdout)
-    except json.JSONDecodeError:
-        return -1, (run.stderr.strip().splitlines() or ["no output"])[-1]
-    found = sum(len(p.get("vulnerabilities", [])) for r in report.get("results", []) for p in r.get("packages", []))
-    return found, ""
+        report = json.loads(text)
+    except (json.JSONDecodeError, RecursionError):
+        return 0, False
+    results = report.get("results") if isinstance(report, dict) else None
+    if not isinstance(results, list):
+        return 0, False
+    found, readable = 0, True
+    for r in results:
+        packages = r.get("packages") if isinstance(r, dict) else None
+        if not isinstance(packages, list):
+            readable = False
+            continue
+        for p in packages:
+            vulns = p.get("vulnerabilities", []) if isinstance(p, dict) else None
+            if not isinstance(vulns, list):
+                readable = False
+                continue
+            found += len(vulns)
+    return found, readable
 
 
 def skipped(reason: str, strict: bool) -> None:
@@ -86,6 +135,8 @@ def main() -> None:
     strict = "--strict" in sys.argv or os.environ.get("OSV_STRICT") == "1"
     sys.argv = [a for a in sys.argv if a != "--strict"]
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
+        if empty_lockfiles():
+            finish("OSV gate", empty_lockfiles())
         n = write_shipped(pathlib.Path(sys.argv[2]))
         print(f"OSV gate: wrote {n} shipped dependencies to {sys.argv[2]}")
         return
@@ -96,10 +147,14 @@ def main() -> None:
     problems = []
     with tempfile.TemporaryDirectory() as d:
         shipped = pathlib.Path(d) / "gradle.lockfile"
+        if empty_lockfiles():
+            finish("OSV gate", empty_lockfiles())
         n = write_shipped(shipped)
         found, why = scan(tool, [shipped])
+        if found == -2:
+            finish("OSV gate", [f"the scan's report cannot be trusted: {why} (fail closed)"])
         if found < 0:
-            skipped(f"the offline database could not be loaded: {why}", strict)
+            skipped(f"the offline database could not be loaded, or the report read: {why}", strict)
             return
         if found:
             problems.append(f"{found} known vulnerabilities in the {n} dependencies the release app ships; "

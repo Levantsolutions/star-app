@@ -26,6 +26,7 @@ import argparse
 import re
 import xml.etree.ElementTree as ET
 
+from child_safety_gate import code_only, strings_blanked
 from common import ROOT, finish
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
@@ -162,10 +163,13 @@ def merged_problems(manifest: str) -> list:
 
 
 def signed_shell_problems(source: str) -> list:
+    """SignedShell must call SecureWindow() in its code (D-243: a comment or a string naming it is not a call), read with
+    the shared reader: comments blanked, then string text blanked."""
+    source = strings_blanked(code_only(source))
     m = re.search(r"fun SignedShell\([^)]*\)[^{]*\{(.*?)\n    \}\n", source, re.S)
     if not m:
         return ["MainActivity.kt: SignedShell not found"]
-    if "SecureWindow()" not in m.group(1):
+    if not re.search(r"(?<![\w.])SecureWindow\(\s*\)", m.group(1)):
         return ["MainActivity.kt: SignedShell must call SecureWindow() (FLAG_SECURE for a real session, D-138)"]
     return []
 
@@ -195,6 +199,8 @@ def self_test(manifest: str, read_xml, source: str) -> list:
         "debug overrides": caught(reader=swap_xml("networkSecurityConfig", "</network-security-config>",
                                                   "<debug-overrides /></network-security-config>")),
         "SecureWindow removed": bool(signed_shell_problems(re.sub(r"\n\s*SecureWindow\(\)", "", source))),
+        "SecureWindow only in a comment": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r"\n\1// SecureWindow()", source))),
+        "SecureWindow only in a string": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r'\n\1val s = "SecureWindow()"', source))),
     }
     return [f"self-test: the gate no longer catches: {name}" for name, ok in cases.items() if not ok]
 
