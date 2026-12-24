@@ -628,6 +628,22 @@ class SessionEndWindowsTest {
         assertNull(store("offline").read("copy:late"), "nothing written once the token ended")
     }
 
+    @Test
+    fun aReadWhoseTokenWasNeverCountedClaimsNothingAfterAWipe() {
+        // The RV-1 re-verifier's medium: a read decrypted the session before any count of its token (a window that
+        // started on its lock), then another window's lock wiped (its key gone, "Sign in again instead"): the wipe ended
+        // only the tokens it counted, but the session is gone from disk, so nothing is claimed for it.
+        freshStore()
+        graph().saveSession(real(graph(), "token-1"))
+        val g = graph() // the next process: nothing counted yet
+        val read = real(g, "token-1") // what the read decrypted
+        g.sessionLock.forgetLockedAccount()
+        g.offlineStore(read).write("today", "made-up")
+        assertNull(store("offline").read("owner"), "the offline copy is not claimed")
+        g.checkoutMemory(read).save("made-up")
+        assertNull(store("checkout").read("owner"), "the checkouts are not claimed")
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
     }
