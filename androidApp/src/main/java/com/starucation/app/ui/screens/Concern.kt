@@ -139,7 +139,7 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                     // The field carries the label for screen readers, so the visible label is not read twice.
                     Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
                     val cutGuard = remember { CutGuard() }
-                    PrivateTextInput(cutGuard) {
+                    PrivateTextInput(cutGuard) { privateField ->
                         key(ConcernDraft.generation) {
                         OutlinedTextField(
                             value = text, onValueChange = { cutGuard.pass(text, it) { new -> ConcernDraft.update(ConcernText.limit(new)) } },
@@ -150,7 +150,7 @@ private fun ConcernContent(padding: PaddingValues, model: ShellModel, onLeave: (
                             supportingText = if (text.length < ConcernText.MAX_CHARS - COUNT_FROM) null else {
                                 { Text(stringResource(R.string.concern_count, text.length.toString(), ConcernText.MAX_CHARS.toString())) }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).semantics {
+                            modifier = privateField then Modifier.fillMaxWidth().heightIn(min = 140.dp).semantics {
                                 contentDescription = label
                                 if (bad) error(tooShort)
                             },

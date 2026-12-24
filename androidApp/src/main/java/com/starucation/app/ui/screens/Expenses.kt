@@ -342,12 +342,12 @@ internal fun LabelledField(
     Column(verticalArrangement = Arrangement.spacedBy(StarSpace.xs)) {
         // The field carries the label for screen readers, so the visible label is not read twice.
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics { })
-        PrivateTextInput(value, onValueChange) { guarded ->
+        PrivateTextInput(value, onValueChange) { guarded, privateField ->
             OutlinedTextField(
                 value = value, onValueChange = guarded, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
                 placeholder = { Text(hint, color = StarColors.textMuted) },
                 isError = isError, keyboardOptions = keyboard,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                modifier = privateField then Modifier.fillMaxWidth().semantics { contentDescription = label },
             )
         }
     }

@@ -132,13 +132,13 @@ private fun LazyListScope.chooser(dir: MailDirectory, state: ComposeState, d: Ne
     }
     item(key = "new:search") {
         // Names of staff and children: the keyboard is asked not to learn them (MASVS-GAP-3).
-        PrivateTextInput(state.query, compose::search) { guarded ->
+        PrivateTextInput(state.query, compose::search) { guarded, privateField ->
             OutlinedTextField(
                 value = state.query, onValueChange = guarded, singleLine = true, enabled = !state.sending,
                 label = { Text(stringResource(R.string.inbox_new_search)) },
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = privateField then Modifier.fillMaxWidth(),
             )
         }
     }
@@ -182,24 +182,24 @@ private fun NewMessageForm(d: NewDraft, state: ComposeState, compose: ComposeMod
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(StarSpace.sm)) {
         // The subject and the text can hold a child's health or personal details: no copy, no keyboard learning, no
         // autocorrect (MASVS-GAP-3).
-        PrivateTextInput(d.subject, compose::editSubject) { guarded ->
+        PrivateTextInput(d.subject, compose::editSubject) { guarded, privateField ->
             OutlinedTextField(
                 value = d.subject, onValueChange = guarded, singleLine = true, enabled = !state.sending,
                 isError = d.noSubject || d.subjectTooLong, label = { Text(stringResource(R.string.inbox_new_subject)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = privateField then Modifier.fillMaxWidth(),
             )
         }
         if (d.noSubject) Notice(stringResource(R.string.inbox_new_subject_empty), NoticeTone.ERROR)
         if (d.subjectTooLong) Notice(stringResource(R.string.inbox_new_subject_too_long), NoticeTone.ERROR)
-        PrivateTextInput(d.text, compose::editText) { guarded ->
+        PrivateTextInput(d.text, compose::editText) { guarded, privateField ->
             OutlinedTextField(
                 value = d.text, onValueChange = guarded, minLines = 5, enabled = !state.sending,
                 isError = d.empty || d.tooLong, label = { Text(stringResource(R.string.inbox_new_body)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = privateField then Modifier.fillMaxWidth(),
             )
         }
         if (d.empty) Notice(stringResource(R.string.inbox_new_empty), NoticeTone.ERROR)

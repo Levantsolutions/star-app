@@ -65,17 +65,21 @@ class PrivateRoutesTest {
     private val arabic = "الطفل لديه ربو"
 
     /** A field holding [initial], private or [ordinary]; gives what the app holds. The field is focused. */
-    private fun field(initial: String, ordinary: Boolean = false, rtl: Boolean = false): () -> String {
+    private fun field(initial: String, ordinary: Boolean = false, rtl: Boolean = false, masked: Boolean = false): () -> String {
         var value by mutableStateOf(initial)
         compose.setContent {
             StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = rtl) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     val change: (String) -> Unit = { given += it; value = it }
-                    if (ordinary) {
+                    if (masked) {
+                        // As the step-up code fields are (D-167): masked, not a private input.
+                        OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    } else if (ordinary) {
                         OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" })
                     } else {
-                        PrivateTextInput(value, change) { guarded ->
-                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
+                        PrivateTextInput(value, change) { guarded, privateField ->
+                            OutlinedTextField(value, guarded, modifier = privateField then Modifier.semantics { contentDescription = "field" })
                         }
                     }
                 }
@@ -221,9 +225,9 @@ class PrivateRoutesTest {
      * nothing copied, the text unchanged. Each goes through a fresh connection (which must be NoCopyConnection inside
      * Compose's wrapper); the composition is set again on it, the selection checked, and after the route
      * composing " x" over the composition must leave the text as it was. A dead connection would leave it too (on
-     * dispose Compose's wrapper drops its delegate), so what shows the connection still live is the Ctrl+A step and
-     * the plain key that follow on it: a plain key through that same connection must reach the field (then is deleted): the
-     * connection still delivers keys, and no step runs on a stale connection. A typed key ends a composition (Compose's
+     * dispose Compose's wrapper drops its delegate), so what shows the connection still live is the plain key that
+     * follows on it (and, with [selectAll], the Ctrl+A step before it). That plain key must reach the field and is then
+     * deleted, so the connection still delivers keys and no step runs on a stale connection. A typed key ends a composition (Compose's
      * key path finishes composing first), which is why the composition is set again for each step (D-244 review,
      * round 2). With [selectAll], Ctrl+A through the same connection must then select the whole text.
      */
@@ -398,6 +402,45 @@ class PrivateRoutesTest {
         assertEquals("has asthma", value())
     }
 
+    @Test
+    fun aMaskedCodeFieldCopiesAndCutsNothingByAnyRoute() {
+        // D-248 S6: the step-up code fields are masked (D-167), not private inputs; Compose offers no copy or cut on a
+        // password field. Every key and keyboard route, as on the private fields: nothing reaches the clipboard and the
+        // code stays.
+        val code = "482913"
+        val value = field(code, masked = true)
+        for ((name, chordKey) in connectionChords) {
+            val ic = connection()
+            clipboard.clearPrimaryClip()
+            onUi { ic.setSelection(0, 3) }
+            chord(ic, chordKey.first, chordKey.second)
+            assertEquals(null, clipText(), name)
+            assertEquals(code, value(), name)
+        }
+        for (id in listOf(android.R.id.copy, android.R.id.cut)) {
+            val ic = connection()
+            onUi { ic.setSelection(0, 3) }
+            onUi { ic.performContextMenuAction(id) }
+            assertEquals(null, clipText(), "menu $id")
+            assertEquals(code, value())
+        }
+        for (key in listOf(android.view.KeyEvent.KEYCODE_COPY, android.view.KeyEvent.KEYCODE_CUT)) {
+            val ic = connection()
+            onUi { ic.setSelection(0, 3) }
+            chord(ic, key, 0)
+            assertEquals(null, clipText(), "key $key")
+            assertEquals(code, value())
+        }
+        // Compose's own keys on the field, as a hardware keyboard sends them.
+        // (The controls above show each of these routes copying or cutting an ordinary field in this same setup.)
+        for ((name, keys) in copyKeys + cutKeys) {
+            node().select(0, 3)
+            keys(keys)
+            assertEquals(null, clipText(), name)
+            assertEquals(code, value(), name)
+        }
+    }
+
     /** An input connection that records every call made to it. */
     private fun recording(calls: MutableList<String>): InputConnection =
         java.lang.reflect.Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
@@ -436,23 +479,58 @@ class PrivateRoutesTest {
         compose.runOnUiThread { second = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
         assertTrue(unwrapped(assertNotNull(second)) is com.starucation.app.ui.components.NoCopyConnection, "a second connection too")
         // The learning and extract-view flags are the interceptor's; IME_FLAG_NO_FULLSCREEN is Compose's own (1.11.4
-        // sets it on every EditorInfo), so its half cannot fail because of the app. This test stands for every later
-        // connection (a refocus after a refused cut, a keyboard switch, an input restart): D-244 round 3, M1.
+        // sets it on every EditorInfo), so its half cannot fail because of the app. This second connection is in
+        // the same input session (a keyboard switch, an input restart); a refocus after a refused cut is a new session,
+        // checked by the next test (D-244 round 3, M1; D-248).
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning on the second connection")
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view on the second connection")
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0, "no full screen (Compose's)")
+        assertTrue(!info.isWritingToolsEnabled, "no writing tools on the second connection (D-248 review T4)")
+    }
+
+    @Test
+    fun afterARefusedCutTheNewSessionsConnectionIsWrappedWithItsFlags() {
+        // A refused cut makes the field again (key(refused)) and it takes the focus back: a new input session, through
+        // the interceptor again (D-248, from the re-check of #208).
+        val value = field(words)
+        // The keyboard's connection before the cut, as a keyboard has one: the one after is not the field's first.
+        assertTrue(!EditorInfo().also { info -> compose.runOnUiThread { compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) } }
+            .isWritingToolsEnabled, "no writing tools before the cut")
+        node().select(6, 10)
+        node().performSemanticsAction(SemanticsActions.CutText)
+        compose.waitForIdle()
+        assertEquals(null, clipText())
+        nothingLeft(value, words)
+        val info = EditorInfo()
+        var made: InputConnection? = null
+        compose.runOnUiThread { made = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
+        assertTrue(unwrapped(assertNotNull(made, "the field has the focus back")) is com.starucation.app.ui.components.NoCopyConnection)
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning after a refused cut")
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view after a refused cut")
+        assertTrue(!info.isWritingToolsEnabled, "no writing tools after a refused cut (D-248 review T4)")
+        // The field made again is still private to autofill and to services that are no accessibility tool (T5).
+        val rebuilt = compose.onNodeWithContentDescription("field", useUnmergedTree = true).fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.autofill.ContentDataType.None, rebuilt.getOrElseNullable(SemanticsProperties.ContentDataType) { null })
+        assertEquals(true, rebuilt.getOrElseNullable(SemanticsProperties.IsSensitiveData) { null })
+        assertEquals("", rebuilt.getOrElseNullable(SemanticsProperties.FillableData) { null }?.textValue?.toString())
     }
 
     @Test
     fun controlAnOrdinaryFieldsConnectionIsNotWrapped() {
         field(words, ordinary = true)
-        assertTrue(unwrapped(connection()) !is com.starucation.app.ui.components.NoCopyConnection)
+        val info = EditorInfo()
+        var made: InputConnection? = null
+        compose.runOnUiThread { made = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
+        assertTrue(unwrapped(assertNotNull(made)) !is com.starucation.app.ui.components.NoCopyConnection)
+        // The control for the writing-tools checks above: an ordinary field's connection leaves them on.
+        assertTrue(info.isWritingToolsEnabled, "an ordinary field leaves writing tools on")
     }
 
     @Test
     fun ctrlCAndCtrlXOnAHardwareKeyboardNeverCopyOrCutWhileAKeyboardComposes() {
-        // D-244 round 3, L4: a hardware Ctrl+C or Ctrl+X while the soft keyboard's composition is live. A key sent
-        // through the connection would end the composition before it reaches the field, so these go to the node.
+        // D-244 round 3, L4: a hardware Ctrl+C or Ctrl+X while the soft keyboard's composition is live. A hardware key
+        // does not go through the input connection; a key sent through it would clear a connection-tracked composition
+        // flag before the posted key reaches the field, so these go to the node.
         val value = field(words)
         val ic = connection()
         onUi { ic.setComposingText(" x", 1) }
@@ -463,6 +541,7 @@ class PrivateRoutesTest {
         onUi { ic.setSelection(0, 5) }
         for ((name, press) in listOf<Pair<String, KeyInjectionScope.() -> Unit>>("Ctrl+C" to ctrl(Key.C), "Ctrl+X" to ctrl(Key.X))) {
             keys(press)
+            assertEquals(null, clipText(), name)  // nothing at all, not only nothing of the text
             nothingLeft(value, composed)
             assertEquals(androidx.compose.ui.text.TextRange(0, 5), selection(), "$name: the selection stays (no rebuild)")
         }

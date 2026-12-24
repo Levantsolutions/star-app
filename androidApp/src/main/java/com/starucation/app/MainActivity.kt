@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
+import android.view.contentcapture.ContentCaptureManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -143,6 +144,11 @@ class MainActivity : FragmentActivity() {
         // Counts this start before any bundle is read; rolls back after two starts that never drew a frame.
         if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
+        // No content capture of this app (D-248, the liaison's ruling): the phone's content capture service would get
+        // every field's text, private ones too, and each change; turned off before anything is drawn.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getSystemService(ContentCaptureManager::class.java)?.setContentCaptureEnabled(false)
+        }
         liveWindows.incrementAndGet()
         // Locked by another window's lock while this one is in the background (D-227): its composition goes too, as at
         // its own lock in the background, so the session's screens leave memory now, not at the return.

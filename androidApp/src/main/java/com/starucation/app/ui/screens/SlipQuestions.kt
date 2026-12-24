@@ -113,7 +113,7 @@ private fun AnswerText(a: Asked, enabled: Boolean, onChange: (String) -> Unit) {
     val long = kind == AnswerKind.LONG
     val text = (a.input as? AnswerInput.Typed)?.text.orEmpty()
     // Health or contact details: never to the clipboard, and the keyboard is asked not to learn them (MASVS-GAP-3).
-    PrivateTextInput(text, onChange) { guarded ->
+    PrivateTextInput(text, onChange) { guarded, privateField ->
         OutlinedTextField(
             value = text, onValueChange = guarded, enabled = enabled, isError = a.problem != null,
             // The person's own text takes its direction from its first letter; digits alone (a phone number) read left to right.
@@ -128,7 +128,7 @@ private fun AnswerText(a: Asked, enabled: Boolean, onChange: (String) -> Unit) {
                 keyboardType = if (kind == AnswerKind.NUMBER) KeyboardType.Decimal else KeyboardType.Text,
                 imeAction = if (long) ImeAction.Default else ImeAction.Next,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = privateField then Modifier.fillMaxWidth(),
         )
     }
 }
