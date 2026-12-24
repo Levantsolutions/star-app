@@ -109,14 +109,31 @@ class PrivateFieldsTest {
     }
 
     /** What the field asks of the keyboard: the editor attributes the focused field hands the input method. */
-    private fun imeOptionsOf(field: SemanticsNodeInteraction): Int {
+    private fun imeOptionsOf(field: SemanticsNodeInteraction): Int = editorInfoOf(field).imeOptions
+
+    private fun editorInfoOf(field: SemanticsNodeInteraction): EditorInfo {
         field.performClick()
         compose.waitForIdle()
         val editor = textEditor(compose.activity.window.decorView)
         assertNotNull(editor, "no view takes text input")
         val info = EditorInfo()
         assertNotNull(editor.onCreateInputConnection(info), "the focused field opened no input connection")
-        return info.imeOptions
+        return info
+    }
+
+    @Test
+    fun theKeyboardOffersNoWritingToolsOnALabelledField() = assertTrue(!editorInfoOf(labelledField()).isWritingToolsEnabled)
+
+    /** The control: an ordinary field leaves Android 16's writing tools on. */
+    @Test
+    fun anOrdinaryFieldLeavesWritingToolsOn() {
+        var value by mutableStateOf("")
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = true, arabic = false) {
+                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.semantics { contentDescription = "plain" })
+            }
+        }
+        assertTrue(editorInfoOf(compose.onNodeWithContentDescription("plain")).isWritingToolsEnabled)
     }
 
     private fun textEditor(view: View): View? {

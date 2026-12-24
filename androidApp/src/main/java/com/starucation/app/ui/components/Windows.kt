@@ -217,6 +217,9 @@ fun StarDatePicker(state: DatePickerState) {
     val todayColour = if (state.selectableDates.isSelectableDate(phoneToday)) base.dayContentColor else base.disabledDayContentColor
     DatePicker(
         state, colors = DatePickerDefaults.colors(todayDateBorderColor = base.containerColor, todayContentColor = todayColour),
+        // No typed date: Material's toggle swaps the calendar for an ordinary text field in the dialog's window, whose
+        // Autofill request would read a private field's text on the screen below (D-248, S1). The calendar stays.
+        showModeToggle = false,
         // Material's title and padding, as a heading: TalkBack's first stop in the calendar (D-182).
         title = { DatePickerDefaults.DatePickerTitle(state.displayMode, Modifier.padding(DATE_TITLE_PADDING).semantics { heading() }) },
     )
