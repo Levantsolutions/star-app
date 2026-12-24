@@ -18,7 +18,7 @@ import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from common import ROOT, decoded, finish, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
+from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
@@ -700,7 +700,10 @@ def main() -> None:
     # artifacts (D-102, D-103), so NOT_YET stays a check of what the project itself names.
     for path in tracked_files():
         if path.suffix == ".lockfile" or path.name == "gradle.properties":
-            low = text_of(path, problems, unreadable).lower()
+            low = text_of(path, problems, unreadable)
+            if path.suffix == ".properties":  # continued lines joined, as written and decoded (D-270)
+                low += "\n" + properties_read(low) + "\n" + decoded(properties_read(low))
+            low = low.lower()
             # A lockfile line's coordinate (before "=") by the substring rule declared modules use, so a tracker's
             # artifact whose name runs on (`dd-sdk-android`, `datadoghq`) is read too (re-verify M4); every line also
             # by the stand-alone rule.

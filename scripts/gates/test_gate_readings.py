@@ -1327,5 +1327,53 @@ class D270BidiTest(unittest.TestCase):
         self.assertFalse(code, out)  # an escape, and a direction mark, pass
 
 
+class D270SplitsTest(unittest.TestCase):
+    """D-270: Java octal escapes, Markdown emphasis and .properties continued lines hide no word."""
+
+    def setUp(self):
+        self.saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()  # a stand-in word of the same length
+
+    def tearDown(self):
+        name_gate.WORD_SHA256 = self.saved
+
+    def name(self, files: dict) -> tuple:
+        return run_main(name_gate, files, argv=("gate", "--branch", "b"))
+
+    def test_octal_escapes_are_read(self):
+        self.assertEqual("abc", common.decoded("\\141b\\143"))
+        self.assertEqual("a1", common.decoded("\\1411"))  # three digits at most
+        self.assertEqual(" 0", common.decoded("\\400"))  # \40 then 0: above \377 is two digits
+        self.assertEqual("\x07", common.decoded("\\7"))
+        code, out = self.name({"a/X.java": 'String s = "abc\\144efgh";\n'})
+        self.assertIn("a/X.java:1", out)
+
+    def test_markdown_emphasis_is_read(self):
+        for text in ("abc*defgh*", "ab__cdef__gh", "abc`defgh`", "abc~~d~~efgh", "abcd<b>efgh</b>", "abcd<!-- x\ny -->efgh"):
+            with self.subTest(text=text):
+                code, out = self.name({"README.md": f"# Title\n{text}\n"})
+                self.assertIn("README.md: contains the earlier name as the Markdown is shown", out)
+        self.assertFalse(self.name({"README.md": "abc*d efgh\n", "a.txt": "abc*defgh"})[0])  # a word apart; not Markdown
+
+    def test_properties_continuations_are_joined(self):
+        self.assertEqual("k=abcd\nj=2", common.properties_read("k=ab\\\n   cd\nj=2"))
+        self.assertEqual("k=ab\\\\\ncd", common.properties_read("k=ab\\\\\ncd"))  # an escaped backslash ends the line
+        self.assertEqual("k=ab\\\\cd", common.properties_read("k=ab\\\\\\\n cd"))  # three: the last goes on
+        code, out = self.name({"gradle.properties": "k=abcd\\\n    efgh\n"})
+        self.assertIn("gradle.properties: contains the earlier name once its continued lines are joined", out)
+        self.assertFalse(self.name({"gradle.properties": "k=abcd\\\\\nefgh\n"})[0])
+        code, out = run_main(privacy_gate, {"gradle.properties": "x=mix\\\n   panel\n"})
+        self.assertIn("gradle.properties: tracking or analytics library: mixpanel", out)
+        code, out = run_main(privacy_gate, {"gradle.properties": "x=mix\\\n   \\u0070anel\n"})
+        self.assertIn("gradle.properties: tracking or analytics library: mixpanel", out)
+
+    def test_no_ai_reads_both(self):
+        endpoint = no_ai_gate.decode(no_ai_gate.SOURCE_PATTERNS_B64)[0]
+        a, b = endpoint[:3], endpoint[3:]
+        for r, text in (("gradle.properties", f"k={a}\\\n   {b}\n"), ("README.md", f"see {a}*{b}*\n")):
+            with self.subTest(r=r):
+                self.assertIn(f"{r}: AI provider endpoint or key", no_ai_gate.file_problems(r, r, text))
+
+
 if __name__ == "__main__":
     unittest.main()

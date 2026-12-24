@@ -93,6 +93,8 @@ def finish(name: str, problems: list[str]) -> None:
 
 
 _U_ESCAPE = re.compile(r"\\u+([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})|\\u\{([0-9A-Fa-f]{1,8})\}")  # Swift's \u{...} too
+# D-270: Java's (and Groovy's) octal escapes, `\141` is `a`, `\0` to `\377`.
+_OCTAL_ESCAPE = re.compile(r"\\([0-3][0-7]{2}|[0-7]{1,2})")
 # Bounded (a longer one is no character), after any leading zeros, which XML allows (`&#0000097;` is `a`).
 _CHAR_REF = re.compile(r"&#(?:[xX]0*[0-9A-Fa-f]{1,8}|0*\d{1,10});")
 # Invisible besides category Cf: Unicode's whole Default_Ignorable_Code_Point set, unassigned ones included (review
@@ -107,7 +109,7 @@ def decoded(text: str) -> str:
     resources) and XML character references (`&#97;`, `&#x61;`) read, invisible format characters (zero-width space
     and joiner, soft hyphen, BOM, direction marks) removed, and compatibility forms (fullwidth letters) folded by NFKC.
     For the whole-text checks, beside the text as written: a word hidden in either is found."""
-    if text.isascii() and "\\u" not in text and "\\U" not in text and "&#" not in text:
+    if text.isascii() and "\\" not in text and "&#" not in text:
         return text  # nothing to read differently (most files): fast
     def unescape(m):
         try:
@@ -118,6 +120,7 @@ def decoded(text: str) -> str:
     # `\u0026#97;`); escaped surrogate halves joined into one character before NFKC (review A8a, A8d).
     text = _CHAR_REF.sub(lambda m: html.unescape(m.group(0)), text)
     text = _U_ESCAPE.sub(unescape, text)
+    text = _OCTAL_ESCAPE.sub(lambda m: chr(int(m.group(1), 8)), text)
     text = _CHAR_REF.sub(lambda m: html.unescape(m.group(0)), text)
     text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
     if "\u202d" in text or "\u202e" in text:
@@ -132,6 +135,21 @@ def decoded(text: str) -> str:
 
 
 _OVERRIDE_RUN = re.compile("[\u202d\u202e]([^\u202c\u2069\n]*)")
+def properties_read(text: str) -> str:
+    """A .properties file's logical lines (D-270): a line ending in an odd number of backslashes goes on in the next,
+    whose leading blanks are dropped, so `key=ab\\` then `  cd` is `key=abcd`, as Java's Properties reads it."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n[ \t\f]*", r"\1", text)
+
+
+_MD_MARKS = re.compile(r"<!--.*?-->|<[^<>\n]*>|[*_~`]", re.S)
+
+
+def markdown_read(text: str) -> str:
+    """A Markdown file's text as it is shown (D-270): emphasis and code marks (`*`, `_`, `~`, a backquote), HTML tags
+    and comments read away, so `ab*cd*ef` is `abcdef`."""
+    return _MD_MARKS.sub("", text)
+
+
 _ANDROID_ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|.)", re.S)
 
 
