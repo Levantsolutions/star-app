@@ -172,15 +172,12 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 # A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
 # function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
 _LEAVES = re.compile(r"(?<![\w.])(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b")  # `return@SignedShell` leaves
-# An exit that leaves only a declaration or a loop: inside a local function's body (`fun f() {`, `fun() {`), or, for
-# break and continue, a loop's block (round 2, item 8).
-# Read on the block's own statement (rounds 4, 5): a local function's declaration heads it (`fun h(...) {`, with
-# modifiers), or an anonymous function is assigned (`val f = fun(): Int {`); a `fun` inside an argument is neither.
-_DECLARED_BODY = re.compile(r"\s*(?:(?:private|internal|public|inline|suspend|tailrec|operator|infix)\s+)*fun\b"
-                            r"|\s*va[lr]\s+\w+(?:\s*:[^=]*)?\s*=\s*fun\s*\(")
+# An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
+# the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
-# What governs a statement holding a template: a condition anywhere on it (round 2, item 3).
-_GOVERNED = re.compile(r"\b(?:if|when|else|while|for|fun|class)\b|\?:|&&|\|\||\?\.")  # a declaration's default too
+# The one template form that counts as a call (round 7): the statement, or a plain val's value, is a string that
+# opens with the template.
+_PLAIN_TEMPLATE = re.compile(r"\s*(?:va[lr]\s+\w+(?:\s*:\s*[\w.<>?]+)?\s*=\s*)?\"\s*")
 # A head that takes only what follows as its body (`if (x)` then the call), or an operator that may skip it.
 _BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=|\?:|&&|\|\|)\s*\Z")
 
@@ -228,33 +225,18 @@ def secure_calls(source: str) -> tuple[list, list]:
         """Nothing before [k] on its statement, and no bare head or skipping operator before that statement."""
         return b[start:k].strip() == "" and not _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())
 
-    def declares_body(statement):
-        """A local function's own block: its declaration heads the statement, and the statement closes no paren it
-        did not open (so `fun(a: Int) = a).forEach {`, an argument cut over lines, is none; round 6)."""
-        depth = 0
-        for ch in statement:
-            depth += {"(": 1, ")": -1}.get(ch, 0)
-            if depth < 0:
-                return False
-        return bool(_DECLARED_BODY.match(statement))
-
-    def in_declaration(q):
-        """The template at [q] stands in a declaration's parameter list (`fun g(`, `class L(`, `constructor(`): its
-        innermost open paren, kept by the one forward pass (linear; round 6), follows one."""
-        i = parens[-1] if parens else -1
-        return i >= 0 and bool(re.search(r"\b(?:fun|class|constructor)\b[^(){};]*\Z", b[max(0, i - 300):i]))
-
     def runs_at_once(q):
-        """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement."""
+        """The block opened at [q] is run at once, by a head that itself starts an ungoverned statement. A template
+        counts only in the one plain form (round 7, fail closed): its string is the whole statement or a plain
+        `val`/`var`'s value, opening with the template, outside any paren (`val s = "${SecureWindow()}"`); a template
+        in an argument, a default, a condition or a declaration is no call."""
         head = _RUN_HEAD.search(b[max(0, q - 300):q])
         if not head:
             return False
-        if b[q - 1] == "$":  # a template: run where its string is, when no condition governs that statement
+        if b[q - 1] == "$":
             start = statement_start(q)
-            # A declaration's parameter list, also over lines (`fun g(\n a: String = "${...}"`), is no call (round 4).
-            lo = max(open_at + 1, q - 300)  # a brace between (`= {}`, `"${x}"`) ends nothing (round 5; fail closed)
-            return (not _GOVERNED.search(b[start:q]) and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip())
-                    and not re.search(r"\b(?:fun|class|constructor)\b", b[lo:q]) and not in_declaration(q))
+            return (not parens and _PLAIN_TEMPLATE.fullmatch(b[start:q - 1]) is not None
+                    and not _BARE_HEAD.search(b[max(open_at + 1, start - 300):start].rstrip()))
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
@@ -272,7 +254,7 @@ def secure_calls(source: str) -> tuple[list, list]:
             head = b[max(0, k - 300):k]
             parent = stack[-1] if stack else (k, True, False, False)
             stack.append((k, parent[1] and runs_at_once(k), parent[2] or bool(_LOOP_HEAD.search(head)),
-                          parent[3] or declares_body(b[statement_start(k):k])))
+                          False))
         elif c == "}":
             if stack:
                 stack.pop()
@@ -286,7 +268,7 @@ def secure_calls(source: str) -> tuple[list, list]:
         elif k in leaves and not left:  # once left, the rest is dead: no more to read
             inner = stack[-1] if stack else (k, True, False, False)
             loop_exit = b.startswith(("break", "continue"), k) and inner[2]
-            if not loop_exit and not inner[3]:
+            if not loop_exit:
                 left = True  # a return or throw before the call, at any depth, that leaves SignedShell
         k += 1
     return calls, []

@@ -1802,9 +1802,8 @@ class D270ReVerify2Test(unittest.TestCase):
                      "        if (x) { return }\n        SecureWindow()", "        for (i in xs) { return }\n        SecureWindow()"):
             with self.subTest(body=body):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
-        for body in ('        foo("${SecureWindow()}")', "        for (i in xs) { if (i > 2) break }\n        SecureWindow()",
-                     "        while (a) { continue }\n        SecureWindow()", "        fun helper(): Int { return 1 }\n        SecureWindow()",
-                     "        val f = fun(): Int { throw E() }\n        SecureWindow()", "        run { return@run }\n        SecureWindow()"):
+        for body in ("        for (i in xs) { if (i > 2) break }\n        SecureWindow()",
+                     "        while (a) { continue }\n        SecureWindow()", "        run { return@run }\n        SecureWindow()"):
             with self.subTest(body=body):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
         import time
@@ -1847,8 +1846,7 @@ class D270ReVerify3Test(unittest.TestCase):
                      '        fun g(a: String = "${SecureWindow()}") {}', '        class L(val a: String = "${SecureWindow()}")'):  # 4
             with self.subTest(body=body):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
-        for body in ("        for (i in xs) { if (c) { break } }\n        SecureWindow()",  # the flags hold for inner blocks
-                     "        fun h(): Int { if (c) { return 1 }\n            return 2 }\n        SecureWindow()"):
+        for body in ("        for (i in xs) { if (c) { break } }\n        SecureWindow()",):  # the flag holds for inner blocks
             with self.subTest(body=body):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
         import time
@@ -1876,11 +1874,11 @@ class D270ReVerify4Test(unittest.TestCase):
                      '        constructor(\n            a: String = "${SecureWindow()}"\n        )'):
             with self.subTest(body=body):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
-        for body in ("        fun h(a: Int = 1) { if (c) { return } }\n        SecureWindow()",  # 3
+        for body in ("        fun h(a: Int = 1) { if (c) { return } }\n        SecureWindow()",  # 3; round 7: fail closed
                      "        fun h(): Map<String, Int> { return m }\n        SecureWindow()",
                      "        fun h(): () -> Unit { return {} }\n        SecureWindow()", '        foo(a, "${SecureWindow()}")'):
             with self.subTest(body=body):
-                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
         raw = 'val s = "' '""a""' '""; '  # a raw string ending in four quotes
         for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"',  # 2
                      "def s = '" "''a'b''" "'; def d = dependencies; def t = 'z'"):  # 4
@@ -1903,11 +1901,11 @@ class D270ReVerify5Test(unittest.TestCase):
                      '        fun g(a: String = "${x}", b: String = "${SecureWindow()}") {}'):
             with self.subTest(body=body):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
-        for body in ("        private fun h(): Map<String, Int> { return m }\n        SecureWindow()",
+        for body in ("        private fun h(): Map<String, Int> { return m }\n        SecureWindow()",  # round 7: fail closed
                      "        val f = fun(): Int { return 1 }\n        SecureWindow()",
                      "        val g: () -> Int = fun(): Int { throw E() }\n        SecureWindow()"):
             with self.subTest(body=body):
-                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
 
 
 class D270ReVerify6Test(unittest.TestCase):
@@ -1921,7 +1919,7 @@ class D270ReVerify6Test(unittest.TestCase):
                      '        fun g(\n            a: String = "' + "x" * 400 + '",\n            b: String = "${SecureWindow()}"\n        ) {}'):
             with self.subTest(body=body[:60]):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
-        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell('        foo(bar(1), "${SecureWindow()}")')))
+        self.assertTrue(manifest_gate.signed_shell_problems(self.shell('        foo(bar(1), "${SecureWindow()}")')))  # round 7
         far = "        fun h(x: Int) = 1\n" + "        val pad = 1\n" * 30 + '        val s = "${SecureWindow()}"'
         self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(far)))  # a closed paren list is none
         import time
@@ -1929,6 +1927,26 @@ class D270ReVerify6Test(unittest.TestCase):
             start = time.monotonic()
             manifest_gate.signed_shell_problems(self.shell(body))
             self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270ReVerify7Test(unittest.TestCase):
+    """D-270's re-verifier, round 7: a template counts in one plain form only; any exit before the call but a loop's
+    break or continue makes it dead."""
+
+    shell = staticmethod(D270ReVerify2Test.shell)
+
+    def test_round_7(self):
+        for body in ("        foo(\n            fun() = 1, bar { return })\n        SecureWindow()",
+                     '        fun g(\n            a: String = "' + "x" * 400 + '",\n            b: String = id("${SecureWindow()}")\n        ) {}',
+                     '        fun g(\n            a: Int = 1\n        ): String = "${SecureWindow()}"', '        class L(a: Int) : B("${SecureWindow()}")',
+                     '        class L(\n            val a: String = "${SecureWindow()}"\n        )', '        fun g() =\n            "${SecureWindow()}"',
+                     '        foo("${SecureWindow()}")'):
+            with self.subTest(body=body[:60]):
+                self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in ('        val s = "${SecureWindow()}"', '        "${SecureWindow()}"', '        val s: String = "${SecureWindow()}"',
+                     '        run {\n            val s = "${SecureWindow()}"\n        }', '        val s = "a ${SecureWindow()}"'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
 
 
 if __name__ == "__main__":
