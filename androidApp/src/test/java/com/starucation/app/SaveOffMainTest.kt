@@ -81,6 +81,10 @@ class SaveOffMainTest {
         val events = mutableListOf<String>()
         /** Each refusal mark (D-219), with the events seen when it was written. */
         val marks = mutableListOf<Pair<String?, List<String>>>()
+        /** The last mark's earlier key (D-224). */
+        var lastEarlier: String? = null
+        /** Every mark written, each with all its keys (D-226). */
+        val markKeys = mutableListOf<List<String>>()
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
         override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
@@ -93,7 +97,12 @@ class SaveOffMainTest {
                 events += if (io.onIo.get()) "drop:${idOf(account)}" else "drop-on-main:${idOf(account)}"
             }
             override fun forgetChild(account: String) { events += if (io.onIo.get()) "child:${idOf(account)}" else "child-on-main:${idOf(account)}" }
-            override fun mark(account: String, earlier: String?) { marks += idOf(account) to events.toList() }
+            override fun mark(account: String, vararg others: String?) {
+                marks += idOf(account) to events.toList()
+                val more = others.filterNotNull().filter { it != account }.distinct()
+                lastEarlier = more.firstOrNull()
+                markKeys += listOf(listOf(account) + more)
+            }
         }
         /** The person an account key is for, among this test's people; the key itself otherwise. */
         private fun idOf(account: String?) = listOf("u1", "u2").firstOrNull { AccountKeys.account(it) == account } ?: account
@@ -409,6 +418,116 @@ class SaveOffMainTest {
         assertEquals(listOf("drop:u1"), fake.events, "the locked account is known: its last child goes too (D-208)")
     }
 
+    /** A password change whose new session, T2, carries its school while T1 was saved before D-199 (D-220). */
+    private fun passwordChangeWithSchool(fake: Fake, m: AppViewModel, io: MarkingIo, hold: Boolean, id: String = "u1", school: String? = "school-1") {
+        val schoolPart = school?.let { ""","schoolId":"$it"""" }.orEmpty()
+        fake.queue += HttpResponse(
+            200, PLATFORM,
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"$id","name":"Person","role":"GUARDIAN","schoolName":"River School"$schoolPart}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        if (hold) io.held = mutableListOf()
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+    }
+
+    private val scopedU1 get() = AccountKeys.account(
+        com.starucation.core.session.AccountScope.person(
+            SchoolSession(ApiHost.production, "T2", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1")),
+        ),
+    )
+
+    @Test
+    fun aLateRefusalForTheTokenAPasswordChangeReplacedEndsThatAccount() {
+        // D-220 (D-208's low): T1 was saved before D-199, T2 has its school, so their keys differ; T1's late refusal is
+        // still the shown account's: it ends, wiped under T2's key.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = false)
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle() // a read made before the change, refused after it
+        assertIs<Screen.Refused>(m.screen.value, "the account ends")
+        assertEquals(listOf("drop:$scopedU1"), fake.events, "wiped as the shown account")
+    }
+
+    @Test
+    fun aLateRefusalForTheReplacedTokenWhileTheNewSessionIsSavedUnderTheLockEndsThatAccount() {
+        // D-220: the lock falls while T2 is saved; the sealed session is T2's, so the lock's account moves to T2's key.
+        val io = MarkingIo()
+        val fake = Fake(io).apply { sealed = true }
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = true)
+        assertTrue(m.locking.lockNow())
+        io.release(); idle()
+        assertIs<Screen.Locked>(m.screen.value)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertIs<Screen.Refused>(m.screen.value, "the locked account ends")
+        assertEquals(listOf("drop:$scopedU1"), fake.events)
+        assertEquals(AccountKeys.account("u1"), fake.lastEarlier, "D-224: the lock moved to T2 with both its keys")
+    }
+
+    @Test
+    fun aLateRefusalForAReplacedTokenWithItsSchoolEndsTheNewSessionWithoutOne() {
+        // D-220 review: the other way round, T1 with its school, T2's answer without one.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1"))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        passwordChangeWithSchool(fake, m, io, hold = false, school = null)
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertIs<Screen.Refused>(m.screen.value)
+        assertEquals(listOf("drop:u1"), fake.events, "wiped under T2's key, the id alone")
+    }
+
+    @Test
+    fun aLateRefusalForAReplacedTokenOfAnotherIdEndsNothingOfTheNewSession() {
+        // D-220 review: an answer naming another account is never taken for the same person: T1's refusal is T1's.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = false, id = "u2", school = null)
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertEquals("T2", (m.screen.value as? Screen.Signed)?.session?.token, "u2's session stays")
+        assertEquals(listOf("child:u1"), fake.events, "only u1's last child goes")
+    }
+
+    @Test
+    fun aLateRefusalForAReplacedTokenOfAnotherSchoolWithTheSameIdEndsNothingOfTheNewSession() {
+        // D-220 review (low 2): both carry their school, the schools differ: two accounts, though the id is the same.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        fake.saved = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1"))
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle() }
+        passwordChangeWithSchool(fake, m, io, hold = false, school = "school-2")
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertEquals("T2", (m.screen.value as? Screen.Signed)?.session?.token, "the other school's account stays")
+        assertTrue(fake.events.none { it.startsWith("drop") }, "nothing wiped: ${fake.events}")
+    }
+
+    @Test
+    fun aLateRefusalForAReplacedTokenOfAnotherIdWhileLockedEndsNothingOfTheSealedSession() {
+        // D-220 review (low 1): the sealed session is T2's whoever's, so the lock's account is T2's.
+        val io = MarkingIo()
+        val fake = Fake(io).apply { sealed = true }
+        val m = signedAs(fake, io)
+        passwordChangeWithSchool(fake, m, io, hold = true, id = "u2", school = null)
+        assertTrue(m.locking.lockNow())
+        io.release(); idle()
+        assertIs<Screen.Locked>(m.screen.value)
+        fake.events.clear()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertIs<Screen.Locked>(m.screen.value, "the sealed session of u2 stays")
+        assertEquals(listOf("child:u1"), fake.events)
+    }
+
     @Test
     fun aRefusalAfterA401WipesThatPersonAndLeavesTheScreen() {
         val io = MarkingIo()
@@ -419,6 +538,24 @@ class SaveOffMainTest {
         assertEquals(listOf("clear", "drop:u1"), fake.events, "everything of that person goes, with their last child")
         assertEquals(listOf<Pair<String?, List<String>>>("u1" to listOf("clear")), fake.marks, "marked before its wipe (D-219)")
         assertIs<Screen.SignIn>(m.screen.value, "a sign-in may be under way: the screen stays")
+    }
+
+    @Test
+    fun aRefusalAfterA401MarksBothKeysOfAnAccountWithItsSchool() {
+        // D-226: no account in (a 401 came first), the newest account refused: its mark holds its key from before it
+        // learnt its school too, so a password change's session saved without one is still matched at the next start.
+        val io = MarkingIo()
+        val fake = Fake(io)
+        val scoped = SchoolSession(ApiHost.production, "T1", 4_102_444_800_000L, com.starucation.core.model.Me("u1", "Person", com.starucation.core.model.Role.GUARDIAN, "River School", null, schoolId = "school-1"))
+        fake.saved = scoped
+        val m = AppViewModel(RuntimeEnvironment.getApplication(), fake, io).also { idle(); assertIs<Screen.Signed>(it.screen.value) }
+        m.sessionEnded(null, token = "T1"); idle()
+        m.sessionEnded(null, refused, token = "T1"); idle()
+        assertEquals(
+            listOf(listOf(AccountKeys.account(com.starucation.core.session.AccountScope.person(scoped)), AccountKeys.account("u1"))),
+            fake.markKeys,
+            "one write, both keys",
+        )
     }
 
     @Test

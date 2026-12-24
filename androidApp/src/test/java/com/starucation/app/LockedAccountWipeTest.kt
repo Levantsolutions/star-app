@@ -80,6 +80,16 @@ class LockedAccountWipeTest {
         assertNull(open("offline").read("copy:today"), "a late answer for the account left behind writes nothing")
     }
 
+    @Test
+    fun theLockCountsEveryCloseOfTheKey() {
+        // D-223: every window's close is counted, so an unlock in one sees another's.
+        val lock = AppGraph(context).sessionLock
+        val before = lock.closes
+        lock.closeLock()
+        lock.closeLock()
+        kotlin.test.assertEquals(before + 2, lock.closes)
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
     }

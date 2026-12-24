@@ -9,6 +9,9 @@ import com.starucation.app.platform.SessionSeal
 import com.starucation.core.model.Role
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -140,6 +143,14 @@ class AppLockStores internal constructor(
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
     override fun closeLock() = lock.close()
+
+    override val closes: Int get() = lock.closes
+
+    private val windowLockCount = MutableStateFlow(0)
+
+    override val windowLocks: StateFlow<Int> = windowLockCount
+
+    override fun noteWindowLock() = windowLockCount.update { it + 1 }
 
     override fun lockedSession(): LockedSession? {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null

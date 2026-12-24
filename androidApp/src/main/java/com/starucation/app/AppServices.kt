@@ -8,6 +8,8 @@ import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What the app's ViewModel needs from the app graph: the platform, the saved session, the account's stores and the
@@ -50,15 +52,13 @@ interface AccountRefusals {
 
     /**
      * On disk until [drop] or [forgetChild] for [account] has run, so a process end cannot skip the wipe (D-219).
-     * [earlier] is the shown session's key from before it learnt its school, when it has one apart: matched too.
+     * [others] are the same account's other keys (its key from before it learnt its school, the key its token was noted
+     * under since): matched too. Null ones are left out; one write for all (D-226).
      */
-    fun mark(account: String, earlier: String? = null) = Unit
+    fun mark(account: String, vararg others: String?) = Unit
 
-    /** The account [mark] named and no wipe has settled yet; null for none. */
-    fun marked(): String? = null
-
-    /** Every key the mark holds, in order: [marked] first, then its earlier key when it has one (an ordered set). */
-    fun markedKeys(): Set<String> = linkedSetOf<String>().apply { marked()?.let(::add) }
+    /** Every account [mark] named and no wipe has settled yet, oldest first: each its keys, its own first (D-221). */
+    fun marks(): List<List<String>> = emptyList()
 }
 
 /** The app lock bound to a key, as the ViewModel uses it (MASVS-GAP-7, D-142). */
@@ -74,6 +74,21 @@ interface SessionLock {
 
     /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
     fun closeLock()
+
+    /**
+     * How many times the key was closed, by [closeLock] or otherwise (a 401's session gone, a turn-off): the key is one
+     * for every window, so an unlock in one window can see that it was closed under its read (D-223).
+     */
+    val closes: Int get() = 0
+
+    /**
+     * Every lock made in any window, counted (D-227): the key is every window's, so a window still showing the sealed
+     * session locks too when another window locks. A count only, nothing of the session.
+     */
+    val windowLocks: StateFlow<Int> get() = NoWindowLocks
+
+    /** A window locked the sealed session ([windowLocks]). */
+    fun noteWindowLock() = Unit
 
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
@@ -117,3 +132,6 @@ interface SignOutsSettling {
 fun interface SchoolLearning {
     fun learn(s: SchoolSession, schoolId: String)
 }
+
+/** The [SessionLock.windowLocks] of a lock with no windows to tell: it never changes. */
+private val NoWindowLocks: StateFlow<Int> = MutableStateFlow(0)

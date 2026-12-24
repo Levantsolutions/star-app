@@ -93,12 +93,19 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         keys.delete()
     }
 
+    /** Every [close], whoever made it: a lock, a 401's or expiry's session gone, a turn-off (D-223). */
+    private val closeCount = java.util.concurrent.atomic.AtomicInteger()
+
     /** Drops the data key from memory: the layer's values cannot be read until [open] again. */
     @Synchronized
     fun close() {
+        closeCount.incrementAndGet()
         dataKey?.fill(0)
         dataKey = null
     }
+
+    /** How many times the key was closed (D-223). */
+    val closes: Int get() = closeCount.get()
 
     /** The cipher for the prompt. Throws [LockKeys.Gone] when the data key can never be opened again. */
     fun unlockCipher(): Cipher {

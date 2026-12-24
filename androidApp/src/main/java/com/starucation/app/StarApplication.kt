@@ -10,6 +10,8 @@ open class StarApplication : Application() {
         private set
 
     override fun onCreate() {
+        // Before anything of Compose is loaded: no smart selection, so no selected text leaves the app that way (D-228).
+        com.starucation.app.ui.components.TextPrivacy.apply()
         super.onCreate()
         graph = makeGraph()
         // A safeguarding concern being written is cleared the moment the screen turns off (D-065).

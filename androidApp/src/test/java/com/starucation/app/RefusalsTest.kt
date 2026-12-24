@@ -29,6 +29,37 @@ class RefusalsTest {
     }
 
     @Test
+    fun aReplacedTokenIsMatchedToTheNewSessionsAccountOnlyWhenItWasNoted() {
+        // D-220: a password change's old token takes the new session's account; a token never noted gains none.
+        val r = Refusals()
+        r.note(session("T1", "u1"))
+        val scoped = session("T2", "u1").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
+        r.alias("T1", scoped)
+        r.note(scoped)
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.accountOf("T1"))
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.newest())
+        r.alias("T9", scoped)
+        assertNull(r.accountOf("T9"))
+    }
+
+    @Test
+    fun aTokensAccountKeepsItsKeyFromBeforeItsSchool() {
+        // D-226: for a mark of both keys when no account is in.
+        val r = Refusals()
+        val scoped = session("T1", "u1").let { it.copy(me = it.me.copy(schoolId = "school-1")) }
+        r.note(scoped)
+        r.note(session("T2", "u2"))
+        assertEquals(AccountKeys.account(AccountScope.earlierPerson(scoped)), r.earlierOf("T1"))
+        assertNull(r.earlierOf("T2"), "no school: one key")
+        assertNull(r.earlierOf("T9"))
+        r.alias("T2", scoped)
+        assertEquals(AccountKeys.account(AccountScope.earlierPerson(scoped)), r.earlierOf("T2"), "an alias takes both keys")
+        assertEquals(AccountKeys.account(AccountScope.person(scoped)), r.accountOf("T2"), "with its own key")
+        assertEquals<Pair<String, String?>?>(r.accountOf("T2")!! to r.earlierOf("T2"), r.entryOf("T2"), "one read gives both")
+        assertNull(r.entryOf("T9"))
+    }
+
+    @Test
     fun theTokenIsKeptAsItsSha256InLowerCaseHex() {
         // The one-pass hex (D-215) gives the same text as the formatted one it replaced.
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest("T1".encodeToByteArray())

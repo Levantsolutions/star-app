@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
@@ -99,13 +101,26 @@ class MainActivity : FragmentActivity() {
     private val lockInBackground = Runnable {
         if (vm.locking.lockNow()) {
             setLocked(true)
-            // The app is in the background, so the screen would not change until the return: the composition goes now,
-            // and with it the session's screens, their models and their work (D-142). It is made again at the return.
-            (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
-                ?.disposeComposition()
-            uiDropped = true
+            dropUi()
         }
     }
+
+    /**
+     * The app is in the background, so the screen would not change until the return: the composition goes now, and with
+     * it the session's screens, their models and their work (D-142). It is made again at the return. Also run by the
+     * watch of another window's lock (D-227); a value, which keeps the class within its function count.
+     */
+    private val dropUi = {
+        (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0) as? androidx.compose.ui.platform.ComposeView)
+            ?.disposeComposition()
+        uiDropped = true
+    }
+
+    /** Watches this window's screen while the activity lives (D-227). */
+    private val windowScope = MainScope()
+
+    /** True from [onStart] to [onStop]. */
+    private var started = false
     /** True once the composition was dropped by [lockInBackground]: the return makes it again. */
     private var uiDropped = false
 
@@ -129,6 +144,9 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) graph.updater?.onAppStart()
         super.onCreate(savedInstanceState)
         liveWindows.incrementAndGet()
+        // Locked by another window's lock while this one is in the background (D-227): its composition goes too, as at
+        // its own lock in the background, so the session's screens leave memory now, not at the return.
+        windowScope.launch { vm.screen.collect { if (it is Screen.Locked && !started && !uiDropped) dropUi() } }
         enableEdgeToEdge()
         // Cold start with a restored session: lock if the app was away long enough (also after process death). The
         // session may still be opening (Starting): then the lock is decided as it first shows.
@@ -138,6 +156,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        started = false
         // Wall-clock time, saved, so the lock also works after the process is killed in the background.
         prefs.edit().putLong("backgroundedAt", System.currentTimeMillis()).apply()
         // Best effort: a phone may pause the app before this runs; the return checks again (D-142).
@@ -148,6 +167,7 @@ class MainActivity : FragmentActivity() {
         // A timer left by this activity never fires on the shared ViewModel after it is made again (a language change
         // while away): the new activity posts its own at its next stop (D-142).
         handler.removeCallbacks(lockInBackground)
+        windowScope.cancel()
         // Closed for good (Back on the root screen): the data key leaves memory now, as the timer would have done; the
         // next start finds the session sealed and opens on the lock.
         // Only when it was the last open window: another (a second task, a new window) may still show the session. Not
@@ -159,6 +179,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        started = true
         handler.removeCallbacks(lockInBackground)
         if (uiDropped) { uiDropped = false; setContent { Root() } }
         graph.updateIfDue(this)
