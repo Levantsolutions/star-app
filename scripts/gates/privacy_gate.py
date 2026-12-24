@@ -126,11 +126,26 @@ def card_numbers(text: str) -> list:
     return found
 
 
+# An existing file the gate cannot read as text: not UTF-8, or a folder in a file's place (D-246).
+UNREADABLE = "the gate cannot read it as UTF-8 text"
+
+
+def text_of(path, problems: list, unreadable: set) -> str:
+    """A file's text, or "" with a finding when it cannot be read as UTF-8 text: never read as empty in silence (review
+    R3). [unreadable] holds the paths already reported, so a file two loops read is reported once (D-246 review)."""
+    text = read_text(path)
+    if text is None and path.exists() and path not in unreadable:
+        unreadable.add(path)
+        problems.append(f"{rel(path)}: {UNREADABLE}; save it as UTF-8 (fail closed)")
+    return text or ""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
     args = ap.parse_args()
     problems = []
+    unreadable: set = set()  # files reported as unreadable: once each, whichever loop read them first
 
     approved = listed(APPROVED)
     for line in APPROVED.read_text().splitlines():
@@ -140,7 +155,7 @@ def main() -> None:
     toml = TOML.read_text()
     modules = MODULE.findall(toml) + [f"{g}:{n}" for g, n in GROUP_NAME.findall(toml)]
     for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
-        modules += DIRECT.findall(read_text(kts) or "")
+        modules += DIRECT.findall(text_of(kts, problems, unreadable))
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
@@ -168,7 +183,8 @@ def main() -> None:
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
         if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
-            low = (read_text(path) or "").lower()
+            source = text_of(path, problems, unreadable)
+            low = source.lower()
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
                 # with one ("adjustment_requested", a platform status) is not a library reference.
@@ -176,7 +192,7 @@ def main() -> None:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
-                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", read_text(path) or ""):
+                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
                 checked = low
@@ -188,7 +204,7 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
-            for number in card_numbers(read_text(path) or ""):
+            for number in card_numbers(text_of(path, problems, unreadable)):
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:

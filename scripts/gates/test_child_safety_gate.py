@@ -499,6 +499,100 @@ class ChildSafetyGateTest(unittest.TestCase):
                 caught = any(a == n and p.lower().startswith(check.lower()) and value in p for a, _, p in found)
                 self.assertTrue(caught, (n, check, value, text))
         self.assertGreater(planted, 2000)
+    def run_main(self, module, root, files):
+        """[module]'s main over [files] alone, read from [root] (a tree outside the repository) with an empty allow
+        list: its exit code (None when it returns) and its output."""
+        import contextlib
+        import io
+        import sys
+        import common
+        empty = root / "empty-allow.txt"
+        empty.write_text("", encoding="utf-8")
+        saved = module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE
+        module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = (lambda: [root / f for f in files]), ["gate"], root, empty
+        out, code = io.StringIO(), None
+        try:
+            with contextlib.redirect_stdout(out):
+                try:
+                    module.main()
+                except SystemExit as e:
+                    code = e.code
+        finally:
+            module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = saved
+        return code, out.getvalue()
+
+    def test_a_file_that_is_not_utf8_fails_both_gates(self):
+        # Review R3: kotlinc can compile a file that is not UTF-8; read as empty, its leak passed both gates. Each case
+        # tracks one file alone, in a tree outside the repository (the demo folder is packaged), with an empty allow
+        # list, so the gate fails on that file's finding and nothing else (D-246 review).
+        import privacy_gate
+        leak = 'fun f() { Log.d("t", child.name) } // caf\xe9'
+        cases = (  # (file, bytes, the gates that read it)
+            ("androidApp/src/main/Leak.kt", leak.encode("latin-1"), (gate, privacy_gate)),
+            ("build.gradle.kts", 'implementation("com.mixpanel.android:mixpanel-android:7.0") // caf\xe9'.encode("latin-1"), (privacy_gate,)),
+            ("shared/demo/cards.json", '{"card": "4242 4242 4242 4242", "note": "caf\xe9"}'.encode("latin-1"), (privacy_gate,)),
+            ("androidApp/app.gradle.kts", "val a = 1 // caf\xe9".encode("latin-1"), (privacy_gate,)),  # two loops read it
+        )
+        for name, data, readers in cases:
+            for module in (gate, privacy_gate):
+                with self.subTest(file=name, gate=module.__name__), tempfile.TemporaryDirectory() as d:
+                    root = pathlib.Path(d)
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_bytes(data)
+                    code, out = self.run_main(module, root, [name])
+                    if module in readers:
+                        self.assertEqual(1, code, out)
+                        self.assertEqual(1, out.count(f"{name}: the gate cannot read it as UTF-8 text"), out)
+                        self.assertEqual(1, out.count("\n  - "), out)  # that finding alone
+                    else:
+                        self.assertIsNone(code, out)
+        for module, finding in ((gate, "Leak.kt:1: logging"), (privacy_gate, "Leak.kt: logging in app code")):
+            with self.subTest(control=module.__name__), tempfile.TemporaryDirectory() as d:
+                root = pathlib.Path(d)
+                self.assertEqual((None, f"{module.__name__.replace('_gate', '').replace('_', '-').capitalize()} gate: passed\n"),
+                                 self.run_main(module, root, []))  # nothing tracked: the gate passes
+                (root / "androidApp/src/main").mkdir(parents=True)
+                (root / "androidApp/src/main/Leak.kt").write_text(leak, encoding="utf-8")  # the same leak, as UTF-8
+                code, out = self.run_main(module, root, ["androidApp/src/main/Leak.kt"])
+                self.assertEqual(1, code, out)
+                self.assertIn(finding, out)
+                self.assertNotIn("UTF-8 text", out)
+
+    def test_an_unreadable_path_is_a_finding_and_a_missing_one_is_not(self):
+        # D-246 review: a tracked file deleted in the worktree, or a dangling link, has nothing to read (no finding); a
+        # folder in a file's place cannot be read as text (a finding); the same card twice is two findings.
+        import privacy_gate
+        for module in (gate, privacy_gate):
+            with self.subTest(gate=module.__name__), tempfile.TemporaryDirectory() as d:
+                root = pathlib.Path(d)
+                (root / "androidApp/src/main/Dir.kt").mkdir(parents=True)
+                (root / "androidApp/src/main/Link.kt").symlink_to(root / "nowhere.kt")
+                self.assertEqual((None, f"{'Child-safety' if module is gate else 'Privacy'} gate: passed\n"),
+                                 self.run_main(module, root, ["androidApp/src/main/Gone.kt", "androidApp/src/main/Link.kt"]))
+                code, out = self.run_main(module, root, ["androidApp/src/main/Dir.kt"])
+                self.assertEqual(1, code, out)
+                self.assertIn("Dir.kt: the gate cannot read it as UTF-8 text", out)
+        for name in ("two.json", "the gate cannot read it as UTF-8 text.json"):  # its name holding the finding's words too
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as d:
+                root = pathlib.Path(d)
+                (root / "shared/demo").mkdir(parents=True)
+                (root / "shared/demo" / name).write_text('{"a": "4242 4242 4242 4242", "b": "4242 4242 4242 4242"}', encoding="utf-8")
+                code, out = self.run_main(privacy_gate, root, ["shared/demo/" + name])
+                self.assertEqual(1, code, out)
+                self.assertEqual(2, out.count(f"{name}: looks like a card number"), out)
+
+    def test_the_allow_list_not_utf8_is_a_finding_and_missing_is_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            saved = gate.ALLOW_FILE
+            try:
+                gate.ALLOW_FILE = pathlib.Path(d) / "missing.txt"
+                self.assertEqual(({}, []), gate.allowances())
+                gate.ALLOW_FILE = pathlib.Path(d) / "allow.txt"
+                gate.ALLOW_FILE.write_bytes("a.kt|x|caf\xe9".encode("latin-1"))
+                self.assertEqual(({}, ["config/child-safety-allow.txt: the gate cannot read it as UTF-8 text; save it as UTF-8 "
+                                       "(fail closed)"]), gate.allowances())
+            finally:
+                gate.ALLOW_FILE = saved
 
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
