@@ -15,6 +15,7 @@ import bisect
 import itertools
 import re
 import tomllib
+import unicodedata
 import xml.etree.ElementTree as ET
 
 from common import ROOT, decoded, finish, read_text, rel, tracked_files
@@ -201,6 +202,25 @@ def card_shaped(groups: list) -> bool:
     return len(groups) == 1 or sizes in CARD_SHAPES or (all(n == 4 for n in sizes[:-1]) and 1 <= sizes[-1] <= 4)
 
 
+def card_digits(number: str) -> str:
+    """A finding's digits, each read as its ASCII digit: `\\d` takes any decimal digit (fullwidth `４`, math bold `𝟒`),
+    which NFKC turns into ASCII in the decoded view, so the two readings of one card compare equal (D-247, R11-6)."""
+    return "".join(str(unicodedata.decimal(c)) for c in number if c.isdecimal())
+
+
+SAME_PLACE_RUN = 8
+
+
+def same_place(d: str, w: str) -> bool:
+    """A decoded finding [d] and a written one [w] stand in one place when either's digits hold the other's, or they
+    share a run of at least SAME_PLACE_RUN digits: a reference or an escape inside a run (`...4038&#52;465`) lets the
+    two readings take overlapping windows that neither holds (D-247, R11-6). Pairing only drops a decoded extra beside
+    a written finding, which is reported, so the file still fails: the count, never the verdict, depends on it."""
+    if d in w or w in d:
+        return True
+    return any(d[i:i + SAME_PLACE_RUN] in w for i in range(len(d) - SAME_PLACE_RUN + 1))
+
+
 def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
     after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
@@ -239,10 +259,10 @@ def card_numbers(text: str) -> list:
     # numbers a new reading bridges stay two; re-check L-b); a new reading's finding that overlaps one of main's, or an
     # earlier kept one, is that place again (re-verify L11). The same card written twice, in two places, is two.
     mains = sorted(found[:n_main], key=lambda m: m.span())  # main's own matches never overlap
-    starts = [m.start() for m in mains]
+    main_starts = [m.start() for m in mains]  # its own name, not the IBANs' `starts` again (R11-14)
 
     def on_main(m) -> bool:
-        k = bisect.bisect_left(starts, m.end()) - 1
+        k = bisect.bisect_left(main_starts, m.end()) - 1
         return k >= 0 and mains[k].end() > m.start()
     kept, end = list(mains), -1
     for m in sorted(found[n_main:], key=lambda m: m.span()):
@@ -695,11 +715,11 @@ def main() -> None:
             # Decoded extras by place: a decoded finding is the same place as one as written when either's digits hold
             # the other's (decoding changes separators: NFKC turns a no-break or thin space into a space; re-check
             # M-a); each written finding answers for one decoded one, so the same card twice as references is two (L9).
-            left = [re.sub(r"\D", "", n) for n in numbers]
+            left = [card_digits(n) for n in numbers]
             extra = []
             for n in card_numbers(decoded(text)):
-                d = re.sub(r"\D", "", n)
-                k = next((i for i, w in enumerate(left) if d in w or w in d), None)
+                d = card_digits(n)
+                k = next((i for i, w in enumerate(left) if same_place(d, w)), None)
                 if k is None:
                     extra.append(n)
                 else:

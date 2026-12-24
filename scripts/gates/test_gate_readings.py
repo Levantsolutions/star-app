@@ -385,6 +385,49 @@ class PrivacyGateReviewTest(unittest.TestCase):
                 self.assertIn(f"{name}: looks like a card number", out)
         self.assertEqual([], privacy_gate.card_numbers("version 1.4242424242424242 and 4242424242424242.5"))
 
+    def test_a_decoded_card_held_in_the_written_ones_digits_is_one_place(self):
+        # D-247 (MA4): as written, `\u00a0` before a card lends its last 0 to the digit run (14 digits); decoded, the
+        # escape is a no-break space and the run is the 13 after it, held in the written one's: one card, reported once
+        # (the match's `d in w` side). Correction (liaison's replay): the line-level mutant (`w in d` only) is
+        # equivalent while the 8-digit shared run (`same_place`'s SAME_PLACE_RUN) is on, since the two share 13 digits;
+        # this test kills it only with the shared run also off, where the decoded card is then a second finding.
+        text = 'val note = "\\u00a04211112421200"\n'
+        self.assertEqual(1, len(privacy_gate.card_numbers(text)))
+        code, out = self.run_privacy({"shared/src/commonMain/kotlin/A.kt": text})
+        self.assertEqual(1, code, out)
+        self.assertEqual(1, out.count("looks like a card number"), out)
+
+    def test_r11_6_one_card_whose_digits_decoding_changes_is_one_finding(self):
+        # D-247 (R11-6): fullwidth and math bold digits are `\\d` as written and ASCII once decoded (NFKC); a
+        # reference inside a run lets the two readings take overlapping windows that neither holds. One card, once.
+        card = "4242424242424176"
+        for text in (card[:5] + "\uff12" + card[6:], card[:5] + "\U0001d7d0" + card[6:], "61 973477084004038&#52;465",
+                     "0440&#56;84176246243452 9819", "5001&#57;89060219997 93262"):  # the last share 11 digits
+            with self.subTest(text=text):
+                code, out = self.run_privacy({"shared/demo/a.json": text})
+                self.assertEqual(1, code, out)
+                self.assertEqual(1, out.count("looks like a card number"), out)
+        # Two cards are still two, and the same card in two places is still two.
+        for text in (card + " and " + "4111111111111111", card + " and " + card):
+            with self.subTest(text=text):
+                self.assertEqual(2, self.run_privacy({"shared/demo/a.json": text})[1].count("looks like a card number"))
+        self.assertEqual("42242", privacy_gate.card_digits("4\uff12\U0001d7d04-2"))
+
+    def test_r11_10_the_helper_reads_the_trees_own_files_never_the_repositorys(self):
+        # D-247 (R11-10, TS6): run_main points privacy_gate's own files at the tree. An approved file of the tree's with
+        # an entry that has no decision fails; the repository's own file has none such, so this fails if it is read.
+        code, out = self.run_privacy({"config/approved-dependencies.txt": "com.example:lib  no record\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("approved dependency without a decision record: com.example:lib", out)
+        # A library the repository approves is not approved by the tree's own (empty) file.
+        code, out = self.run_privacy({"gradle/libs.versions.toml": '[libraries]\nc = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.0"\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("kotlinx-coroutines-core", out)
+        # And they are the repository's again after the run.
+        self.assertEqual(common.ROOT / "config/approved-dependencies.txt", privacy_gate.APPROVED)
+        self.assertEqual(common.ROOT / "gradle/libs.versions.toml", privacy_gate.TOML)
+        self.assertEqual(common.ROOT / "config/allowed-permissions.txt", privacy_gate.PERMISSIONS)
+
 
 def run_main(module, files: dict, argv=("gate",)) -> tuple:
     """[module].main over [files] alone (path: text or bytes) in a tree outside the repository: exit code, output."""
@@ -577,11 +620,17 @@ class OsvGateReadingTest(unittest.TestCase):
                     tool.write_text("#!/bin/sh\ncat <<'EOF'\n" + out + "\nEOF\nexit 0\n")
                     tool.chmod(0o755)
                     self.assertEqual(-1, osv_gate.scan(str(tool), lock)[0])
+            # At exit 1 (vulnerabilities found) a report that cannot be read is one that cannot be trusted (D-247, F8).
+            tool.write_text("#!/bin/sh\necho 'garbage'\nexit 1\n")
+            self.assertEqual(-2, osv_gate.scan(str(tool), lock)[0])
             mixed = '{"results": [{"packages": [{"vulnerabilities": [{"id": "X"}]}]}, {"packages": null}]}'
             tool.write_text(f"#!/bin/sh\necho '{mixed}'\nexit 0\n")
             self.assertEqual(1, osv_gate.scan(str(tool), lock)[0])
         # Nesting too deep for the JSON reader is a RecursionError, read as a report that cannot be read (TS7).
         self.assertEqual((0, False), osv_gate.report_count("[" * 100000))
+        # A number too long for int() is a ValueError, not a JSONDecodeError (Python 3.11 and later): also a report that
+        # cannot be read (D-247, F9), never a crash.
+        self.assertEqual((0, False), osv_gate.report_count('{"results": [' + "1" * 5000 + "]}"))
 
     def test_strict_main_fails_an_unreadable_report_and_an_untrusted_exit_1(self):
         saved_shipped, saved_scanner, saved_env = osv_gate.SHIPPED, osv_gate.scanner, osv_gate.os.environ.get("OSV_STRICT")

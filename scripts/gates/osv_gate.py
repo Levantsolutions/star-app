@@ -85,8 +85,9 @@ def scan(tool: str, lockfiles: list) -> tuple[int, str]:
     # The report is read first: a vulnerability it lists fails, whatever the exit (review A9). OSV-Scanner exits 0
     # with nothing found and 1 with vulnerabilities found; any other exit is an error (D-243: an error's JSON can hold
     # no results, which read as none found), and exit 1 with none listed is a report that cannot be trusted (-2).
-    # A report that cannot be read, or any part of it not of the expected shape, means the scan could not run, at any
-    # exit (D-243 re-verify H1: an exit-0 report cut off, empty or of another shape read as none found).
+    # A report that cannot be read, or any part of it not of the expected shape, means the scan could not run at every
+    # exit but 1 (D-243 re-verify H1: an exit-0 report cut off, empty or of another shape read as none found); at exit 1
+    # it lists none, so it is a report that cannot be trusted (-2) and fails in every mode (D-247, F8).
     found, readable = report_count(run.stdout)
     if found:
         return found, ""
@@ -104,7 +105,7 @@ def report_count(text: str) -> tuple[int, bool]:
     are counted in the parts of that shape, so one that can be read fails even beside a part that cannot."""
     try:
         report = json.loads(text)
-    except (json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):  # JSONDecodeError is a ValueError, and so is a number too long to read (D-247)
         return 0, False
     results = report.get("results") if isinstance(report, dict) else None
     if not isinstance(results, list):
