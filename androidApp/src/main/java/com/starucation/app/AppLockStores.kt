@@ -133,8 +133,9 @@ class AppLockStores internal constructor(
     /**
      * The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). No window is told
      * (D-230): nothing sealed is left to lock, so a told window would lock nothing (it locks only a sealed session), and
-     * locking it would make its unlock find no session and wipe what sign-out wipes. Another window still showing the
-     * session has the same ended token: its next request gets its own 401 and keeps its work, as on main.
+     * locking it would make its unlock find no session and wipe what sign-out wipes. After a 401, another window still
+     * showing the session normally has the same ended token: its next request gets its own 401 and keeps its work, as on
+     * main; until then its lock is the screen-only one (a HANDOFF low).
      */
     fun sessionGone() {
         savedSealed = false
