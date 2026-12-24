@@ -213,6 +213,23 @@ class AppLockWindowsTest {
     }
 
     @Test
+    fun aWindowStillStartingHoldsNoKeyWhenTheLastShownWindowCloses() {
+        // D-249's rule, pinned (the liaison's L-1 on #222, mutant S7): a window still starting is not a key holder. A shows
+        // the sealed session; B's start read hangs (its IO held). A closes for good: the key closes, and B, once its read
+        // runs, lands on its lock, never on the session through a key no window shows.
+        val fake = LockFake(session, sealed = true, open = true)
+        val (a, aStore) = closable(fake)
+        assertIs<Screen.Signed>(a.screen.value)
+        val io = HeldIo()
+        val (b, _) = closable(fake, io)
+        assertEquals(Screen.Starting, b.screen.value, "B's start is still reading")
+        aStore.clear(); idle()
+        assertFalse(fake.open, "no window shows the session: the key closes")
+        repeat(3) { io.release(); idle() }
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value, "B lands on its lock")
+    }
+
+    @Test
     fun aStartsResealWhoseWindowClosedClosesTheKeyItOpened() {
         // D-263 (the liaison's L1 on #218): a window starts on a session saved before the lock was bound to a key; the
         // start's read reseals it under a new key, and the window closes for good while that read runs on the IO threads.
