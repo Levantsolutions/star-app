@@ -88,6 +88,11 @@ Open or blocked, and why:
   - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped, or the window locks if it already shows the session (D-230), and its button asks again (D-217; fails safe).
   - two windows on the lock, one unlocks and its reseal turns the lock off (a lock choice reset): the other window's button then finds the key gone and signs in again, wiping what sign-in again wipes (fails safe; as on main for two windows locked apart, now more likely as one lock locks both; D-227).
 
+Steps for every Compose upgrade (with D-228's private-field checks; from session B's D-244, #208):
+- PrivateFieldsTest pins IME_FLAG_NO_FULLSCREEN and IME_FLAG_NO_EXTRACT_UI on private fields: both must still pass.
+- No text field may start a drag of its selected text. No test pins this: recheck it in the new foundation sources (search them for `startDragAndDrop` and `dragAndDropSource`), as D-244 did for 1.11.4.
+- No private field may use `TextFieldState` (the drop target); PrivateCutTest's source test pins this.
+
 Owner items (only the owner can do these):
 
 - Answer the rest of the upgrade question: AGP 9, Gradle 9.6, Kotlin, compileSdk 37 and later BOMs. Compose 2026.06.01 is done (#200, D-228), which unblocked #173 and #174.
