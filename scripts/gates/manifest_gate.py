@@ -162,14 +162,75 @@ def merged_problems(manifest: str) -> list:
     return out
 
 
+_SHELL = re.compile(r"(?<![\w.])fun\s+SignedShell\s*\(")
+_SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
+# D-270 (dead code): a block whose head makes it conditional or never run: `if (...)`, `else`, `when (...)`, a loop, a
+# `catch`, a `?.let`-style call on a value that may be null, a local function, or a lambda given a name or a value
+# (`val f = {`, `= {`); read on the last 300 characters before its `{` (bounded, so linear).
+_DEAD_HEAD = re.compile(r"(?:\b(?:if|while|for|when|catch)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo"
+                        r"|\?\.\s*\w+|\bfun\s+[\w.<>]+\s*\([^()]*\)(?:\s*:\s*[\w.<>?]+)?|=|->)\s*\Z")
+
+
+def _close(text: str, i: int, opener: str, closer: str) -> int:
+    """The index of the [closer] that matches the [opener] at [i] in blanked text, or -1 (one pass, linear)."""
+    depth = 0
+    for k in range(i, len(text)):
+        if text[k] == opener:
+            depth += 1
+        elif text[k] == closer:
+            depth -= 1
+            if depth == 0:
+                return k
+    return -1
+
+
+def secure_calls(source: str) -> tuple[list, list]:
+    """SignedShell's SecureWindow() calls that always run, as (start, end) in [source], and the problems (D-270, F12,
+    R12, REG-5, dead code). Read on the blanked text (comments, then string text; same length, so places hold): the
+    one declaration, its body brace-matched (a nested block closing at its indent no longer ends it), linear in the
+    file's length. A call counts when it stands as a statement (after a line start, `;` or `{`) and no enclosing block
+    is conditional or never run (`_DEAD_HEAD`); a block of a call that runs its lambda (`run {`, `Box {`) or a
+    template's `${...}` (after `$`, which no head ends in) is no condition. Spaces or a comment between the parentheses are a call."""
+    b = strings_blanked(code_only(source))
+    decls = list(_SHELL.finditer(b))
+    if not decls:
+        return [], ["MainActivity.kt: SignedShell not found"]
+    if len(decls) > 1:
+        return [], ["MainActivity.kt: more than one SignedShell, so the gate cannot tell which runs (fail closed)"]
+    params_end = _close(b, decls[0].end() - 1, "(", ")")
+    open_at = b.find("{", params_end) if params_end >= 0 else -1
+    if open_at < 0 or not re.fullmatch(r"\s*(?::\s*[\w.<>?]+\s*)?", b[params_end + 1:open_at]):
+        return [], ["MainActivity.kt: SignedShell's body not found (a block body is needed)"]
+    end = _close(b, open_at, "{", "}")
+    if end < 0:
+        return [], ["MainActivity.kt: SignedShell's body is not closed"]
+    calls, stack, k = [], [], open_at + 1
+    found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
+    while k < end:
+        c = b[k]
+        if c == "{":
+            stack.append(k)
+        elif c == "}":
+            if stack:
+                stack.pop()
+        elif k in found:
+            m = found[k]
+            lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
+            line = b[max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1):k]
+            dead = line.strip() != "" or any(_DEAD_HEAD.search(b[max(0, q - 300):q]) for q in stack)
+            if not dead:
+                calls.append((m.start(), m.end()))
+        k += 1
+    return calls, []
+
+
 def signed_shell_problems(source: str) -> list:
-    """SignedShell must call SecureWindow() in its code (D-243: a comment or a string naming it is not a call), read with
-    the shared reader: comments blanked, then string text blanked."""
-    source = strings_blanked(code_only(source))
-    m = re.search(r"fun SignedShell\([^)]*\)[^{]*\{(.*?)\n    \}\n", source, re.S)
-    if not m:
-        return ["MainActivity.kt: SignedShell not found"]
-    if not re.search(r"(?<![\w.])SecureWindow\(\s*\)", m.group(1)):
+    """SignedShell must call SecureWindow() in its code, a call that always runs (D-243: a comment or a string naming
+    it is not a call; D-270: nor one under a condition, in a block never run or in a lambda never called)."""
+    calls, problems = secure_calls(source)
+    if problems:
+        return problems
+    if not calls:
         return ["MainActivity.kt: SignedShell must call SecureWindow() (FLAG_SECURE for a real session, D-138)"]
     return []
 
@@ -198,10 +259,22 @@ def self_test(manifest: str, read_xml, source: str) -> list:
                                                     '<certificates src="system" /><certificates src="user" />')),
         "debug overrides": caught(reader=swap_xml("networkSecurityConfig", "</network-security-config>",
                                                   "<debug-overrides /></network-security-config>")),
-        "SecureWindow removed": bool(signed_shell_problems(re.sub(r"\n\s*SecureWindow\(\)", "", source))),
-        "SecureWindow only in a comment": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r"\n\1// SecureWindow()", source))),
-        "SecureWindow only in a string": bool(signed_shell_problems(re.sub(r"\n(\s*)SecureWindow\(\)", r'\n\1val s = "SecureWindow()"', source))),
     }
+    # D-270 (REG-5): each regression is made at the calls the reader found, however they are written (`SecureWindow( )`,
+    # a comment between the parentheses, in a lambda or a template), so a valid call is no false failure.
+    spans = secure_calls(source)[0]
+
+    def at_calls(new: str) -> str:
+        out = source
+        for start, end in reversed(spans):
+            out = out[:start] + new + out[end:]
+        return out
+    for name, new in (("SecureWindow removed", ""), ("SecureWindow only in a comment", "/* SecureWindow() */"),
+                      ("SecureWindow only in a string", '"SecureWindow()"'),
+                      ("SecureWindow under if (false)", "if (false) {\nSecureWindow()\n}"),
+                      ("SecureWindow under if (BuildConfig.DEBUG)", "if (BuildConfig.DEBUG) {\nSecureWindow()\n}"),
+                      ("SecureWindow in a lambda never called", "val unused = {\nSecureWindow()\n}")):
+        cases[name] = bool(spans) and bool(signed_shell_problems(at_calls(new)))
     return [f"self-test: the gate no longer catches: {name}" for name, ok in cases.items() if not ok]
 
 

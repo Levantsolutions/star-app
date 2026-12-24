@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import pathlib
+import re
 import inspect
 import io
 import os
@@ -1565,6 +1566,81 @@ class D270TemplatesTest(unittest.TestCase):
         word = "الأسرة"
         code, out = run_main(strings_gate, {"androidApp/src/main/kotlin/C.kt": f'val A = "{word[:3]}"\nval B = "{word[3:]}"\nval s = "$A$B"\n'})
         self.assertIn("androidApp/src/main/kotlin/C.kt: contains الأسرة", out)
+
+
+class D270SignedShellTest(unittest.TestCase):
+    """D-270 (Manifest: REG-5, dead code, F12, R12): SecureWindow() is a call that always runs in SignedShell's
+    brace-matched body; the self-test makes its regressions at the calls found; linear in the file's length."""
+
+    OK = ("        SecureWindow()", "        SecureWindow( )", "        SecureWindow(/* why */)", "        run { SecureWindow() }",
+          '        val s = "${SecureWindow()}"', "        Box {\n            SecureWindow()\n        }",
+          "        SecureWindow(); val a = 1", "        try {\n            SecureWindow()\n        } finally { }")
+    DEAD = ("        if (false) SecureWindow()", "        if (false) {\n            SecureWindow()\n        }",
+            "        if (BuildConfig.DEBUG) {\n            SecureWindow()\n        }", "        val f = {\n            SecureWindow()\n        }",
+            "        fun local() {\n            SecureWindow()\n        }", "        when (x) {\n            1 -> SecureWindow()\n        }",
+            "        x?.let {\n            SecureWindow()\n        }", "        if (a) { } else {\n            SecureWindow()\n        }",
+            "        for (i in l) {\n            SecureWindow()\n        }", "        while (x) {\n            SecureWindow()\n        }",
+            "        false && SecureWindow()", "        x.SecureWindow()", "        // SecureWindow()", '        val s = "SecureWindow()"',
+            "        if (x) when (y) {\n            else -> { SecureWindow() }\n        }",
+            "        if (f(g(x))) {\n            SecureWindow()\n        }", "        x\n            .SecureWindow()")
+
+    @staticmethod
+    def shell(body: str, extra: str = "") -> str:
+        return f"class A {{\n    @Composable\n    private fun SignedShell(s: S, look: L) {{\n{body}\n    }}\n{extra}}}\n"
+
+    def test_calls_that_run_pass_and_dead_ones_fail(self):
+        for body in self.OK:
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+        for body in self.DEAD:
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+
+    def test_the_body_is_brace_matched(self):
+        # F12: a nested block closing at the body's own indent no longer ends it.
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        if (x) {\n    }\n        SecureWindow()")))
+        self.assertEqual([], manifest_gate.signed_shell_problems(self.shell('        val s = "}"\n        SecureWindow()')))
+        self.assertIn("must call", manifest_gate.signed_shell_problems(self.shell("        a()", "    fun b() {\n        SecureWindow()\n    }\n"))[0])
+        for source, why in ((self.shell("        SecureWindow()", "    private fun SignedShell(x: Int) { }\n"), "more than one"),
+                            ("class A { fun Other() { SecureWindow() } }", "not found"),
+                            ("class A { fun SignedShell() = SecureWindow() }", "body not found"),
+                            ("class A { fun SignedShell() = run { SecureWindow() } }", "body not found"),
+                            ("class A { fun SignedShell() { SecureWindow()", "not closed"),
+                            ("class A { fun SignedShell(): Unit { SecureWindow() } }", None)):
+            with self.subTest(source=source):
+                got = manifest_gate.signed_shell_problems(source)
+                self.assertEqual([], got) if why is None else self.assertIn(why, " ".join(got))
+
+    def test_the_self_test_takes_valid_calls(self):
+        manifest = common.read_text(manifest_gate.MAIN)
+        reader = lambda app, attr, out: manifest_gate.xml_ref(app, attr, "AndroidManifest.xml", out)
+        for body in self.OK:
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.self_test(manifest, reader, self.shell(body)))
+
+    def test_the_self_test_makes_the_dead_cases(self):
+        manifest = common.read_text(manifest_gate.MAIN)
+        reader = lambda app, attr, out: manifest_gate.xml_ref(app, attr, "AndroidManifest.xml", out)
+        saved = manifest_gate._DEAD_HEAD
+        manifest_gate._DEAD_HEAD = re.compile(r"(?!)")  # the dead-code rule lost: the self-test must say so
+        try:
+            got = " ".join(manifest_gate.self_test(manifest, reader, self.shell("        SecureWindow()")))
+        finally:
+            manifest_gate._DEAD_HEAD = saved
+        for name in ("under if (false)", "under if (BuildConfig.DEBUG)", "in a lambda never called"):
+            self.assertIn(f"SecureWindow {name}", got)
+
+    def test_linear(self):
+        import time
+        sources = (self.shell("        SecureWindow()") + "fun SignedShell(" * 5000,
+                   self.shell("        SecureWindow()\n" + "        run {\n" * 5000),
+                   self.shell("        run { SecureWindow() }\n" * 3000),
+                   self.shell("        if (x) {\n" * 3000 + "        SecureWindow()\n" + "        }\n" * 3000),
+                   "fun SignedShell(" + "(" * 5000)
+        for source in sources:
+            start = time.monotonic()
+            manifest_gate.signed_shell_problems(source)
+            self.assertLess(time.monotonic() - start, 2.0)
 
 
 if __name__ == "__main__":
