@@ -47,6 +47,12 @@ abstract class RealScreensTalkBackOrderTest(private val rtl: Boolean, private va
 
     @Test fun feeReview() = pages("fee review", RealScreens.feeReview)
 
+    @Test fun signingList() = pages("signing list", RealScreens.signingList)
+
+    @Test fun signingPage() = pages("signing page", RealScreens.signingPage)
+
+    @Test fun signingFill() = pages("signing fill", RealScreens.signingFill)
+
     @Test fun inboxList() = pages("inbox list", RealScreens.inboxList)
 
     @Test fun inboxThread() = pages("inbox thread", RealScreens.inboxThread)

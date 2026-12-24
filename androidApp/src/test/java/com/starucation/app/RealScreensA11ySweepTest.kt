@@ -43,6 +43,12 @@ abstract class RealScreensA11ySweepTest(private val rtl: Boolean, private val fo
 
     @Test fun feeReview() = sweep("fee review", RealScreens.feeReview)
 
+    @Test fun signingList() = sweep("signing list", RealScreens.signingList)
+
+    @Test fun signingPage() = sweep("signing page", RealScreens.signingPage)
+
+    @Test fun signingFill() = sweep("signing fill", RealScreens.signingFill)
+
     @Test fun inboxList() = sweep("inbox list", RealScreens.inboxList)
 
     @Test fun inboxThread() = sweep("inbox thread", RealScreens.inboxThread)

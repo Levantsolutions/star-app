@@ -69,9 +69,9 @@ What the app does now, by area. Everything below is merged on main since 15 Dec 
 
 Open or blocked, and why:
 
-- **#173 (D-200, signing) and #174 (D-201, inbox): Blocked under the owner's upgrade question.**
-  - Their TalkBack cases need a newer Compose. BOM 2026.06.01 builds on AGP 8.13.2, but it breaks 3 private-field Cut tests and moves 506 screenshots. Newer BOMs need AGP 9.1 and compileSdk 37.
-  - No upgrade work until the owner answers.
+- **#173 (D-200, signing) and #174 (D-201, inbox): unblocked by #200 (D-228, Compose BOM 2026.06.01, the owner's approval).**
+  - Their TalkBack off-tree finding (Arabic at 200% and side-on: signing page and fill, inbox compose) is gone on Compose 1.11.4, with the check unchanged; every case runs and passes (the D-200 and D-201 rows). The TalkBack device-round items stay.
+  - Still the owner's: AGP 9, compileSdk 37 and later BOMs (2026.08.00 and later need AGP 9.1).
 - **D-223** (unlock waits counted; another window's lock never makes an unlock wipe): this PR: four review rounds, the last clean; gates and the full build passed.
 - **D-222, parked:** the gate's reader as its only reading.
   - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
@@ -91,7 +91,7 @@ Open or blocked, and why:
 
 Owner items (only the owner can do these):
 
-- Answer the upgrade question: AGP 9, Gradle 9.6, Kotlin, Compose. This unblocks #173 and #174.
+- Answer the rest of the upgrade question: AGP 9, Gradle 9.6, Kotlin, compileSdk 37 and later BOMs. Compose 2026.06.01 is done (#200, D-228), which unblocked #173 and #174.
 - Run the device test round in HANDOFF's known issues (app lock on Android 9/10 and 14, TalkBack, Android 16 rendering), on a Dev build when you ask for one.
   - D-228 (Compose 1.11), Unverified until the device round:
     - a private field's text menu shows only Paste and Select all (no Cut, Copy, Translate or other apps, no suggested actions);
@@ -230,6 +230,9 @@ from `childNamePattern` (`ChildNames.kt`); amounts from `RealScreensTalkBackOrde
 (D-202), so "#165" in a comment is fine.
 Session note (23 Dec): this session stopped near its context limit after #162; the next session starts from main.
 Device round additions: TalkBack at 200% text and on a phone on its side (D-187); a sheet closes by dragging its handle (D-182).
+Device round (D-200, the liaison): swipe through signing's page and fill with TalkBack, English and Arabic, at 200% text
+and on a phone on its side; it must never stop on words below the screen's end, and must read "You've viewed every page"
+in order before the consent tick.
 Also: the pupil rows just above Attendance's save bar still toggle by touch (D-187, the bar is now a surface and takes
 touches on its padding); after a TalkBack scroll back to the top of Today the refresh arrow does not stay half pulled
 (D-189); the top bar's buttons answer as before (D-189).
