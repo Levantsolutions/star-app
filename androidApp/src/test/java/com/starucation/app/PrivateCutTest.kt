@@ -2,7 +2,15 @@ package com.starucation.app
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -21,6 +29,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -28,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.starucation.app.ui.components.PrivateTextInput
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +58,17 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], application = Application::class, qualifiers = "en-w412dp-h915dp-xhdpi")
 class PrivateCutTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    // The Robolectric sandbox keeps Compose's flags from one test to the next (D-228 hardening): each test leaves them
+    // as it found them.
+    @OptIn(ExperimentalFoundationApi::class)
+    private val flagsBefore = ComposeFoundationFlags.isSmartSelectionEnabled to ComposeFoundationFlags.isNewContextMenuEnabled
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @After
+    fun theSharedFlagsAreAsTheTestFoundThem() {
+        assertEquals(flagsBefore, ComposeFoundationFlags.isSmartSelectionEnabled to ComposeFoundationFlags.isNewContextMenuEnabled)
+    }
 
     private fun clipboard() = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
 
@@ -147,8 +169,14 @@ class PrivateCutTest {
     @Test
     fun smartSelectionIsOffFromTheAppsStart() {
         // D-228 review (medium): no selected text goes to the text classifier or to text-processing apps.
-        com.starucation.app.ui.components.TextPrivacy.apply()
-        assertTrue(!androidx.compose.foundation.ComposeFoundationFlags.isSmartSelectionEnabled)
+        val before = ComposeFoundationFlags.isSmartSelectionEnabled
+        try {
+            ComposeFoundationFlags.isSmartSelectionEnabled = true
+            com.starucation.app.ui.components.TextPrivacy.apply()
+            assertTrue(!ComposeFoundationFlags.isSmartSelectionEnabled)
+        } finally {
+            ComposeFoundationFlags.isSmartSelectionEnabled = before // the sandbox shares the flag with later tests
+        }
         val app = listOf("src/main", "androidApp/src/main").map { java.io.File(it) }.first { it.exists() }
             .resolve("java/com/starucation/app/StarApplication.kt").readText()
         val onCreate = app.substringAfter("override fun onCreate() {")
@@ -193,6 +221,79 @@ class PrivateCutTest {
         field.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("One has asthma")) }
         compose.waitForIdle()
         assertEquals("One has asthma", value())
+    }
+
+    /** Records the items of every text menu shown under it, as Compose 1.11's menu hands them to the phone. */
+    private class RecordingMenu : TextContextMenuProvider {
+        val shown = mutableListOf<List<Any>>()
+
+        override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+            shown += dataProvider.data().components.map { it.key }
+            awaitCancellation()
+        }
+    }
+
+    /** Right-clicks a word in a field holding [words], private or not, and gives the keys of the menu it showed. */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun menuShownOn(private: Boolean, words: String): List<Any> {
+        val menu = RecordingMenu()
+        var value by mutableStateOf(words)
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
+                CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides menu, LocalTextContextMenuDropdownProvider provides menu) {
+                    if (private) {
+                        PrivateTextInput(value, { value = it }) { guarded ->
+                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
+                        }
+                    } else {
+                        OutlinedTextField(value, { value = it }, modifier = Modifier.semantics { contentDescription = "field" })
+                    }
+                }
+            }
+        }
+        // A right click opens the menu as a mouse does (a long press opens the phone's magnifier, which Robolectric
+        // cannot draw); the items are the same, read from the same data.
+        val field = compose.onNodeWithContentDescription("field")
+        field.select(0, words.length)
+        compose.waitForIdle()
+        field.performMouseInput { rightClick(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
+        compose.waitForIdle()
+        return menu.shown.lastOrNull() ?: error("no text menu was shown")
+    }
+
+    private fun names(keys: List<Any>): String {
+        val k = TextContextMenuKeys
+        val known = mapOf(k.CutKey to "Cut", k.CopyKey to "Copy", k.PasteKey to "Paste", k.SelectAllKey to "Select all", k.AutofillKey to "Autofill")
+        return keys.joinToString { known[it] ?: it.toString() }
+    }
+
+    /** Runs [check] with Compose 1.11's menu on and a text to paste, leaving both as they were. */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun withTheMenu(check: () -> Unit) {
+        val before = ComposeFoundationFlags.isNewContextMenuEnabled
+        ComposeFoundationFlags.isNewContextMenuEnabled = true
+        try {
+            clipboard().setPrimaryClip(android.content.ClipData.newPlainText("", "pasted words"))
+            check()
+        } finally {
+            ComposeFoundationFlags.isNewContextMenuEnabled = before
+            clipboard().clearPrimaryClip()
+        }
+    }
+
+    @Test
+    fun aPrivateFieldsMenuAsShownHoldsOnlyPasteAndSelectAll() = withTheMenu {
+        // D-228 hardening: end to end, the filter reaches the field's own menu (Compose 1.11's, not LocalTextToolbar).
+        val shown = menuShownOn(private = true, words = "Child One has asthma")
+        assertTrue(shown.all { it === TextContextMenuKeys.PasteKey || it === TextContextMenuKeys.SelectAllKey }, names(shown))
+        assertTrue(TextContextMenuKeys.PasteKey in shown, "Paste still works: ${names(shown)}")
+    }
+
+    @Test
+    fun anOrdinaryFieldsMenuAsShownHoldsCutAndCopy() = withTheMenu {
+        // The control in the same setup: the recording sees the real menu, so a filter that stopped working would show.
+        val shown = menuShownOn(private = false, words = "Child One has asthma")
+        assertTrue(TextContextMenuKeys.CutKey in shown && TextContextMenuKeys.CopyKey in shown, names(shown))
     }
 
     @Test
