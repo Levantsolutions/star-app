@@ -158,12 +158,57 @@ class SessionSealTest {
     }
 
     /** A checkout entry as the app stores it, carried across a change of data key (D-154). */
-    private class Held(val seal: () -> SessionSeal) : SessionSeal.Carried {
+    private open class Held(val seal: () -> SessionSeal) : SessionSeal.Carried {
         var stored: String? = null
+        override val name = "checkout:held"
         override fun takeOut(): String? = stored?.let { seal().copyFromStore("checkout:held", it) }
         override fun putBack(plain: String?) {
             stored = plain?.let { seal().copyToStore("checkout:held", it) }
         }
+        override fun putBackSealed(sealed: String?) { stored = sealed }
+    }
+
+    /** As [Held], with another window's lock landing just before each put-back (D-261). */
+    private class ClosedBeforePutBack(seal: () -> SessionSeal, val lock: LockLayer) : Held(seal) {
+        override fun putBack(plain: String?) { lock.close(); super.putBack(plain) }
+        override fun putBackSealed(sealed: String?) { lock.close(); super.putBackSealed(sealed) }
+    }
+
+    @Test
+    fun aCloseJustAfterTheNewKeysHoldKeepsTheSessionAndTheCheckoutSealed() {
+        // D-261 (cold review 3): another window's lock lands right after the hold, while the offline copy is cleared, one
+        // thread: the session is still stored sealed and the checkout kept sealed (nothing was left to seal after the hold).
+        lateinit var carrying: SessionSeal
+        val held = Held { carrying }
+        carrying = SessionSeal(lock, held) { offlineCleared++; lock.close() }
+        held.stored = "{ref}"
+        val session = carrying.session(wanted = true, name = "sessions", text = "{token}")
+        assertTrue(session.sealed, "the session is still sealed, not stored in the clear")
+        assertTrue(lock.active(), "the layer stays on")
+        val stored = assertNotNull(held.stored, "the checkout is kept")
+        assertTrue(lock.isSealed(stored))
+        assertTrue(lock.open(lock.unlockCipher()))
+        assertEquals("{ref}", carrying.copyFromStore("checkout:held", stored))
+        assertEquals("{token}", carrying.sessionFromStore("sessions", session.text))
+    }
+
+    @Test
+    fun aCloseAfterTheNewKeyStillKeepsTheCheckoutSealedUnderIt() {
+        // D-261 (D-249's L-c): a sign-in makes a new data key while a checkout is held in the clear; another window's lock
+        // closes the key before the checkout is stored again. It is kept, sealed under the new key, and opens at the unlock.
+        lateinit var carrying: SessionSeal
+        val held = ClosedBeforePutBack({ carrying }, lock)
+        carrying = SessionSeal(lock, held) { offlineCleared++ }
+        held.stored = "{ref}" // kept while the lock was off
+        val session = carrying.session(wanted = true, name = "sessions", text = "{token}")
+        assertTrue(session.sealed, "the session is sealed")
+        assertFalse(lock.isOpen(), "the other window's lock closed the key")
+        val stored = assertNotNull(held.stored, "the checkout is kept")
+        assertTrue(lock.isSealed(stored), "sealed, not in the clear")
+        assertFalse(stored.contains("{ref}"))
+        assertTrue(lock.open(lock.unlockCipher()), "the unlock")
+        assertEquals("{ref}", carrying.copyFromStore("checkout:held", stored), "it opens under the session's key")
+        assertEquals("{token}", carrying.sessionFromStore("sessions", session.text))
     }
 
     @Test
