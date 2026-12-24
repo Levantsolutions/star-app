@@ -21,7 +21,9 @@ import kotlin.concurrent.withLock
 internal class SessionSaves(private val lock: ReentrantLock) {
     /** Hashes of the tokens of the current generation, and of every generation already ended. */
     private val current = HashSet<String>()
-    private val ended = HashSet<String>()
+    // Read without the lock by [live] (the main thread asks it at a start and an unlock, D-230): never made to wait behind
+    // a save's sealing or a wipe's file deletes. Written only under the lock.
+    private val ended: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Counts [token] in the current generation, unless it was ended: then false, and it stays ended. */
     fun note(token: String): Boolean = lock.withLock {
@@ -30,7 +32,7 @@ internal class SessionSaves(private val lock: ReentrantLock) {
     }
 
     /** True while [token]'s session has not been wiped: the checkouts of a wiped session are neither read nor written (D-154). */
-    fun live(token: String): Boolean = lock.withLock { key(token) !in ended }
+    fun live(token: String): Boolean = key(token) !in ended
 
     /** Runs [write] under the account lock only while [token]'s session has not been wiped; true when it ran. */
     fun save(token: String, write: () -> Unit): Boolean = lock.withLock {

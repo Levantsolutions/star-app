@@ -279,7 +279,8 @@ class AppGraph internal constructor(
         session?.let(::claimAccount)
         // The lock choice is claimed under the account lock, as every save's claim is, so a wipe never runs half way
         // through it (D-214, the D-209 re-verifier's low).
-        session?.let { saves.note(it.token); accountLock.withLock { sessionLock.claimChoiceAtStart(it) } }
+        // Only while the token is live, checked under the account lock with the wipes (D-229 RV-1).
+        session?.let { saves.note(it.token); accountLock.withLock { if (saves.live(it.token)) sessionLock.claimChoiceAtStart(it) } }
         // Off the main thread at the start: a session saved before the lock was bound to a key (or before the choice
         // changed) is sealed, or opened, to match the lock now (D-142).
         if (session != null) sessionLock.resealIfNeeded(session, ::saveSession)
@@ -356,7 +357,8 @@ class AppGraph internal constructor(
      * moved: the earlier key may have been another school's account). Under the account lock with the wipes.
      */
     private fun claimAccount(s: SchoolSession) = accountLock.withLock {
-        if (!AccountScope.isScoped(s)) return@withLock
+        // Only for a live token (D-229 RV-1): a read whose session was wiped since claims nothing of the wiped account.
+        if (!AccountScope.isScoped(s) || !saves.live(s.token)) return@withLock
         runCatching { AccountKeys.claim(context.getSharedPreferences("ui", Context.MODE_PRIVATE), s) }
         val earlier = stableHash(AccountScope.earlierOwner(s))
         runCatching { if (offline.read("owner") == earlier) offline.clear() }
@@ -370,9 +372,14 @@ class AppGraph internal constructor(
     override fun offlineStore(s: SchoolSession): OfflineStore {
         val owner = stableHash(AccountScope.owner(s))
         try {
-            if (offline.read("owner") != owner) {
-                offline.clear()
-                offline.write("owner", owner)
+            // Under the account lock with the wipes, and only for a live token (D-229 RV-1): a read whose session was
+            // wiped since never claims the copy for the wiped account.
+            accountLock.withLock {
+                if (!saves.live(s.token)) return NoOfflineCopy
+                if (offline.read("owner") != owner) {
+                    offline.clear()
+                    offline.write("owner", owner)
+                }
             }
         } catch (ignored: SecureStore.Unavailable) {
             // The store refused an unprotected key (D-139): no offline copy this run, reading needs the network.
@@ -382,7 +389,7 @@ class AppGraph internal constructor(
         // (owner gone) or after another account signed in writes nothing and reads nothing.
         return object : OfflineStore {
             // One lock with the wipe, so a write can never land between the owner check and a sign-out's clear.
-            private fun mine() = offline.read("owner") == owner
+            private fun mine() = saves.live(s.token) && offline.read("owner") == owner
             // With the app lock on, each copy is sealed under its key too (D-142): unreadable and not written while locked.
             override fun read(name: String) = accountLock.withLock {
                 if (mine()) offline.read("copy:$name")?.let { raw -> sessionLock.copyFromStore("copy:$name", raw) } else null
@@ -407,6 +414,8 @@ class AppGraph internal constructor(
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = runCatching {
         val owner = stableHash(AccountScope.owner(s))
         accountLock.withLock {
+            // Only for a live token (D-229 RV-1), as every later call checks.
+            if (!saves.live(s.token)) return@runCatching CheckoutMemory.None
             if (checkouts.read("owner") != owner) {
                 checkouts.clear()
                 checkouts.write("owner", owner)

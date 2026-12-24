@@ -69,6 +69,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
     // the key, counted, with no tell; a sign-out turns the layer off, counted too.
     override fun clearSession(token: String) {
         clearedFor += token
+        dead += token // as the real wipeToken: the token is no longer live
         if (saved?.token == token) { saved = null; sealed = false; open = false; closeCount++ }
     }
     override fun signOut(s: SchoolSession) { saved = null; sealed = false; open = false; closeCount++ }

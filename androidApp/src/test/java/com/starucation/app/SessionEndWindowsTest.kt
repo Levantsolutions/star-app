@@ -593,6 +593,41 @@ class SessionEndWindowsTest {
         assertIs<Screen.Locked>(a.screen.value)
     }
 
+    private fun store(name: String) = SecureStore(app, name) { SecureStore.OpenedKeyset(key, usingKeystore = true) }
+
+    @Test
+    fun aReadWhoseTokenWasEndedClaimsNothingOfTheAccount() {
+        // D-229 RV-1: a read lands after its session's token was ended (here a 401 for it that found another key beside
+        // the session, so the session stays on disk): the lock choice, the offline copy and the checkouts are not claimed.
+        freshStore()
+        val g = graph()
+        g.saveSession(real(g, "token-1"))
+        store("session").write("session-key", "another")
+        g.clearSession("token-1")
+        assertTrue(!g.sessionLock.sessionLive("token-1"), "ended")
+        val ui = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        ui.edit().clear().commit()
+        val read = g.savedSession()
+        assertEquals("token-1", read?.token, "still on disk")
+        assertNull(ui.getString("appLock.owner", null), "the lock choice is not claimed")
+        g.offlineStore(read!!).write("today", "made-up")
+        assertNull(store("offline").read("owner"), "the offline copy is not claimed")
+        assertNull(store("offline").read("copy:today"))
+        g.checkoutMemory(read).save("made-up")
+        assertNull(store("checkout").read("owner"), "the checkouts are not claimed")
+
+        // A store opened while its token was live writes nothing once the token ends (its every call checks).
+        val live = real(g, "token-2")
+        g.saveSession(live)
+        val copy = g.offlineStore(live)
+        copy.write("today", "made-up")
+        assertEquals("made-up", copy.read("today"), "written while live")
+        store("session").write("session-key", "another")
+        g.clearSession("token-2")
+        copy.write("late", "made-up")
+        assertNull(store("offline").read("copy:late"), "nothing written once the token ended")
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
     }
