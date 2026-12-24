@@ -231,6 +231,18 @@ Phone: Android 13 or later for Recents.
 ### 4.3 Split screen (D-231, D-244)
 See 1.6 step 3 (two lock prompts) and 2.2 step 4 (no drag).
 
+### 4.4 Taps under another app's window (D-262)
+Phone: one on Android 8 to 11 and one on Android 12 or later. A screen dimmer or blue-light filter app, and an app
+with chat heads (a floating bubble), from the store; test data only.
+1. Turn the dimmer on, open a real session and tap a few things (a tab, a list item, Settings). Expected, by design:
+   taps that pass through the dimmer's window do nothing in a real session (the trade-off for D-262). Note how it feels
+   and whether the person would know why.
+2. With the dimmer on, open the demo and Welcome. Expected: taps work (they are not filtered).
+3. Turn the dimmer off. Expected: taps in the real session work again at once.
+4. With a chat head showing over part of the screen, tap the parts not under it. Expected: they work (a window only
+   partly covered is not filtered); tap through the bubble itself: nothing reaches the app.
+5. Report: which apps and Android versions blocked taps, and whether a note in the app would be wanted.
+
 ## 5. Push and notifications
 
 No device-only check for push or notifications is recorded in the repository today. RUNBOOK step 3 records that the
