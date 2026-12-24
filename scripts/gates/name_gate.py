@@ -44,6 +44,15 @@ def binary_contains_word(data: bytes) -> bool:
     return _contains(data.decode("latin-1")) or _contains(data.replace(b"\x00", b"").decode("latin-1"))
 
 
+XML_MARKUP = re.compile(r"<!--.*?-->|<!\[CDATA\[|\]\]>|<[^<>]*>", re.S)
+
+
+def shown_by_markup(text: str) -> str:
+    """An XML file's text as a screen shows it (re-verifier, D-243): tags, comments and CDATA markers read away, and
+    the quotes Android's resource compiler drops (an unescaped `"`), so `foo<b></b>bar` or `foo"b"ar` is one word."""
+    return XML_MARKUP.sub("", text).replace('\\"', "\x00").replace('"', "").replace("\x00", '"')
+
+
 def encoding_problems(path, text: str | None) -> list:
     """A file that is not UTF-8 and not a known binary kind (D-243): every gate would skip it unread."""
     if path.suffix.lower() in BINARY_SUFFIXES or not path.exists():
@@ -76,9 +85,10 @@ def main() -> None:
             if binary_contains_word(data):
                 problems.append(f"binary file contains the earlier name: {rel(path)}")
             continue
-        for n, line in enumerate(text.splitlines(), 1):
-            if contains_word(line):
-                problems.append(f"{rel(path)}:{n}")
+        lines = [n for n, line in enumerate(text.splitlines(), 1) if contains_word(line)]
+        problems += [f"{rel(path)}:{n}" for n in lines]
+        if not lines and path.suffix.lower() == ".xml" and contains_word(shown_by_markup(text)):
+            problems.append(f"{rel(path)}: contains the earlier name once its XML markup is read")
 
     branch = args.branch or subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT,
                                            capture_output=True, text=True).stdout.strip()

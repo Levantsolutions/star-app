@@ -35,9 +35,12 @@ def finish(name: str, problems: list[str]) -> None:
 
 
 _U_ESCAPE = re.compile(r"\\u+([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})")
-_CHAR_REF = re.compile(r"&#(?:[xX][0-9A-Fa-f]{1,8}|\d{1,10});")  # bounded: a longer one is no character
+# Bounded (a longer one is no character), after any leading zeros, which XML allows (`&#0000097;` is `a`).
+_CHAR_REF = re.compile(r"&#(?:[xX]0*[0-9A-Fa-f]{1,8}|0*\d{1,10});")
 # Invisible besides category Cf: the combining grapheme joiner, variation selectors, Hangul fillers, the braille blank.
-_INVISIBLE = re.compile("[\u034f\ufe00-\ufe0f\u115f\u1160\u3164\uffa0\u2800\U000e0100-\U000e01ef]")
+# Also Mongolian free variation selectors and Khmer inherent vowels, which show nothing between letters.
+_INVISIBLE = re.compile("[\u034f\ufe00-\ufe0f\u115f\u1160\u3164\uffa0\u2800\u180b-\u180f\u17b4\u17b5"
+                        "\U000e0100-\U000e01ef]")
 
 
 def decoded(text: str) -> str:

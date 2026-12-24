@@ -30,6 +30,8 @@ class DecodedTest(unittest.TestCase):
         self.assertEqual("plain text, Arabic العائلة", common.decoded("plain text, Arabic العائلة"))
         self.assertEqual("\\uZZZZ", common.decoded("\\uZZZZ"))
         self.assertEqual("a", common.decoded("\\uuuu0061"))  # Java allows any number of u
+        self.assertEqual("ab", common.decoded("&#000000000000097;&#x00000000000062;"))  # leading zeros, as XML reads them
+        self.assertEqual("ab", common.decoded("a\u180b\u17b4b"))
         self.assertEqual("ab", common.decoded("a\u034fb\ufe0f\u3164\u2800"))  # invisible, outside category Cf
         long_ref = "&#" + "9" * 5000 + ";"
         self.assertEqual(long_ref, common.decoded(long_ref))  # no crash on a reference too long to be a character
@@ -97,6 +99,14 @@ class NameGateReadingTest(unittest.TestCase):
                 self.assertTrue(name_gate.contains_word(text))
         self.assertFalse(name_gate.contains_word("abcdefgX, abcd efgh"))
 
+    def test_the_word_split_by_xml_markup_is_found_in_an_xml_file(self):
+        for text in ("<string>abc<b></b>defgh</string>", "<string>abcd<!-- x -->efgh</string>", '<string>abc"d"efgh</string>',
+                     "<string><![CDATA[abcd]]>efgh</string>"):
+            with self.subTest(text=text):
+                self.assertFalse(name_gate.contains_word(text))
+                self.assertTrue(name_gate.contains_word(name_gate.shown_by_markup(text)))
+        self.assertEqual('say "hi"', name_gate.shown_by_markup('<string>say \\"hi\\"</string>'))  # an escaped quote is shown
+
     def test_a_text_file_that_is_not_utf8_fails(self):
         with tempfile.TemporaryDirectory(dir=common.ROOT) as d:
             text = pathlib.Path(d) / "x.kt"
@@ -138,9 +148,14 @@ class PrivacyGateReadingTest(unittest.TestCase):
         self.assertTrue(any("unreadable" in m for m in privacy_gate.catalogue_modules("[libraries]\nx = { version = \"1\" }\n")))
         kts = 'implementation(group = "g.five", name = "e", version = "1")\nimplementation("g.six:f:1")\nimplementation(name = "n", group = "g.seven")'
         self.assertEqual(["g.six:f", "g.five:e", "g.seven:n"], privacy_gate.script_modules(kts))
+        groovy = "implementation 'com.mixpanel.android:mixpanel-android:7.0'\nlibrary(\"m\", \"g.eight\", \"m\")"
+        self.assertEqual(["com.mixpanel.android:mixpanel-android", "g.eight:m"], privacy_gate.script_modules(groovy))
+        self.assertTrue(any("unreadable" in m for m in privacy_gate.catalogue_modules("[libraries]\nx = [\"g:a\"]\n")))
+        self.assertTrue(privacy_gate.BUILD_SCRIPT.search("build.gradle") and privacy_gate.BUILD_SCRIPT.search("settings.gradle.kts"))
 
     def test_a_library_file_in_the_repo_fails(self):
-        for path in ("androidApp/libs/tracker.aar", "libs/x.jar", "src/main/jniLibs/arm64-v8a/libtrack.so", "x.klib", "Y.AAR"):
+        for path in ("androidApp/libs/tracker.aar", "libs/x.jar", "src/main/jniLibs/arm64-v8a/libtrack.so", "x.klib", "Y.AAR",
+                     "classes.dex", "x.apk", "x.aab", "x.dylib"):
             with self.subTest(path=path):
                 self.assertTrue(privacy_gate.library_file_problems([path]))
         self.assertEqual([], privacy_gate.library_file_problems(["gradle/wrapper/gradle-wrapper.jar", "a.kt"]))
@@ -149,6 +164,10 @@ class PrivacyGateReadingTest(unittest.TestCase):
         for sep in ("\u00a0", "\u2009", "\u202f", "\u2011", "\u2014", "\u2212"):
             with self.subTest(sep=hex(ord(sep))):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
+        for sep in ("\t", "  ", " - ", "/", "_"):
+            with self.subTest(sep=repr(sep)):
+                self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
+        self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn
 
 
@@ -192,8 +211,9 @@ class OsvGateReadingTest(unittest.TestCase):
 class WiringTest(unittest.TestCase):
     def test_each_gate_runs_its_fix(self):
         # The helpers above are what each gate's main() calls; a fix left uncalled would pass the tests above.
-        for gate, calls in ((name_gate, ["encoding_problems(path, text)"]), (no_ai_gate, ["file_problems("]),
-                            (privacy_gate, ["catalogue_modules(toml)", "script_modules(", "library_file_problems(",
+        for gate, calls in ((name_gate, ["encoding_problems(path, text)", "contains_word(shown_by_markup(text))"]), (no_ai_gate, ["file_problems("]),
+                            (privacy_gate, ["catalogue_modules(toml)", "catalogue_modules(read_text(other)", "BUILD_SCRIPT.search(p.name)",
+                                            "script_modules(", "library_file_problems(",
                                             "card_numbers(decoded(text))"]),
                             (strings_gate, ["hard_coded_lines(text)", "word in shown"]),
                             (osv_gate, ["if n == 0:"])):

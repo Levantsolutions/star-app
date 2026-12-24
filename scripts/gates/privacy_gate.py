@@ -58,8 +58,12 @@ NAME_GROUP = re.compile(r'''\bname\s*=\s*(["'])([^"']+)\1\s*,\s*group\s*=\s*(["'
 # A build script's named form: implementation(group = "g", name = "a", version = "v") (D-243).
 KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+)"')
 KTS_NAME_GROUP = re.compile(r'\bname\s*=\s*"([^"$]+)"\s*,\s*group\s*=\s*"([^"$]+)"')
+# Groovy build scripts quote with ' too (re-verifier, D-243), and a settings script can declare a catalogue entry.
+DIRECT_SINGLE = re.compile(r"'([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^']*)?'")
+SETTINGS_LIBRARY = re.compile(r'\blibrary\s*\(\s*"[^"]*"\s*,\s*"([^"$]+)"\s*,\s*"([^"$]+)"')
+BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
-LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib)$", re.I)
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -114,8 +118,9 @@ def manifest_permissions(path):
 # them, that passes the Luhn check counts as a card number.
 CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
-CARD_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]"
-CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"?\d){12,18}(?![\d.])")
+CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/_-]"
+# Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
+CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,18}(?![\d.])")
 
 
 def luhn(digits: str) -> bool:
@@ -154,13 +159,15 @@ def catalogue_modules(toml: str) -> list:
                 out.append(f"{entry['group']}:{entry['name']}")
             else:
                 out.append(f"unreadable catalogue entry: {sorted(entry)}")
+        else:
+            out.append(f"unreadable catalogue entry: {entry!r}")
     return list(dict.fromkeys(out))
 
 
 def script_modules(kts: str) -> list:
     """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
-    return (DIRECT.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
-            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)])
+    return (DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{g}:{n}" for g, n in SETTINGS_LIBRARY.findall(kts)])
 
 
 def library_file_problems(paths: list) -> list:
@@ -182,7 +189,10 @@ def main() -> None:
 
     toml = TOML.read_text()
     modules = catalogue_modules(toml)
-    for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
+    # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
+    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML and "[libraries]" in (read_text(p) or "")):
+        modules += catalogue_modules(read_text(other) or "")
+    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
         modules += script_modules(read_text(kts) or "")
     problems += library_file_problems([rel(p) for p in tracked_files()])
     for module in modules:
@@ -211,7 +221,8 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
-        if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
+        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
+                or BUILD_SCRIPT.search(path.name):
             low = (read_text(path) or "").lower()
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
