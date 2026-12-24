@@ -45,15 +45,17 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *   that ignores IME_FLAG_NO_FULLSCREEN (usually in landscape) still shows no extract view, unless it shows that view
  *   itself (overriding onUpdateExtractingVisibility or calling setExtractViewShown). In AOSP's extract view Copy and
  *   Cut come back to this field's connection, which refuses them, and text-processing apps and Share are not offered
- *   (a keyboard's context cannot start an activity for a result: TextView.canShare, read in Android 14 and 16); the
- *   text classifier's suggested actions there are unverified (D-244, the device round);
+ *   (a keyboard's context cannot start an activity for a result: TextView.canShare, read in Android 14 and 16). It
+ *   does offer the text classifier's suggested actions, which need no activity and run before the field's own menu
+ *   handling, so one can open another app with the selected text, outside every guard here (read in Android 14 and
+ *   16): this flag closes that for keyboards that keep AOSP's onUpdateExtractingVisibility (D-244, the device round);
  * - nothing can be copied or cut to the clipboard by any route on the field's side: the text menu keeps only Paste
  *   and Select all (no Copy, Cut or text-processing apps: [privateMenuKeeps]; the older menu through
  *   [NoCopyToolbar]), the clipboard the field sees takes nothing in (so TalkBack's Copy and Ctrl+C do nothing) while
  *   Paste still works, and the keyboard's own Copy and Cut buttons are refused at the input connection; Ctrl+X and
  *   the Cut key are taken before the field ([isCutKey]). A keyboard can still read the text through the connection
- *   (getExtractedText, or getTextBeforeCursor and getTextAfterCursor), as it must to work, and copy it itself: that
- *   is outside the app's control.
+ *   (getExtractedText, getSelectedText, or getTextBeforeCursor and getTextAfterCursor), as it must to work, and copy
+ *   it itself: that is outside the app's control.
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
  *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). A cut that reaches the field
@@ -72,8 +74,9 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
             val private = object : PlatformTextInputMethodRequest {
                 override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
                     val connection = request.createInputConnection(outAttributes)
-                    outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
-                        EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+                    outAttributes.imeOptions = outAttributes.imeOptions or
+                        EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+                        EditorInfo.IME_FLAG_NO_FULLSCREEN
                     return NoCopyConnection(connection)
                 }
             }
