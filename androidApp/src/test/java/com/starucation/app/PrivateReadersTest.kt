@@ -152,6 +152,21 @@ class PrivateReadersTest {
         return mode
     }
 
+    /**
+     * The known residual (D-248, cold review M1): a structure that includes unimportant views (a manual Autofill
+     * request, PCC detection, compat mode, or the platform's include-all or trigger-on-unimportant flags) still holds
+     * the private text, as Compose writes it whatever the ContentDataType. D-249 closes it; this test then flips.
+     */
+    @Test
+    fun residualAStructureWithUnimportantViewsStillHoldsThePrivateText() {
+        screen(private = true)
+        val s = RecordingStructure()
+        compose.runOnUiThread {
+            compose.activity.window.decorView.dispatchProvideAutofillStructure(s, android.view.View.AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS)
+        }
+        assertTrue(s.all.any { words in it }, "the residual is as recorded: ${s.all}")
+    }
+
     @Test
     fun noAutofillStructureHoldsAPrivateFieldsText() {
         screen(private = true)
@@ -261,11 +276,12 @@ class PrivateReadersTest {
         assertEquals(1, held.size)
         // A strong reference to the old host and its own setting: the map is weak, so a collection could empty it even
         // if the host were never let go (review).
-        val (oldHost, ownSetting) = held.entries.single().let { (it.key as android.view.View) to (it.value as IntArray)[1] }
+        val oldHost = held.keys.single() as android.view.View
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
         assertTrue(held.isEmpty(), "the old screen's host is let go: $held")
-        assertEquals(ownSetting, oldHost.importantForAutofill, "the old host's own setting is put back")
+        // Compared with the platform's default, not the shield's own record of it, which a mutant could get wrong.
+        assertEquals(android.view.View.IMPORTANT_FOR_AUTOFILL_AUTO, oldHost.importantForAutofill, "the old host's own setting is put back")
     }
 
     @Test

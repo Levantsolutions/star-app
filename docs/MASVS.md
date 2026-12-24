@@ -500,9 +500,9 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
     `AT/PrivateFieldsTest.kt`, `AT/PrivateRoutesTest.kt`);
   - an ordinary autofill request reads no text: the screen is hidden from autofill while a private field is shown,
     and the field is no text to autofill (D-248, `AT/PrivateReadersTest.kt`, `AT/PrivateFieldsSourceTest.kt`).
-    Residual: a request that includes unimportant views (a manual "Autofill" request from an ordinary field in the
-    same window, PCC detection, or the platform's include-all flag) does read it; no screen today shows an ordinary
-    field beside a private one (D-248, open for the liaison's decision);
+    Residual: a request that includes unimportant views (for example a manual "Autofill" request from an ordinary
+    field in the same window, PCC detection or compat mode) does read it; no screen today shows an ordinary field
+    beside a private one (D-248, pinned by a test; D-249 closes it);
   - on Android 14 and later only accessibility tools such as TalkBack are given the field's node (its events are
     marked sensitive by Compose; the platform's filtering of them is unverified, device round); on Android 16 the
     keyboard is asked to offer no writing tools (D-248);

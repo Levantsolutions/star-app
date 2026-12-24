@@ -87,7 +87,9 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable (privateField: Modifi
     val toolbar = remember(platformToolbar) { NoCopyToolbar(platformToolbar) }
     val view = LocalView.current
     DisposableEffect(view) {
-        val host = view.parent as? View ?: view.rootView  // never no host: a missing parent would cover nothing (review)
+        // The view above the Compose view: setContent always puts one there (ComposeView, a dialog's or a popup's layout).
+        // A Compose view that is its window's root would have none, and its own structure is not excluded: not expected.
+        val host = view.parent as? View
         AutofillShield.cover(host)
         onDispose { AutofillShield.uncover(host) }
     }
