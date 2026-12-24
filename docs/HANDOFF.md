@@ -77,6 +77,7 @@ Open or blocked, and why:
   - The reader equals Kotlin's lexer on 404 repo files and 99,462 generated files.
   - But three URL checks still need the older line views, so main keeps all three readings.
   - Retiring them needs: the three URL checks finding string text through the reader; a new proof against a stronger reference (a multiset of findings, with URL text in multi-line strings); the pins in the gate's suite kept (`test_url_text_on_a_line_inside_a_string_is_still_read`).
+- **High on main, to be fixed in D-230's fold (#205):** a wipe in one window ("Sign in again instead", the key gone, sign-out, a refusal) tells no other window. A window still showing the account keeps it, and for guardians and pupils (the lock off by default) it comes back with no lock.
 - **Recorded lows, each failing safe or unreachable today** (D-219 low 2, D-223's two lows: fixed by D-224, D-227 and D-225):
   - accepted fail-safe: after 17+ refusals in one run, the next start may wipe an account never refused (D-221). Not fixed on purpose: clearing the "every account" entry early cannot be made fail-safe, as nothing knows that no displaced refused account still waits.
   - accepted fail-safe: a refusal's mark now holds an account's id-only key, so another school's account with the same id, saved without its school, is wiped whole at the next start (D-226).
@@ -84,9 +85,8 @@ Open or blocked, and why:
   - the screen-only lock (no key on the phone) covers its own window only (D-227).
   - a key closed other than by a lock (a 401, an unlock locked again on its way, a password change saved under the lock) does not tell the other windows; their next sealed read finds the key closed (D-227).
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
-  - a window still opening (Starting) when another locks is not told, so it can show the session with the key closed, as on main before (D-227).
-  - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped and its button asks again (D-217, D-227; fails safe).
-  - a 401 in another window during an unlock's read: the read may show the session with its dead token; its next request goes to sign-in, as on main (D-227).
+  - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped and its button asks again (D-217, D-227; fails safe), except when that close (which tells no window) is followed by a wipe in the same window: another window that is starting or unlocking can then show the session (to be fixed in D-230's fold).
+  - a 401, a refusal or a sign-out in another window during a start's or an unlock's read: the read may show the session with its ended token; its next request goes to sign-in, as on main (D-227; to be fixed in D-230's fold).
   - two windows on the lock, one unlocks and its reseal turns the lock off (a lock choice reset): the other window's button then finds the key gone and signs in again, wiping what sign-in again wipes (fails safe; as on main for two windows locked apart, now more likely as one lock locks both; D-227).
 
 Owner items (only the owner can do these):
