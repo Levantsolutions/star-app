@@ -108,7 +108,7 @@ What is in place:
 - The safeguarding concern is held in memory only, kept out of saved state, cleared on screen-off
   (`A/ui/screens/ConcernDraft.kt:17-116`, `A/ui/screens/Concern.kt:84-89`).
 - The keyboard is asked not to learn the concern text (`IME_FLAG_NO_PERSONALIZED_LEARNING`,
-  `A/ui/components/PrivateTextInput.kt:51`). Since D-140 every private free-text field sets this flag too.
+  `A/ui/components/PrivateTextInput.kt`, the interceptor in `PrivateTextInput`). Since D-140 every private free-text field sets this flag too.
 - Autocorrect is off on passwords, step-up codes and the collector name, and since D-140 also on the absence and
   pickup note, inbox and chat text, slip answers and the reason for leave.
 - Passwords and two-step codes stay out of saved state (`AT/SignInSavedStateTest.kt`).
@@ -508,9 +508,9 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
     and the field is no text to autofill and shows autofill one empty value that never changes, so focusing and
     typing in it send autofill none of its text (D-248, `AT/PrivateReadersTest.kt` with `RecordingAutofillManager`,
     `AT/PrivateScreenFieldsTest.kt` on every real screen, `AT/PrivateFieldsSourceTest.kt`).
-    A request that includes unimportant views (for example a manual "Autofill" request from an ordinary field in the
-    same window, PCC detection or compat mode) also holds none of the text, in Robolectric with a recorder modelled on
-    Android 16's builder (D-248 round 2; D-250 is the device round). Residual, pinned by a test: focusing a private field still tells autofill it was entered, so a
+    A request that includes unimportant views (for example a manual "Autofill" request from an ordinary field in any
+    window of the activity, PCC detection or compat mode) also holds none of the text, in Robolectric with a recorder modelled on
+    Android 16's builder (D-248 round 2; D-250 is the device round, [DEVICE-ROUND.md](DEVICE-ROUND.md)). Residual, pinned by a test: focusing a private field still tells autofill it was entered, so a
     session starts with the field's id and bounds and none of its text (D-248 review S4; Compose enters every text
     field, with no acceptable opt-out);
   - on Android 14 and later the field's node is withheld from services that do not declare themselves
@@ -521,7 +521,7 @@ Gaps: GAP-1 and GAP-2 fixed in D-138; GAP-6 tested in D-158 (`ShellSecureWindowT
   - a masked step-up code copies and cuts nothing by the routes pinned: the shortcut keys and Compose's copy and cut
     keys on the field, the keyboard's menu copy and cut, and its Copy and Cut keys (D-248);
   - the date dialog offers no typed date, so no ordinary text field opens over a private one (D-248, S1).
-- Outside the app's control, and on the owner's device round: a keyboard reads the text through its connection, as
+- Outside the app's control, and on the owner's device round ([DEVICE-ROUND.md](DEVICE-ROUND.md), D-250): a keyboard reads the text through its connection, as
   it must to work, and could copy it itself; content capture is disabled by the app (D-248, the liaison's ruling): no text reaches the service, which still learns that the activity started.
 - Android 13 "sensitive" clip flag (`ClipDescription.EXTRA_IS_SENSITIVE`): not used anywhere. It would only
   matter for copies the app makes or lets through.
