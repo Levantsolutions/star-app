@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 /**
  * The app lock's key is every window's (D-227): a lock, or any other close of the key (D-230), in one window locks every
  * window still showing the sealed session, also one still opening (D-229), without closing the key again. Over the
- * fake graph of AppLockKeyFlowTest.
+ * fake graph `LockFake` (AppLockFakes.kt).
  */
 @RunWith(StarTestRunner::class)
 @Config(sdk = [36], application = Application::class)
