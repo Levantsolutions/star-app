@@ -3,6 +3,8 @@
 
 Fails if the platform's earlier internal name appears, in any letter case, in any tracked
 file's content or path, the branch name, or the commit messages of the change being checked.
+It also fails any tracked text file that is not UTF-8 or holds a NUL character: the gates read
+text as UTF-8, and the other gates rely on this one for files outside what they read (D-243).
 The word itself is not stored anywhere: the gate keeps only its length and SHA-256, and hashes
 every run of letters of that length it finds, so neither this file nor the repository reveals it.
 
@@ -19,8 +21,9 @@ from common import shown_resources, ROOT, decoded, finish, read_text, rel, track
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
 LETTER_RUN = re.compile(r"[a-z]{%d,}" % WORD_LENGTH)
-# Every gate reads text as UTF-8 and skips a file it cannot read, so a text file in another encoding (UTF-16, Latin-1)
-# would pass every check unread (D-243). Only these kinds of file may be other than UTF-8.
+# The gates read text as UTF-8. The child-safety and privacy gates fail a file they read that is not UTF-8 (D-246);
+# the others would read nothing in it, so this gate fails any tracked text file that is not UTF-8 or holds a NUL, so
+# no check is passed unread (D-243). Only these kinds of file may be other than UTF-8.
 BINARY_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".jar", ".aar",
                    ".klib", ".dex", ".apk", ".aab", ".dylib",  # the library kinds the privacy gate forbids (review A11)
                    ".zip", ".so", ".pdf", ".mp3", ".mp4", ".ogg", ".wav"}
@@ -71,15 +74,15 @@ def shown_by_markup(text: str) -> str:
 
 
 def encoding_problems(path, text: str | None) -> list:
-    """A file that is not UTF-8 and not a known binary kind (D-243): every gate would skip it unread."""
+    """A file that is not UTF-8 and not a known binary kind (D-243): a gate that cannot read it would check nothing."""
     if path.suffix.lower() in BINARY_SUFFIXES or not path.exists():
         return []
     if text is None:
-        return [f"{rel(path)}: not UTF-8 text, so every gate would skip it; save it as UTF-8 (or, if it is a binary kind, "
+        return [f"{rel(path)}: not UTF-8 text, so the gates cannot read it; save it as UTF-8 (or, if it is a binary kind, "
                 f"add its suffix to BINARY_SUFFIXES)"]
     if "\x00" in text:
         # UTF-16 without a BOM can be valid UTF-8 byte for byte, with a NUL between letters (review, D-243).
-        return [f"{rel(path)}: text with NUL characters (UTF-16?), which every gate would misread; save it as UTF-8"]
+        return [f"{rel(path)}: text with NUL characters (UTF-16?), which the gates would misread; save it as UTF-8"]
     return []
 
 
