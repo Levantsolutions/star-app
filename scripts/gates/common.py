@@ -122,8 +122,11 @@ def decoded(text: str) -> str:
     text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
     if "\u202d" in text or "\u202e" in text:
         # D-270: an override shows the letters after it in reverse (`\u202E` then `drow` is seen as `word`), up to the
-        # pop, an isolate's end or the line's end: each such run is read reversed too, after the text.
-        text += "\n" + _OVERRIDE_RUN.sub(lambda m: m.group(1)[::-1], text)
+        # pop, an isolate's end or the line's end: each such run is read reversed too, after the text, when that
+        # differs (a run of one letter reads the same).
+        shown = _OVERRIDE_RUN.sub(lambda m: m.group(1)[::-1], text)
+        if _OVERRIDE_RUN.sub(lambda m: m.group(1), text) != shown:
+            text += "\n" + shown
     text = _INVISIBLE.sub("", "".join(ch for ch in text if unicodedata.category(ch) != "Cf"))
     return unicodedata.normalize("NFKC", text)
 
