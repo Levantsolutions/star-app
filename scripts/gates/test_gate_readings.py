@@ -155,6 +155,8 @@ class PrivacyGateReadingTest(unittest.TestCase):
         self.assertEqual(["com.mixpanel.android:mixpanel-android", "g.eight:m"], privacy_gate.script_modules(groovy))
         forms = ("implementation group: 'g.nine', name: 'n', version: '1'\nimplementation name: 'o', group: 'g.ten'\n"
                  "library('x', 'g.eleven', 'p')\nimplementation(\"g.twelve\", \"q\", \"1\")")
+        two = 'implementation("io.un", "thing")\nimplementation("io.v", "w", version = "1")\nimplementation("un", "x", "1")\nimplementation("io.y", "z", v)'
+        self.assertEqual({"io.un:thing", "io.v:w", "un:x", "io.y:z"}, set(privacy_gate.script_modules(two)))
         self.assertEqual({"g.nine:n", "g.ten:o", "g.eleven:p", "g.twelve:q"}, set(privacy_gate.script_modules(forms)))
         apart = ("implementation group: 'io.a', version: '1', name: 'thing'\nimplementation(group = \"io.b\", version = \"1\", name = \"n\")\n"
                  "library 'mp', 'io.c', 'c'\ncoreLibraryDesugaring(\"io.d\", \"d\", \"1\")")
@@ -201,21 +203,25 @@ class PrivacyGateReadingTest(unittest.TestCase):
         for sep in ("\u00a0", "\u2009", "\u202f", "\u2011", "\u2014", "\u2212"):
             with self.subTest(sep=hex(ord(sep))):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
-        for sep in ("\t", "  ", " - ", "/", "_"):
+        for sep in ("\t", "  ", " - ", "/"):  # not `_`, which joins the numbers of ids (round 4)
             with self.subTest(sep=repr(sep)):
                 self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
         self.assertEqual([], privacy_gate.card_numbers("2026-12-24 and 2026/12/25"))
         # Digits after a card never hide it (re-verifier, round 2): every span of the digit groups is read.
         for text in ("4242 4242 4242 4242 / 12", "4242 4242 4242 4242 - 12", "4242-4242-4242-4242  12",
                      "4242 4242 4242 4242\t12", "card 4242424242424242_1", "7 4242 4242 4242 4242",
-                     "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12"):
+                     "pay 1234 4242 4242 4242 4242", "3782 822463 10005 / 12", "3782 822463 10005 12",
+                     "3056 930902 5904 12", "2486 8465 2606 04 12",  # a 4-6-4 card, a 14-digit card's short last group
+                     "Ref 7\u00a042424242 42424242", "4242424242 424242\u00a01", "id 3\u2013378282 246310005"):  # main's reading
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.card_numbers(text))
         # Runs of small numbers are not cards (round 3's false positives): scores, pairs of dates.
         # The last two pass the Luhn check if read across their numbers: a window of any shape, or a whole run read across
         # `/`, would flag them.
         for text in ("12 15 9 18 11 14 16 13 10 17 12 15", "01/02/2026 03/04/2026", "3 1 4 1 5 9 2 6 5 3 5 8 9 7 9",
-                     "506 754 981 254 337 750 255 988", "28/05/2026 14/09/2026"):
+                     "506 754 981 254 337 750 255 988", "28/05/2026 14/09/2026", "2022 2023 2024 2025 2026",
+                     "1234_5678_9012_3456_7890", "4242_4242_4242_4242",
+                     "6911 7710 3724 5303 8423 8230"):  # a card-shaped window only in the middle of a run is not read
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.card_numbers(text))
         self.assertEqual([], privacy_gate.card_numbers("4242\u00a04242\u00a04242\u00a04241"))  # fails Luhn

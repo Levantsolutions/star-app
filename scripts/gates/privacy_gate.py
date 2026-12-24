@@ -65,7 +65,11 @@ SETTINGS_LIBRARY = re.compile(r'''\blibrary\s*\(?\s*(["'])[^"']*\1\s*,\s*(["'])(
 GROOVY_MAP = re.compile(r'''\bgroup\s*:\s*(["'])([^"']+)\1\s*,\s*name\s*:\s*(["'])([^"']+)\3''')
 GROOVY_MAP_REVERSED = re.compile(r'''\bname\s*:\s*(["'])([^"']+)\1\s*,\s*group\s*:\s*(["'])([^"']+)\3''')
 # A build script's positional call: implementation("g", "a", "v").
-# Any configuration's positional call, three strings, the first a dotted group: x("g.h", "a", "v") (round 3).
+# A dependency configuration's positional call, two strings or more: implementation("g", "a"[, ...]) (round 3).
+KTS_CONFIG_POSITIONAL = re.compile(r'\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|'
+                                   r'debugImplementation|releaseImplementation|kapt|ksp|coreLibraryDesugaring|testRuntimeOnly|'
+                                   r'lintChecks|detektPlugins|annotationProcessor|classpath)\s*\(\s*"([^"$:]+)"\s*,\s*"([^"$:]+)"')
+# Any other configuration's positional call, three strings, the first a dotted group: x("g.h", "a", "v") (round 3).
 KTS_POSITIONAL = re.compile(r'\b\w+\s*\(\s*"([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)"\s*,\s*"([^"$:]+)"\s*,\s*"[^"]*"\s*\)')
 # A map or named form with other keys between group and name, on one line (round 3).
 GROUP_KEY = re.compile(r'''\bgroup\s*[:=]\s*(["'])([^"']+)\1''')
@@ -127,7 +131,7 @@ def manifest_permissions(path):
 # them, that passes the Luhn check counts as a card number.
 CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
 # Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
-CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/_-]"
+CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-]"  # not `_`: ids join numbers with it
 # Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
 # Read whole, as main reads a run: one space or dash (or its Unicode forms) between digits. Other separators (a tab,
 # `/`, `_`, several in a row) count only in a card-shaped window below, so pairs of dates are not read as a card.
@@ -137,6 +141,8 @@ CARD_RUN = re.compile(r"(?<![\d.])\d(?:" + WHOLE_SEP + r"?\d){12,18}(?![\d.])")
 # never hide it, and a run of small numbers (scores, dates) is not read as one.
 LONG_RUN = re.compile(r"(?<![\d.])\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?![\d.])")
 CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
+MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
+YEAR = re.compile(r"(19|20)\d\d")
 
 
 def luhn(digits: str) -> bool:
@@ -163,15 +169,19 @@ def card_numbers(text: str) -> list:
     """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
     after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
     window of a longer run's digit groups shaped as a card is written."""
-    found = [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
+    found = [m.group(0) for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
+    found += [m.group(0) for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0)))]
     for m in LONG_RUN.finditer(text):
-        if m.group(0) in found:
-            continue
         groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
-        if any(card_shaped(groups[i:j]) and is_card("".join(groups[i:j]))
-               for i in range(len(groups)) for j in range(i + 1, min(len(groups), i + 5) + 1)):
-            found.append(m.group(0))
-    return found
+        for i in range(len(groups)):
+            for j in range(i + 1, min(len(groups), i + 5) + 1):
+                window, rest = groups[i:j], groups[:i] + groups[j:]
+                # At the run's start or end, with at most four digits beside it (`7 4242…`, `… / 12`), and not a list
+                # of years: a card with a little before or after it, not any window of a long run of numbers.
+                if ((i == 0 or j == len(groups)) and len("".join(rest)) <= 4 and card_shaped(window)
+                        and not all(YEAR.fullmatch(g) for g in window) and is_card("".join(window))):
+                    found.append(m.group(0))
+    return list(dict.fromkeys(found))
 
 
 def catalogue_modules(toml: str) -> list:
@@ -204,7 +214,7 @@ def script_modules(kts: str) -> list:
     return list(dict.fromkeys(DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
             + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{m[2]}:{m[4]}" for m in SETTINGS_LIBRARY.findall(kts)]
             + [f"{m[1]}:{m[3]}" for m in GROOVY_MAP.findall(kts)] + [f"{m[3]}:{m[1]}" for m in GROOVY_MAP_REVERSED.findall(kts)]
-            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)]
+            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)] + [f"{g}:{n}" for g, n in KTS_CONFIG_POSITIONAL.findall(kts)]
             + [f"{g[1]}:{n[1]}" for line in kts.splitlines() for g in GROUP_KEY.findall(line)[:1] for n in NAME_KEY.findall(line)[:1]]))
 
 
