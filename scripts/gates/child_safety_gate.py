@@ -408,7 +408,7 @@ STATIC_CALL = re.compile(r"(?:^|\.)Files?\.(?:createTempFile|\*)$|(?:^|\.)Paths\
 # `Path` only as java.nio.file's: Compose's and Android's graphics `Path` is no sink (D-247 replay review, low).
 ALIASED = re.compile(r"(?:^|\.)`?(?:" + SINK_NAMES + r")`?$|^java\.nio\.file\.Path$|(?:^|\.)(?:Action|NotificationChannelCompat)\.Builder$")
 TYPEALIAS = re.compile(r"\btypealias\s+\w+\s*(?:<[^=]*>)?\s*=\s*([\w.`]+)")
-REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|::\s*`?(?:" + SINK_NAMES +
+REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|\b(?:Paths\s*::\s*get|Path\s*::\s*of)\b|::\s*`?(?:" + SINK_NAMES +
                        r")`?(?![\w$])")  # after any receiver too: `builder::setContentText`, `dir::resolve` (review M2)
 
 
@@ -463,7 +463,8 @@ def alias_problems(plain: str) -> list:
     calls are made by another name, so no check sees them (D-247, items 3 and 16)."""
     out = []
     for m in TYPEALIAS.finditer(plain):
-        if ALIASED.search(m.group(1).replace("`", "")):
+        # A bare `Path` may be java.nio.file's (imported by name or by `*`): judged as one (fail closed; re-verify).
+        if ALIASED.search(m.group(1).replace("`", "")) or m.group(1).replace("`", "") == "Path":
             out.append(f"a typealias of a checked class or throwable hides its calls: {m.group(1)}")
     for m in REFERENCE.finditer(plain):
         out.append(f"a reference to a checked call hides its arguments: {' '.join(m.group(0).split())}")

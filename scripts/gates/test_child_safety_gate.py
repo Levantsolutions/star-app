@@ -1397,7 +1397,9 @@ class D247ReplayTest(unittest.TestCase):
 
     def test_m4_paths_and_path_imports(self):
         for src in ("import java.nio.file.Paths as P\n", "import java.nio.file.Path as Q\n",
-                    "import java.nio.file.Paths.get\n", "import java.nio.file.Path.of\n", "import java.nio.file.Paths.*\n"):
+                    "import java.nio.file.Paths.get\n", "import java.nio.file.Path.of\n", "import java.nio.file.Paths.*\n",
+                    "typealias Q = Path\n", "typealias Q = java.nio.file.Path\n", "val r = Paths::get\n",
+                    "val r = Path :: of\n"):  # a bare Path may be java.nio.file's (re-verifier, medium)
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), self.found(src))
         for src in ("import java.nio.file.Paths\n", "import java.nio.file.Path\n",
