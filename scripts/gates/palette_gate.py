@@ -20,7 +20,8 @@ import sys
 import bisect
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files, unreadable
+from name_gate import BINARY_SUFFIXES
 
 GENERATED = {
     "androidApp/src/main/java/com/starucation/app/ui/theme/StarTokens.kt",
@@ -51,8 +52,9 @@ BARE_ARGB = re.compile(r"(?<![\w.])0[xX][fF]_*[fF](?:_*[0-9A-Fa-f]){6}[uU]?[lL]?
 SWIFT_LITERAL = re.compile(r"Color\(\s*red:|UIColor\(\s*red:|Color\.(red|green|blue|black|white|gray|yellow|orange|pink|purple)\b")
 
 
-def palette() -> set[str]:
-    return {line.strip().upper() for line in (read_text(ROOT / "config/brand-palette.txt") or "").splitlines()
+def palette(problems: list | None = None) -> set[str]:
+    problems = [] if problems is None else problems
+    return {line.strip().upper() for line in text_or_problem(ROOT / "config/brand-palette.txt", problems).splitlines()
             if line.strip() and not line.startswith("# ")}
 
 
@@ -294,9 +296,13 @@ def main() -> None:
     if check.returncode != 0:
         problems.append(check.stdout.strip() or "token code is out of date")
 
-    tokens = json.loads(read_text(ROOT / "design/tokens/star-tokens.json") or "{}")
-    allowed = palette()
-    for c in token_colours(tokens):
+    # A file that is not UTF-8 is a finding, never read as empty (D-271, L6).
+    before = len(problems)
+    tokens = json.loads(text_or_problem(ROOT / "design/tokens/star-tokens.json", problems) or "{}")
+    if not tokens and len(problems) == before:
+        problems.append("design/tokens/star-tokens.json is missing or empty, so no token colour is checked")
+    allowed = palette(problems)
+    for c in (token_colours(tokens) if tokens else []):
         if c not in allowed:
             problems.append(f"token colour {c} is not in the brand palette (config/brand-palette.txt)")
 
@@ -306,6 +312,8 @@ def main() -> None:
             continue
         text = read_text(path)
         if text is None:
+            if unreadable(path) and path.suffix.lower() not in BINARY_SUFFIXES:  # a font or an image is no text
+                problems.append(f"{r}: the gate cannot read it as UTF-8 text; save it as UTF-8 (fail closed)")
             continue
         problems += literal_problems(r, path.suffix, text)
 

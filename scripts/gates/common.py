@@ -93,6 +93,27 @@ def read_text(path: pathlib.Path) -> str | None:
         return None
 
 
+NOT_UTF8 = "the gate cannot read it as UTF-8 text; save it as UTF-8 (fail closed)"
+
+
+def unreadable(path: pathlib.Path) -> bool:
+    """[path] is there (in the index, or on disk outside a work tree) but is not UTF-8 text: a gate must fail it, not
+    read it as empty (D-271, L6; the name gate and the card scan already did)."""
+    return read_bytes(path) is not None and read_text(path) is None
+
+
+def text_or_problem(path: pathlib.Path, problems: list) -> str:
+    """[path]'s text, or "" when it is missing; one that is not UTF-8 adds a problem and reads as "" (D-271, L6)."""
+    if unreadable(path):
+        try:
+            name = str(path.relative_to(ROOT))
+        except ValueError:
+            name = str(path)
+        problems.append(f"{name}: {NOT_UTF8}")
+        return ""
+    return read_text(path) or ""
+
+
 def rel(path: pathlib.Path) -> str:
     return str(path.relative_to(ROOT))
 
@@ -215,7 +236,14 @@ def shown_resources(text: str) -> str:
 # or a target source set (src/release, src/debug, src/free, iosArm64Main) is read as soon as it exists. Every source
 # set that is not a test set is the module's own code (fail closed); iosApp/ (Swift, no Gradle module) ships too.
 _INCLUDE = re.compile(r"""\binclude\s*\(?((?:\s*,?\s*["'][^"'\n]*["'])+)""")
-_TEST_SET = re.compile(r"^(?:test|androidTest|testFixtures)(?:[A-Z][A-Za-z0-9]*)?$|^[a-z][A-Za-z0-9]*[a-z0-9]Test$")
+# A test set: Android's `test`, `androidTest` and `testFixtures` (with a variant: `testDebug`), and a Kotlin target's
+# `<target>Test` for the targets Kotlin names (D-271, L8: any `...Test` was one, so a flavour named `freeTest` went
+# unread; Android reserves only these names). A set of a target named otherwise is read as shipped (fail closed).
+_KMP_TARGET = (r"common|android(?:Unit|Instrumented|Host|Device)|jvm|js|wasmJs|wasmWasi|native|apple|ios(?:Arm64|X64|SimulatorArm64)?|"
+               r"macos(?:Arm64|X64)?|tvos(?:Arm64|X64|SimulatorArm64)?|watchos(?:Arm32|Arm64|DeviceArm64|X64|SimulatorArm64)?|"
+               r"linux(?:X64|Arm64)?|mingw(?:X64)?|androidNative(?:Arm32|Arm64|X86|X64)?")
+_TEST_SET = re.compile(r"^(?:test|androidTest|testFixtures)(?:[A-Z][A-Za-z0-9]*)?$|"
+                       r"^(?:" + _KMP_TARGET + r")Test(?:[A-Z][A-Za-z0-9]*)?$")
 
 
 def settings_modules(root: pathlib.Path | None = None) -> set[str]:

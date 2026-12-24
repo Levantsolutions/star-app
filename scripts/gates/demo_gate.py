@@ -15,7 +15,7 @@ import sys
 import json
 import re
 
-from common import ROOT, finish, read_bytes, read_text, rel, tracked_files
+from common import ROOT, finish, read_bytes, read_text, rel, text_or_problem, tracked_files
 
 SCRIPT = ROOT / "scripts" / "demo" / "build_demo_dataset.py"
 
@@ -84,7 +84,7 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(SHOTS) and path.suffix == ".kt":
-            for n, name in titled_name_problems(read_text(path) or "", names):
+            for n, name in titled_name_problems(text_or_problem(path, problems), names):
                 problems.append(f"{r}:{n}: \"{name}\" is not a demo dataset name or a placeholder (D-061, GAP-17)")
     finish("Demo gate", problems)
 

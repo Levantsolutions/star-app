@@ -321,15 +321,32 @@ PLUGIN_ID = re.compile(r"""\bid\s*\(?\s*["']([A-Za-z0-9_.\-]+)["']""")  # id("x"
 APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\-]+)["']""")  # apply plugin: 'x', apply(plugin = "x")
 # D-270 (review M4): a plugin applied by the handler (`pluginManager.apply("x")`, `project.plugins.apply("x")`) is read
 # too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
-HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins)\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
+HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins|getPlugins\s*\(\s*\))\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
+# D-271: `apply(mapOf("plugin" to "x"))` is read; any other bare `apply(...)` (a map from elsewhere, `apply(m)`) is not.
+MAP_PLUGIN = re.compile(r"""(?<!\w)apply\s*\(\s*mapOf\s*\(\s*"plugin"\s*to\s*"([A-Za-z0-9_.\-]+)"\s*\)\s*\)""")
 UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=](?!\s*["'])|\bid\s*\((?!\s*["'])"""
                            # re-verifier 4: a template in an id or a plugin value (read where strings are kept)
-                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$""")
+                           r"""|\b(?:id\s*\(?|apply\s*\(?\s*plugin\s*[:=])\s*["'][^"'\n]*\$"""
+                           # after a receiver too (`project.apply(mapOf(...))`, review M3); a lone literal is the
+                           # handler's form, read by HANDLER_APPLY
+                           r"""|(?<!\w)(?<!pluginManager\.)(?<!plugins\.)(?<!getPlugins\(\)\.)apply\s*\((?!\s*(?:plugin|from)\s*[:=]|\s*mapOf\s*\(\s*"plugin"\s*to\s*"[A-Za-z0-9_.\-]+"\s*\)\s*\)"""
+                           r"""|\s*["'][A-Za-z0-9_.\-]+["']\s*\))""")
 # Read on code with comments and string text blanked (round 2, item 7): `apply<T>()`, Project's `apply { plugin(x) }`
 # (not a value's `.apply {`), the manager reached another way (`getPluginManager()`, `val pm = pluginManager`); its
 # questions (`withPlugin`, `hasPlugin`, `findPlugin`) apply nothing.
 UNREAD_PLUGIN_CODE = re.compile(r"""\bapply\s*<|(?<![\w.])apply\s*\{|\bgetPluginManager\b"""
-                                r"""|\bpluginManager\b(?!\s*\.\s*(?:apply\s*\(|withPlugin\b|hasPlugin\b|findPlugin\b))""")
+                                r"""|\bpluginManager\b(?!\s*\.\s*(?:apply\s*\(|withPlugin\b|hasPlugin\b|findPlugin\b))"""
+                                # D-271: the plugin container reached as a value (`val p = plugins; p.apply(...)`,
+                                # `project.getPlugins()`), ObjectConfigurationAction's `plugin(...)` (`project.apply {
+                                # plugin(x) }`), and the handlers or actions reached by type (`the<DependencyHandler>()`).
+                                r"""|(?:(?<![\w.])|(?<=project\.)|(?<=Project\.)|(?<=this\.)|(?<=it\.))plugins\b"""
+                                r"""(?!\s*\{|\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
+                                r"""|\bgetPlugins\s*\(\s*\)(?!\s*\.\s*(?:apply\s*\(|withId\b|hasPlugin\b|findPlugin\b|getPlugin\b|withType\b))"""
+                                r"""|(?<![\w.])plugin\s*\("""
+                                r"""|\b(?:project|rootProject)\s*\.\s*apply\s*\{""")  # Project's apply { from(x) } (M3)
+# D-271: a handler or an action reached by its type (`the<DependencyHandler>()`, `extensions.getByType(...)`, a helper
+# `fun DependencyHandler.x()`): what it declares or applies is out of the gate's reading (fail closed).
+BY_TYPE = re.compile(r"\b(?:DependencyHandler|DependencyHandlerScope|PluginManager|PluginContainer|ObjectConfigurationAction)\b")
 PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
 KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
 PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
@@ -376,7 +393,7 @@ def script_plugins(text: str, aliases: dict) -> tuple:
     """The plugin ids a build or settings script applies: `id(...)` and `id '...'` anywhere, `apply plugin`, a
     `kotlin("x")` in a plugins block (org.jetbrains.kotlin.x), and an `alias(libs.plugins.x)` resolved through the
     catalogues' [plugins] ([aliases], accessor key to id). An alias no catalogue holds is a finding (fail closed)."""
-    ids = PLUGIN_ID.findall(text) + APPLY_PLUGIN.findall(text)
+    ids = PLUGIN_ID.findall(text) + APPLY_PLUGIN.findall(text) + MAP_PLUGIN.findall(text)
     ids += ["org.jetbrains.kotlin." + k for block in _blocks(text, PLUGINS_BLOCK) for k in KOTLIN_PLUGIN.findall(block)]
     problems = []
     for m in HANDLER_APPLY.finditer(text):
@@ -390,6 +407,8 @@ def script_plugins(text: str, aliases: dict) -> tuple:
     blank = _STRINGS.sub(lambda s: " " * len(s.group()), code)
     for m in UNREAD_PLUGIN_CODE.finditer(blank):
         problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
+    for m in BY_TYPE.finditer(blank):
+        problems.append(f"a build handler reached by its type, which the gate cannot follow: {m.group(0)}")
     for _, key in PLUGIN_ALIAS.findall(text):
         found = aliases.get(plugin_key(key))
         if found is None:
@@ -604,7 +623,12 @@ def build_logic(r: str) -> bool:
     return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
 
 
-REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://""")
+# Also Project's `apply { from("https://...") }` on any receiver (`project(":a").apply {`, `p.apply {`; D-271
+# re-verifier): any `from(` given a URL.
+REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|"""
+                           # any scheme, any case, a raw string, a template scheme or `uri(...)`, after `this.` too
+                           # (re-verifier 2); a script applied from a value (`from(u)`) is left to D-272
+                           r"""(?<!\w)from\s*\(\s*(?:uri\s*\(|\"\"\"|["']\s*(?:[A-Za-z][\w+.\-]*|\$\{?\w+\}?)://)""", re.I)
 
 
 def library_file_problems(paths: list) -> list:

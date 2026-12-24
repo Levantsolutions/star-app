@@ -1424,3 +1424,220 @@ class D247ReplayTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(gate.exception_problems(text.rstrip("`")), gate.exception_problems(text))
                 self.assertTrue(all(key for _, key, _ in gate.exception_problems(text)))
+
+
+class D271Test(unittest.TestCase):
+    """D-271: the replay lows of #213 (L1 to L3) and the D-247 Known gaps taken here, each beside a safe twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_l1_a_backtick_name_ending_a_line_lends_nothing_to_the_next_lines_keyword(self):
+        # A line ending in a backtick name that is not a plain name made a true declaration cut over lines a call.
+        for src in ("val k = `my value`\nclass File(\n    val a: String,\n    val b: String)\n",
+                    "val k = `my value`\nfun setContentText(\n    x: String) = Unit\n",
+                    "val k = a.\nfun setContentText(\n    x: String) = Unit\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # Against the keyword, or a dot on its line, it is still no keyword (text that does not compile: fail closed).
+        for src in ("val f = a `b c`fun File(dir, child.name)\n", "val f = x.fun File(dir, child.name)\n",
+                    "val f = x. fun File(dir, child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+
+    def test_l2_a_graphics_path_star_import_is_no_static_call(self):
+        self.assertEqual([], self.lines("import androidx.compose.ui.graphics.Path.*\n"))
+        self.assertEqual([], self.lines("import android.graphics.Path.of\n"))
+        for src in ("import java.nio.file.Path.*\n", "import java.nio.file.Path.of\n", "import kotlin.io.path.div\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+
+    def test_l3_and_unlisted_sinks(self):
+        bad = ("b.addMessage(child.name, t, p)\n", "s.addMessage(\n    \"Hi ${child.name}\", t, p)\n",
+               "val m = NotificationCompat.MessagingStyle.Message(note, t, p)\n",
+               "val p = Person.Builder().setName(child.name).build()\n",                "val o = context.openFileOutput(\"r-${child.name}.pdf\", 0)\n", "val o = openFileOutput(child.name, 0)\n",
+               "val f = getFileStreamPath(child.name)\n", "val i = context.openFileInput(child.name)\n",
+               "context.deleteFile(child.name)\n", "val d = getDatabasePath(child.name)\n", "val d = getDir(child.name, 0)\n",
+               "val s = getSharedPreferences(child.name, 0)\n", "import androidx.core.app.NotificationCompat.MessagingStyle.Message\n",
+               "val r = b::addMessage\n", "val r = ::openFileOutput\n")
+        self.assertEqual([2], self.lines("val p = Person.Builder()\n    .setName(child.name)\n"))
+        for src in bad:
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        ok = ("b.addMessage(getString(R.string.new_mark), t, p)\n", "b.addMessage(message)\n",
+              "val p = Person.Builder().setName(getString(R.string.you)).build()\n", "val o = openFileOutput(\"secure\", 0)\n",
+              "val s = getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE)\n", "val d = getDir(\"cache\", 0)\n")
+        for src in ok:
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_kotlin_io_path_and_a_one_argument_paths_get(self):
+        for src in ("val p = kotlin.io.path.Path(dir, child.name)\n", "val p = Path(base, \"r-${child.name}.pdf\")\n",
+                    "val p = Paths.get(\"/data/${child.name}\")\n", "val p = Path.of(child.name)\n",
+                    "val p = kotlin.io.path.Path(\"/d/\" + child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ("val p = Path()\n", "val p = Paths.get(\"/data/${base}/report.pdf\")\n", "val p = Path(base, \"r.pdf\")\n",
+                    "import kotlin.io.path.Path\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_url_keys_with_other_characters(self):
+        for key in ("a:b", "a~b", "a+b", "a@b", "a!b"):
+            src = f'val u = "https://x/y?{key}=${{child.name}}"\n'
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+            src = f'val u = "https://x/y?{key}=" + child.name\n'
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        self.assertEqual([], self.lines('val u = "https://x/y?a:b=${id}"\n'))
+
+    def test_a_backtick_data_class_field(self):
+        self.assertTrue(gate.data_class_problems("data class Pupil(val id: String, val `name`: String)\n"))
+        self.assertTrue(gate.data_class_problems("data class Pupil(val id: String, var `childName`: List<String>)\n"))
+        self.assertEqual([], gate.data_class_problems("data class Pupil(val id: String, val `count`: String)\n"))
+
+    def test_m3_a_one_argument_files_folder_part_is_judged(self):
+        for src in ('val f = File("/data/${c.name}/report.pdf")\n', 'val f = File("${base.path}/${c.name}/r.pdf")\n',
+                    'val f = File("${c.name}${if (a) "/" else ""}.pdf")\n', 'val f = File("$who/r.pdf")\n',
+                    'val f = File("${childDir.path}/r.pdf")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val f = File("${base.path}/r.pdf")\n', 'val f = File("$cacheDir/${UUID.randomUUID().toString()}.pdf")\n',
+                    'val f = File("/data/$ROOT_NAME/r.pdf")\n', 'val f = File("${dir.absolutePath}/secure")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m4_imports_typealiases_and_references_cut_over_lines(self):
+        for src, line in (("import java.io\n    .File as Doc\n", 1), ("import java.lang.System\n    .out\n", 1),
+                          ("import java.nio.file\n    .Files.*\n", 1), ("val x = 1\ntypealias Doc =\n    java.io.File\n", 2),
+                          ("typealias Doc = java.io\n    .File\n", 1), ("typealias `My Doc` = File\n", 1),
+                          ("typealias Q =\n    java.nio.file\n    .Path\n", 1),
+                          ("val r = Paths::\n    get\n", 1), ("val say = ::\n    println\n", 1), ("val r = b::\n    setContentText\n", 1)):
+            with self.subTest(src=src):
+                self.assertEqual([line], self.lines(src), self.found(src))
+        for src in ("import java.io\n    .File\n", "import androidx.compose.ui.graphics\n    .Path.*\n",
+                    "typealias Doc =\n    Map<String, Int>\n", "val r = Foo::\n    bar\n", "typealias `My Doc` = Map<String, Int>\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_m2_url_forms(self):
+        for src, line in (('val u = "https://x/y?" + "name=${c.name}"\n', 1), ('val u = "https://x/y?" +\n    "name=${c.name}"\n', 1),
+                          ('val u = "https://x/y?"\n    + "name=${c.name}"\n', 1), ('val u = "https://x/y?" +\n    "name=" + c.name\n', 1),
+                          ('val u = "https://x/y?name=".plus(c.name)\n', 1), ('val u = "https://x/y?a=1&name=" .plus( c.name)\n', 1),
+                          ('val u = "https://x/y?name=%s"\n    .format(c.name)\n', 1),
+                          ('val u = String.format(\n    "https://x/y?name=%s", c.name)\n', 1),
+                          ('val u = String.format(\n    Locale.ROOT,\n    "https://x/y?name=%s",\n    c.name)\n', 1),
+                          ('api.call(X, token, query =\n    "name=${c.name}")\n', 1), ('api.call(X, token, query =\n    "q=" + typed)\n', 1)):
+            with self.subTest(src=src):
+                self.assertEqual([line], self.lines(src), self.found(src))
+        for src in ('val u = "https://x/y?" + "id=${c.id}"\n', 'val u = "https://x/y?" +\n    "id=$id"\n',
+                    'val u = "https://x/y?id=".plus(id)\n', 'val u = "https://x/y?id=%s"\n    .format(id)\n',
+                    'val u = String.format(\n    "https://x/y?id=%s", id)\n', 'api.call(X, token, query =\n    "id=$id")\n',
+                    'val a = "why?" + "no"\n', 'val q = x == y\nval query =\n    1\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_nested_cut_calls_are_bounded(self):
+        for n in (1000, 3000):
+            src = "val f = " + "File(\n" * n + "x" + ")" * n + "\n"
+            start = time.time()
+            found = gate.check_source(src)
+            self.assertLess(time.time() - start, 5, n)
+            self.assertTrue(any("too long to read" in p for _, _, p in found))
+        src = "val f = File(\n    dir, " + '"' + "a" * 1200 + '")\n'  # long but under the bound: read as before
+        self.assertEqual([], self.lines(src), self.found(src))
+        self.assertEqual([1], self.lines("val f = File(\n    dir, " + '"' + "a" * 1600 + '")\n'))
+
+    def test_a_qualifier_cut_before_a_sink_or_not_written_out(self):
+        for src in ('val c = android.app.NotificationChannel("c", child.name, 3)\n',
+                    "val a = androidx.core.app.NotificationCompat.Action.Builder(i, child.name, p)\n",
+                    "val f = java.io\n    .File(dir, child.name)\n", "val t = java.nio.file.Files\n    .createTempFile(child.name, \".x\")\n",
+"val f = kotlin.io.path\n    .Path(dir, child.name)\n",
+                    "val c = NotificationCompat\n    .Action\n    .Builder(i, child.name, p)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val f = java.io.File(dir, "x")\n', "val f = java.io\n    .File(dir, UUID.randomUUID().toString())\n",
+                    'val c = android.app.NotificationChannel("c", getString(R.string.ch), 3)\n', "val f = x().File(dir, child.name)\n",
+                    "val f = Outer.File(dir, child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        self.assertIn(1, self.lines("val t = Files.\n    createTempFile(child.name, \".x\")\n"))
+        # Linear: a long spaced chain before a sink is read once (a pattern with the qualifier in it took 44 s here).
+        start = time.time()
+        self.assertEqual([1], self.lines("val x = " + "a . " * 20000 + "File(dir, child.name)\n"))
+        self.assertLess(time.time() - start, 5)
+
+    def test_review_round_1(self):
+        # H1: a folder-named value is never a one-argument file's last part.
+        for src in ('val f = File("/data/$base")\n', 'val f = File("/data/${row.base}")\n', 'val f = File("/x/$displayNameDir")\n',
+                    'val f = File("$cacheDir")\n', 'val f = File("${base}${stableHash("a/b")}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # L1: a folder given by a call with an argument.
+        self.assertEqual([], self.lines('val f = File("${context.getExternalFilesDir(null)}/report.pdf")\n'))
+        # M4: the messaging style by another name.
+        for src in ("import androidx.core.app.NotificationCompat.MessagingStyle.*\n",
+                    "import androidx.core.app.NotificationCompat.MessagingStyle as MS\n", "typealias MS = NotificationCompat.MessagingStyle\n",
+                    "val m = NotificationCompat.MessagingStyle.Message(child.name, 0L, p)\n",
+                    "val m = Notification.MessagingStyle.Message(child.name, 0L, p)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        # L3: String.format with its package, cut over lines.
+        self.assertEqual([1], self.lines('val u = java.lang.String.format(\n    "https://x/y?name=%s", c.name)\n'))
+        # M1 and M2: linear.
+        for src in ("val x = " + "a." * 20000 + "Message(1)\n", "val x = " + "a\n." * 10000 + "Message(1)\n",
+                    ('String.format("?a=%s",\n' * 174 + ")" * 174 + "\n") * 2):
+            with self.subTest(n=len(src)):
+                start = time.time()
+                gate.check_source(src)
+                self.assertLess(time.time() - start, 5)
+
+    def test_reverify_round_1(self):
+        for src in ('val f = File("/data/$base/")\n', 'val f = File("$base/")\n', 'val f = File("${base}/")\n',
+                    'val f = File("$filesDir/$base/")\n', 'val f = File("/data/$base/.")\n', 'val f = File("$cacheDir/..")\n',
+                    "typealias M = NotificationCompat.MessagingStyle.Message\n", "typealias M = MessagingStyle.Message\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        for src in ('val f = File("$filesDir/report.pdf")\n', 'val f = File("$base/$EXPORT_NAME/")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # Nested sink calls on one line: linear, and one longer than the bound is a finding.
+        for src in ("val x = " + "s.addMessage(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + ")" * 20000 + "\n",
+                    "val x = " + "MessagingStyle.Message(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + "\n"):
+            with self.subTest(n=src[8:20]):
+                start = time.time()
+                found = gate.check_source(src)
+                self.assertLess(time.time() - start, 5)
+                self.assertTrue(found)
+        self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(
+            'val f = File(dir, "' + "a" * 1600 + '")\n')))
+        self.assertEqual([], self.lines('val f = File(dir, "' + "a" * 1200 + '")\n'))
+
+    def test_a_too_long_calls_key_is_bounded(self):
+        # Its key is the call's first CUT_CALL_MAX characters, never the line's rest (a slice per call was quadratic).
+        found = gate.cut_call_problems("val x = " + "File(" * 2000 + "\nx\n")
+        self.assertTrue(found)
+        self.assertTrue(all(len(key) <= gate.CUT_CALL_MAX for _, key, _ in found), max(len(k) for _, k, _ in found))
+
+    def test_reverify_round_2(self):
+        pad = "/*" + "x" * 1600 + "*/"
+        for src in ('fun f(c: C) {\n    val u = "https://x/y?name=%s".format(c.name ' + pad + ')\n}\n',
+                    'fun f(c: C) {\n    val u = String.format("https://x/y?name=%s", c.name, ' + "1+" * 800 + '1)\n}\n',
+                    'fun f(c: C) {\n    val u = "https://x/y?name="\n        .plus(c.name ' + pad + ')\n}\n',
+                    'fun f(c: C) {\n    val u = "https://x/y?id=%s&t=%s&name=%s".format(c.id, "' + "x" * 300 + '", c.name,\n        1)\n}\n',
+                    'val f = File("/data/$base//")\n', 'val f = File("""/data/$base/""")\n', 'val f = File("/data/$base/./")\n',
+                    'val f = File("/data/$base/../")\n', 'val f = File("/data/" + c.name, "")\n', 'val f = File("/data/${c.name}", "")\n',
+                    'val f = File(base, "")\n'):
+            with self.subTest(src=src[:70]):
+                self.assertTrue(self.lines(src), src[:70])
+        for src in ('val f = File(dir, "report.pdf")\n', 'val f = File("$filesDir/x", "")\n', 'val f = File("$base/report.pdf")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_reverify_round_3_a_dot_child_is_the_parent(self):
+        for src in ('val f = File(c.name, ".")\n', 'val f = File(c.name, "./")\n', 'val f = File(c.name, "/")\n',
+                    'val f = File("/d/${c.name}", ".")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), self.found(src))
+        self.assertEqual([], self.lines('val f = File("$base/report.pdf", ".")\n'))
