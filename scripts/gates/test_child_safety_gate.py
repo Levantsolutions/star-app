@@ -1641,3 +1641,95 @@ class D271Test(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), self.found(src))
         self.assertEqual([], self.lines('val f = File("$base/report.pdf", ".")\n'))
+
+
+class D272Test(unittest.TestCase):
+    """D-272: a path's child read by its text, not its spelling (the liaison's replay of #220's last fix)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    # Children that resolve to the parent: `File(parent, child)` names the parent.
+    PARENT_FORMS = ('"."', '"././"', '".//"', '"//"', '"/."', '"./."', '"\\u002E"', '"\\u002F"', '"\\u002E\\u002F"',
+                    '"${"."}"', '"${""}"', '"${"." + ""}"', '"." + ""', '"" + ""', '("." + "")', '"""."""', '"""/"""',
+                    '""""""', '"""./"""', '"""${"."}"""')
+    # Their safe twins: each names a fixed file.
+    NAME_FORMS = ('"a"', '"./a"', '"a/."', '"a//"', '"\\u002Ea"', '"\\u002Fa"', '"${"a"}"', '"." + "a"', '"" + "a"',
+                  '"""a"""', '"""./a"""', '"""${"a"}"""')
+
+    def test_a_child_that_resolves_to_the_parent_names_the_parent(self):
+        for child in self.PARENT_FORMS:
+            with self.subTest(child=child):
+                self.assertEqual([1], self.lines('val f = File(c.name, %s)\n' % child), child)
+                self.assertEqual([], self.lines('val f = File("$base/report.pdf", %s)\n' % child),
+                                 self.found('val f = File("$base/report.pdf", %s)\n' % child))
+
+    def test_its_safe_twin_names_a_file(self):
+        # (`("a")` and `"${"." + "a"}"` stay findings: a name in parentheses or a template's joined code is not a
+        # fixed pattern to `safe_name`, fail closed as before D-272.)
+        for child in self.NAME_FORMS:
+            with self.subTest(child=child):
+                self.assertEqual([], self.lines('val f = File(c.name, %s)\n' % child),
+                                 self.found('val f = File(c.name, %s)\n' % child))
+
+    def test_a_child_naming_a_folder_above_fails(self):
+        for child in ('".."', '"a/.."', '"../a"', '"\\u002E\\u002E"', '"${".."}"', '"." + "."', '"""a/.."""'):
+            with self.subTest(child=child):
+                self.assertEqual([1], self.lines('val f = File("$base/report.pdf", %s)\n' % child), child)
+        self.assertEqual([], self.lines('val f = File("$base/report.pdf", "a..b")\n'))
+
+    def test_a_child_with_no_fixed_name_may_be_the_parent(self):
+        # `"$FOO"` passes as a name, but may be empty: then the path names the parent, judged too (fail closed).
+        for src in ('val f = File(c.name, "$FOO")\n', 'val f = File(c.name, "${FOO}/$BAR")\n',
+                    'val f = File(c.name, "$FOO" + "")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File(c.name, "$FOO.pdf")\n', 'val f = File("$base/report.pdf", "$FOO")\n',
+                    'val f = File(c.name, FOO)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_a_path_whose_parts_resolve_to_the_first_names_it(self):
+        head = "import java.nio.file.Paths\nimport java.nio.file.Path\n"
+        for call in ('Paths.get(c.name, ".")', 'Path.of(c.name, ".")', 'Path(c.name, ".")', 'Paths.get(c.name, "")',
+                     'Paths.get(c.name, ".", "")', 'java.nio.file.Paths.get(c.name, "./")', 'Path.of(c.name, "a/..")',
+                     'Paths.get(c.name, "\\u002E")'):
+            with self.subTest(call=call):
+                self.assertEqual([3], self.lines(head + "val f = %s\n" % call), call)
+        for call in ('Paths.get(c.name, "a")', 'Path.of(c.name, ".", "a")', 'Path(c.name, "a", ".")',
+                     'Paths.get("$base/report.pdf", ".")', 'Path.of(dir, "report.pdf")'):
+            with self.subTest(call=call):
+                self.assertEqual([], self.lines(head + "val f = %s\n" % call), self.found(head + "val f = %s\n" % call))
+
+    def test_accepted_false_positives_stay_fail_closed(self):
+        # The safe direction, recorded in the D-272 row: a folder value named alone is no fixed path, and a raw
+        # string holding quotes is not read.
+        for src in ('val f = File(filesDir, ".")\n', 'val f = File(filesDir, "")\n', 'val f = File(dir, """"""")\n',
+                    'val f = File(dir, """a"b""")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+
+    def test_literal_text(self):
+        for expr, text in (('"a"', "a"), ('"\\u002E"', "."), ('"${"."}"', "."), ('"." + ""', "."), ('"""/"""', "/"),
+                           ('("." + "a")', ".a"), ('"\\$x"', "$x"), ('"\\n"', "\n")):
+            with self.subTest(expr=expr):
+                self.assertEqual(text, gate.literal_text(expr))
+        for expr in ("name", '"$x"', '"${f()}"', "", '"a".trim()'):
+            with self.subTest(expr=expr):
+                self.assertIn(gate.UNKNOWN, gate.literal_text(expr))
+
+    def test_a_one_argument_paths_last_part_read_by_its_text(self):
+        # #220's list: `\u002E` or `${""}` as a path's last part names no file, so the folder value before it is the
+        # name; `..` in any spelling names a folder above.
+        for src in ('val f = File("/data/$base/\\u002E")\n', 'val f = File("/data/$base/${""}")\n',
+                    'val f = File("/data/$base/${"."}/")\n', 'val f = File("""/data/$base/${"."}""")\n',
+                    'val f = File("/data/$base/\\u002E\\u002E")\n', 'val f = File("/data/$base/${".."}")\n',
+                    'val f = File("/data/x/..")\n', 'val f = File("..")\n', 'val f = File("\\u002E\\u002E")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File("/data/$base/x.pdf")\n', 'val f = File("/data/$base/\\u002Ex.pdf")\n',
+                    'val f = File("/data/$base/${"x"}.pdf")\n', 'val f = File("""/data/$base/x.pdf""")\n',
+                    'val f = File("/data/$base/x.pdf/\\u002E")\n', 'val f = File("$base/report.pdf")\n',
+                    'val f = File("""/data/$base/\\u002E""")\n'):  # a raw string's `\u002E` is its own text
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

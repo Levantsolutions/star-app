@@ -398,10 +398,17 @@ def safe_path(expr: str) -> bool:
         # is the file `$base`); `..` names a folder above, read fail closed.
         # The text after each slash, the closing quotes (a raw string's extra ones too) taken off (re-verifier 2:
         # `"$base//"`, `"""$base/"""`, `"$base/./"`).
+        # Each part read by its text (D-272): `\u002E`, `${""}`, `${"."}` are `.` and empty parts too.
+        raw = expr.startswith('"""') and len(expr) >= 6
+        closing = len(expr) - len(expr.rstrip('"'))  # the closing quotes, a raw string's extra ones too (as before)
+
+        def part(start: int, stop: int) -> str:
+            seg = expr[start:stop - closing if stop == len(expr) else stop]
+            return literal_text('"""%s"""' % seg if raw else '"%s"' % seg)
         end = len(expr)
-        while slashes and expr[slashes[-1] + 1:end].rstrip('"') in ("", "."):
+        while slashes and part(slashes[-1] + 1, end) in ("", "."):
             end = slashes.pop()
-        if slashes and expr[slashes[-1] + 1:end].rstrip('"') == "..":
+        if (part(slashes[-1] + 1, end) if slashes else part(1 if not raw else 3, end)) == "..":
             return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
@@ -1016,13 +1023,95 @@ def _file_name(at: int, what: str, arity: int | None = None):
     return judge
 
 
+UNKNOWN = "\x00"  # a piece of a child's text that `literal_text` cannot work out
+
+
+def literal_text(expr: str, depth: int = 0) -> str:
+    """The text of [expr] when it is string literals joined by `+` (`"." + ""`, a raw string, `"\\u002E"`,
+    `"${"."}"`): escapes decoded, a template whose code is such a literal put in. A piece it cannot work out (a value,
+    `$name`, `${if (a) "." else ""}`, an unknown escape) is `UNKNOWN`; an expression that is not such a literal at all
+    is `UNKNOWN` (D-272)."""
+    expr = expr.strip()
+    if depth > 8 or not expr:
+        return UNKNOWN
+    while expr.startswith("(") and expr.endswith(")") and balanced(expr, 0, "(", ")") == len(expr):
+        expr = expr[1:-1].strip()
+    parts = plus_parts(expr)
+    if len(parts) > 1:
+        return "".join(literal_text(p, depth + 1) for p in parts)
+    raw = expr.startswith('"""') and expr.endswith('"""') and len(expr) >= 6
+    if raw:
+        body = expr[3:-3]
+    elif expr.startswith('"') and expr.endswith('"') and len(expr) >= 2:
+        body = expr[1:-1]
+    else:
+        return UNKNOWN
+    out, i = [], 0
+    while i < len(body):
+        c = body[i]
+        if c == "\\" and not raw:
+            u = re.match(r"\\u([0-9a-fA-F]{4})", body[i:])
+            if u:
+                out.append(chr(int(u.group(1), 16)))
+                i += 6
+            elif i + 1 < len(body) and body[i + 1] in 'tbnr"\'\\$':
+                out.append({"t": "\t", "b": "\b", "n": "\n", "r": "\r"}.get(body[i + 1], body[i + 1]))
+                i += 2
+            else:
+                out.append(UNKNOWN)
+                i += 1
+            continue
+        if c == "$":
+            m = TEMPLATE.match(body, i)
+            if m:
+                out.append(literal_text(m.group(1), depth + 1) if m.group(1) is not None else UNKNOWN)
+                i = m.end()
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def child_parts(child: str):
+    """The parts of a path's child [child] that name something: its literal text split on `/`, with `""` and `"."`
+    dropped. None when a part is `..` (a folder above), or a quote is in it (a raw string holding quotes, read fail
+    closed); a part holding `UNKNOWN` may be anything."""
+    text = literal_text(child)
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    if any(p == ".." or '"' in p for p in parts):
+        return None
+    return parts
+
+
+def _child_problems(parent: str, children: list) -> list | None:
+    """The children of a path built from [parent] (`File(parent, child)`, `Paths.get(parent, more...)`), read for
+    what the path names (D-272): a child that resolves to the parent itself (`"."`, `"././"`, `"//"`, `"\\u002E"`,
+    `"${"."}"`, `"." + ""`) adds no name, so the path names [parent], judged as a one-argument path. A `..` is a
+    finding. A child that may resolve to the parent (only templates or values: `"$x"`) is safe only when both it and
+    the parent are (fail closed). None: every child names something, so each is judged as a name."""
+    read = [child_parts(c) for c in children]
+    if any(r is None for r in read):
+        return [f"path child that names a folder above or cannot be read: {c}" for c, r in zip(children, read) if r is None]
+    if all(not r for r in read):
+        return _one_path([parent])
+    if all(c.strip().lstrip("(").startswith('"') for c in children) and not any(
+            part.replace(UNKNOWN, "") for r in read for part in r):
+        # Written as text, but no child holds a fixed name (`"$x"`, `"${a}/${b}"`): each may be empty, and then the
+        # path names the parent. A child that is a value (`name`) is judged as a name, as before.
+        named = [f"file name not from a fixed pattern: {c}" for c in children if not safe_name(c)]
+        return named + (_one_path([parent]) if not named else [])
+    return None
+
+
 def _two_part_file(args):
-    """`File(parent, name)`: the name; an empty name (`File(parent, "")`) is the parent itself, judged as a path
-    (re-verifier 2)."""
+    """`File(parent, name)`: the name; a name that resolves to the parent (`File(parent, "")`, `"."`, `"././"`,
+    `"\\u002E"`, ...) is the parent itself, judged as a path (re-verifier 2 and 3; D-272: by its text, not by its
+    spelling)."""
     if len(args) != 2:
         return []
-    if args[1].strip().strip('"') in ("", ".", "/", "./"):  # `"."`, `"/"` name the parent too (re-verifier 3)
-        return _one_path([args[0]])
+    read = _child_problems(args[0], [args[1]])
+    if read is not None:
+        return read
     return _file_name(1, "file name not from a fixed pattern", arity=2)(args)
 
 
@@ -1082,6 +1171,9 @@ def _last_part(args):
     first (re-verify, low 2); with one argument, the path's last part, as a one-argument `File(path)` (D-271)."""
     if len(args) == 1:
         return _one_path(args)
+    read = _child_problems(args[0], args[1:])  # `Paths.get(p, ".")`, `Path(p, "")` name p (D-272)
+    if read is not None:
+        return read
     return [f"file name not from a fixed pattern: {a}" for a in args[1:] if not safe_name(a)]
 
 
