@@ -28,6 +28,7 @@ import kotlin.test.assertTrue
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.components.AutofillShield
 import com.starucation.app.ui.components.PrivateTextInput
+import com.starucation.app.ui.screens.NewPasswordContent
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.TwoStepContent
 import com.starucation.app.ui.theme.StarTheme
@@ -281,5 +282,20 @@ class PrivateReadersTest {
         compose.waitForIdle()
         val code = texts(compose.activity.window)
         assertTrue(code.any { it.startsWith("hint:") && "otp" in it.lowercase() }, "$code")
+    }
+
+    @Test
+    fun controlThePasswordChangeKeepsAutofill() {
+        // The change from a temporary password (the app's only password change): a password manager may offer and
+        // save the new password there.
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
+                NewPasswordContent(Screen.NewPassword(rejected = null), {}, {})
+            }
+        }
+        compose.waitForIdle()
+        val change = texts(compose.activity.window)
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_AUTO, hostSetting())
+        assertTrue(change.any { it.startsWith("hint:") && "newpassword" in it.lowercase().replace("_", "") }, "$change")
     }
 }
