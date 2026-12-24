@@ -1412,5 +1412,52 @@ class D270CardReachTest(unittest.TestCase):
         self.assertIn("docs/other.md:", out)  # a text file that is not UTF-8 is still a finding
 
 
+class D270SymlinkTest(unittest.TestCase):
+    """D-270 (F15, R10): a tracked symbolic link is a finding, in the index and outside a work tree."""
+
+    def run_name(self, root):
+        import contextlib, io, sys
+        saved, argv = common.ROOT, sys.argv
+        common.ROOT, sys.argv = root, ["gate", "--branch", "b"]
+        out = io.StringIO()
+        try:
+            common.drop_index()
+            with contextlib.redirect_stdout(out):
+                try:
+                    name_gate.main()
+                    code = 0
+                except SystemExit as e:
+                    code = e.code or 0
+        finally:
+            common.ROOT, sys.argv = saved, argv
+            common.drop_index()
+        return code, out.getvalue()
+
+    def test_a_link_fails(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("plain\n", encoding="utf-8")
+            (root / "link.xml").symlink_to("a.txt")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            code, out = self.run_name(root)
+            self.assertEqual(1, code, out)
+            self.assertIn("link.xml: a symbolic link", out)
+            self.assertNotIn("a.txt: a symbolic link", out)
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("plain\n", encoding="utf-8")
+            (root / "b").symlink_to("a.txt")
+            saved = common.ROOT
+            common.ROOT = root
+            try:
+                common.drop_index()
+                self.assertEqual([root / "b"], common.tracked_links([root / "a.txt", root / "b"]))
+            finally:
+                common.ROOT = saved
+                common.drop_index()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,8 @@ import os
 import re
 import subprocess
 
-from common import shown_resources, ROOT, decoded, finish, markdown_read, properties_read, read_bytes, read_text, rel, tracked_files
+from common import (shown_resources, ROOT, decoded, finish, markdown_read, properties_read, read_bytes, read_text, rel,
+                    tracked_files, tracked_links)
 
 WORD_SHA256 = "d787f52c6f8bbc92225d6afa84881c49bffcdcf933840719a26a0c325bcd5598"
 WORD_LENGTH = 8
@@ -101,7 +102,11 @@ def main() -> None:
     args = ap.parse_args()
     problems: list[str] = []
 
-    for path in tracked_files():
+    files = tracked_files()
+    for path in tracked_links(files):
+        problems.append(f"{rel(path)}: a symbolic link, which the gates read as its target's path while a build "
+                        f"follows it; commit the file itself (D-270)")
+    for path in files:
         if contains_word(rel(path)):
             problems.append(f"path contains the earlier name: {rel(path)}")
         text = read_text(path)

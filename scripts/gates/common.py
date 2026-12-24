@@ -48,6 +48,17 @@ def _index_of(root: pathlib.Path):
     return _INDEX[root]
 
 
+def tracked_links(files: list[pathlib.Path]) -> list[pathlib.Path]:
+    """Each of [files] that is a symbolic link (D-270, F15, R10): mode 120000 in the index, or a link on disk outside a
+    work tree. A link's blob is its target's path, so a gate reading it reads a path, while a build follows it."""
+    index = _index_of(ROOT)
+    if index is None:
+        return [p for p in files if p.is_symlink()]
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    links = {item.split("\t", 1)[1] for item in out.decode("utf-8").split("\0") if item.startswith("120000 ")}
+    return [p for p in files if rel(p) in links]
+
+
 def read_bytes(path: pathlib.Path) -> bytes | None:
     """[path]'s bytes as the index holds them (D-270); a file not in the index (or outside a work tree) from disk."""
     index = _index_of(ROOT)
