@@ -24,9 +24,11 @@ TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
 PERMISSIONS = ROOT / "config/allowed-permissions.txt"
 DENY = ["firebase-analytics", "firebase-crashlytics", "firebase-perf", "firebase-inappmessaging",
-        "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io",
+        "play-services-ads", "play-services-analytics", "com.facebook", "appsflyer", "adjust", "branch.io", "io.branch",
         "mixpanel", "amplitude", "segment", "braze", "onesignal", "newrelic", "datadog", "bugsnag",
         "sentry", "instabug", "flurry", "appcenter", "smartlook", "fullstory", "hotjar"]
+# D-270 (F10): Branch's own group and packages are io.branch (io.branch.sdk.android:library, io.branch.referral);
+# "branch.io" is only its web host.
 # Child safety (owner instruction of 2026-12-05, D-061): no push service, no Firebase or Google project and no
 # Google Play services library until the owner approves one near the store release.
 NOT_YET = ["com.google.firebase", "com.google.gms", "com.google.android.gms", "google-services", "firebase-"]

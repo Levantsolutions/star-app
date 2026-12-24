@@ -1375,5 +1375,21 @@ class D270SplitsTest(unittest.TestCase):
                 self.assertIn(f"{r}: AI provider endpoint or key", no_ai_gate.file_problems(r, r, text))
 
 
+class D270BranchTest(unittest.TestCase):
+    """D-270 (F10): Branch's library is found by its group and packages (io.branch), not only its web host."""
+
+    def test_branch_is_found(self):
+        for name, text in (("a/build.gradle.kts", 'dependencies {\n    implementation("io.branch.sdk.android:library:5.0.0")\n}\n'),
+                           ("gradle/libs.versions.toml", '[libraries]\nb = { module = "io.branch.sdk.android:library", version = "5" }\n'),
+                           ("androidApp/src/main/kotlin/A.kt", "import io.branch.referral.Branch\n"),
+                           ("gradle.lockfile", "io.branch.sdk.android:library:5.0.0=releaseRuntimeClasspath\n")):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: text})
+                self.assertIn(f"{name}: tracking or analytics", out)
+                self.assertIn("io.branch", out)
+        code, out = run_main(privacy_gate, {"androidApp/src/main/kotlin/A.kt": "val io = 1\nval branch = io.branchName\n"})
+        self.assertNotIn("io.branch", out)  # a plain name in code is no reference
+
+
 if __name__ == "__main__":
     unittest.main()
