@@ -241,6 +241,20 @@ class ChildSafetyGateTest(unittest.TestCase):
             gate.line_views = real
         self.assertTrue(found, "every line is checked as written, the comment too")
 
+    def test_url_text_on_a_line_inside_a_string_is_still_read(self):
+        # D-222's review (parked): the URL checks read the line's text and need the string's opening quote, which only
+        # the line views put on a line that starts inside a string. Pinned here, so main's union can never lose it.
+        cases = [
+            'val q = """\n    |search=${child.name}&x=1\n""".trimMargin()',
+            'val u = """\n    https://x/y?name=${child.name}\n"""',
+            'val u = "https://x?id=${\n    id}&name=${child.name}"',
+            'val u = """\n  /pupils?search=$typed\n"""',
+        ]
+        for src in cases:
+            with self.subTest(src=src):
+                found = [p for _, _, p in gate.check_source(src)]
+                self.assertTrue(any(p.startswith("URL query value") for p in found), found)
+
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
