@@ -167,83 +167,65 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
 
-    def test_the_second_reading_takes_text_inside_a_raw_string_for_text(self):
-        src = 'val s = """a\nFile(dir, child.name)\n"""\n'
-        self.assertEqual([], gate.view_line_checks(src))
-        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
-
-    def test_the_reading_before_is_kept_exactly(self):
-        # D-210 (fresh cold review): the never-weaker rule rests on `main_line_checks` being the reading before, as it
-        # was on main before D-210 (96fa61d7, `check_source`). Its body is pinned; a change to it fails here first.
-        import hashlib
-        import inspect
-        src = inspect.getsource(gate.main_line_checks)
-        body = src[src.index("    out = []"):]
-        self.assertEqual("7625b81e92ff50b6197eb845d8efe621e1d67519378fce1a6818de1a5c46b864",
-                         hashlib.sha256(body.encode()).hexdigest())
+    def test_text_inside_a_raw_string_is_text(self):
+        # D-222: the reader is the only reading, so a call written in a string's text is never taken for code (main's
+        # pinned reading, retired here, flagged this line).
+        self.assertEqual([], gate.check_source('val s = """a\nFile(dir, child.name)\n"""\n'))
 
     def test_the_reader_splits_a_calls_arguments_on_code_only(self):
-        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments.
+        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments (the two
+        # readings retired by D-222 missed this file name, as the comma in the string split the call).
         src = 'val f = File(dir, "${f("a,b")}" + child.name)'
-        two = set(gate.main_line_checks(src)) | set(gate.view_line_checks(src))
-        self.assertFalse(any("file name" in p for _, _, p in two), "the two readings miss it (the comma in the string)")
         self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
         for src in ('openInBrowser(c, "${f("a, b")}" + url)', 'n.setContentText("${f(")")}" + name)'):
             with self.subTest(src=src):
-                found = [p for _, _, p in gate.reader_line_checks(src)]
+                found = [p for _, _, p in gate.check_source(src)]
                 self.assertEqual(1, len(found), found)
                 self.assertTrue(found[0].endswith('"${f("a, b")}" + url') or found[0].endswith('"${f(")")}" + name'), found)
 
     def test_the_reader_never_takes_text_for_a_call(self):
-        self.assertEqual([], gate.reader_line_checks('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
+        self.assertEqual([], gate.check_source('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
 
-    def test_the_reader_adds_nothing_when_it_loses_a_line(self):
+    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
+        # D-222: with the reader the only reading, a reading that ever loses a line has every line checked as written,
+        # each read alone, so nothing is skipped (a comment line too).
         real = gate.code_only
         gate.code_only = lambda text: real(text).replace("\n", "", 1)
         try:
-            self.assertEqual([], gate.reader_line_checks("val a = 1\nval f = File(dir, child.name)\n"))
+            found = gate.check_source("// File(dir, child.name)\nval a = 1\nval f = File(dir, child.name)\n")
         finally:
             gate.code_only = real
+        self.assertEqual([1, 3], sorted(n for n, _, _ in found))
 
-    def test_never_weaker_than_the_reading_before(self):
-        # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
-        # that only the reading before catches (a call in a template's code on the line that opens it):
-        src = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'
-        self.assertTrue(gate.main_line_checks(src))
-        self.assertFalse(gate.view_line_checks(src))
-        self.assertTrue(set(gate.main_line_checks(src)) <= set(gate.check_source(src)))
-        # And over generated sources: strings, raw strings, templates over lines, comments, char literals, names.
-        import random
-        rnd = random.Random(210)
-        parts = ['"a"', '"${', '}"', '"""', '"\\\\"', "'\"'", '`a"b`', "/* c */", "// c\n", "\n", "${ x }", '"//"',
-                 "File(dir, child.name)", "n.setContentText(name)", "openInBrowser(c, url)", "Log.d(TAG, x)"]
-        for _ in range(3000):
-            text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 8)))
-            with self.subTest(text=text):
-                self.assertTrue(set(gate.main_line_checks(text)) <= set(gate.check_source(text)))
+    def test_what_each_retired_reading_caught_still_fails(self):
+        # D-222's negative controls: lines that only one of the retired readings caught on main (before D-222 the gate
+        # kept all three readings' findings) each still fail, line and key alike.
+        main_only = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'  # a call in a template's code
+        view_only = [  # D-210's view: quotes that main counted wrongly, and URL text on a line inside a string
+            'fun `a"b`() { val f = File(dir, child.name) }',
+            "if (c == '\"') File(dir, child.name)",
+            'val u = "see //here"; val f = File(dir, child.name)',
+            'val s = """a"b"""; File(dir, child.name)',
+            'val u = """\n    https://x/y?name=${child.name}\n"""',
+            'val u = "https://x?id=${\n    id}&name=${child.name}"',
+        ]
+        for src, line in [(main_only, 1)] + [(v, v.count("\n") and 2 or 1) for v in view_only]:
+            with self.subTest(src=src):
+                found = gate.check_source(src)
+                self.assertTrue(any(n == line for n, _, _ in found), found)
+                self.assertTrue(all(key == src.split("\n")[n - 1].strip() for n, key, _ in found), found)
 
-    def test_the_second_reading_skips_a_call_in_a_comment_after_code(self):
-        # The gate keeps the first reading's findings too, so main's false positive here stays (the liaison, D-210).
-        src = "foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"
-        self.assertEqual([], gate.view_line_checks(src))
-        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
+    def test_a_call_in_a_comment_after_code_is_not_code(self):
+        # The false positive of main's retired reading (a call in a comment after code) is gone with it.
+        self.assertEqual([], gate.check_source("foo() /* File(dir, child.name) */\nbar() //File(dir, child.name)\n"))
 
     def test_line_numbers_and_keys_are_the_lines_as_written(self):
         src = "/* a\n   b */\nfun `x\"`() {\n    val f = File(dir, child.name)\n}\n"
         self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
 
-    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
-        real = gate.line_views
-        gate.line_views = lambda text: tuple(v[1:] for v in real(text))
-        try:
-            found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
-        finally:
-            gate.line_views = real
-        self.assertTrue(found, "every line is checked as written, the comment too")
-
     def test_url_text_on_a_line_inside_a_string_is_still_read(self):
         # D-222's review (parked): the URL checks read the line's text and need the string's opening quote, which only
-        # the line views put on a line that starts inside a string. Pinned here, so main's union can never lose it.
+        # the line views put on a line that starts inside a string. The reader now finds the URL text itself.
         cases = [
             'val q = """\n    |search=${child.name}&x=1\n""".trimMargin()',
             'val u = """\n    https://x/y?name=${child.name}\n"""',
@@ -254,6 +236,91 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 found = [p for _, _, p in gate.check_source(src)]
                 self.assertTrue(any(p.startswith("URL query value") for p in found), found)
+
+    def test_url_text_is_read_from_its_own_string(self):
+        # D-222: a value appended to URL text, URL text after a template's string, and a pair in code (not a URL).
+        for src in ('val u = """\n  &name=""" + typed', 'val u = """&name=""" + typed', 'val u = "${f("a")}?name=" + typed',
+                    'val u = "a${x}?name=${child.name}"', 'val u = "?q=\\${x}&name=$typed"'):
+            with self.subTest(src=src):
+                self.assertTrue(any(p.startswith("URL query value") for _, _, p in gate.check_source(src)), src)
+        for src in ('val b = a&&b==c; val s = "${child.name}"', 'val s = "${child.name}" + "?id=$id"',
+                    'val s = "\\?name=" + id'):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.check_source(src), src)
+
+    def test_every_planted_finding_is_caught_in_generated_sources(self):
+        # D-222's reference: well-formed generated sources (strings, raw strings, templates nested and over lines,
+        # comments, char literals, backtick names, escapes) with each finding planted at a known line, in code or as
+        # URL text in a string; every one must be reported there, with its value.
+        import random
+        rnd = random.Random(222)
+        code_hits = [("File(dir, child.name)", "file name", "child.name"), ("n.setContentText(name)", "notification", "name"),
+                     ("openInBrowser(c, url)", "browser", "url"), ("Log.d(TAG, x)", "logging", ""),
+                     ('NotificationChannel("c", name, i)', "notification channel", "name"),
+                     ("File.createTempFile(name, x)", "temporary", "name"), ("FilePart(name, m, b)", "upload", "name"),
+                     ("api.call(X, t, pathId = note)", "URL path", "note"),
+                     ('api.call(X, t, query = "q=" + typed)', "URL query", "typed")]
+        noise = ["a", " ", "//", "/*", "*/", "'", "`", "(", ")", ",", "{", "}", "File(dir, child.name)", "x=", "?", "&"]
+
+        def source():
+            out, truth = [], []
+            line = lambda: "".join(out).count("\n") + 1
+
+            def string(depth):
+                raw = rnd.random() < 0.45
+                out.append(' """' if raw else ' "')
+                for _ in range(rnd.randint(0, 6)):
+                    r = rnd.random()
+                    if r < 0.18:
+                        pair, value = rnd.choice([("?name=", "child"), ("&search=", "typed"), ("?q=", "note")])
+                        out.append("https://x/y" + pair)
+                        truth.append((line(), "URL query", value))
+                        out.append(rnd.choice(["${%s}" % value, "$" + value]))
+                    elif r < 0.3 and depth < 2:
+                        out.append("${")
+                        for _ in range(rnd.randint(0, 3)):
+                            code(depth + 1, True)
+                        out.append("}")
+                    elif r < 0.38:
+                        out.append("\n" if raw else rnd.choice(["\\n", '\\"', "\\\\", "\\$"]))
+                    elif raw and r < 0.44 and not "".join(out[-2:]).endswith('"'):
+                        out.append(rnd.choice(['"a', '""a']))
+                    else:
+                        out.append(rnd.choice(noise))
+                out.append('"""' if raw else '"')
+
+            def code(depth, in_template=False):
+                r = rnd.random()
+                if r < 0.3:
+                    string(depth)
+                elif r < 0.45:
+                    hit, check, value = rnd.choice(code_hits)
+                    truth.append((line(), check, value))
+                    out.append(" " + hit + " ")
+                elif r < 0.52:
+                    out.append(rnd.choice(["/* c */", "/* a /* b */ c */", "/* x\ny */", "/* File(dir, child.name) */"]))
+                elif r < 0.56 and not in_template:
+                    out.append(rnd.choice(["// c\n", "// File(dir, child.name)\n", '// "\n']))
+                elif r < 0.62:
+                    out.append(rnd.choice(["'\"'", "'\\''", "'\\\\'", '`a"b`', "`n)x`"]))
+                elif r < 0.7:
+                    out.append("\n")
+                else:
+                    out.append(rnd.choice([" + ", "; ", "val s = ", "f(", ")", ".trimMargin()"]))
+
+            for _ in range(rnd.randint(1, 10)):
+                code(0)
+            return "".join(out), truth
+
+        planted = 0
+        for _ in range(1500):
+            text, truth = source()
+            found = gate.check_source(text)
+            for n, check, value in truth:
+                planted += 1
+                caught = any(a == n and p.lower().startswith(check.lower()) and value in p for a, _, p in found)
+                self.assertTrue(caught, (n, check, value, text))
+        self.assertGreater(planted, 2000)
 
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',

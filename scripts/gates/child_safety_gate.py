@@ -71,38 +71,11 @@ FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*
                        r'((\w+\.)?\w*[oO]rigin\s*\+\s*"/[a-z/-]*"))\s*$')
 
 
-def calls(line: str, name: str, plain: str | None = None):
+def calls(line: str, name: str, plain: str):
     """Each call of [name] in [line] (not a method of another object, not a class declaration): its top-level args.
-    With [plain] (the same line with string text blanked, D-216), code and text are told apart by the reader: a call is
-    found only in code, and the arguments are split on code only, their text taken from [line]."""
-    if plain is not None:
-        yield from _calls_by_reader(line, name, plain)
-        return
-    for m in re.finditer(r"(?<![\w.])" + name + r"\(", line):
-        before = line[:m.start()]
-        if len(re.findall(r'(?<!\\)"', before)) % 2:
-            continue  # inside a string literal
-        if re.search(r"\b(class|fun|interface|object)\s+$", before):
-            continue
-        args, depth, cur, quote = [], 0, "", False
-        for c in line[m.end():]:
-            if c == '"' and not cur.endswith("\\"):
-                quote = not quote
-            if not quote and c in "([{":
-                depth += 1
-            elif not quote and c in ")]}":
-                if depth == 0:
-                    args.append(cur)
-                    break
-                depth -= 1
-            elif not quote and c == "," and depth == 0:
-                args.append(cur)
-                cur = ""
-                continue
-            cur += c
-        else:
-            args.append(cur)  # the call goes on past this line: what is here
-        yield [a.strip() for a in args]
+    [plain] is the same line with string text blanked (`strings_blanked`, D-216): a call is found only in code, and its
+    arguments are split on code only, their text taken from [line] (D-222: the only reading)."""
+    yield from _calls_by_reader(line, name, plain)
 
 
 def _calls_by_reader(line: str, name: str, plain: str):
@@ -129,10 +102,10 @@ def _calls_by_reader(line: str, name: str, plain: str):
         yield [a.strip() for a in args]
 
 
-def methods(line: str, name: str, plain: str | None = None):
+def methods(line: str, name: str, plain: str):
     """Each call of the method [name] (after a dot): its top-level args."""
     dotted, spaced = "." + name + "(", " " + name + "("
-    plain = plain.replace(dotted, spaced) if plain is not None else None
+    plain = plain.replace(dotted, spaced)
     for args in calls(line.replace(dotted, spaced), name, plain):
         yield args
 
@@ -157,11 +130,13 @@ def bad_url_value(value: str) -> bool:
     return bool(PERSONAL.search(plain)) or not SAFE_URL_VALUE.match(value)
 
 
-def unsafe_url_values(expr: str) -> list:
-    """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe."""
+def unsafe_url_values(expr: str, plain: str) -> list:
+    """Values interpolated into, or appended to, a URL query or path in [expr] that are not safe. [plain] is [expr]
+    with string text blanked, so a value appended is split from what follows on code only."""
     bad = [a or b for a, b in TEMPLATE.findall(expr) if bad_url_value(a or b)]
-    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="\s*\+\s*', expr):
-        rest = next(calls("x(" + expr[m.end():] + ")", "x"), [""])[0]
+    # Text ending in `name=` with a value appended: an ordinary string's close, or a raw string's (D-222).
+    for m in re.finditer(r'"(?:[^"]*[?&])?\w+="(?:"")?\s*\+\s*', expr):
+        rest = next(calls("x(" + expr[m.end():] + ")", "x", "x(" + plain[m.end():] + ")"), [""])[0]
         rest = re.split(r"\s\+\s", rest)[0]
         if bad_url_value(rest):
             bad.append(rest)
@@ -172,48 +147,13 @@ def code_only(text: str) -> str:
     """[text] with comments blanked out (newlines kept, so line numbers hold); strings are kept as they are. Reads
     strings, raw strings, templates and char literals as `strings_blanked` does, so a `'"'` or a `"//"` in text is never
     taken for the start of a string or a comment (D-183)."""
-    return _read(text, False)[0]
+    return _read(text)
 
 
-def line_view(text: str) -> list:
-    """The lines the line checks read (D-210): `code_only`'s reading, with every quote that does not open or close an
-    ordinary string turned into `_`, so counting quotes on a line tells code from text as the reading does. In code: a
-    backtick name's inside and a char literal's quote. In strings: an escaped backslash (so the quote after it closes
-    the string), a raw string's own quotes (it opens with one quote and closes with one). A line that starts inside
-    strings (a raw string, or a template's code inside a string) begins with one quote for each string still open. String text is otherwise kept as written, templates too."""
-    return line_views(text)[0]
-
-
-def line_views(text: str) -> tuple:
-    """`line_view`, and a second view that differs only on a line that starts inside a template's code (`"${` then a
-    newline): there the first view reads the line's start as text, the second as code. Counting quotes cannot read
-    such a line both ways at once (the template's code is code, the text after its `}` is text), so the line checks
-    read it both ways and keep every finding (fail closed)."""
-    view, starts_inside, in_template = _read(text, True)
-    lines = view.split("\n")
-    first = ['"' * starts_inside.get(k, 0) + line for k, line in enumerate(lines)]
-    second = [line if k in in_template else first[k] for k, line in enumerate(lines)]
-    return first, second
-
-
-def _read(text: str, blank_names: bool) -> tuple:
-    """The reading behind `code_only` and `line_view`: the text, and for each line (from 0) that starts inside strings,
-    how many are open there."""
-    starts_inside: dict = {}
-    in_template: set = set()
-    line_no = 0
+def _read(text: str) -> str:
+    """The reading behind `code_only`: the text with comments blanked."""
     out, i, n = [], 0, len(text)
     stack: list = []
-
-    def newlines(count: int) -> None:
-        nonlocal line_no
-        for _ in range(count):
-            line_no += 1
-            open_strings = sum(x in ("str", "raw") for x in stack)
-            if open_strings:
-                starts_inside[line_no] = open_strings
-                if stack[-1] not in ("str", "raw"):
-                    in_template.add(line_no)
     # stack: the open contexts, "str" | "raw" for text, ["tpl", depth] for a template's code
     while i < n:
         ctx = stack[-1] if stack and stack[-1] in ("str", "raw") else "code"
@@ -221,8 +161,7 @@ def _read(text: str, blank_names: bool) -> tuple:
         if ctx in ("str", "raw"):
             if ctx == "str" and c == "\\" and i + 1 < n:
                 pair = text[i:i + 2]
-                out.append("__" if blank_names and pair == "\\\\" else pair)
-                newlines(pair.count("\n"))
+                out.append(pair)
                 i += 2
             elif text.startswith("${", i):
                 stack.append(["tpl", 0])
@@ -233,21 +172,20 @@ def _read(text: str, blank_names: bool) -> tuple:
                 while j < n and text[j] == '"':
                     j += 1  # a raw string may end in extra quotes: the last three close it
                 stack.pop()
-                out.append("_" * (j - i - 1) + '"' if blank_names else text[i:j])
+                out.append(text[i:j])
                 i = j
             elif ctx == "str" and c == '"':
                 stack.pop()
                 out.append(c)
                 i += 1
             else:
-                newlines(c == "\n")
-                out.append("_" if blank_names and c == '"' else c)
+                out.append(c)
                 i += 1
             continue
         # code (top level or inside a template)
         if text.startswith('"""', i):
             stack.append("raw")
-            out.append('"__' if blank_names else '"""')
+            out.append('"""')
             i += 3
         elif c == '"':
             stack.append("str")
@@ -255,13 +193,12 @@ def _read(text: str, blank_names: bool) -> tuple:
             i += 1
         elif c == "'" and CHAR_LITERAL.match(text, i):
             m = CHAR_LITERAL.match(text, i)
-            out.append(m.group(0).replace('"', "_") if blank_names else m.group(0))
-            newlines(m.group(0).count("\n"))
+            out.append(m.group(0))
             i = m.end()
         elif c == "`" and BACKTICK_NAME.match(text, i):
             # A backtick name (a test's name) may hold a quote: kept whole, so it never opens a string (D-202).
             m = BACKTICK_NAME.match(text, i)
-            out.append("`" + "_" * (len(m.group(0)) - 2) + "`" if blank_names else m.group(0))
+            out.append(m.group(0))
             i = m.end()
         elif text.startswith("//", i):
             j = text.find("\n", i)
@@ -279,7 +216,6 @@ def _read(text: str, blank_names: bool) -> tuple:
                 else:
                     j += 1
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
-            newlines(text.count("\n", i, j))
             i = j
         else:
             if stack and stack[-1] not in ("str", "raw"):
@@ -290,10 +226,9 @@ def _read(text: str, blank_names: bool) -> tuple:
                         stack.pop()
                     else:
                         stack[-1][1] -= 1
-            newlines(c == "\n")
             out.append(c)
             i += 1
-    return "".join(out), starts_inside, in_template
+    return "".join(out)
 
 
 def balanced(text: str, start: int, open_c: str, close_c: str) -> int:
@@ -601,8 +536,9 @@ def data_class_problems(text: str) -> list:
     return out
 
 
-def check_line(line: str, plain: str | None = None) -> list:
-    """Problems on one source line (comments are skipped by the caller)."""
+def check_line(line: str, plain: str) -> list:
+    """Problems on one source line: [line] with comments blanked (`code_only`), [plain] the same line with string text
+    blanked too (`strings_blanked`), so the reader tells code from text (D-216, D-222)."""
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
@@ -629,12 +565,11 @@ def check_line(line: str, plain: str | None = None) -> list:
             out.append(f"upload file name not fixed: {args[0]}")
     for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line):
         expr = line[m.end():]
-        bad = unsafe_url_values(expr)
+        bad = unsafe_url_values(expr, plain[m.end():])
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
-    for m in re.finditer(r'"[^"]*[?&]\w+=', line):
-        expr = line[m.start():]
-        for value in unsafe_url_values(expr):
+    for expr, text_plain in url_texts(line, plain):
+        for value in unsafe_url_values(expr, text_plain):
             out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
     for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
         if bad_url_value(m.group(1).strip()):
@@ -645,72 +580,42 @@ def check_line(line: str, plain: str | None = None) -> list:
     return sorted(set(out))
 
 
+URL_PAIR = re.compile(r"[?&]\w+=")
+
+
+def url_texts(line: str, plain: str) -> list:
+    """Each piece of URL query text on [line], with its [plain] (D-222): for each `?name=` or `&name=` that the reader
+    reads as string text (every character of it in [line] but blanked in [plain]), the line from the last string quote
+    before it (the string's opening quote, or one closing a string in a template's code inside it), or, when no quote
+    comes before it on the line (the string opened on a line before: a raw string, or a template's code over lines),
+    the whole line after one quote standing for the string's opening. Its values are read from there to the line's
+    end."""
+    out = set()
+    for m in URL_PAIR.finditer(line):
+        if all(plain[k] == " " and line[k] != " " for k in range(m.start(), m.end())):
+            start = plain.rfind('"', 0, m.start())
+            out.add((line[start:], plain[start:]) if start >= 0 else ('"' + line, '"' + plain))
+    return sorted(out)
+
+
 def check_source(text: str) -> list:
-    """The line checks over [text] (D-210): every line is checked in two readings and every finding is kept, so the gate
-    is never weaker than before by construction. The first is the reading before D-210 (`main_line_checks`, unchanged);
-    the second reads through `line_views`, where comments are skipped wherever they start and quotes that do not open
-    or close a string never count, so it finds calls the first reads as text. The first reading's false positives (a
-    call in a comment after code, text in a raw string) stay as they were. Findings keep the line as written, so the
-    allow-list's keys are unchanged."""
-    found = set(main_line_checks(text)) | set(view_line_checks(text)) | set(reader_line_checks(text))
-    return sorted(found, key=lambda f: (f[0], f[2]))
-
-
-def reader_line_checks(text: str) -> list:
-    """The line checks with the calls found and split by the reader (D-216): over `code_only` (comments blanked), with
+    """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
-    a comma in text never ends or splits one. If the readings ever lose a line, this one adds nothing (the other two
-    still read every line)."""
+    a comma in text never ends or splits one, and URL text is read wherever its string began. Findings keep the line as
+    written, so the allow-list's keys hold. If the reading ever loses a line, every line is checked as written, each
+    read alone (fail closed: nothing skipped)."""
     raw_lines = text.split("\n")
     code = code_only(text)
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
     if not (len(raw_lines) == len(code_lines) == len(plain_lines)):
-        return []
+        code_lines = raw_lines
+        plain_lines = [strings_blanked(line) for line in raw_lines]
     out = []
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip() or raw.strip().startswith(("import ", "package ")):
             continue
         out += [(n, raw.strip(), p) for p in check_line(line, plain)]
-    return out
-
-
-def main_line_checks(text: str) -> list:
-    """The line checks as they read before D-210, kept as they were: a comment line is skipped by its first characters,
-    a line is cut at its first ` //`, and quotes are counted on the line."""
-    out = []
-    in_block = False
-    for n, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if in_block:
-            if "*/" in line:
-                in_block = False
-            continue
-        if line.startswith("/*"):
-            in_block = "*/" not in line
-            continue
-        if line.startswith(("//", "*", "import ", "package ")):
-            continue
-        code = re.sub(r"\s//.*$", "", raw)
-        out += [(n, raw.strip(), p) for p in check_line(code)]
-    return out
-
-
-def view_line_checks(text: str) -> list:
-    """The line checks over `line_views` (D-210). If the reading ever cannot keep the line count, every line is checked
-    as written (fail closed: nothing skipped)."""
-    raw_lines = text.split("\n")
-    first, second = line_views(text)
-    if len(first) != len(raw_lines):
-        first = second = raw_lines
-    out = []
-    for n, (raw, code, other) in enumerate(zip(raw_lines, first, second), 1):
-        if not code.strip() or raw.strip().startswith(("import ", "package ")):
-            continue
-        found = check_line(code)
-        if other != code:
-            found = sorted(set(found) | set(check_line(other)))
-        out += [(n, raw.strip(), p) for p in found]
-    return out
+    return sorted(set(out), key=lambda f: (f[0], f[2]))
 
 
 def allowances() -> tuple[dict, list]:
@@ -747,6 +652,11 @@ PLANTED = {
     'api.call(X, token, query = "search=" + typed)': "URL query",
     "api.call(X, token, pathId = pupil.email)": "URL path",
     'openInBrowser(context, origin + "/pupil/" + child.name)': "browser",
+    # URL text read by the reader (D-222): in a string, on a line inside a raw string, after a template over lines.
+    'val u = "https://x/y?name=${child.name}"': "URL query",
+    'val u = """\n    https://x/y?name=${child.name}\n"""': "URL query",
+    'val u = "https://x?id=${\n    id}&name=${child.name}"': "URL query",
+    'val u = """\n  &name=""" + typed': "URL query",
     'throw IllegalStateException("no slip for ${child.name}")': "exception",
     'error("bad note $note")': "exception",
     'require(ok) { "refused $reason" }': "exception",
@@ -798,6 +708,8 @@ SAFE = [
     'api.call(X, token, query = "from=${from.iso()}&to=${to.iso()}")',
     'api.call(X, token, query = "scope=${scope.wire}")',
     'add("before=" + encodeQuery(before))',
+    'val s = "${child.name}" + "?id=$id"',
+    'val b = a&&b==c; val s = "${child.name}"',
     "api.call(X, token, pathId = id)",
     'openInBrowser(context, "$origin/privacy")',
     "openInBrowser(context, webOrigin) })",
@@ -823,11 +735,11 @@ SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    overrid
 def self_test() -> list:
     problems = []
     for line, kind in PLANTED.items():
-        found = check_line(line) + [p for _, _, p in exception_problems(line)]
+        found = [p for _, _, p in check_source(line) + exception_problems(line)]
         if not any(kind.split()[0].lower() in p.lower() for p in found):
             problems.append(f"self-test: the planted {kind} violation was not caught: {line}")
     for line in SAFE:
-        found = check_line(line) + [p for _, _, p in exception_problems(line)]
+        found = [p for _, _, p in check_source(line) + exception_problems(line)]
         if found:
             problems.append(f"self-test: a safe line was refused: {line} ({found})")
     if not data_class_problems(PLANTED_MODEL):
