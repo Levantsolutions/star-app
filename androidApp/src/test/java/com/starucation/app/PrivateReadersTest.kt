@@ -23,8 +23,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import com.starucation.app.ui.Screen
+import com.starucation.app.ui.components.AutofillShield
 import com.starucation.app.ui.components.PrivateTextInput
+import com.starucation.app.ui.screens.SignInContent
+import com.starucation.app.ui.screens.TwoStepContent
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import org.junit.Rule
@@ -206,5 +211,75 @@ class PrivateReadersTest {
         compose.waitForIdle()
         assertEquals(View.IMPORTANT_FOR_AUTOFILL_AUTO, hostSetting())
         assertTrue(autofillTexts().any { words in it }, "${autofillTexts()}")
+    }
+
+    // ---- D-248 (a): per window, each host's own setting kept; (f): credentials keep autofill ----
+
+    private val held: Map<*, *> get() =
+        AutofillShield::class.java.getDeclaredField("held").apply { isAccessible = true }.get(AutofillShield) as Map<*, *>
+
+    private fun texts(window: android.view.Window): List<String> {
+        val s = RecordingStructure()
+        compose.runOnUiThread { window.decorView.dispatchProvideAutofillStructure(s, 0) }
+        return s.all
+    }
+
+    @Test
+    fun eachWindowsHostIsCountedAndPutBackOnItsOwn() {
+        // A dialog's or sheet's Compose view has a host of its own (its window's), so the shield is per window: two hosts
+        // with different settings of their own, as two windows. (A text field in a dialog window never lets Compose go
+        // idle in this Robolectric setup, so the windows themselves are on the device round.)
+        compose.runOnUiThread {
+            val context = compose.activity
+            val screen = android.widget.FrameLayout(context).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_AUTO }
+            val dialog = android.widget.FrameLayout(context).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES }
+            val hidden = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            AutofillShield.cover(screen)
+            AutofillShield.cover(screen)  // two private fields on the screen
+            AutofillShield.cover(dialog)
+            assertEquals(hidden, screen.importantForAutofill)
+            assertEquals(hidden, dialog.importantForAutofill)
+            AutofillShield.uncover(dialog)  // the dialog closes: its own setting back, the screen still hidden
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_YES, dialog.importantForAutofill)
+            assertEquals(hidden, screen.importantForAutofill)
+            AutofillShield.uncover(screen)  // one of the screen's two fields goes: still hidden
+            assertEquals(hidden, screen.importantForAutofill)
+            AutofillShield.uncover(screen)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_AUTO, screen.importantForAutofill)
+            AutofillShield.uncover(screen)  // more than were covered: nothing changes, nothing breaks
+            AutofillShield.cover(null)
+            AutofillShield.uncover(null)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_AUTO, screen.importantForAutofill)
+        }
+        assertTrue(held.isEmpty(), "$held")
+    }
+
+    @Test
+    fun aRecreatedScreenLeavesNoExclusionBehind() {
+        screen(private = true)
+        assertEquals(1, held.size)
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        assertTrue(held.isEmpty(), "the old screen's host is let go: $held")
+    }
+
+    @Test
+    fun controlSignInAndTheTwoStepCodeKeepAutofill() {
+        var twoStep by mutableStateOf(false)
+        compose.setContent {
+            StarTheme(StarThemeName.CLASSIC, familyFace = false, arabic = false) {
+                if (twoStep) TwoStepContent(Screen.TwoStep(attemptsLeft = 5, wrong = false), {}, {})
+                else SignInContent(Screen.SignIn(), "https://school.example", {}, { _, _ -> })
+            }
+        }
+        compose.waitForIdle()
+        val signIn = texts(compose.activity.window)
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_AUTO, hostSetting())
+        assertTrue(signIn.any { it.startsWith("hint:") && "password" in it.lowercase() }, "$signIn")
+        assertTrue(signIn.any { it.startsWith("hint:") && ("username" in it.lowercase() || "email" in it.lowercase()) }, "$signIn")
+        twoStep = true
+        compose.waitForIdle()
+        val code = texts(compose.activity.window)
+        assertTrue(code.any { it.startsWith("hint:") && "otp" in it.lowercase() }, "$code")
     }
 }

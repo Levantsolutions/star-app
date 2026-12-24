@@ -2,6 +2,7 @@ package com.starucation.app
 
 import org.junit.Test
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -54,5 +55,22 @@ class PrivateFieldsSourceTest {
 
     @Test fun stepUpCodesOnFeesClaimsAndLeaveAreMasked() {
         listOf("Fees", "ExpenseClaimPage", "LeavePage").forEach { privateOrMasked(it, needsPrivate = false) }
+    }
+
+    /**
+     * D-248: every PrivateTextInput on every screen takes the private modifier and its field carries it (a parameter
+     * named `_` would still compile). The ten screen sites are counted, so a new one is checked or this fails.
+     */
+    @Test fun everyPrivateInputsFieldCarriesThePrivateModifier() {
+        val sites = screens.listFiles()!!.filter { it.extension == "kt" }.sortedBy { it.name }.flatMap { file ->
+            val src = file.readLines()
+            src.indices.filter { "PrivateTextInput(" in src[it] && !src[it].trimStart().startsWith("//") }.map { i ->
+                val block = src.subList(i, minOf(src.size, i + 25)).joinToString("\n")
+                assertTrue(src[i].trimEnd().endsWith("privateField ->"), "${file.name}:${i + 1} takes the private modifier")
+                assertTrue("modifier = privateField then " in block, "${file.name}:${i + 1}'s field carries it")
+                "${file.name}:${i + 1}"
+            }
+        }
+        assertEquals(10, sites.size, "the screens' private inputs: $sites")
     }
 }
