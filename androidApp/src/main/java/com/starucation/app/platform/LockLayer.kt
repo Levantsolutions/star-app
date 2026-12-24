@@ -79,12 +79,12 @@ class LockLayer(private val keys: LockKeys, private val entries: LockEntries, pr
         if (!keys.supported() || !keys.ensure()) return false
         val key = ByteArray(KEY_BYTES).also(random::nextBytes)
         // A key that could not be wrapped or stored is zeroed, never left in memory (D-249 review nit).
+        var stored = false
         try {
             entries.write(WRAPPED, Base64.getEncoder().encodeToString(keys.wrap(key)))
-        } catch (e: GeneralSecurityException) {
-            key.fill(0); throw e
-        } catch (e: RuntimeException) {
-            key.fill(0); throw e
+            stored = true
+        } finally {
+            if (!stored) key.fill(0)
         }
         activeKnown = true
         replaceKey(key)

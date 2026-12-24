@@ -535,7 +535,7 @@ class AppViewModel @VisibleForTesting constructor(
             }.also { job ->
                 job.invokeOnCompletion {
                     // The save ended (entered, left, or its window closed): the key closes if no window holds it (D-249).
-                    graph.sessionLock.windowsRecheck()
+                    graph.sessionLock.windows.recheck()
                     if (replacingToken == replacing) replacingToken = null
                     // The screen it left holds a session (its token, its offline source): not kept once saved (D-220).
                     if (savingFrom === from) savingFrom = null
@@ -738,7 +738,7 @@ class AppViewModel @VisibleForTesting constructor(
         /** Keeps or lifts this window's lock; true while it or another live window keeps one (D-249 CLAIM-1). */
         fun keepLock(on: Boolean): Boolean {
             lockKept = on
-            return graph.sessionLock.keepLock(window, on)
+            return graph.sessionLock.windows.keep(window, on)
         }
 
         /** The end told while this window was on its lock, for its session: the unlock goes there (D-230). */
@@ -790,7 +790,9 @@ class AppViewModel @VisibleForTesting constructor(
         }
 
         init {
-            graph.sessionLock.windowOpened(window)
+            graph.sessionLock.windows.opened(window)
+            // Closed for good, not by a configuration change: the key closes if no other window holds it (D-249 M1).
+            addCloseable { graph.sessionLock.windows.closed(window) }
         }
 
         init {
@@ -895,7 +897,7 @@ class AppViewModel @VisibleForTesting constructor(
         /** The unlock opened the key: the sealed session is read again, off the main thread. */
         fun unlocked() {
             // A prompt's success after this window closed for good (D-249 review L1): the key it opened is no window's.
-            if (!viewModelScope.isActive) { graph.sessionLock.windowsRecheck(); return }
+            if (!viewModelScope.isActive) { graph.sessionLock.windows.recheck(); return }
             // The locked session ended in another window while locked (D-230): the person proved it is them; it goes
             // where that window went, unread, and nothing is wiped as at sign-out.
             // Checked again: only an end of the session locked now counts (review H1).
@@ -973,7 +975,7 @@ class AppViewModel @VisibleForTesting constructor(
                 // A session wiped under the read with no word (its token no longer live) is not shown either.
                 val endedUnder = endedUnderRead(opened)
                 _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
-            }.invokeOnCompletion { graph.sessionLock.windowsRecheck() }
+            }.invokeOnCompletion { graph.sessionLock.windows.recheck() }
         }
 
         /**
@@ -1036,12 +1038,6 @@ class AppViewModel @VisibleForTesting constructor(
             lockedAtStartKey = null
             graph.sessionLock.forgetLockedAccount(tokenKey)
         }
-    }
-
-    // Closed for good, not by a configuration change: the key closes if no other window holds it (D-249 M1).
-    override fun onCleared() {
-        graph.sessionLock.windowClosed(locking.window)
-        super.onCleared()
     }
 
     fun updateRequired() {

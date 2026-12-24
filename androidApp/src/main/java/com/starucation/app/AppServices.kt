@@ -153,23 +153,8 @@ interface SessionLock : WindowTells {
         fun holdsKey(): Boolean
     }
 
-    /** [window] began; main thread. */
-    fun windowOpened(window: Window) = Unit
-
-    /**
-     * [window] closed, other than by a configuration change (its ViewModel cleared); main thread. The open key closes
-     * when no other window holds it (D-249 M1): a new window then opens on the lock, never on the session unprompted.
-     */
-    fun windowClosed(window: Window) = Unit
-
-    /**
-     * [window]'s own lock is kept ([kept]) or lifted; main thread. True while any live window keeps its lock, or [kept]
-     * (D-249 CLAIM-1): one window's unlock never lifts another's kept lock.
-     */
-    fun keepLock(window: Window, kept: Boolean): Boolean = kept
-
-    /** A save or an unlock ended: the open key closes if no live window holds it (D-249 review M1-race, L1). */
-    fun windowsRecheck() = Unit
+    /** The windows of the process, for the key's holders and their kept locks (D-249); none by default. */
+    val windows: KeyWindows get() = KeyWindows.None
 
     /** No app lock key (tests, and the default). */
     object None : SessionLock {
@@ -179,6 +164,31 @@ interface SessionLock : WindowTells {
         override fun forgetLockedSession(onlyFor: String?) = Unit
         override fun forgetLockedAccount(onlyFor: String?) = Unit
         override fun prepareLock() = Unit
+    }
+}
+
+/** The windows of the process (D-249): which hold the app lock's key, and which keep their lock. */
+interface KeyWindows {
+    /** [window] began; main thread. */
+    fun opened(window: SessionLock.Window)
+
+    /**
+     * [window] closed, other than by a configuration change (its ViewModel cleared). The open key closes when no other
+     * window holds it (M1): a new window then opens on the lock, never on the session unprompted.
+     */
+    fun closed(window: SessionLock.Window)
+
+    /** [window]'s own lock is kept ([on]) or lifted. True while any live window keeps its lock, or [on] (CLAIM-1). */
+    fun keep(window: SessionLock.Window, on: Boolean): Boolean
+
+    /** A save or an unlock ended: the open key closes if no live window holds it (review M1-race, L1). */
+    fun recheck()
+
+    object None : KeyWindows {
+        override fun opened(window: SessionLock.Window) = Unit
+        override fun closed(window: SessionLock.Window) = Unit
+        override fun keep(window: SessionLock.Window, on: Boolean) = on
+        override fun recheck() = Unit
     }
 }
 

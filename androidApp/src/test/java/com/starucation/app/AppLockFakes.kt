@@ -178,11 +178,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         }
         override fun prepareLock() { prepared++ }
         // The real registry (D-249), over the fake key.
-        private val windows = ProcessWindows({ open }, ::closeLock)
-        override fun windowOpened(window: SessionLock.Window) = windows.opened(window)
-        override fun windowClosed(window: SessionLock.Window) = windows.closed(window)
-        override fun keepLock(window: SessionLock.Window, kept: Boolean) = windows.keep(window, kept)
-        override fun windowsRecheck() = windows.recheck()
+        override val windows: KeyWindows = ProcessWindows({ open }, ::closeLock)
     }
     var prepared = 0
     var closeCount = 0

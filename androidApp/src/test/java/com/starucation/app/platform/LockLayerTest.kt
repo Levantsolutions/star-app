@@ -156,7 +156,7 @@ class LockLayerTest {
         // D-249 review nit: the lock's store refuses the wrapped key; the new data key is not left in memory.
         val given = GivenKeys()
         val refusing = object : LockEntries by MapEntries() {
-            override fun write(name: String, value: String) = throw IllegalStateException("store refused")
+            override fun write(name: String, value: String) = error("store refused")
         }
         val layer = LockLayer(given, refusing)
         assertFailsWith<IllegalStateException> { layer.turnOn() }

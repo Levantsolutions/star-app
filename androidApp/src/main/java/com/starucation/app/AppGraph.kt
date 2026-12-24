@@ -306,7 +306,7 @@ class AppGraph internal constructor(
         // changed) is sealed, or opened, to match the lock now (D-142).
         // Only while the store still holds it (review F5): a whole-store wipe inside this read is never written back.
         if (session != null) accountLock.withLock { if (claimable(session.token)) sessionLock.resealIfNeeded(session, ::saveSession) }
-        sessionLock.noteSaved(sealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true)
+        sessionLock.savedSealed = runCatching { sessionStore.read(SESSIONS)?.let(sessionLock.lock::isSealed) }.getOrNull() == true
         return session
     }
 
@@ -348,7 +348,7 @@ class AppGraph internal constructor(
                 // longer the saved one, so a window still showing it leaves it, or, on its lock, signs in again at its
                 // unlock with nothing wiped (D-230, the liaison's early read and the re-verifier's medium).
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
-                sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
+                sessionLock.savedSealed = sessionLock.lock.isSealed(stored)
             } catch (ignored: SecureStore.Unavailable) {
             } catch (ignored: java.security.GeneralSecurityException) {
                 // The lock's key failed while sealing: nothing is written; the session lives in memory for this run.
