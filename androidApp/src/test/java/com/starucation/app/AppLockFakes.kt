@@ -53,7 +53,9 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         return if (sealed && !open) null else saved
     }
     override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
-    override fun clearSession() { saved = null }
+    /** The tokens a 401 or an expiry cleared for, in order; only that token's saved session goes, as the real graph (D-230). */
+    val clearedFor = mutableListOf<String>()
+    override fun clearSession(token: String) { clearedFor += token; if (saved?.token == token) saved = null }
     override fun signOut(s: SchoolSession) { saved = null }
     override fun dropRefusedSession(personId: String?) { saved = null }
     /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
@@ -100,6 +102,10 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         override fun prepareLock() { prepared++ }
         override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
         override fun noteWindowLock() { windowLocks.value++ }
+        override val sessionEnds = kotlinx.coroutines.flow.MutableStateFlow<List<SessionEnd>>(emptyList())
+        override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?) {
+            sessionEnds.value = sessionEnds.value + SessionEnd(sessionEnds.value.size + 1, tokenKey, cause, refusal)
+        }
     }
     var prepared = 0
     var closeCount = 0

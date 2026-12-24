@@ -86,7 +86,7 @@ class SaveOffMainTest {
         /** Every mark written, each with all its keys (D-226). */
         val markKeys = mutableListOf<List<String>>()
         override fun saveSession(s: SchoolSession) { savedOnIo += io.onIo.get(); saved = s; events += "save:${s.token}" }
-        override fun clearSession() { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
+        override fun clearSession(token: String) { cleared++; saved = null; events += if (io.onIo.get()) "clear" else "clear-on-main" }
         override fun signOut(s: SchoolSession) { signedOut = s; saved = null }
         /** The wipes and the lock key's preparations, in the order they ran (D-206). */
         val lockOrder = mutableListOf<String>()

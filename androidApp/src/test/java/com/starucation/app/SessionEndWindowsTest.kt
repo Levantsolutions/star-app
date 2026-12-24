@@ -1,0 +1,296 @@
+package com.starucation.app
+
+import android.app.Application
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Looper
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.aead.AeadConfig
+import com.starucation.app.platform.SecureStore
+import com.starucation.app.platform.SoftKeys
+import com.starucation.app.ui.AppViewModel
+import com.starucation.app.ui.Refusals
+import com.starucation.app.ui.Screen
+import com.starucation.app.ui.screens.ConcernDraft
+import com.starucation.app.ui.screens.KeptWork
+import com.starucation.core.api.MobileApi
+import com.starucation.core.api.Refusal
+import com.starucation.core.host.ApiHost
+import com.starucation.core.model.Me
+import com.starucation.core.model.Role
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * D-230: a session that ends in one window (a 401, an expiry, a sign-out, a refusal, the key gone at the lock) leaves
+ * every other window showing it, as that window did, and a 401 clears only its own token's saved session. Two ViewModels
+ * on one graph: the fake `LockFake` for the windows, the real [AppGraph] (software keys) for the store.
+ */
+@RunWith(StarTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class SessionEndWindowsTest {
+    private val app: Application = RuntimeEnvironment.getApplication()
+    private val session = SchoolSession(ApiHost.production, "T", FAR_FUTURE, Me("u1", "Person", Role.TEACHER, "River School", null))
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun vm(fake: AppServices) = AppViewModel(app, fake, Dispatchers.Unconfined).also { idle() }
+
+    @Before fun fresh() = ConcernDraft.clear()
+
+    @After fun clean() = ConcernDraft.clear()
+
+    /** What the told window held: kept work, the recovery hint and the concern; all must go (nothing kept). */
+    private fun holdWork(m: AppViewModel) {
+        m.kept.keepFor(session, KeptWork(chatDraft = "made-up"))
+        m.recoveryHint.fewLeft()
+        ConcernDraft.update("made-up")
+    }
+
+    private fun assertNothingKept(m: AppViewModel) {
+        assertEquals("KeptHolder(kept=false, waiting=false)", m.kept.toString(), "nothing kept")
+        assertNull(m.recoveryHintState.value, "the recovery hint cleared")
+        assertEquals("", ConcernDraft.text, "the concern cleared")
+    }
+
+    // ---- the windows, over the fake graph ----------------------------------------------------------------------
+
+    @Test
+    fun a401SendsAnotherWindowShowingTheSessionToSignInAgainWithTheLockOff() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        holdWork(b)
+        a.sessionEnded(null, token = "T"); idle()
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertEquals(Screen.SignIn(again = true), b.screen.value, "the other window leaves the ended session")
+        assertNothingKept(b)
+        assertEquals(listOf("T"), fake.clearedFor, "cleared once, by the window that got the 401")
+    }
+
+    @Test
+    fun a401SendsAnotherWindowShowingTheSessionToSignInAgainWithTheLockOn() {
+        val fake = LockFake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        a.sessionEnded(null, token = "T"); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        assertEquals(listOf("T"), fake.clearedFor)
+    }
+
+    @Test
+    fun aWindowOnItsLockStaysLockedAndAtItsUnlockSignsInAgainWithNothingWiped() {
+        val fake = LockFake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(b.locking.lockNow()); idle()
+        assertIs<Screen.Locked>(a.screen.value, "the lock locks both (D-227)")
+        fake.open = true
+        a.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(a.screen.value)
+        val reads = fake.reads
+        a.sessionEnded(null, token = "T"); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value, "the window on its lock stays locked")
+        fake.open = true // its prompt
+        b.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value, "its unlock goes where the 401 went")
+        assertEquals(reads, fake.reads, "unread")
+        assertEquals(0, fake.accountFilesWiped, "the offline copy, checkouts and lock choice are kept (no sign-out wipe)")
+        assertEquals(0, fake.forgotten)
+    }
+
+    @Test
+    fun aSignOutSendsAnotherWindowToWelcome() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        holdWork(b)
+        a.signOut(session); idle()
+        assertEquals(Screen.Welcome, a.screen.value)
+        assertEquals(Screen.Welcome, b.screen.value, "the signed-out account leaves every window")
+        assertNothingKept(b)
+    }
+
+    @Test
+    fun aRefusalSendsAnotherWindowToTheRefusalsScreen() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        a.sessionEnded(null, Refusal.STUDENT_WEB_ONLY, token = "T"); idle()
+        assertEquals(Screen.Refused(Refusal.STUDENT_WEB_ONLY), a.screen.value)
+        assertEquals(Screen.Refused(Refusal.STUDENT_WEB_ONLY), b.screen.value)
+        assertEquals(1, fake.refusedDrops, "wiped once, by the refused window")
+    }
+
+    @Test
+    fun theKeyGoneAtOneWindowsLockSendsAnUnlockedWindowToSignInAgain() {
+        val fake = LockFake(session, sealed = true, open = true)
+        val a = vm(fake)
+        val b = vm(fake)
+        assertTrue(a.locking.lockNow()); idle()
+        fake.open = true
+        b.locking.unlocked(); idle()
+        assertIs<Screen.Signed>(b.screen.value)
+        assertTrue(a.locking.keyGone()); idle()
+        assertEquals(1, fake.accountFilesWiped)
+        assertEquals(Screen.SignIn(again = true), b.screen.value, "what sign-out wipes went: the shown session leaves")
+    }
+
+    @Test
+    fun anotherSessionsEndLeavesTheWindowAsItIs() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("other"), SessionEnd.Cause.ENDED); idle()
+        assertIs<Screen.Signed>(b.screen.value)
+    }
+
+    @Test
+    fun aSessionReadAsExpiredAtAnotherWindowsStartLeavesTheWindowShowingIt() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val b = vm(fake)
+        fake.saved = session.copy(expiresAtMillis = 1L) // B shows it past its expiry: a shown session is not checked
+        val a = vm(fake)
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertNull(fake.saved)
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+    }
+
+    @Test
+    fun aWindowStartingWhenTheSessionEndsElsewhereNeverShowsIt() {
+        val fake = LockFake(session, sealed = false, open = true)
+        val io = HeldIo()
+        fake.duringRead = { fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.SIGNED_OUT) }
+        val m = AppViewModel(app, fake, io)
+        val seen = mutableListOf<Screen>()
+        val w = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { m.screen.collect { seen += it } }
+        repeat(3) { io.release(); idle() }
+        w.cancel()
+        assertNull(fake.duringRead)
+        assertTrue(seen.none { it is Screen.Signed }, "never shown: $seen")
+        assertEquals(Screen.Welcome, m.screen.value, "where the sign-out went")
+    }
+
+    @Test
+    fun anUnlockReadingWhenTheSessionEndsElsewhereNeverShowsItAndWipesNothing() {
+        val fake = LockFake(session, sealed = true, open = false)
+        val io = HeldIo()
+        val m = AppViewModel(app, fake, io)
+        io.release(); idle()
+        assertEquals(Screen.Locked(Role.TEACHER), m.screen.value)
+        fake.open = true
+        fake.duringRead = { fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.ENDED) }
+        m.locking.unlocked(); idle()
+        repeat(3) { io.release(); idle() }
+        assertNull(fake.duringRead)
+        assertEquals(Screen.SignIn(again = true), m.screen.value)
+        assertEquals(0, fake.accountFilesWiped)
+    }
+
+    @Test
+    fun aReplacedTokensEndLeavesTheWindowSavingItsNewSession() {
+        // D-156: this window's password change ended T; its new session is being saved when another window's 401 for T
+        // is told: it keeps going and shows the new session.
+        val fake = LockFake(session, sealed = false, open = true)
+        val io = HeldIo()
+        val m = AppViewModel(app, fake, io)
+        io.release(); idle()
+        fake.queue += HttpResponse(
+            200, mapOf(MobileApi.PLATFORM_MARKER to MobileApi.PLATFORM_MARKER_VALUE),
+            """{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Person","role":"TEACHER","schoolName":"River School"}}""",
+        )
+        m.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        m.account.changePassword("old-secret", "new-secret-long-enough"); idle()
+        fake.sessionLock.noteSessionEnd(Refusals.tokenKey("T"), SessionEnd.Cause.ENDED); idle()
+        assertIs<Screen.Signed>(m.screen.value, "the replaced token's end does not end the change")
+        repeat(3) { io.release(); idle() }
+        assertEquals("T2", (m.screen.value as Screen.Signed).session.token)
+        assertEquals("T2", fake.saved?.token)
+    }
+
+    // ---- the store, over the real graph --------------------------------------------------------------------------
+
+    private val key: Aead by lazy {
+        AeadConfig.register()
+        KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).getPrimitive(Aead::class.java)
+    }
+
+    private fun graph() = AppGraph(app, SoftKeys()) { name, exposed ->
+        SecureStore(app, name, exposed) { SecureStore.OpenedKeyset(key, usingKeystore = true) }
+    }
+
+    private fun real(g: AppGraph, token: String) = SchoolSession(g.host, token, FAR_FUTURE, Me("u1", "Person", Role.TEACHER, "River School", null))
+
+    private fun freshStore() {
+        File(app.noBackupFilesDir, "secure").deleteRecursively()
+        app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().clear().commit()
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+    }
+
+    @Test
+    fun aLate401ForAnOldTokenLeavesTheNewerSessionSavedSealedAndLive() {
+        // A signed in again (or changed the password) since: the newer session T2 is saved, sealed, its key open. The
+        // other window's late 401 for T1 clears nothing of it, and T2's later saves still write.
+        freshStore()
+        val g = graph()
+        g.sessionLock.prepareLock()
+        g.saveSession(real(g, "token-1"))
+        g.saveSession(real(g, "token-2"))
+        assertTrue(g.sessionLock.sealsSession(), "sealed (the lock is on for staff)")
+        val closes = g.sessionLock.closes
+        g.clearSession("token-1")
+        assertEquals("token-2", g.savedSession()?.token, "the newer session stays saved")
+        assertTrue(g.sessionLock.sealsSession(), "still sealed")
+        assertEquals(closes, g.sessionLock.closes, "its key not closed")
+        g.saveSession(real(g, "token-2").copy(expiresAtMillis = FAR_FUTURE - 1))
+        assertEquals(FAR_FUTURE - 1, g.savedSession()?.expiresAtMillis, "still live: its later saves write")
+        g.saveSession(real(g, "token-1"))
+        assertEquals("token-2", g.savedSession()?.token, "the ended token's late save writes nothing")
+    }
+
+    @Test
+    fun a401ForTheSavedSessionsOwnTokenClearsIt() {
+        freshStore()
+        val g = graph()
+        g.sessionLock.prepareLock()
+        g.saveSession(real(g, "token-1"))
+        g.clearSession("token-1")
+        assertNull(g.savedSession())
+        assertTrue(!g.sessionLock.sealsSession())
+    }
+
+    @Test
+    fun a401ForTheOldTokenInAnotherWindowLeavesThePasswordChangesNewSession() {
+        // Window B shows T1 and gets its 401 after window A's password change saved T2: through B's own ViewModel.
+        freshStore()
+        val g = graph()
+        g.sessionLock.prepareLock()
+        g.saveSession(real(g, "token-1"))
+        val b = vm(g)
+        assertEquals("token-1", (b.screen.value as Screen.Signed).session.token)
+        g.saveSession(real(g, "token-2")) // A's password change, saved
+        b.sessionEnded(null, token = "token-1"); idle()
+        assertEquals(Screen.SignIn(again = true), b.screen.value)
+        assertEquals("token-2", g.savedSession()?.token, "the valid new session stays")
+        assertTrue(g.sessionLock.sealsSession())
+    }
+
+    private companion object {
+        const val FAR_FUTURE = 4_102_444_800_000L
+    }
+}

@@ -63,7 +63,7 @@ class ChildMemoryAfterWipeTest {
     fun aChoiceLandingAfterTheWipeSignOutSharesWritesNothing() = afterWipe { graph.dropRefusedSession(AccountScope.person(session)) }
 
     @Test
-    fun aChoiceLandingAfterA401WritesNothing() = afterWipe(removes = false) { graph.clearSession() } // kept for them
+    fun aChoiceLandingAfterA401WritesNothing() = afterWipe(removes = false) { graph.clearSession("token-a") } // kept for them
 
     @Test
     fun aChoiceLandingAfterSignInAgainInsteadWritesNothing() = afterWipe { graph.sessionLock.forgetLockedAccount() }

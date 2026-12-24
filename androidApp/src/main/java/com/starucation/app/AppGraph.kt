@@ -306,6 +306,8 @@ class AppGraph internal constructor(
             try {
                 val stored = sessionLock.sessionForStore(s, text)
                 sessionStore.write(SESSIONS, stored)
+                // Its token's one-way key beside it, so a 401 clears only its own token's session (D-230).
+                sessionStore.write(AppLockStores.SESSION_KEY, com.starucation.app.ui.Refusals.tokenKey(s.token))
                 // Only a sealed session that was really written can be dropped from memory at a lock (E2).
                 sessionLock.noteSaved(sealed = sessionLock.lock.isSealed(stored))
             } catch (ignored: SecureStore.Unavailable) {
@@ -424,16 +426,36 @@ class AppGraph internal constructor(
         } catch (ignored: Exception) { }
     }
 
-    /** Any 401: the token is no longer valid; remove the saved session (drafts are stored separately and kept). */
-    override fun clearSession() = saves.wipe {
+    /**
+     * Any 401 (or an expiry) for [token]: the token is no longer valid; remove the saved session (drafts are stored
+     * separately and kept), only when it is that token's (D-230). [token]'s saves end either way.
+     */
+    override fun clearSession(token: String) = saves.wipeToken(token) {
+        // A late 401 for an older token (another window signed in again, or changed the password, since) leaves the newer
+        // session saved, sealed and its key open: it is not this token's.
+        if (!savedIsFor(token)) return@wipeToken
         // A photo being taken goes first (D-155): the person may not be the one who signs in next.
         com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         // The cleared session is never saved again, not even by a save already on its way (D-152).
         sessionStore.delete(SESSIONS)
+        sessionStore.delete(AppLockStores.SESSION_KEY)
         // No session to lock: the lock's data key leaves memory with it (E2). The same person's next sign-in makes a new
         // one, and the offline copy sealed under this one goes then.
         sessionLock.sessionGone()
         com.starucation.app.platform.SignView.sweep(context)
+    }
+
+    /**
+     * Whether the saved session is [token]'s, by the one-way key beside it (D-230). A session saved before that key
+     * existed is read in the clear when it can be; a sealed one with no key counts as [token]'s, so it is cleared as
+     * before (the next save writes its key).
+     */
+    private fun savedIsFor(token: String): Boolean {
+        val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+        if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return true
+        if (sessionLock.lock.isSealed(raw)) return true
+        return runCatching { parseSavedSession(raw, host)?.token }.getOrNull()?.let { it == token } ?: true
     }
 
     /**

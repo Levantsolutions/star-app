@@ -1,6 +1,7 @@
 package com.starucation.app
 
 import com.starucation.core.api.MobileApi
+import com.starucation.core.api.Refusal
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.fees.CheckoutMemory
@@ -24,7 +25,12 @@ interface AppServices : SignOutsSettling {
     fun demoDataset(): DemoDataset
     fun savedSession(): SchoolSession?
     fun saveSession(s: SchoolSession)
-    fun clearSession()
+    /**
+     * A 401 or an expiry for [token]: the saved session goes only when it is that token's (D-230), so a late 401 for an
+     * older token (a sign-in again since, a password change in another window) never deletes or unseals a newer one.
+     * [token]'s saves end either way.
+     */
+    fun clearSession(token: String)
     fun signOut(s: SchoolSession)
     /** [person] is [com.starucation.core.session.AccountScope.person] of the account (D-199), for its last-child key. */
     fun dropRefusedSession(person: String? = null)
@@ -94,6 +100,15 @@ interface SessionLock {
     /** A window locked the sealed session ([windowLocks]). */
     fun noteWindowLock() = Unit
 
+    /**
+     * The sessions that ended in any window, newest last, a few only (D-230): each its token's one-way key and why it
+     * ended. Another window showing such a session leaves it as that window did. Not a lock; in memory only, no token.
+     */
+    val sessionEnds: StateFlow<List<SessionEnd>> get() = NoSessionEnds
+
+    /** The session whose token has [tokenKey] ended for [cause] ([sessionEnds]); [refusal] with [SessionEnd.Cause.REFUSED]. */
+    fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: Refusal? = null) = Unit
+
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
     fun forgetLockedSession()
 
@@ -139,3 +154,15 @@ fun interface SchoolLearning {
 
 /** The [SessionLock.windowLocks] of a lock with no windows to tell: it never changes. */
 private val NoWindowLocks: StateFlow<Int> = MutableStateFlow(0)
+
+/** A session that ended in a window (D-230), told to the others: [seq] counts the ends, so a window acts only on news. */
+data class SessionEnd(val seq: Int, val tokenKey: String, val cause: Cause, val refusal: Refusal? = null) {
+    /** A 401 or an expiry (sign in again), a sign-out (Welcome), a refusal for good (its screen). */
+    enum class Cause { ENDED, SIGNED_OUT, REFUSED }
+
+    /** One-way key only, but kept out of any text all the same. */
+    override fun toString() = "SessionEnd($seq, $cause)"
+}
+
+/** The [SessionLock.sessionEnds] of a lock with no windows to tell: it never changes. */
+private val NoSessionEnds: StateFlow<List<SessionEnd>> = MutableStateFlow(emptyList())

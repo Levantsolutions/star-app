@@ -63,7 +63,7 @@ class SessionSavedAfterWipeTest {
     fun afterTheSignOutWipe() = assertLateSaveWritesNothing { s -> dropRefusedSession(s.me.id) }
 
     @Test
-    fun afterA401() = assertLateSaveWritesNothing { clearSession() }
+    fun afterA401() = assertLateSaveWritesNothing { clearSession(it.token) }
 
     @Test
     fun afterTheLockKeyIsGone() = assertLateSaveWritesNothing { sessionLock.forgetLockedSession() }
@@ -75,7 +75,7 @@ class SessionSavedAfterWipeTest {
         // A new run reads the session saved by the last one, then a 401 clears it; the switch's save comes after.
         val g = graph()
         val s = g.savedSession()!!
-        g.clearSession()
+        g.clearSession("token-a")
         g.saveSession(s)
         assertNull(onDisk())
     }

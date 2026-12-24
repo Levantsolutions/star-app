@@ -163,6 +163,18 @@ class AppLockStores internal constructor(
 
     override fun noteWindowLock() = windowLockCount.update { it + 1 }
 
+    private val ends = MutableStateFlow<List<SessionEnd>>(emptyList())
+
+    override val sessionEnds: StateFlow<List<SessionEnd>> = ends
+
+    // A few only (D-230): each window acts on news at once; an older end matches no session still shown. A token's
+    // newest end replaces its earlier one.
+    override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: com.starucation.core.api.Refusal?) =
+        ends.update { list ->
+            val seq = (list.lastOrNull()?.seq ?: 0) + 1
+            (list.filter { it.tokenKey != tokenKey } + SessionEnd(seq, tokenKey, cause, refusal)).takeLast(ENDS_KEPT)
+        }
+
     override fun lockedSession(): LockedSession? {
         val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
         if (!lock.isSealed(raw) || lock.isOpen()) return null
@@ -179,6 +191,7 @@ class AppLockStores internal constructor(
         com.starucation.app.platform.AndroidScratchFiles.wipe(context)
         savedSealed = false
         sessionStore.delete(SESSIONS)
+        sessionStore.delete(SESSION_KEY)
         sessionStore.delete(LOCK_INFO)
         clearOfflineCopy()
         // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
@@ -268,6 +281,15 @@ class AppLockStores internal constructor(
     companion object {
         /** The saved session's entry name in the session store. */
         const val SESSIONS = "sessions"
+
+        /**
+         * Beside the saved session: its token's one-way key only (D-230), readable while a sealed session is not, so a
+         * 401 clears the saved session only when it is that token's.
+         */
+        const val SESSION_KEY = "session-key"
+
+        /** How many ended sessions are kept for the other windows (D-230). */
+        private const val ENDS_KEPT = 8
 
         /** The checkouts' entry, and the name a sealed one is bound to (D-154). */
         const val HELD = "held"

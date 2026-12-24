@@ -100,7 +100,7 @@ class LockedAccountWipeTest {
         lock.closeLock()
         assertEquals(before + 1, lock.windowLocks.value)
         val closes = lock.closes
-        graph.clearSession()
+        graph.clearSession("token-a") // no session saved: nothing else to match
         assertEquals(closes + 1, lock.closes, "the session gone closes the key")
         assertEquals(before + 1, lock.windowLocks.value, "and tells no window")
     }

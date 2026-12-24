@@ -46,6 +46,17 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         wipe()
     }
 
+    /**
+     * Runs [wipe] under the account lock and ends [token]'s saves only (D-230): a 401 or an expiry ends that token, not a
+     * newer session counted since (a sign-in again, a password change's new session).
+     */
+    fun <T> wipeToken(token: String, wipe: () -> T): T = lock.withLock {
+        val key = key(token)
+        current -= key
+        ended += key
+        wipe()
+    }
+
     private fun key(token: String): String =
         MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }
 }
