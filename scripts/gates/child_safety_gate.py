@@ -42,7 +42,7 @@ from common import ROOT, finish, read_text, rel, tracked_files
 SCOPE = ("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/", "shared/src/iosMain/")
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
-LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\(|Log\.wtf\(|println\(|print\(|printStackTrace\(|"
+LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
                      r"System\.(out|err)\b|Timber\.)")
 
 NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText", "setContentInfo")
@@ -55,7 +55,7 @@ FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|
 # only a name that is a file or target (`pdfFile`, `file`, `target`) is a file already built (round 5).
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
-    r'(System\.currentTimeMillis\(\))|((\w*File|file|target|\w*Target)(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
+    r'(System\.currentTimeMillis\(\))|((\w+File|file|target)(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
 # Kotlin's names: a letter (Unicode Lu, Ll, Lt, Lm, Lo) or `_`, then letters, `_` and decimal digits (Nd). Python's
 # `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review). Its
 # letters still follow the running Python's Unicode tables, newer than Kotlin's: so the safe patterns judge ASCII only.
@@ -89,7 +89,7 @@ PERSON_TEXT = re.compile(r"\b(?:val|var)\s+(" + PERSON_PROPERTY + r")\s*:\s*"
                          r"(?:String|List<String\??>|Set<String\??>|Collection<String\??>|Map<String,\s*String\??>)\??")
 DATA_CLASS = re.compile(r"\bdata\s+class\s+(\w+)\s*(?:<[^>]*>)?\s*(?:(?:private|internal|public|protected)\s+)?"
                         r"(?:constructor\s*)?\(")
-EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([A-Z]\w*Exception|Throwable|Error|AssertionError|"
+EXCEPTION_CALL = re.compile(r"(?<![\w.])(?:(?:java\.lang|kotlin)\.)?([^\W\d_]\w*Exception|Throwable|Error|AssertionError|"
                             r"NotImplementedError|error|TODO)\s*\(")
 LAZY_CHECK = re.compile(r"\b(require|check|requireNotNull|checkNotNull)\s*\(")
 FIXED_WEB = re.compile(r'^\s*(("https://[^"$]*")|("\$\{?\w*[oO]rigin\}?/[a-z/-]*")|(\w*[oO]rigin)|'
@@ -104,7 +104,7 @@ def calls(line: str, name: str, plain: str):
 
 
 def _calls_by_reader(line: str, name: str, plain: str):
-    for m in re.finditer(r"(?<![\w.])" + name + r"\(", plain):
+    for m in re.finditer(r"(?<![\w.])" + name + r"\s*\(", plain):
         if re.search(r"\b(class|fun|interface|object)\s+$", plain[:m.start()]):
             continue
         args, depth, cur = [], 0, ""
@@ -123,15 +123,15 @@ def _calls_by_reader(line: str, name: str, plain: str):
                 continue
             cur += line[k]
         else:
-            args.append(cur)  # the call goes on past this line: what is here
+            args.append(cur + " \u2026" if cur.strip() else cur)  # the call goes on past this line: never complete
         yield [a.strip() for a in args]
 
 
 def methods(line: str, name: str, plain: str):
     """Each call of the method [name] (after a dot): its top-level args."""
-    dotted, spaced = "." + name + "(", " " + name + "("
-    plain = plain.replace(dotted, spaced)
-    for args in calls(line.replace(dotted, spaced), name, plain):
+    dotted = re.compile(r"\." + name + r"(?=\s*\()")  # `.name(` or `.name (`: the dot becomes a space, same length
+    plain = dotted.sub(" " + name, plain)
+    for args in calls(dotted.sub(" " + name, line), name, plain):
         yield args
 
 
@@ -176,9 +176,13 @@ def code_only(text: str) -> str:
     return _read(text)[0]
 
 
-# A line that is an import or package header and nothing else (round 5: code after `;` on such a line, or a raw
-# string's line that starts with `import `, is still checked). The blanked view has the lead (a mark) blanked.
-HEADER_LINE = re.compile(r"\s*(import|package)\s+[^\s;]+(\s+as\s+[^\s;]+)?\s*;?\s*")
+# A line of import or package headers and nothing else, judged on the blanked view (the lead, a mark, blanked): a
+# header is names only (dotted, backticked, `.*`, an alias), and one line may hold several, joined by `;`. Round 5
+# took any text up to whitespace or `;` as the name, so as `import` is a soft keyword, `import\t(File(...))`,
+# `/* c */ import (...)` or `import/* c */(...)` was skipped (round 6, BYP5-1). Linear: each `\s*` is followed by
+# `;` or the end.
+_HEADER = r"(import|package)\s+[\w`.]+(\.\*)?(\s+as\s+[\w`]+)?"
+HEADER_LINE = re.compile(rf"\s*{_HEADER}(\s*;\s*{_HEADER})*\s*(;\s*)?")
 
 
 def reading_faults(text: str) -> list:
