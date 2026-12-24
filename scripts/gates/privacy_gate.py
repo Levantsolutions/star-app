@@ -318,6 +318,10 @@ def script_modules(kts: str) -> list:
 # each plugin id is on the approved list as a library is, and each approved id is a catalogue [plugins] entry.
 PLUGIN_ID = re.compile(r"""\bid\s*\(?\s*["']([A-Za-z0-9_.\-]+)["']""")  # id("x"), id 'x', id "x"
 APPLY_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*["']([A-Za-z0-9_.\-]+)["']""")  # apply plugin: 'x', apply(plugin = "x")
+# D-270 (review M4): a plugin applied by the handler (`pluginManager.apply("x")`, `project.plugins.apply("x")`) is read
+# too; one applied by a value the gate cannot read (`apply(plugin = name)`, `id(name)`, `apply(Foo::class)`) is a finding.
+HANDLER_APPLY = re.compile(r"""\b(?:pluginManager|plugins)\s*\.\s*apply\s*\(\s*(?:["']([A-Za-z0-9_.\-]+)["']\s*\))?""")
+UNREAD_PLUGIN = re.compile(r"""\bapply\s*\(?\s*plugin\s*[:=]\s*(?!["'])|\bid\s*\(\s*(?!["'])""")
 PLUGIN_ALIAS = re.compile(r"\balias\s*\(\s*(\w+)\s*\.\s*plugins\s*\.\s*([\w.\s]+?)\s*\)")
 KOTLIN_PLUGIN = re.compile(r"""\bkotlin\s*\(\s*["']([A-Za-z0-9_.\-]+)["']\s*\)""")
 PLUGINS_BLOCK = re.compile(r"\bplugins\s*\{")
@@ -364,6 +368,13 @@ def script_plugins(text: str, aliases: dict) -> tuple:
     ids = PLUGIN_ID.findall(text) + APPLY_PLUGIN.findall(text)
     ids += ["org.jetbrains.kotlin." + k for block in _blocks(text, PLUGINS_BLOCK) for k in KOTLIN_PLUGIN.findall(block)]
     problems = []
+    for m in HANDLER_APPLY.finditer(text):
+        if m.group(1):
+            ids.append(m.group(1))
+        else:
+            problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
+    for m in UNREAD_PLUGIN.finditer(text):
+        problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
     for _, key in PLUGIN_ALIAS.findall(text):
         found = aliases.get(plugin_key(key))
         if found is None:
@@ -377,7 +388,10 @@ def script_plugins(text: str, aliases: dict) -> tuple:
 # library the gate reads, so inside every `dependencies { }` block each declaration must be one the gate reads whole:
 # a catalogue accessor that resolves, `project(...)`, `platform(...)` or `enforcedPlatform(...)` of one, `kotlin("x")`,
 # or a literal coordinate. Anything else is a finding (fail closed).
-DEPENDENCIES_BLOCK = re.compile(r"(?<![\w.])(?:\w+\s*\.\s*)?dependencies\s*\{")
+DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
+# A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
+_CALL_HEAD = re.compile(r"\w+\s*\(")
+DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
 
 
@@ -493,9 +507,9 @@ def readable_dependency(arg: str, keys: set) -> tuple:
     kotlin = re.fullmatch(r"""kotlin\s*\(\s*["']([\w\-]+)["']\s*(?:,\s*["'][\w.\-]*["']\s*)?\)""", arg)
     if kotlin:
         return True, "org.jetbrains.kotlin:kotlin-" + kotlin.group(1)
-    accessor = re.fullmatch(r"\w+((?:\s*\.\s*\w+)+)", arg)
-    if accessor:
-        return plugin_key(accessor.group(1).lstrip(" .")) in keys, None
+    accessor = re.fullmatch(r"(\w+)((?:\s*\.\s*\w+)+)", arg)
+    if accessor:  # its first part a catalogue's name (review M3), the rest one of the catalogues' keys
+        return "\0" + accessor.group(1) in keys and plugin_key(accessor.group(2).lstrip(" .")) in keys, None
     literal = re.fullmatch(r"""(["'])([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+)(?::[A-Za-z0-9_.+\-\[\],()@]*)?\1""", arg)
     if literal:  # any group, dotted or not (`junit:junit`), read here for approval too
         return True, f"{literal.group(2)}:{literal.group(3)}"
@@ -510,34 +524,40 @@ def dependency_problems(text: str, keys: set) -> tuple:
     """Findings for each declaration in [text]'s `dependencies { }` blocks the gate cannot read whole, and the modules
     `kotlin("x")` names (D-270, F9)."""
     code, problems, modules = script_code(text), [], []
+    pieces = []
     for m in DEPENDENCIES_BLOCK.finditer(code):
         end = _balanced_end(code, m.end() - 1, "{", "}")
-        for statement in _statements(code[m.end():end - 1]):
-            call = re.match(r"(\w+)\s*\(", statement)
-            groovy = re.match(r"(\w+)\s+(?![=.({])(.+)$", statement)
-            if call:
-                name = call.group(1)
-                if name in NOT_DECLARATIONS:
-                    continue
-                close = _balanced_end(statement, call.end() - 1, "(", ")")
-                args = statement[call.end():close - 1]
-                if name == "add":  # dependencies.add("conf", x) / add("conf", x)
-                    parts = args.split(",", 1)
-                    args = parts[1] if len(parts) == 2 and re.fullmatch(r"""\s*["']\w+["']\s*""", parts[0]) else ""
-                rest = statement[close:].strip()
-                ok, module = readable_dependency(args, keys)
-                if rest and not rest.startswith("{"):
-                    ok = False  # `implementation(x) + y`, `implementation(a).b`: more than one declaration reads
-            elif groovy and groovy.group(1) not in NOT_DECLARATIONS:
-                ok, module = readable_dependency(re.sub(r"\s*\{.*$", "", groovy.group(2)), keys)
-            elif re.match(r"(\w+)\s*\{", statement) and re.match(r"\w+", statement).group(0) in NOT_DECLARATIONS:
+        pieces += _statements(code[m.end():end - 1])
+    for m in DEPENDENCIES_CALL.finditer(code):  # each call made on the handler, read as a statement of a block
+        call = _CALL_HEAD.match(code, m.end())
+        close = _balanced_end(code, call.end() - 1, "(", ")")
+        pieces.append(" ".join(code[m.end():close].split()))
+    for statement in pieces:
+        call = re.match(r"(\w+)\s*\(", statement)
+        groovy = re.match(r"(\w+)\s+(?![=.({])(.+)$", statement)
+        if call:
+            name = call.group(1)
+            if name in NOT_DECLARATIONS:
                 continue
-            else:
-                ok, module = False, None
-            if module:
-                modules.append(module)
-            if not ok:
-                problems.append(f"a dependency the gate cannot read (a variable, template, join or helper): {statement[:120]}")
+            close = _balanced_end(statement, call.end() - 1, "(", ")")
+            args = statement[call.end():close - 1]
+            if name == "add":  # dependencies.add("conf", x) / add("conf", x)
+                parts = args.split(",", 1)
+                args = parts[1] if len(parts) == 2 and re.fullmatch(r"""\s*["']\w+["']\s*""", parts[0]) else ""
+            rest = statement[close:].strip()
+            ok, module = readable_dependency(args, keys)
+            if rest and not rest.startswith("{"):
+                ok = False  # `implementation(x) + y`, `implementation(a).b`: more than one declaration reads
+        elif groovy and groovy.group(1) not in NOT_DECLARATIONS:
+            ok, module = readable_dependency(re.sub(r"\s*\{.*$", "", groovy.group(2)), keys)
+        elif re.match(r"(\w+)\s*\{", statement) and re.match(r"\w+", statement).group(0) in NOT_DECLARATIONS:
+            continue
+        else:
+            ok, module = False, None
+        if module:
+            modules.append(module)
+        if not ok:
+            problems.append(f"a dependency the gate cannot read (a variable, template, join or helper): {statement[:120]}")
     return problems, modules
 
 
@@ -610,7 +630,14 @@ def main() -> None:
     main_plugins, plugin_problems = catalogue_plugins(main_tables)
     problems += plugin_problems
     aliases, plugin_ids = dict(main_plugins), list(main_plugins.values())
-    keys = library_keys(main_tables)
+    keys = library_keys(main_tables) | {"\0libs"}
+    # D-270 (review M3): an accessor's first part must name a catalogue: libs, each gradle/<name>.versions.toml, and
+    # each name settings creates (`create("x")`), so `myDeps.okhttp` is no catalogue accessor.
+    for p in tracked_files():
+        if p.name.endswith(".versions.toml"):
+            keys.add("\0" + p.name[:-len(".versions.toml")])
+        if p.name in ("settings.gradle.kts", "settings.gradle"):
+            keys |= {"\0" + n for n in re.findall(r"""\bcreate\s*\(\s*["'](\w+)["']""", script_code(read_text(p) or ""))}
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
     # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
     # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).

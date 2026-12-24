@@ -164,11 +164,16 @@ def merged_problems(manifest: str) -> list:
 
 _SHELL = re.compile(r"(?<![\w.])fun\s+SignedShell\s*\(")
 _SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
-# D-270 (dead code): a block whose head makes it conditional or never run: `if (...)`, `else`, `when (...)`, a loop, a
-# `catch`, a `?.let`-style call on a value that may be null, a local function, or a lambda given a name or a value
-# (`val f = {`, `= {`); read on the last 300 characters before its `{` (bounded, so linear).
-_DEAD_HEAD = re.compile(r"(?:\b(?:if|while|for|when|catch)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo"
-                        r"|\?\.\s*\w+|\bfun\s+[\w.<>]+\s*\([^()]*\)(?:\s*:\s*[\w.<>?]+)?|=|->)\s*\Z")
+# D-270 (dead code; review M2): a block counts only when its head is known to run it at once: `try`, `finally`,
+# `run`, `with(...)`, `.apply`, `.also`, `.let`, `.run` (not after `?.`), or a template's `$`; any other head (an `if`,
+# `else`, a loop, `forEach`, a composable's content, a lambda value, a local function) fails closed. Read on the last
+# 300 characters before its `{` (bounded, so linear).
+_RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"
+                       r"|(?<!\?)\.\s*(?:apply|also|let|run)|\$)\s*\Z")
+# A word that may leave the block before what follows it (also under a condition: `if (x) return`, `y ?: return`),
+# and a head that takes only the next line as its body (`if (x)` then the call).
+_LEAVES = re.compile(r"(?<![\w.])(?:return|throw|break|continue)\b")
+_BARE_HEAD = re.compile(r"(?:\b(?:if|while|for)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\belse|\bdo|->|=)\s*\Z")
 
 
 def _close(text: str, i: int, opener: str, closer: str) -> int:
@@ -204,8 +209,9 @@ def secure_calls(source: str) -> tuple[list, list]:
     end = _close(b, open_at, "{", "}")
     if end < 0:
         return [], ["MainActivity.kt: SignedShell's body is not closed"]
-    calls, stack, k = [], [], open_at + 1
+    calls, stack, left, k = [], [], {}, open_at + 1
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
+    leaves = {m.start() for m in _LEAVES.finditer(b, open_at + 1, end)}
     while k < end:
         c = b[k]
         if c == "{":
@@ -216,10 +222,16 @@ def secure_calls(source: str) -> tuple[list, list]:
         elif k in found:
             m = found[k]
             lo = max(open_at, k - 300)  # bounded: a longer lead is no statement start (fail closed)
-            line = b[max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1):k]
-            dead = line.strip() != "" or any(_DEAD_HEAD.search(b[max(0, q - 300):q]) for q in stack)
+            start = max(lo, b.rfind("\n", lo, k), b.rfind(";", lo, k), b.rfind("{", lo, k) + 1)
+            line = b[start:k]
+            block = stack[-1] + 1 if stack else open_at + 1
+            dead = (line.strip() != "" or not all(_RUN_HEAD.search(b[max(0, q - 300):q]) for q in stack)
+                    or _BARE_HEAD.search(b[max(block, start - 300):start].rstrip())  # `if (x)` then the call
+                    or left.get(block, -1) >= 0)  # after a return or throw in its own block
             if not dead:
                 calls.append((m.start(), m.end()))
+        elif k in leaves:
+            left[stack[-1] + 1 if stack else open_at + 1] = k
         k += 1
     return calls, []
 

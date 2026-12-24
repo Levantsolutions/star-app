@@ -22,7 +22,7 @@ def run(names: list[str], strict: bool) -> int:
         try:
             importlib.import_module(name.split(".")[0])  # unittest would wrap an import error as one more test
             suite = unittest.defaultTestLoader.loadTestsFromName(name)
-        except Exception as e:  # an import error is a module whose tests never ran
+        except BaseException as e:  # an import error, or a module that exits, is a module whose tests never ran
             print(f"{name}: FAILED, cannot be loaded: {type(e).__name__}: {e}")
             status = 1
             continue

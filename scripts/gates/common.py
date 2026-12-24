@@ -18,6 +18,7 @@ def tracked_files() -> list[pathlib.Path]:
 # D-270: the gates read what is committed, the index, not the working tree: an edit not yet staged neither hides a
 # finding that is staged nor lends a pass to one. Outside a git work tree (the tests' trees) the files are read.
 _INDEX: dict = {}
+_EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
 def drop_index() -> None:
@@ -41,7 +42,9 @@ def _index_of(root: pathlib.Path):
                 if item:
                     meta, name = item.split("\t", 1)
                     mode, sha, _stage = meta.split()
-                    if mode != "160000":  # a submodule has no blob
+                    # A submodule has no blob; an entry added with `git add -N` (intent to add, the fonts job) holds
+                    # the empty blob: its file is read from disk, as before (review H1, fail closed).
+                    if mode != "160000" and sha != _EMPTY_BLOB:
                         entries[name] = sha
             _INDEX[root] = (entries, subprocess.Popen(["git", "cat-file", "--batch"], cwd=root, stdin=subprocess.PIPE,
                                                       stdout=subprocess.PIPE))
@@ -172,7 +175,7 @@ def properties_read(text: str) -> str:
     return re.sub(r"(?<!\\)((?:\\\\)*)\\\n[ \t\f]*", r"\1", text)
 
 
-_MD_MARKS = re.compile(r"<!--.*?-->|<[^<>\n]*>|[*_~`]", re.S)
+_MD_MARKS = re.compile(r"<!--.*?(?:-->|\Z)|<[^<>\n]*>|[*_~`]", re.S)  # an unclosed comment runs to the end once (linear)
 
 
 def markdown_read(text: str) -> str:

@@ -1581,8 +1581,10 @@ class D270SignedShellTest(unittest.TestCase):
     brace-matched body; the self-test makes its regressions at the calls found; linear in the file's length."""
 
     OK = ("        SecureWindow()", "        SecureWindow( )", "        SecureWindow(/* why */)", "        run { SecureWindow() }",
-          '        val s = "${SecureWindow()}"', "        Box {\n            SecureWindow()\n        }",
-          "        SecureWindow(); val a = 1", "        try {\n            SecureWindow()\n        } finally { }")
+          '        val s = "${SecureWindow()}"', "        x.also {\n            SecureWindow()\n        }",
+          "        SecureWindow(); val a = 1", "        try {\n            SecureWindow()\n        } finally { }",
+          "        with(a) {\n            SecureWindow()\n        }", "        run { return@run }\n        SecureWindow()",
+          "        val returned = 1\n        foo(a)\n        SecureWindow()\n        return")
     DEAD = ("        if (false) SecureWindow()", "        if (false) {\n            SecureWindow()\n        }",
             "        if (BuildConfig.DEBUG) {\n            SecureWindow()\n        }", "        val f = {\n            SecureWindow()\n        }",
             "        fun local() {\n            SecureWindow()\n        }", "        when (x) {\n            1 -> SecureWindow()\n        }",
@@ -1590,7 +1592,13 @@ class D270SignedShellTest(unittest.TestCase):
             "        for (i in l) {\n            SecureWindow()\n        }", "        while (x) {\n            SecureWindow()\n        }",
             "        false && SecureWindow()", "        x.SecureWindow()", "        // SecureWindow()", '        val s = "SecureWindow()"',
             "        if (x) when (y) {\n            else -> { SecureWindow() }\n        }",
-            "        if (f(g(x))) {\n            SecureWindow()\n        }", "        x\n            .SecureWindow()")
+            "        if (f(g(x))) {\n            SecureWindow()\n        }", "        x\n            .SecureWindow()",
+            # review M2: a bare head on the line before, a leave before it (also under a condition), a block whose
+            # head is not known to run it (forEach, a composable's content), after `?.`.
+            "        if (BuildConfig.DEBUG)\n            SecureWindow()", "        if (BuildConfig.DEBUG) return\n        SecureWindow()",
+            "        throw IllegalStateException()\n        SecureWindow()", "        x ?: return\n        SecureWindow()",
+            "        emptyList<Int>().forEach { SecureWindow() }", "        Box {\n            SecureWindow()\n        }",
+            "        x?.run {\n            SecureWindow()\n        }", "        val y =\n            SecureWindow()")
 
     @staticmethod
     def shell(body: str, extra: str = "") -> str:
@@ -1629,12 +1637,12 @@ class D270SignedShellTest(unittest.TestCase):
     def test_the_self_test_makes_the_dead_cases(self):
         manifest = common.read_text(manifest_gate.MAIN)
         reader = lambda app, attr, out: manifest_gate.xml_ref(app, attr, "AndroidManifest.xml", out)
-        saved = manifest_gate._DEAD_HEAD
-        manifest_gate._DEAD_HEAD = re.compile(r"(?!)")  # the dead-code rule lost: the self-test must say so
+        saved = manifest_gate._RUN_HEAD
+        manifest_gate._RUN_HEAD = re.compile(r"")  # the dead-code rule lost (every head runs): the self-test must say so
         try:
             got = " ".join(manifest_gate.self_test(manifest, reader, self.shell("        SecureWindow()")))
         finally:
-            manifest_gate._DEAD_HEAD = saved
+            manifest_gate._RUN_HEAD = saved
         for name in ("under if (false)", "under if (BuildConfig.DEBUG)", "in a lambda never called"):
             self.assertIn(f"SecureWindow {name}", got)
 
@@ -1649,6 +1657,73 @@ class D270SignedShellTest(unittest.TestCase):
             start = time.monotonic()
             manifest_gate.signed_shell_problems(source)
             self.assertLess(time.monotonic() - start, 2.0)
+
+
+class D270ReviewTest(unittest.TestCase):
+    """D-270's cold review: each finding's witness, fixed (H1, M2 in D270SignedShellTest, M3 to M5, L7)."""
+
+    def test_an_intent_to_add_file_is_read_from_disk(self):  # H1: the fonts job's `git add -N`
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "a.txt").write_text("x", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            (root / "font.ttf").write_bytes(b"\x00\x01abcdefgh")
+            subprocess.run(["git", "add", "-N", "font.ttf"], cwd=root, check=True)
+            saved = common.ROOT
+            common.ROOT = root
+            try:
+                common.drop_index()
+                self.assertEqual(b"\x00\x01abcdefgh", common.read_bytes(root / "font.ttf"))
+            finally:
+                common.ROOT = saved
+                common.drop_index()
+
+    def test_hidden_dependencies_fail(self):  # M3
+        keys = {"okhttp", "\0libs"}
+        for text in ("dependencies { implementation(myDeps.okhttp) }",
+                     "kotlin { sourceSets.commonMain.dependencies { implementation(lib) } }",
+                     'kotlin { sourceSets["commonMain"].dependencies { implementation(lib) } }',
+                     'dependencies.add("implementation", "com.ev" + "il:sdk:1")',
+                     'project.dependencies.implementation(coord)'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.dependency_problems(text, keys)[0])
+        self.assertEqual(([], []), privacy_gate.dependency_problems("dependencies { implementation(libs.okhttp) }", keys))
+        self.assertEqual([], privacy_gate.dependency_problems('dependencies.add("implementation", libs.okhttp)', keys)[0])
+        code, out = run_main(privacy_gate, {"gradle/libs.versions.toml": '[libraries]\nok = { module = "a:b", version = "1" }\n',
+                                            "gradle/more.versions.toml": '[libraries]\nx = { module = "a:b", version = "1" }\n',
+                                            "config/approved-dependencies.txt": "a:b   D-1\n",
+                                            "settings.gradle.kts": 'dependencyResolutionManagement { versionCatalogs { create("tools") { } } }\n',
+                                            "a/build.gradle.kts": "dependencies {\n    implementation(libs.ok)\n    implementation(more.x)\n"
+                                                                  "    implementation(tools.ok)\n    implementation(other.ok)\n}\n"})
+        self.assertEqual(1, out.count("a dependency the gate cannot read"), out)
+        self.assertIn("other.ok", out)
+
+    def test_plugins_applied_by_the_handler_are_read(self):  # M4
+        for text, ids, bad in (('pluginManager.apply("kotlin-parcelize")', ["kotlin-parcelize"], 0),
+                               ('project.plugins.apply("com.x")', ["com.x"], 0),
+                               ("apply(plugin = name)", [], 1), ("plugins { id(name) }", [], 1),
+                               ("pluginManager.apply(Foo::class)", [], 1), ('plugins { id("a.b") }', ["a.b"], 0)):
+            with self.subTest(text=text):
+                found, problems = privacy_gate.script_plugins(text, {})
+                self.assertEqual(ids, found)
+                self.assertEqual(bad, len(problems), problems)
+
+    def test_markdown_is_linear(self):  # M5
+        import time
+        start = time.monotonic()
+        self.assertEqual("", common.markdown_read("<!--x" * 20000))
+        self.assertLess(time.monotonic() - start, 1.0)
+
+    def test_a_module_that_exits_fails(self):  # L7
+        import subprocess, shutil, sys
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "test_quits.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+            shutil.copy(pathlib.Path(__file__).parent / "run_tests.py", d)
+            r = subprocess.run([sys.executable, "run_tests.py"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(1, r.returncode, r.stdout)
+            self.assertIn("test_quits: FAILED, cannot be loaded: SystemExit", r.stdout)
 
 
 if __name__ == "__main__":
