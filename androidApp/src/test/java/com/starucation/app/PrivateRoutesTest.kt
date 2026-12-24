@@ -191,28 +191,176 @@ class PrivateRoutesTest {
 
     /** The keyboard's own copy and cut, by menu action and by key, on [text] selected or being composed. */
     private fun keyboardRoutes(value: () -> String, text: String, composing: Boolean) {
-        val ic = connection()
         val routes = listOf<Pair<String, (InputConnection) -> Unit>>(
-            "menu copy" to { it.performContextMenuAction(android.R.id.copy) },
-            "menu cut" to { it.performContextMenuAction(android.R.id.cut) },
-            "key copy" to { it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)); it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_COPY)) },
-            "key cut" to { it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CUT)); it.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CUT)) },
+            "menu copy" to { onUi { it.performContextMenuAction(android.R.id.copy) } },
+            "menu cut" to { onUi { it.performContextMenuAction(android.R.id.cut) } },
+            "key copy" to { refusedKey(it, android.view.KeyEvent.KEYCODE_COPY) },
+            "key cut" to { refusedKey(it, android.view.KeyEvent.KEYCODE_CUT) },
         )
+        // The menu routes cannot be told apart this way: performContextMenuAction returns false through Compose's
+        // wrapper whether the action was refused or passed on, so the menu steps are judged by their effect only.
+        privateSteps(value, text, composing, routes, selectAll = false)
+    }
+
+    /**
+     * Sends [code] down and up through [ic], and asserts that the connection refused the key-down: Compose's wrapper
+     * returns false for a refused key and true for one passed on (D-244 round 3, L2).
+     */
+    private fun refusedKey(ic: InputConnection, code: Int) {
+        var passed: Boolean? = null
+        onUi { passed = ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)) }
+        assertEquals(false, passed, "the key-down is refused at the connection")
+        onUi { ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)) }
+    }
+
+    /** The field's selection, as the app holds it. */
+    private fun selection() = node().fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+
+    /**
+     * Each [steps] route on [text], selected and, when [composing], with its last two characters being composed:
+     * nothing copied, the text unchanged. Each goes through a fresh connection (which must be NoCopyConnection inside
+     * Compose's wrapper); the composition is set again on it, the selection checked, and after the route
+     * composing " x" over the composition must leave the text as it was. A dead connection would leave it too (on
+     * dispose Compose's wrapper drops its delegate), so what shows the connection still live is the Ctrl+A step and
+     * the plain key that follow on it: a plain key through that same connection must reach the field (then is deleted): the
+     * connection still delivers keys, and no step runs on a stale connection. A typed key ends a composition (Compose's
+     * key path finishes composing first), which is why the composition is set again for each step (D-244 review,
+     * round 2). With [selectAll], Ctrl+A through the same connection must then select the whole text.
+     */
+    private fun privateSteps(
+        value: () -> String,
+        text: String,
+        composing: Boolean,
+        steps: List<Pair<String, (InputConnection) -> Unit>>,
+        selectAll: Boolean,
+    ) {
         var expected = text
         if (composing) {
+            val ic = connection()
             onUi { ic.setComposingText(" x", 1) }
             expected = value()
             assertTrue(expected.endsWith(" x"), "composing reaches the app: $expected")
             given.clear()
             given += expected
         }
-        for ((name, route) in routes) {
+        for ((name, step) in steps) {
+            val ic = connection()
+            assertTrue(unwrapped(ic) is com.starucation.app.ui.components.NoCopyConnection, "$name: a fresh connection is wrapped")
+            if (composing) onUi { ic.setComposingRegion(expected.length - 2, expected.length) }
             onUi { ic.setSelection(0, 5) }
-            onUi { route(ic) }
+            assertEquals(androidx.compose.ui.text.TextRange(0, 5), selection(), "$name: the selection took")
+            step(ic)
             assertEquals(null, clipText(), name)
             nothingLeft(value, expected)
+            if (composing) {
+                onUi { ic.setComposingText(" x", 1) }
+                assertEquals(expected, value(), "$name: the composition was still live during the step")
+            }
+            if (selectAll) {
+                chord(ic, android.view.KeyEvent.KEYCODE_A, ctrlMeta)
+                assertEquals(androidx.compose.ui.text.TextRange(0, expected.length), selection(), "$name: Ctrl+A on the same connection selects all")
+            }
+            onUi { ic.setSelection(expected.length, expected.length) }
+            chord(ic, android.view.KeyEvent.KEYCODE_Z, 0)
+            assertEquals(expected + "z", value(), "after $name, a plain key on the same connection reaches the field")
+            chord(ic, android.view.KeyEvent.KEYCODE_DEL, 0)
+            assertEquals(expected, value(), "and its deletion")
+            given.clear()
+            given += expected
         }
     }
+
+    private val ctrlMeta = android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON
+    private val shiftMeta = android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
+
+    /** The shortcut keys a keyboard can send through the connection (D-244): key code and modifier state. */
+    private val connectionChords = listOf(
+        "Ctrl+C" to (android.view.KeyEvent.KEYCODE_C to ctrlMeta),
+        "Ctrl+X" to (android.view.KeyEvent.KEYCODE_X to ctrlMeta),
+        "Ctrl+Insert" to (android.view.KeyEvent.KEYCODE_INSERT to ctrlMeta),
+        "Shift+Delete" to (android.view.KeyEvent.KEYCODE_FORWARD_DEL to shiftMeta),
+    )
+
+    /**
+     * Sends [code] with [meta] down and up through the keyboard's connection, as a keyboard's shortcut keys do. The
+     * events carry no FLAG_SOFT_KEYBOARD: Compose reads the key and its modifiers, not that flag.
+     */
+    private fun chord(ic: InputConnection, code: Int, meta: Int) = onUi {
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    /** The keyboard's shortcut keys on [text], selected or being composed (privateSteps, with a Select all control). */
+    private fun keyboardChords(value: () -> String, text: String, composing: Boolean) =
+        privateSteps(value, text, composing, connectionChords.map { (name, key) -> name to { ic: InputConnection -> chord(ic, key.first, key.second) } },
+            selectAll = true)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateField() = keyboardChords(field(words), words, composing = false)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldWhileComposing() = keyboardChords(field(words), words, composing = true)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldInArabic() =
+        keyboardChords(field(arabic, rtl = true), arabic, composing = false)
+
+    @Test
+    fun theKeyboardsShortcutKeysNeverCopyOrCutAPrivateFieldInArabicWhileComposing() =
+        keyboardChords(field(arabic, rtl = true), arabic, composing = true)
+
+    @Test
+    fun controlTheKeyboardsShortcutKeysCopyAndCutAnOrdinaryField() {
+        val value = field(words, ordinary = true)
+        val ic = connection()
+        for ((name, key, copied) in listOf(Triple("Ctrl+C", android.view.KeyEvent.KEYCODE_C, "Child"),
+                                           Triple("Ctrl+Insert", android.view.KeyEvent.KEYCODE_INSERT, "Child"))) {
+            clipboard.clearPrimaryClip()
+            onUi { ic.setSelection(0, 5) }
+            chord(ic, key, ctrlMeta)
+            assertEquals(copied, clipText(), name)
+        }
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 6) }
+        chord(ic, android.view.KeyEvent.KEYCODE_X, ctrlMeta)
+        assertEquals("Child ", clipText(), "Ctrl+X")
+        assertEquals("One has asthma", value())
+        // Shift+Delete is no cut in Compose 1.11.4 (its KeyMapping): nothing is copied on an ordinary field either.
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 3) }
+        chord(ic, android.view.KeyEvent.KEYCODE_FORWARD_DEL, shiftMeta)
+        assertEquals(null, clipText(), "Shift+Delete")
+        assertEquals("One has asthma", value(), "Shift+Delete leaves the text")  // its step pins Compose's mapping
+        onUi { ic.setSelection(0, 3) }
+        chord(ic, android.view.KeyEvent.KEYCODE_C, ctrlMeta)
+        assertEquals("One", clipText(), "and Ctrl+C still copies after it")
+    }
+
+    /** The ordinary field's control while composing, in English or Arabic: Ctrl+C copies, menu cut cuts. */
+    private fun ordinaryWhileComposing(text: String, rtl: Boolean) {
+        val value = field(text, ordinary = true, rtl = rtl)
+        val ic = connection()
+        onUi { ic.setComposingText(" x", 1) }
+        val composed = value()
+        assertTrue(composed.endsWith(" x"), composed)
+        onUi { ic.setComposingRegion(composed.length - 2, composed.length) }
+        onUi { ic.setSelection(0, 3) }
+        chord(ic, android.view.KeyEvent.KEYCODE_C, ctrlMeta)
+        assertEquals(composed.substring(0, 3), clipText(), "Ctrl+C while composing")
+        clipboard.clearPrimaryClip()
+        onUi { ic.setComposingText(" x", 1) }
+        assertEquals(composed, value(), "still composing before the menu cut")
+        onUi { ic.setSelection(0, 3) }
+        onUi { ic.performContextMenuAction(android.R.id.cut) }
+        assertEquals(composed.substring(0, 3), clipText(), "menu cut while composing")
+        assertEquals(composed.substring(3), value())
+    }
+
+    @Test
+    fun controlAnOrdinaryFieldCopiesAndCutsWhileComposing() = ordinaryWhileComposing(words, rtl = false)
+
+    @Test
+    fun controlAnOrdinaryFieldCopiesAndCutsWhileComposingInArabic() = ordinaryWhileComposing(arabic, rtl = true)
 
     @Test
     fun theKeyboardsCopyAndCutNeverReachAPrivateField() = keyboardRoutes(field(words), words, composing = false)
@@ -243,6 +391,118 @@ class PrivateRoutesTest {
         onUi { ic.setSelection(0, 3) }
         onUi { ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_COPY)) }
         assertEquals("One", clipText(), "key copy")
+        clipboard.clearPrimaryClip()
+        onUi { ic.setSelection(0, 4) }
+        chord(ic, android.view.KeyEvent.KEYCODE_CUT, 0)
+        assertEquals("One ", clipText(), "key cut")
+        assertEquals("has asthma", value())
+    }
+
+    /** An input connection that records every call made to it. */
+    private fun recording(calls: MutableList<String>): InputConnection =
+        java.lang.reflect.Proxy.newProxyInstance(InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)) { _, method, args ->
+            val detail = args.orEmpty().joinToString(",") { a ->
+                if (a is android.view.KeyEvent) "key(${a.action},${a.keyCode},${a.metaState})" else "$a"
+            }
+            calls += "${method.name}($detail)"
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> true
+                Int::class.javaPrimitiveType -> 0
+                else -> null
+            }
+        } as InputConnection
+
+    /**
+     * The connection inside Compose's own wrapper (NullableInputConnectionWrapper, Compose 1.11.4: a private field
+     * `delegate`), read by reflection: what the field's request made.
+     */
+    private fun unwrapped(ic: InputConnection): InputConnection {
+        var type: Class<*>? = ic.javaClass
+        while (type != null && type.declaredFields.none { it.name == "delegate" }) type = type.superclass
+        val field = assertNotNull(type, "Compose wraps the connection in a class with a delegate: ${ic.javaClass}")
+            .getDeclaredField("delegate").apply { isAccessible = true }
+        return field.get(ic) as InputConnection
+    }
+
+    @Test
+    fun aPrivateFieldGivesTheKeyboardItsConnectionThroughNoCopyConnection() {
+        // D-244 review (T208-6): the copy routes above are also stopped by the clipboard guard, and the cut routes by
+        // isCutKey, so the wrapping is pinned here; also on a second connection, with its own EditorInfo and flags.
+        field(words)
+        val inner = unwrapped(connection())
+        assertTrue(inner is com.starucation.app.ui.components.NoCopyConnection, "the private field's connection: ${inner.javaClass}")
+        val info = EditorInfo()
+        var second: InputConnection? = null
+        compose.runOnUiThread { second = compose.activity.window.decorView.findFocus()?.onCreateInputConnection(info) }
+        assertTrue(unwrapped(assertNotNull(second)) is com.starucation.app.ui.components.NoCopyConnection, "a second connection too")
+        // The learning and extract-view flags are the interceptor's; IME_FLAG_NO_FULLSCREEN is Compose's own (1.11.4
+        // sets it on every EditorInfo), so its half cannot fail because of the app. This test stands for every later
+        // connection (a refocus after a refused cut, a keyboard switch, an input restart): D-244 round 3, M1.
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0, "no learning on the second connection")
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_EXTRACT_UI != 0, "no extract view on the second connection")
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0, "no full screen (Compose's)")
+    }
+
+    @Test
+    fun controlAnOrdinaryFieldsConnectionIsNotWrapped() {
+        field(words, ordinary = true)
+        assertTrue(unwrapped(connection()) !is com.starucation.app.ui.components.NoCopyConnection)
+    }
+
+    @Test
+    fun ctrlCAndCtrlXOnAHardwareKeyboardNeverCopyOrCutWhileAKeyboardComposes() {
+        // D-244 round 3, L4: a hardware Ctrl+C or Ctrl+X while the soft keyboard's composition is live. A key sent
+        // through the connection would end the composition before it reaches the field, so these go to the node.
+        val value = field(words)
+        val ic = connection()
+        onUi { ic.setComposingText(" x", 1) }
+        val composed = value()
+        assertTrue(composed.endsWith(" x"), composed)
+        given.clear()
+        given += composed
+        onUi { ic.setSelection(0, 5) }
+        for ((name, press) in listOf<Pair<String, KeyInjectionScope.() -> Unit>>("Ctrl+C" to ctrl(Key.C), "Ctrl+X" to ctrl(Key.X))) {
+            keys(press)
+            nothingLeft(value, composed)
+            assertEquals(androidx.compose.ui.text.TextRange(0, 5), selection(), "$name: the selection stays (no rebuild)")
+        }
+        onUi { ic.setComposingText(" x", 1) }
+        assertEquals(composed, value(), "the composition was live throughout")
+    }
+
+    @Test
+    fun theKeyboardsCopyAndCutNeverReachTheWrappedConnection() {
+        // D-244: NoCopyConnection on its own (in the routes above the clipboard guard stands behind it for copy, and
+        // isCutKey for the cut keys).
+        val calls = mutableListOf<String>()
+        val guarded = com.starucation.app.ui.components.NoCopyConnection(recording(calls))
+        fun key(code: Int) = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)
+        // While composing too (D-244 round 3, L3): the composition is passed on, the four refusals stay.
+        guarded.setComposingText("x", 1)
+        assertTrue(!guarded.performContextMenuAction(android.R.id.copy), "menu copy refused")
+        assertTrue(!guarded.performContextMenuAction(android.R.id.cut), "menu cut refused")
+        assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_COPY)), "copy key refused")
+        assertTrue(!guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_CUT)), "cut key refused")
+        assertEquals(listOf("setComposingText(x,1)"), calls, "nothing but the composition reached the wrapped connection")
+        calls.clear()
+        // Everything else is passed on: the recorder compares a key's action, code and meta state, and the string
+        // form of the other arguments. (ConcernScreenTest pins the four refusals
+        // with Paste and Select all; this test stays for the keys, the text and the selection passed on with them.)
+        val up = android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A, 0, ctrlMeta)
+        assertTrue(guarded.performContextMenuAction(android.R.id.paste))
+        assertTrue(guarded.performContextMenuAction(android.R.id.selectAll))
+        assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_A)))
+        assertTrue(guarded.sendKeyEvent(up))
+        assertTrue(guarded.sendKeyEvent(key(android.view.KeyEvent.KEYCODE_PASTE)))
+        guarded.commitText("x", 1)
+        guarded.setSelection(2, 4)
+        assertEquals(
+            listOf("performContextMenuAction(${android.R.id.paste})", "performContextMenuAction(${android.R.id.selectAll})",
+                "sendKeyEvent(key(0,${android.view.KeyEvent.KEYCODE_A},0))",
+                "sendKeyEvent(key(1,${android.view.KeyEvent.KEYCODE_A},$ctrlMeta))",
+                "sendKeyEvent(key(0,${android.view.KeyEvent.KEYCODE_PASTE},0))", "commitText(x,1)", "setSelection(2,4)"),
+            calls,
+        )
     }
 
     @Test
