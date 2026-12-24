@@ -124,4 +124,21 @@ class TextFieldsClassifiedTest {
         }
         assertEquals(emptyList(), found, "a field call that is not Compose's own is a wrapper the scan cannot read")
     }
+
+    /**
+     * D-248 round 2, S1 (the liaison's M19): the date dialog offers no typed date, as its toggle is off; a picker state
+     * that starts in, or is switched to, Material's input mode would bring the typed-date field back without the toggle
+     * (`initialDisplayMode = DisplayMode.Input`), and WindowsInheritSecureTest builds its own default state. So no app
+     * code names or sets a display mode: every picker starts, and stays, in the calendar.
+     */
+    @Test
+    fun noDatePickerStartsOrSwitchesToTypedInput() {
+        // Naming a mode (DisplayMode, an import of it included) or setting one; reading the state's own mode for the
+        // dialog's title (Windows.kt) is no change of it.
+        val mode = Regex("""\binitialDisplayMode\b|\bDisplayMode\b|\bdisplayMode\s*=(?!=)""")
+        val found = sources.flatMap { (path, code) -> mode.findAll(code).map { "$path:${TextFieldKinds.line(code, it.range.first)} ${it.value}" } }
+        assertEquals(emptyList(), found, "a date picker's display mode brings the typed-date field back")
+        val pickers = sources.values.sumOf { Regex("""\bremember\w*PickerState\s*\(""").findAll(it).count() }
+        assertTrue(pickers >= 4, "the scan reads the app's picker states: $pickers")
+    }
 }
