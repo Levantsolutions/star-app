@@ -353,7 +353,7 @@ class SchoolScopedKeysTest {
         val mine = displaySizeKey("user:" + AccountScope.person(scoped)) + ".child"
         val earlier = displaySizeKey("user:person-1") + ".child"
         prefs.edit().putString(mine, "hash").putString(earlier, "hash").putString(displaySizeKey("user:person-1"), "LARGE").commit()
-        graph.sessionLock.forgetLockedAccount()
+        graph.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-a")) // the lock's own session (D-230)
         assertFalse(prefs.contains(mine))
         assertFalse(prefs.contains(earlier))
         assertEquals("LARGE", prefs.getString(displaySizeKey("user:person-1"), null), "display sizes are settings and stay")

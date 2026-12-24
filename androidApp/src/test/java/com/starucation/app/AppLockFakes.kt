@@ -50,7 +50,10 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         reads++
         if (closeAtRead) { closeAtRead = false; sessionLock.closeLock() }
         if (unreadable) error("store unavailable")
-        return if (sealed && !open) null else saved
+        if (sealed && !open) return null
+        // As the real read (re-check HIGH 1 (i)): a key-less session read is keyed, and its key learnt.
+        if (noKey && saved != null) { noKey = false; sessionLock.learntKey = com.starucation.app.ui.Refusals.tokenKey(saved!!.token) }
+        return saved
     }
     /** The saved session has no token key beside it (saved before #205): the lock knows no key of it (review H2). */
     var noKey = false
@@ -142,12 +145,19 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
         override val closes get() = closeCount
-        override fun forgetLockedSession() { forgotten++; wiped(); saved = null; sealed = false; open = false; closeCount++ }
-        // As the real lock (review H1 (b)): with the lock's token key, only while the saved session is that token's.
+        override var learntKey: String? = null
+        private val storedKey get() = saved?.token?.takeUnless { noKey }?.let(com.starucation.app.ui.Refusals::tokenKey)
+        // As the real lock (review H1 (b), re-check HIGH 1 (ii)): only while the store holds the lock's own session, or
+        // one with no key; a key-less lock's own key is the one a read learnt.
+        override fun forgetLockedSession(onlyFor: String?) {
+            val stored = storedKey
+            if (stored != null && stored != (onlyFor ?: learntKey)) return
+            forgotten++; wiped(); saved = null; sealed = false; open = false; closeCount++
+        }
         override fun forgetLockedAccount(onlyFor: String?) {
-            val stored = saved?.token?.takeUnless { noKey }?.let(com.starucation.app.ui.Refusals::tokenKey)
-            if (onlyFor != null && stored != null && stored != onlyFor) return
-            accountFilesWiped++; events += "wipe"; forgetLockedSession()
+            val stored = storedKey
+            if (stored != null && stored != (onlyFor ?: learntKey)) return
+            accountFilesWiped++; events += "wipe"; forgetLockedSession(stored)
         }
         override fun prepareLock() { prepared++ }
     }

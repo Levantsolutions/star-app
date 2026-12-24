@@ -158,32 +158,41 @@ class AppLockStores internal constructor(
 
     override val closes: Int get() = lock.closes
 
-    override fun lockedSession(): LockedSession? {
-        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return null
-        if (!lock.isSealed(raw) || lock.isOpen()) return null
+    // Under the account lock (re-check HIGH 1 (iii)): never the earlier session paired with a save's new key.
+    override fun lockedSession(): LockedSession? = accountLock.withLock {
+        val raw = runCatching { sessionStore.read(SESSIONS) }.getOrNull() ?: return@withLock null
+        if (!lock.isSealed(raw) || lock.isOpen()) return@withLock null
         val info = runCatching { sessionStore.read(LOCK_INFO) }.getOrNull()?.split('|')
         val role = info?.getOrNull(0)?.let { w -> Role.entries.firstOrNull { it.wire == w } }
         // No readable expiry: treated as expired, so the person signs in again rather than meeting a lock that never ends.
         val expires = info?.getOrNull(1)?.toLongOrNull() ?: 0L
         // Its token's one-way key, so a window that starts on its lock matches an end told by another (D-230).
         val tokenKey = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
-        return LockedSession(role, expires, tokenKey)
+        LockedSession(role, expires, tokenKey)
     }
 
+    @Volatile override var learntKey: String? = null
+
     // A save on its way for the forgotten session writes nothing after this (D-152).
-    override fun forgetLockedSession() = saves.wipe {
-        // Photos being taken go first, on every wipe (D-155); the checkouts' rule below does not apply to them.
-        com.starucation.app.platform.AndroidScratchFiles.wipe(context)
-        savedSealed = false
-        sessionStore.delete(SESSIONS)
-        sessionStore.delete(SESSION_KEY)
-        sessionStore.delete(LOCK_INFO)
-        clearOfflineCopy()
-        // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
-        runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
-        lock.turnOff()
-        // Every window whose shown token this ended leaves it (the store-wide end, D-230 review H1 (c)).
-        noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED)
+    // Only while the store holds the lock's own session, or one with no key (re-check HIGH 1 (ii)).
+    override fun forgetLockedSession(onlyFor: String?) = accountLock.withLock {
+        val stored = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
+        val own = onlyFor ?: learntKey
+        if (stored != null && stored != own) { own?.let(saves::endKey); return@withLock }
+        saves.wipe {
+            // Photos being taken go first, on every wipe (D-155); the checkouts' rule below does not apply to them.
+            com.starucation.app.platform.AndroidScratchFiles.wipe(context)
+            savedSealed = false
+            sessionStore.delete(SESSIONS)
+            sessionStore.delete(SESSION_KEY)
+            sessionStore.delete(LOCK_INFO)
+            clearOfflineCopy()
+            // Checkouts sealed under the key that goes can never open again; ones in the clear stay for the same person.
+            runCatching { checkouts.read(HELD)?.takeIf(lock::isSealed)?.let { checkouts.delete(HELD) } }
+            lock.turnOff()
+            // Every window whose shown token this ended leaves it (the store-wide end, D-230 review H1 (c)).
+            noteSessionEnd(SessionEnd.WIPED, SessionEnd.Cause.ENDED)
+        }
     }
 
     // The key gone, or "Sign in again instead": whoever signs in next may be someone else, so what sign-out wipes goes
@@ -191,12 +200,15 @@ class AppLockStores internal constructor(
     // failing store below cannot leave them.
     override fun forgetLockedAccount(onlyFor: String?) = accountLock.withLock {
         val stored = runCatching { sessionStore.read(SESSION_KEY) }.getOrNull()
-        // The store holds another token's session (D-230 review H1 (b)): it is left; only the lock's own token ends.
-        if (onlyFor != null && stored != null && stored != onlyFor) saves.endKey(onlyFor) else saves.wipe {
+        // The store holds another token's session (D-230 review H1 (b), re-check HIGH 1 (ii)): it is left; only the
+        // lock's own token ends. A key-less lock's own key is the one a read learnt (i); with none, a keyed store is newer.
+        val own = onlyFor ?: learntKey
+        if (stored != null && stored != own) { own?.let(saves::endKey); return@withLock }
+        saves.wipe {
             forgetChoice()
             runCatching { AccountKeys.forgetChildren(uiPrefs) } // whose is unknown: every last child goes (D-199)
             try { wipeAccountFiles() } finally {
-                try { forgetLockedSession() } finally {
+                try { forgetLockedSession(stored) } finally {
                     // The whole session store, and the offline copy with its owner, as sign-out: a late answer for the
                     // account left behind then writes nothing (the owner check), sealed or not (D-153).
                     try { sessionStore.clear() } finally { offline.clear() }

@@ -66,7 +66,7 @@ class SessionSavedAfterWipeTest {
     fun afterA401() = assertLateSaveWritesNothing { clearSession(it.token) }
 
     @Test
-    fun afterTheLockKeyIsGone() = assertLateSaveWritesNothing { sessionLock.forgetLockedSession() }
+    fun afterTheLockKeyIsGone() = assertLateSaveWritesNothing { sessionLock.forgetLockedSession(com.starucation.app.ui.Refusals.tokenKey(it.token)) }
 
     @Test
     fun aSessionReadAtTheStartIsEndedByItsWipe() {

@@ -110,6 +110,12 @@ interface SessionLock : WindowTells {
     /** True while the session is sealed under the app lock. */
     fun sealsSession(): Boolean
 
+    /**
+     * The token key a read wrote beside a session that had none (a session saved before #205), kept in memory even if
+     * the write failed (D-230 re-check HIGH 1 (i)): the key of a key-less lock's own session.
+     */
+    val learntKey: String? get() = null
+
     /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
     fun sessionLive(token: String): Boolean = true
 
@@ -126,7 +132,7 @@ interface SessionLock : WindowTells {
     val closes: Int get() = 0
 
     /** The app lock's key is gone for good: the sealed session, the offline copy and the lock key go. */
-    fun forgetLockedSession()
+    fun forgetLockedSession(onlyFor: String? = null)
 
     /**
      * The key is gone, or the person chose to sign in again at the lock: as [forgetLockedSession], and the account's
@@ -144,7 +150,7 @@ interface SessionLock : WindowTells {
         override fun lockedSession(): LockedSession? = null
         override fun sealsSession() = false
         override fun closeLock() = Unit
-        override fun forgetLockedSession() = Unit
+        override fun forgetLockedSession(onlyFor: String?) = Unit
         override fun forgetLockedAccount(onlyFor: String?) = Unit
         override fun prepareLock() = Unit
     }

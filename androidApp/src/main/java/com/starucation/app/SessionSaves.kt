@@ -41,8 +41,22 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         true
     }
 
+    /** Whole-store wipes so far in this run (D-230 re-check HIGH 2): a read that spans one never counts its token live. */
+    @Volatile var wipes = 0
+        private set
+
+    /**
+     * Counts a read's [token] as [note] does, unless a whole-store wipe ran since [wipesAt] (taken before the read opened
+     * the session) and the token is not counted in this generation: it was wiped under the read, so it ends instead.
+     */
+    fun noteRead(token: String, wipesAt: Int): Boolean = lock.withLock {
+        val key = key(token)
+        if (wipes != wipesAt && key !in current) { ended += key; false } else note(token)
+    }
+
     /** Runs [wipe] under the account lock and ends the generation: no session counted so far is saved again. */
     fun <T> wipe(wipe: () -> T): T = lock.withLock {
+        wipes++
         ended += current
         current.clear()
         wipe()

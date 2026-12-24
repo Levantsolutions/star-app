@@ -503,7 +503,7 @@ class SessionEndWindowsTest {
         g.saveSession(real(g, "token-1"))
         assertTrue(g.sessionLock.sealsSession(), "sealed, the key open")
         val hooked = Hooked(g)
-        hooked.duringRead = { g.sessionLock.closeLock(); g.sessionLock.forgetLockedAccount() }
+        hooked.duringRead = { g.sessionLock.closeLock(); g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1")) }
         val io = HeldIo()
         val m = AppViewModel(app, hooked, io)
         val seen = mutableListOf<Screen>()
@@ -550,7 +550,7 @@ class SessionEndWindowsTest {
         val g = graph()
         g.saveSession(real(g, "token-1"))
         val hooked = Hooked(g)
-        hooked.duringRead = { g.sessionLock.forgetLockedAccount() }
+        hooked.duringRead = { g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1")) }
         val io = HeldIo()
         val m = AppViewModel(app, hooked, io)
         val seen = mutableListOf<Screen>()
@@ -638,7 +638,7 @@ class SessionEndWindowsTest {
         graph().saveSession(real(graph(), "token-1"))
         val g = graph() // the next process: nothing counted yet
         val read = real(g, "token-1") // what the read decrypted
-        g.sessionLock.forgetLockedAccount()
+        g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1"))
         g.offlineStore(read).write("today", "made-up")
         assertNull(store("offline").read("owner"), "the offline copy is not claimed")
         g.checkoutMemory(read).save("made-up")
