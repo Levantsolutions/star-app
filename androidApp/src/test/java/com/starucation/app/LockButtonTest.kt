@@ -256,6 +256,10 @@ class LockButtonTest {
         assertNotNull(b.lockButton(), "B is on its lock")
         ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully(); settle()
         assertNull(b.lockButton(), "B unlocked")
+        assertTrue(
+            b.get().getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("lockedOpen", false),
+            "A's kept lock stays saved, for A started again in a new process",
+        )
         b.pause().stop() // its stop marks the app as just in the background: no longer away long enough
         a.recreate(); settle()
         assertNotNull(a.lockButton(), "A, made again, keeps its lock")

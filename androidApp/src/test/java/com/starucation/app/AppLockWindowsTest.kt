@@ -95,6 +95,18 @@ class AppLockWindowsTest {
     }
 
     @Test
+    fun aWindowClosingWithTheKeyShutTellsNoLock() {
+        // D-249 M1: only an open key is closed when a window goes; a shut one is left, and no lock is told (a told lock
+        // would send a window still starting to its lock, D-229 review F1).
+        val fake = LockFake(session, sealed = true, open = false)
+        val (a, aStore) = closable(fake)
+        assertEquals(Screen.Locked(Role.TEACHER), a.screen.value)
+        aStore.clear(); idle()
+        assertEquals(0, fake.sessionLock.windowLocks.value, "no lock told")
+        assertEquals(0, fake.closeCount)
+    }
+
+    @Test
     fun aWindowsOwnKeptLockStaysWhenAnotherWindowUnlocks() {
         // D-249 CLAIM-1, as the activity keeps it: A keeps its lock; B's lock is kept, then lifted: the preference stays
         // set for A, and A's own kept lock is still there for A made again. A closing for good keeps nothing.

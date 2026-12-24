@@ -198,6 +198,11 @@ What is in place:
   biometrics or device credential, after 5 minutes away, saved as wall-clock time so it survives process death, and a
   clock set backwards counts as away (D-010, D-029). Nothing of the session is drawn while locked. (22 Dec line
   numbers in `MainActivity.kt` dropped: the prompt has moved.)
+- Several windows (D-249): the key closes when the last window that shows the session, or has an unlock on its way,
+  closes for good, and a new window then opens on the lock (`AT/LockButtonTest.kt`, `AT/AppLockWindowsTest.kt`); a
+  window's kept lock survives its remake and another window's unlock; the lock button asks again after a system cancel
+  (`AT/LockButtonTest.kt`); a data key replaced in memory is zeroed (`AT/platform/LockLayerTest.kt`). The registry of
+  windows is in memory only and fails closed: a new process starts with the key closed.
 
 What is missing:
 
