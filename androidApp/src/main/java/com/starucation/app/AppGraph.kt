@@ -287,9 +287,6 @@ class AppGraph internal constructor(
         return session
     }
 
-    /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
-    override fun sessionLive(token: String): Boolean = saves.live(token)
-
     override fun saveSession(s: SchoolSession) {
         val text = buildJsonObject {
             put("token", s.token)
@@ -309,7 +306,12 @@ class AppGraph internal constructor(
             try {
                 val stored = sessionLock.sessionForStore(s, text)
                 val key = com.starucation.app.ui.Refusals.tokenKey(s.token)
+                // A session saved before its key was kept beside it is read for its token, where it opens (the
+                // re-verifier's low: the tell then also comes for a session saved by an earlier build).
                 val earlierKey = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
+                    ?: runCatching {
+                        sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host)?.token }
+                    }.getOrNull()?.let(com.starucation.app.ui.Refusals::tokenKey)
                 // The earlier token's key goes first (D-230 review M3): a session written without its key beside it (a
                 // failed write, a process end) is cleared by any 401, as before, never kept for the wrong token.
                 sessionStore.delete(AppLockStores.SESSION_KEY)

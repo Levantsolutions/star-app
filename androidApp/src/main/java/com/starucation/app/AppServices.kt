@@ -25,8 +25,6 @@ interface AppServices : SignOutsSettling {
     fun demoDataset(): DemoDataset
     fun savedSession(): SchoolSession?
     fun saveSession(s: SchoolSession)
-    /** False once [token]'s session was wiped or cleared in this run (D-152, D-230); true by default. */
-    fun sessionLive(token: String): Boolean = true
     /**
      * A 401 or an expiry for [token]: the saved session goes only when it is that token's (D-230), so a late 401 for an
      * older token (a sign-in again since, a password change in another window) never deletes or unseals a newer one.
@@ -111,6 +109,9 @@ interface SessionLock : WindowTells {
 
     /** True while the session is sealed under the app lock. */
     fun sealsSession(): Boolean
+
+    /** False once [token]'s session was wiped or cleared in this run (D-152): a read of it is never shown (D-230). */
+    fun sessionLive(token: String): Boolean = true
 
     /**
      * Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. Every window is

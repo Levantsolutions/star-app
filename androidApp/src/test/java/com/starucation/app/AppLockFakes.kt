@@ -52,7 +52,13 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         if (unreadable) error("store unavailable")
         return if (sealed && !open) null else saved
     }
-    override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
+    // As the real graph (D-230): saving another token's session over the saved one tells that one's end.
+    override fun saveSession(s: SchoolSession) {
+        val earlier = saved?.token?.takeIf { it != s.token }
+        saved = s
+        events += "save:${s.token}"
+        earlier?.let { sessionLock.noteSessionEnd(com.starucation.app.ui.Refusals.tokenKey(it), SessionEnd.Cause.ENDED) }
+    }
     /** The tokens a 401 or an expiry cleared for, in order; only that token's saved session goes, as the real graph (D-230). */
     val clearedFor = mutableListOf<String>()
     // As the real graph (the liaison's early read, item 3): a clear of the saved token's session unseals it and closes
@@ -86,7 +92,6 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
 
     /** Tokens wiped or cleared in this run: not live (D-230), as the real graph's saves. */
     val dead = mutableSetOf<String>()
-    override fun sessionLive(token: String) = token !in dead
 
     /** Writes to the offline copy: none may come from a session that was never shown (D-229 review TA-1). */
     var offlineWrites = 0
@@ -110,6 +115,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
             }
         }
         override fun sealsSession() = sealed
+        override fun sessionLive(token: String) = token !in dead
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
         override val closes get() = closeCount

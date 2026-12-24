@@ -180,7 +180,7 @@ class AppLockWindowsTest {
     }
 
     @Test
-    fun aPasswordChangeSavedUnderTheLockLocksAnotherWindowShowingTheSession() {
+    fun aPasswordChangeSavedUnderTheLockSendsTheReplacedWindowToSignInAndTheChangingWindowReadsItsNewSession() {
         // D-230 (D-227 low): window A's password change is saved after A locked; its save opened the key, and closing it
         // tells window B, which unlocked meanwhile and shows the session: B locks too, and reads the new session next.
         val fake = LockFake(session, sealed = true, open = true)
@@ -203,10 +203,12 @@ class AppLockWindowsTest {
         assertEquals("T2", fake.saved?.token, "the new session is saved for the unlock")
         assertIs<Screen.Locked>(a.screen.value)
         assertFalse(fake.open, "the key the save opened was closed")
-        assertEquals(Screen.Locked(Role.TEACHER), b.screen.value, "the window shown with the key closed locks too")
+        // The save of T2 over T tells T's end (D-230): B, showing T, signs in again; the changing window A, on its lock
+        // under its own save, is exempt (D-156, D-220) and its unlock reads the new session.
+        assertEquals(Screen.SignIn(again = true), b.screen.value, "the window on the replaced session leaves it")
         fake.open = true
-        b.locking.unlocked(); idle()
-        assertEquals("T2", (b.screen.value as Screen.Signed).session.token, "B's next unlock reads the new session")
+        a.locking.unlocked(); idle()
+        assertEquals("T2", (a.screen.value as? Screen.Signed)?.session?.token, "the changing window's unlock reads T2")
     }
 
     /** A ViewModel whose start read waits for [io]; [during] runs inside that read, with the ViewModel at hand. */

@@ -202,7 +202,7 @@ class AppViewModel @VisibleForTesting constructor(
                 // Its session ended in another window while it was read, or was wiped there with no word (D-230): never
                 // shown; it goes where that window went, with nothing of it kept (no account screen opened yet).
                 val ended = graph.sessionLock.endOf(s.session.token)
-                    ?: SessionEnd(0, Refusals.tokenKey(s.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLive(s.session.token) }
+                    ?: SessionEnd(0, Refusals.tokenKey(s.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLock.sessionLive(s.session.token) }
                 ended?.let { end ->
                     recoveryHint.clear()
                     dropKept()
@@ -851,7 +851,7 @@ class AppViewModel @VisibleForTesting constructor(
                 // A session wiped under the read with no word (its token no longer live) is not shown either.
                 val endedUnder = (opened as? Screen.Signed)?.let { o ->
                     graph.sessionLock.endOf(o.session.token)
-                        ?: SessionEnd(0, Refusals.tokenKey(o.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLive(o.session.token) }
+                        ?: SessionEnd(0, Refusals.tokenKey(o.session.token), SessionEnd.Cause.ENDED).takeIf { !graph.sessionLock.sessionLive(o.session.token) }
                 }
                 _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
             }

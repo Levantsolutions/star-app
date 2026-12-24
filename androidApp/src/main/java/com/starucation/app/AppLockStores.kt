@@ -145,6 +145,8 @@ class AppLockStores internal constructor(
     // session that could not be written (a refused store, D-139) keeps the screen-only lock instead of being lost (E2).
     override fun sealsSession(): Boolean = savedSealed && runCatching { lock.active() }.getOrDefault(false)
 
+    override fun sessionLive(token: String): Boolean = saves.live(token)
+
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
     // Every close tells the windows (D-230): a lock's, a stale unlock's (D-217) and a password change's saved under the
