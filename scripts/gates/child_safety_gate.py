@@ -49,11 +49,14 @@ NOTIFY_SETTERS = ("setContentTitle", "setContentText", "setTicker", "setSubText"
 FIXED_TEXT = re.compile(r'^\s*(("[^"$]*")|((\w+\.)?getString\(R\.string\.\w+\))|'
                         r'((\w+\.)?getQuantityString\(R\.plurals\.\w+,\s*\w+(,\s*\w+)?\))|(R\.string\.\w+))\s*$')
 
+# The safe patterns judge ASCII only (re.ASCII): template names are read with Python's Unicode tables, which take more
+# letters than Kotlin 2.0.21's, so a name holding a non-ASCII character is never judged safe (D-240 round 4).
 SAFE_NAME_PART = re.compile(
     r'^\s*(("[^"$]*")|([A-Z][A-Z0-9_]*)|(UUID\.randomUUID\(\)\.toString\(\))|((\w+\.)*stableHash\([^)]*\))|'
-    r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$')
+    r'(System\.currentTimeMillis\(\))|(\w*([fF]ile|[tT]arget)\w*(\([^()]*\))?\.name)|(\w+\.type\.\w+(Name|name)))\s*$', re.ASCII)
 # Kotlin's names: a letter (Unicode Lu, Ll, Lt, Lm, Lo) or `_`, then letters, `_` and decimal digits (Nd). Python's
-# `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review).
+# `\w` also takes other numbers (No, Nl: `²`, `Ⅻ`), which end a Kotlin name (Kotlin 2.0.21's lexer, D-240 review). Its
+# letters still follow the running Python's Unicode tables, newer than Kotlin's: so the safe patterns judge ASCII only.
 _NOT_IN_NAME = "".join(re.escape(chr(c)) for c in range(sys.maxunicode + 1)
                        if unicodedata.category(chr(c)) in ("No", "Nl") and re.match(r"\w", chr(c)))
 NAME = r"[^\W\d%s][^\W%s]*" % (_NOT_IN_NAME, _NOT_IN_NAME)
@@ -63,11 +66,18 @@ TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|" + NAME + ")")
 
 
 def templates(text: str) -> list:
-    """Each template's value in [text]: the code of `${...}`, or a short template's name (`$`a b`` gives `a b`)."""
-    return [a or b.strip("`") for a, b in TEMPLATE.findall(text)]
+    """Each template's value in [text]: the code of `${...}`, or a short template's name. A backtick name is read
+    without its backticks only when it is a plain name (`$`childId`` as `childId`, also as `${`childId`}`); any other
+    backtick text (`$`stableHash($p)``, padded, an expression) stays as written, so no safe pattern takes it for code
+    (D-240 round 4: an escaped dollar before backtick text is plain text, and the template inside it is real)."""
+    def plain(value: str) -> str:
+        inner = value.strip()
+        named = len(inner) > 2 and inner[0] == inner[-1] == "`" and re.fullmatch(NAME, inner[1:-1])
+        return inner[1:-1] if named else value
+    return [plain(a) if a else plain(b) for a, b in TEMPLATE.findall(text)]
 SAFE_URL_VALUE = re.compile(
     r"^\s*(MobileApi\.)?(encodeQuery\()?\s*(\w+\.)*(\w*[iI]ds?|id|ref|cursor|before|page|limit|wire|PAGE_SIZE|"
-    r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$")
+    r"[A-Z][A-Z0-9_]*|\w+\.wire|\w+\.iso\(\)|iso\(\)|wire)\s*\)?\s*$", re.ASCII)
 PERSONAL = re.compile(r"(?i)(name|email|phone|address|note|text|comment|reason|title|subject|body|search|collector|"
                       r"message|answer|password|dob|birth)")
 PERSON_PROPERTY = (r"name|childName|studentName|pupilName|teacher|teachers|teacherName|requestedBy|decidedBy|child|"
@@ -682,7 +692,7 @@ def check_source(text: str) -> list:
     code_lines, plain_lines = code.split("\n"), strings_blanked(code).split("\n")
     out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
-        if not line.strip() or raw.strip().startswith(("import ", "package ")):
+        if not line.strip() or raw.lstrip("\ufeff").strip().startswith(("import ", "package ")):
             continue
         out += [(n, raw.strip(), p) for p in check_line(line, plain)]
     return sorted(set(out), key=lambda f: (f[0], f[2]))

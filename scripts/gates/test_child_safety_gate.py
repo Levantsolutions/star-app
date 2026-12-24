@@ -1,5 +1,7 @@
 """Tests for the child-safety gate (G1): planted violations in a Kotlin source fail; safe code and comments pass."""
+import os
 import pathlib
+import sys
 import tempfile
 import unittest
 
@@ -285,8 +287,49 @@ class ChildSafetyGateTest(unittest.TestCase):
                            ('val a = "x\n"\nval b = 1\n/* y\n', [1, 4])):  # N31
             with self.subTest(src=src):
                 self.assertEqual(lines, sorted({n for n, _ in gate.reading_faults(src)}))
+                self.assertEqual(lines, sorted({n for n, _, p in gate.check_source(src) if p.startswith(gate.FAULT)}))
         faults = gate.check_source('val a = """x\nval b = 1\n')  # N34: a fault's key is its own line's text
         self.assertEqual([(1, 'val a = """x')], [(n, key) for n, key, _ in faults])
+
+    def test_round_4_backtick_text_unicode_names_and_pins(self):
+        flagged = lambda src: [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+        # A1: backtick text that is no plain name stays as written, so no safe pattern takes it for code; an escaped
+        # dollar before it is plain text in Kotlin, and the template inside is real (each compiles with kotlinc 2.0.21).
+        for src in ('val f = File(dir, "$`stableHash($p)`.pdf")', 'val f = File(dir, "\\$`stableHash($p)`.pdf")',
+                    'val f = File(dir, "\\$`file(${pupil.name}).name`.pdf")',
+                    'val f = File.createTempFile("\\$`stableHash($p)`", ".pdf", dir)',
+                    'val f = java.io.File(dir, "\\$`target($pupil).name`")',
+                    'val part = Multipart.singleFile("file", "\\$`stableHash($p)`.pdf", bytes, mime)',
+                    'val part = FilePart("\\$`stableHash($p)`.pdf", mime, bytes)',
+                    # A1b: padded or expression forms, each a value that can hold a name
+                    'val u = "https://x/y?c=$` classId `"', 'val u = "https://x/y?c=$`classId)`"',
+                    'val u = "https://x/y?c=$`encodeQuery(classId)`"', 'throw JsonShapeException("missing $` name `")',
+                    'wire?.let { throw JsonShapeException("bad $` it `") }', 'val f = File(dir, "$` PREFIX `.pdf")',
+                    'val f = File(dir, "$`stableHash(x)`.pdf")',
+                    # A2: a name with a letter Kotlin 2.0.21 does not know: Kotlin puts `pupil` or `child` in the URL
+                    'fun rosterUrl(pupil: String): String = "https://x/y?who=$pupil\uA7C1Id"',
+                    'api.call(X, t, query = "who=$child\u31BBId")',
+                    'val f = File(dir, "${pupil\uA7C1File.name}.pdf")'):  # the file-name rule judges ASCII only too
+            with self.subTest(src=src):
+                self.assertTrue(flagged(src), src)
+        self.assertEqual(["pupil", "pupil"], gate.templates("$pupil\U00010107Id $pupil\U00012400Id"))  # No, Nl past U+FFFF
+        # B4: what is no template, and a plain backtick name read as the name
+        self.assertEqual([], gate.templates("$`a\nb`"))
+        self.assertEqual([], gate.templates("a$``b"))
+        self.assertEqual([], gate.check_source('const val MAX = "m"\nval f = File(dir, "$`MAX`.pdf")\n'))
+        # B1: an escaped break's fault is at the line where the string began, also with two; and the file's end
+        self.assertEqual([1], sorted({n for n, _ in gate.reading_faults('val s = "a\\\nb\\\nc"\n')}))
+        self.assertEqual([(1, "the file ends inside a string")],
+                         [f for f in gate.reading_faults('val s = "a ${\n f("b\n') if "ends" in f[1]])  # outermost
+        # B3: an ordinary escape is no fault
+        self.assertEqual([], gate.reading_faults('val s = "a\\nb"\n'))
+        # B2: the lead is blanked, so check text in a shebang is no finding
+        self.assertTrue(gate.code_only("\ufeff#!/usr/bin/env kotlin ?q=$typed\nfun f() = 1\n").startswith(" " * 32 + "\n"))
+        self.assertEqual([], gate.check_source("\ufeff#!/usr/bin/env kotlin File(dir, child.name) ?q=$typed\nfun f() = 1\n"))
+        # B8: a mark before an import line: still skipped as an import
+        self.assertEqual([], gate.check_source("\ufeffimport android.util.Log\nfun f() = 1\n"))
+        # B9: a char literal's \u escape around a quote keeps the reading in step
+        self.assertTrue(flagged("val a = '\\u0041'; val q = '\"'\nval f = File(dir, kid.name)\n"))
 
     def test_a_templates_braces_are_counted_in_strings_blanked(self):
         # D-240 re-verification: braces in a template's code (a lambda's) keep it open; mutants of the count survived.
@@ -304,7 +347,7 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 problems = [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
                 self.assertTrue(any(p.lower().startswith(check.lower()) and value in p for p in problems), problems)
-        self.assertEqual(["a b", "élève", "x"], gate.templates("$`a b` $élève ${x} $1"))
+        self.assertEqual(["`a b`", "élève", "x"], gate.templates("$`a b` $élève ${x} $1"))  # not a plain name: as written
         # A name ends where Kotlin 2.0.21's lexer ends it: `²` and `Ⅻ` (No, Nl) are not a name's; a modifier letter (Lm)
         # and an Arabic-Indic digit (Nd) are (cold review).
         self.assertEqual(["pupil", "élève٣x", "ʰx", "x", "childId"], gate.templates("$pupil²Id $Ⅻx $² $élève٣x $ʰx $x·y $`childId`"))
@@ -330,18 +373,36 @@ class ChildSafetyGateTest(unittest.TestCase):
             src = root / "androidApp/src/main/kotlin/A.kt"
             src.parent.mkdir(parents=True)
             src.write_text('fun f(dir: java.io.File) {\n    val s = "abc\n    File(dir, child.name)"\n}\n', encoding="utf-8")
-            git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+            # Hermetic: no GIT_* variable from outside, no user or system git config (round 4: GIT_DIR once pointed here
+            # rewrote an outer repository's index); the child runs on this interpreter.
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env.update(HOME=d, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
+            git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True, env=env)
             git("init", "-q")
+            gate_run = lambda: subprocess.run([sys.executable, "-B", str(root / "scripts/gates/child_safety_gate.py")],
+                                              capture_output=True, text=True, env=env)
             for allow in ("", "androidApp/src/main/kotlin/A.kt|val s = \"abc|the fault's line\n"):
                 with self.subTest(allow=allow):
                     (root / "config/child-safety-allow.txt").write_text(allow, encoding="utf-8")
                     git("add", "-A")
-                    run = subprocess.run(["python3", "-B", str(root / "scripts/gates/child_safety_gate.py")],
-                                         capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"})
+                    run = gate_run()
                     self.assertNotEqual(0, run.returncode, run.stdout)
                     self.assertIn("A.kt:2: the reader cannot read this as Kotlin that compiles (a line break inside a "
                                   "one-quote string)", run.stdout)
                     self.assertEqual(bool(allow), "stale entry, no such finding any more" in run.stdout, run.stdout)
+            # An ordinary finding with its allow entry: allowed, so main passes (round 4: the allow path's mutants).
+            src.write_text('fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n}\n', encoding="utf-8")
+            (root / "config/child-safety-allow.txt").write_text(
+                "androidApp/src/main/kotlin/A.kt|val f = File(dir, child.name)|a fixed test name\n", encoding="utf-8")
+            git("add", "-A")
+            run = gate_run()
+            self.assertEqual(0, run.returncode, run.stdout)
+            self.assertEqual("Child-safety gate: passed\n", run.stdout)
+            (root / "config/child-safety-allow.txt").write_text("", encoding="utf-8")
+            git("add", "-A")
+            run = gate_run()
+            self.assertEqual(1, run.returncode, run.stdout)
+            self.assertIn("A.kt:2: file name not from a fixed pattern: child.name", run.stdout)
 
     def test_the_reader_counts_a_templates_braces_and_reads_its_comments(self):
         # Mutants M29 (a template's brace depth not counted) and M30 (`//` and `/*` in a template's code not comments).
@@ -493,6 +554,7 @@ class ChildSafetyGateTest(unittest.TestCase):
         planted = 0
         for _ in range(1500):
             text, truth = source()
+            self.assertEqual([], gate.reading_faults(text), text)  # well-formed: an ordinary escape is no fault
             found = gate.check_source(text)
             for n, check, value in truth:
                 planted += 1
