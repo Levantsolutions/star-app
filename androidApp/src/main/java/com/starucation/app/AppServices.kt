@@ -72,7 +72,10 @@ interface SessionLock {
     /** True while the session is sealed under the app lock. */
     fun sealsSession(): Boolean
 
-    /** Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. */
+    /**
+     * Drops the app lock's data key from memory: the sealed session cannot be read until the next unlock. Every window is
+     * told ([noteWindowLock]), so one still showing the sealed session locks too (D-230).
+     */
     fun closeLock()
 
     /**
@@ -82,8 +85,9 @@ interface SessionLock {
     val closes: Int get() = 0
 
     /**
-     * Every lock made in any window, counted (D-227): the key is every window's, so a window still showing the sealed
-     * session locks too when another window locks. A count only, nothing of the session.
+     * Every close of the key by [closeLock] in any window, counted (D-227, D-230): a lock's, a stale unlock's, a password
+     * change's saved under the lock. The key is every window's, so a window still showing the sealed session locks too.
+     * A count only, nothing of the session.
      */
     val windowLocks: StateFlow<Int> get() = NoWindowLocks
 

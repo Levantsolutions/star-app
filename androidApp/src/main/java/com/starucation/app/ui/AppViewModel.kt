@@ -437,6 +437,7 @@ class AppViewModel @VisibleForTesting constructor(
                         // The lock fell while a password change's new session was saved: that session is the valid one,
                         // so it stays saved (sealed) for the unlock, and the key its save opened leaves memory (E2),
                         // unless an unlock is already waiting to read it: then that unlock's key is the one to keep.
+                        // That close tells the other windows (D-230): one still showing the session locks too.
                         if (!unlockWaiting) graph.sessionLock.closeLock()
                         // The sealed session is this one now, whoever's: a refusal while locked is matched to its account
                         // (D-220), so a refusal for the replaced token of another person ends nothing of it.
@@ -629,10 +630,9 @@ class AppViewModel @VisibleForTesting constructor(
             val s = _screen.value as? Screen.Signed ?: return (_screen.value is Screen.Locked).also { if (it) locks++ }
             if (!graph.sessionLock.sealsSession()) return false
             lock(s)
+            // The close tells the other windows showing the session, which lock too (D-227, D-230). After this window's
+            // screen moved, so its own watch finds it locked already.
             graph.sessionLock.closeLock()
-            // The other windows showing the session lock too (D-227). Told after this window's screen moved, so its own
-            // watch finds it locked already.
-            graph.sessionLock.noteWindowLock()
             return true
         }
 
@@ -696,6 +696,8 @@ class AppViewModel @VisibleForTesting constructor(
                     // key closes again unless a later prompt opened it for its own unlock, which then reads (D-217), or
                     // it was closed already under the read (D-227): a prompt since keeps the key it opened.
                     dropKept()
+                    // That close tells the other windows (D-230): one whose prompt opened the key since and that shows
+                    // the session now locks too, as at any lock (D-217 fails safe).
                     if (unlocks == mine && !closedUnder) graph.sessionLock.closeLock()
                     // The read noted the token under the session as read (its school perhaps learnt since the lock): the
                     // lock's account is that one, so a refusal while still locked is matched (D-223 re-verifier).

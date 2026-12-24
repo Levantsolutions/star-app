@@ -90,6 +90,21 @@ class LockedAccountWipeTest {
         kotlin.test.assertEquals(before + 2, lock.closes)
     }
 
+    @Test
+    fun everyCloseOfTheKeyTellsTheWindowsButASessionGoneDoesNot() {
+        // D-230: a lock's, a stale unlock's or a password change's close tells every window (counted); a 401's session
+        // gone leaves nothing sealed to lock, so it tells none.
+        val graph = AppGraph(context)
+        val lock = graph.sessionLock
+        val before = lock.windowLocks.value
+        lock.closeLock()
+        assertEquals(before + 1, lock.windowLocks.value)
+        val closes = lock.closes
+        graph.clearSession()
+        assertEquals(closes + 1, lock.closes, "the session gone closes the key")
+        assertEquals(before + 1, lock.windowLocks.value, "and tells no window")
+    }
+
     private companion object {
         const val FAR_FUTURE = 4_102_444_800_000L
     }

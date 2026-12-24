@@ -130,7 +130,12 @@ class AppLockStores internal constructor(
 
     fun noteSaved(sealed: Boolean) { savedSealed = sealed }
 
-    /** The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). */
+    /**
+     * The saved session is gone (a 401, an expired session): the data key leaves memory too (E2). No window is told
+     * (D-230): nothing sealed is left to lock, so a told window would lock nothing (it locks only a sealed session), and
+     * locking it would make its unlock find no session and wipe what sign-out wipes. Another window still showing the
+     * session has the same ended token: its next request gets its own 401 and keeps its work, as on main.
+     */
     fun sessionGone() {
         savedSealed = false
         lock.close()
@@ -142,7 +147,12 @@ class AppLockStores internal constructor(
 
     override fun prepareLock() { runCatching { if (deviceSecure()) lock.prepare() } }
 
-    override fun closeLock() = lock.close()
+    // Every close tells the windows (D-230): a lock's, a stale unlock's (D-217) and a password change's saved under the
+    // lock (E2). A window still showing the sealed session then locks too (D-227); the window that closed is on its lock.
+    override fun closeLock() {
+        lock.close()
+        noteWindowLock()
+    }
 
     override val closes: Int get() = lock.closes
 
