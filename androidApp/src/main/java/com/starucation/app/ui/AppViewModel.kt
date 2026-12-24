@@ -381,7 +381,7 @@ class AppViewModel @VisibleForTesting constructor(
 
     private inner class NewSessions {
         /** The save in progress, and the screen it left: a second tap there does not save or enter twice. */
-        private var saving: Job? = null
+        @Volatile private var saving: Job? = null
         private var savingFrom: Screen? = null
         /** Saves, and the removal of a save the person left, run one at a time and in order. */
         private val saves = Mutex()
@@ -721,7 +721,8 @@ class AppViewModel @VisibleForTesting constructor(
         // Declared first, before the watches below start (D-230 review L2).
         private var locks = 0
         private var unlocks = 0
-        private var unlocking = 0
+        // Volatile: read by the windows' recheck, which runs on the main thread in practice (re-verifier N1).
+        @Volatile private var unlocking = 0
 
         /** This window, for the process's count of the windows that hold the key (D-249 M1). */
         // A sign-in's save on its way holds it too: its seal may have opened a new key (D-249 review M1-race).
@@ -913,6 +914,8 @@ class AppViewModel @VisibleForTesting constructor(
             val closedAt = graph.sessionLock.closes
             // A lock told by another window under this read (D-229 review F1): never shown, sealed or not.
             val toldAt = graph.sessionLock.windowLocks.value
+            // Whatever the unlock ends in (shown, not shown, a store failure, locked again, its window gone), the key its
+            // prompt opened closes if no window holds it then (D-249 review L1, re-verifier L-a).
             viewModelScope.launch {
                 // Counted inside: a scope already gone runs nothing, so it never stays counted as on its way.
                 unlocking++
@@ -970,9 +973,7 @@ class AppViewModel @VisibleForTesting constructor(
                 // A session wiped under the read with no word (its token no longer live) is not shown either.
                 val endedUnder = endedUnderRead(opened)
                 _screen.value = if (openedNothing) Screen.SignIn(again = true) else endedUnder?.let(::leave) ?: opened
-                // A read not shown leaves the key its prompt opened: it closes if no window holds it (D-249 review L1).
-                if (endedUnder != null) graph.sessionLock.windowsRecheck()
-            }
+            }.invokeOnCompletion { graph.sessionLock.windowsRecheck() }
         }
 
         /**

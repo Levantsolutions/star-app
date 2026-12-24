@@ -165,6 +165,19 @@ class AppLockWindowsTest {
     }
 
     @Test
+    fun anUnlockWhoseStoreFailsClosesTheKeyItOpened() {
+        // D-249 re-verifier L-a: A's prompt opens the key but the store cannot be read now: A asks to sign in again,
+        // and the key its prompt opened closes, as no window holds it (a new window would read the session through it).
+        val fake = LockFake(session, sealed = true, open = false)
+        val a = vm(fake)
+        fake.open = true
+        fake.unreadable = true
+        a.locking.unlocked(); idle()
+        assertEquals(Screen.SignIn(again = true), a.screen.value)
+        assertFalse(fake.open, "the key its prompt opened is closed")
+    }
+
+    @Test
     fun aPromptsSuccessAfterItsWindowClosedClosesTheKey() {
         // D-249 review L1: the prompt's success comes after its window closed for good: nothing reads, and the key closes.
         val fake = LockFake(session, sealed = true, open = false)
