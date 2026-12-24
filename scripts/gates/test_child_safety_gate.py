@@ -1613,3 +1613,9 @@ class D271Test(unittest.TestCase):
         self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(
             'val f = File(dir, "' + "a" * 1600 + '")\n')))
         self.assertEqual([], self.lines('val f = File(dir, "' + "a" * 1200 + '")\n'))
+
+    def test_a_too_long_calls_key_is_bounded(self):
+        # Its key is the call's first CUT_CALL_MAX characters, never the line's rest (a slice per call was quadratic).
+        found = gate.cut_call_problems("val x = " + "File(" * 2000 + "\nx\n")
+        self.assertTrue(found)
+        self.assertTrue(all(len(key) <= gate.CUT_CALL_MAX for _, key, _ in found), max(len(k) for _, k, _ in found))
