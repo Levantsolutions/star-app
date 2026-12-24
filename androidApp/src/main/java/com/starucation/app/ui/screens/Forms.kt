@@ -248,7 +248,7 @@ private fun LazyListScope.signPart(f: FormDetail, state: FormsState, model: Form
 @Composable
 private fun NameField(state: FormsState, model: FormsModel) {
     // A person's name as their signature: never to the clipboard or the keyboard's memory (MASVS-GAP-3).
-    PrivateTextInput(state.typedName, { model.typeName(it) }) { guarded ->
+    PrivateTextInput(state.typedName, { model.typeName(it) }) { guarded, privateField ->
         OutlinedTextField(
             value = state.typedName, onValueChange = guarded, singleLine = true,
             enabled = state.sign != SlipFlow.State.Sending,
@@ -257,7 +257,7 @@ private fun NameField(state: FormsState, model: FormsModel) {
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = privateField then Modifier.fillMaxWidth(),
         )
     }
 }

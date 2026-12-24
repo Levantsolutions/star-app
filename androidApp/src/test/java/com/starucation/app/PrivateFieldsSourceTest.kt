@@ -25,8 +25,11 @@ class PrivateFieldsSourceTest {
         for (i in fields) {
             val before = src.subList(maxOf(0, i - 4), i).joinToString("\n")
             val after = src.subList(i, minOf(src.size, i + 8)).joinToString("\n")
-            // Private: wrapped in PrivateTextInput, and the field's own change goes through the guard it is given.
-            val isPrivate = before.contains("PrivateTextInput(") && after.contains("onValueChange = guarded")
+            // Private: wrapped in PrivateTextInput, the field's own change goes through the guard it is given, and it
+            // carries the private modifier it is given (D-248: no text to autofill).
+            val field = src.subList(i, minOf(src.size, i + 18)).joinToString("\n")
+            val isPrivate = before.contains("PrivateTextInput(") && after.contains("onValueChange = guarded") &&
+                field.contains("modifier = privateField then ")
             val isMaskedStepUp = after.contains("step_up_code_label") && after.contains("PasswordVisualTransformation()")
             if (!isPrivate && !isMaskedStepUp) fail("$name.kt:${i + 1} is a text field that is neither private nor a masked step-up code")
             if (needsPrivate) assertTrue(isPrivate, "$name.kt:${i + 1} must be a private input")

@@ -3,6 +3,7 @@ package com.starucation.app.ui.components
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
@@ -14,6 +15,7 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuComponen
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -30,10 +33,14 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.semantics
+import java.util.WeakHashMap
 
 /**
  * For private text: a safeguarding concern, and text that can hold a child's health or personal details (see the
@@ -54,6 +61,11 @@ import androidx.compose.ui.platform.TextToolbarStatus
  *   the Cut key are taken before the field ([isCutKey]). A keyboard can still read the text through the connection
  *   (getExtractedText, or getTextBeforeCursor and getTextAfterCursor), as it must to work, and copy it itself: that
  *   is outside the app's control.
+ * - autofill never reads the text (D-248): Compose 1.11.4 makes every text field autofillable, with no opt-out of its
+ *   own. While a private field is shown, the view above the screen's Compose view excludes its descendants from
+ *   autofill ([AutofillShield]), so no autofill structure holds the text; and the field itself, given [content]'s
+ *   modifier, is no text to autofill (ContentDataType.None), so Compose sends the autofill session none of its values.
+ *   Other fields on that screen get no autofill meanwhile; sign-in and the step-up code have no private field;
  * - a Cut that is refused must not delete the text either: every refused copy arms [guard] until the current event is
  *   over, and the field ignores a deletion that arrives while it is armed; a deletion is held to the end of its event,
  *   so a refused copy just after it, in the same event, cancels it ([CutGuard.pass]). A cut that reaches the field
@@ -62,10 +74,16 @@ import androidx.compose.ui.platform.TextToolbarStatus
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
+fun PrivateTextInput(guard: CutGuard, content: @Composable (privateField: Modifier) -> Unit) {
     val platformToolbar = LocalTextToolbar.current
     val platformClipboard = LocalClipboard.current
     val toolbar = remember(platformToolbar) { NoCopyToolbar(platformToolbar) }
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val host = view.parent as? View
+        AutofillShield.cover(host)
+        onDispose { AutofillShield.uncover(host) }
+    }
     val clipboard = remember(platformClipboard, guard) { PasteOnlyClipboard(platformClipboard, guard) }
     InterceptPlatformTextInput(
         interceptor = { request, next ->
@@ -97,7 +115,7 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
                     .focusGroup(),
                 propagateMinConstraints = true,
             ) {
-                key(refused) { content() }
+                key(refused) { content(PrivateField) }
             }
             // The field made again keeps the person's place: it takes the focus back (only after a refused cut).
             LaunchedEffect(refused) { if (refused > 0) runCatching { focus.requestFocus() } }
@@ -108,12 +126,44 @@ fun PrivateTextInput(guard: CutGuard, content: @Composable () -> Unit) {
 /**
  * [PrivateTextInput] around one field, with its own [CutGuard]: for slip answers, notes, messages and other text that
  * can hold a child's health or personal details (MASVS-GAP-3). [field] gets the change handler to give its text field:
- * it passes every change on to [onValueChange] except the deletion half of a refused cut. Paste still works.
+ * it passes every change on to [onValueChange] except the deletion half of a refused cut. Paste still works. It also
+ * gets the modifier its text field must carry (D-248: no text to autofill).
  */
 @Composable
-fun PrivateTextInput(value: String, onValueChange: (String) -> Unit, field: @Composable (onValueChange: (String) -> Unit) -> Unit) {
+fun PrivateTextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    field: @Composable (onValueChange: (String) -> Unit, privateField: Modifier) -> Unit,
+) {
     val guard = remember { CutGuard() }
-    PrivateTextInput(guard) { field { guard.pass(value, it, onValueChange) } }
+    PrivateTextInput(guard) { privateField -> field({ guard.pass(value, it, onValueChange) }, privateField) }
+}
+
+/** The modifier a private text field carries: it is no text to autofill, so Compose never sends its value (D-248). */
+private val PrivateField = Modifier.semantics { contentDataType = ContentDataType.None }
+
+/**
+ * While a private field is shown, the view above the screen's Compose view excludes its descendants from autofill:
+ * Compose's view always counts itself important (D-248). Counted, so two private fields need both gone before the
+ * view's own setting is put back.
+ */
+internal object AutofillShield {
+    private val held = WeakHashMap<View, IntArray>()  // per view: how many private fields, and its own setting
+
+    fun cover(host: View?) {
+        if (host == null) return
+        val entry = held.getOrPut(host) { intArrayOf(0, host.importantForAutofill) }
+        entry[0]++
+        host.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+    }
+
+    fun uncover(host: View?) {
+        val entry = host?.let { held[it] } ?: return
+        if (--entry[0] == 0) {
+            host.importantForAutofill = entry[1]
+            held.remove(host)
+        }
+    }
 }
 
 /** The phone's text menu without Copy and Cut. */

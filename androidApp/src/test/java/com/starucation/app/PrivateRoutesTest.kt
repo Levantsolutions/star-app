@@ -74,8 +74,8 @@ class PrivateRoutesTest {
                     if (ordinary) {
                         OutlinedTextField(value, change, modifier = Modifier.semantics { contentDescription = "field" })
                     } else {
-                        PrivateTextInput(value, change) { guarded ->
-                            OutlinedTextField(value, guarded, modifier = Modifier.semantics { contentDescription = "field" })
+                        PrivateTextInput(value, change) { guarded, privateField ->
+                            OutlinedTextField(value, guarded, modifier = privateField then Modifier.semantics { contentDescription = "field" })
                         }
                     }
                 }
