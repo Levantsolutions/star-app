@@ -23,13 +23,17 @@ import kotlin.test.assertTrue
 /**
  * D-231 (D-227's low): two windows on the lock can ask for the key at once, and the system cancels one prompt. Pinned
  * here, on the raw source: `AppLockPrompt.open()` and `confirm()` line for line (the success needs the key's cipher and
- * an open key; no guard before authenticate), each declared once in the class MainActivity builds; what locks the box,
+ * an open key; no guard before authenticate), each declared once in the class MainActivity builds, with `BiometricPrompt(`
+ * exactly twice and no import alias, typealias or `::BiometricPrompt` there; what locks the box,
  * and the inside of the lock box line for line (its button calls askToUnlock, not disabled); askToUnlock line for line
  * (no guard before the prompt); and, in the main sources of androidApp and of shared's Android sets (tests aside), no
  * prompt error or failure handler and no other prompt API named (BiometricPrompt, android.hardware.biometrics,
- * FingerprintManager, createConfirmDeviceCredentialIntent) outside AppLockPrompt.kt, which only MainActivity uses. Run:
+ * FingerprintManager, createConfirmDeviceCredentialIntent) outside AppLockPrompt.kt; `AppLockPrompt` is named once in its
+ * own file and once in MainActivity, nowhere else. The pins hold code in the file's usual spelling (a respelled
+ * declaration beside a commented copy of the old one is not caught). Run:
  * another window's unlock leaves a locked window locked, unread, until its own unlock. Not pinned here: what encloses
- * the lock box, LockLayer.unlockCipher's body, onStart's ask, the Settings switch's prompt, and PrimaryButton itself
+ * the lock box, LockLayer.unlockCipher's and LockLayer.open's bodies, onStart's ask, Root()'s two start asks, the Settings
+ * switch's prompt, and PrimaryButton itself
  * taking every click; a click, cancel, click behavioural test goes to the app-lock follow-up PR. Checked by reading,
  * not run: a system cancel runs none of the app's handlers (only the inherited no-op error callback); the library's
  * side is for the device round. A change to a pinned region is checked with `--rerun-tasks`: the test task declares no
@@ -87,6 +91,8 @@ class TwoPromptsTest {
         val prompt = source("platform/AppLockPrompt.kt")
         assertEquals(2, Regex("BiometricPrompt\\s*\\(").findAll(prompt).count(), "two prompts: open() and confirm()")
         assertFalse(Regex("import\\s+androidx\\.biometric\\.BiometricPrompt\\s+as").containsMatchIn(prompt), "no aliased prompt")
+        assertFalse(Regex("\\btypealias\\b").containsMatchIn(prompt), "no type alias")
+        assertFalse(Regex("::\\s*BiometricPrompt\\b").containsMatchIn(prompt), "no constructor reference")
         for (name in listOf("open", "confirm")) assertEquals(1, Regex("\\bfun\\s+$name\\b").findAll(prompt).count(), "one $name()")
         assertEquals(
             1,
@@ -142,19 +148,24 @@ class TwoPromptsTest {
         var sawPrompt = false
         for (r in roots) for (f in r.walk().filter { it.extension == "kt" || it.extension == "java" }) {
             val path = f.canonicalFile.invariantSeparatorsPath
-            // Tests aside, by their source set's folder (test, androidTest, androidUnitTest and the like).
-            val set = path.substringAfter("/src/").substringBefore("/")
+            // Tests aside, by their source set's folder (test, androidTest, androidUnitTest and the like), taken below the
+            // walk's root, so a checkout under a folder named src is no matter: androidApp/src's first folder, or shared's set.
+            val set = if (r == app) f.relativeTo(r).invariantSeparatorsPath.substringBefore("/") else r.name
             if (set.startsWith("test") || set.startsWith("androidTest") || set.startsWith("androidUnitTest")) continue
             val text = f.readText()
             assertFalse("onAuthenticationError" in text, "no error handler: $path")
             assertFalse("onAuthenticationFailed" in text, "no failure handler: $path")
+            // Who names AppLockPrompt, before AppLockPrompt.kt's exemption below: the class itself, and MainActivity once.
+            val uses = Regex("\\bAppLockPrompt\\b").findAll(text).count()
+            when {
+                path == prompt -> assertEquals(1, uses, "AppLockPrompt.kt names it once (its class)")
+                path.endsWith("/main/java/com/starucation/app/MainActivity.kt") -> assertEquals(1, uses, "MainActivity builds it once")
+                else -> assertEquals(0, uses, "no other user of AppLockPrompt: $path")
+            }
             if (path == prompt) { sawPrompt = true; continue }
             for (name in listOf("BiometricPrompt", "android.hardware.biometrics", "FingerprintManager", "createConfirmDeviceCredentialIntent")) {
                 assertFalse(name in text, "no other prompt ($name): $path")
             }
-            val uses = Regex("\\bAppLockPrompt\\b").findAll(text).count()
-            if (path.endsWith("/main/java/com/starucation/app/MainActivity.kt")) assertEquals(1, uses, "MainActivity builds it once")
-            else assertEquals(0, uses, "no other user of AppLockPrompt: $path")
         }
         assertTrue(sawPrompt, "the walk saw AppLockPrompt.kt")
     }
