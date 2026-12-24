@@ -11,10 +11,13 @@
   local.properties, .env files, service-account files, signing certificates.
 """
 import argparse
+import bisect
+import itertools
 import re
+import tomllib
 import xml.etree.ElementTree as ET
 
-from common import ROOT, finish, read_text, rel, tracked_files
+from common import ROOT, decoded, finish, read_text, rel, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
 APPROVED = ROOT / "config/approved-dependencies.txt"
@@ -50,8 +53,33 @@ LIBRARY_INTERNAL = {
 }
 SECRET_NAMES = re.compile(r"(^|/)(google-services\.json|GoogleService-Info\.plist|local\.properties|\.env(\..*)?|"
                           r".*\.(jks|keystore|p12|p8|pem|mobileprovision|cer)|.*service-account.*\.json)$")
-MODULE = re.compile(r'module\s*=\s*"([^"]+)"')
-GROUP_NAME = re.compile(r'group\s*=\s*"([^"]+)"\s*,\s*name\s*=\s*"([^"]+)"')
+# TOML strings may be basic ("...") or literal ('...'), and an inline table's keys come in any order (D-243).
+MODULE = re.compile(r'''\bmodule\s*=\s*(["'])([^"']+)\1''')
+GROUP_NAME = re.compile(r'''\bgroup\s*=\s*(["'])([^"']+)\1\s*,\s*name\s*=\s*(["'])([^"']+)\3''')
+NAME_GROUP = re.compile(r'''\bname\s*=\s*(["'])([^"']+)\1\s*,\s*group\s*=\s*(["'])([^"']+)\3''')
+# A build script's named form: implementation(group = "g", name = "a", version = "v") (D-243).
+KTS_GROUP_NAME = re.compile(r'\bgroup\s*=\s*"([^"$]+)"\s*,\s*name\s*=\s*"([^"$]+)"')
+KTS_NAME_GROUP = re.compile(r'\bname\s*=\s*"([^"$]+)"\s*,\s*group\s*=\s*"([^"$]+)"')
+# Groovy build scripts quote with ' too (re-verifier, D-243), and a settings script can declare a catalogue entry.
+DIRECT_SINGLE = re.compile(r"'([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^']*)?'")
+SETTINGS_LIBRARY = re.compile(r'''\blibrary\s*\(?\s*(["'])[^"']*\1\s*,\s*(["'])([^"'$]+)\2\s*,\s*(["'])([^"'$]+)\4''')
+# Groovy's map notation, either order: implementation group: 'g', name: 'a' (re-verifier, D-243).
+GROOVY_MAP = re.compile(r'''\bgroup\s*:\s*(["'])([^"']+)\1\s*,\s*name\s*:\s*(["'])([^"']+)\3''')
+GROOVY_MAP_REVERSED = re.compile(r'''\bname\s*:\s*(["'])([^"']+)\1\s*,\s*group\s*:\s*(["'])([^"']+)\3''')
+# A build script's positional call: implementation("g", "a", "v").
+# A dependency configuration's positional call, two strings or more: implementation("g", "a"[, ...]) (round 3).
+KTS_CONFIG_POSITIONAL = re.compile(r'\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|'
+                                   r'debugImplementation|releaseImplementation|kapt|ksp|coreLibraryDesugaring|testRuntimeOnly|'
+                                   r'lintChecks|detektPlugins|annotationProcessor|classpath)\s*\(\s*"([^"$:]+)"\s*,\s*"([^"$:]+)"')
+# Any other configuration's positional call, three strings, the first a dotted group: x("g.h", "a", "v") (round 3).
+KTS_POSITIONAL = re.compile(r'\b\w+\s*\(\s*"([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)"\s*,\s*"([^"$:]+)"\s*,\s*"[^"]*"\s*\)')
+# A map or named form with other keys between group and name, on one line (round 3).
+GROUP_KEY = re.compile(r'''\bgroup\s*[:=]\s*(["'])([^"']+)\1''')
+NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
+BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
+# A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
+WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 TOOLS_NS = "{http://schemas.android.com/tools}"
@@ -104,7 +132,53 @@ def manifest_permissions(path):
 # made-up receipt) and the demo builder must never hold one. A run of 13 to 19 digits, spaces or dashes allowed between
 # them, that passes the Luhn check counts as a card number.
 CARD_SCOPE = ("shared/demo/", "scripts/demo/", "androidApp/src/main/res/", "androidApp/src/test/", "shared/src/")
-CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")
+# Between the digit groups: a space (also a no-break, figure, thin or narrow no-break space) or a dash (D-243).
+CARD_SEP = "[ \t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-]"  # not `_`: ids join numbers with it
+# Up to three separators between digits (`4242 - 4242`, a doubled space), re-verifier (D-243).
+# Read whole, as main reads a run: one space or dash (or its Unicode forms) between digits. Other separators (a tab,
+# `/`, `_`, several in a row) count only in a card-shaped window below, so pairs of dates are not read as a card.
+WHOLE_SEP = "[ \u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]"
+CARD_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + WHOLE_SEP + r"?\d){12,18}(?!\d)(?!\.\d)")
+# A longer run, read for windows shaped as cards are written (re-verifier, round 3): digits before or after a card
+# never hide it, and a run of small numbers (scores, dates) is not read as one.
+LONG_RUN = re.compile(r"(?<!\d)(?<!\d\.)\d(?:" + CARD_SEP + r"{0,3}\d){12,}(?!\d)(?!\.\d)")
+CARD_SHAPES = ((4, 6, 5), (4, 6, 4))
+MAIN_CARD_RUN = re.compile(r"(?<![\d.])\d(?:[ -]?\d){12,18}(?![\d.])")  # main's own reading, kept as it was
+YEAR = re.compile(r"(19|20)\d\d")
+# IBANs (ISO 13616): each registered country code (upper case, as IBANs are written) and its IBAN length; the token as
+# written (letters allowed after the check digits; grouped by a space, a no-break space or a dash, or not at all) is
+# read for exactly that length and must end there, then pass its mod-97 check (rounds 6 to 9). A code missing here
+# only means the card windows still apply (fail toward flagging).
+IBAN_LENGTHS = dict((c[:2], int(c[2:])) for c in (
+    "AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DJ27 DK18 DO28 EE20 EG29 "
+    "ES24 FI18 FK18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 "
+    "LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MN20 MR27 MT31 MU30 NI28 NL18 NO15 OM23 PK24 PL28 PS29 PT25 "
+    "QA29 RO24 RS22 RU33 SA24 SC31 SD18 SE24 SI19 SK24 SM27 SO23 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20 YE30"
+).split())
+IBAN_START = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}(?=[ \u00a0-]?\d\d)")
+IBAN_SEP = " \u00a0-"
+
+
+def iban_spans(text: str) -> list:
+    """Where valid IBANs stand in [text], in order: a registered country code, exactly its length, the check passing."""
+    spans = []
+    for m in IBAN_START.finditer(text):
+        length = IBAN_LENGTHS.get(m.group(0))
+        if length is None:
+            continue
+        i, chars = m.end() + (text[m.end()] in IBAN_SEP), []
+        while i < len(text) and len(chars) < length - 2:
+            if text[i].isascii() and text[i].isalnum():
+                chars.append(text[i].upper())
+            elif not (chars and text[i] in IBAN_SEP and text[i + 1:i + 2].isascii() and text[i + 1:i + 2].isalnum()):
+                break
+            i += 1
+        if len(chars) != length - 2 or (i < len(text) and text[i].isascii() and text[i].isalnum()):
+            continue
+        rest = "".join(chars)
+        if int("".join(str(int(c, 36)) for c in rest[2:] + m.group(0) + rest[:2])) % 97 == 1:
+            spans.append((m.start(), i))
+    return spans
 
 
 def luhn(digits: str) -> bool:
@@ -117,13 +191,131 @@ def luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def is_card(digits: str) -> bool:
+    return 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1
+
+
+def card_shaped(groups: list) -> bool:
+    """Digit groups as a card is written: one group, groups of four (the last of 1 to 4), or 4-6-5 / 4-6-4."""
+    sizes = tuple(len(g) for g in groups)
+    return len(groups) == 1 or sizes in CARD_SHAPES or (all(n == 4 for n in sizes[:-1]) and 1 <= sizes[-1] <= 4)
+
+
 def card_numbers(text: str) -> list:
-    found = []
-    for m in CARD_RUN.finditer(text):
-        digits = re.sub(r"[ -]", "", m.group(0))
-        if 13 <= len(digits) <= 19 and luhn(digits) and len(set(digits)) > 1:
-            found.append(m.group(0))
-    return found
+    """Card numbers in [text]: each run read whole, as main does (a 13 to 19-digit run); and, so digits before or
+    after a card never hide it (re-verifier, D-243: `4242 4242 4242 4242 / 12`, `pay 1234 4242 4242 4242 4242`), each
+    window of a longer run's digit groups shaped as a card is written."""
+    ibans = iban_spans(text)
+    starts, reach = [a for a, _ in ibans], list(itertools.accumulate((b for _, b in ibans), max))
+
+    def in_iban(m) -> bool:
+        k = bisect.bisect_right(starts, m.start()) - 1
+        return k >= 0 and reach[k] >= m.end()
+
+    # Main's reading stays exactly main's, with no skip, so nothing main flags can pass (re-verify H2). The new
+    # readings skip a run inside a valid IBAN token (review A7: a full stop is no boundary for them, so an IBAN at a
+    # sentence's end is read): a valid IBAN is no card for them (only the accepted coincidence of an upper-case code,
+    # its exact length and mod 97 could hide one, and main's reading still reads it).
+    found = [m for m in MAIN_CARD_RUN.finditer(text) if is_card(re.sub(r"[ -]", "", m.group(0)))]
+    n_main = len(found)
+    found += [m for m in CARD_RUN.finditer(text) if is_card(re.sub(CARD_SEP, "", m.group(0))) and not in_iban(m)]
+    for m in LONG_RUN.finditer(text):
+        if in_iban(m):
+            continue  # inside a valid IBAN: not a card for this reading (rounds 6 to 8)
+        groups = [g for g in re.split(CARD_SEP + "+", m.group(0)) if g]
+        total, k = sum(len(g) for g in groups), len(groups)
+        # Only windows at the run's start or end (a card with a little before or after it), with at most four digits
+        # beside, and not a list of years: linear in the run's length (round 5).
+        ends = [(0, j) for j in range(1, min(k, 5) + 1)] + [(i, k) for i in range(max(0, k - 5), k)]
+        for i, j in ends:
+            window = groups[i:j]
+            digits = sum(len(g) for g in window)
+            fours = [g for g in window if len(g) == 4]
+            if (total - digits <= 4 and card_shaped(window) and not (fours and all(YEAR.fullmatch(g) for g in fours))
+                    and is_card("".join(window))):
+                found.append(m)
+                break
+    # One finding per place a card stands. Main's reading keeps every finding of its own, each its own place (two
+    # numbers a new reading bridges stay two; re-check L-b); a new reading's finding that overlaps one of main's, or an
+    # earlier kept one, is that place again (re-verify L11). The same card written twice, in two places, is two.
+    mains = sorted(found[:n_main], key=lambda m: m.span())  # main's own matches never overlap
+    starts = [m.start() for m in mains]
+
+    def on_main(m) -> bool:
+        k = bisect.bisect_left(starts, m.end()) - 1
+        return k >= 0 and mains[k].end() > m.start()
+    kept, end = list(mains), -1
+    for m in sorted(found[n_main:], key=lambda m: m.span()):
+        if on_main(m) or m.start() < end:
+            end = max(end, m.end())
+            continue
+        kept.append(m)
+        end = m.end()
+    return [m.group(0) for m in sorted(kept, key=lambda m: m.span())]
+
+
+def catalogue_modules(toml: str, tables: dict | None = None) -> list:
+    """The libraries in the version catalogue: `module =`, or `group =` and `name =` in either order, with basic or
+    literal TOML strings (D-243)."""
+    out = [m[1] for m in MODULE.findall(toml)] + [f"{m[1]}:{m[3]}" for m in GROUP_NAME.findall(toml)]
+    out += [f"{m[3]}:{m[1]}" for m in NAME_GROUP.findall(toml)]
+    # And as TOML itself reads it (review, D-243): keys in any order and place, the short form "g:a:v", any string
+    # form. [tables] is the file as main read it (toml_tables: a file TOML cannot read is a finding there). Kept beside
+    # the patterns, so only more is read.
+    libraries = (tomllib.loads(toml) if tables is None else tables).get("libraries", {})
+    if not isinstance(libraries, dict):
+        return out + [f"unreadable catalogue: libraries is not a table ({type(libraries).__name__})"]
+    for entry in libraries.values():
+        if isinstance(entry, str):
+            out.append(":".join(entry.split(":")[:2]))
+        elif isinstance(entry, dict):
+            if isinstance(entry.get("module"), str):
+                out.append(entry["module"])
+            elif isinstance(entry.get("group"), str) and isinstance(entry.get("name"), str):
+                out.append(f"{entry['group']}:{entry['name']}")
+            else:
+                out.append(f"unreadable catalogue entry: {sorted(entry)}")
+        else:
+            out.append(f"unreadable catalogue entry: {entry!r}")
+    return list(dict.fromkeys(out))
+
+
+def script_modules(kts: str) -> list:
+    """The libraries a build script names directly: "group:artifact:version", or group = and name = (D-243)."""
+    return list(dict.fromkeys(DIRECT.findall(kts) + DIRECT_SINGLE.findall(kts) + [f"{g}:{n}" for g, n in KTS_GROUP_NAME.findall(kts)]
+            + [f"{g}:{n}" for n, g in KTS_NAME_GROUP.findall(kts)] + [f"{m[2]}:{m[4]}" for m in SETTINGS_LIBRARY.findall(kts)]
+            + [f"{m[1]}:{m[3]}" for m in GROOVY_MAP.findall(kts)] + [f"{m[3]}:{m[1]}" for m in GROOVY_MAP_REVERSED.findall(kts)]
+            + [f"{g}:{n}" for g, n in KTS_POSITIONAL.findall(kts)] + [f"{g}:{n}" for g, n in KTS_CONFIG_POSITIONAL.findall(kts)]
+            + [f"{g[1]}:{n[1]}" for line in kts.splitlines() for g in GROUP_KEY.findall(line)[:1] for n in NAME_KEY.findall(line)[:1]]))
+
+
+def library_file_problems(paths: list) -> list:
+    """A library file tracked in the repo, other than Gradle's wrapper (D-243)."""
+    return [f"library file in the repo, outside the approved catalogue: {r}" for r in paths
+            if LIBRARY_FILE.search(r) and r != WRAPPER]
+
+
+def deny_hit(token: str, low: str, build: bool) -> bool:
+    """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
+    anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
+    entry (review A5). In sources, after a quote or colon (a library or class name in text; a word that only begins
+    with one, "adjustment_requested", is no reference), or as a package part on an import line (`import io.sentry.Sentry`, not the app's own
+    `import ...components.Segment`); a plain word in code ("segment") is no reference."""
+    alone = r"(?<![a-z0-9_-])" + re.escape(token) + r"(?![a-z_])"  # main's trailing edge: "sentry2" still a hit (L1)
+    if build:
+        return re.search(alone, low) is not None
+    return re.search(r'''[":']''' + re.escape(token) + r"(?![a-z_])", low) is not None or \
+        re.search(r"(?m)^\s*import\s+(?:\S*\.)?" + re.escape(token) + r"\.", low) is not None  # a package part
+
+
+def toml_tables(path, text: str, problems: list) -> dict:
+    """[text] read as TOML; a file TOML cannot read (invalid, a template, a duplicate key, a byte-order mark: Python's
+    reader takes none of them) is a finding that names it, read as empty (fail closed; D-243 review A4)."""
+    try:
+        return tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError, ValueError) as e:  # too deep, or an integer too long (M5, L-c)
+        problems.append(f"{rel(path)}: not valid TOML, so the gate cannot read its libraries ({e}); fix it (fail closed)")
+        return {}
 
 
 # An existing file the gate cannot read as text: not UTF-8, or a folder in a file's place (D-246).
@@ -153,9 +345,20 @@ def main() -> None:
             problems.append(f"approved dependency without a decision record: {line.split()[0]}")
 
     toml = TOML.read_text()
-    modules = MODULE.findall(toml) + [f"{g}:{n}" for g, n in GROUP_NAME.findall(toml)]
-    for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
-        modules += DIRECT.findall(text_of(kts, problems, unreadable))
+    modules = catalogue_modules(toml, toml_tables(TOML, toml, problems))
+    # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
+    # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
+    # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
+    for other in (p for p in tracked_files() if p.suffix == ".toml" and p != TOML):
+        text = text_of(other, problems, unreadable)
+        tables = toml_tables(other, text, problems)
+        if "libraries" in tables:
+            modules += catalogue_modules(text, tables)
+    for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name)):
+        script = text_of(kts, problems, unreadable)
+        # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
+        modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
+    problems += library_file_problems([rel(p) for p in tracked_files()])
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
@@ -182,13 +385,12 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
-        if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
+        if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")) \
+                or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
-            low = source.lower()
+            low = (source + "\n" + decoded(source)).lower()  # as written and decoded (review A8f), as no_ai reads
             for d in DENY:
-                # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
-                # with one ("adjustment_requested", a platform status) is not a library reference.
-                if re.search(r'[":]' + re.escape(d) + r"(?![a-z_])", low):
+                if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
@@ -198,13 +400,42 @@ def main() -> None:
                 checked = low
                 for allowed_ref in PUSH_REFERENCES:
                     checked = checked.replace(allowed_ref, "")
-                if f'"{d}' in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
+                # Groovy and TOML quote with ' too: id 'com.google.gms.google-services' (re-verifier, D-243).
+                if f'"{d}' in checked or f"'{d}" in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
+
+    # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
+    # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services
+    # artifacts (D-102, D-103), so NOT_YET stays a check of what the project itself names.
+    for path in tracked_files():
+        if path.suffix == ".lockfile" or path.name == "gradle.properties":
+            low = text_of(path, problems, unreadable).lower()
+            # A lockfile line's coordinate (before "=") by the substring rule declared modules use, so a tracker's
+            # artifact whose name runs on (`dd-sdk-android`, `datadoghq`) is read too (re-verify M4); every line also
+            # by the stand-alone rule.
+            coords = [line.split("=", 1)[0] for line in low.splitlines()] if path.suffix == ".lockfile" else []
+            for d in DENY:
+                if deny_hit(d, low, build=True) or any(d in c for c in coords):
+                    problems.append(f"{rel(path)}: tracking or analytics library: {d}")
 
     for path in tracked_files():
         r = rel(path)
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
-            for number in card_numbers(text_of(path, problems, unreadable)):
+            text = text_of(path, problems, unreadable)
+            numbers = card_numbers(text)  # each one where it stands, the same card twice reported twice (D-246)
+            # Decoded extras by place: a decoded finding is the same place as one as written when either's digits hold
+            # the other's (decoding changes separators: NFKC turns a no-break or thin space into a space; re-check
+            # M-a); each written finding answers for one decoded one, so the same card twice as references is two (L9).
+            left = [re.sub(r"\D", "", n) for n in numbers]
+            extra = []
+            for n in card_numbers(decoded(text)):
+                d = re.sub(r"\D", "", n)
+                k = next((i for i, w in enumerate(left) if d in w or w in d), None)
+                if k is None:
+                    extra.append(n)
+                else:
+                    left.pop(k)
+            for number in numbers + extra:
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:

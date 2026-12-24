@@ -1,6 +1,9 @@
 """Tests for the child-safety gate (G1): planted violations in a Kotlin source fail; safe code and comments pass."""
+import os
 import pathlib
+import sys
 import tempfile
+import time
 import unittest
 
 import child_safety_gate as gate
@@ -167,83 +170,511 @@ class ChildSafetyGateTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)), src)
 
-    def test_the_second_reading_takes_text_inside_a_raw_string_for_text(self):
-        src = 'val s = """a\nFile(dir, child.name)\n"""\n'
-        self.assertEqual([], gate.view_line_checks(src))
-        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
-
-    def test_the_reading_before_is_kept_exactly(self):
-        # D-210 (fresh cold review): the never-weaker rule rests on `main_line_checks` being the reading before, as it
-        # was on main before D-210 (96fa61d7, `check_source`). Its body is pinned; a change to it fails here first.
-        import hashlib
-        import inspect
-        src = inspect.getsource(gate.main_line_checks)
-        body = src[src.index("    out = []"):]
-        self.assertEqual("7625b81e92ff50b6197eb845d8efe621e1d67519378fce1a6818de1a5c46b864",
-                         hashlib.sha256(body.encode()).hexdigest())
+    def test_text_inside_a_raw_string_is_text(self):
+        # D-222: the reader is the only reading, so a call written in a string's text is never taken for code (main's
+        # pinned reading, retired here, flagged this line).
+        self.assertEqual([], gate.check_source('val s = """a\nFile(dir, child.name)\n"""\n'))
 
     def test_the_reader_splits_a_calls_arguments_on_code_only(self):
-        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments.
+        # D-216: a comma or bracket inside a string in a template no longer splits or ends a call's arguments (the two
+        # readings retired by D-222 missed this file name, as the comma in the string split the call).
         src = 'val f = File(dir, "${f("a,b")}" + child.name)'
-        two = set(gate.main_line_checks(src)) | set(gate.view_line_checks(src))
-        self.assertFalse(any("file name" in p for _, _, p in two), "the two readings miss it (the comma in the string)")
         self.assertTrue(any("file name" in p for _, _, p in gate.check_source(src)))
         for src in ('openInBrowser(c, "${f("a, b")}" + url)', 'n.setContentText("${f(")")}" + name)'):
             with self.subTest(src=src):
-                found = [p for _, _, p in gate.reader_line_checks(src)]
+                found = [p for _, _, p in gate.check_source(src)]
                 self.assertEqual(1, len(found), found)
                 self.assertTrue(found[0].endswith('"${f("a, b")}" + url') or found[0].endswith('"${f(")")}" + name'), found)
 
     def test_the_reader_never_takes_text_for_a_call(self):
-        self.assertEqual([], gate.reader_line_checks('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
+        self.assertEqual([], gate.check_source('val s = "File(dir, child.name)"\nval t = """\nopenInBrowser(c, url)\n"""\n'))
 
-    def test_the_reader_adds_nothing_when_it_loses_a_line(self):
-        real = gate.code_only
-        gate.code_only = lambda text: real(text).replace("\n", "", 1)
-        try:
-            self.assertEqual([], gate.reader_line_checks("val a = 1\nval f = File(dir, child.name)\n"))
-        finally:
-            gate.code_only = real
+    def test_a_source_the_reader_cannot_read_as_kotlin_fails_where_it_began(self):
+        # D-240 review: states compiling Kotlin never reaches fail the file (fail closed), at the line where they began;
+        # before, a guard compared line counts, which no real fault could change.
+        for src, line, what in (
+            ('val a = 1\nval s = "abc\nFile(dir, child.name)"\n', 2, "a line break inside a one-quote string"),
+            ('val a = 1\n/* x\nFile(dir, child.name)\n', 2, "the file ends inside a block comment"),
+            ('val s = """abc\nFile(dir, child.name)\n', 1, "the file ends inside a raw string"),
+            ('val s = "${ f(\n  a\n', 1, "the file ends inside a string"),
+        ):
+            with self.subTest(src=src):
+                faults = [(n, p) for n, _, p in gate.check_source(src) if p.startswith("the reader cannot read")]
+                self.assertEqual(1, len(faults), faults)
+                self.assertEqual(line, faults[0][0])
+                self.assertIn(what, faults[0][1])
+        for src in ('val s = "${\n a }"', 'val s = """a\nb"""', '/* a /* b */\n c */', "val c = '\"'", 'val s = "$`a"b` x"'):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
 
-    def test_never_weaker_than_the_reading_before(self):
-        # D-210 (the liaison): whatever the reading before flags is still flagged, line, key and finding alike. A line
-        # that only the reading before catches (a call in a template's code on the line that opens it):
-        src = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'
-        self.assertTrue(gate.main_line_checks(src))
-        self.assertFalse(gate.view_line_checks(src))
-        self.assertTrue(set(gate.main_line_checks(src)) <= set(gate.check_source(src)))
-        # And over generated sources: strings, raw strings, templates over lines, comments, char literals, names.
-        import random
-        rnd = random.Random(210)
-        parts = ['"a"', '"${', '}"', '"""', '"\\\\"', "'\"'", '`a"b`', "/* c */", "// c\n", "\n", "${ x }", '"//"',
-                 "File(dir, child.name)", "n.setContentText(name)", "openInBrowser(c, url)", "Log.d(TAG, x)"]
-        for _ in range(3000):
-            text = " ".join(rnd.choice(parts) for _ in range(rnd.randint(1, 8)))
-            with self.subTest(text=text):
-                self.assertTrue(set(gate.main_line_checks(text)) <= set(gate.check_source(text)))
+    def test_a_short_template_with_a_backtick_name_is_one_token(self):
+        # D-240 review, W1/R1: `$` and a backtick name holding `"`, `${` or `"""` read as one template, so the reader
+        # stays in step; the leaks on that line and after it are found (main's line readings found them).
+        cases = [
+            ('fun f(): String {\n    var out = ""\n    for (`pupil"` in items) {\n        out += "Roll $`pupil"`"\n    }\n'
+             '    builder.setContentTitle(child.name)\n    return out\n}\n', [(6, "notification")]),
+            ('fun f() {\n    val `a"b` = 1\n    val s = "x$`a"b`y"\n    builder.setContentTitle(child.name)\n'
+             '    val f = File(dir, child.name)\n    openInBrowser(ctx, origin + "/p/" + child.name)\n'
+             '    val u = "https://x/y?name=${child.name}"\n    val glob = "/*"\n    Log.d(TAG, child.name)\n}\n',
+             [(4, "notification"), (5, "file name"), (6, "browser"), (7, "URL query"), (9, "logging")]),
+            ('val `a${` = 1\nval tag = "$`a${`"\nbuilder.setContentTitle(pupilName)\nval f = File(context.cacheDir, pupilName + ".pdf")\n',
+             [(3, "notification"), (4, "file name")]),
+            ('val t = """raw $`a"""b` text"""; File(dir, child.name)\nn.setContentText(name)\n', [(1, "file name"), (2, "notification")]),
+            ("val t = \"$`it's`\"; File(dir, child.name)\n", [(1, "file name")]),
+            ('val t = "$`a}b`"; File(dir, child.name)\n', [(1, "file name")]),
+            ('val t = "$`a//b`"; File(dir, child.name)\n', [(1, "file name")]),
+            ('val t = "$`a/*b`"; File(dir, child.name)\nn.setContentText(name)\n', [(1, "file name"), (2, "notification")]),
+        ]
+        for src, expected in cases:
+            with self.subTest(src=src):
+                found = gate.check_source(src)
+                self.assertEqual([], [f for f in found if f[2].startswith("the reader cannot read")])
+                for line, check in expected:
+                    self.assertTrue(any(n == line and p.lower().startswith(check.lower()) for n, _, p in found), (line, check, found))
 
-    def test_the_second_reading_skips_a_call_in_a_comment_after_code(self):
-        # The gate keeps the first reading's findings too, so main's false positive here stays (the liaison, D-210).
-        src = "foo() /* File(dir, child.name) */\nbar() // File(dir, child.name)\n"
-        self.assertEqual([], gate.view_line_checks(src))
-        self.assertEqual(gate.main_line_checks(src), gate.check_source(src))
+    def test_a_shebang_first_line_is_a_comment(self):
+        # D-240 review, R2: Kotlin accepts `#!` at the very start of a file; `#!.../*` or `#!"` must open nothing.
+        for first in ("#!/usr/bin/env -S kotlin -cp lib/*", "#!/*", '#!"'):
+            with self.subTest(first=first):
+                src = first + "\nbuilder.setContentTitle(child.name)\nval f = File(dir, child.name)\n"
+                found = gate.check_source(src)
+                self.assertEqual([(2, "notification"), (3, "file name")],
+                                 [(n, p.split()[0].replace("file", "file name")) for n, _, p in found if not p.startswith("the reader")])
+                self.assertEqual([], gate.reading_faults(src))
+        self.assertTrue(gate.reading_faults('val a = 1\n#!/*\nx'), "only the first line can be a shebang")
+
+    def test_a_byte_order_mark_before_a_shebang_keeps_it_a_comment(self):
+        # D-240 re-verification, high: Kotlin strips a byte-order mark, then reads the shebang; read as code, `#!/*`,
+        # `#!"` or `#!"""` hid every leak after it (and a later `*/` closed the false comment, with no fault).
+        body = ('package a\nimport java.io.File\nfun f(dir: File, pupilName: String): File {\n    Log.d("probe", pupilName)\n'
+                '    return File(dir, pupilName)\n}\n// end of the probe */\n')
+        for first in ("#!/usr/bin/env -S kotlin -cp lib/*", "#!/*", '#!"', '#!"""'):
+            with self.subTest(first=first):
+                src = "\ufeff" + first + "\n" + body
+                self.assertEqual([], gate.reading_faults(src))
+                self.assertEqual([(5, "logging"), (6, "file name")],
+                                 [(n, "file name" if p.startswith("file name") else p.split()[0]) for n, _, p in gate.check_source(src)])
+        # Every later line ends in `// \`: read as code, the shebang's `"\` would open a string that runs to the end.
+        src = ('\ufeff#!/usr/bin/env kotlin "\\\nfun f(dir: java.io.File, pupil: P): String { // \\\n'
+               '    builder.setContentTitle(pupil.name) // \\\n    val f = java.io.File(dir, pupil.name) // \\\n    return f.path // "\n}\n')
+        self.assertEqual([], gate.reading_faults(src))
+        self.assertEqual([3, 4], [n for n, _, _ in gate.check_source(src)])
+        # A clean file with a mark and a shebang: no fault (a `-cp lib/*` read as code once gave "ends inside a comment").
+        for src in ("\ufeff#!/usr/bin/env -S kotlin -cp lib/*\nfun f() = 1\n", "\ufefffun f() = 1\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
+                self.assertEqual([], gate.check_source(src))
+                self.assertEqual(len(src), len(gate.code_only(src)))
+                self.assertEqual(len(src), len(gate.strings_blanked(src)))
+        self.assertEqual(" " * 8 + "\nx", gate.strings_blanked('\ufeff#!/a/*"\nx'), "strings_blanked reads the same lead")
+
+    def test_an_escaped_line_break_in_a_one_quote_string_is_a_fault(self):
+        # D-240 re-verification, medium: `\` then a line break was taken as one escape, so the fault never fired.
+        self.assertEqual([(1, "a line break inside a one-quote string")],
+                         gate.reading_faults('val s = "abc\\\nFile(dir, child.name)"\n'))
+        self.assertEqual([], gate.reading_faults('val s = """abc\\\nx"""\n'), "a raw string may hold one")
+
+    def test_the_reader_keeps_step_where_mutants_lost_it(self):
+        # D-240 re-verification: each case kills a mutant of the reader that survived (N06 to N34).
+        found = lambda src: [(n, p.split(" not ")[0]) for n, _, p in gate.check_source(src)]
+        self.assertEqual([(3, "file name")], found('val t = """$`a\n""" + "`"\nFile(dir, child.name) // """\n'))  # N06
+        for name in ("a,", "a)"):  # N12: a backtick name in a short template never ends or splits a call
+            with self.subTest(name=name):
+                src = 'val f = File(dir, "$`%s`" + child.name)\n' % name
+                problems = [p for _, _, p in gate.check_source(src)]
+                self.assertTrue(any(p.startswith("file name") and "child.name" in p for p in problems), problems)
+        for src, lines in (('val s = "${ "a\nFile(dir, child.name)\n" }"\n', [1]),  # N29
+                           ('val s = "a${\n    1\n}b\n', [1]),  # N21
+                           ('val a = "x\n"\nval b = 1\n/* y\n', [1, 4])):  # N31
+            with self.subTest(src=src):
+                self.assertEqual(lines, sorted({n for n, _ in gate.reading_faults(src)}))
+                self.assertEqual(lines, sorted({n for n, _, p in gate.check_source(src) if p.startswith(gate.FAULT)}))
+        faults = gate.check_source('val a = """x\nval b = 1\n')  # N34: a fault's key is its own line's text
+        self.assertEqual([(1, 'val a = """x')], [(n, key) for n, key, _ in faults])
+
+    def test_round_4_backtick_text_unicode_names_and_pins(self):
+        flagged = lambda src: [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+        # A1: backtick text that is no plain name stays as written, so no safe pattern takes it for code; an escaped
+        # dollar before it is plain text in Kotlin, and the template inside is real (each compiles with kotlinc 2.0.21).
+        for src in ('val f = File(dir, "$`stableHash($p)`.pdf")', 'val f = File(dir, "\\$`stableHash($p)`.pdf")',
+                    'val f = File(dir, "\\$`file(${pupil.name}).name`.pdf")',
+                    'val f = File.createTempFile("\\$`stableHash($p)`", ".pdf", dir)',
+                    'val f = java.io.File(dir, "\\$`target($pupil).name`")',
+                    'val part = Multipart.singleFile("file", "\\$`stableHash($p)`.pdf", bytes, mime)',
+                    'val part = FilePart("\\$`stableHash($p)`.pdf", mime, bytes)',
+                    # A1b: padded or expression forms, each a value that can hold a name
+                    'val u = "https://x/y?c=$` classId `"', 'val u = "https://x/y?c=$`classId)`"',
+                    'val u = "https://x/y?c=$`encodeQuery(classId)`"', 'throw JsonShapeException("missing $` name `")',
+                    'wire?.let { throw JsonShapeException("bad $` it `") }', 'val f = File(dir, "$` PREFIX `.pdf")',
+                    'val f = File(dir, "$`stableHash(x)`.pdf")',
+                    # A2: a name with a letter Kotlin 2.0.21 does not know: Kotlin puts `pupil` or `child` in the URL
+                    'fun rosterUrl(pupil: String): String = "https://x/y?who=$pupil\uA7C1Id"',
+                    'api.call(X, t, query = "who=$child\u31BBId")',
+                    'val f = File(dir, "${pupil\uA7C1File.name}.pdf")'):  # a mutant witness (does not compile: kotlinc stops at U+A7C1)
+            with self.subTest(src=src):
+                self.assertTrue(flagged(src), src)
+        self.assertEqual(["pupil", "pupil"], gate.templates("$pupil\U00010107Id $pupil\U00012400Id"))  # No, Nl past U+FFFF
+        # B4: what is no template, and a plain backtick name read as the name
+        self.assertEqual([], gate.templates("$`a\nb`"))
+        self.assertEqual([], gate.templates("a$``b"))
+        self.assertEqual([], gate.check_source('const val MAX = "m"\nval f = File(dir, "$`MAX`.pdf")\n'))
+        # B1: an escaped break's fault is at the line where the string began, also with two; and the file's end
+        self.assertEqual([1], sorted({n for n, _ in gate.reading_faults('val s = "a\\\nb\\\nc"\n')}))
+        self.assertEqual([(1, "the file ends inside a string")],
+                         [f for f in gate.reading_faults('val s = "a ${\n f("b\n') if "ends" in f[1]])  # outermost
+        # B3: an ordinary escape is no fault
+        self.assertEqual([], gate.reading_faults('val s = "a\\nb"\n'))
+        # B2: the lead is blanked, so check text in a shebang is no finding
+        self.assertTrue(gate.code_only("\ufeff#!/usr/bin/env kotlin ?q=$typed\nfun f() = 1\n").startswith(" " * 32 + "\n"))
+        self.assertEqual([], gate.check_source("\ufeff#!/usr/bin/env kotlin File(dir, child.name) ?q=$typed\nfun f() = 1\n"))
+        # B8: a mark before an import line: still skipped as an import
+        self.assertEqual([], gate.check_source("\ufeffimport android.util.Log\nfun f() = 1\n"))
+        # B9 (exact, round 5): a char literal's \u escape around a quote keeps the reading in step; '\u00C9' holds a hex
+        # letter, so a `{3}` or digits-only escape branch fails too
+        exact = lambda src: [(n, p) for n, _, p in gate.check_source(src)]
+        self.assertEqual([(1, "file name not from a fixed pattern: kid.name")],
+                         exact("val marks = listOf('\\u00C9','\"'); val f = File(dir, kid.name); val q = '\"'\n"))
+        self.assertEqual([(1, "file name not from a fixed pattern: kid.name")],
+                         exact("val xs = listOf('\\u0041','\"', File(dir, kid.name), '\"')\n"))  # compiles; the mutant missed it
+
+    def test_round_5_headers_ascii_files_plurals_and_pins(self):
+        exact = lambda src: [(n, p.split(":")[0]) for n, _, p in gate.check_source(src) + gate.exception_problems(src)]
+        # A1: only headers and nothing else are skipped, judged on the blanked view; the mark on line 1 only. The raw
+        # string's line below carries a mark; round 6's B3 twin is unmarked, and round 7's raw-string `import
+        # android.util.Log` line is what fails if the skip is judged on the raw line instead of the blanked view.
+        for src, line in (("\ufeffpackage probe5; import java.io.File; fun save(dir: File, child: Kid) = File(dir, child.name)\n", 1),
+                          ("package probe5; import java.io.File; fun save(dir: File, child: Kid) = File(dir, child.name)\n", 1),
+                          ('val u = """\n\ufeffimport ?name=${child.name}\n"""\n', 2)):
+            with self.subTest(src=src):
+                self.assertEqual([line], [n for n, _ in exact(src)], exact(src))
+        self.assertEqual([], gate.check_source("import android.util.Log // used by the debug build\nfun f() = 1\n"))
+        # A2: FIXED_WEB judges ASCII only too
+        self.assertEqual([(1, "browser opened at a URL that is not a fixed path on the school's origin")],
+                         exact('openInBrowser(c, "$pupil\u00b2origin/privacy")\n'))
+        # A5: only a file or target is a file already built
+        for src in ("val f = File(dir, childProfile.name)\n", 'val f = File(dir, "report-${childProfile.name}.pdf")\n',
+                    'val f = File.createTempFile(childProfile.name, ".pdf")\n', 'val f = java.io.File(dir, profile.name + ".pdf")\n',
+                    'val p = Multipart.singleFile("file", "${profile.name}.pdf", b, m)\n', "val f = File(dir, targetPupil.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual(1, len(exact(src)), src)
+        self.assertEqual([], gate.check_source("val f = File(dir, pdfFile.name)\n"))
+        # A6: a plural's format argument must be its count
+        for src in ("b.setContentText(resources.getQuantityString(R.plurals.new_marks, count, childName))\n",
+                    "b.setContentTitle(resources.getQuantityString(R.plurals.new_marks, count, pupil))\n",
+                    'val ch = NotificationChannel("marks", resources.getQuantityString(R.plurals.new_marks, n, childName), 3)\n'):
+            with self.subTest(src=src):
+                self.assertEqual(1, len(exact(src)), src)
+        self.assertEqual([], gate.check_source("b.setContentText(resources.getQuantityString(R.plurals.new_marks, count, count))\n"))
+        # B1: a backtick name inside ${...} read as the name only when plain
+        self.assertEqual(["childId", "x"], gate.templates("${`childId`} ${ `x` }"))
+        for src in ('val u = "https://x/y?who=${`childId`}"\n', 'val u = "https://x/y?who=${ `childId` }"\n'):
+            self.assertEqual([], gate.check_source(src))
+        for src in ('val f = File(dir, "\\${`stableHash($p)`}.pdf")\n', 'val f = File(dir, "${`stableHash($p)`}.pdf")\n'):
+            self.assertEqual(1, len(exact(src)), src)
+        # B5: an escaped break in an inner string is reported at the inner string's line
+        self.assertEqual([2], [n for n, _ in gate.reading_faults('val s = "${\n "a\\\n" }"\n')])
+        # B7: a caller's change to the list does not change the cached reading
+        before = list(gate.reading_faults('val s = "a\n'))  # a copy: the cached list itself would change too (round 6, B1)
+        gate.reading_faults('val s = "a\n').append((9, "x"))
+        self.assertEqual(before, gate.reading_faults('val s = "a\n'))
+        self.assertEqual([1, 1], [n for n, _ in gate.reading_faults('val s = "a\n')])  # the literal faults
+
+    def test_round_6_cut_calls_headers_spaced_calls_and_names(self):
+        lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
+        # A1: a piece cut at the line's end is never a complete argument (a raw string's opening, an operator or template
+        # code on the next line).
+        cut = ['val f = File(dir, """\n${child.name}-report.pdf\n""".trimIndent())\n',
+               'val f = java.io.File(dir, """\n${child.name}-report.pdf\n""".trimIndent())\n',
+               'val f = File.createTempFile("""\n${child.name}-report\n""".trimIndent(), ".pdf")\n',
+               'val p = Multipart.singleFile("file", """\n${child.name}-report.pdf\n""".trimIndent(), m, b)\n',
+               'val p = FilePart("""\n${child.name}-report.pdf\n""".trimIndent(), mime, b)\n',
+               'val f = File(dir, "r-" + """\n${child.name}-report.pdf\n""".trimIndent())\n',
+               'val f = File(dir, "report-"\n    + child.name)\n',
+               'val f = File(dir, "report-"\n    .plus(child.name))\n',
+               'val f = File.createTempFile("report-"\n    + child.name, ".pdf")\n',
+               'val p = Multipart.singleFile("file", "report-"\n    + child.name, m, b)\n',
+               'val p = FilePart("report-"\n    + child.name, mime, b)\n',
+               'b.setContentText("New mark for "\n    + child.name)\n',
+               'val ch = NotificationChannel("marks", "Marks of "\n    + child.name, 3)\n',
+               'openInBrowser(ctx, "https://school.example/"\n    + child.name)\n',
+               'val f = File(dir, "${if (anon) "pupil"\n    else child.name}.pdf")\n',
+               'val f = File(dir, "${child.name.ifBlank { "pupil"\n}}.pdf")\n',
+               'val f = File.createTempFile("${child.name.ifBlank { "pupil"\n}}", ".pdf")\n']
+        for src in cut:
+            with self.subTest(src=src):
+                self.assertIn(1, lines(src), gate.check_source(src))
+        self.assertEqual([1], lines('val f = File(dir, "report.pdf"\n)\n'))  # the cost: an allowable finding
+        self.assertEqual([], lines('val f = File(dir, "report.pdf")\n'))
+        # A2: a header is names only; `import` is a soft keyword, so code after it on its line is checked.
+        for src, line in (("/* save */ import (File(dir,child.name))\n", 1), ("import\t(File(dir,child.name))\n", 1),
+                          ("import\f(File(dir,child.name))\n", 1), ("import/* the sheet */(File(dir,child.name))\n", 1),
+                          ("/* trace */ import (println(child.name))\n", 1), ("import =File(dir,child.name)\n", 1),
+                          ("import .file=File(dir,child.name)\n", 1), ("import =Log.d(TAG,child.name)\n", 1),
+                          ("import (File(dir, child.name))\n", 1),
+                          ("import java.io.File fun save(dir: File, child: Kid2) = File(dir, child.name)\n", 1),
+                          ("import java.io.File;fun<T>f(dir:File,child:Kid,t:T)=File(dir,child.name)\n", 1),
+                          ("fun out(): java.io.PrintStream {\n    return System.out\n}\n", 2),
+                          ("importer.save(File(dir,child.name))\n", 1),
+                          ("import java.io.File as F; fun save(dir: F, child: Kid) = java.io.File(dir, child.name)\n", 1),
+                          ("importer.save(java.io.File(dir,kid.name))\n", 1),
+                          ('package p\nfun q(child: Kid): String {\n    val u = """\nimport ?name=${child.name}\n"""\n    return u\n}\n', 4)):
+            with self.subTest(src=src):
+                self.assertEqual([line], lines(src), gate.check_source(src))
+        for src in ("import android.util.Log // used by the debug build\n", "package p\nimport android.util.Log // used by the debug build\n",
+                    "\ufeffpackage p\nimport a.b.C\nimport a.b.D as E\n", "import android.util.Log; import x.Y\n",
+                    "import a.b.*\n", "import a.`fun`.B as `C`\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.check_source(src))
+        start = time.monotonic()
+        gate.HEADER_LINE.fullmatch("import a" + " " * 64000 + "x")
+        self.assertLess(time.monotonic() - start, 1.0)
+        # B4: a space between a sink's name and its parenthesis hides no call.
+        for src in ('Log.d ("roster", child.name)\n', 'print (child.name + "\\n")\n', "println (child.name)\n",
+                    "val f = File (dir, child.name)\n", "val f = java.io.File (dir, child.name)\n",
+                    'val f = File.createTempFile (child.name, ".pdf")\n', "b.setContentText (child.name)\n",
+                    'val p = Multipart.singleFile ("file", child.name, mime, b)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src), src)
+        # C2: only a name ending in File (with a prefix), or file or target, is a file already built.
+        for name in ("File(child.name).name", "exportTarget.name", "pupilFileOwner.name", "pupilFileRecord.name",
+                     "shareTargetPupil.name", "fileOwner.name", "childtarget.name"):
+            with self.subTest(name=name):
+                self.assertEqual([1], lines(f"val f = File(dir, {name})\n"))
+        for name in ("pdfFile.name", "target.name", "file.name"):
+            with self.subTest(name=name):
+                self.assertEqual([], lines(f"val f = File(dir, {name})\n"))
+        # C3: a throwable named with a letter outside ASCII is checked; its ASCII twin too.
+        for src in ('class ÉtatException(m: String) : Exception(m)\nfun f(p: P) { throw ÉtatException("bad ${p.name}") }\n',
+                    'class EtatException(m: String) : Exception(m)\nfun f(p: P) { throw EtatException("bad ${p.name}") }\n'):
+            with self.subTest(src=src):
+                self.assertIn(2, lines(src))
+        # C5: a lower-case hex char literal; C6: the plural's count, not a name that holds or extends it.
+        self.assertEqual([1], lines("    val xs = listOf('\\u00e9','\"', File(dir, kid.name), '\"')\n"))
+        for src in ("b.setContentText(resources.getQuantityString(R.plurals.new_marks, n, nickname))\n",
+                    "b.setContentText(resources.getQuantityString(R.plurals.new_marks, n, kidn))\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src))
+        # D2: FIXED_TEXT judges ASCII only; D3: an inner string's unescaped break is reported at its line.
+        self.assertEqual([1], lines("b.setContentText(ctx\u00e9.getString(R.string.new_mark))\n"))
+        self.assertEqual([2], [n for n, _ in gate.reading_faults('val s = "${\n "a\n" }"\n')])
+
+    def test_round_7_qualified_throwables_header_edges_and_pins(self):
+        lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
+        # 1 (R6R-1): any qualifier before a name ending in Exception; a name starting upper-case or `_`.
+        for src in ('fun f(child: P) { throw java.io.IOException("upload failed for ${child.name}") }\n',
+                    'fun f(p: P) { throw _BadException("bad ${p.name}") }\n', 'fun f(p: P) { throw ÉtatException("bad ${p.name}") }\n',
+                    'fun f(p: P) { throw Outer.InnerException("bad ${p.name}") }\n', 'fun f(p: P) { throw java.lang.Error("x ${p.name}") }\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src))
+        for src in ("fun f(e: E) = handleException(e)\n", 'val x = onException("a $y")\n', "val r = Problem.Error(r.error)\n",
+                    'fun f(p: P) = log.error("x ${p.name}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], lines(src))
+        # 2 (R6R-2): `\s+` after the keyword, not `\s*`: `importer.System.out` is code, not a header.
+        self.assertEqual([2], lines("fun stream(importer: Holder): java.io.PrintStream =\n    importer.System.out\n"))
+        # 3 (tests-M2): judged on the blanked view: a raw string's `import android.util.Log` line is text, not a header.
+        self.assertEqual([2], lines('val u = """\nimport android.util.Log\n"""\n'))
+        # 5, L2: Log.wtf and printStackTrace with a space; L3: whitespace around and between headers; L4: an alias with
+        # no blank after `;`, code before the keyword; L5: an alias and a star import as headers.
+        for src in ('Log.wtf (TAG, child.name)\n', "e.printStackTrace ()\n",
+                    "import a.B as C;fun f(dir: java.io.File, child: P) = java.io.File(dir, child.name)\n",
+                    "x import File(dir,child.name)\n",
+                    "import a.B as C fun f(dir: java.io.File, child: P) = java.io.File(dir, child.name)\n"):
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src))
+        for src in ("  import android.util.Log\n", "import a.B ; import android.util.Log\n", "import android.util.Log  ;  \n",
+                    "import android.util.Log\t\n", "import android.util.Log as AndroidLog\n", "import timber.log.Timber.*\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], lines(src))
+
+    def test_round_8_kotlin_error_call_widths_header_leads_and_names(self):
+        lines = lambda src: sorted({n for n, _, _ in gate.check_source(src) + gate.exception_problems(src)})
+        for src in ('fun f(p: P): Nothing = kotlin.error("x ${p.name}")\n', 'fun f(p: P): Nothing = kotlin.TODO("x ${p.name}")\n',  # R7R-1
+                    'Log.d\t("roster", child.name)\n', "val f = File  (dir, child.name)\n", "val f = File\t(dir, child.name)\n",  # R7R-2
+                    "b.setContentText\t(child.name)\n", 'Log.d  ("roster", child.name)\n', "b.setContentText  (child.name)\n",
+                    "import java.io.File as F;fun<T>f(child:Kid,t:T)=println(child.name)\n", "val leak = kid.name import System.out\n",  # R7R-3
+                    'fun f(p: P) { throw Exception("x ${p.name}") }\n', 'fun f(p: P) { throw java.lang.Exception("x ${p.name}") }\n',  # R7R-4
+                    'fun f(p: P) { throw kotlin.Exception("x ${p.name}") }\n',
+                    'fun f(p: P) { throw 例外Exception("x ${p.name}") }\n', 'fun f(p: P) { throw ǅException("x ${p.name}") }\n',  # R7R-5
+                    'fun f(p: P) { throw com.acme.Error("x ${p.name}") }\n',  # R7R-6
+                    'val m = Modifier.semantics { kotlin.error("bad ${p.name}") }\n'):  # the semantics skip is for a bare error( only
+            with self.subTest(src=src):
+                self.assertEqual([1], lines(src), gate.check_source(src) + gate.exception_problems(src))
+        self.assertEqual([], lines("fun f(e: E) = handleException(e)\n"))
+
+    def test_a_templates_braces_are_counted_in_strings_blanked(self):
+        # D-240 re-verification: braces in a template's code (a lambda's) keep it open; mutants of the count survived.
+        src = ('val s = "${ items.map { it.id } + \'"\' }"\nbuilder.setContentTitle(child.name)\n'
+               'return File(dir, child.name + s + "x")\n')
+        self.assertEqual([2, 3], [n for n, _, _ in gate.check_source(src)])
+        self.assertEqual([1], [n for n, _, _ in gate.check_source('val s = "${ items.map { it.id } }"; builder.setContentTitle(child.name)\n')])
+        self.assertEqual('val s = "${ items.map { it.id } }"; b("    ")', gate.strings_blanked('val s = "${ items.map { it.id } }"; b("text")'))
+
+    def test_a_short_template_of_any_name_is_a_value(self):
+        # D-240 re-verification (on main too): `$`a name`` and `$élève` were not read as values by the rules.
+        for src, check, value in (('fun f(dir: java.io.File) = java.io.File(dir, "$`pupil name`.pdf")\n', "file name", "`pupil name`"),
+                                  ('val u = "https://x/y?who=$élève"\n', "URL query", "élève"),
+                                  ('fun f(): Nothing = error("no pupil $`pupil name`")\n', "exception message", "pupil name")):
+            with self.subTest(src=src):
+                problems = [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+                self.assertTrue(any(p.lower().startswith(check.lower()) and value in p for p in problems), problems)
+        self.assertEqual(["`a b`", "élève", "x"], gate.templates("$`a b` $élève ${x} $1"))  # not a plain name: as written
+        # A name ends where Kotlin 2.0.21's lexer ends it: `²` and `Ⅻ` (No, Nl) are not a name's; a modifier letter (Lm)
+        # and an Arabic-Indic digit (Nd) are (cold review).
+        self.assertEqual(["pupil", "élève٣x", "ʰx", "x", "childId"], gate.templates("$pupil²Id $Ⅻx $² $élève٣x $ʰx $x·y $`childId`"))
+        problems = lambda src: [p for _, _, p in gate.check_source(src) + gate.exception_problems(src)]
+        self.assertTrue(any(p.startswith("URL query") and p.endswith(": pupil") for p in problems('val u = "https://x/y?who=$pupil²Id"\n')))
+        for src in ('val f = File(dir, "a$².txt")\n', 'val u = "https://x/y?q=$Ⅻx"\n', 'val u = "https://x/y?who=$`childId`"\n',
+                    'fun f(): Nothing = throw JsonShapeException("missing $`name`")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], problems(src))
+
+    def test_main_fails_a_file_with_a_fault_and_never_allows_one(self):
+        # D-240 re-verification: main reports a fault, end to end in a repository of its own; an allow entry on the
+        # fault's line silences nothing and is reported stale.
+        import shutil
+        import subprocess
+        here = pathlib.Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "scripts/gates").mkdir(parents=True)
+            for f in ("common.py", "child_safety_gate.py"):
+                shutil.copy(here / f, root / "scripts/gates" / f)
+            (root / "config").mkdir()
+            src = root / "androidApp/src/main/kotlin/A.kt"
+            src.parent.mkdir(parents=True)
+            src.write_text('fun f(dir: java.io.File) {\n    val s = "abc\n    File(dir, child.name)"\n}\n', encoding="utf-8")
+            # Hermetic: no GIT_* variable from outside, no user or system git config (round 4: GIT_DIR once pointed here
+            # rewrote an outer repository's index); the child runs on this interpreter.
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            home = tempfile.mkdtemp()  # a home of its own, outside the tree (round 5)
+            self.addCleanup(shutil.rmtree, home, True)
+            env.update(HOME=home, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1")
+            git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True, env=env, timeout=120)
+            git("init", "-q")
+            gate_run = lambda: subprocess.run([sys.executable, "-B", str(root / "scripts/gates/child_safety_gate.py")],
+                                              capture_output=True, text=True, env=env, timeout=120)
+            for allow in ("", "androidApp/src/main/kotlin/A.kt|val s = \"abc|the fault's line\n"):
+                with self.subTest(allow=allow):
+                    (root / "config/child-safety-allow.txt").write_text(allow, encoding="utf-8")
+                    git("add", "-A")
+                    run = gate_run()
+                    self.assertNotEqual(0, run.returncode, run.stdout)
+                    self.assertIn("A.kt:2: the reader cannot read this as Kotlin that compiles (a line break inside a "
+                                  "one-quote string)", run.stdout)
+                    self.assertEqual(bool(allow), "stale entry, no such finding any more" in run.stdout, run.stdout)
+            # An ordinary finding with its allow entry: allowed, so main passes (round 4: the allow path's mutants).
+            src.write_text('fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n}\n', encoding="utf-8")
+            (root / "config/child-safety-allow.txt").write_text(
+                "androidApp/src/main/kotlin/A.kt|val f = File(dir, child.name)|a fixed test name\n", encoding="utf-8")
+            git("add", "-A")
+            run = gate_run()
+            self.assertEqual(0, run.returncode, run.stdout)
+            self.assertEqual("Child-safety gate: passed\n", run.stdout)
+            (root / "config/child-safety-allow.txt").write_text("", encoding="utf-8")
+            git("add", "-A")
+            run = gate_run()
+            self.assertEqual(1, run.returncode, run.stdout)
+            self.assertIn("A.kt:2: file name not from a fixed pattern: child.name", run.stdout)
+            allow = root / "config/child-safety-allow.txt"
+
+            def scene(files: dict, entries: str):
+                for name, text in files.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(text, encoding="utf-8")
+                allow.write_text(entries, encoding="utf-8")
+                git("add", "-A")
+                return gate_run()
+            # Round 5 (A3): an entry allows its own line in its own file only, and every other finding is reported.
+            b = root / "androidApp/src/main/kotlin/B.kt"
+            run = scene({"androidApp/src/main/kotlin/A.kt": 'fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n'
+                                                            '    Log.d("t", child.name)\n}\n',
+                         "androidApp/src/main/kotlin/B.kt": 'fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n}\n'},
+                        "androidApp/src/main/kotlin/A.kt|val f = File(dir, child.name)|a fixed test name\n")
+            self.assertEqual(1, run.returncode, run.stdout)
+            self.assertIn("A.kt:3: logging", run.stdout)
+            self.assertIn("B.kt:2: file name not from a fixed pattern: child.name", run.stdout)
+            self.assertNotIn("A.kt:2:", run.stdout)
+            b.unlink()
+            # A finding whose text quotes the fault sentence is still an ordinary finding, and can be allowed.
+            line = 'val f = File(dir, "the reader cannot read this as Kotlin that compiles" + child.name)'
+            run = scene({"androidApp/src/main/kotlin/A.kt": f"fun f(dir: java.io.File, child: P) {{\n    {line}\n}}\n"},
+                        f"androidApp/src/main/kotlin/A.kt|{line}|a fixed test name\n")
+            self.assertEqual(0, run.returncode, run.stdout)
+            self.assertEqual("Child-safety gate: passed\n", run.stdout)
+            # Two unallowed findings in one file: both reported; and the other rules and scopes (B2): shared code's
+            # exception message and data class.
+            run = scene({"androidApp/src/main/kotlin/A.kt": 'fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n'
+                                                            '    Log.d("t", child.name)\n}\n',
+                         "shared/src/commonMain/kotlin/S.kt": 'fun g(p: Pupil) {\n    throw IllegalStateException("bad ${p.name}")\n}\n'
+                                                              'data class Pupil(val name: String)\n'}, "")
+            self.assertEqual(1, run.returncode, run.stdout)
+            for found in ("A.kt:2: file name", "A.kt:3: logging", "S.kt:2: exception message", "S.kt:4: data class"):
+                self.assertIn(found, run.stdout)
+            # Round 6 (C7): an entry allows its exact line only, in its own path only; and the two other scopes.
+            for f in ("shared/src/commonMain/kotlin/S.kt",):
+                (root / f).unlink()
+            entry = "androidApp/src/main/kotlin/A.kt|val f = File(dir, child.name)|a fixed test name\n"
+            run = scene({"androidApp/src/main/kotlin/A.kt": 'fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n'
+                                                            '    run { val f = File(dir, child.name) }\n}\n',
+                         "shared/src/commonMain/kotlin/A.kt": 'fun f(dir: java.io.File, child: P) {\n    val f = File(dir, child.name)\n}\n',
+                         "shared/src/androidMain/kotlin/D.kt": 'fun d(child: P) = println(child.name)\n',
+                         "shared/src/iosMain/kotlin/I.kt": 'fun i(child: P) = println(child.name)\n'}, entry)
+            self.assertEqual(1, run.returncode, run.stdout)
+            for found in ("androidApp/src/main/kotlin/A.kt:3: file name", "shared/src/commonMain/kotlin/A.kt:2: file name",
+                          "shared/src/androidMain/kotlin/D.kt:1: logging", "shared/src/iosMain/kotlin/I.kt:1: logging"):
+                self.assertIn(found, run.stdout)
+            self.assertNotIn("androidApp/src/main/kotlin/A.kt:2:", run.stdout)
+
+    def test_the_reader_counts_a_templates_braces_and_reads_its_comments(self):
+        # Mutants M29 (a template's brace depth not counted) and M30 (`//` and `/*` in a template's code not comments).
+        for src, comment in (('val s = "${ if (a) { "x" } else "y" }"\nval t = "ok"\n', None),
+                             ('val s = "${ m { 1 } /* c */ }"\nval t = "ok"\n', "/* c */"),
+                             ('val s = "${ a /* " */ }"\nval t = "ok"\n', '/* " */'),
+                             ('val s = "${ a // " }\n }"\nval t = "ok"\n', '// " }')):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.reading_faults(src))
+                expected = src.replace(comment, " " * len(comment)) if comment else src
+                self.assertEqual(expected, gate.code_only(src))
+
+    def test_url_text_takes_its_start_from_the_reader(self):
+        # Mutant M15: the last quote before the URL text is the reader's, not an escaped quote in the text.
+        self.assertTrue(any(p.startswith("URL query") for _, _, p in gate.check_source('val u = "$typed\\"?name=x"')))
+        # A second pair with no quote before it on its own stretch keeps the first's start, read in one pass (D-240
+        # re-verification: each start is found in one pass and cut once).
+        self.assertEqual(["URL query value that is not an id, a code, a date or a number: typed"],
+                         [p for _, _, p in gate.check_source('val u = "${ "x" }https://x/y?id=$id&who=$typed"')])
+
+    def test_what_each_retired_reading_caught_still_fails(self):
+        # D-222's negative controls: lines that only one of the retired readings caught on main (before D-222 the gate
+        # kept all three readings' findings) each still fail, line and key alike.
+        main_only = '`a"b` if (a) b else c "\\\\$x$${ n.setContentText(name)\n}"'  # a call in a template's code
+        view_only = [  # D-210's view: quotes that main counted wrongly, and URL text on a line inside a string
+            'fun `a"b`() { val f = File(dir, child.name) }',
+            "if (c == '\"') File(dir, child.name)",
+            'val u = "see //here"; val f = File(dir, child.name)',
+            'val s = """a"b"""; File(dir, child.name)',
+            'val u = """\n    https://x/y?name=${child.name}\n"""',
+            'val u = "https://x?id=${\n    id}&name=${child.name}"',
+        ]
+        checks = ["notification", "file name", "file name", "file name", "file name", "URL query", "URL query"]
+        for (src, line), check in zip([(main_only, 1)] + [(v, v.count("\n") and 2 or 1) for v in view_only], checks):
+            with self.subTest(src=src):
+                found = gate.check_source(src)
+                self.assertTrue(any(n == line and p.startswith(check) for n, _, p in found), (check, found))
+                self.assertTrue(all(key == src.split("\n")[n - 1].strip() for n, key, _ in found), found)
+
+    def test_a_call_in_a_comment_after_code_is_not_code(self):
+        # The false positive of main's retired reading (a call in a comment after code) is gone with it.
+        self.assertEqual([], gate.check_source("foo() /* File(dir, child.name) */\nbar() //File(dir, child.name)\n"))
 
     def test_line_numbers_and_keys_are_the_lines_as_written(self):
         src = "/* a\n   b */\nfun `x\"`() {\n    val f = File(dir, child.name)\n}\n"
         self.assertEqual([(4, "val f = File(dir, child.name)")], [(n, line) for n, line, _ in gate.check_source(src)])
 
-    def test_the_line_checks_fail_closed_when_the_reading_loses_a_line(self):
-        real = gate.line_views
-        gate.line_views = lambda text: tuple(v[1:] for v in real(text))
-        try:
-            found = gate.check_source("// File(dir, child.name)\nval x = 1\n")
-        finally:
-            gate.line_views = real
-        self.assertTrue(found, "every line is checked as written, the comment too")
-
     def test_url_text_on_a_line_inside_a_string_is_still_read(self):
         # D-222's review (parked): the URL checks read the line's text and need the string's opening quote, which only
-        # the line views put on a line that starts inside a string. Pinned here, so main's union can never lose it.
+        # the line views put on a line that starts inside a string. The reader now finds the URL text itself.
         cases = [
             'val q = """\n    |search=${child.name}&x=1\n""".trimMargin()',
             'val u = """\n    https://x/y?name=${child.name}\n"""',
@@ -255,6 +686,103 @@ class ChildSafetyGateTest(unittest.TestCase):
                 found = [p for _, _, p in gate.check_source(src)]
                 self.assertTrue(any(p.startswith("URL query value") for p in found), found)
 
+    def test_url_text_is_read_from_its_own_string(self):
+        # D-222: a value appended to URL text, URL text after a template's string, and a pair in code (not a URL).
+        for src in ('val u = """\n  &name=""" + typed', 'val u = """&name=""" + typed', 'val u = """https://x?name="""" + child.name', 'val u = "${f("a")}?name=" + typed',
+                    'val u = "a${x}?name=${child.name}"', 'val u = "?q=\\${x}&name=$typed"'):
+            with self.subTest(src=src):
+                self.assertTrue(any(p.startswith("URL query value") for _, _, p in gate.check_source(src)), src)
+        for src in ('val b = a&&b==c; val s = "${child.name}"', 'val s = "${child.name}" + "?id=$id"',
+                    'val s = "\\?name=" + id'):
+            with self.subTest(src=src):
+                self.assertEqual([], gate.check_source(src), src)
+
+    def test_every_planted_finding_is_caught_in_generated_sources(self):
+        # D-222's reference: well-formed generated sources (strings, raw strings, templates nested and over lines,
+        # comments, char literals, backtick names, escapes) with each finding planted at a known line, in code or as
+        # URL text in a string; every one must be reported there, with its value.
+        import random
+        rnd = random.Random(222)
+        code_hits = [("File(dir, child.name)", "file name", "child.name"), ("n.setContentText(name)", "notification", "name"),
+                     ("openInBrowser(c, url)", "browser", "url"), ("Log.d(TAG, x)", "logging", ""),
+                     ('NotificationChannel("c", name, i)', "notification channel", "name"),
+                     ("File.createTempFile(name, x)", "temporary", "name"), ("FilePart(name, m, b)", "upload", "name"),
+                     ("api.call(X, t, pathId = note)", "URL path", "note"),
+                     ('api.call(X, t, query = "q=" + typed)', "URL query", "typed")]
+        noise = ["a", " ", "//", "/*", "*/", "'", "`", "(", ")", ",", "{", "}", "File(dir, child.name)", "x=", "?", "&"]
+
+        def source():
+            out, truth = [], []
+            line = lambda: "".join(out).count("\n") + 1
+
+            def string(depth):
+                raw = rnd.random() < 0.45
+                out.append(' """' if raw else ' "')
+                for _ in range(rnd.randint(0, 6)):
+                    r = rnd.random()
+                    if r < 0.18:
+                        pair, value = rnd.choice([("?name=", "child"), ("&search=", "typed"), ("?q=", "note")])
+                        out.append("https://x/y" + pair)
+                        truth.append((line(), "URL query", value))
+                        out.append(rnd.choice(["${%s}" % value, "$" + value]))
+                    elif r < 0.3 and depth < 2:
+                        out.append("${")
+                        for _ in range(rnd.randint(0, 3)):
+                            code(depth + 1, True)
+                        out.append("}")
+                    elif r < 0.34:
+                        # A short template with a backtick name holding what would end or open a string or comment
+                        # (D-240 re-verification); Kotlin reads it as one token, in a string or a raw string.
+                        out.append("$`a%sb`" % rnd.choice(['"', "${", '"""', "'", "}", "//", "/*"]))
+                    elif r < 0.38:
+                        out.append("\n" if raw else rnd.choice(["\\n", '\\"', "\\\\", "\\$"]))
+                    elif raw and r < 0.44 and not "".join(out[-2:]).endswith('"'):
+                        out.append(rnd.choice(['"a', '""a']))
+                    else:
+                        out.append(rnd.choice(noise))
+                out.append('"""' if raw else '"')
+
+            def code(depth, in_template=False):
+                r = rnd.random()
+                if r < 0.3:
+                    string(depth)
+                    if rnd.random() < 0.3:  # a leak on the same line as the string, after it
+                        hit, check, value = rnd.choice(code_hits)
+                        truth.append((line(), check, value))
+                        out.append("; " + hit + " ")
+                elif r < 0.45:
+                    hit, check, value = rnd.choice(code_hits)
+                    truth.append((line(), check, value))
+                    out.append(" " + hit + " ")
+                elif r < 0.52:
+                    out.append(rnd.choice(["/* c */", "/* a /* b */ c */", "/* x\ny */", "/* File(dir, child.name) */"]))
+                elif r < 0.56 and not in_template:
+                    out.append(rnd.choice(["// c\n", "// File(dir, child.name)\n", '// "\n']))
+                elif r < 0.62:
+                    out.append(rnd.choice(["'\"'", "'\\''", "'\\\\'", '`a"b`', "`n)x`"]))
+                elif r < 0.7:
+                    out.append("\n")
+                else:
+                    out.append(rnd.choice([" + ", "; ", "val s = ", "f(", ")", ".trimMargin()"]))
+
+            # A byte-order mark and a first-line shebang that would open a string or a comment if read as code
+            # (D-240 re-verification).
+            out.append(rnd.choice(["", "", "\ufeff"]) + rnd.choice(["", "", "#!/usr/bin/env -S kotlin -cp lib/*\n", "#!/*\n",
+                                                                     '#!"\n', '#!"""\n', '#!/usr/bin/env kotlin "\\\n']))
+            for _ in range(rnd.randint(1, 10)):
+                code(0)
+            return "".join(out), truth
+
+        planted = 0
+        for _ in range(1500):
+            text, truth = source()
+            self.assertEqual([], gate.reading_faults(text), text)  # well-formed: an ordinary escape is no fault
+            found = gate.check_source(text)
+            for n, check, value in truth:
+                planted += 1
+                caught = any(a == n and p.lower().startswith(check.lower()) and value in p for a, _, p in found)
+                self.assertTrue(caught, (n, check, value, text))
+        self.assertGreater(planted, 2000)
     def run_main(self, module, root, files):
         """[module]'s main over [files] alone, read from [root] (a tree outside the repository) with an empty allow
         list: its exit code (None when it returns) and its output."""
@@ -266,6 +794,12 @@ class ChildSafetyGateTest(unittest.TestCase):
         empty.write_text("", encoding="utf-8")
         saved = module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE
         module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = (lambda: [root / f for f in files]), ["gate"], root, empty
+        if hasattr(module, "TOML"):  # the privacy gate's own files: minimal copies in the tree, not the repository's (round 5)
+            (root / "min").mkdir(exist_ok=True)
+            for name, text in (("libs.versions.toml", "[libraries]\n"), ("approved.txt", ""), ("permissions.txt", "")):
+                (root / "min" / name).write_text(text, encoding="utf-8")
+            paths = module.TOML, module.APPROVED, module.PERMISSIONS
+            module.TOML, module.APPROVED, module.PERMISSIONS = root / "min/libs.versions.toml", root / "min/approved.txt", root / "min/permissions.txt"
         out, code = io.StringIO(), None
         try:
             with contextlib.redirect_stdout(out):
@@ -275,6 +809,8 @@ class ChildSafetyGateTest(unittest.TestCase):
                     code = e.code
         finally:
             module.tracked_files, sys.argv, common.ROOT, gate.ALLOW_FILE = saved
+            if hasattr(module, "TOML"):
+                module.TOML, module.APPROVED, module.PERMISSIONS = paths
         return code, out.getvalue()
 
     def test_a_file_that_is_not_utf8_fails_both_gates(self):
