@@ -1973,5 +1973,26 @@ class D270ReVerify8Test(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
 
 
+class D270MergedManifestTest(unittest.TestCase):
+    """D-270: the privacy gate's --merged-manifest reads its file (a str from argparse once crashed read_bytes)."""
+
+    MANIFEST = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission '
+                'android:name="android.permission.{}"/><application/></manifest>')
+
+    def run_merged(self, permission: str) -> tuple:
+        with tempfile.TemporaryDirectory() as d:
+            merged = pathlib.Path(d) / "AndroidManifest.xml"
+            merged.write_text(self.MANIFEST.format(permission), encoding="utf-8")
+            return run_main(privacy_gate, {"config/allowed-permissions.txt": "android.permission.INTERNET\n"},
+                            argv=("gate", "--merged-manifest", str(merged)))
+
+    def test_allowed_passes_and_other_fails(self):
+        code, out = self.run_merged("INTERNET")
+        self.assertFalse(code, out)
+        code, out = self.run_merged("READ_CONTACTS")
+        self.assertEqual(1, code, out)
+        self.assertIn("merged manifest: permission added by a library: android.permission.READ_CONTACTS", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,7 @@
 import argparse
 import bisect
 import itertools
+import pathlib
 import re
 import tomllib
 import unicodedata
@@ -651,7 +652,7 @@ def text_of(path, problems: list, unreadable: set) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--merged-manifest", action="append", default=[])
+    ap.add_argument("--merged-manifest", action="append", default=[], type=pathlib.Path)  # read_bytes takes a Path (D-270)
     args = ap.parse_args()
     problems = []
     unreadable: set = set()  # files reported as unreadable: once each, whichever loop read them first
