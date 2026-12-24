@@ -399,6 +399,118 @@ class PrivacyGateReviewTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.card_numbers("version 1.4242424242424242 and 4242424242424242.5"))
 
 
+def run_main(module, files: dict, argv=("gate",)) -> tuple:
+    """[module].main over [files] alone (path: text or bytes) in a tree outside the repository: exit code, output."""
+    import contextlib, io, sys
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        for name, data in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+        saved = module.tracked_files, sys.argv, common.ROOT
+        module.tracked_files, sys.argv, common.ROOT = (lambda: [root / f for f in files]), list(argv), root
+        out, code = io.StringIO(), None
+        try:
+            with contextlib.redirect_stdout(out):
+                try:
+                    module.main()
+                except SystemExit as e:
+                    code = e.code
+        finally:
+            module.tracked_files, sys.argv, common.ROOT = saved
+        return code, out.getvalue()
+
+
+class ReviewTestsThatCouldNotFailTest(unittest.TestCase):
+    """The liaison's review of #209, A12 (T-02 to T-11, F5): behaviour no test pinned; each fails on its mutant."""
+
+    def test_t02_every_separator_and_shape_is_read(self):
+        for sep in "\u0020\t\u00a0\u2007\u2009\u202f\u2010\u2011\u2012\u2013\u2014\u2015\u2212/-":
+            with self.subTest(sep=hex(ord(sep))):
+                self.assertTrue(privacy_gate.card_numbers(sep.join(["4242"] * 4)))
+        for text in ("4242 2019 0000 0005 12", "4242 4242 4242 4242 6 12", "4242\u2013424242424242", "424242\u202f4242424242"):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.card_numbers(text))
+
+    def test_t02_the_decoded_card_reading_is_used(self):
+        for name, text in (("androidApp/src/main/res/values/strings.xml",
+                            "<resources><string name=\"x\">&#52;242 4242 4242 4242</string></resources>"),
+                           ("shared/src/commonMain/kotlin/A.kt", 'val c = "\\u0034242 4242 4242 4242"\n')):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: looks like a card number", out)
+
+    def test_t03_t04_libraries_and_the_build_scripts_own_push_line(self):
+        for name, text, message in (
+                ("androidApp/build.gradle.kts", 'dependencies { freeImplementation("g.x", "a", "1") }\n', "library not approved: g.x:a"),
+                ("androidApp/build.gradle", "dependencies {\n  implementation group: 'g.y',\n    name: 'b', version: '1'\n}\n", "library not approved: g.y:b"),
+                ("gradle/extra.toml", '[libraries]\nz = "g.z:c:1"\n', "library not approved: g.z:c"),
+                ("androidApp/libs/x.aar", b"PK\x03\x04", "library file in the repo"),
+                ("androidApp/build.gradle", "plugins { id 'com.google.gms.google-services' }\n", "androidApp/build.gradle: push, Firebase")):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: text})
+                self.assertEqual(1, code, out)
+                self.assertIn(message, out)
+
+    def test_t05_t06_the_name_gate_main_reads_markup_and_encoding(self):
+        import hashlib
+        saved = name_gate.WORD_SHA256
+        name_gate.WORD_SHA256 = hashlib.sha256(b"abcdefgh").hexdigest()
+        self.addCleanup(setattr, name_gate, "WORD_SHA256", saved)
+        for name, text in (("a/x.xml", "<r><s>abcd<b></b>efgh</s></r>\n"), ("a/x.html", "<p>abcd<!-- c -->efgh</p>\n")):
+            with self.subTest(name=name):
+                code, out = run_main(name_gate, {name: text}, ("gate", "--branch", "main"))
+                self.assertEqual(1, code, out)
+                self.assertIn(name, out)
+        code, out = run_main(name_gate, {"a/x.kt": "val a = 1".encode("utf-16-le")}, ("gate", "--branch", "main"))
+        self.assertEqual(1, code, out)
+        self.assertIn("a/x.kt", out)
+
+    def test_t07_decoded_reads_every_form(self):
+        self.assertEqual("aaاا", common.decoded("\\U00000061&#X61;&#1575;&#x627;"))
+        for lo, hi in ((0x200b, 0x200f), (0x202a, 0x202e), (0x2060, 0x206f), (0xfe00, 0xfe0f), (0xfff0, 0xfff8),
+                       (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe0fff)):
+            for cp in (lo, hi):
+                with self.subTest(cp=hex(cp)):
+                    self.assertEqual("ab", common.decoded("a" + chr(cp) + "b"))
+        self.assertEqual("\\UFFFFFFFF", common.decoded("\\UFFFFFFFF"))
+
+    def test_t08_catalogue_reads_plurals_arrays_and_newlines(self):
+        import strings_gate
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "strings.xml"
+            path.write_text('<resources><plurals name="p"><item quantity="one">a <b>bold</b> end</item></plurals>'
+                            '<string-array name="s"><item>x <b>y</b> z</item></string-array>'
+                            '<string name="n">a\\nb</string></resources>', encoding="utf-8")
+            texts = " | ".join(str(v) for v in strings_gate.catalogue(path).values())
+        self.assertIn("end", texts)
+        self.assertIn("z", texts)
+        self.assertIn("a\nb", texts)
+
+    def test_t09_hard_coded_text_on_the_next_line_and_with_a_template(self):
+        import strings_gate
+        for src in ('Icon(i, contentDescription =\n    "Close")\n', 'TextField(v, {}, label = {\n    Text("Name") })\n',
+                    'Text(\n    text = "Hello")\n', 'TextField(v, {}, placeholder = {\n    Text("Type") })\n', 'Text("${a} Hello")\n'):
+            with self.subTest(src=src):
+                self.assertTrue(strings_gate.hard_coded_lines(src), src)
+
+    def test_t10_the_escaped_arabic_word_in_shipped_code_fails_and_in_a_test_does_not(self):
+        import strings_gate
+        word = next(w for w in strings_gate.FORBIDDEN_AR if w != "ستاريكيشن")
+        escaped = "".join(f"\\u{ord(c):04x}" for c in word)
+        code, out = run_main(strings_gate, {"androidApp/src/main/java/A.kt": f'val s = "{escaped}"\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn(f"contains {word}", out)
+        code, out = run_main(strings_gate, {"androidApp/src/test/java/A.kt": f'val s = "{escaped}"\n'})
+        self.assertNotIn(f"contains {word}", out)
+
+    def test_f5_an_unregistered_iban_country_gets_the_windows(self):
+        # `IBAN_LENGTHS.get(...) or 22` survived: ZZ is no IBAN country, so the card after it is read.
+        self.assertTrue(privacy_gate.card_numbers("ZZ11 4242 4242 4242 4242"))
+        self.assertTrue(privacy_gate.card_numbers("QQ39 42 4242 4242 4242 4242"))  # its check passes at length 22
+
+
 class OsvGateReadingTest(unittest.TestCase):
     def test_a_scanner_error_is_never_read_as_no_vulnerabilities(self):
         with tempfile.TemporaryDirectory() as d:
