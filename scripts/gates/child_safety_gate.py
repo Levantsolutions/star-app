@@ -846,7 +846,11 @@ def main() -> None:
         r = rel(path)
         if not (r.startswith(SCOPE) and path.suffix == ".kt"):
             continue
-        text = read_text(path) or ""
+        text = read_text(path)
+        if text is None:
+            # Not UTF-8: kotlinc may still compile it, so reading it as empty would let a leak ship (review R3).
+            problems.append(f"{r}: not UTF-8 text, so the gate cannot read it; save it as UTF-8 (fail closed)")
+            continue
         for n, line, problem in check_source(text) + exception_problems(text) + data_class_problems(text):
             key = (r, line)
             if key in allowed:

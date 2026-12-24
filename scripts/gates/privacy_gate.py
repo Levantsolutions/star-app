@@ -126,6 +126,14 @@ def card_numbers(text: str) -> list:
     return found
 
 
+def text_of(path, problems: list) -> str:
+    """A file's text, or "" with a finding when it is not UTF-8: never read as empty in silence (review R3)."""
+    text = read_text(path)
+    if text is None and path.exists():
+        problems.append(f"{rel(path)}: not UTF-8 text, so the gate cannot read it; save it as UTF-8 (fail closed)")
+    return text or ""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
@@ -140,7 +148,7 @@ def main() -> None:
     toml = TOML.read_text()
     modules = MODULE.findall(toml) + [f"{g}:{n}" for g, n in GROUP_NAME.findall(toml)]
     for kts in (p for p in tracked_files() if p.name.endswith(".gradle.kts")):
-        modules += DIRECT.findall(read_text(kts) or "")
+        modules += DIRECT.findall(text_of(kts, problems))
     for module in modules:
         if module not in approved:
             problems.append(f"library not approved: {module} (add it to config/approved-dependencies.txt with a decision record)")
@@ -168,7 +176,8 @@ def main() -> None:
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
         if path.suffix in (".kts", ".kt", ".toml", ".swift") and r.startswith(("androidApp/", "shared/", "iosApp/", "gradle/")):
-            low = (read_text(path) or "").lower()
+            source = text_of(path, problems)
+            low = source.lower()
             for d in DENY:
                 # A library name starts after a quote or colon and ends at a non-letter, so a word that only begins
                 # with one ("adjustment_requested", a platform status) is not a library reference.
@@ -176,7 +185,7 @@ def main() -> None:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if r.startswith(("androidApp/src/main/", "shared/src/commonMain/", "shared/src/androidMain/")) and path.suffix == ".kt":
-                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", read_text(path) or ""):
+                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
             for d in NOT_YET:
                 checked = low
@@ -188,7 +197,7 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith(CARD_SCOPE) and path.suffix in (".json", ".xml", ".kt", ".py", ".txt", ".md"):
-            for number in card_numbers(read_text(path) or ""):
+            for number in card_numbers(text_of(path, problems)):
                 problems.append(f"{r}: looks like a card number: {number[:4]}... (demo data and screenshots never show one)")
 
     for merged in args.merged_manifest:
@@ -202,7 +211,7 @@ def main() -> None:
             if el.get(ANDROID_NS + "name") == "android.permission.USE_FINGERPRINT" and el.get(ANDROID_NS + "maxSdkVersion") != "27":
                 problems.append("merged manifest: USE_FINGERPRINT must have maxSdkVersion 27")
 
-    finish("Privacy gate", problems)
+    finish("Privacy gate", list(dict.fromkeys(problems)))
 
 
 if __name__ == "__main__":

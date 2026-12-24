@@ -255,6 +255,28 @@ class ChildSafetyGateTest(unittest.TestCase):
                 found = [p for _, _, p in gate.check_source(src)]
                 self.assertTrue(any(p.startswith("URL query value") for p in found), found)
 
+    def test_a_file_that_is_not_utf8_fails_both_gates(self):
+        # Review R3: kotlinc can compile a file that is not UTF-8; read as empty, its leak passed both gates.
+        import contextlib
+        import io
+        import sys
+        import privacy_gate
+        from common import ROOT
+        with tempfile.TemporaryDirectory(dir=ROOT / "androidApp/src/main") as d:
+            path = pathlib.Path(d) / "Leak.kt"
+            path.write_bytes('fun f() { Log.d("t", child.name) } // caf\xe9'.encode("latin-1"))
+            for module in (gate, privacy_gate):
+                with self.subTest(gate=module.__name__):
+                    saved, saved_argv = module.tracked_files, sys.argv
+                    module.tracked_files, sys.argv = (lambda: [path]), ["gate"]
+                    out = io.StringIO()
+                    try:
+                        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                            module.main()
+                    finally:
+                        module.tracked_files, sys.argv = saved, saved_argv
+                    self.assertIn("Leak.kt: not UTF-8 text, so the gate cannot read it", out.getvalue())
+
     def test_a_json_reader_may_name_its_field(self):
         for source in ('throw JsonShapeException("missing string \'$name\'")',
                        'wire?.let { EventResponse.of(it) ?: throw JsonShapeException("unknown response \'$it\'") }',
