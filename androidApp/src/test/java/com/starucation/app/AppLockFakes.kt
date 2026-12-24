@@ -1,0 +1,111 @@
+package com.starucation.app
+
+import com.starucation.core.api.MobileApi
+import com.starucation.core.demo.DemoDataset
+import com.starucation.core.demo.DemoProgress
+import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.fees.CheckoutMemory
+import com.starucation.core.host.ApiHost
+import com.starucation.core.net.HttpRequest
+import com.starucation.core.net.HttpResponse
+import com.starucation.core.net.HttpTransport
+import com.starucation.core.offline.OfflineStore
+import com.starucation.core.session.SchoolSession
+import kotlinx.coroutines.CompletableDeferred
+import java.io.File
+
+// The app lock's test graph and IO, shared by AppLockKeyFlowTest and AppLockWindowsTest (D-230: split for detekt's size).
+
+/** The graph as the lock sees it: [sealed] while the session is sealed, [open] while the data key is in memory. */
+internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open: Boolean) : AppServices {
+    var forgotten = 0
+    /** The role and expiry beside the sealed session could not be read. */
+    var roleUnknown = false
+    /** Times the account's checkouts, cache and downloads went with the sealed session (D-153). */
+    var accountFilesWiped = 0
+    override val host = ApiHost.production
+    override val demoProgress = DemoProgress(object : DemoProgressStore {
+        override fun load(): String? = null
+        override fun save(json: String) = Unit
+        override fun clear() = Unit
+    })
+    /** Answers the platform gives, in order; then 503. */
+    val queue = ArrayDeque<HttpResponse>()
+    /** The saves and wipes in the order they ran (D-214). */
+    val events = mutableListOf<String>()
+    override fun api() = MobileApi(object : HttpTransport {
+        override suspend fun execute(request: HttpRequest) = queue.removeFirstOrNull() ?: HttpResponse(503, emptyMap())
+    }, host, "0.1.0", delay = {})
+    override fun updateRequiredByConfig() = false
+    override fun demoDataset() =
+        DemoDataset.parse(listOf("../shared/demo/demo-v1.json", "shared/demo/demo-v1.json").map(::File).first { it.exists() }.readText())
+    // As the real graph: a sealed session reads as nothing while the key is closed.
+    /** Times the saved session was read. */
+    var reads = 0
+    /** The session store cannot be read (the Keystore failing). */
+    var unreadable = false
+    /** Another window locks between the read's two looks at the key (D-223 review). */
+    var closeAtRead = false
+    override fun savedSession(): SchoolSession? {
+        reads++
+        if (closeAtRead) { closeAtRead = false; sessionLock.closeLock() }
+        if (unreadable) error("store unavailable")
+        return if (sealed && !open) null else saved
+    }
+    override fun saveSession(s: SchoolSession) { saved = s; events += "save:${s.token}" }
+    override fun clearSession() { saved = null }
+    override fun signOut(s: SchoolSession) { saved = null }
+    override fun dropRefusedSession(personId: String?) { saved = null }
+    /** A refusal's mark on disk (D-219), and the refused accounts' wipes. */
+    var mark: String? = null
+    /** The last mark written, with its earlier key (D-224); kept after its wipe. */
+    var lastMark: Pair<String, String?>? = null
+    /** Every mark written, each with all its keys, in order (D-226). */
+    val marksWritten = mutableListOf<List<String>>()
+    var refusedDrops = 0
+    override val accountRefusals = object : AccountRefusals {
+        override fun drop(account: String?) { refusedDrops++; saved = null; sealed = false; open = false; mark = null }
+        override fun forgetChild(account: String) { if (mark == account) mark = null }
+        override fun mark(account: String, vararg others: String?) {
+            mark = account
+            val more = others.filterNotNull().filter { it != account }.distinct()
+            marksWritten += listOf(listOf(account) + more)
+            lastMark = account to more.firstOrNull()
+        }
+        override fun marks() = listOfNotNull(mark).map { listOf(it) }
+    }
+    override fun offlineStore(s: SchoolSession) = object : OfflineStore {
+        override fun read(name: String): String? = null
+        override fun write(name: String, value: String) = Unit
+        override fun clear() = Unit
+    }
+    /** Runs inside a read's entering of the session, just after its token was noted (D-225). */
+    var duringRead: (() -> Unit)? = null
+    override fun checkoutMemory(s: SchoolSession): CheckoutMemory {
+        duringRead?.let { duringRead = null; it() }
+        return CheckoutMemory.None
+    }
+    override suspend fun awaitSignOutsSettled() = CompletableDeferred(Unit).await()
+    override val sessionLock = object : SessionLock {
+        override fun lockedSession(): LockedSession? =
+            saved?.takeIf { sealed && !open }?.let { LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis) }
+        override fun sealsSession() = sealed
+        // As the real lock (D-230): every close tells the windows.
+        override fun closeLock() { open = false; closeCount++; noteWindowLock() }
+        override val closes get() = closeCount
+        override fun forgetLockedSession() { forgotten++; saved = null; sealed = false; open = false }
+        override fun forgetLockedAccount() { accountFilesWiped++; events += "wipe"; forgetLockedSession() }
+        override fun prepareLock() { prepared++ }
+        override val windowLocks = kotlinx.coroutines.flow.MutableStateFlow(0)
+        override fun noteWindowLock() { windowLocks.value++ }
+    }
+    var prepared = 0
+    var closeCount = 0
+}
+
+/** IO work that waits until [release] (D-214): the order of an unlock and "Sign in again instead" can be set. */
+internal class HeldIo : kotlinx.coroutines.CoroutineDispatcher() {
+    val held = mutableListOf<Runnable>()
+    override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { held += block }
+    fun release() { while (held.isNotEmpty()) held.removeAt(0).run() }
+}

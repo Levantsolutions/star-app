@@ -82,10 +82,9 @@ Open or blocked, and why:
   - accepted fail-safe: a refusal's mark now holds an account's id-only key, so another school's account with the same id, saved without its school, is wiped whole at the next start (D-226).
   - accepted fail-safe: with two windows open, one left in the background for 5 minutes locks the other one in use too, as the key is every window's (D-227).
   - the screen-only lock (no key on the phone) covers its own window only (D-227).
-  - a key closed other than by a lock (a 401, an unlock locked again on its way, a password change saved under the lock) does not tell the other windows; their next sealed read finds the key closed (D-227).
+  - after a 401 in one window (or a start that finds the saved session expired), another window still showing that session keeps it in memory under the screen-only lock until its own 401, as the session is no longer sealed (D-230). The fix is a separate "session ended" signal that sends the other windows to sign in again. Every other close of the key now tells the other windows (D-230).
   - two windows can ask for the key at once; one prompt cancels the other, which stays on its lock with its button (D-227).
-  - a window still opening (Starting) when another locks is not told, so it can show the session with the key closed, as on main before (D-227).
-  - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped and its button asks again (D-217, D-227; fails safe).
+  - one window's stale unlock (locked again before its read) can close a key another window's prompt just opened; that window's read is dropped, or the window locks if it already shows the session (D-230), and its button asks again (D-217; fails safe).
   - a 401 in another window during an unlock's read: the read may show the session with its dead token; its next request goes to sign-in, as on main (D-227).
   - two windows on the lock, one unlocks and its reseal turns the lock off (a lock choice reset): the other window's button then finds the key gone and signs in again, wiping what sign-in again wipes (fails safe; as on main for two windows locked apart, now more likely as one lock locks both; D-227).
 
