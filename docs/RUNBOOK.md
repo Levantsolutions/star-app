@@ -147,6 +147,9 @@ feature is hidden at the next update; a switch can only hide, never grant. Publi
 Before any test build or release, run `OSV_STRICT=1 scripts/gates/run_all.sh` with OSV-Scanner installed and record
 its output: CI is manual only, so this local run is the vulnerability check, and strict mode fails if the scan did not
 run (D-151). The gates read text as UTF-8: the name gate fails any tracked text file that is not UTF-8 or holds
-a NUL character, and the other gates rely on it for what they do not read themselves (D-243, D-246).
+a NUL character, and the other gates rely on it for what they do not read themselves (D-243, D-246). They read the
+index, not the working tree, so stage an edit before running them; with no argument `run_all.sh` checks the commit
+messages of `origin/main..HEAD`, and `scripts/gates/run_tests.py` runs every gate test module, naming each failing or
+skipped test (with `OSV_STRICT=1` a skipped test fails) (D-270).
 
 Started by hand only, never on a push or merge (CI minutes). Needs the repository secret `TEST_SIGNING_SEED` (a long random value, set once by the owner): every test build is signed with the same test-only key derived from it, so a new build installs over the last (D-067). The run prints the signing certificate's SHA-256 fingerprint, which is the same on every build. Actions, Dev APK, Run workflow, branch main, leave the Dev host empty (it comes from `DEV_BASE_URL`). The build is numbered 0.1.0-dev.<run number>; the artifact `starucation-0.1.0-dev.<run number>` is kept 1 day. The same number shows on the app's welcome screen, in its Settings and under the phone's Settings, Apps, STARUCATION.
