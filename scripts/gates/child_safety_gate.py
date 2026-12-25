@@ -1527,15 +1527,35 @@ def url_text_values(line: str, plain: str) -> list:
     # Re-verifier 1 (fail closed): every value joined on after URL text on its line is judged, whatever the key's
     # spelling (`'='`, `("name")`, `"$EQ"`, `k + "="`, a raw `"""="""`); a literal is judged by its templates, above.
     # A join inside an operand already read is read with it (linear).
-    covered = 0
+    # Re-verifier 2: a bracketed operand is judged by what it holds, unless that holds a join of its own (read one by
+    # one; `"?" + ("id=" + c.id)`); a literal is skipped only when it is the whole operand (`'='.plus(c.name)`,
+    # `"%s".format(c.name)` are judged whole).
+    covered, closes = 0, None
     for j in URL_VALUE_JOIN.finditer(text_plain, min(starts)):
-        if j.start() < covered or text_plain.startswith("(", j.end()):
-            continue  # a bracket's own joins are read one by one
+        if j.start() < covered:
+            continue
+        if text_plain.startswith("(", j.end()):
+            closes = paren_closes(text_plain) if closes is None else closes
+            end = closes.get(j.end(), len(text))
+            inner = text[j.end():end]
+            if end - j.end() > CUT_CALL_MAX:
+                bad.append(TOO_LONG)
+            elif not URL_VALUE_JOIN.search(text_plain, j.end() + 1, end) and not WHOLE_LITERAL.fullmatch(
+                    inner.strip("() ")) and bad_url_value(inner.strip("() ")):
+                bad.append(inner)
+            continue
+        lit = LITERAL_THEN_PLUS.match(text, j.end())
+        if lit:
+            continue  # `"me".plus(...)`: its own join is read next (checked before the operand is read: linear)
         rest = operand(text, text_plain, j.end())
         covered = j.end() + len(rest)
-        if rest and rest[0] not in "\"'" and bad_url_value(rest):
+        if rest and not WHOLE_LITERAL.fullmatch(rest) and bad_url_value(rest):
             bad.append(rest)
     return bad
+
+
+LITERAL_THEN_PLUS = re.compile(r'(?:"""[\s\S]*?"{3,}|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\')\s*\.\s*plus\s*\(')
+WHOLE_LITERAL = re.compile(r'"""[\s\S]*"""|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'')
 
 
 URL_VALUE_JOIN = re.compile(r"(?<!\+)\+(?![+=])\s*|\.\s*plus\s*\(\s*")
@@ -1604,6 +1624,18 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 elif nxt.startswith("$", at):
                     values += templates(nxt[at:])[:1]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
+            # Re-verifier 2: a value joined on from the next line, after URL text (`... + '=' +` then `c.name`, or the
+            # next line starting `+ x` or `.plus(x)`): judged unless a whole literal (fail closed).
+            k = next_code_line(code_lines, n)
+            if k is not None and (re.search(r"(?:\+|\.\s*plus\s*\()\s*$", line_plain)
+                                  or re.match(r"\s*(?:\+|\.\s*plus\s*\()", plain_lines[k])):
+                lead = re.match(r"\s*(?:\+|\.\s*plus\s*\()?\s*", plain_lines[k]).end()
+                value = operand(code_lines[k], plain_lines[k], lead)
+                inner = value.strip("() ")
+                joined = value.startswith("(") and URL_VALUE_JOIN.search(inner)  # read by (d) below, as on one line
+                if inner and not joined and not WHOLE_LITERAL.fullmatch(inner) and not LITERAL_THEN_PLUS.match(inner) \
+                        and bad_url_value(inner):
+                    out.append((n, URL_PROBLEM.format(inner)))
             k = next_code_line(code_lines, n) if FORMAT_SLOT.search(line, start) else None
             if k is not None and re.match(r"\s*\.\s*format\s*\(", code_lines[k]):  # (c) `.format(` on the next line (D-271)
                 given = [a for args in methods(code_lines[k], "format", plain_lines[k]) for a in args]

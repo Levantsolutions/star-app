@@ -1933,3 +1933,23 @@ class D273Test(unittest.TestCase):
                 began = time.monotonic()
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")
                 self.assertLess(time.monotonic() - began, 1.5, text[:12])
+
+    def test_reverify_2(self):
+        # Values joined on after URL text: in brackets, after a literal's call, from the next line.
+        for form in ('"https://e/x?name" + \'=\' + (c.%s)', '"https://e/x?name" + \'=\' + (c.%s ?: "")',
+                     '"https://e/x?name" + \'=\'.plus(c.%s)', '"https://e/x?name" + \'=\' + "%%s".format(c.%s)',
+                     '"https://e/x?name" + \'=\' + "".plus(c.%s)', '"https://e/x?name" + \'=\' + "x".plus((c.%s))',
+                     '"https://e/x?name" + \'=\' +\n    c.%s', '"https://e/x?name".plus("=")\n    .plus(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+        for form in ('"https://e/x?name" + \'=\' + (c.%s)', '"https://e/x?name" + \'=\' +\n    c.%s',
+                     '"https://e/x?name".plus("=")\n    .plus(c.%s)', '"https://e/x?" + ("id=" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+        # Accepted, fail closed: text ending in `?` joined to a value is read as URL text.
+        self.assertTrue(self.lines('val u = "Delete?" + c.name\n'))
+        for text in ('"?a" + ' + '("b" + ' * 20000, '"?a" + ' + '"b".plus(' * 20000, '"?a" + (' + "x" * 200000 + ")"):
+            with self.subTest(text=text[:12]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:12])

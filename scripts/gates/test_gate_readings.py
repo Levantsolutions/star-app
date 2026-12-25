@@ -2767,13 +2767,13 @@ class D273ReadingsTest(unittest.TestCase):
         for text in ("a / " * 60000, "x = /a/ " * 30000, "(/" * 60000, "x = $/a/$ " * 30000, "a /*" + " " * 200000 + "*/ / b\n",
                      "a" * 200000 + " / b", "return /x/\n" * 20000, 'x = /${"/"}/ ' * 20000, "a" + "\n" * 200000 + "/b/",
                      "x = /" + "a" * 240000, '"""\\"""' * 40000, "this.&x " * 30000, '"a"(' * 50000):
-            with self.subTest(text=text[:12]):
-                began = time.monotonic()
-                privacy_gate.slashy_strings(text)
-                self.remote(text)
-                privacy_gate.script_plugins(text, {}, "groovy")
-                privacy_gate.dependency_problems(text, {"\0libs"}, "groovy")
-                self.assertLess(time.monotonic() - began, 1.5, text[:12])
+            # Each reader timed on its own, as the earlier timing tests do (the inputs as they were).
+            for read in (privacy_gate.slashy_strings, self.remote, lambda t: privacy_gate.script_plugins(t, {}, "groovy"),
+                         lambda t: privacy_gate.dependency_problems(t, {"\0libs"}, "groovy")):
+                with self.subTest(text=text[:12], read=read):
+                    began = time.monotonic()
+                    read(text)
+                    self.assertLess(time.monotonic() - began, 1.5, text[:12])
 
     def test_a_null_cast_or_a_cast_check_before_secure_window_is_an_exit(self):
         for body in ("val s = null as String", "val n = (null as String?)?.length!!", "val s = (null) as String",
@@ -2818,12 +2818,15 @@ class D273ReadingsTest(unittest.TestCase):
                                                          {"\0libs"}, "groovy")[0])
         for body in ("null.let { it!! }", "null?.let { }", "check(false && x)", "check(x && false)", "check(false and x)",
                      "check(!!false && x)", "check(false == true && x)", "val n = x / 0x0", "val n = x / -0", "x /= 0",
-                     "x %= 0", "val n = x.div(0)", "val n = x.floorDiv(0)", "val n = x / 0_0", "require(!true && x)", "val n = 1 / 0",
+                     "x %= 0", "val n = x.div(0)", "val n = x.floorDiv(0)", "val n = x / 0_0",
+                     # re-verifier 2
+                     "check((false && x))", "check(x && (false))", "val n = x/0", "x/=0", "x%=0", "val n = x / +0",
+                     "val n = x / -(0)", "val n = x.div((0))", "val n = x.div(-(0))", "val n = x.div(other = 0)", "require(!true && x)", "val n = 1 / 0",
                      "val n = x % 0L", "val n = x / (0)"):
             with self.subTest(body=body):
                 self.assertIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
-        for body in ("val n = x / 2", "val n = x / 10", "val n = x / 0.5", "check(x && isOn)", "val n = x / 0x10", "val n = x.div(2)", "val n = nullable?.let { }"):
+        for body in ("val n = x / 2", "val n = x / 10", "val n = x / 0.5", "check(x && isOn)", "val n = x/10", "val n = x/0.5f", "val n = x / 01", "val n = x / 0x10", "val n = x.div(2)", "val n = nullable?.let { }"):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
