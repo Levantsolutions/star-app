@@ -2564,3 +2564,13 @@ class D278Test(unittest.TestCase):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = c\n        .name)\n}\n'))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(x = "a", query = c\n        .name)\n}\n'))
+        # The liaison's re-verifier (medium): a raw string as the code `query =`'s argument, the text `query =` on its
+        # first line, a template with a person's value on the next line going on with it.
+        for form in ('api.call(query = """where query = x\n.a=${c.%s}""")', 'api.call(query = """where query = x\n+ ${c.%s}""")',
+                     'api.call(query = """where query = x\n!!${c.%s}""")', 'api.call(query = """where query = x\nas ${c.%s}""")',
+                     'api.call(query = """where query = x\n?: ${c.%s}""")', 'api.call(query = """https://x/p?query=x\n+${c.%s}""")',
+                     'db.find(x = 1, query = """...query=x\n?: ${c.%s}""")'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+        self.assertEqual([2], self.lines('fun f(c: C, name: String) {\n    api.call(query = """where query = x\n+ $name""")\n}\n'))

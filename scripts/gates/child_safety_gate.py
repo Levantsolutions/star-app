@@ -2149,7 +2149,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
-        last_query = last_code = None
+        last_query = last_code = in_text_at = None
         for last_query in QUERY_EQ.finditer(line) if has_query else ():
             if line_plain[last_query.start()] != " ":
                 last_code = last_query
@@ -2160,7 +2160,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             # query = title"`) is part of that argument, judged with it; any other is read as main reads it (the cold
             # review, medium: `"https://x/p?query=" + c.id` then `?: c.name`), and so is one inside a `copy(`'s
             # `query =`, which is not judged (re-verifier 1, medium: `s.copy(query = load("...?query=" + c.id`).
-            last_query = last_code
+            last_query, in_text_at = last_code, last_query.end()
         if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
             # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`
             # then `.name`): read with the next line joined, as one line (fail closed).
@@ -2171,6 +2171,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 lead = len(nxt) - len(nxt.lstrip())
                 joined, joined_plain = line + " " + nxt[lead:], line_plain + " " + nxt_plain[lead:]
                 out += [(n, URL_PROBLEM.format(v)) for v in query_value(joined, joined_plain, q)]
+                if in_text_at is not None:
+                    # The liaison's re-verifier (medium): the code `query =`'s literal may be a raw string going on over
+                    # the line break (`query = """where query = x` then `.a=${c.name}"""`), judged whole as a literal;
+                    # main read on from the text `query =`, whose values are its templates: judged here as main did.
+                    out += [(n, URL_PROBLEM.format(v)) for m in template_matches(joined, in_text_at, True)
+                            for v in template_values(m, joined) if bad_url_value(v)]
         if has_query and QUERY_AT_END.search(line):
             k = k_next
             if k is not None:
