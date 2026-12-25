@@ -1549,10 +1549,11 @@ def values_from(text: str, text_plain: str, start: int) -> list:
         if text_plain.startswith("(", j.end()):
             closes = paren_closes(text_plain) if closes is None else closes
             end = closes.get(j.end(), len(text))
-            inner = text[j.end():end]
             if end - j.end() > CUT_CALL_MAX:
-                bad.append(TOO_LONG)
-            elif not URL_VALUE_JOIN.search(text_plain, j.end() + 1, end) and not WHOLE_LITERAL.fullmatch(
+                bad.append(TOO_LONG)  # judged before the text is cut out (re-verifier 1: a cut per `+(`, quadratic)
+                continue
+            inner = text[j.end():end]
+            if not URL_VALUE_JOIN.search(text_plain, j.end() + 1, end) and not WHOLE_LITERAL.fullmatch(
                     inner.strip("() ")) and bad_url_value(inner.strip("() ")):
                 bad.append(inner)
             continue
@@ -1594,10 +1595,11 @@ FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + "%")
 
 JOIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\()\s*$")
 JOIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.\s*plus\s*\()")
-# (g) The chain of lines URL text goes on over: a join, a dot cut from its call (`"...?n".` then `plus(...)`), or a
-# closing bracket leading a line (`"="` then `) + c.name`) (cold review of re-verifier 4's fix).
+# (g) The chain of lines URL text goes on over: a join (`?.plus(` too), a dot cut from `plus(` (`"...?n".` then
+# `plus(...)`), or closing brackets leading a line before a join or alone (`"="` then `) + c.name`) (cold review of
+# re-verifier 4's fix). Not any call (`.toUri()`, `.map { a + b }`, `) { a + b }`): re-verifier 1 of that fix.
 CHAIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\(|\.)\s*$")
-CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.|plus\s*\(|\))")
+CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\??\.\s*plus\s*\(|plus\s*\(|\)[\s)]*(?:\+|\??\.\s*plus\s*\(|$))")
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:

@@ -1966,10 +1966,34 @@ class D273Test(unittest.TestCase):
                      # Cold review: a closing bracket, or a dot cut from `plus(`, goes on the chain.
                      '"https://e/x?name"\n    .plus(\n        "="\n    )\n    .plus(c.%s)', '"https://e/x?name".plus(\n    "="\n) + c.%s',
                      '"https://e/x?name".plus(\n    "="\n).plus(c.%s)', '("https://e/x?name" +\n    "="\n    ) + c.%s',
-                     '"https://e/x?name".\n    plus("=" + c.%s)', '"https://e/x?name".\n    plus("=").plus(c.%s)'):
+                     '"https://e/x?name".\n    plus("=" + c.%s)', '"https://e/x?name".\n    plus("=").plus(c.%s)',
+                     # Mutants: a value before URL text on a line joined on; a template alone; a blank line between.
+                     '"https://e/x?name" +\n    "=x" + c.%s + "&id=1"', '"https://e/x?name" +\n    "=x" +\n    "${c.%s}"',
+                     '"https://e/x?name" +\n    "=x" +\n\n    c.%s'):
             with self.subTest(form=form):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+
+    def test_reverify_4_review_rounds(self):
+        # Re-verifier 1 of the fix: a call after URL text over lines is no join (no false positive on a chain).
+        for src in ('val req = Request.Builder()\n    .url("https://x/api?page=$page")\n    .header("Authorization", "Bearer " + token)\n    .build()\n',
+                    'val u = "https://x/api?page=$page"\n    .toUri()\n    .buildUpon()\n    .appendPath(prefix + suffix)\n    .build()\n',
+                    'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    .map { it.items.size + offset }\n',
+                    'val r = api.call(\n    ContractV1.INBOX, token, query = "page=$page"\n) { parse(it) + extra }\n',
+                    'val u = Uri.parse("https://x/?page=$page")\n    .buildUpon()\n    .build()\n    .toString()\n    .let { label + it }\n',
+                    'val u = "https://x/api?page=$page"\n    .also { log(it) }\n    .let { it.toString() + suffix }\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        for form in ('"https://x/?a=1&name="\n    ?.plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    ?.plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    )?.plus(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        for text in ('"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
+                     '"https://x/?page=$page" +\n' + "+ (" * 77000):
+            with self.subTest(text=text[:30]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:30])
 
     def test_reverify_4_survivors(self):
         # Survivors at cd91ffc: `++` and `+=` are no joins; a bracket past the bound is a finding; the next line's
