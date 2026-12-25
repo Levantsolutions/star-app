@@ -2291,3 +2291,93 @@ class D275Test(unittest.TestCase):
         self.assertEqual([], self.found('fun f(c: C) {\n    val u = myformat("https://x/?a=%s", k, "x".format(\n        id))\n}\n'))
         self.assertEqual(["+x", "y"], gate.plus_parts("+x + y"))
         self.assertEqual(["+x", "y"], gate.plus_parts(" +x + y"))
+
+
+class D276Test(unittest.TestCase):
+    """D-276: `query =` read once a line; format calls cut in more places; each with a person's value and an id twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_many_query_arguments_on_a_line_read_in_linear_time(self):
+        # Item 1 (high, on main): each `query =` had its rest of the line read (28 s at 230 KB).
+        for body in ('query = "" + c.name, ' * 11000, "g(query = a, " * 17700, "query = {" * 25600, "copy(query = Q(query = a), " * 8500,
+                     "x.copy(query = a, " * 12800):
+            with self.subTest(body=body[:12]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "\n}\n")), 1.5, body[:12])
+        # Every `query =`'s values still judged: the second's rest is part of the first's.
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(t, query = "a=1", query = "b=" + c.name)\n}\n'))
+        self.assertEqual([], self.lines('fun f(c: C) {\n    api.call(t, query = "a=1", query = "b=" + c.id)\n}\n'))
+
+    def test_format_calls_cut_in_more_places(self):
+        # Item 2: URL text on the line after the call opens; a dot ending the line before `format(`; a literal joined to
+        # a value in a cut `String.format(`.
+        for form in ('val u = format(\n        "https://x/?name=%%s", c.%s)', 'val u = x.format(\n        "https://x/?a=1&name=%%s", c.%s)',
+                     'val u = "https://x/?name=%%s".\n        format(c.%s)', 'val u = String.format(\n        "https://x/?name=%%s", "$x" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "name" + "\n}\n")), form)
+                if "$x" not in form:  # a literal joined to any value is judged whole: an accepted false positive
+                    self.assertNotIn("c.id", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "id" + "\n}\n")), form)
+        # Cut calls read once each over the file (linear).
+        for text in ("val u = format(\n" + '"?a=%s", x,\n' * 1 + "c.id)\n") * 6000, "val u = format(\n" * 15000 + "x" + ")" * 15000:
+            with self.subTest(text=text[:20]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)
+
+    def test_cold_review(self):
+        # Medium, pre-existing (fail open): a cut `format(` call too long to read, or unclosed, with a format slot within
+        # a cut call's bound is a finding unread; without a slot, none.
+        long = "x" * 1600
+        for form in ('val u = format(\n "https://x/?name=%s", c.name, ' + long + ')', 'val u = format(\n "https://x/?name=%s", c.name'):
+            with self.subTest(form=form[:30]):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form + "\n}\n"))
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n "https://x/", c.name, ' + long + ')\n}\n'))
+        for text in ("val u = format(\n" * 14000 + '"?a=%s"', ("val u = format(\n" + "y" * 1600 + ' "?a=%s"\n') * 140):
+            with self.subTest(text=text[:20]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)
+
+    def test_mutants(self):
+        # (h) leaves `String.format(` to (f), which skips its locale; a cut call with no format slot is no URL text.
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = String.format(\n locale, "https://x/?a=%s", c.id)\n}\n'))
+        self.assertEqual([], self.lines("fun f(c: C) {\n    val s = x.format(\n c.name)\n}\n"))
+
+    def test_reverify_1(self):
+        # Medium: a slot across the end of one too-long call's window is found for a nested call whose window holds it.
+        head = "fun f(c: C) {\n    val u = format(\n"
+        pre = head + "        x, format(\n"
+        for off in (1400, 1480, 1490):
+            src = pre + '"' + "z" * (head.index("format") + off - len(pre) - 1) + "?" + "k" * 30 + '=%s"' + ", c.name, " + "y" * 1600 + ")\n    , " + "y" * 1600 + ")\n}\n"
+            with self.subTest(off=off):
+                self.assertIn(3, self.lines(src))
+
+    def test_mutants_2(self):
+        # (f)'s line by bisection, a call at a line's first column; `query_rest_values` reads each operand once.
+        self.assertEqual([2], self.lines('fun f(c: C) {\nString.format(\n "https://x/?name=%s", c.name)\n}\n'))
+        body = 'query = ' + '"a=" + f(' * 25000
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + body + "\n}\n")), 1.5)
+
+    def test_reverify_2(self):
+        # Medium: keys holding separators over joined lines after a too-long call (68 s at 223 KB); low: no finding for
+        # an unclosed call near a file's end with no separator.
+        text = 'fun f() = format(\n' + '    1,\n' * 300 + '  1)\nval s = "' + '\\u0026a" +\n "' * 17000 + '"\n'
+        self.assertLess(least_time(lambda: gate.check_source(text)), 1.5)
+        self.assertEqual([], self.lines('fun f() = format(\n  1,\n'))
+
+    def test_reverify_3(self):
+        # Medium: a slot whose key runs long past the bound (joins of literals) still makes the call a finding.
+        head = 'fun f(c: C) {\n    val u = format(\n        "'
+        for src in (head + "a" * 1400 + '?n" +\n' + '        "a" +\n' * 40 + '        "me=%s", c.name\n',
+                    head + "a" * 1400 + '?n"' + ' + "a"' * 60 + ' + "me=%s", c.name\n'):
+            with self.subTest(src=src[-40:]):
+                self.assertIn(2, self.lines(src))
+
+    def test_mutants_3(self):
+        # An unclosed cut `format(` with a separator but no `%` after it holds no format slot: no finding.
+        self.assertEqual([], self.lines('fun f() = format(\n "https://x/?a=1", x\n'))
+
+    def test_liaison_reverify(self):
+        # M1: a run of escaped quotes before `=" + x` after `query =`, read once (quadratic: 17 s at 57 KB).
+        src = 'fun f() {\n    api.call(query = "' + '\\"' * 115000 + '=" + x)\n}\n'
+        self.assertLess(least_time(lambda: gate.check_source(src)), 1.5)
+        self.assertEqual([2], self.lines(src))
+        # L1: a literal-led value given to a format is judged whole (`"$id"` alone is safe).
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = String.format(\n "https://x/?name=%s",\n "$id" + c.name)\n}\n'))
