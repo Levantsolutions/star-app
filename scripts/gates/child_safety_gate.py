@@ -1683,13 +1683,15 @@ KEY_LEADS = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="(?:' + URL_KE
 def read_on(plain: str, ended: int | None, state: tuple, goes_on: bool):
     """`url_scope` read on past each close of the call holding the URL text that a join follows, on [plain] or over its
     end ([goes_on]): None when the URL text goes on to the line's end (D-274, item 2, fail closed). Linear: [plain] is
-    read on from each close, once."""
-    last = -1
+    read on from each close, once. Also whether a close was read past: URL text on a later line of the chain then
+    starts a chain of its own, as on main (D-274 cold review, low: its finding had moved to the chain's first line)."""
+    last, passed = -1, False
     if ended is not None and not goes_on:
         last = max((m.start() for m in URL_VALUE_JOIN.finditer(plain, ended)), default=-1)
     while ended is not None and (goes_on or ended < last):
         ended, state = url_scope(plain, ended + 1, state)
-    return ended, state
+        passed = True
+    return ended, state, passed
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:
@@ -1711,19 +1713,24 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     plain = strings_blanked(code)
     out, offset, braces, key_lines_end = [], 0, paren_closes(plain, "{"), {}
     open_before = None  # the brackets open before the line (`opener_kinds`)
+    # D-274 cold review (high): each line's next code line found in one pass from the end (a scan per line over a run of
+    # blank or comment lines was quadratic).
+    nexts = [None] * (len(code_lines) + 1)
+    for i in range(len(code_lines) - 1, -1, -1):
+        nexts[i] = i if code_lines[i].strip() else nexts[i + 1]
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in (url_text_starts(line, line_plain) if line_starts is None else line_starts[n - 1])]
         starts += [m.end() for m in QUERY_EQ.finditer(line)]
-        origin, before, scope = continued.get(n - 1, (None, None, None))
+        origin, before, scope, passed = continued.get(n - 1, (None, None, None, False))
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
         join_m = join = URL_JOIN_AT_END.search(line)
         join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
         dot_m = dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
         dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
         heads = starts + [m.start() for m, ok in ((join_m, join), (dot_m, dot)) if ok]
-        k_next = next_code_line(code_lines, n)
+        k_next = nexts[n]
         # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is URL text still,
         # on its line or over its end (`requireNotNull("...&name=")` then `+ SEP + c.name`), as on one line.
         goes_on = k_next is not None and bool(CHAIN_ENDS_LINE.search(line_plain) or CHAIN_LEADS_LINE.match(plain_lines[k_next]))
@@ -1732,8 +1739,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             ended, scope = url_scope(line_plain, 0, scope)
             # D-274 (item 1): URL text that starts again after that call closes is a chain of its own, from this line.
             fresh = min((h for h in heads if h > ended), default=None) if ended is not None else None
+            fresh = min(heads) if fresh is None and passed and heads else fresh
             if fresh is None:
-                ended, scope = read_on(line_plain, ended, scope, goes_on)
+                ended, scope, passed = read_on(line_plain, ended, scope, goes_on) if ended is not None else (ended, scope, passed)
             # (g) Fail closed: a line joined on to URL text over lines is read as URL text whole, from its start
             # (`"?name" +` then `"=x" + c.name`, or `.plus("=x")` then `.plus(c.name)`), its first operand too when
             # the join ends the line before. Each line is read once.
@@ -1745,7 +1753,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 # URL text from the line's start: the line checks read it all but the operand a join before it joins
                 # on (each line read once, not twice).
                 end = lead + len(operand(line, line_plain, lead)) if ends_join and not lead_join else lead
-            end = end if ended is None else min(end, ended if fresh is None else fresh)  # what follows the URL text's call is not URL text
+            cut = ended if fresh is None else fresh
+            end = end if cut is None else min(end, cut)  # what follows the URL text's call is not URL text
             join_text = "." if ends_join and ends_join.group(0).strip() == "." else "+ "  # a dot cut from `plus(`
             text, text_plain = (join_text + line[:end], join_text + line_plain[:end]) if ends_join and not lead_join \
                 else (line[:end], line_plain[:end])
@@ -1766,7 +1775,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     value = " ".join(code[offset + i + 2:end - 1].split())
                     if bad_url_value(value):
                         out.append((n, URL_PROBLEM.format(value)))
-            k = next_code_line(code_lines, n) if key_at_end(line[start:]) else None
+            k = k_next if key_at_end(line[start:]) else None
             if k is not None:  # (b)
                 nxt, nxt_plain = code_lines[k], plain_lines[k]
                 at = len(nxt) - len(nxt.lstrip())
@@ -1783,7 +1792,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             # Re-verifier 2: a value joined on from the next line, after URL text (`... + '=' +` then `c.name`, or the
             # next line starting `+ x` or `.plus(x)`): judged unless a whole literal (fail closed).
-            k = next_code_line(code_lines, n)
+            k = k_next
             if k is not None and (JOIN_ENDS_LINE.search(line_plain)
                                   or JOIN_LEADS_LINE.match(plain_lines[k])):
                 lead = LEAD_JOIN.match(plain_lines[k]).end()
@@ -1793,7 +1802,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 if inner and not joined and not WHOLE_LITERAL.fullmatch(inner) and not LITERAL_THEN_PLUS.match(inner) \
                         and bad_url_value(inner):
                     out.append((n, URL_PROBLEM.format(inner)))
-            k = next_code_line(code_lines, n) if FORMAT_SLOT.search(line, start) else None
+            k = k_next if FORMAT_SLOT.search(line, start) else None
             if k is not None and FORMAT_LEADS.match(code_lines[k]):  # (c) `.format(` on the next line (D-271)
                 given = [a for args in methods(code_lines[k], "format", plain_lines[k]) for a in args]
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
@@ -1816,16 +1825,16 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         if origin is None and heads:
             first_at = min(heads) if fresh is None else fresh
             ended, scope = url_scope(line_plain, first_at, (opener_kinds(line_plain, 0, first_at, open_before), 0))
-            ended, scope = read_on(line_plain, ended, scope, goes_on)
+            ended, scope, passed = read_on(line_plain, ended, scope, goes_on)
         if (heads or origin is not None) and ended is None and goes_on:
-            continued[k_next] = (n if origin is None else origin, n, scope)
+            continued[k_next] = (n if origin is None else origin, n, scope, passed)
         if join:
-            k = next_code_line(code_lines, n)
+            k = k_next
             # Lone key pieces joined on over lines are passed, each line once (memo: linear).
             path = []
             while k is not None and k not in key_lines_end and KEY_LINE.match(code_lines[k]):
                 path.append(k)
-                k = next_code_line(code_lines, k + 1)
+                k = nexts[k + 1]
             k = key_lines_end.get(k, k)
             key_lines_end.update(dict.fromkeys(path, k))
             if k is not None:
@@ -1834,7 +1843,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
         if QUERY_AT_END.search(line):
-            k = next_code_line(code_lines, n)
+            k = k_next
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
                 out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]

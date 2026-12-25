@@ -2125,3 +2125,15 @@ class D274Test(unittest.TestCase):
         found = gate.check_source(text)
         self.assertTrue(found)
         self.assertEqual(1, len({id(shown) for _, shown, _ in found}))
+
+    def test_cold_review(self):
+        # High (introduced): runs of blank or comment lines were read once per line for the next code line (quadratic).
+        for text in ("\n" * 230000, "//\n" * 76000):
+            with self.subTest(text=text[:3]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {}\n" + text + "val x = 1\n")), 1.5)
+        # Low (introduced): URL text on a later line of a chain read on past a call's close starts a chain of its own,
+        # so its finding stays on its own line, as on main.
+        for mid in ('"https://x.org/b?"', '"?"', '"&who="'):
+            with self.subTest(mid=mid):
+                src = 'fun f() {\n    val u = load("https://x.org/a?page=$page") +\n        %s\n        + c.name\n}\n' % mid
+                self.assertIn(3, self.lines(src), self.found(src))
