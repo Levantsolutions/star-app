@@ -413,7 +413,8 @@ def safe_path(expr: str) -> bool:
             return False
         # Re-verifier 1: a last part that may be `..` (`"$dir/..$EXT"`) fails. One that may name nothing
         # (`"$dir/$EXT"`) leaves a folder's value as the name, which FOLDER_VALUE takes only with no person's word.
-        if slashes and any(_part_kind(x) == "above" for x in part(slashes[-1] + 1, end).split("/")):
+        last = part(slashes[-1] + 1, end) if slashes else part(3 if raw else 1, end)  # re-verifier 2: `"..$EXT"` too
+        if any(_part_kind(x) == "above" for x in last.split("/")):
             return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
@@ -1174,8 +1175,9 @@ def _div(args):
     as the name, a finding (re-verifier 1); any other argument is left as it is (a number's `div`). The operator form,
     `base / name`, needs the `div` import, itself a finding."""
     if len(args) == 1:  # a value alone (`n`) reads as one unknown part, written as no text: never a finding here
-        parts = child_parts(args[0])
-        if not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts):
+        value = re.sub(r"^\s*other\s*=(?!=)", "", args[0])  # its named form (re-verifier 2)
+        parts = child_parts(value)
+        if not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(value, parts):
             return [f"path part that names no file, so the receiver is the name: {args[0]}"]
     return []
 
@@ -1251,17 +1253,17 @@ def _message(args):
 def _messaging_style(args):
     """`MessagingStyle(user)`: a Person, its name judged where it is built (`setName`); the deprecated
     `MessagingStyle(CharSequence)` takes the user's name as text, judged as a notification's text (D-272). A value
-    passes as a Person when it is a plain name or property named as one (`me`, `you`, `self`, `...Person`, with no
-    personal word) or a Person built in place (`Person.Builder()...build()`); anything else is text (fail closed)."""
+    passes as a Person when it is one of the app's own side's plain names (`me`, `you`, `self`, `person`, `myPerson`,
+    `selfPerson`, `mePerson`) or a Person built in place (`Person.Builder()...build()`); anything else is text
+    (fail closed)."""
     if len(args) != 1 or FIXED_TEXT.match(args[0]):
         return []
     value = args[0].strip()
-    last = value.rsplit(".", 1)[-1]
     # Review 1 and re-verifier 1: a Person by its name only (`me`, `you`, `self`, `chatPerson`) with no word that
     # names a person's text (`namePerson`, `childPerson`, `user` may be a String), or one built in place.
-    if (value.endswith(".build()") and "Person.Builder(" in value) or (
-            re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", value) and re.fullmatch(r"me|you|self|\w*[pP]erson", last)
-            and not PERSONAL.search(last) and not PERSON_WORD.search(re.sub("(?i)person", "", last))):
+    # Re-verifier 2: the value must start as a Person's builder, and only the plain names of the app's own side.
+    if (value.endswith(".build()") and re.match(r"(?:[a-z]\w*\.)*Person\s*\.\s*Builder\s*\(", value)) or (
+            re.fullmatch(r"(?:[A-Za-z_]\w*\.)*(?:me|you|self|person|myPerson|selfPerson|mePerson)", value)):
         return []
     return [f"{NOTIFY_TEXT.format('MessagingStyle')}: {value}"]
 

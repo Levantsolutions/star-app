@@ -9,6 +9,7 @@ import inspect
 import io
 import os
 import tempfile
+import time
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -2497,3 +2498,25 @@ class D272ReadingsTest(unittest.TestCase):
                      'require(ok) { "m" }', 'requireNotNull(v, { "m" })', 'checkNotNull(nullable)'):
             with self.subTest(body=body):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
+
+    def test_reverify_2_exits_and_cost(self):
+        for body in ('check(1 shl 2 == 3)', 'check(1 ushr 1 == 9)', 'checkNotNull((null))', 'checkNotNull(null as String?)', 'null!!',
+                     '(null as String?)!!', '((null))!!', 'f(null!!)', 'requireNotNull(value = null)'):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ('checkNotNull(nullable)', 'x!!', 'check(a shl 2 == 3)', 'val y = nullable!!', 'notnull!!'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
+        # A long comment after `check(` (blanked to spaces) backtracked: 32k blanks took 38 s.
+        for lead in ("check(", "require(", "check(value = ", "checkNotNull(", "x = ("):
+            began = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell("        " + lead + "/*" + " " * 32000 + "*/ x)\n        SecureWindow()"))
+            self.assertLess(time.monotonic() - began, 1.5, lead)
+
+    def test_reverify_2_remote_script_is_linear(self):
+        for text in ('from("src/a")\n' * 4000, 'apply { from("a.gradle") }\n' * 4000, "apply(\n" * 4000, "apply {" * 4000 + "}" * 4000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+        self.assertTrue(privacy_gate.remote_script("apply {" * 50 + 'from(u)' + "}" * 50))

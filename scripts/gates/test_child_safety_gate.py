@@ -1819,7 +1819,7 @@ class D272Test(unittest.TestCase):
                     'val st = MessagingStyle(c.sender)\n', 'val st = MessagingStyle(c.from)\n', 'val st = MessagingStyle(label)\n'):
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), src)
-        for src in ('val st = MessagingStyle(you)\n', 'val st = MessagingStyle(chatPerson)\n', 'val st = MessagingStyle(self)\n'):
+        for src in ('val st = MessagingStyle(you)\n', 'val st = MessagingStyle(myPerson)\n', 'val st = MessagingStyle(self)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
 
@@ -1849,10 +1849,25 @@ class D272Test(unittest.TestCase):
                 self.assertTrue(self.lines(src), src)
         # Accepted: a last part that may name nothing leaves a folder's value (no person's word) as the name.
         for src in ('val f = File(pupil.name, EXT + ".pdf")\n', 'val f = File("/data/$dir/r.$EXT")\n', 'val f = base.div("x.pdf")\n',
-                    'val f = x.div(2)\n', 'val f = x.div(n)\n', 'val st = MessagingStyle(chatPerson)\n', 'val f = File(dir, NAME)\n',
+                    'val f = x.div(2)\n', 'val f = x.div(n)\n', 'val st = MessagingStyle(myPerson)\n', 'val f = File(dir, NAME)\n',
                     'val f = File("/data/$dir/$EXT")\n', 'val f = File("/data/$dir/.$EXT")\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
         # Nested joins: no recursion error, read as unknown past the bound.
         self.assertIn(gate.UNKNOWN, gate.literal_text("(" * 500 + '"a"' + ' + "b")' * 500))
         self.assertEqual("ab", gate.literal_text("(" * 40 + '"a"' + ' + "b")' + ")" * 39))
+
+    def test_reverify_2(self):
+        for src in ('val f = base.div(other = "..")\n', 'val f = base.div(other = "")\n', 'val f = File("..$EXT")\n',
+                    'val f = File("$EXT..")\n', 'val f = File("""..$EXT""")\n',
+                    'val st = MessagingStyle(StringBuilder(Person.Builder()).build())\n',
+                    'val st = MessagingStyle(foo(Person.Builder(), child.name).build())\n',
+                    'val st = MessagingStyle(x.also { Person.Builder() }.build())\n', 'val st = MessagingStyle(chatPerson)\n',
+                    'val st = MessagingStyle(nickPerson)\n', 'val st = MessagingStyle(contactPerson)\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val f = base.div(other = "x.pdf")\n', 'val f = File("$EXT.pdf")\n', 'val f = File("a..$EXT")\n',
+                    'val st = MessagingStyle(androidx.core.app.Person.Builder().setName(getString(R.string.you)).build())\n',
+                    'val st = MessagingStyle(this.me)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

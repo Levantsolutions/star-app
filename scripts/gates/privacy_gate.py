@@ -641,6 +641,8 @@ LOCAL_SCRIPT = re.compile(r"""\s*(?:""" + LOCAL_LITERAL + r"""|(?:(?:rootProject
                           + LOCAL_LITERAL + r"""\s*\))\s*""")
 SCHEME = re.compile(r"""["']\s*[A-Za-z][\w+.\-]*\s*:|:\s*/\s*/""")
 LITERAL_JOIN = re.compile(r"""["']\s*\+\s*["']""")
+MAP_KEY = re.compile(r"""["']\s*to\s+""")  # after a map's `"from`: its value
+FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in code: how its value is given
 
 
 def strings_blank(code: str) -> str:
@@ -683,6 +685,20 @@ def strings_blank(code: str) -> str:
     return "".join(out)
 
 
+def _pairs(blank: str) -> dict:
+    """Each `(`, `[` or `{` in [blank] mapped to just past its closer, in one pass (re-verifier 2: a scan per
+    `apply(` to the file's end was quadratic); an unclosed one maps to len(blank)."""
+    out, stack = {}, []
+    for i, c in enumerate(blank):
+        if c in "([{":
+            stack.append(i)
+        elif c in ")]}" and stack:
+            out[stack.pop()] = i + 1
+    for i in stack:
+        out[i] = len(blank)
+    return out
+
+
 def _close_at(blank: str, at: int, opener: str, closer: str) -> int:
     """Just past the [closer] matching the [opener] at [at] in [blank], or len(blank)."""
     depth = 0
@@ -693,24 +709,26 @@ def _close_at(blank: str, at: int, opener: str, closer: str) -> int:
     return len(blank)
 
 
-def _argument(code: str, at: int, paren: bool) -> str:
+def _argument(code: str, at: int, paren: bool, blank: str | None = None, pairs: dict | None = None) -> str:
     """The argument that starts at [at]: to its closing parenthesis or the next top-level `,` ([paren]: [at] is just
     past a `(`, or after a named argument's `=` or `:`), or to its line's end, a `;` or a block's `}` (Groovy's `from 'x'`).
     Quotes are skipped, so a `)` in a string ends nothing."""
-    blank, depth = strings_blank(code[at:]), 0
-    for i, c in enumerate(blank):
+    if blank is None:
+        blank = strings_blank(code)
+    pairs = _pairs(blank) if pairs is None else pairs
+    i = at
+    while i < len(blank):  # a nested bracket is jumped over whole, so each argument is read once
+        c = blank[i]
         if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            if depth == 0:
-                return code[at:at + i]
-            depth -= 1
-        elif depth == 0 and (c == "," and paren or c in "\n;" and not paren):
-            return code[at:at + i]
+            i = pairs.get(i, len(blank))
+            continue
+        if c in ")]}" or c == "," and paren or c in "\n;" and not paren:
+            return code[at:i]
+        i += 1
     return code[at:]
 
 
-def _apply_regions(code: str, blank: str) -> list:
+def _apply_regions(code: str, blank: str, pairs: dict) -> list:
     """(start, end) of each `apply` statement in [code] (see APPLY_WORD), read on [blank]."""
     out = []
     for m in APPLY_WORD.finditer(blank):
@@ -718,18 +736,18 @@ def _apply_regions(code: str, blank: str) -> list:
         while k < len(blank) and blank[k] in " \t\r\n":
             k += 1
         if k < len(blank) and blank[k] == "<":
-            k = _close_at(blank, k, "<", ">")
+            k = _close_at(blank[:k + 200], k, "<", ">")  # a type argument: bounded, as `<` is also a comparison
             while k < len(blank) and blank[k] in " \t\r\n":
                 k += 1
         if k < len(blank) and blank[k] == "(":
-            end = _close_at(blank, k, "(", ")")
+            end = pairs[k]
             after = end
             while after < len(blank) and blank[after] in " \t\r\n":
                 after += 1
             if after < len(blank) and blank[after] == "{":  # a trailing lambda
-                end = _close_at(blank, after, "{", "}")
+                end = pairs[after]
         elif k < len(blank) and blank[k] == "{":
-            end = _close_at(blank, k, "{", "}")
+            end = pairs[k]
         else:  # Groovy's statement: to its line's end, and on while a line ends with `,`
             end = k
             while True:
@@ -747,26 +765,38 @@ def remote_script(code: str) -> list:
     """What [code] (a build script, comments blanked: `script_code`) applies a script from, when the gate cannot read
     it (see APPLY_WORD): each such argument, as written."""
     out, blank, applied = [], strings_blank(code), set()
-    for start, end in _apply_regions(code, blank):
-        for f in FROM_WORD.finditer(code, start, end):
-            applied.add(f.start())
-            at = f.end()
-            if blank[f.start()] == " ":  # string text: only a map's key, `"from" to x`
-                key = re.match(r"""["']\s*to\s+""", code[at:])
-                if not (code[f.start() - 1:f.start()] in "\"'" and key):
-                    continue
-                arg = _argument(code, at + key.end(), paren=True)
-            else:
-                rest = re.match(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""", code[at:])
-                if not rest:
-                    out.append(code[f.start():f.start() + 60].strip())  # a `from` the gate cannot read
-                    continue
-                arg = _argument(code, at + rest.end(), paren=rest.group(1) != "")
-            if not LOCAL_SCRIPT.fullmatch(arg):
-                out.append(arg.strip())
+    pairs = _pairs(blank)
+    # Whether each place is inside some `apply` statement, from the regions' starts and ends in one pass (regions nest;
+    # re-verifier 2: a scan per region was quadratic).
+    depth = [0] * (len(code) + 1)
+    for start, end in _apply_regions(code, blank, pairs):
+        depth[start] += 1
+        depth[end] -= 1
+    inside = 0
+    for i in range(len(code)):
+        inside += depth[i]
+        depth[i] = inside
+    for f in FROM_WORD.finditer(code):
+        if depth[f.start()] <= 0:
+            continue
+        applied.add(f.start())
+        at = f.end()
+        if blank[f.start()] == " ":  # string text: only a map's key, `"from" to x`
+            key = MAP_KEY.match(code, at)
+            if not (code[f.start() - 1:f.start()] in "\"'" and key):
+                continue
+            arg = _argument(code, key.end(), True, blank, pairs)
+        else:
+            rest = FROM_REST.match(code, at)
+            if not rest:
+                out.append(code[f.start():f.start() + 60].strip())  # a `from` the gate cannot read
+                continue
+            arg = _argument(code, rest.end(), rest.group(1) != "", blank, pairs)
+        if not LOCAL_SCRIPT.fullmatch(arg):
+            out.append(arg.strip())
     for f in FROM_CALL.finditer(code):
         if f.start() not in applied and blank[f.start()] != " ":
-            arg = _argument(code, f.end(), paren=bool(f.group(1)))
+            arg = _argument(code, f.end(), bool(f.group(1)), blank, pairs)
             if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
                 out.append(arg.strip())
     return list(dict.fromkeys(out))
