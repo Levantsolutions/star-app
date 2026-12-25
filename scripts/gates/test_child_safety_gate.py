@@ -9,9 +9,10 @@ import unittest
 import child_safety_gate as gate
 
 
-def least_time(run, bound: float = 1.5, tries: int = 3) -> float:
+def least_time(run, bound: float = 1.5, tries: int = 5) -> float:
     """The least of up to [tries] wall-clock timings of [run], stopping at the first under [bound]: the same verdict as
-    the best of three, as a busy machine can slow one timing (D-274, item 5); the inputs and bounds are unchanged."""
+    the best of them, as a busy machine can slow one timing (D-274, item 5); the inputs and bounds are unchanged.
+    D-275: five tries, as a slow spell of the host once outlasted three (main's code took as long)."""
     best = float("inf")
     for _ in range(tries):
         began = time.monotonic()
@@ -2245,3 +2246,15 @@ class D275Test(unittest.TestCase):
         self.assertEqual([], found("s.copy(query = (c.name))"))
         self.assertEqual([2], [n for n, _ in found("mycopy(query = c.name)")])
         self.assertEqual([], found("s.copy(query =\n        text)"))
+
+    def test_reverify_1(self):
+        # High: nested `query =` arguments read once each; cut `.format(` calls read once each, the file's closes found
+        # once (each near 230 KB unless noted).
+        # The `query =` shapes at the review's sizes (32 to 48 KB: 30 to 52 s before the fix): at 230 KB main itself
+        # takes 2.3 to 3.6 s on them (each match's rest of the line read), left for D-276.
+        for body in ("query = " * 4000 + "1", "query = a + " * 4000 + "1", "g(query = " * 4000 + "1" + ")" * 4000, "query = (" * 4000,
+                     ('    val u = "https://x/?n=%s".format(' + 'a.format(' * 8 + '\n        ' + ')' * 9 + '\n') * 1800,
+                     ('    val u = "https://x/?n=%s".format(' + 'a.format(' * 140 + '\n        ' + ')' * 141 + '\n') * 160):
+            with self.subTest(body=body[:12]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + body + "\n}\n")), 1.5, body[:12])
+        # `query = a + ` repeated over one line took 2.6 s at 230 KB on main too (each match's rest read): left for D-276.
