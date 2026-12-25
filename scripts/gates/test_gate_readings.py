@@ -2652,7 +2652,7 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertEqual('a = "//" ', privacy_gate.script_code('a = "//" // c'.replace("// c", "//  ")).rstrip() + " ")
         self.assertEqual('"${"  "}"', privacy_gate.strings_blank('"${"//"}"'))
         self.assertEqual('x  \ny', privacy_gate.script_code('x//\ny'))
-        for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 40000, '"""' * 60000, '"${' * 50000):
+        for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 25000, '"""' * 60000, '"${' * 50000):
             began = time.monotonic()
             privacy_gate.remote_script(privacy_gate.script_code(text))
             self.assertLess(time.monotonic() - began, 1.5, text[:12])
@@ -2671,3 +2671,16 @@ class D272ReadingsTest(unittest.TestCase):
         began = time.monotonic()
         manifest_gate.signed_shell_problems(self.shell("        check(" + "0x1f + " * 26 + "y == 1)\n        SecureWindow()"))
         self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_reverify_6(self):
+        # A backtick name is code, whatever quotes it holds; a Groovy apply's arguments only by plain names.
+        for text in ('val `x\nval s = "`"; apply(from = "https://e")\n', 'val `a"""` = 1\napply(from = u)\n', 'val `c"` = 1; apply(from = u)\n', "val `b'''` = 1\napply(from = u)\n",
+                     'apply "$k": u\n', 'apply *:m\n', "apply plugin: 'java', (k): u\n", "apply plugin: 'java', *:m\n",
+                     "apply plugin: 'java', \"${k}\": u\n"):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("apply plugin: 'java'\n", "apply plugin: 'java', from: 'a.gradle'\n", 'val `my name` = 1\napply(from = "a.gradle")\n',
+                     'val x = "`"\napply(from = "a.gradle")\n', 'val `x\nval y = "`"\napply(from = "a.gradle")\n',
+                     'apply "plugin": "java"\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))

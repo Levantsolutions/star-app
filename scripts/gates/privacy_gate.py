@@ -490,6 +490,10 @@ def _build_kinds(text: str) -> bytearray:
                     kinds[k] = ord("M")
             i = j
             continue
+        if c == "`":  # a backtick name is code, whatever it holds (re-verifier 6: ``val `a\"\"\"` = 1``)
+            j = text.find("`", i + 1, (text.find("\n", i) + 1 or n + 1) - 1)
+            i = j + 1 if j > 0 else i + 1
+            continue
         for q in ('"""', "\'\'\'", '"', "'"):
             if text.startswith(q, i):
                 kinds[i:i + len(q)] = b"Q" * len(q)
@@ -692,7 +696,9 @@ MAP_KEY = re.compile(r"""["']\s*(?:to(?![\w$])|:)""")  # after a map's `"from`: 
 FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in code: how its value is given
 # Groovy's `apply` statement takes named arguments only (`apply plugin: 'j'`, `apply from: x`), or is the plugins
 # block's `apply false`; any other value given (`apply m`, `apply c`) is a finding (re-verifier 5).
-GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"[\w$]+"|'[\w$]+')[ \t]*:|(?:true|false)(?![\w$])""")
+GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"\w+"|'[\w$]+')[ \t]*:|(?:true|false)(?![\w$])""")  # `"$k":` no name
+# A later argument not given by a plain name (re-verifier 6): `(k): u`, `*:m`, `"$k": u`.
+GROOVY_UNNAMED = re.compile(r""",\s*(?:\(|\*|"[^"\n]*\$)""")
 HIDDEN_APPLY = re.compile(r"""\.\s*(["'])apply\1|\binvokeMethod\s*\(\s*["']apply["']""")
 GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
 
@@ -787,7 +793,8 @@ def _apply_regions(code: str, blank: str, pairs: dict, given: list | None = None
             end = pairs[k]
         else:  # Groovy's statement: to its line's end, and on while a line ends with `,`
             end = continued[line_of(k)]
-            if k < len(blank) and (blank[k].isalnum() or blank[k] in "_$\"'[") and not GROOVY_NAMED.match(code, k):
+            if k < len(blank) and (blank[k].isalnum() or blank[k] in "_$\"'[*") and (
+                    not GROOVY_NAMED.match(code, k) or GROOVY_UNNAMED.search(code, k, end)):
                 given.append(m.start())  # `apply m`, `apply c`: a value given (re-verifier 5)
         out.append((m.start(), end))
     return out
