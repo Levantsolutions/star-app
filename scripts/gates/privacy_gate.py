@@ -783,8 +783,10 @@ def _apply_regions(code: str, blank: str, pairs: dict, given: list | None = None
         if code[i] in "\"\n$":
             after = i
         stop[i] = after
-    unnamed = [u.start() for u in GROOVY_UNNAMED.finditer(code) if blank[u.start()] == "," and (  # a comma in code
-               u.group()[-1] != '"' or code[stop[u.end()]:stop[u.end()] + 1] == "$")]
+    # Every comma counts, in a string too (re-verifier 7: the string reader does not know Groovy's slashy strings, so a
+    # comma it reads as text may be code): `k: "a, (b)"` is a false positive, accepted (fail closed).
+    unnamed = [u.start() for u in GROOVY_UNNAMED.finditer(code)
+               if u.group()[-1] != '"' or code[stop[u.end()]:stop[u.end()] + 1] == "$"]
 
     def unnamed_before(at: int, end: int) -> bool:
         i = bisect.bisect_left(unnamed, at)

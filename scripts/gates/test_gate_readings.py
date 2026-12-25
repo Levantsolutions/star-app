@@ -2676,11 +2676,13 @@ class D272ReadingsTest(unittest.TestCase):
         # A backtick name is code, whatever quotes it holds; a Groovy apply's arguments only by plain names.
         for text in ('val `x\nval s = "`"; apply(from = "https://e")\n', 'val `a"""` = 1\napply(from = u)\n', 'val `c"` = 1; apply(from = u)\n', "val `b'''` = 1\napply(from = u)\n",
                      'apply "$k": u\n', 'apply *:m\n', "apply plugin: 'java', (k): u\n", "apply plugin: 'java', *:m\n",
-                     "apply plugin: 'java', \"${k}\": u\n"):
+                     "apply plugin: 'java', \"${k}\": u\n", "apply a: /it's/, (k): 'u'\n", 'apply a: /"/, (k): \'u\'\n',
+                     "apply a: $/it's/$, (k): 'u'\n", "apply a: /it's/, *: m\n", 'apply a: /"/, "$k": \'u\'\n',
+                     "apply from: 'a.gradle', b: /'/, (k): 'u'\n", 'apply plugin: "java", k: "a, (b)"\n'):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
         for text in ("apply plugin: 'java'\n", "apply plugin: 'java', from: 'a.gradle'\n", 'val `my name` = 1\napply(from = "a.gradle")\n',
                      'val x = "`"\napply(from = "a.gradle")\n', 'val `x\nval y = "`"\napply(from = "a.gradle")\n',
-                     'apply "plugin": "java"\n', 'apply plugin: "java", "k": "$v"\n', 'apply plugin: "java", k: "a, (b)"\n'):
+                     'apply "plugin": "java"\n', 'apply plugin: "java", "k": "$v"\n'):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
