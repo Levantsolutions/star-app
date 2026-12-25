@@ -2369,3 +2369,7 @@ class D276Test(unittest.TestCase):
                     head + "a" * 1400 + '?n"' + ' + "a"' * 60 + ' + "me=%s", c.name\n'):
             with self.subTest(src=src[-40:]):
                 self.assertIn(2, self.lines(src))
+
+    def test_mutants_3(self):
+        # An unclosed cut `format(` with a separator but no `%` after it holds no format slot: no finding.
+        self.assertEqual([], self.lines('fun f() = format(\n "https://x/?a=1", x\n'))
