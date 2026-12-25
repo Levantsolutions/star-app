@@ -174,19 +174,25 @@ _SECURE_CALL = re.compile(r"(?<![\w.])SecureWindow\s*\(\s*\)")
 _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\$)\s*\Z")
 # A word that may leave the function before what follows it, at any depth (an inline `run`'s `return` leaves the
 # function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
+# A condition that holds no name, so it never changes (D-272; review 1 and re-verifier 1): literals of any kind
+# (strings blanked, chars, `null`, `1L`, `0x1`, `1e3`), operators, `in` ranges and the infix words.
+_NO_NAME = (r"(?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|null|in|or|and|xor|until|downTo|step)\b"
+            r"|\b(?:0[xXbB][0-9a-fA-F_]+|\d[\d_]*(?:[eE][+-]?\d+)?)[uU]?[lLfF]?\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*")
+_KOTLIN = r"(?:`?kotlin`?\s*\.\s*(?:`?system`?\s*\.\s*)?)?"
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
                      # and an endless loop (`while (true)`; one that breaks is read as endless too: fail closed).
-                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?`?(?:TODO|error|exitProcess)`?\s*\(|"
-                     # review 1: a check that always fails (`check(false)`, `require(false)`)
-                     r"(?:check|require)\s*\(\s*false\s*\)|"
-                     # D-272: a loop whose condition holds no name (`while (!false)`, `while (true && true)`, `(1 == 1)`).
-                     # Review 1: literals of any kind (`"" == ""` blanked, `'a'`, `1L`, `0x1`) and `in` ranges.
-                     r"while\s*\((?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|in)\b|\b(?:0[xXbB][0-9a-fA-F_]+|\d[\d_]*)"
-                     r"[uU]?[lLfF]?\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*\))"
+                     + _KOTLIN + r"`?(?:TODO|error|exitProcess)`?\s*\(|"
+                     # A check whose condition holds no name (`check(false)`, `require(value = !true)`, `check(1 == 2)`;
+                     # `check(true)` too, fail closed), and a not-null check of `null`.
+                     + _KOTLIN + r"`?(?:check|require)`?\s*\(\s*(?:value\s*=\s*)?" + _NO_NAME + r"[,)]|"
+                     + _KOTLIN + r"`?(?:check|require)NotNull`?\s*\(\s*(?:value\s*=\s*)?null\s*[,)]|"
+                     # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`).
+                     r"while\s*\(" + _NO_NAME + r"\))"
                      # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
-                     # `Runtime.getRuntime().halt(1)`, `r.exit(0)`, `Process.killProcess(pid)`; fail closed).
-                     r"|(?<![\w`])`?(?:exit|halt|killProcess|sendSignal)`?\s*\(")
+                     # `Runtime.getRuntime().halt(1)`, `r.exit(0)`, `Process.killProcess(pid)`, `Os.kill(pid, 9)`;
+                     # fail closed).
+                     r"|(?<![\w`])`?(?:exit|halt|killProcess|sendSignal|kill)`?\s*\(")
 # An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
 # the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")

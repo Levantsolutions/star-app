@@ -2323,13 +2323,12 @@ class D272ReadingsTest(unittest.TestCase):
                      'tasks.register<Copy>("c") { from(s + "://e/x") }\n',
                      'tasks.register<Copy>("c") { from("https\\u003A//e/x") }\n',
                      'tasks.register<Copy>("c") { from(uri("https://e/x")) }\n',
-                     'apply(from = "x.gradle", to = t)\n',
                      'apply(from = "a\\u002Fb")\n',
                      'p.apply { from("https://e/x") }\n',
                      'apply(from = "jar:file:/x!/y")\n'):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
-        for text in ('apply(from = "gradle/x.gradle")\n',
+        for text in ('apply(from = "gradle/x.gradle")\n', 'apply(from = "x.gradle", to = t)\n',
                      "apply from: 'gradle/x.gradle'\n",
                      'apply(from = file("gradle/x.gradle"))\n',
                      'apply(from = rootProject.file("gradle/x.gradle"))\n',
@@ -2446,3 +2445,55 @@ class D272ReadingsTest(unittest.TestCase):
                     self.assertIn(word, out)
         finally:
             palette_gate.subprocess.run, palette_gate.ROOT = saved
+
+    def test_reverify_1_every_from_in_an_apply_statement(self):
+        # Re-verifier 1: `from` after a newline, in any argument place, in any lambda or object given to `apply(`, a
+        # map's `"from" to`, Groovy's `from u`, a `}` in a template's code; a `from` the gate cannot read fails.
+        for text in ('apply(\n  from = "https://x/a.gradle"\n)\n',
+                     "apply(\n  from: 'https://x/a.gradle'\n)\n",
+                     'apply(\n  from = u)\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from(uri(u)) })\n',
+                     'apply(action = { from(uri(u)) })\n',
+                     'apply(object : Action<ObjectConfigurationAction> { override fun execute(a: ObjectConfigurationAction) { a.from(uri(u)) } })\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from("""$u""") })\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from(uri("jar:file:x.jar!/a.gradle")) })\n',
+                     'tasks.register<Copy>("c") { from(uri("data:x")) }\n',
+                     'apply(\n  plugin = "java",\n  from = "https://x"\n)\n',
+                     "apply plugin: 'java',\n      from: 'https://x/a.gradle'\n",
+                     'apply(to = f(a), from = u)\n',
+                     'apply(plugin = "a(b)", from = u)\n',
+                     'apply(mapOf("plugin" to "j", "from" to u))\n',
+                     'project.apply(mapOf("from" to u))\n',
+                     'apply { from u }\n',
+                     'apply {\n val s = "${"}"}"\n from(u) }\n',
+                     'p.apply {\n    from\n    (u)\n}\n',
+                     'apply { val f = from; f(u) }\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ('apply(\n  from = "gradle/x.gradle"\n)\n',
+                     'apply(plugin = "java")\n',
+                     'apply {\n    val s = "${"}"}"\n    from("gradle/x.gradle")\n}\n',
+                     'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") { from(file) }\n',
+                     'apply(mapOf("plugin" to "j", "from" to "gradle/x.gradle"))\n',
+                     'apply { description = "copied from x" }\n',
+                     'android { defaultConfig { it.apply { minSdk = 1 } } }\n',
+                     'apply plugin: \'java\'\ntasks.register<Copy>("c") { from(file) }\n',
+                     'x.apply { a = 1 }\nfrom(file)\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual('"${" "}" " "', privacy_gate.strings_blank('"${"}"}" "}"'))
+        self.assertEqual('"   " \'  \'', privacy_gate.strings_blank('"\\"}" \'\\}\''))
+
+    def test_reverify_1_exits(self):
+        for body in ('check(false, { "m" })', 'check(value = false)', 'kotlin.check(false)', 'kotlin.require(false)', '`check`(false)',
+                     '`require`(false)', 'checkNotNull(null)', 'requireNotNull(null)', 'check(!true)', 'check(1 == 2)',
+                     'while (null == null) { }', 'while (1e3 > 0) { }', 'while (true or true) { }', 'while (true and true) { }',
+                     'while (1 in 0 until 3) { }', 'Os.kill(Os.getpid(), 9)', '`kotlin`.error("x")', 'kotlin.`system`.exitProcess(0)'):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ('check(x)', 'check(x == 1)', 'checkNotNull(x)', 'while (i until 3 == x) { }', 'val killed = 1',
+                     'require(ok) { "m" }', 'requireNotNull(v, { "m" })', 'checkNotNull(nullable)'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))

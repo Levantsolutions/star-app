@@ -1774,7 +1774,7 @@ class D272Test(unittest.TestCase):
                 self.assertTrue(self.lines(src), src)
         for src in ('val st = NotificationCompat.MessagingStyle(me)\n', 'val st = MessagingStyle(getString(R.string.you))\n',
                     'val st = MessagingStyle(Person.Builder().setName(getString(R.string.you)).build())\n',
-                    'val st = MessagingStyle(self.user)\n', 'val st = MessagingStyle("You")\n',
+                    'val st = MessagingStyle(self.person)\n', 'val st = MessagingStyle("You")\n',
                     'val st = NotificationCompat.MessagingStyle.Message("a", 1L, me)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
@@ -1834,3 +1834,23 @@ class D272Test(unittest.TestCase):
         began = time.monotonic()
         gate.literal_text("(" * 20000 + '"."' + ")" * 20000)
         self.assertLess(time.monotonic() - began, 1.0)
+
+    def test_reverify_1_children_and_names(self):
+        head = "import java.nio.file.Paths\n"
+        for src in ('val f = File(pupil.name, EXT + ".")\n', 'val f = File(pupil.name, EXT + "")\n',
+                    head + 'val f = Paths.get(pupil.name, EXT + ".")\n', 'val f = base.resolve(EXT + ".")\n',
+                    'val f = File("/data/$dir/..$EXT")\n', 'val f = base.div("..")\n', 'val f = base.div(".$EXT")\n',
+                    'val f = base.div("")\n', 'val st = MessagingStyle(namePerson)\n', 'val st = MessagingStyle(childNamePerson)\n',
+                    'val st = MessagingStyle(user)\n', 'val st = MessagingStyle(c.user)\n', 'val st = MessagingStyle(USER)\n',
+                    'val st = MessagingStyle(StringBuilder(child.name).build())\n', 'val st = MessagingStyle(self.user)\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        # Accepted: a last part that may name nothing leaves a folder's value (no person's word) as the name.
+        for src in ('val f = File(pupil.name, EXT + ".pdf")\n', 'val f = File("/data/$dir/r.$EXT")\n', 'val f = base.div("x.pdf")\n',
+                    'val f = x.div(2)\n', 'val f = x.div(n)\n', 'val st = MessagingStyle(chatPerson)\n', 'val f = File(dir, NAME)\n',
+                    'val f = File("/data/$dir/$EXT")\n', 'val f = File("/data/$dir/.$EXT")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # Nested joins: no recursion error, read as unknown past the bound.
+        self.assertIn(gate.UNKNOWN, gate.literal_text("(" * 500 + '"a"' + ' + "b")' * 500))
+        self.assertEqual("ab", gate.literal_text("(" * 40 + '"a"' + ' + "b")' + ")" * 39))

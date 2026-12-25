@@ -411,6 +411,10 @@ def safe_path(expr: str) -> bool:
             end = slashes.pop()
         if ".." in (part(slashes[-1] + 1, end) if slashes else part(1 if not raw else 3, end)).split("/"):
             return False
+        # Re-verifier 1: a last part that may be `..` (`"$dir/..$EXT"`) fails. One that may name nothing
+        # (`"$dir/$EXT"`) leaves a folder's value as the name, which FOLDER_VALUE takes only with no person's word.
+        if slashes and any(_part_kind(x) == "above" for x in part(slashes[-1] + 1, end).split("/")):
+            return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
                    for m in found for v in template_values(m, expr))
@@ -1046,19 +1050,21 @@ def _outer_parens(expr: str) -> int:
     return low if depth == 0 else 0
 
 
-def literal_text(expr: str) -> str:
+def literal_text(expr: str, depth: int = 0) -> str:
     """The text of [expr] when it is string literals joined by `+` (`"." + ""`, a raw string, `"\\u002E"`,
     `"${"."}"`): escapes decoded, a template whose code is such a literal put in. A piece it cannot work out (a value,
     `$name`, `${if (a) "." else ""}`, an unknown escape) is `UNKNOWN`; an expression that is not such a literal at all
     is `UNKNOWN` (D-272)."""
     expr = expr.strip()
+    if depth > 50:  # re-verifier 1: nested joins recurse; a sink call is bounded long before this
+        return UNKNOWN
     k = _outer_parens(expr)
     expr = expr[k:len(expr) - k].strip() if k else expr
     if not expr:
         return UNKNOWN
     parts = plus_parts(expr)
     if len(parts) > 1:
-        return "".join(literal_text(p) for p in parts)
+        return "".join(literal_text(p, depth + 1) for p in parts)
     raw = expr.startswith('"""') and expr.endswith('"""') and len(expr) >= 6
     if raw:
         body = expr[3:-3]
@@ -1084,7 +1090,7 @@ def literal_text(expr: str) -> str:
         if c == "$":
             m = TEMPLATE.match(body, i)
             if m:
-                out.append(literal_text(m.group(1)) if m.group(1) is not None else UNKNOWN)
+                out.append(literal_text(m.group(1), depth + 1) if m.group(1) is not None else UNKNOWN)
                 i = m.end()
                 continue
         out.append(c)
@@ -1116,7 +1122,9 @@ def _part_kind(part: str) -> str:
 
 def _may_name_nothing(child: str, parts: list) -> bool:
     """[child], written as text, holds no part sure to name something (review 1: `"." + EXT`, `"$EXT."`)."""
-    return child.strip().lstrip("(").startswith('"') and all(_part_kind(p) == "empty" for p in parts)
+    # Text anywhere in it (re-verifier 1: `EXT + "."` too); a value alone (`NAME`) is judged as a name.
+    return (any(p.lstrip("(").startswith('"') for p in plus_parts(child))
+            and all(_part_kind(p) == "empty" for p in parts))
 
 
 def _child_problems(parent: str, children: list) -> list | None:
@@ -1159,6 +1167,17 @@ def _resolved(args):
     if args and (not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts)):
         return [f"file name that names no file, so the receiver is the name: {args[0]}"]
     return _file_name(0, "file name not from a fixed pattern")(args)
+
+
+def _div(args):
+    """`base.div(name)` (kotlin.io.path's `/`): a literal name that names no file or may be `..` leaves the receiver
+    as the name, a finding (re-verifier 1); any other argument is left as it is (a number's `div`). The operator form,
+    `base / name`, needs the `div` import, itself a finding."""
+    if len(args) == 1 and any(p.lstrip("(").startswith('"') for p in plus_parts(args[0])):
+        parts = child_parts(args[0])
+        if not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts):
+            return [f"path part that names no file, so the receiver is the name: {args[0]}"]
+    return []
 
 
 def _one_path(args):
@@ -1232,15 +1251,17 @@ def _message(args):
 def _messaging_style(args):
     """`MessagingStyle(user)`: a Person, its name judged where it is built (`setName`); the deprecated
     `MessagingStyle(CharSequence)` takes the user's name as text, judged as a notification's text (D-272). A value
-    passes as a Person when it is a plain name or property named as one (`me`, `you`, `self`, `user`, `...person`) or a
-    Person built in place (`... .build()`); anything else is text (fail closed)."""
+    passes as a Person when it is a plain name or property named as one (`me`, `you`, `self`, `...Person`, with no
+    personal word) or a Person built in place (`Person.Builder()...build()`); anything else is text (fail closed)."""
     if len(args) != 1 or FIXED_TEXT.match(args[0]):
         return []
     value = args[0].strip()
     last = value.rsplit(".", 1)[-1]
-    # Review 1: a Person by its name only (`me`, `self.user`, `chatPerson`), as any other name may be a String.
-    if value.endswith(".build()") or (re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", value)
-                                      and re.fullmatch(r"(?i)me|you|self|user|\w*person", last)):
+    # Review 1 and re-verifier 1: a Person by its name only (`me`, `you`, `self`, `chatPerson`) with no word that
+    # names a person's text (`namePerson`, `childPerson`, `user` may be a String), or one built in place.
+    if (value.endswith(".build()") and "Person.Builder(" in value) or (
+            re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", value) and re.fullmatch(r"me|you|self|\w*[pP]erson", last)
+            and not PERSONAL.search(last) and not PERSON_WORD.search(re.sub("(?i)person", "", last))):
         return []
     return [f"{NOTIFY_TEXT.format('MessagingStyle')}: {value}"]
 
@@ -1265,7 +1286,7 @@ CALL_SINKS = (
        for name in ("NotificationChannel", "NotificationChannelCompat.Builder")]
     + [(name, False, _two_part_file) for name in ("File", r"java\.io\.File")]
     + [(name, False, _one_path) for name in ("File", r"java\.io\.File")]
-    + [("resolve", True, _resolved), ("resolveSibling", True, _resolved)]
+    + [("resolve", True, _resolved), ("resolveSibling", True, _resolved), ("div", True, _div)]
     + [(name, False, _io_temp) for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile",
                                            r"kotlin\.io\.createTempFile")]
     + [("createTempFile", False, _bare_temp)]
