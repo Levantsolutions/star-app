@@ -653,7 +653,7 @@ def strings_blank(code: str) -> str:
     stack = []  # open strings' quotes, and "{" for a template's code inside one
     while i < n:
         c = code[i]
-        quote = stack[-1] if stack and stack[-1] != "{" else None
+        quote = stack[-1] if stack and stack[-1] not in ("{", "{{") else None  # re-verifier 3: `{{` is code too
         if quote:
             if quote != '"""' and c == "\\" and i + 1 < n:
                 out[i] = " "
@@ -728,9 +728,23 @@ def _argument(code: str, at: int, paren: bool, blank: str | None = None, pairs: 
     return code[at:]
 
 
+ARGUMENT_MAX = 2000  # a longer argument (an unclosed bracket runs to the file's end) is not read: a finding
+
+
 def _apply_regions(code: str, blank: str, pairs: dict) -> list:
     """(start, end) of each `apply` statement in [code] (see APPLY_WORD), read on [blank]."""
     out = []
+    # Where each line's statement ends: its own end, or a later line's while it ends with `,`; worked out once, from
+    # the last line back (re-verifier 3: a scan per `apply` over the lines after it was cubic).
+    starts = [0] + [m.end() for m in re.finditer("\n", blank)]
+    ends = [s - 1 for s in starts[1:]] + [len(blank)]
+    continued = ends[:]
+    for n in range(len(ends) - 2, -1, -1):
+        if blank[starts[n]:ends[n]].rstrip().endswith(","):
+            continued[n] = continued[n + 1]
+
+    def line_of(at: int) -> int:
+        return bisect.bisect_right(starts, at) - 1
     for m in APPLY_WORD.finditer(blank):
         k = m.end()
         while k < len(blank) and blank[k] in " \t\r\n":
@@ -749,14 +763,7 @@ def _apply_regions(code: str, blank: str, pairs: dict) -> list:
         elif k < len(blank) and blank[k] == "{":
             end = pairs[k]
         else:  # Groovy's statement: to its line's end, and on while a line ends with `,`
-            end = k
-            while True:
-                line_end = blank.find("\n", end)
-                line_end = len(blank) if line_end < 0 else line_end
-                end = line_end
-                if end >= len(blank) or not blank[k:end].rstrip().endswith(","):
-                    break
-                end += 1
+            end = continued[line_of(k)]
         out.append((m.start(), end))
     return out
 
@@ -792,13 +799,13 @@ def remote_script(code: str) -> list:
                 out.append(code[f.start():f.start() + 60].strip())  # a `from` the gate cannot read
                 continue
             arg = _argument(code, rest.end(), rest.group(1) != "", blank, pairs)
-        if not LOCAL_SCRIPT.fullmatch(arg):
-            out.append(arg.strip())
+        if len(arg) > ARGUMENT_MAX or not LOCAL_SCRIPT.fullmatch(arg):
+            out.append(arg.strip()[:120])
     for f in FROM_CALL.finditer(code):
         if f.start() not in applied and blank[f.start()] != " ":
             arg = _argument(code, f.end(), bool(f.group(1)), blank, pairs)
-            if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
-                out.append(arg.strip())
+            if len(arg) > ARGUMENT_MAX or SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):  # too long: unread
+                out.append(arg.strip()[:120])
     return list(dict.fromkeys(out))
 
 

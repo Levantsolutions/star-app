@@ -2520,3 +2520,25 @@ class D272ReadingsTest(unittest.TestCase):
             privacy_gate.remote_script(privacy_gate.script_code(text))
             self.assertLess(time.monotonic() - began, 1.5, text[:20])
         self.assertTrue(privacy_gate.remote_script("apply {" * 50 + 'from(u)' + "}" * 50))
+
+    def test_reverify_3(self):
+        # A brace in a template's code blanked the rest of the file; a value given to `apply(` is the plugin reader's.
+        for text in ('val t = "${a.map { it }}"\napply from: "https://e/x"\n', 'val t = "${a.map { it }}"\np.apply { from("https://e/x") }\n',
+                     'val t = """${f { 1 }}"""\napply(from = "https://e/x")\n', 'apply plugin: "j",\n   from: u\n',
+                     'from("a" (' + "x" * 3000):
+            with self.subTest(text=text[:40]):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        self.assertEqual([], privacy_gate.remote_script('val t = "${a.map { it }}"\napply(from = "gradle/x.gradle")\n'))
+        self.assertTrue(privacy_gate.script_plugins("val a = Action<ObjectConfigurationAction> { from(uri(u)) }\napply(a)\n", {})[1])
+        for text in ("apply from: u,\n" * 8000, "apply x,\n" * 8000, 'from("a" (' * 8000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+        for body in ("checkNotNull(null as List<String>?)", "(null as Map<String, Int>?)!!", "checkNotNull(null as? String)"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for lead in ("val y = null as /*" + " " * 32000 + "*/ String?", "val y = null as" + "\n" * 32000 + " String?"):
+            began = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell("        " + lead + "\n        SecureWindow()"))
+            self.assertLess(time.monotonic() - began, 1.5)
