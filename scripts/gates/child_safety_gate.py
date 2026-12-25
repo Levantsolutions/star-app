@@ -1482,7 +1482,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
             elif not args.cut:
                 out += judge(args)
     in_copy, read_to, first = copy_args(plain), -1, None
-    for m in QUERY_EQ.finditer(line):
+    for m in QUERY_EQ.finditer(line) if "query" in line else ():  # D-278 (item 2): each pattern needs its word
         bad = []
         if first is None:  # D-276 (item 1): the rest of the line read once, from the first `query =` (each match's
             first = m.end()  # own rest had been read: quadratic); every later one's rest is part of it
@@ -1496,7 +1496,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
         out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
-    for m in PATH_ID.finditer(line):
+    for m in PATH_ID.finditer(line) if "pathId" in line else ():
         if bad_url_value(m.group(1).strip()):
             out.append(f"URL path value that is not an id: {m.group(1).strip()}")
     return sorted(set(out))
@@ -1584,7 +1584,10 @@ QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
 QUERY_GOES_ON = re.compile(r"\s*(?:\??\.|!!|\+|\?:|as\b)")  # a line going on with the expression before it (D-277)
 
 
-SEP_FIRST = re.compile(r"[?&\\$]")  # the first character of any URL_SEP
+# A separator a key may run over (D-278, item 2): an escaped `?` or `&` (`\\?`, inside a `\\.` piece), one that starts a
+# piece (`\\u003f`, `\\u0026`), and a template piece with a `?`, `&` or `\\` in it (`${"?"}`, `${a?.b}`). Each `${` is read
+# to the next `$` at most (linear).
+CROSSABLE = re.compile(r"\\[?&]|\\u003[fF]|\\u0026|\$\{(?:[^}$\n?&\\]|\$(?!\{))*[?&\\]")
 SEP_AT = re.compile(URL_SEP)
 KEY_PIECE = re.compile(_KEY_PIECE)
 
@@ -1596,26 +1599,48 @@ def sep_led(pattern, text: str, start: int = 0):
     separator's match fails, every place its key could go on to in that run (each piece's end) is a key start that fails
     too: a key from there would be the end of the failed one's key, so that one would have matched. A separator whose
     key starts at such a place is not tried; each place is marked once."""
-    dead, k = set(), start
-    for c in SEP_FIRST.finditer(text, start):
-        p = c.start()
+    first = SEP_AT.search(text, start)  # D-278 (item 2): none on most lines, found at C speed
+    if not first:
+        return iter(())
+    if not CROSSABLE.search(text, first.start()):
+        # D-278 (item 2): with no separator a key may run over (`CROSSABLE`), every separator is a bare `?` or `&`, no
+        # key piece (`?` and `&` are no key characters, nor in a join), so each separator's key run ends before the next:
+        # the scan is linear, at C speed.
+        return pattern.finditer(text, first.start())
+    return _sep_led(pattern, text, first.start())
+
+
+def _sep_led(pattern, text: str, start: int):
+    """`sep_led`'s reading of a [text] whose key pieces may hold a separator, from its first one at [start]. Each of
+    [pattern]'s ways after the separator (`SEP_LED_WAYS`) is tried as its own pattern, with its own dead key starts, its
+    pieces those its key is made of (D-278, item 3: a key of URL_KEY goes on over joined literals, `"\\u003fa" + ...`,
+    so its dead starts are marked over the joins too; it had been read on to the line's end from each separator)."""
+    ways = SEP_LED_WAYS.get(pattern, ((pattern, KEY_PIECE),))
+    dead = [set() for _ in ways]
+    k = start
+    # Separators found in one scan (D-278, item 2): one inside a template's (`${"?"}`) is not found, and none could
+    # start a match: a quote and the template's `}` follow it.
+    for sep in SEP_AT.finditer(text, start):
+        p = sep.start()
         if p < k:
             continue
-        sep = SEP_AT.match(text, p)
-        if not sep or sep.end() in dead:
-            continue
-        m = pattern.match(text, p)
+        b, m = sep.end(), None
+        for (way, pieces), gone in zip(ways, dead):  # in the pattern's order: its match is the first way's that matches
+            if b in gone:
+                continue
+            m = way.match(text, p)
+            if m:
+                break
+            d = b
+            while d not in gone:
+                gone.add(d)
+                piece = pieces.match(text, d)
+                if not piece:
+                    break
+                d = piece.end()
         if m:
             yield m
             k = max(m.end(), p + 1)
-            continue
-        b = sep.end()
-        while b not in dead:
-            dead.add(b)
-            piece = KEY_PIECE.match(text, b)
-            if not piece:
-                break
-            b = piece.end()
 
 
 def sep_search(pattern, text: str, start: int = 0):
@@ -1630,6 +1655,8 @@ def url_text_starts(line: str, plain: str) -> list:
     quote comes before it on the line (the string opened on a line before: a raw string, or a template's code over
     lines), read as one quote standing for the string's opening before the line. Its values are read from there to the
     line's end."""
+    if not SEP_AT.search(line):
+        return []  # D-278 (item 2): both patterns start with a separator; a line with none is passed at C speed
     starts, last, k = set(), -1, 0  # [last]: the last quote in [plain] before [k], found in one pass over the line
     for m in sep_led(URL_TEXT, line):
         # The `?` or `&` and the `=` are string text; a key may be a template, whose code is not (D-247, item 2).
@@ -1672,9 +1699,16 @@ def appended_at_quotes(text: str, start: int, skip_inside: bool = False):
     end) is not tried, as its match, if any, is this quote's, or none. [skip_inside]: a quote inside the last match is
     not tried (`query_rest_values`)."""
     skip, matched_to = set(), -1
+    escaped = text.find('\\"', start) >= 0  # D-278 (item 2): with no `\"`, no quote is skipped: no key run is walked
     for q in _FIRSTS['"'].finditer(text, start):
         i = q.start()
-        if i in skip or skip_inside and i < matched_to:
+        if skip_inside and i < matched_to or escaped and i in skip:
+            continue
+        if not escaped:
+            m = APPENDED.match(text, i)
+            if m:
+                matched_to = m.end()
+                yield m
             continue
         b, inner = i + 1, []
         while True:  # this quote's key run (each run read once: its escaped quotes are skipped, its last read to its end)
@@ -1774,6 +1808,20 @@ def key_at_end(text: str) -> bool:
 URL_PCT = r"(?:%|\\u0025|\$\{\s*[\"'](?:%|\\u0025)[\"']\s*\})"
 FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + URL_PCT)
 PCT_ANY = re.compile(URL_PCT)
+# D-278 (item 5, on main, fail open): a template before a key, its `=` and a `%` (`${Q}name=%s`), in a format call cut
+# over lines: the template may give the separator, so it is read as a slot (fail closed). Its key holds no `$`, and a
+# template's code no `$`, so each `$` is read on to the next at most (linear).
+TEMPLATE_SLOT = re.compile(r"\$(?:\{[^}$\n]*\}|" + NAME + ")(?:" + KEY_CHARS + r'|"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*")*'
+                           + URL_EQ + URL_PCT)
+# D-278 (item 3): each separator-led pattern's ways after its separator, in its order, each with the pieces its key is
+# made of: a key's dead starts (`_sep_led`) are marked over those pieces. A way of URL_TEXT ending `()` gives an empty
+# group 1, as URL_TEXT's match by that way gives none (`url_text_starts` reads it as false either way).
+URL_KEY_PIECE = re.compile(r"(?:" + _KEY_PIECE + r'|"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*")')
+SEP_LED_WAYS = {
+    URL_TEXT: ((re.compile(URL_SEP + URL_KEY + URL_EQ + "()"), URL_KEY_PIECE),
+               (re.compile(URL_SEP + "(?:" + LITERAL_KEY + r')?("+\s*(?:\+|\.\s*plus\s*\())'), KEY_PIECE)),
+    FORMAT_SLOT: ((FORMAT_SLOT, URL_KEY_PIECE),),
+}
 
 
 JOIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\()\s*$")
@@ -1848,8 +1896,9 @@ TEMPLATE_OPEN = re.compile(r"\$\{")
 NEWLINE = re.compile(r"\n")
 PLUS_CALL = re.compile(r"\.\s*plus\s*\(")
 LEAD_JOIN = re.compile(r"\s*(?:\+|\.\s*plus\s*\()?\s*")
-FORMAT_LEADS = re.compile(r"\s*\.\s*format\s*\(")
-FORMAT_WORD_LEADS = re.compile(r"\s*format\s*\(")
+# D-278 (item 4): a generic call too (`.format<String>(`), on the next line or after a dot ending the line.
+FORMAT_LEADS = re.compile(r"\s*\.\s*format(?:\s*<[^<>()\n]*>)?\s*\(")
+FORMAT_WORD_LEADS = re.compile(r"\s*format(?:\s*<[^<>()\n]*>)?\s*\(")
 KEY_LEADS = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="(?:' + URL_KEY + ")?" + URL_EQ + ")")
 
 
@@ -1892,6 +1941,15 @@ def format_values(given: list) -> list:
 
 
 NAMED_ARGUMENT = re.compile(r"\s*[A-Za-z_]\w*\s*=(?!=)\s*")
+
+
+def string_format_given(args: list) -> list:
+    """What a `String.format(` call gives its format, read by `format_values`: after a literal first (the format), or
+    after a locale and the format. D-278 (item 1, on main, fail open): a named first argument (`format = "...?name=%s"`)
+    is neither, so every argument is given: the format's own text is judged by its templates (fail closed)."""
+    if args and NAMED_ARGUMENT.match(args[0]):
+        return list(args)
+    return args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
 
 
 # D-277 (item 7): a generic call too (`format<String>(`).
@@ -1948,14 +2006,20 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     closes_all = None  # the file's parenthesis closes, found once when a cut `.format(` needs them
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
+        if not line.strip():  # D-278 (item 2): a blank line (or a comment's) holds nothing read here, and no chain goes
+            offset += len(line) + 1  # on to it (`continued` keys only code lines), so it is passed at once
+            continue
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in (url_text_starts(line, line_plain) if line_starts is None else line_starts[n - 1])]
-        starts += [m.end() for m in QUERY_EQ.finditer(line)]
+        has_query = "query" in line  # D-278 (item 2): each `query =` pattern needs the word
+        starts += [m.end() for m in QUERY_EQ.finditer(line)] if has_query else []
         origin, before, scope, passed = continued.get(n - 1, (None, None, None, False))
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
-        join_m = join = sep_search(URL_JOIN_AT_END, line)
+        # D-278 (item 2): each pattern searched only where the line ends as its match must (a quote, `+` or `(`; a dot).
+        ends_with = line.rstrip()[-1:]
+        join_m = join = sep_search(URL_JOIN_AT_END, line) if ends_with in ('"', "+", "(") and ends_with else None
         join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
-        dot_m = dot = sep_search(URL_DOT_AT_END, line)  # `"...?n".` then `plus(...)` on the next line
+        dot_m = dot = sep_search(URL_DOT_AT_END, line) if ends_with == "." else None  # `"...?n".` then `plus(...)`
         dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
         heads = starts + [m.start() for m, ok in ((join_m, join), (dot_m, dot)) if ok]
         k_next = nexts[n]
@@ -2031,7 +2095,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 if inner and not joined and not WHOLE_LITERAL.fullmatch(inner) and not LITERAL_THEN_PLUS.match(inner) \
                         and bad_url_value(inner):
                     out.append((n, URL_PROBLEM.format(inner)))
-            k = k_next if sep_search(FORMAT_SLOT, line, start) else None
+            # D-278 (item 2): searched once a line, and only where a `%` may be written (`%`, `\u0025`, `${"%"}`).
+            slot = ("%" in line or "u0025" in line) and sep_search(FORMAT_SLOT, line, start)
+            k = k_next if slot else None
             dot_cut = k is not None and line_plain.rstrip().endswith(".") and FORMAT_WORD_LEADS.match(code_lines[k])
             if k is not None and (FORMAT_LEADS.match(code_lines[k]) or dot_cut):  # (c) `.format(` on the next line (D-271)
                 # D-276: or the dot ending this line (`"...?name=%s".` then `format(c.name)`).
@@ -2039,7 +2105,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 given = [a for args in methods(nxt, FORMAT_NAME, nxt_plain) for a in args]
                 values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
-            if sep_search(FORMAT_SLOT, line, start):  # (c)
+            if slot:  # (c)
                 # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
                 closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
@@ -2050,7 +2116,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     if args.too_long or TOO_LONG in args:
                         given += list(args)
                         continue
-                    given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
+                    given += string_format_given(args)
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
@@ -2083,8 +2149,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
         last_query = None
-        for last_query in QUERY_EQ.finditer(line):
-            pass
+        for q_m in QUERY_EQ.finditer(line) if has_query else ():
+            if line_plain[q_m.start()] != " ":  # D-278 (item 6): in code, not string text (`"where query = title"`)
+                last_query = q_m
         if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
             # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`
             # then `.name`): read with the next line joined, as one line (fail closed).
@@ -2095,7 +2162,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 lead = len(nxt) - len(nxt.lstrip())
                 joined, joined_plain = line + " " + nxt[lead:], line_plain + " " + nxt_plain[lead:]
                 out += [(n, URL_PROBLEM.format(v)) for v in query_value(joined, joined_plain, q)]
-        if QUERY_AT_END.search(line):
+        if has_query and QUERY_AT_END.search(line):
             k = k_next
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
@@ -2117,11 +2184,10 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue  # one line: (c) reads it; unclosed or too long: no Kotlin that compiles, or a sink's bound
         joined, joined_plain = code[s:end].replace("\n", " "), plain[s:end].replace("\n", " ")
         read_to = end
-        if not sep_search(FORMAT_SLOT, joined):
+        if not sep_search(FORMAT_SLOT, joined) and not TEMPLATE_SLOT.search(joined):
             continue
         args = next(iter(calls(joined, r"String\.format", joined_plain)), None) or []  # the outer call only
-        given = args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
-        values = format_values(given)
+        values = format_values(string_format_given(args))
         n = bisect.bisect_right(line_starts_at, s)  # D-276: found by bisection (a count from the start per call)
         out += [(n, URL_PROBLEM.format(v)) for v in values if v.strip() and bad_url_value(v)]
     # (h) D-276 (item 2): any other `format(` call, bare or after a dot, cut over lines with a format slot anywhere in
@@ -2155,10 +2221,31 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue
         read_to = end
         joined, joined_plain = code[word:end].replace("\n", " "), plain[word:end].replace("\n", " ")
-        if not sep_search(FORMAT_SLOT, joined):
+        # D-278 (item 5): a dot call's receiver on its line before the dot holds the format (`"${Q}name=%s".format(`).
+        receiver = m.group().startswith(".") and TEMPLATE_SLOT.search(
+            code, max(line_starts_at[bisect.bisect_right(line_starts_at, word) - 1], word - CUT_CALL_MAX), m.start())
+        if not sep_search(FORMAT_SLOT, joined) and not TEMPLATE_SLOT.search(joined) and not receiver:
             continue
         args = next(iter(calls(joined, FORMAT_NAME, joined_plain)), None) or [TOO_LONG]
         n = bisect.bisect_right(line_starts_at, word)
+        if "<" in m.group() and args != [TOO_LONG]:
+            # D-278 (item 4): a `format<T>(` call, no call to main (D-277 item 7 reads it), keeps the finding of a bare
+            # `format(` call given to it on a later line at that call's line, as main had it (one level: the cost of
+            # one more split of the call's text).
+            opened_at = m.end() - 1 - word
+            at_args = [opened_at + 1] + [k + 1 for k in paren_commas(joined_plain).get(opened_at, ())]
+            kept = []
+            for a, at in zip(args, at_args):
+                at += len(joined[at:]) - len(joined[at:].lstrip())
+                inner = FORMAT_CALL.match(joined_plain, at) if joined.startswith("format", at) else None
+                if inner and "\n" in plain[word:word + at]:
+                    given = next(iter(calls(joined[at:at + len(a)], FORMAT_NAME, joined_plain[at:at + len(a)])), None)
+                    k = bisect.bisect_right(line_starts_at, word + at)
+                    out += [(k, URL_PROBLEM.format(v)) for v in format_values(list(given or [a]))
+                            if v.strip() and bad_url_value(v)]
+                else:
+                    kept.append(a)
+            args = kept
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
     return out
 

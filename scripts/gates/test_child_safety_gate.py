@@ -2467,3 +2467,75 @@ class D277Test(unittest.TestCase):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
                 self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
         self.assertEqual([], self.lines('fun format(a: String = "https://x/?a=%s",\n  b: Int) = a\n'))
+
+
+class D278Test(unittest.TestCase):
+    """D-278: the gates' items left by D-277; each with a person's value and an id twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_named_format_first_in_string_format(self):
+        # Item 1 (medium, on main, fail open): `format = "...?name=%s"` first in a `String.format(`, cut or on one line.
+        for form in ('val u = String.format(\n format = "https://x/?name=%%s", c.%s)',
+                     'val u = String.format(\n format = "https://x/?name=\\u0025s", c.%s)',
+                     'val u = String.format(\n    format = "https://x/?name=%%s",\n    c.%s)',
+                     'val u = String.format(format = "https://x/?name=%%s", c.%s)',
+                     'val u = String.format(format = "https://x/?name=\\u0025s", c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+
+    def test_timing_shapes_left_by_d277(self):
+        # Item 2: shapes D-277 made slower, each at about 230 KB (the bounds and inputs as they were).
+        n = 230000
+        for body in ('val u = "' + "?a" * (n // 2) + '"', 'val u = "' + '?\\"' * (n // 3) + '=" + x',
+                     'api.call(query = "' + '\\"' * (n // 2) + '=" + x)'):
+            with self.subTest(body=body[:16]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n    " + body + "\n}\n")), 1.5, body[:16])
+
+    def test_keys_joined_over_literals_read_in_linear_time(self):
+        # Item 3 (speed, on main): a key joined on over literals with an escaped separator, read on from each one
+        # (`"\\?a" + ...`: 6.5 s at 40 KB; `"\\u003fa" + ...`: 5.7 s at 40 KB on main), each at about 230 KB.
+        n = 230000
+        for unit in ('"\\?a" + ', '"\\u003fa" + ', '"${"?"}a" + ', '"\\u0026a" + '):
+            for head in ("", '"%s" + '):
+                body = "val u = " + head + unit * (n // len(unit)) + "x"
+                with self.subTest(body=(head + unit)[:16]):
+                    self.assertLess(least_time(lambda: gate.check_source("fun f() {\n    " + body + "\n}\n")), 1.5)
+        # Still read: a key joined over literals, then its value.
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "\\u003fa" + "\\u003fb" + "c=" + c.name\n}\n'))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "?a" + "b=%s".format(c.name)\n}\n'))
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = "\\u003fa" + "\\u003fb" + "c=" + c.id\n}\n'))
+
+    def test_generic_format_leading_a_line(self):
+        # Item 4 (low): `.format<T>(` on the next line, or `format<T>(` after a dot ending the line.
+        for form in ('val u = "https://x/?name=%%s"\n        .format<String>(c.%s)',
+                     'val u = "https://x/?name=%%s".\n        format<String>(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+        # A bare `format(` given to a `format<T>(` on a later line: its finding at its own line, as on main.
+        found = self.found('fun f(c: C) {\n    val u = format<String>(\n x, format(\n "?a=%s", c.name))\n}\n')
+        self.assertIn((3, gate.URL_PROBLEM.format("c.name")), found)
+        self.assertNotIn(2, [n for n, p in found if "c.name" in p])
+        self.assertEqual([], [p for _, p in self.found('fun f(c: C) {\n    val u = format<String>(\n c.id, format(\n "?a=%s", c.id))\n}\n')])
+
+    def test_template_separator_in_a_cut_format(self):
+        # Item 5 (low, on main): a separator given by a constant template (`${Q}name=%s`), fail closed.
+        for form in ('val u = format(\n "https://x/${Q}name=%%s", c.%s)', 'val u = String.format(\n "https://x/${Q}name=%%s", c.%s)',
+                     'val u = format(\n "https://x/$Q" + "name=%%s", c.%s)', 'val u = format(\n "https://x/$Q" +\n "name=%%s", c.%s)',
+                     'val u = "https://x/${Q}name=%%s".format(\n c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([3], self.lines('const val Q = "?"\nfun f(c: C) {\n    ' + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines('const val Q = "?"\nfun f(c: C) {\n    ' + form % "id" + "\n}\n"))
+        # Linear: a run of templates in a cut call.
+        text = "val u = format(\n" + '"' + "$a" * 700 + '=%s", x)\n'
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text * (230000 // len(text)) + "}\n")), 1.5)
+
+    def test_query_in_string_text_is_no_argument(self):
+        # Item 6 (low, fail closed): a `query =` in string text before a chained line is no `query =` argument.
+        self.assertEqual([], self.lines('fun f(c: C) {\n    api.call(x = "query = " + c\n        .name)\n}\n'))
+        self.assertEqual([], self.lines('fun f() {\n    val r = db.find(query = "where query = x"\n        .first())\n}\n'))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = c\n        .name)\n}\n'))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(x = "a", query = c\n        .name)\n}\n'))
