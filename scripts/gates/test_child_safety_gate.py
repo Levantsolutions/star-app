@@ -1884,7 +1884,12 @@ class D273Test(unittest.TestCase):
              '"https://e/x?id=1\\u0026name=${c.%s}"', '"https://e/x?name\\u003D${c.%s}"', '"https://e/x?name\\u003d${c.%s}"',
              '"https://e/x?na" + "me=${c.%s}"', '"https://e/x?na" + "me=" + c.%s', '"https://e/x?na".plus("me=${c.%s}")',
              '"https://e/x?na" + ("me=${c.%s}")', '"https://e/x?na" +\n    "me=${c.%s}"', '"https://e/x?a" + "b" + "c=${c.%s}"',
-             '"https://e/x?na\\nme=${c.%s}"')
+             '"https://e/x?na\\nme=${c.%s}"',
+             # review 1
+             '"https://e/x?name" + "=" + c.%s', '"https://e/x?" + "name" + "=" + c.%s', '"https://e/x?name" +\n "=${c.%s}"',
+             '"https://e/x?na".plus(\n "me=${c.%s}")', '"https://e/x?" +\n "na" +\n "me=${c.%s}"',
+             '"https://e/x?na" + "me".plus("=") + c.%s', '"https://e/x?na" + \'m\' + "e=${c.%s}"',
+             '"https://e/x${"?"}" +\n "name=${c.%s}"', '"x\\u0026name=${c.%s}"')
 
     def test_a_url_key_spelled_another_way_is_read(self):
         for form in self.FORMS:
@@ -1898,6 +1903,10 @@ class D273Test(unittest.TestCase):
         self.assertTrue(self.lines('val u = "https://e/x${"?"}id=${c.id}"\n'))
         self.assertTrue(gate.key_at_end('"?name\\u003D"'))
         self.assertFalse(gate.key_at_end('"?name\\u003E"'))
+        self.assertFalse(gate.key_at_end('"?a\\u003Dxyzxyz"'))
+        self.assertIn("c.name", " ".join(p for _, p in self.found('val u = "https://e/x?name${"="}${c.name}"\n')))
+        # A key holding a template of `$` (D-272's form) is still read.
+        self.assertEqual([1], self.lines('val u = "https://e/x?${"$"}name=${c.name}"\n'))
 
     def test_an_unclosed_or_long_template_in_url_text_is_a_finding(self):
         self.assertIn("not closed", " ".join(p for _, p in self.found('val u = "https://e/x?a=${\n')))
@@ -1909,7 +1918,9 @@ class D273Test(unittest.TestCase):
     def test_the_url_readers_stay_linear(self):
         for text in ('"?a=${' * 20000, '"?${' * 20000, '"?a${' * 20000, '"?${?' * 20000, '"?' + "${a" * 20000,
                      '"?na" + "' * 20000, '"a" + ' * 20000, '"?a=${"' + "?a${\n" * 20000, '"?' + '" + "a' * 20000,
-                     '"?a=' + "${x}" * 20000 + '"', '"?a=${' + "${" * 40000 + "}", '"\\u003F' * 20000):
+                     '"?a=' + "${x}" * 20000 + '"', '"?a=${' + "${" * 40000 + "}", '"\\u003F' * 20000,
+                     '"?" + ' + '"a" + ' * 20000, '"https://e/x?" +\n    "a=' + "${" * 40000 + '"',
+                     '"?" +\n' + '"\\u003Fa" +\n' * 20000 + '"b=${c.name}"', '"?" +\n' + '"a" +\n' * 20000):
             with self.subTest(text=text[:12]):
                 began = time.monotonic()
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")

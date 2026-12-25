@@ -182,7 +182,7 @@ _NO_NAME = (r"(?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|null|in|or|and|xor|until|d
 # `null`, in parentheses (`(null)`), blanks around it. A cast of it (`null as T`) is read on its own below.
 _NULL = r"[\s(]*null[\s)]*"
 # A cast or a type test after a condition that holds no name (D-273), and where such a check's argument ends.
-_CAST = r"(?<![\w$])(?:as|is)(?![\w$])"
+_CAST = r"(?:as|is)(?![\w$])"  # after _NO_NAME, which ends before any word
 _END = r"(?:[,)]|" + _CAST + ")"
 _KOTLIN = r"(?:`?kotlin`?\s*\.\s*(?:`?system`?\s*\.\s*)?)?"
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
@@ -200,7 +200,11 @@ _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|
                      # `null!!`, `(null)!!`; and `null` cast to any type, wherever it stands (D-273: `null as String`
                      # throws, `(null as String?)?.length!!` leaves by `!!`, so every cast of `null` is read as an exit;
                      # `listOf(null as String?)` and `(null as String?) ?: x` too, accepted, fail closed)
-                     + r"(?<![\w.])null[\s)]*(?:!!|as(?![\w$]))|"
+                     + r"(?<![\w.])null[\s)]*(?:!!|as(?![\w$])|\??\.)|"  # a call on `null` too (review 1: `null.let`)
+                     # A check of `false && ...` (review 1), and a division or remainder by a literal zero (fail closed:
+                     # `1.0 / 0` does not throw).
+                     + _KOTLIN + r"`?(?:check|require)`?\s*\((?:\s*value\s*=)?[\s(]*(?:false|!\s*true)\s*&&|"
+                     + r"[/%]\s*\(*\s*0+[lLuU]*(?![\w.])|"
                      # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`), also
                      # one cast or tested after it (D-273: `while (true as Boolean)`).
                      r"while\s*\(" + _NO_NAME + r"(?:\)|" + _CAST + r"))"

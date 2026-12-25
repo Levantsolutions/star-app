@@ -2787,3 +2787,37 @@ class D273ReadingsTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+
+    def test_review_1(self):
+        # A slashy string after any reserved word (`foo.static /a\/*/`), a member by an expression, a script run
+        # without `apply`, a URL opened.
+        hidden = "def foo = [:]\nfoo.%s /a\\/*/\napply from: 'https://e/x'\ndef z = '*/'\n"
+        for word in ("static", "final", "public", "int", "void", "super", "synchronized", "boolean", "transient"):
+            with self.subTest(word=word):
+                self.assertTrue(privacy_gate.slashy_strings(hidden % word), word)
+        self.assertEqual([], privacy_gate.slashy_strings("x = statics / 2\nx = this / 2\nx = nulls / 2\n"))
+        for text in ("def m = 'apply'\nproject.(m)(from: 'https://e/x')\n", "project?.(m)(from: u)\n",
+                     "evaluate(new URL('https://e/x').text)\n", "new GroovyShell().evaluate(t)\n", "Eval.me(t)\n",
+                     'val t = java.net.URL(u).readText()\n', "def s = u.toURL().openStream()\n"):
+            with self.subTest(text=text):
+                self.assertTrue(self.remote(text), text)
+        # A string or `]` that ends a line, a `(` that starts the next: no call (review 1, a false positive before).
+        self.assertEqual([], self.remote('val a = listOf("x")\n(b)\nval c = d[0]\n(e)\n', "kotlin"))
+        # Each reading of the lexer's state (mutants): a slashy string's close and a template's start end an operand
+        # or begin code; `$/` and `$$` are text in a dollar-slashy string.
+        self.assertEqual(1, len(privacy_gate.slashy_strings("x = /a/ / 2")))
+        self.assertTrue(privacy_gate.slashy_strings('x = "${a}${/b/}"'))
+        self.assertEqual("x = $/        /$", privacy_gate.strings_blank("x = $/a$/$ + y/$", "groovy"))
+        # The language reaches the readers of scripts applied and of dependencies.
+        self.assertTrue(self.remote("def x = /a'/; apply from: u\n"))
+        self.assertTrue(privacy_gate.dependency_problems("def x = /a'/; dependencies { implementation evil }\n",
+                                                         {"\0libs"}, "groovy")[0])
+        for body in ("null.let { it!! }", "null?.let { }", "check(false && x)", "require(!true && x)", "val n = 1 / 0",
+                     "val n = x % 0L", "val n = x / (0)"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ("val n = x / 2", "val n = x / 10", "val n = x / 0.5", "check(x && false)", "val n = nullable?.let { }"):
+            with self.subTest(body=body):
+                self.assertNotIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))

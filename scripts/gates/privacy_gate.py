@@ -432,9 +432,13 @@ NOT_DECLARATIONS = {"constraints", "components", "modules"}
 
 # Groovy's words after which a `/` opens a slashy string, as Groovy's own lexer reads it (any other word, a number, `)`,
 # `]`, `}` or a string's close before it on its line: a division).
-GROOVY_KEYWORDS = frozenset("as assert break case catch class const continue def default do else enum extends finally "
-                            "for goto if implements import in instanceof interface new package return switch throw "
-                            "throws trait try var while yield".split())
+# Every reserved word, modifiers and primitive types included (review 1: `foo.static /a\/*/` was read as a division);
+# only a plain name, `this`, `null`, `true` and `false` end an operand.
+GROOVY_KEYWORDS = frozenset("abstract as assert boolean break byte case catch char class const continue def default do "
+                            "double else enum extends final finally float for goto if implements import in instanceof "
+                            "int interface long native new non-sealed package permits private protected public record "
+                            "return sealed short static strictfp super switch synchronized threadsafe throw throws "
+                            "trait transient try var void volatile while yield".split())
 
 
 def script_lang(name: str) -> str:
@@ -462,7 +466,8 @@ def _build_kinds(text: str, lang: str = "kotlin", slashy: list | None = None) ->
     stack = []  # open strings' quotes, and "{" for a template's code (or a brace inside it)
     groovy, templates = lang == "groovy", lang != "java"
     escaped = ('"', "'", "\'\'\'") if lang == "kotlin" else ('"', "'", "\'\'\'", '"""')
-    last, word = -1, -1  # the last code character that is not blank, and where the word it ends began
+    # The last code character that is not blank, where the word it ends began, and the last slashy string's close.
+    last, word, closed = -1, -1, -2
     while i < n:
         c = text[i]
         quote = stack[-1] if stack and stack[-1] not in ("{", "{{") else None
@@ -480,7 +485,7 @@ def _build_kinds(text: str, lang: str = "kotlin", slashy: list | None = None) ->
                     kinds[i:i + len(quote)] = b"Q" * len(quote)
                     stack.pop()
                     i += len(quote)
-                    last = i - 1
+                    last = closed = i - 1  # a slashy string's close ends an operand, as a quote does
                     continue
             elif quote in escaped and c == "\\" and i + 1 < n:
                 kinds[i] = ord("S")
@@ -533,7 +538,7 @@ def _build_kinds(text: str, lang: str = "kotlin", slashy: list | None = None) ->
             # Division only after an operand on the same line: a word that is no keyword, a number, `)`, `]`, `}` or
             # a string's close (the blanks between are visited once: each `/` starts from the last code character).
             operand = last >= 0 and text.find("\n", last + 1, i) < 0 and (
-                text[last] in ")]}\"'`" or _word_char(text[last]) and not (last - word < 12 and text[word:last + 1] in GROOVY_KEYWORDS))
+                text[last] in ")]}\"'`" or last == closed or _word_char(text[last]) and not (last - word < 16 and text[word:last + 1] in GROOVY_KEYWORDS))
             if c == "$" or not operand:
                 if slashy is not None:
                     slashy.append(i)
@@ -764,11 +769,15 @@ GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"\w+"|'[\w$]+')[ \t]*:|(?:true|false)(?!
 GROOVY_UNNAMED = re.compile(r""",\s*[(*"]""")
 # A method called by a name the gate cannot read (re-verifier 5; D-273: `this."$m"(...)`, `"apply"(...)`,
 # `invokeMethod('app' + 'ly', ...)`), read on code with string text blanked: a quoted member name, a string called, a
-# subscript's value called (`this['apply'](...)`), a method pointer (`this.&apply`), a reference to `apply`, Groovy's
+# subscript's value called (`this['apply'](...)`; on its own line: review 1), a member by an expression
+# (`project.(m)(...)`, review 1), a method pointer (`this.&apply`), a reference to `apply`, Groovy's
 # meta-object protocol and Kotlin's or Java's reflection by these names. Any one is a finding (fail closed).
-DYNAMIC_CALL = re.compile(r"""\.\s*["'&]|["'\]]\s*\(|::\s*(?:`apply`|apply(?![\w$]))|\b(?:invokeMethod|metaClass|getMetaClass|"""
+DYNAMIC_CALL = re.compile(r"""\.\s*["'&(]|["'\]][ \t]*\(|::\s*(?:`apply`|apply(?![\w$]))|\b(?:invokeMethod|metaClass|getMetaClass|"""
                           r"""methodMissing|getMethods?|getDeclaredMethods?|getAt|members|declaredMembers|functions|"""
-                          r"""memberFunctions|declaredFunctions|declaredMemberFunctions|methods|declaredMethods)(?![\w$])""")
+                          r"""memberFunctions|declaredFunctions|declaredMemberFunctions|methods|declaredMethods|"""
+                          # A script run without `apply` (review 1: `evaluate(new URL(u).text)`), or a URL opened.
+                          r"""evaluate|GroovyShell|GroovyClassLoader|Eval|ScriptEngineManager|URLClassLoader|URL|"""
+                          r"""openStream|openConnection|toURL)(?![\w$])""")
 GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
 
 
