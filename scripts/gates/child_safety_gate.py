@@ -449,7 +449,7 @@ def safe_path(expr: str) -> bool:
 
 def bad_url_value(value: str) -> bool:
     plain = value.replace("encodeQuery(", "")
-    return bool(PERSONAL.search(plain)) or not SAFE_URL_VALUE.match(value)
+    return not SAFE_URL_VALUE.match(value) or bool(PERSONAL.search(plain))  # the anchored match first (D-274: cost)
 
 
 # A URL key: a name, or one with brackets, dashes, dots or escapes (`filter[name]`, `who-is`, `w.ho`, `a%5Bb%5D`), or
@@ -478,17 +478,21 @@ def operand(expr: str, plain: str, start: int) -> str:
     only ([plain]), so each value appended is read to its own end, not to the line's (D-247, item 7: the line's rest
     was read once per value, so time grew with the cube of the values on a line)."""
     depth = 0
-    for i in range(start, len(plain)):
-        c = plain[i]
+    for m in OPERAND_MARKS.finditer(plain, start):  # D-274: only the characters that matter are visited (cost)
+        c, i = m.group(), m.start()
         if c in "([{":
             depth += 1
         elif c in ")]}":
             if depth == 0:
                 return expr[start:i].strip()
             depth -= 1
-        elif c in "+," and depth == 0 and plain[start:i].strip():
+        elif depth == 0 and plain[start:i].strip():
             return expr[start:i].strip()
     return expr[start:].strip()
+
+
+OPERAND_MARKS = re.compile(r"[()\[\]{}+,]")
+BRACKETS = re.compile(r"[()\[\]{}]")
 
 
 def unsafe_url_values(expr: str, plain: str) -> list:
@@ -1364,10 +1368,15 @@ def _sink_args(line: str, pattern: str, method: bool, plain: str):
     return methods(line, pattern, plain) if method else calls(line, pattern, plain)
 
 
-def check_line(line: str, plain: str) -> list:
+# Compiled once (D-274: a pattern looked up, or built, on every line was a constant factor on every file).
+QUERY_EQ = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*")
+PATH_ID = re.compile(r"\bpathId\s*=(?!=)\s*([^,)]+)")
+
+
+def check_line(line: str, plain: str, starts: list | None = None) -> list:
     """Problems on one source line: [line] with comments blanked (`code_only`), [plain] the same line with string text
     blanked too (`strings_blanked`), so the reader tells code from text (D-216, D-222). A call cut at the line's end is
-    left to `cut_call_problems`, which reads it whole."""
+    left to `cut_call_problems`, which reads it whole. [starts]: the line's `url_text_starts`, when read already."""
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
@@ -1379,14 +1388,14 @@ def check_line(line: str, plain: str) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
-    for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line):
+    for m in QUERY_EQ.finditer(line):
         expr = line[m.end():]
         bad = unsafe_url_values(expr, plain[m.end():])
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
-    for value in url_text_values(line, plain):
+    for value in url_text_values(line, plain, starts):
         out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
-    for m in re.finditer(r"\bpathId\s*=(?!=)\s*([^,)]+)", line):
+    for m in PATH_ID.finditer(line):
         if bad_url_value(m.group(1).strip()):
             out.append(f"URL path value that is not an id: {m.group(1).strip()}")
     return sorted(set(out))
@@ -1502,20 +1511,23 @@ def url_texts(line: str, plain: str) -> list:
     return [(line[s:], plain[s:]) if s >= 0 else ('"' + line, '"' + plain) for s in url_text_starts(line, plain)]
 
 
+_FIRSTS = {'"': re.compile('"')}
+
+
 def matches_from(pattern, first: str, text: str, start: int) -> list:
     """Every match of [pattern] in [text] that starts at or after [start], at each place its [first] character stands
     (overlapping ones too). Each match of a scan of text[s:] for any piece's start s is among them (the patterns here
     look at nothing before their match), so reading them once reads every piece of a line once, not once per piece:
     a line of many URL strings costs about one pass (D-247, item 7). It may read more than the pieces' scans do, never
     less (fail closed)."""
-    found = (pattern.match(text, k.start()) for k in re.finditer(re.escape(first), text) if k.start() >= start)
+    found = (pattern.match(text, k.start()) for k in _FIRSTS[first].finditer(text, start))
     return [m for m in found if m]
 
 
-def url_text_values(line: str, plain: str) -> list:
+def url_text_values(line: str, plain: str, starts: list | None = None) -> list:
     """The values in every piece of URL query text on [line] that are not safe: as `unsafe_url_values` over each piece,
     each match read once (`matches_from`)."""
-    starts = url_text_starts(line, plain)
+    starts = url_text_starts(line, plain) if starts is None else starts
     text, text_plain = '"' + line, '"' + plain  # index 0 stands for a quote opened before the line (start -1)
     starts = [s + 1 for s in starts]
     return values_from(text, text_plain, min(starts)) if starts else []
@@ -1633,11 +1645,10 @@ def bracket_kind(plain: str, i: int) -> str:
 def opener_kinds(plain: str, start: int, end: int, stack=None):
     """[stack] (the brackets open before [start], innermost first, as linked pairs (kind, rest), so a copy costs
     nothing) after the brackets of [plain] from [start] to [end], each of its `bracket_kind`."""
-    for i in range(start, end):
-        c = plain[i]
-        if c in "([{":
-            stack = (bracket_kind(plain, i), stack)
-        elif c in ")]}" and stack:
+    for m in BRACKETS.finditer(plain, start, end):  # D-274: brackets only are visited (cost)
+        if m.group() in "([{":
+            stack = (bracket_kind(plain, m.start()), stack)
+        elif stack:
             stack = stack[1]
     return stack
 
@@ -1647,11 +1658,11 @@ def url_scope(plain: str, start: int, state: tuple):
     where the URL text's expression ends (a bracket closing a call that holds it, `load("...?page=$page")`; a group's
     goes on, `("...?name=" +` then `) + c.name`), or None, and the state after (re-verifier 3)."""
     outer, inner = state
-    for i in range(start, len(plain)):
-        c = plain[i]
+    for m in BRACKETS.finditer(plain, start):  # D-274: brackets only are visited (cost)
+        c, i = m.group(), m.start()
         if c in "([{":
             inner += 1
-        elif c in ")]}":
+        else:
             if inner:
                 inner -= 1
             elif outer:
@@ -1662,6 +1673,25 @@ def url_scope(plain: str, start: int, state: tuple):
     return None, (outer, inner)
 
 
+TEMPLATE_OPEN = re.compile(r"\$\{")
+PLUS_CALL = re.compile(r"\.\s*plus\s*\(")
+LEAD_JOIN = re.compile(r"\s*(?:\+|\.\s*plus\s*\()?\s*")
+FORMAT_LEADS = re.compile(r"\s*\.\s*format\s*\(")
+KEY_LEADS = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="(?:' + URL_KEY + ")?" + URL_EQ + ")")
+
+
+def read_on(plain: str, ended: int | None, state: tuple, goes_on: bool):
+    """`url_scope` read on past each close of the call holding the URL text that a join follows, on [plain] or over its
+    end ([goes_on]): None when the URL text goes on to the line's end (D-274, item 2, fail closed). Linear: [plain] is
+    read on from each close, once."""
+    last = -1
+    if ended is not None and not goes_on:
+        last = max((m.start() for m in URL_VALUE_JOIN.finditer(plain, ended)), default=-1)
+    while ended is not None and (goes_on or ended < last):
+        ended, state = url_scope(plain, ended + 1, state)
+    return ended, state
+
+
 def next_code_line(code_lines: list, n: int) -> int | None:
     """The index of the first line after line [n] (1-based) with code on it, or None."""
     for k in range(n, len(code_lines)):
@@ -1670,25 +1700,40 @@ def next_code_line(code_lines: list, n: int) -> int | None:
     return None
 
 
-def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
+def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: list | None = None) -> list:
     """URL values the line checks cannot see on one line (D-247, item 2): (line, problem) for
     (a) a template opened in URL text that closes on a later line (`?who=${` and `}` apart), read whole;
     (b) URL text, or a `query =` text, that ends its line with a key and no value (`"...?name="`), whose next line
         brings the value: an operand after `+`, a `.plus(` argument, or a template that starts it (a raw string);
     (c) URL text with a format slot (`?name=%s`) and `.format(...)` or `String.format(...)` on its line: every value
-        given to the format."""
+        given to the format.
+    [line_starts]: each line's `url_text_starts`, when read already (D-274: each line read for them once)."""
     plain = strings_blanked(code)
     out, offset, braces, key_lines_end = [], 0, paren_closes(plain, "{"), {}
     open_before = None  # the brackets open before the line (`opener_kinds`)
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
-        starts = [max(0, s) for s in url_text_starts(line, line_plain)]
-        starts += [m.end() for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line)]
+        starts = [max(0, s) for s in (url_text_starts(line, line_plain) if line_starts is None else line_starts[n - 1])]
+        starts += [m.end() for m in QUERY_EQ.finditer(line)]
         origin, before, scope = continued.get(n - 1, (None, None, None))
-        ended = None
+        # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
+        join_m = join = URL_JOIN_AT_END.search(line)
+        join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
+        dot_m = dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
+        dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
+        heads = starts + [m.start() for m, ok in ((join_m, join), (dot_m, dot)) if ok]
+        k_next = next_code_line(code_lines, n)
+        # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is URL text still,
+        # on its line or over its end (`requireNotNull("...&name=")` then `+ SEP + c.name`), as on one line.
+        goes_on = k_next is not None and bool(CHAIN_ENDS_LINE.search(line_plain) or CHAIN_LEADS_LINE.match(plain_lines[k_next]))
+        ended, fresh = None, None
         if origin is not None:
             ended, scope = url_scope(line_plain, 0, scope)
+            # D-274 (item 1): URL text that starts again after that call closes is a chain of its own, from this line.
+            fresh = min((h for h in heads if h > ended), default=None) if ended is not None else None
+            if fresh is None:
+                ended, scope = read_on(line_plain, ended, scope, goes_on)
             # (g) Fail closed: a line joined on to URL text over lines is read as URL text whole, from its start
             # (`"?name" +` then `"=x" + c.name`, or `.plus("=x")` then `.plus(c.name)`), its first operand too when
             # the join ends the line before. Each line is read once.
@@ -1700,7 +1745,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # URL text from the line's start: the line checks read it all but the operand a join before it joins
                 # on (each line read once, not twice).
                 end = lead + len(operand(line, line_plain, lead)) if ends_join and not lead_join else lead
-            end = end if ended is None else min(end, ended)  # what follows the URL text's call is not URL text
+            end = end if ended is None else min(end, ended if fresh is None else fresh)  # what follows the URL text's call is not URL text
             join_text = "." if ends_join and ends_join.group(0).strip() == "." else "+ "  # a dot cut from `plus(`
             text, text_plain = (join_text + line[:end], join_text + line_plain[:end]) if ends_join and not lead_join \
                 else (line[:end], line_plain[:end])
@@ -1711,8 +1756,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # Found at the line the URL text starts on, as (b) and (d) find theirs.
                 out += [(origin, URL_PROBLEM.format(v)) for v in values_from(text, text_plain, 0)]
         for start in sorted(starts)[:1]:
-            for i in (m.start() for m in re.finditer(r"\$\{", line_plain[start:])):
-                i += start
+            for i in (m.start() for m in TEMPLATE_OPEN.finditer(line_plain, start)):
                 # Each brace's close found once (D-273: a scan to the file's end per unclosed `${` was quadratic); an
                 # unclosed one, or one longer than a cut call's bound, is a finding unread (fail closed).
                 end = braces.get(offset + i + 1)
@@ -1732,7 +1776,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 values = []
                 if nxt.startswith("+", at):
                     values.append(operand(nxt, nxt_plain, at + 1))
-                elif re.match(r"\.\s*plus\s*\(", nxt[at:]):
+                elif PLUS_CALL.match(nxt, at):
                     values += list(next(methods(nxt[at:], "plus", nxt_plain[at:]), [])[:1])
                 elif nxt.startswith("$", at):
                     values += templates(nxt[at:])[:1]
@@ -1742,7 +1786,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             k = next_code_line(code_lines, n)
             if k is not None and (JOIN_ENDS_LINE.search(line_plain)
                                   or JOIN_LEADS_LINE.match(plain_lines[k])):
-                lead = re.match(r"\s*(?:\+|\.\s*plus\s*\()?\s*", plain_lines[k]).end()
+                lead = LEAD_JOIN.match(plain_lines[k]).end()
                 value = operand(code_lines[k], plain_lines[k], lead)
                 inner = value.strip("() ")
                 joined = value.startswith("(") and URL_VALUE_JOIN.search(inner)  # read by (d) below, as on one line
@@ -1750,7 +1794,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                         and bad_url_value(inner):
                     out.append((n, URL_PROBLEM.format(inner)))
             k = next_code_line(code_lines, n) if FORMAT_SLOT.search(line, start) else None
-            if k is not None and re.match(r"\s*\.\s*format\s*\(", code_lines[k]):  # (c) `.format(` on the next line (D-271)
+            if k is not None and FORMAT_LEADS.match(code_lines[k]):  # (c) `.format(` on the next line (D-271)
                 given = [a for args in methods(code_lines[k], "format", plain_lines[k]) for a in args]
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
@@ -1764,22 +1808,17 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
-        # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
-        join_m = join = URL_JOIN_AT_END.search(line)
-        join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
-        dot_m = dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
-        dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
         # call's result (re-verifier 3).
-        if origin is None and (starts or join or dot):
-            first_at = min(starts + [m.start() for m, ok in ((join_m, join), (dot_m, dot)) if ok])
+        if fresh is not None:
+            origin = None
+        if origin is None and heads:
+            first_at = min(heads) if fresh is None else fresh
             ended, scope = url_scope(line_plain, first_at, (opener_kinds(line_plain, 0, first_at, open_before), 0))
-        if (starts or join or dot or origin is not None) and ended is None:
-            k = next_code_line(code_lines, n)
-            if k is not None and (CHAIN_ENDS_LINE.search(line_plain)
-                                  or CHAIN_LEADS_LINE.match(plain_lines[k])):
-                continued[k] = (n if origin is None else origin, n, scope)
+            ended, scope = read_on(line_plain, ended, scope, goes_on)
+        if (heads or origin is not None) and ended is None and goes_on:
+            continued[k_next] = (n if origin is None else origin, n, scope)
         if join:
             k = next_code_line(code_lines, n)
             # Lone key pieces joined on over lines are passed, each line once (memo: linear).
@@ -1790,7 +1829,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             k = key_lines_end.get(k, k)
             key_lines_end.update(dict.fromkeys(path, k))
             if k is not None:
-                lead = re.match(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="(?:' + URL_KEY + ")?" + URL_EQ + ")", code_lines[k])
+                lead = KEY_LEADS.match(code_lines[k])
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
@@ -1838,23 +1877,30 @@ def check_source(text: str) -> list:
     (`reading_faults`), the file fails at the line where it began: the reader is out of step there, so no check of the
     file can be trusted (fail closed, D-240 review)."""
     raw_lines = text.split("\n")
+    stripped = {}  # D-274: each line stripped once, its text shared by every finding on it (a copy per finding was quadratic)
+
+    def shown(n: int) -> str:
+        if n not in stripped:
+            stripped[n] = raw_lines[n - 1].strip()
+        return stripped[n]
     # A backtick name that is a plain name is that name (`` `Log`.d( ``, `` b.`setContentText`( ``, `` ::`println` ``):
     # read without its backticks, in the code and its blanked view alike, so they stay aligned (D-247 re-verify).
     code, plain_code = unwrap_names(code_only(text))
     code_lines, plain_lines = code.split("\n"), plain_code.split("\n")
-    out = [(n, raw_lines[n - 1].strip(), fault_problem(what)) for n, what in reading_faults(text)]
+    out = [(n, shown(n), fault_problem(what)) for n, what in reading_faults(text)]
+    line_starts = [url_text_starts(line, plain) for line, plain in zip(code_lines, plain_lines)]
     headers = True  # Kotlin's headers come first: a header line after code is read as code (D-247, item 4)
     for n, (raw, line, plain) in enumerate(zip(raw_lines, code_lines, plain_lines), 1):
         if not line.strip():
             continue
         names = plain
         # Every import is read for aliases and static imports, header or not, in any place (D-247 review, M1).
-        out += [(n, raw.strip(), p) for p in header_problems(names)]
+        out += [(n, shown(n), p) for p in header_problems(names)]
         if headers and HEADER_LINE.fullmatch(names):  # judged on the blanked view, backtick names unwrapped (round 5)
             continue
         if headers and not FILE_ANNOTATION.fullmatch(plain):
             headers = False
-        out += [(n, raw.strip(), p) for p in check_line(line, plain) + alias_problems(plain)]
+        out += [(n, shown(n), p) for p in check_line(line, plain, line_starts[n - 1]) + alias_problems(plain)]
     out += cut_call_problems(code)  # the unwrapped code, so a cut call's key holds no backticks
     # A log call cut at its dot over lines (`Log\n    .d(`, `Timber.\n    d(`): read on the whole blanked text, reported
     # where it begins (D-247 review, M4); one on a line is the line checks'.
@@ -1862,14 +1908,14 @@ def check_source(text: str) -> list:
     for m in LOGGING_OVER_LINES.finditer(whole_plain):
         if "\n" in m.group(0):
             n = whole_plain.count("\n", 0, m.start()) + 1
-            out.append((n, raw_lines[n - 1].strip(), "logging (no logs, so no pupil data can reach one)"))
-    out += [(n, raw_lines[n - 1].strip(), p) for n, p in url_over_lines(code, code_lines, plain_lines)]
+            out.append((n, shown(n), "logging (no logs, so no pupil data can reach one)"))
+    out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
                 n = whole_plain.count("\n", 0, m.start()) + 1
                 found = read(m.group(0), pattern) if read else alias_problems(" ".join(m.group(0).split()))
-                out += [(n, raw_lines[n - 1].strip(), p) for p in found]
+                out += [(n, shown(n), p) for p in found]
     return sorted(set(out), key=lambda f: (f[0], f[2]))
 
 

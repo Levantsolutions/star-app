@@ -1997,8 +1997,10 @@ class D273Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is read as URL
+        # text: an accepted false positive (it was none since D-273's re-verifier 2).
         src = 'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    ?.plus(cachedItems)\n'
-        self.assertEqual([], self.lines(src), self.found(src))
+        self.assertEqual([1], self.lines(src), self.found(src))
         for text in ('"https://x/?page=$page"\n' + ")\n" * 57500, '"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
                      '"https://x/?page=$page" +\n' + "+ (" * 77000):
             with self.subTest(text=text[:30]):
@@ -2020,7 +2022,9 @@ class D273Test(unittest.TestCase):
                     'val n = client.get("https://x/?page=$page")\n    .execute()\n    .body()!!\n    .count()\n    + offset\n',
                     'val items = repo.load(\n    "https://x/?page=$page"\n).orEmpty() + cached\n'):
             with self.subTest(src=src):
-                self.assertEqual([], self.lines(src), self.found(src))
+                # D-274 (item 2, fail closed): joined on to the call's result, read as URL text, as on one line
+                # (accepted false positives; D-273 had passed them).
+                self.assertTrue(self.lines(src), self.found(src))
         self.assertIsNone(gate.CHAIN_LEADS_LINE.match(")" + "    as T" * 14 + " x"))
         # Re-verifier 4: a grouping bracket after a keyword, `->`, `to`, and `format(` or a block, read on.
         for form in ('return ("https://x/?page=1&name=")\n    + SEP + c.%s', 'return ("https://x/?page=1" +\n    "&name=")\n    + SEP + c.%s',
