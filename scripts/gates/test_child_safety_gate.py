@@ -1988,7 +1988,18 @@ class D273Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
-        for text in ('"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
+        # Re-verifier 2 of the fix: calls with no arguments, `!!` and `as T` between URL text and its join.
+        for form in ('"https://x/?a=1&name="\n    .trim()\n    .plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    .orEmpty()\n    .plus(c.%s)',
+                     '"https://x/?a=1&name="\n    .trim() + c.%s', '"https://x/?a=1&name="\n    .lowercase().plus(c.%s)',
+                     '("https://x/?a=1" +\n    "&name="\n    ).trim().plus(c.%s)', '"https://x/?a=1".plus(\n    "&name="\n).trim() + c.%s',
+                     '("https://x/?a=1" +\n    "&name="\n    )!!.plus(c.%s)', '("https://x/?a=1&name="\n    )!! + c.%s',
+                     '("https://x/?a=1" +\n    "&name="\n    ) as String + c.%s', '("https://x/?a=1&name="\n    ).toString() + c.%s'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        src = 'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    ?.plus(cachedItems)\n'
+        self.assertEqual([], self.lines(src), self.found(src))
+        for text in ('"https://x/?page=$page"\n' + ")\n" * 57500, '"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
                      '"https://x/?page=$page" +\n' + "+ (" * 77000):
             with self.subTest(text=text[:30]):
                 began = time.monotonic()
@@ -2000,7 +2011,8 @@ class D273Test(unittest.TestCase):
         # literal and literal call are no values.
         for src in ('val u = "https://e/x?page=" + page++\n', 'val u = "https://e/x?page=" + page++ + PAGE_SIZE\n',
                     'm["https://e/x?a=" + PAGE_SIZE] += 1\n', 'val u = "https://e/x?id=1" +\n    "&page=2"\n',
-                    'val u = "https://e/x?id=1" +\n    "&page=".plus(page)\n', 'val u = "https://e/x?id=1" +\n    """&page=2"""\n'):
+                    'val u = "https://e/x?id=1" +\n    "&page=".plus(page)\n', 'val u = "https://e/x?id=1" +\n    """&page=2"""\n',
+                    'val u = "https://e/x?" +\n    ("id=" + c.id)\n', 'val u = "https://e/x?" +\n    ("id=" + c.id + "&page=" + page)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
         found = self.found('val u = "https://e/x?a" + (' + "x" * (gate.CUT_CALL_MAX + 1) + ")\n")

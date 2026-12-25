@@ -1599,7 +1599,10 @@ JOIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.\s*plus\s*\()")
 # `plus(...)`), or closing brackets leading a line before a join or alone (`"="` then `) + c.name`) (cold review of
 # re-verifier 4's fix). Not any call (`.toUri()`, `.map { a + b }`, `) { a + b }`): re-verifier 1 of that fix.
 CHAIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\(|\.)\s*$")
-CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\??\.\s*plus\s*\(|plus\s*\(|\)[\s)]*(?:\+|\??\.\s*plus\s*\(|$))")
+# Re-verifier 2: closing brackets, `!!`, `as T` and calls with no arguments lead a line on the chain when a join
+# follows them or nothing does (`"...&name="` then `.trim().plus(c.name)`, `)!! + c.name`, `) as String + c.name`).
+_POSTFIX = r"(?:\)|!!|\s+as\??\s+[\w.?]+|\??\.\s*\w+\s*\(\s*\))"
+CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\??\.\s*plus\s*\(|plus\s*\(|(?:" + _POSTFIX + r"\s*)+(?:\+|\??\.\s*plus\s*\(|$))")
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:
@@ -1623,6 +1626,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in url_text_starts(line, line_plain)]
+        text_on_line = bool(starts)  # URL text itself, not only a `query =` argument
         starts += [m.end() for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line)]
         origin, before = continued.get(n - 1, (None, None))
         if origin is not None:
@@ -1641,7 +1645,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             text, text_plain = (join_text + line[:end], join_text + line_plain[:end]) if ends_join and not lead_join \
                 else (line[:end], line_plain[:end])
             first = line[lead:end].strip()
-            if end > lead and not (WHOLE_LITERAL.fullmatch(first) and "$" not in first):  # a plain literal: no value
+            joined_on = ends_join and not lead_join
+            no_value = not joined_on and not any(c in first for c in ("+", "plus", "$", "=", "\\u003"))  # `)`, `.build()`
+            if end > lead and not no_value and not (WHOLE_LITERAL.fullmatch(first) and "$" not in first):  # a plain literal
                 # Found at the line the URL text starts on, as (b) and (d) find theirs.
                 out += [(origin, URL_PROBLEM.format(v)) for v in values_from(text, text_plain, 0)]
         for start in sorted(starts)[:1]:
@@ -1703,7 +1709,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
         dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
         dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
-        if starts or join or dot or origin is not None:  # (g): the next line goes on the URL text when a join links them
+        # (g): the next line goes on the URL text when a join links them; a `query =` argument only when a join ends
+        # its line (re-verifier 2: `query = "page=$page")` then `?.plus(items)` joins on to the call's result).
+        if text_on_line or join or dot or origin is not None or starts and CHAIN_ENDS_LINE.search(line_plain):
             k = next_code_line(code_lines, n)
             if k is not None and (CHAIN_ENDS_LINE.search(line_plain)
                                   or CHAIN_LEADS_LINE.match(plain_lines[k])):
