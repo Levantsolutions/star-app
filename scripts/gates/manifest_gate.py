@@ -176,14 +176,11 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 # function too; also under a condition: `if (x) return`, `y ?: return`); a labelled `return@run` leaves its lambda only.
 # A condition that holds no name, so it never changes (D-272; review 1 and re-verifier 1): literals of any kind
 # (strings blanked, chars, `null`, `1L`, `0x1`, `1e3`), operators, `in` ranges and the infix words.
+# A hex literal takes no `f` suffix, so `0x1f` reads one way only (re-verifier 5: two ways, exponential).
 _NO_NAME = (r"(?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|null|in|or|and|xor|until|downTo|step|shl|shr|ushr)\b"
-            r"|\b(?:0[xXbB][0-9a-fA-F_]+|\d[\d_]*(?:[eE][+-]?\d+)?)[uU]?[lLfF]?\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*")
-# A cast after `null` (`null as String?`, `null as? T`; re-verifier 2), also of a backticked or parenthesized type
-# (D-272 F7: `null as (String?)`, `null as?(String)`, ``null as?`String` ``). One run of blanks after `as`, so a long
-# one does not backtrack (re-verifier 2).
-_CAST = r"(?:\s+as(?=[?\s(])\??[(\s]*`?[\w.]+`?(?:<[\w.<>, ?*]{0,200}>)?\??)?"
-# `null`, in parentheses or cast (`(null)`, `null as String?`), blanks around it.
-_NULL = r"[\s(]*null" + _CAST + r"[\s)]*"
+            r"|\b(?:0[xXbB][0-9a-fA-F_]+[uU]?[lL]?|\d[\d_]*(?:[eE][+-]?\d+)?[uU]?[lLfF]?)\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*")
+# `null`, in parentheses (`(null)`), blanks around it. A cast of it (`null as T`) is read on its own below.
+_NULL = r"[\s(]*null[\s)]*"
 _KOTLIN = r"(?:`?kotlin`?\s*\.\s*(?:`?system`?\s*\.\s*)?)?"
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
@@ -193,9 +190,13 @@ _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|
                      # `check(true)` too, fail closed), and a not-null check of `null`.
                      + _KOTLIN + r"`?(?:check|require)`?\s*\((?:\s*value\s*=)?" + _NO_NAME + r"[,)]|"  # no `\s*` before _NO_NAME,
                      # which reads blanks itself (re-verifier 2: the two together backtracked over a long comment)
-                     + _KOTLIN + r"`?(?:check|require)NotNull`?\s*\((?:\s*value\s*=)?" + _NULL + r"[,)]|"
-                     # `null!!`, `(null as T?)!!` (re-verifier 2)
-                     + r"(?<![\w.])null" + _CAST + r"[\s)]*!!|"  # read from `null`: the reader takes `(` first
+                     # A not-null check of `null`, with a type argument too; `null` cast to any type (re-verifier 5:
+                     # function types, annotations, a cast twice) is null, so `null as` alone is enough.
+                     + _KOTLIN + r"`?(?:check|require)NotNull`?\s*(?:<[\w.<>, ?*()\->@]{0,200}>\s*)?\((?:\s*value\s*=)?"
+                     + r"(?:" + _NULL + r"[,)]|[\s(]*null\s+as(?![\w$]))|"
+                     # `null!!`, `(null)!!`, and `(null as T)!!` with any T (re-verifier 2; re-verifier 5: function
+                     # types, a cast twice), read to the first `)` then `!!`, bounded; read from `null`
+                     + r"(?<![\w.])null(?:[\s)]*!!|\s+as(?![\w$])[^;]{0,200}?\)\s*!!)|"
                      # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`).
                      r"while\s*\(" + _NO_NAME + r"\))"
                      # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
