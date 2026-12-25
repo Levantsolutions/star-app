@@ -1517,11 +1517,22 @@ def url_text_values(line: str, plain: str) -> list:
     starts = url_text_starts(line, plain)
     text, text_plain = '"' + line, '"' + plain  # index 0 stands for a quote opened before the line (start -1)
     starts = [s + 1 for s in starts]
-    if not starts:
-        return []
-    bad = [v for m in template_matches(text, min(starts), True) for v in template_values(m, text) if bad_url_value(v)]
-    for m in matches_from(APPENDED, '"', text, min(starts)):
+    return values_from(text, text_plain, min(starts)) if starts else []
+
+
+def values_from(text: str, text_plain: str, start: int) -> list:
+    """The values in [text] from [start] that are not safe, read as URL text (`url_text_values`): every template,
+    every value after a key's `=`, every value joined on."""
+    bad = [v for m in template_matches(text, start, True) for v in template_values(m, text) if bad_url_value(v)]
+    # Re-verifier 4 (F3): a match whose value starts inside one read before is read with it: that operand holds the match's
+    # quote and join, so it is judged bad already (fail closed), and each operand is read once (an unclosed bracket
+    # had been read to the line's end from each match: quadratic).
+    read_to = 0
+    for m in matches_from(APPENDED, '"', text, start):
+        if m.end() < read_to:
+            continue
         rest = operand(text, text_plain, m.end())
+        read_to = m.end() + len(rest)
         if bad_url_value(rest):
             bad.append(rest)
     # Re-verifier 1 (fail closed): every value joined on after URL text on its line is judged, whatever the key's
@@ -1531,7 +1542,7 @@ def url_text_values(line: str, plain: str) -> list:
     # one; `"?" + ("id=" + c.id)`); a literal is skipped only when it is the whole operand (`'='.plus(c.name)`,
     # `"%s".format(c.name)` are judged whole).
     covered, closes = 0, None
-    for j in URL_VALUE_JOIN.finditer(text_plain, min(starts)):
+    for j in URL_VALUE_JOIN.finditer(text_plain, start):
         if j.start() < covered:
             continue
         if text_plain.startswith("(", j.end()):
@@ -1557,7 +1568,9 @@ def url_text_values(line: str, plain: str) -> list:
 # One-line literals only (re-verifier 3: a raw string's lazy scan from every join was quadratic); a raw string before
 # `.plus(` is judged whole, fail closed.
 LITERAL_THEN_PLUS = re.compile(r'(?:"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\')\s*\.\s*plus\s*\(')
-WHOLE_LITERAL = re.compile(r'"""[\s\S]*"""|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'')
+# Re-verifier 4 (F1, F2): one raw string only, closed by its first run of three or more quotes; a greedy `"""[\s\S]*"""` took
+# `"""=x""".plus(c.name) ?: """"""` for one literal, so the value joined between was never judged.
+WHOLE_LITERAL = re.compile(r'"""(?:[^"]|"(?!""))*"{3,}|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'')
 
 
 URL_VALUE_JOIN = re.compile(r"(?<!\+)\+(?![+=])\s*|\.\s*plus\s*\(\s*")
@@ -1578,6 +1591,10 @@ def key_at_end(text: str) -> bool:
 FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + "%")
 
 
+JOIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\()\s*$")
+JOIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.\s*plus\s*\()")
+
+
 def next_code_line(code_lines: list, n: int) -> int | None:
     """The index of the first line after line [n] (1-based) with code on it, or None."""
     for k in range(n, len(code_lines)):
@@ -1595,10 +1612,29 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         given to the format."""
     plain = strings_blanked(code)
     out, offset, braces, key_lines_end = [], 0, paren_closes(plain, "{"), {}
+    continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in url_text_starts(line, line_plain)]
         starts += [m.end() for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line)]
+        origin, before = continued.get(n - 1, (None, None))
+        if origin is not None:
+            # (g) Fail closed: a line joined on to URL text over lines is read as URL text whole, from its start
+            # (`"?name" +` then `"=x" + c.name`, or `.plus("=x")` then `.plus(c.name)`), its first operand too when
+            # the join ends the line before; found at the line the URL text starts on. Each line is read once.
+            ends_join = JOIN_ENDS_LINE.search(plain_lines[before - 1])
+            lead_join = JOIN_LEADS_LINE.match(line_plain)
+            lead = len(line) - len(line.lstrip())
+            end = len(line)
+            if starts and min(starts) <= lead:
+                # URL text from the line's start: the line checks read it all but the operand a join before it joins
+                # on (each line read once, not twice).
+                end = lead + len(operand(line, line_plain, lead)) if ends_join and not lead_join else lead
+            text, text_plain = ("+ " + line[:end], "+ " + line_plain[:end]) if ends_join and not lead_join \
+                else (line[:end], line_plain[:end])
+            first = line[lead:end].strip()
+            if end > lead and not (WHOLE_LITERAL.fullmatch(first) and "$" not in first):  # a plain literal: no value
+                out += [(origin, URL_PROBLEM.format(v)) for v in values_from(text, text_plain, 0)]
         for start in sorted(starts)[:1]:
             for i in (m.start() for m in re.finditer(r"\$\{", line_plain[start:])):
                 i += start
@@ -1629,8 +1665,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             # Re-verifier 2: a value joined on from the next line, after URL text (`... + '=' +` then `c.name`, or the
             # next line starting `+ x` or `.plus(x)`): judged unless a whole literal (fail closed).
             k = next_code_line(code_lines, n)
-            if k is not None and (re.search(r"(?:\+|\.\s*plus\s*\()\s*$", line_plain)
-                                  or re.match(r"\s*(?:\+|\.\s*plus\s*\()", plain_lines[k])):
+            if k is not None and (JOIN_ENDS_LINE.search(line_plain)
+                                  or JOIN_LEADS_LINE.match(plain_lines[k])):
                 lead = re.match(r"\s*(?:\+|\.\s*plus\s*\()?\s*", plain_lines[k]).end()
                 value = operand(code_lines[k], plain_lines[k], lead)
                 inner = value.strip("() ")
@@ -1655,7 +1691,13 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
         join = URL_JOIN_AT_END.search(line)
-        if join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start())):
+        join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
+        if starts or join or origin is not None:  # (g): the next line goes on the URL text when a join links them
+            k = next_code_line(code_lines, n)
+            if k is not None and (JOIN_ENDS_LINE.search(line_plain)
+                                  or JOIN_LEADS_LINE.match(plain_lines[k])):
+                continued[k] = (n if origin is None else origin, n)
+        if join:
             k = next_code_line(code_lines, n)
             # Lone key pieces joined on over lines are passed, each line once (memo: linear).
             path = []

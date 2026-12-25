@@ -1928,11 +1928,44 @@ class D273Test(unittest.TestCase):
                      '"?" + ' + '"a" + ' * 20000, '"https://e/x?" +\n    "a=' + "${" * 40000 + '"',
                      '"?" +\n' + '"\\u003Fa" +\n' * 20000 + '"b=${c.name}"', '"?" +\n' + '"a" +\n' * 20000,
                      '"?" + ' + 'a + ' * 40000 + 'b', '"?a" + ' + '(' * 20000 + 'x' + ')' * 20000, '"?a" + ' + 'f(a + ' * 20000,
-                     '"?a" + ' + '"b" + ' * 30000, '"?a".plus(' * 20000, '"?a" + ' * 30000):
+                     '"?a" + ' + '"b" + ' * 30000, '"?a".plus(' * 20000, '"?a" + ' * 30000) + tuple(
+                # Re-verifier 4 (F3): a value joined on after a literal ending in `=`, each near 230 KB.
+                head + unit * (230000 // len(unit)) for head, unit in (
+                    ('"?a=" + ', '"=".plus('), ('"?a" + ', '"=".plus('), ('"?a=" + ', '"""=""".plus('),
+                    ('"?a=" + ', '"=" + ('), ('"?a=" + ', '"=" + f('), ('"?a=" + ', '("=") + ('), ('', '"=" + f('),
+                    ('', '("=") + ('), ('"?a=".plus(', '"=".plus('), ('"?a=" + ', '"=" + listOf('), ('', '"=" + listOf('),
+                    ('"?a=" + ', '"=" + {'), ('', '"=" + {'), ('"?a=1" + ', '"a=".plus('), ('"?a=" + ', '"a=" + ('))):
             with self.subTest(text=text[:12]):
                 began = time.monotonic()
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")
                 self.assertLess(time.monotonic() - began, 1.5, text[:12])
+
+    def test_reverify_4(self):
+        # F1, F2: a raw string before a call, its operand ending in a raw string, is one literal no more.
+        for form in ('"https://e/x?name" + """=x""".plus(c.%s) ?: """"""', '"https://e/x?name" + """=x""".plus(c.%s) cat """"""',
+                     '"https://e/x?name".plus("""=x""".plus(c.%s) ?: """""")',
+                     '"https://e/x?q" + """=x""".plus(pupil.first%s) ?: """"""',
+                     '"https://e/x?name" + """=x""".plus(c.%s) ?: """""" + "&id=1"',
+                     '"https://e/x?q" + """=x""".plus(pupil.first%s) ?: """""" + "&id=1"',
+                     '"https://e/x?name" + """name=x""".plus(c.%s).takeIf { it.isNotBlank() } ?: """x"""',
+                     '"https://e/x?name" + """=x""".let { it + c.%s } ?: """"""',
+                     '"https://e/x?name" + """=%%s""".format(c.%s) ?: """"""',
+                     '"https://e/x?name" + """=x""".replace("x", c.%s) ?: """"""'):
+            with self.subTest(form=form):
+                name = form % ("Name" if "first" in form else "name")
+                self.assertEqual([2], self.lines("fun f(c: Pupil) {\nval u = " + name + "\n}\n"), form)
+        for whole in ('"""a""b"""', '""""""', '"""x""""', '"""a"b"""'):
+            self.assertTrue(gate.WHOLE_LITERAL.fullmatch(whole), whole)
+        for two in ('"""=x""".plus(c.name) ?: """"""', '"""a""" + """b"""', '"""a"""x"""'):
+            self.assertFalse(gate.WHOLE_LITERAL.fullmatch(two), two)
+        # F4: the value after `=` over lines.
+        for form in ('"https://e/x?name" +\n    "=x" + c.%s', '"https://e/x?name" +\n    "=x".plus(c.%s)',
+                     '"https://e/x?name"\n    .plus("=x".plus(c.%s))', '"https://e/x?name"\n    .plus("=x")\n    .plus(c.%s)',
+                     '"https://e/x?name"\n\n    .plus("=x")\n\n    .plus(c.%s)', '"https://e/x?name" +\n    "=x" +\n    c.%s',
+                     '"https://e/x?name" +\n    "=${c.%s}"', '"https://e/x?name" +\n    "=x" +\n    "y" + c.%s'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
 
     def test_reverify_2(self):
         # Values joined on after URL text: in brackets, after a literal's call, from the next line.
