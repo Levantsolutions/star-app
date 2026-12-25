@@ -2322,3 +2322,15 @@ class D276Test(unittest.TestCase):
         for text in ("val u = format(\n" + '"?a=%s", x,\n' * 1 + "c.id)\n") * 6000, "val u = format(\n" * 15000 + "x" + ")" * 15000:
             with self.subTest(text=text[:20]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)
+
+    def test_cold_review(self):
+        # Medium, pre-existing (fail open): a cut `format(` call too long to read, or unclosed, with a format slot within
+        # a cut call's bound is a finding unread; without a slot, none.
+        long = "x" * 1600
+        for form in ('val u = format(\n "https://x/?name=%s", c.name, ' + long + ')', 'val u = format(\n "https://x/?name=%s", c.name'):
+            with self.subTest(form=form[:30]):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form + "\n}\n"))
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n "https://x/", c.name, ' + long + ')\n}\n'))
+        for text in ("val u = format(\n" * 14000 + '"?a=%s"', ("val u = format(\n" + "y" * 1600 + ' "?a=%s"\n') * 140):
+            with self.subTest(text=text[:20]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)
