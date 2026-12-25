@@ -2663,8 +2663,8 @@ class D272ReadingsTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
-        for body in ("checkNotNull(nullable as String?)", "val x = (y as String?)!!", "checkNotNull<String>(x)",
-                     "val v = (null as String?) ?: x!!"):
+        # D-273: every cast of `null` is read as an exit, so `(null as String?) ?: x!!` is one (accepted, fail closed).
+        for body in ("checkNotNull(nullable as String?)", "val x = (y as String?)!!", "checkNotNull<String>(x)"):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))

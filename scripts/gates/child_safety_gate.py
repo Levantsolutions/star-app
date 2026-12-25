@@ -83,12 +83,37 @@ NAME = r"[^\W\d%s][^\W%s]*" % (_NOT_IN_NAME, _NOT_IN_NAME)
 TEMPLATE = re.compile(r"\$\{([^}]*)\}|\$(`[^`\n]+`|" + NAME + ")")
 
 
+# A short template only: after a text's last `}` no `${...}` closes, so none is tried there (D-273: each unclosed `${`
+# read to the text's end, quadratic). Its first group is always empty, as TEMPLATE's is for a short one.
+TEMPLATE_TAIL = re.compile(r"\$()(`[^`\n]+`|" + NAME + ")")
+DOLLAR = re.compile(r"\$")
+
+
+def template_matches(text: str, start: int = 0, overlapping: bool = False) -> list:
+    """TEMPLATE's matches in [text] from [start], in linear time (D-273): as `finditer`, or, [overlapping], one at every
+    `$` (as `matches_from`), where a `${` before the `}` of one already read is skipped: its value is the end of that
+    one's, which holds `${` and so is never a safe value (judged with it, fail closed)."""
+    cut = max(start, text.rfind("}") + 1)
+    if not overlapping:
+        return list(TEMPLATE.finditer(text, start, cut)) + list(TEMPLATE_TAIL.finditer(text, cut))
+    out, read_to = [], -1  # read_to: the `}` that ends the last `${` read
+    for k in (d.start() for d in DOLLAR.finditer(text, start)):
+        if text.startswith("${", k):
+            if k < read_to or k >= cut:
+                continue
+            read_to = text.find("}", k)
+        m = TEMPLATE.match(text, k)
+        if m:
+            out.append(m)
+    return out
+
+
 def templates(text: str) -> list:
     """Each template's value in [text]: the code of `${...}`, or a short template's name. A backtick name is read
     without its backticks only when it is a plain name (`$`childId`` as `childId`, also as `${`childId`}`); any other
     backtick text (`$`stableHash($p)``, padded, an expression) stays as written, so no safe pattern takes it for code
     (D-240 round 4: an escaped dollar before backtick text is plain text, and the template inside it is real)."""
-    return [v for m in TEMPLATE.finditer(text) for v in template_values(m, text)]
+    return [v for m in template_matches(text) for v in template_values(m, text)]
 
 
 def template_values(m, text: str) -> list:
@@ -433,9 +458,19 @@ def bad_url_value(value: str) -> bool:
 # (`na\$me`, an escaped `$`; `a${x}b`; `${"$"}name`): each piece starts at a character no other piece starts at, so
 # a run of them is read once, never split two ways.
 KEY_CHARS = "[\\w\\[\\].%:~+!*'(),;@/-]"
-URL_KEY = r"(?:" + KEY_CHARS + r"|\\\$|\$(?!\{)|\$\{[^}\n]*\})+"
+# D-273: a key read by its spelling as well as its text: any escape (`\u006e`, `\$`), and a key cut by a join of two
+# literals (`"?na" + "me="`, `"?na".plus("me=")`); a template's code holds no `${`, so each `?` reads at most to the
+# next one (an unclosed `${` had read to the line's end from each `?`: quadratic).
+_KEY_PIECE = KEY_CHARS + r"|\\.|\$(?!\{)|\$\{(?:[^}$\n]|\$(?!\{))*\}"
+URL_KEY = r"(?:" + _KEY_PIECE + r"|\"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*\")+"
+# A key within one literal: APPENDED reads from every quote, so a key run through joins from each was quadratic; a
+# key cut by a join is read there from its second literal (`"me=" + c.name`), once URL_PAIR has found the text.
+LITERAL_KEY = r"(?:" + _KEY_PIECE + r")+"
+# `?`, `&` and `=` in a URL, also as their escapes (D-273: `\u003Fname=`, `&name\u003D`).
+URL_SEP = r"(?:[?&]|\\u003[fF]|\\u0026|\$\{\s*[\"'](?:[?&]|\\u003[fF]|\\u0026)[\"']\s*\})"  # `${"?"}` too
+URL_EQ = r"(?:=|\\u003[dD])"
 # A value appended by `+` or by `.plus(` (D-271, M2: `"...?name=".plus(c.name)`).
-APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\)\s*)*(?:\+|\.\s*plus\s*\()\s*')  # `("name=") +` (D-272)
+APPENDED = re.compile(r'"(?:[^"]*' + URL_SEP + ')?' + LITERAL_KEY + URL_EQ + r'"+\s*(?:\)\s*)*(?:\+|\.\s*plus\s*\()\s*')  # `("name=") +` (D-272)
 
 
 def operand(expr: str, plain: str, start: int) -> str:
@@ -1408,27 +1443,27 @@ CUT_CALL_MAX = 1500  # review L2: the cost of nested cut calls grows with it (4,
 
 
 @functools.lru_cache(maxsize=8)
-def paren_closes(plain: str) -> dict:
-    """For each `(` in [plain] (string text blanked), the index just past its `)`, found in one pass; an unclosed one
-    is missing (D-247 review, L1: one search to the file's end per unclosed call was quadratic)."""
-    out, stack = {}, []
+def paren_closes(plain: str, opener: str = "(") -> dict:
+    """For each [opener] (`(` or `{`) in [plain] (string text blanked), the index just past its closer, found in one
+    pass; an unclosed one is missing (D-247 review, L1: one search to the file's end per unclosed call was quadratic)."""
+    out, stack, closer = {}, [], ")" if opener == "(" else "}"
     for i, c in enumerate(plain):
         if c in "([{":
             stack.append((c, i))
         elif c in ")]}":
             if stack:
                 o, at = stack.pop()
-                if o == "(" and c == ")":
+                if o == opener and c == closer:
                     out[at] = i + 1
     return out
 
 
-URL_PAIR = re.compile(r"[?&]" + URL_KEY + "=")
+URL_PAIR = re.compile(URL_SEP + URL_KEY + URL_EQ)
 # Text ending in `?` or `&`, joined by `+` to a string that starts with a key (D-271, M2).
 # D-272: in parentheses or through `.plus(`, `"...?" + ("name=" + c.name)`.
-URL_JOIN = re.compile(r'[?&]"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + "=)")
+URL_JOIN = re.compile(URL_SEP + r'"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + URL_EQ + ")")
 # The same join cut over lines: text ending in `?` or `&` at its line's end (a `+` after it, or leading the next line).
-URL_JOIN_AT_END = re.compile(r'[?&]"+\s*\+?\s*$')
+URL_JOIN_AT_END = re.compile(URL_SEP + "(?:" + LITERAL_KEY + r')?"+\s*\+?\s*$')  # a key cut too (D-273)
 QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
 
 
@@ -1442,7 +1477,8 @@ def url_text_starts(line: str, plain: str) -> list:
     starts, last, k = set(), -1, 0  # [last]: the last quote in [plain] before [k], found in one pass over the line
     for m in URL_PAIR.finditer(line):
         # The `?` or `&` and the `=` are string text; a key may be a template, whose code is not (D-247, item 2).
-        if all(plain[j] == " " and line[j] != " " for j in (m.start(), m.end() - 1)):
+        # D-273: or the `?` given by a template of a literal (`${"?"}`), whose `$` is code.
+        if all(plain[j] == " " and line[j] != " " for j in (m.start(), m.end() - 1)[line.startswith("${", m.start()):]):
             found = plain.rfind('"', k, m.start())
             last, k = (found if found >= 0 else last), m.start()
             starts.add(last)  # each start taken once
@@ -1476,7 +1512,7 @@ def url_text_values(line: str, plain: str) -> list:
     starts = [s + 1 for s in starts]
     if not starts:
         return []
-    bad = [v for m in matches_from(TEMPLATE, "$", text, min(starts)) for v in template_values(m, text) if bad_url_value(v)]
+    bad = [v for m in template_matches(text, min(starts), True) for v in template_values(m, text) if bad_url_value(v)]
     for m in matches_from(APPENDED, '"', text, min(starts)):
         rest = operand(text, text_plain, m.end())
         if bad_url_value(rest):
@@ -1493,9 +1529,10 @@ def key_at_end(text: str) -> bool:
     linear (D-272: a search for a key run before a last `=` was quadratic, 7 s on 40k characters of `.format(c.id)`).
     A key's last piece is a key character, `$` (an escaped one too) or a template's `}`."""
     t = text.rstrip().rstrip('"')
+    t = t[:-6] + "=" if re.search(r"\\u003[dD]\Z", t) else t  # an escaped `=` (D-273)
     return t.endswith("=") and len(t) > 1 and (re.fullmatch(KEY_CHARS, t[-2]) is not None or t[-2] in "$}")
 
-FORMAT_SLOT = re.compile(r"[?&]" + URL_KEY + r"=%")
+FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + "%")
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:
@@ -1514,7 +1551,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
     (c) URL text with a format slot (`?name=%s`) and `.format(...)` or `String.format(...)` on its line: every value
         given to the format."""
     plain = strings_blanked(code)
-    out, offset = [], 0
+    out, offset, braces = [], 0, paren_closes(plain, "{")
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in url_text_starts(line, line_plain)]
@@ -1522,8 +1559,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         for start in sorted(starts)[:1]:
             for i in (m.start() for m in re.finditer(r"\$\{", line_plain[start:])):
                 i += start
-                end = balanced(code, offset + i + 1, "{", "}")
-                if end > offset + len(line):  # (a)
+                # Each brace's close found once (D-273: a scan to the file's end per unclosed `${` was quadratic); an
+                # unclosed one, or one longer than a cut call's bound, is a finding unread (fail closed).
+                end = braces.get(offset + i + 1)
+                if end is None or end - offset - i > CUT_CALL_MAX:
+                    out.append((n, URL_PROBLEM.format("a template not closed, or too long to read")))
+                elif end > offset + len(line):  # (a)
                     value = " ".join(code[offset + i + 2:end - 1].split())
                     if bad_url_value(value):
                         out.append((n, URL_PROBLEM.format(value)))
@@ -1559,10 +1600,10 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
         join = URL_JOIN_AT_END.search(line)
-        if join and line_plain[join.start()] == " " and line[join.start()] != " ":
+        if join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start())):
             k = next_code_line(code_lines, n)
             if k is not None:
-                lead = re.match(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="' + URL_KEY + "=)", code_lines[k])
+                lead = re.match(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="' + URL_KEY + URL_EQ + ")", code_lines[k])
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]

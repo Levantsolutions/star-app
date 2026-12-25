@@ -389,7 +389,7 @@ def _blocks(text: str, opener) -> list:
     return out
 
 
-def script_plugins(text: str, aliases: dict) -> tuple:
+def script_plugins(text: str, aliases: dict, lang: str = "kotlin") -> tuple:
     """The plugin ids a build or settings script applies: `id(...)` and `id '...'` anywhere, `apply plugin`, a
     `kotlin("x")` in a plugins block (org.jetbrains.kotlin.x), and an `alias(libs.plugins.x)` resolved through the
     catalogues' [plugins] ([aliases], accessor key to id). An alias no catalogue holds is a finding (fail closed)."""
@@ -401,10 +401,10 @@ def script_plugins(text: str, aliases: dict) -> tuple:
             ids.append(m.group(1))
         else:
             problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(text[m.start():m.end() + 40].split())[:80]}")
-    code = script_code(text)
+    code = script_code(text, lang)
     for m in UNREAD_PLUGIN.finditer(code):
         problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
-    blank = _STRINGS.sub(lambda s: " " * len(s.group()), code)
+    blank = strings_blank(code, lang)  # D-273: the one lexer, so a template's code is read as code
     for m in UNREAD_PLUGIN_CODE.finditer(blank):
         problems.append(f"a plugin applied by a value the gate cannot read: {' '.join(code[m.start():m.end() + 40].split())[:80]}")
     for m in BY_TYPE.finditer(blank):
@@ -425,22 +425,44 @@ def script_plugins(text: str, aliases: dict) -> tuple:
 DEPENDENCIES_BLOCK = re.compile(r"(?<!\w)dependencies\s*\{")  # after any receiver: `a.b.dependencies {`, `x["m"].dependencies {` (review M3)
 # A declaration made on the handler outside a block (`dependencies.add(...)`, `project.dependencies.implementation(...)`).
 _CALL_HEAD = re.compile(r"\w+\s*\(")
-# Raw strings first, each to its whole run of closing quotes (`"""a""""` is `a"`), Groovy's too (round 4).
-_STRINGS = re.compile(r'"""[\s\S]*?"{3,}|' r"""'''[\s\S]*?'{3,}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
 OTHER_HANDLER = re.compile(r"(?<!\w)(?:dependencies(?!\s*\{|\s*\.\s*\w+\s*\()(?![\w\-])|getDependencies\b)")
 DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
 
 
-def _build_kinds(text: str) -> bytearray:
+# Groovy's words after which a `/` opens a slashy string, as Groovy's own lexer reads it (any other word, a number, `)`,
+# `]`, `}` or a string's close before it on its line: a division).
+GROOVY_KEYWORDS = frozenset("as assert break case catch class const continue def default do else enum extends finally "
+                            "for goto if implements import in instanceof interface new package return switch throw "
+                            "throws trait try var while yield".split())
+
+
+def script_lang(name: str) -> str:
+    """How a build-logic file's strings are read (D-273), by its name: "groovy" (`.gradle`, `.groovy`: a `\"\"\"` string
+    takes escapes; slashy and dollar-slashy strings), "java" (a `\"\"\"` text block takes escapes; no templates) or
+    "kotlin" (a raw `\"\"\"` string takes none)."""
+    if name.endswith((".gradle", ".groovy")):
+        return "groovy"
+    return "java" if name.endswith(".java") else "kotlin"
+
+
+def _build_kinds(text: str, lang: str = "kotlin", slashy: list | None = None) -> bytearray:
     """What each character of a build script is, in one pass: C code (also a template's code), Q a string's quote or
     a template's `${` and `}`, S string text, M a comment (D-272, re-verifier 5: `script_code` and `strings_blank` read
     strings two ways, so a template holding `"//"`, a raw string ending in four quotes or Groovy's `'\'\'\''` hid the
-    next line). Kotlin's and Groovy's strings both: `"`, `'` (a char or a Groovy string; both end at their line, so an
-    unread form such as a slashy string `/it's/` hides no later line), `\"\"\"` (ends at the last three of a run of
-    quotes) and Groovy's `\'\'\'`; templates in `"` and `\"\"\"`, their code read as code, nested braces counted."""
+    next line). Kotlin's and Groovy's strings both: `"`, `'` (a char or a Groovy string; both end at their line),
+    `\"\"\"` (ends at the last three of a run of quotes) and Groovy's `\'\'\'`; templates in `"` and `\"\"\"`, their code
+    read as code, nested braces counted. By [lang] (`script_lang`, D-273): a `\"\"\"` string takes `\\` escapes in
+    Groovy and Java, not in Kotlin; Java has no templates; in Groovy a `/` where Groovy's lexer starts a slashy string
+    (after an operator, an opening bracket, `,`, `:`, a keyword, or with only blanks before it on its line) and a `$/`
+    open slashy and dollar-slashy strings, read to their close (`/`, `/$`) over lines, templates in them. The gate does
+    not read them as Groovy does in every case (a slashy string holding `/*`, a quote, `//`), so each one's place is
+    added to [slashy], a finding (fail closed)."""
     kinds, i, n = bytearray(b"C" * len(text)), 0, len(text)
     stack = []  # open strings' quotes, and "{" for a template's code (or a brace inside it)
+    groovy, templates = lang == "groovy", lang != "java"
+    escaped = ('"', "'", "\'\'\'") if lang == "kotlin" else ('"', "'", "\'\'\'", '"""')
+    last, word = -1, -1  # the last code character that is not blank, and where the word it ends began
     while i < n:
         c = text[i]
         quote = stack[-1] if stack and stack[-1] not in ("{", "{{") else None
@@ -449,13 +471,24 @@ def _build_kinds(text: str) -> bytearray:
                 stack.pop()  # a one-line string ends at its line (fail closed: the next line is code)
                 i += 1
                 continue
-            if quote != '"""' and c == "\\" and i + 1 < n:
+            if quote in ("/", "$/"):  # Groovy's slashy strings: `\/` in one, `$$` and `$/` in the other, are text
+                if quote == "/" and text.startswith("\\/", i) or quote == "$/" and text.startswith(("$$", "$/"), i):
+                    kinds[i:i + 2] = b"SS"
+                    i += 2
+                    continue
+                if text.startswith(quote[::-1], i):
+                    kinds[i:i + len(quote)] = b"Q" * len(quote)
+                    stack.pop()
+                    i += len(quote)
+                    last = i - 1
+                    continue
+            elif quote in escaped and c == "\\" and i + 1 < n:
                 kinds[i] = ord("S")
                 if text[i + 1] != "\n":
                     kinds[i + 1] = ord("S")
                 i += 2
                 continue
-            if text.startswith(quote, i):
+            elif text.startswith(quote, i):
                 end = i + len(quote)
                 if quote == '"""':
                     while end < n and text[end] == '"':
@@ -465,12 +498,13 @@ def _build_kinds(text: str) -> bytearray:
                 else:
                     kinds[i:end] = b"Q" * len(quote)
                 stack.pop()
-                i = end
+                i, last = end, end - 1
                 continue
-            if quote in ('"', '"""') and text.startswith("${", i):
+            if templates and quote in ('"', '"""', "/", "$/") and text.startswith("${", i):
                 kinds[i:i + 2] = b"QQ"
                 stack.append("{")
                 i += 2
+                last = i - 1  # a template's code starts as after `{`
                 continue
             if c != "\n":
                 kinds[i] = ord("S")
@@ -493,7 +527,21 @@ def _build_kinds(text: str) -> bytearray:
         if c == "`":  # a backtick name is code, whatever it holds (re-verifier 6: ``val `a\"\"\"` = 1``)
             j = text.find("`", i + 1, (text.find("\n", i) + 1 or n + 1) - 1)
             i = j + 1 if j > 0 else i + 1
+            last, word = i - 1, i - 1
             continue
+        if groovy and (c == "/" or c == "$" and text.startswith("$/", i) and not (last == i - 1 and _word_char(text[last]))):
+            # Division only after an operand on the same line: a word that is no keyword, a number, `)`, `]`, `}` or
+            # a string's close (the blanks between are visited once: each `/` starts from the last code character).
+            operand = last >= 0 and text.find("\n", last + 1, i) < 0 and (
+                text[last] in ")]}\"'`" or _word_char(text[last]) and not (last - word < 12 and text[word:last + 1] in GROOVY_KEYWORDS))
+            if c == "$" or not operand:
+                if slashy is not None:
+                    slashy.append(i)
+                q = "/" if c == "/" else "$/"
+                kinds[i:i + len(q)] = b"Q" * len(q)
+                stack.append(q)
+                i += len(q)
+                continue
         for q in ('"""', "\'\'\'", '"', "'"):
             if text.startswith(q, i):
                 kinds[i:i + len(q)] = b"Q" * len(q)
@@ -505,14 +553,29 @@ def _build_kinds(text: str) -> bytearray:
                 stack.append("{{")
             elif stack and c == "}":
                 stack.pop()  # a template's close, or a brace in its code
+            if not c.isspace():
+                if not (_word_char(c) and last == i - 1 and _word_char(text[last])):
+                    word = i
+                last = i
             i += 1
     return kinds
 
 
-def script_code(text: str) -> str:
+def _word_char(c: str) -> bool:
+    return c.isalnum() or c in "_$"
+
+
+def slashy_strings(text: str) -> list:
+    """Where [text], a Groovy script, opens a slashy or dollar-slashy string (`_build_kinds`), shown as written."""
+    found = []
+    _build_kinds(text, "groovy", found)
+    return [" ".join(text[at:at + 120].split())[:80] for at in found]
+
+
+def script_code(text: str, lang: str = "kotlin") -> str:
     """[text] with `//` and `/* */` comments blanked (string text kept, newlines kept), so a comment between
     arguments hides no coordinate and adds no statement (D-270); strings read as `_build_kinds` reads them."""
-    kinds = _build_kinds(text)
+    kinds = _build_kinds(text, lang)
     return "".join(" " if k == 77 else ch for ch, k in zip(text, kinds))  # 77: M
 
 
@@ -603,10 +666,10 @@ def readable_dependency(arg: str, keys: set) -> tuple:
     return False, None
 
 
-def dependency_problems(text: str, keys: set) -> tuple:
+def dependency_problems(text: str, keys: set, lang: str = "kotlin") -> tuple:
     """Findings for each declaration in [text]'s `dependencies { }` blocks the gate cannot read whole, and the modules
     `kotlin("x")` names (D-270, F9)."""
-    code, problems, modules = script_code(text), [], []
+    code, problems, modules = script_code(text, lang), [], []
     pieces, covered = [], 0
     # Linear (re-verifier 2): a block or call inside one already read is read as its statement; an unclosed one runs
     # to the end once and ends the reading (a finding: what follows cannot be read).
@@ -633,7 +696,7 @@ def dependency_problems(text: str, keys: set) -> tuple:
         covered = close
     # Any other use of the handler (`dependencies.apply { }`, `with(dependencies)`, `val d = dependencies`,
     # `getDependencies()`) hides what it declares: a finding (fail closed; re-verifier 3).
-    for m in OTHER_HANDLER.finditer(_STRINGS.sub(lambda s: " " * len(s.group()), code)):  # a word in text is no use
+    for m in OTHER_HANDLER.finditer(strings_blank(code, lang)):  # a word in text is no use
         problems.append(f"the dependencies handler used in a way the gate cannot read: {' '.join(code[m.start():m.start() + 60].split())}")
     for statement in pieces:
         call = re.match(r"(\w+)\s*\(", statement)
@@ -699,15 +762,21 @@ FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in
 GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"\w+"|'[\w$]+')[ \t]*:|(?:true|false)(?![\w$])""")  # `"$k":` no name
 # A later argument not given by a plain name (re-verifier 6): `(k): u`, `*:m`, `"$k": u`.
 GROOVY_UNNAMED = re.compile(r""",\s*[(*"]""")
-HIDDEN_APPLY = re.compile(r"""\.\s*(["'])apply\1|\binvokeMethod\s*\(\s*["']apply["']""")
+# A method called by a name the gate cannot read (re-verifier 5; D-273: `this."$m"(...)`, `"apply"(...)`,
+# `invokeMethod('app' + 'ly', ...)`), read on code with string text blanked: a quoted member name, a string called, a
+# subscript's value called (`this['apply'](...)`), a method pointer (`this.&apply`), a reference to `apply`, Groovy's
+# meta-object protocol and Kotlin's or Java's reflection by these names. Any one is a finding (fail closed).
+DYNAMIC_CALL = re.compile(r"""\.\s*["'&]|["'\]]\s*\(|::\s*`?apply(?![\w$`])|\b(?:invokeMethod|metaClass|getMetaClass|"""
+                          r"""methodMissing|getMethods?|getDeclaredMethods?|getAt|members|declaredMembers|functions|"""
+                          r"""memberFunctions|declaredFunctions|declaredMemberFunctions|methods|declaredMethods)(?![\w$])""")
 GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
 
 
-def strings_blank(code: str) -> str:
+def strings_blank(code: str, lang: str = "kotlin") -> str:
     """[code] with string text blanked (quotes kept, newlines kept), same length; a template's code (`${...}`, in a
     `"` or `\"\"\"` string) is kept as code, its own strings blanked, so a brace in either is counted rightly
     (re-verifier 1: `"${"}"}"`). Read as `_build_kinds` reads it, the same reading as `script_code` (re-verifier 5)."""
-    kinds = _build_kinds(code)
+    kinds = _build_kinds(code, lang)
     return "".join(" " if k == 83 else ch for ch, k in zip(code, kinds))  # 83: S
 
 
@@ -851,10 +920,10 @@ def _local_value(code: str, blank: str, at: int, inner: list) -> bool:
     return blank[k] not in GOES_ON
 
 
-def remote_script(code: str) -> list:
+def remote_script(code: str, lang: str = "kotlin") -> list:
     """What [code] (a build script, comments blanked: `script_code`) applies a script from, when the gate cannot read
     it (see APPLY_WORD): each such `from`, as written (its text on, blanks closed up)."""
-    out, blank, applied = [], strings_blank(code), set()
+    out, blank, applied = [], strings_blank(code, lang), set()
     pairs = _pairs(blank)
     inner = _innermost(blank)
 
@@ -890,11 +959,9 @@ def remote_script(code: str) -> list:
         if "\n" in line or not _local_value(code, blank, value_at, inner):
             out.append(shown(f.start()))
     out += [shown(at) for at in given]
-    # `apply` by another name (re-verifier 5): a quoted method name, `invokeMethod("apply", ...)`; an import alias
-    # (`import ...apply as ap`) is a Groovy statement given a value, above.
-    for h in HIDDEN_APPLY.finditer(code):
-        if blank[h.start()] != " ":
-            out.append(shown(h.start()))
+    # `apply` by another name (re-verifier 5; D-273: DYNAMIC_CALL); an import alias (`import ...apply as ap`) is a
+    # Groovy statement given a value, above.
+    out += [shown(h.start()) for h in DYNAMIC_CALL.finditer(blank)]
     covered = 0  # the end of the last argument read: a `from(` inside it is read with it (re-verifier 5: one pass)
     for f in FROM_CALL.finditer(code):
         if f.start() in applied or blank[f.start()] == " " or f.start() < covered:
@@ -978,7 +1045,8 @@ def main() -> None:
         if p.name.endswith(".versions.toml"):
             keys.add("\0" + p.name[:-len(".versions.toml")])
         if p.name in ("settings.gradle.kts", "settings.gradle"):
-            keys |= {"\0" + n for n in re.findall(r"""\bcreate\s*\(\s*["'](\w+)["']""", script_code(read_text(p) or ""))}
+            keys |= {"\0" + n for n in re.findall(r"""\bcreate\s*\(\s*["'](\w+)["']""",
+                                                  script_code(read_text(p) or "", script_lang(p.name)))}
     # Every catalogue (a second one can be registered from any .toml) and every build script, Kotlin or Groovy.
     # Read as TOML, so `[libraries.x]` tables count too (re-verifier, D-243); a file TOML cannot read is a finding (fail
     # closed, a message, not a traceback); a file that is not UTF-8 is a finding, never read as empty (D-246).
@@ -995,18 +1063,21 @@ def main() -> None:
             for key, value in found.items():
                 aliases.setdefault(key, value)
     for kts in (p for p in tracked_files() if BUILD_SCRIPT.search(p.name) or build_logic(rel(p))):
-        script = text_of(kts, problems, unreadable)
+        script, lang = text_of(kts, problems, unreadable), script_lang(kts.name)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
-        for source in remote_script(script_code(script)):
+        for source in slashy_strings(script) if lang == "groovy" else []:
+            problems.append(f"{rel(kts)}: a Groovy slashy string, which the gate does not read as Groovy does in every "
+                            f"case (D-273; write it as a quoted string): {source}")
+        for source in remote_script(script_code(script, lang), lang):
             problems.append(f"{rel(kts)}: a build script applied from a URL or a value, which the gate cannot read "
                             f"(D-270, F9; D-272): {source[:120]}")
-        unread, kotlin_modules = dependency_problems(script, keys)
+        unread, kotlin_modules = dependency_problems(script, keys, lang)
         problems += [f"{rel(kts)}: {p}" for p in unread]
         modules += kotlin_modules
-        modules += [m for m in script_modules(script_code(script)) if m not in modules]  # comments between arguments
+        modules += [m for m in script_modules(script_code(script, lang)) if m not in modules]  # comments between arguments
         for view in (script, decoded(script)):
-            found, plugin_problems = script_plugins(view, aliases)
+            found, plugin_problems = script_plugins(view, aliases, lang)
             plugin_ids += found
             problems += [f"{rel(kts)}: {p}" for p in plugin_problems if f"{rel(kts)}: {p}" not in problems]
     problems += library_file_problems([rel(p) for p in tracked_files()])
