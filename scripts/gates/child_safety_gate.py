@@ -2006,7 +2006,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # (h) D-276 (item 2): any other `format(` call, bare or after a dot, cut over lines with a format slot anywhere in
     # it (`format(` then `"...?name=%s", c.name)`): each argument judged, the format's own text by its templates. A call
     # opened inside one read whole is judged with it; one unclosed or too long is left to (c)'s cut reading.
-    read_to, slot_free_to, slot_at = -1, 0, -1
+    read_to, slot_at = -1, -1
     for m in FORMAT_CALL.finditer(plain):
         word = m.start() + m.group().index("format")
         if STRING_BEFORE.search(plain, max(0, word - 64), word) or m.start() < read_to:
@@ -2017,13 +2017,13 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue
         if end is None or end - word > CUT_CALL_MAX:
             # The cold review (pre-existing, fail open): one unclosed or too long, with a format slot within a cut
-            # call's bound, is a finding unread. Each stretch of text searched once (`slot_free_to`, `slot_at`).
-            hi = min(len(code), word + CUT_CALL_MAX)
-            if not (word <= slot_at < hi):
-                found = FORMAT_SLOT.search(code, max(word, slot_free_to - 16), hi)
-                slot_at = found.start() if found else -1
-                slot_free_to = max(slot_free_to, hi) if not found else slot_free_to
-            if word <= slot_at < hi:
+            # call's bound, is a finding unread. [slot_at]: the first slot starting at or after the last search's start,
+            # which is at or before [word] (calls come in text order), so each stretch is searched once and a slot
+            # is never cut by a window's end (re-verifier 1: a slot across one window's end was hidden from the next).
+            if slot_at < word:
+                found = FORMAT_SLOT.search(code, word)
+                slot_at = found.start() if found else len(code)
+            if slot_at < word + CUT_CALL_MAX:
                 out.append((bisect.bisect_right(line_starts_at, word), URL_PROBLEM.format(TOO_LONG)))
             continue
         read_to = end

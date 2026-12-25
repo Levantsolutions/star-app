@@ -2334,3 +2334,17 @@ class D276Test(unittest.TestCase):
         for text in ("val u = format(\n" * 14000 + '"?a=%s"', ("val u = format(\n" + "y" * 1600 + ' "?a=%s"\n') * 140):
             with self.subTest(text=text[:20]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)
+
+    def test_mutants(self):
+        # (h) leaves `String.format(` to (f), which skips its locale; a cut call with no format slot is no URL text.
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = String.format(\n locale, "https://x/?a=%s", c.id)\n}\n'))
+        self.assertEqual([], self.lines("fun f(c: C) {\n    val s = x.format(\n c.name)\n}\n"))
+
+    def test_reverify_1(self):
+        # Medium: a slot across the end of one too-long call's window is found for a nested call whose window holds it.
+        head = "fun f(c: C) {\n    val u = format(\n"
+        pre = head + "        x, format(\n"
+        for off in (1400, 1480, 1490):
+            src = pre + '"' + "z" * (head.index("format") + off - len(pre) - 1) + "?" + "k" * 30 + '=%s"' + ", c.name, " + "y" * 1600 + ")\n    , " + "y" * 1600 + ")\n}\n"
+            with self.subTest(off=off):
+                self.assertIn(3, self.lines(src))
