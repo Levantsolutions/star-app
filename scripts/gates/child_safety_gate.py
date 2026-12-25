@@ -1467,6 +1467,7 @@ URL_TEXT = re.compile(URL_SEP + "(?:" + URL_KEY + URL_EQ + "|(?:" + LITERAL_KEY 
 URL_JOIN = re.compile(URL_SEP + r'"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + URL_EQ + ")")
 # The same join cut over lines: text ending in `?` or `&` at its line's end (a `+` after it, or leading the next line).
 URL_JOIN_AT_END = re.compile(URL_SEP + "(?:" + LITERAL_KEY + r')?"+\s*(?:\+|\.\s*plus\s*\()?\s*$')
+URL_DOT_AT_END = re.compile(URL_SEP + "(?:" + LITERAL_KEY + r')?"+\s*\.\s*$')
 # A lone piece of a key on its own line, joined on (review 1: `"?" +`, `"na" +`, `"me=..."` over three lines).
 KEY_LINE = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*["\']' + LITERAL_KEY + r'["\']\s*\)*\s*(?:\+|\.\s*plus\s*\()\s*$')  # a key cut too (D-273)
 QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
@@ -1593,6 +1594,10 @@ FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + "%")
 
 JOIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\()\s*$")
 JOIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.\s*plus\s*\()")
+# (g) The chain of lines URL text goes on over: a join, a dot cut from its call (`"...?n".` then `plus(...)`), or a
+# closing bracket leading a line (`"="` then `) + c.name`) (cold review of re-verifier 4's fix).
+CHAIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\(|\.)\s*$")
+CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.|plus\s*\(|\))")
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:
@@ -1621,8 +1626,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         if origin is not None:
             # (g) Fail closed: a line joined on to URL text over lines is read as URL text whole, from its start
             # (`"?name" +` then `"=x" + c.name`, or `.plus("=x")` then `.plus(c.name)`), its first operand too when
-            # the join ends the line before; found at the line the URL text starts on. Each line is read once.
-            ends_join = JOIN_ENDS_LINE.search(plain_lines[before - 1])
+            # the join ends the line before. Each line is read once.
+            ends_join = CHAIN_ENDS_LINE.search(plain_lines[before - 1])
             lead_join = JOIN_LEADS_LINE.match(line_plain)
             lead = len(line) - len(line.lstrip())
             end = len(line)
@@ -1630,10 +1635,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # URL text from the line's start: the line checks read it all but the operand a join before it joins
                 # on (each line read once, not twice).
                 end = lead + len(operand(line, line_plain, lead)) if ends_join and not lead_join else lead
-            text, text_plain = ("+ " + line[:end], "+ " + line_plain[:end]) if ends_join and not lead_join \
+            join_text = "." if ends_join and ends_join.group(0).strip() == "." else "+ "  # a dot cut from `plus(`
+            text, text_plain = (join_text + line[:end], join_text + line_plain[:end]) if ends_join and not lead_join \
                 else (line[:end], line_plain[:end])
             first = line[lead:end].strip()
             if end > lead and not (WHOLE_LITERAL.fullmatch(first) and "$" not in first):  # a plain literal: no value
+                # Found at the line the URL text starts on, as (b) and (d) find theirs.
                 out += [(origin, URL_PROBLEM.format(v)) for v in values_from(text, text_plain, 0)]
         for start in sorted(starts)[:1]:
             for i in (m.start() for m in re.finditer(r"\$\{", line_plain[start:])):
@@ -1692,10 +1699,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
         join = URL_JOIN_AT_END.search(line)
         join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
-        if starts or join or origin is not None:  # (g): the next line goes on the URL text when a join links them
+        dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
+        dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
+        if starts or join or dot or origin is not None:  # (g): the next line goes on the URL text when a join links them
             k = next_code_line(code_lines, n)
-            if k is not None and (JOIN_ENDS_LINE.search(line_plain)
-                                  or JOIN_LEADS_LINE.match(plain_lines[k])):
+            if k is not None and (CHAIN_ENDS_LINE.search(line_plain)
+                                  or CHAIN_LEADS_LINE.match(plain_lines[k])):
                 continued[k] = (n if origin is None else origin, n)
         if join:
             k = next_code_line(code_lines, n)

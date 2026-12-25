@@ -1962,7 +1962,11 @@ class D273Test(unittest.TestCase):
         for form in ('"https://e/x?name" +\n    "=x" + c.%s', '"https://e/x?name" +\n    "=x".plus(c.%s)',
                      '"https://e/x?name"\n    .plus("=x".plus(c.%s))', '"https://e/x?name"\n    .plus("=x")\n    .plus(c.%s)',
                      '"https://e/x?name"\n\n    .plus("=x")\n\n    .plus(c.%s)', '"https://e/x?name" +\n    "=x" +\n    c.%s',
-                     '"https://e/x?name" +\n    "=${c.%s}"', '"https://e/x?name" +\n    "=x" +\n    "y" + c.%s'):
+                     '"https://e/x?name" +\n    "=${c.%s}"', '"https://e/x?name" +\n    "=x" +\n    "y" + c.%s',
+                     # Cold review: a closing bracket, or a dot cut from `plus(`, goes on the chain.
+                     '"https://e/x?name"\n    .plus(\n        "="\n    )\n    .plus(c.%s)', '"https://e/x?name".plus(\n    "="\n) + c.%s',
+                     '"https://e/x?name".plus(\n    "="\n).plus(c.%s)', '("https://e/x?name" +\n    "="\n    ) + c.%s',
+                     '"https://e/x?name".\n    plus("=" + c.%s)', '"https://e/x?name".\n    plus("=").plus(c.%s)'):
             with self.subTest(form=form):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
