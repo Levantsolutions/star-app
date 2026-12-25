@@ -2373,3 +2373,11 @@ class D276Test(unittest.TestCase):
     def test_mutants_3(self):
         # An unclosed cut `format(` with a separator but no `%` after it holds no format slot: no finding.
         self.assertEqual([], self.lines('fun f() = format(\n "https://x/?a=1", x\n'))
+
+    def test_liaison_reverify(self):
+        # M1: a run of escaped quotes before `=" + x` after `query =`, read once (quadratic: 17 s at 57 KB).
+        src = 'fun f() {\n    api.call(query = "' + '\\"' * 115000 + '=" + x)\n}\n'
+        self.assertLess(least_time(lambda: gate.check_source(src)), 1.5)
+        self.assertEqual([2], self.lines(src))
+        # L1: a literal-led value given to a format is judged whole (`"$id"` alone is safe).
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = String.format(\n "https://x/?name=%s",\n "$id" + c.name)\n}\n'))

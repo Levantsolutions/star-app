@@ -1411,8 +1411,14 @@ def query_rest_values(line: str, plain: str, start: int) -> list:
     value appended after a literal ending in `=` at every quote (`matches_from`), each operand read once (one that
     starts inside one read before holds that one's quote, so it is judged with it)."""
     bad = [v for m in template_matches(line, start, True) for v in template_values(m, line) if bad_url_value(v)]
-    read_to = -1
-    for m in matches_from(APPENDED, '"', line, start):
+    read_to, matched_to = -1, -1
+    for q in _FIRSTS['"'].finditer(line, start):
+        if q.start() < matched_to:
+            continue  # the liaison's re-verifier (M1): a quote inside the last match (an escaped one) ends at its join
+        m = APPENDED.match(line, q.start())
+        if not m:
+            continue
+        matched_to = m.end()
         if m.end() < read_to:
             continue
         rest = operand(line, plain, m.end())
