@@ -1775,9 +1775,11 @@ def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str,
             continue  # closed on its line: read there
         if end is None or end - opened > CUT_CALL_MAX:
             return None
-        at = offset + m.start()  # from the dot (review 1: `.format (` had been cut to `rmat (`)
+        # From the word (review 1: `.format (` had been cut to `rmat (`; re-verifier 4: from the dot, `x. format(` was
+        # not read and its first nested call was read in its place), so the call read is the one matched.
+        at = offset + m.start() + m.group().index("format")
         text, text_plain = code[at:end].replace("\n", " "), plain[at:end].replace("\n", " ")
-        args = next(iter(methods(text, "format", text_plain)), None)
+        args = next(iter(calls(text, "format", text_plain)), None)
         if not args:
             return None  # not read: the cut arguments are judged
         out += args

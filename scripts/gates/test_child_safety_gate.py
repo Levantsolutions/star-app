@@ -2280,3 +2280,14 @@ class D275Test(unittest.TestCase):
         for text in ("fun f() {\nval u = " + blk * (229000 // len(blk)) + "}\n", 'fun f(c: C) {\n    query = ' + '+' * 230000 + 'a\n}\n'):
             with self.subTest(text=text[17:30]):
                 self.assertLess(least_time(lambda: gate.check_source(text)), 1.5)
+
+    def test_reverify_4(self):
+        # High (from dc0519b): a cut `x. format(` (a blank after the dot) is read itself, not through its nested call.
+        for src in ('x. format("https://x/?a=%s", c.name, "%s".format(\n        id))', 'x. format("https://x/?a=%s", c.name, format(\n        id))',
+                    'g(Foo.format("https://x/?a=%s", c.name, String.format(\n "%s", id)))'):
+            with self.subTest(src=src):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("fun f(c: C) {\n    val u = " + src + "\n}\n")), src)
+        # Mutants: a call whose name only ends in `format` is not read whole; a leading `+` splits nothing.
+        self.assertEqual([], self.found('fun f(c: C) {\n    val u = myformat("https://x/?a=%s", k, "x".format(\n        id))\n}\n'))
+        self.assertEqual(["+x", "y"], gate.plus_parts("+x + y"))
+        self.assertEqual(["+x", "y"], gate.plus_parts(" +x + y"))
