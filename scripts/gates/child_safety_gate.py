@@ -398,10 +398,23 @@ def safe_path(expr: str) -> bool:
         # is the file `$base`); `..` names a folder above, read fail closed.
         # The text after each slash, the closing quotes (a raw string's extra ones too) taken off (re-verifier 2:
         # `"$base//"`, `"""$base/"""`, `"$base/./"`).
+        # Each part read by its text (D-272): `\u002E`, `${""}`, `${"."}` are `.` and empty parts too.
+        raw = expr.startswith('"""') and len(expr) >= 6
+        closing = len(expr) - len(expr.rstrip('"'))  # the closing quotes, a raw string's extra ones too (as before)
+
+        def part(start: int, stop: int) -> str:
+            seg = expr[start:stop - closing if stop == len(expr) else stop]
+            return literal_text('"""%s"""' % seg if raw else '"%s"' % seg)
+        # A part's text may hold `/` itself (`\\u002F`, `${"/."}`; review 1): its pieces are read.
         end = len(expr)
-        while slashes and expr[slashes[-1] + 1:end].rstrip('"') in ("", "."):
+        while slashes and all(p in ("", ".") for p in part(slashes[-1] + 1, end).split("/")):
             end = slashes.pop()
-        if slashes and expr[slashes[-1] + 1:end].rstrip('"') == "..":
+        if ".." in (part(slashes[-1] + 1, end) if slashes else part(1 if not raw else 3, end)).split("/"):
+            return False
+        # Re-verifier 1: a last part that may be `..` (`"$dir/..$EXT"`) fails. One that may name nothing
+        # (`"$dir/$EXT"`) leaves a folder's value as the name, which FOLDER_VALUE takes only with no person's word.
+        last = part(slashes[-1] + 1, end) if slashes else part(3 if raw else 1, end)  # re-verifier 2: `"..$EXT"` too
+        if any(_part_kind(x) == "above" for x in last.split("/")):
             return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
@@ -416,10 +429,13 @@ def bad_url_value(value: str) -> bool:
 
 # A URL key: a name, or one with brackets, dashes, dots or escapes (`filter[name]`, `who-is`, `w.ho`, `a%5Bb%5D`), or
 # a template (`$KEY`, `${KEY}`): every key is judged, not only `\w+` ones (D-247, items 2 and 11), and one holding any
-# other character a query key may hold (`a:b`, `a~b`, `a+b`, `a@b`; D-271).
-URL_KEY = r"(?:[\w\[\].%:~+!*'(),;@/-]+|\$\w+|\$\{[^}\n]*\})"
+# other character a query key may hold (`a:b`, `a~b`, `a+b`, `a@b`; D-271). D-272: a key of any of these pieces mixed
+# (`na\$me`, an escaped `$`; `a${x}b`; `${"$"}name`): each piece starts at a character no other piece starts at, so
+# a run of them is read once, never split two ways.
+KEY_CHARS = "[\\w\\[\\].%:~+!*'(),;@/-]"
+URL_KEY = r"(?:" + KEY_CHARS + r"|\\\$|\$(?!\{)|\$\{[^}\n]*\})+"
 # A value appended by `+` or by `.plus(` (D-271, M2: `"...?name=".plus(c.name)`).
-APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\+|\.\s*plus\s*\()\s*')
+APPENDED = re.compile(r'"(?:[^"]*[?&])?' + URL_KEY + r'="+\s*(?:\)\s*)*(?:\+|\.\s*plus\s*\()\s*')  # `("name=") +` (D-272)
 
 
 def operand(expr: str, plain: str, start: int) -> str:
@@ -1016,14 +1032,154 @@ def _file_name(at: int, what: str, arity: int | None = None):
     return judge
 
 
+UNKNOWN = "\x00"  # a piece of a child's text that `literal_text` cannot work out
+
+
+def _outer_parens(expr: str) -> int:
+    """How many parentheses wrap all of [expr] (`(("." + ""))` is two), in one scan (review 1: one scan per level was
+    quadratic in the nesting)."""
+    lead = len(expr) - len(expr.lstrip("("))
+    if not lead or not expr.endswith(")"):
+        return 0
+    plain, depth = strings_blanked(expr), 0
+    trail = len(plain) - len(plain.rstrip(")"))
+    low = min(lead, trail)
+    for i, c in enumerate(plain):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if lead <= i < len(plain) - trail:  # the depth inside, between the leading and the trailing parentheses
+            low = min(low, depth)
+    return low if depth == 0 else 0
+
+
+def literal_text(expr: str, depth: int = 0) -> str:
+    """The text of [expr] when it is string literals joined by `+` (`"." + ""`, a raw string, `"\\u002E"`,
+    `"${"."}"`): escapes decoded, a template whose code is such a literal put in. A piece it cannot work out (a value,
+    `$name`, `${if (a) "." else ""}`, an unknown escape) is `UNKNOWN`; an expression that is not such a literal at all
+    is `UNKNOWN` (D-272)."""
+    expr = expr.strip()
+    if depth > 50:  # re-verifier 1: nested joins recurse; a sink call is bounded long before this
+        return UNKNOWN
+    k = _outer_parens(expr)
+    expr = expr[k:len(expr) - k].strip() if k else expr
+    if not expr:
+        return UNKNOWN
+    parts = plus_parts(expr)
+    if len(parts) > 1:
+        return "".join(literal_text(p, depth + 1) for p in parts)
+    raw = expr.startswith('"""') and expr.endswith('"""') and len(expr) >= 6
+    if raw:
+        body = expr[3:-3]
+    elif expr.startswith('"') and expr.endswith('"') and len(expr) >= 2:
+        body = expr[1:-1]
+    else:
+        return UNKNOWN
+    out, i = [], 0
+    while i < len(body):
+        c = body[i]
+        if c == "\\" and not raw:
+            u = re.match(r"\\u([0-9a-fA-F]{4})", body[i:])
+            if u:
+                out.append(chr(int(u.group(1), 16)))
+                i += 6
+            elif i + 1 < len(body) and body[i + 1] in 'tbnr"\'\\$':
+                out.append({"t": "\t", "b": "\b", "n": "\n", "r": "\r"}.get(body[i + 1], body[i + 1]))
+                i += 2
+            else:
+                out.append(UNKNOWN)
+                i += 1
+            continue
+        if c == "$":
+            m = TEMPLATE.match(body, i)
+            if m:
+                out.append(literal_text(m.group(1), depth + 1) if m.group(1) is not None else UNKNOWN)
+                i = m.end()
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def child_parts(child: str):
+    """The parts of a path's child [child] that name something: its literal text split on `/`, with `""` and `"."`
+    dropped. None when a part is `..` (a folder above), or a quote is in it (a raw string holding quotes, read fail
+    closed); a part holding `UNKNOWN` may be anything."""
+    text = literal_text(child)
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    if any(p == ".." or '"' in p for p in parts):
+        return None
+    return parts
+
+
+def _part_kind(part: str) -> str:
+    """A child's part: "name" when it holds a fixed name, "empty" when it may name nothing (only unknown pieces, or
+    them and one `.`: `"$EXT"`, `".$EXT"`), "above" when it may be `..` (`"..$EXT"`; review 1)."""
+    if UNKNOWN not in part:
+        return "name"
+    fixed = part.replace(UNKNOWN, "")
+    if fixed in ("", "."):
+        return "empty"
+    return "above" if set(fixed) == {"."} else "name"
+
+
+def _may_name_nothing(child: str, parts: list) -> bool:
+    """[child], written as text, holds no part sure to name something (review 1: `"." + EXT`, `"$EXT."`)."""
+    # Text anywhere in it (re-verifier 1: `EXT + "."` too); a value alone (`NAME`) is judged as a name.
+    return (any(p.lstrip("(").startswith('"') for p in plus_parts(child))
+            and all(_part_kind(p) == "empty" for p in parts))
+
+
+def _child_problems(parent: str, children: list) -> list | None:
+    """The children of a path built from [parent] (`File(parent, child)`, `Paths.get(parent, more...)`), read for
+    what the path names (D-272): a child that resolves to the parent itself (`"."`, `"././"`, `"//"`, `"\\u002E"`,
+    `"${"."}"`, `"." + ""`) adds no name, so the path names [parent], judged as a one-argument path. A `..` is a
+    finding. A child that may resolve to the parent (only templates or values: `"$x"`) is safe only when both it and
+    the parent are (fail closed). None: every child names something, so each is judged as a name."""
+    read = [child_parts(c) for c in children]
+    read = [None if r is not None and any(_part_kind(p) == "above" for p in r) else r for r in read]
+    if any(r is None for r in read):
+        return [f"path child that names a folder above or cannot be read: {c}" for c, r in zip(children, read) if r is None]
+    if all(not r for r in read):
+        return _one_path([parent])
+    if all(_may_name_nothing(c, r) for c, r in zip(children, read)):
+        # Written as text, but no child holds a fixed name (`"$x"`, `"${a}/${b}"`): each may be empty, and then the
+        # path names the parent. A child that is a value (`name`) is judged as a name, as before.
+        named = [f"file name not from a fixed pattern: {c}" for c in children if not safe_name(c)]
+        return named + (_one_path([parent]) if not named else [])
+    return None
+
+
 def _two_part_file(args):
-    """`File(parent, name)`: the name; an empty name (`File(parent, "")`) is the parent itself, judged as a path
-    (re-verifier 2)."""
+    """`File(parent, name)`: the name; a name that resolves to the parent (`File(parent, "")`, `"."`, `"././"`,
+    `"\\u002E"`, ...) is the parent itself, judged as a path (re-verifier 2 and 3; D-272: by its text, not by its
+    spelling)."""
     if len(args) != 2:
         return []
-    if args[1].strip().strip('"') in ("", ".", "/", "./"):  # `"."`, `"/"` name the parent too (re-verifier 3)
-        return _one_path([args[0]])
+    read = _child_problems(args[0], [args[1]])
+    if read is not None:
+        return read
     return _file_name(1, "file name not from a fixed pattern", arity=2)(args)
+
+
+def _resolved(args):
+    """`base.resolve(name)`, `base.resolveSibling(name)`: the name; one that names no file (`"."`, `""`, `"\\u002E"`)
+    or a folder above (`".."`) leaves the receiver, which a call's arguments do not show, as the name: a finding
+    (D-272, fail closed)."""
+    parts = child_parts(args[0]) if args else []
+    if args and (not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts)):
+        return [f"file name that names no file, so the receiver is the name: {args[0]}"]
+    return _file_name(0, "file name not from a fixed pattern")(args)
+
+
+def _div(args):
+    """`base.div(name)` (kotlin.io.path's `/`): a literal name that names no file or may be `..` leaves the receiver
+    as the name, a finding (re-verifier 1); any other argument is left as it is (a number's `div`). The operator form,
+    `base / name`, needs the `div` import, itself a finding."""
+    if len(args) == 1:  # a value alone (`n`) reads as one unknown part, written as no text: never a finding here
+        value = re.sub(r"^\s*other\s*=(?!=)", "", args[0])  # its named form (re-verifier 2)
+        parts = child_parts(value)
+        if not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(value, parts):
+            return [f"path part that names no file, so the receiver is the name: {args[0]}"]
+    return []
 
 
 def _one_path(args):
@@ -1082,6 +1238,9 @@ def _last_part(args):
     first (re-verify, low 2); with one argument, the path's last part, as a one-argument `File(path)` (D-271)."""
     if len(args) == 1:
         return _one_path(args)
+    read = _child_problems(args[0], args[1:])  # `Paths.get(p, ".")`, `Path(p, "")` name p (D-272)
+    if read is not None:
+        return read
     return [f"file name not from a fixed pattern: {a}" for a in args[1:] if not safe_name(a)]
 
 
@@ -1089,6 +1248,24 @@ def _message(args):
     """A messaging style's line: `addMessage(text, timestamp, person)` and `MessagingStyle.Message(text, ...)`; a lone
     argument (`addMessage(message)`) is a Message built elsewhere, judged where it is built (D-271)."""
     return _fixed_text(0, NOTIFY_TEXT.format("message"))(args) if len(args) > 1 else []
+
+
+def _messaging_style(args):
+    """`MessagingStyle(user)`: a Person, its name judged where it is built (`setName`); the deprecated
+    `MessagingStyle(CharSequence)` takes the user's name as text, judged as a notification's text (D-272). A value
+    passes as a Person when it is one of the app's own side's plain names (`me`, `you`, `self`, `person`, `myPerson`,
+    `selfPerson`, `mePerson`) or a Person built in place (`Person.Builder()...build()`); anything else is text
+    (fail closed)."""
+    if len(args) != 1 or FIXED_TEXT.match(args[0]):
+        return []
+    value = args[0].strip()
+    # Review 1 and re-verifier 1: a Person by its name only (`me`, `you`, `self`, `chatPerson`) with no word that
+    # names a person's text (`namePerson`, `childPerson`, `user` may be a String), or one built in place.
+    # Re-verifier 2: the value must start as a Person's builder, and only the plain names of the app's own side.
+    if (value.endswith(".build()") and re.match(r"(?:[a-z]\w*\.)*Person\s*\.\s*Builder\s*\(", value)) or (
+            re.fullmatch(r"(?:[A-Za-z_]\w*\.)*(?:me|you|self|person|myPerson|selfPerson|mePerson)", value)):
+        return []
+    return [f"{NOTIFY_TEXT.format('MessagingStyle')}: {value}"]
 
 
 def _browser(args):
@@ -1111,8 +1288,7 @@ CALL_SINKS = (
        for name in ("NotificationChannel", "NotificationChannelCompat.Builder")]
     + [(name, False, _two_part_file) for name in ("File", r"java\.io\.File")]
     + [(name, False, _one_path) for name in ("File", r"java\.io\.File")]
-    + [("resolve", True, _file_name(0, "file name not from a fixed pattern")),
-       ("resolveSibling", True, _file_name(0, "file name not from a fixed pattern"))]
+    + [("resolve", True, _resolved), ("resolveSibling", True, _resolved), ("div", True, _div)]
     + [(name, False, _io_temp) for name in (r"File\.createTempFile", r"java\.io\.File\.createTempFile",
                                            r"kotlin\.io\.createTempFile")]
     + [("createTempFile", False, _bare_temp)]
@@ -1133,6 +1309,8 @@ CALL_SINKS = (
     # qualifier in it was quadratic).
     + [(name, False, _message) for name in (r"MessagingStyle\.Message", r"NotificationCompat\.MessagingStyle\.Message",
                                             r"Notification\.MessagingStyle\.Message")]
+    + [(name, False, _messaging_style) for name in ("MessagingStyle", r"NotificationCompat\.MessagingStyle",
+                                                    r"Notification\.MessagingStyle")]
     + [("setName", True, _fixed_text(0, NOTIFY_TEXT.format("person setName")))]  # Person.Builder's; any setName, fail closed
     + [(r"Multipart\.singleFile", False, _file_name(1, "upload file name not fixed")),
        ("FilePart", False, _file_name(0, "upload file name not fixed")),
@@ -1247,7 +1425,8 @@ def paren_closes(plain: str) -> dict:
 
 URL_PAIR = re.compile(r"[?&]" + URL_KEY + "=")
 # Text ending in `?` or `&`, joined by `+` to a string that starts with a key (D-271, M2).
-URL_JOIN = re.compile(r'[?&]"+\s*\+\s*"(?=' + URL_KEY + "=)")
+# D-272: in parentheses or through `.plus(`, `"...?" + ("name=" + c.name)`.
+URL_JOIN = re.compile(r'[?&]"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + "=)")
 # The same join cut over lines: text ending in `?` or `&` at its line's end (a `+` after it, or leading the next line).
 URL_JOIN_AT_END = re.compile(r'[?&]"+\s*\+?\s*$')
 QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
@@ -1307,7 +1486,15 @@ def url_text_values(line: str, plain: str) -> list:
 
 URL_PROBLEM = "URL query value that is not an id, a code, a date or a number: {}"
 # A URL key with no value in its text, at its line's end: the value is what the next line brings (item 2).
-KEY_AT_END = re.compile(URL_KEY + r'="*\s*$')
+
+
+def key_at_end(text: str) -> bool:
+    """[text] ends with a key and its `=`, then only closing quotes and blanks (`..."?name="`). Read from the end, so
+    linear (D-272: a search for a key run before a last `=` was quadratic, 7 s on 40k characters of `.format(c.id)`).
+    A key's last piece is a key character, `$` (an escaped one too) or a template's `}`."""
+    t = text.rstrip().rstrip('"')
+    return t.endswith("=") and len(t) > 1 and (re.fullmatch(KEY_CHARS, t[-2]) is not None or t[-2] in "$}")
+
 FORMAT_SLOT = re.compile(r"[?&]" + URL_KEY + r"=%")
 
 
@@ -1340,7 +1527,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                     value = " ".join(code[offset + i + 2:end - 1].split())
                     if bad_url_value(value):
                         out.append((n, URL_PROBLEM.format(value)))
-            k = next_code_line(code_lines, n) if KEY_AT_END.search(line[start:]) else None
+            k = next_code_line(code_lines, n) if key_at_end(line[start:]) else None
             if k is not None:  # (b)
                 nxt, nxt_plain = code_lines[k], plain_lines[k]
                 at = len(nxt) - len(nxt.lstrip())
@@ -1375,7 +1562,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         if join and line_plain[join.start()] == " " and line[join.start()] != " ":
             k = next_code_line(code_lines, n)
             if k is not None:
-                lead = re.match(r'\s*\+?\s*(?="' + URL_KEY + "=)", code_lines[k])
+                lead = re.match(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="' + URL_KEY + "=)", code_lines[k])
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]

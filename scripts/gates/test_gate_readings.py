@@ -9,6 +9,7 @@ import inspect
 import io
 import os
 import tempfile
+import time
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -2132,6 +2133,23 @@ class D271Test(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
 
+    def test_jvm_exits_and_constant_loops_before_secure_window_make_it_dead(self):
+        # #220's list (D-272): the JVM's and Android's exits, and a loop whose condition holds no name.
+        for body in ("        System.exit(0)\n        SecureWindow()", "        java.lang.System.exit(0)\n        SecureWindow()",
+                     "        Runtime.getRuntime().exit(0)\n        SecureWindow()",
+                     "        Runtime.getRuntime().halt(1)\n        SecureWindow()", "        r.\n            exit(0)\n        SecureWindow()",
+                     "        exit(0)\n        SecureWindow()", "        Process.killProcess(Process.myPid())\n        SecureWindow()",
+                     "        while (!false) { }\n        SecureWindow()", "        while (true && true) { }\n        SecureWindow()",
+                     "        while ((1 == 1)) { }\n        SecureWindow()", "        do { } while (!false)\n        SecureWindow()",
+                     "        if (x) System.exit(0)\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+        for body in ("        SecureWindow()\n        System.exit(0)", "        while (!x) { }\n        SecureWindow()",
+                     "        while (x == 1) { }\n        SecureWindow()", "        val exitCode = 1\n        SecureWindow()",
+                     "        onExit(1)\n        x.exitNow()\n        SecureWindow()", "        val halted = 0\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
     def test_plugin_forms_d270_recorded(self):
         for text in ('project.getPlugins().apply(name)\n', 'val p = plugins\np.apply("com.x.y")\n',
                      'val p = project.plugins\np.apply("com.x.y")\n', 'project.apply {\n    plugin("com.x.y")\n}\n',
@@ -2255,12 +2273,12 @@ class D271Test(unittest.TestCase):
                      'getRootProject().apply { from("https://evil.example/x.gradle") }\n',
                      'subprojects { p -> p.apply { from("https://evil.example/x.gradle") } }\n'):
             with self.subTest(text=text):
-                self.assertTrue(privacy_gate.REMOTE_SCRIPT.search(privacy_gate.script_code(text)))
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)))
         for text in ("android { defaultConfig { it.apply { minSdk = 1 } } }\n", "this.apply { }\n",
                      'tasks.register<Copy>("c") { from("src/x") }\n'):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.script_plugins(text, {})[1])
-                self.assertIsNone(privacy_gate.REMOTE_SCRIPT.search(privacy_gate.script_code(text)))
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
         # The palette gate fails a missing tokens file with a message (it was a KeyError).
         saved = palette_gate.subprocess.run, palette_gate.ROOT
         palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
@@ -2275,5 +2293,396 @@ class D271Test(unittest.TestCase):
         for text in ('project(":app").apply { this.from("https://evil/x.gradle") }\n', 'this.apply { from("""https://evil/x""") }\n',
                      'p.apply { from(uri("https://evil/x")) }\n', 'p.apply { from("HTTPS://evil/x") }\n', 'p.apply { from("$s://evil/x") }\n'):
             with self.subTest(text=text):
-                self.assertTrue(privacy_gate.REMOTE_SCRIPT.search(privacy_gate.script_code(text)))
-        self.assertIsNone(privacy_gate.REMOTE_SCRIPT.search(privacy_gate.script_code('tasks.register<Copy>("c") { from("src/x") }\n')))
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code('tasks.register<Copy>("c") { from("src/x") }\n')))
+
+
+class D272ReadingsTest(unittest.TestCase):
+    """D-272: the readings items of #220's list."""
+
+    shell = staticmethod(D270SignedShellTest.shell)
+
+    def test_a_script_applied_must_come_from_a_fixed_local_path(self):
+        # `from(u)`, `apply(from = ...)` with `uri(...)`, a raw string, a template or another scheme, an escaped or
+        # computed scheme; and a copy's local `from(uri("src"))` or raw string no longer a finding.
+        for text in ('apply(from = "https://evil/x.gradle")\n',
+                     'apply from: "https://evil/x.gradle"\n',
+                     "apply from: 'http://e/x'\n",
+                     'apply(from = uri("https://e/x"))\n',
+                     'apply(from = """https://e/x""")\n',
+                     'apply(from = "$s://e/x")\n',
+                     'apply(from = "ftp://e/x")\n',
+                     'apply(from = u)\n',
+                     'apply(from = "gradle/$x.gradle")\n',
+                     'p.apply { from(u) }\n',
+                     'project(":a").apply { this.from(u) }\n',
+                     'p.apply {\n    from(uri("src/x"))\n}\n',
+                     'p.apply { from("""x.gradle""") }\n',
+                     'p.apply { from("HTTPS://e/x") }\n',
+                     'tasks.register<Copy>("c") { from("ht\\u0074ps://e/x") }\n',
+                     'tasks.register<Copy>("c") { from("https:" + "//e/x") }\n',
+                     'tasks.register<Copy>("c") { from(s + "://e/x") }\n',
+                     'tasks.register<Copy>("c") { from("https\\u003A//e/x") }\n',
+                     'tasks.register<Copy>("c") { from(uri("https://e/x")) }\n',
+                     'apply(from = "a\\u002Fb")\n',
+                     'p.apply { from("https://e/x") }\n',
+                     'apply(from = "jar:file:/x!/y")\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ('apply(from = "gradle/x.gradle")\n', 'apply(from = "x.gradle", to = t)\n',
+                     "apply from: 'gradle/x.gradle'\n",
+                     'apply(from = file("gradle/x.gradle"))\n',
+                     'apply(from = rootProject.file("gradle/x.gradle"))\n',
+                     'p.apply { from("gradle/x.gradle") }\n',
+                     'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") { from(uri("src/x")) }\n',
+                     'tasks.register<Copy>("c") { from("""src/x""") }\n',
+                     'tasks.register<Copy>("c") { from(file) }\n',
+                     'tasks.register<Copy>("c") { from(layout.buildDirectory.dir("x")) }\n',
+                     'android { defaultConfig { it.apply { minSdk = 1 } } }\n',
+                     'tasks.register<Copy>("c") { from("$dir/x") }\n',
+                     'val from = 1\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        # A `)` or a newline in a string ends no argument.
+        self.assertEqual('"a)b"', privacy_gate._argument('"a)b") + 1', 0, paren=True))
+        self.assertEqual('"""a)b""" + f(x)', privacy_gate._argument('"""a)b""" + f(x)) + 1', 0, paren=True))
+        self.assertEqual("'a\\'b'", privacy_gate._argument("'a\\'b')", 0, paren=True))
+        self.assertEqual("'x'", privacy_gate._argument("'x'\nnext", 0, paren=False))
+        self.assertEqual("'x'", privacy_gate._argument("'x')", 0, paren=False)[:3])
+        # In the gate: the copy's URL hidden after a `)` in a string is read.
+        self.assertTrue(privacy_gate.remote_script('tasks.register<Copy>("c") { from("a)" + "https://e/x") }\n'))
+
+    def test_a_tokens_value_of_another_shape_is_a_finding(self):
+        # #220's list: a tokens JSON value that is not an object crashed the gate (a TypeError or KeyError).
+        ok = {"color": {"a": "#ffffff"}, "tags": {"t": {"bg": "#000000"}}, "themes": {"x": {"p": "#111111"}},
+              "darkColor": {"b": "#222222"}, "accents": {"f": {"a": "#333333"}}}
+        problems = []
+        self.assertEqual(["#FFFFFF", "#222222", "#000000", "#111111", "#333333"], palette_gate.token_colours(ok, problems))
+        self.assertEqual([], problems)
+        for tokens, word in (([], "not a JSON object"), ("x", "not a JSON object"), (1, "not a JSON object"),
+                             ({**ok, "color": ["#fff"]}, "color is not an object"),
+                             ({**ok, "tags": {"t": "#fff"}}, "tags.t is not an object"),
+                             ({**ok, "themes": {"x": {"p": 1}}}, "themes.x.p is not a colour text"),
+                             ({**ok, "color": {"a": None}}, "color.a is not a colour text"),
+                             ({**ok, "darkColor": "x"}, "darkColor is not an object"),
+                             ({**ok, "accents": {"f": ["#fff"]}}, "accents.f is not an object"),
+                             ({k: v for k, v in ok.items() if k != "themes"}, "themes is missing")):
+            with self.subTest(tokens=tokens):
+                problems = []
+                palette_gate.token_colours(tokens, problems)
+                self.assertIn(word, " ".join(problems))
+        # What can be read is still read; an optional section may be missing.
+        problems = []
+        self.assertIn("#111111", palette_gate.token_colours({**ok, "color": [1]}, problems))
+        self.assertEqual(["#FFFFFF", "#000000", "#111111"], palette_gate.token_colours(
+            {k: v for k, v in ok.items() if k not in ("darkColor", "accents")}, problems := []))
+        self.assertEqual([], problems)
+        # In the gate: a clear message and exit 1, also for text that is not JSON.
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        palette = {"config/brand-palette.txt": (common.ROOT / "config/brand-palette.txt").read_bytes()}
+        try:
+            for text, word in (("[1]", "not a JSON object"), ("{nope", "is not JSON"), ('{"color": 1}', "color is not an object")):
+                with self.subTest(text=text):
+                    code, out = run_main(_RootAt(palette_gate), {**palette, "design/tokens/star-tokens.json": text})
+                    self.assertEqual(1, code)
+                    self.assertIn(word, out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved
+
+    def test_review_1_scripts_applied(self):
+        # Cold review 1: a block given to `apply(`, a `}` in a string, named arguments in any order, Groovy's `from 'x'`;
+        # a scheme joined from literals or any other scheme (two mutants survived without these).
+        for text in ('apply({ from(uri(u)) })\n',
+                     'apply(Action { from(uri(u)) })\n',
+                     'apply({ from("""$u""") })\n',
+                     'apply {\n    val s = "}"\n    from(uri(u))\n}\n',
+                     'apply(plugin = "java", from = "https://x.y/a.gradle")\n',
+                     'apply(to = project, from = u)\n',
+                     "apply plugin: 'java', from: 'https://x.y/a.gradle'\n",
+                     "p.apply { from 'https://e/x' }\n",
+                     "p.apply {\n    from 'x' + u\n}\n",
+                     'apply(Action<ObjectConfigurationAction> { from(u) })\n',
+                     'tasks.register<Copy>("c") { from("ht" + "tps:/" + "/x.y") }\n',
+                     'tasks.register<Copy>("c") { from("jar:file:x.gradle") }\n',
+                     'tasks.register<Copy>("c") { from("data:text/plain,x") }\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("p.apply { from 'gradle/x.gradle' }\n",
+                     'apply(plugin = "java")\n',
+                     'apply {\n    val s = "}"\n    from("gradle/x.gradle")\n}\n',
+                     'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") { from "src/x" }\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual("'x' ", privacy_gate._argument("'x' }", 0, paren=False))
+        self.assertEqual('a " " b """ """ \'  \'', privacy_gate.strings_blank('a "}" b """{""" \'\\}\''))
+
+    def test_review_1_exits_and_loops(self):
+        for body in ('        while ("" == "") { }\n        SecureWindow()', "        while ('a' == 'a') { }\n        SecureWindow()",
+                     "        while (1L == 1L) { }\n        SecureWindow()", "        while (0x1 == 0x1) { }\n        SecureWindow()",
+                     "        while (1 in 0..2) { }\n        SecureWindow()", "        System.`exit`(0)\n        SecureWindow()",
+                     "        kotlin.system.`exitProcess`(0)\n        SecureWindow()", "        check(false)\n        SecureWindow()",
+                     "        require(false)\n        SecureWindow()", "        Process.sendSignal(p, 9)\n        SecureWindow()",
+                     "        `TODO`()\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+        for body in ("        while (x in 0..2) { }\n        SecureWindow()", "        while (i < 10) { }\n        SecureWindow()",
+                     "        check(x)\n        SecureWindow()", '        val s = "`exit`("\n        SecureWindow()',
+                     "        `my fun`(0)\n        SecureWindow()", '        while (s == "") { }\n        SecureWindow()'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
+    def test_review_1_tokens_null_or_too_deep(self):
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        palette = {"config/brand-palette.txt": (common.ROOT / "config/brand-palette.txt").read_bytes()}
+        try:
+            for text, word in (("null", "not a JSON object"), ("[" * 100000, "is not JSON")):
+                with self.subTest(text=text[:10]):
+                    code, out = run_main(_RootAt(palette_gate), {**palette, "design/tokens/star-tokens.json": text})
+                    self.assertEqual(1, code)
+                    self.assertIn(word, out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved
+
+    def test_reverify_1_every_from_in_an_apply_statement(self):
+        # Re-verifier 1: `from` after a newline, in any argument place, in any lambda or object given to `apply(`, a
+        # map's `"from" to`, Groovy's `from u`, a `}` in a template's code; a `from` the gate cannot read fails.
+        for text in ('apply(\n  from = "https://x/a.gradle"\n)\n',
+                     "apply(\n  from: 'https://x/a.gradle'\n)\n",
+                     'apply(\n  from = u)\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from(uri(u)) })\n',
+                     'apply(action = { from(uri(u)) })\n',
+                     'apply(object : Action<ObjectConfigurationAction> { override fun execute(a: ObjectConfigurationAction) { a.from(uri(u)) } })\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from("""$u""") })\n',
+                     'apply(closureOf<ObjectConfigurationAction> { from(uri("jar:file:x.jar!/a.gradle")) })\n',
+                     'tasks.register<Copy>("c") { from(uri("data:x")) }\n',
+                     'apply(\n  plugin = "java",\n  from = "https://x"\n)\n',
+                     "apply plugin: 'java',\n      from: 'https://x/a.gradle'\n",
+                     'apply(to = f(a), from = u)\n',
+                     'apply(plugin = "a(b)", from = u)\n',
+                     'apply(mapOf("plugin" to "j", "from" to u))\n',
+                     'project.apply(mapOf("from" to u))\n',
+                     'apply { from u }\n',
+                     'apply {\n val s = "${"}"}"\n from(u) }\n',
+                     'p.apply {\n    from\n    (u)\n}\n',
+                     'apply { val f = from; f(u) }\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ('apply(\n  from = "gradle/x.gradle"\n)\n',
+                     'apply(plugin = "java")\n',
+                     'apply {\n    val s = "${"}"}"\n    from("gradle/x.gradle")\n}\n',
+                     'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") { from(file) }\n',
+                     'apply(mapOf("plugin" to "j", "from" to "gradle/x.gradle"))\n',
+                     'apply { description = "copied from x" }\n',
+                     'android { defaultConfig { it.apply { minSdk = 1 } } }\n',
+                     'apply plugin: \'java\'\ntasks.register<Copy>("c") { from(file) }\n',
+                     'x.apply { a = 1 }\nfrom(file)\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual('"${" "}" " "', privacy_gate.strings_blank('"${"}"}" "}"'))
+        self.assertEqual('"   " \'  \'', privacy_gate.strings_blank('"\\"}" \'\\}\''))
+
+    def test_reverify_1_exits(self):
+        for body in ('check(false, { "m" })', 'check(value = false)', 'kotlin.check(false)', 'kotlin.require(false)', '`check`(false)',
+                     '`require`(false)', 'checkNotNull(null)', 'requireNotNull(null)', 'check(!true)', 'check(1 == 2)',
+                     'while (null == null) { }', 'while (1e3 > 0) { }', 'while (true or true) { }', 'while (true and true) { }',
+                     'while (1 in 0 until 3) { }', 'Os.kill(Os.getpid(), 9)', '`kotlin`.error("x")', 'kotlin.`system`.exitProcess(0)'):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ('check(x)', 'check(x == 1)', 'checkNotNull(x)', 'while (i until 3 == x) { }', 'val killed = 1',
+                     'require(ok) { "m" }', 'requireNotNull(v, { "m" })', 'checkNotNull(nullable)'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
+
+    def test_reverify_2_exits_and_cost(self):
+        for body in ('check(1 shl 2 == 3)', 'check(1 ushr 1 == 9)', 'checkNotNull((null))', 'checkNotNull(null as String?)', 'null!!',
+                     '(null as String?)!!', '((null))!!', 'f(null!!)', 'requireNotNull(value = null)'):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ('checkNotNull(nullable)', 'x!!', 'check(a shl 2 == 3)', 'val y = nullable!!', 'notnull!!'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
+        # A long comment after `check(` (blanked to spaces) backtracked: 32k blanks took 38 s.
+        for lead in ("check(", "require(", "check(value = ", "checkNotNull(", "x = ("):
+            began = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell("        " + lead + "/*" + " " * 32000 + "*/ x)\n        SecureWindow()"))
+            self.assertLess(time.monotonic() - began, 1.5, lead)
+
+    def test_reverify_2_remote_script_is_linear(self):
+        for text in ('from("src/a")\n' * 4000, 'apply { from("a.gradle") }\n' * 4000, "apply(\n" * 4000, "apply {" * 4000 + "}" * 4000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+        self.assertTrue(privacy_gate.remote_script("apply {" * 50 + 'from(u)' + "}" * 50))
+
+    def test_reverify_3(self):
+        # A brace in a template's code blanked the rest of the file; a value given to `apply(` is the plugin reader's.
+        for text in ('val t = "${a.map { it }}"\napply from: "https://e/x"\n', 'val t = "${a.map { it }}"\np.apply { from("https://e/x") }\n',
+                     'val t = """${f { 1 }}"""\napply(from = "https://e/x")\n', 'apply plugin: "j",\n   from: u\n',
+                     'apply(from = f("a" (' + "x" * 3000, 'apply(from = file(' + '"a", ' * 600 + '"b"))\n'):
+            with self.subTest(text=text[:40]):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        self.assertEqual([], privacy_gate.remote_script('val t = "${a.map { it }}"\napply(from = "gradle/x.gradle")\n'))
+        self.assertTrue(privacy_gate.script_plugins("val a = Action<ObjectConfigurationAction> { from(uri(u)) }\napply(a)\n", {})[1])
+        for text in ("apply from: u,\n" * 8000, "apply x,\n" * 8000, 'from("a" (' * 8000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+        for body in ("checkNotNull(null as List<String>?)", "(null as Map<String, Int>?)!!", "checkNotNull(null as? String)"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for lead in ("val y = null as /*" + " " * 32000 + "*/ String?", "val y = null as" + "\n" * 32000 + " String?"):
+            began = time.monotonic()
+            manifest_gate.signed_shell_problems(self.shell("        " + lead + "\n        SecureWindow()"))
+            self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_reverify_4(self):
+        for text in ('apply plugin: "java",\n\n  from: "https://e.com/x"\n', 'apply plugin: "java",\n// c\n  from: "https://e.com/x"\n',
+                     'apply plugin: "java",\n/* c */\n  from: "https://e.com/x"\n', 'apply plugin: "j",   \n\t\n from: "https://e.com/x"\n',
+                     'apply(\n  from = "a" +\n    "https://x"\n)\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("apply from: 'a.gradle'\n\ndependencies {\n implementation 'x:y:1'\n}\n", 'apply from: "a.gradle"\napply from: "b.gradle"\n',
+                     'tasks.register<Copy>("c") {\n  from(files(' + ", ".join('"src/d%d/file.txt"' % i for i in range(120)) + '))\n}\n',
+                     "apply plugin: 'java'\n\nfrom: 'https://x'\n"):
+            with self.subTest(text=text[:40]):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        began = time.monotonic()
+        privacy_gate.remote_script(privacy_gate.script_code('apply from: "a.gradle"\n' * 16000))
+        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(
+            self.shell("        checkNotNull(null as?String)\n        SecureWindow()"))))
+
+    def test_reverify_5(self):
+        # F1: a value that goes on past its line, in any spelling (round 5: the reader ended an argument at its line).
+        u = '"https://e.com/x.gradle"'
+        bad = ['apply(from = ""\n  + ' + u + ')\n', 'apply(from = ""\n  .plus(' + u + '))\n',
+               'apply(from = ""\n  ?.plus(' + u + '))\n', 'apply(from = ""\n  .let { ' + u + ' })\n',
+               'apply(from = ""\n  .ifEmpty { ' + u + ' })\n', 'apply(from = "a.gradle"\n  .replace("a.gradle", ' + u + '))\n',
+               'apply(from = "" // c\n  + ' + u + ')\n', 'apply(from = "" /* c */\n  + ' + u + ')\n',
+               'apply(from = ""\n\n  + ' + u + ')\n', 'project.apply(from = ""\n  + ' + u + ')\n',
+               'apply<T>(from = ""\n  + ' + u + ')\n', 'apply(mapOf("from" to ""\n  + ' + u + '))\n',
+               "apply(from: ''\n  + 'https://e.com/x.gradle')\n", "apply(from: ''\n  .plus('https://e.com/x.gradle'))\n",
+               'apply(from = ""\n  to "x")\n', 'apply(from = "a" + ' + u + ')\n', 'apply(from = "a".plus(' + u + '))\n',
+               'apply(from = file("a")\n  .resolve(' + u + '))\n', "apply from: 'a.gradle'\n  .plus('https://e/x')\n",
+               "apply from: 'a.gradle'\n  + 'https://e/x'\n", 'subprojects {\n  apply(from = ""\n    + ' + u + ')\n}\n',
+               # F6: a backticked `apply`.
+               '`apply`(\n  from = "https://e.com/x.gradle"\n)\n', '`apply`(from = u)\n',
+               # Groovy `apply "from": u` (D-272's list for D-273).
+               'apply "from": u\n', "apply 'from': 'https://e/x'\n", "apply([from: ''\n  u])\n",
+               # F2, F4: a copy's source read whole, over lines, with no window.
+               'tasks.register<Copy>("c") {\n  from(\n    "https://e.com/x"\n  )\n}\n',
+               'tasks.register<Copy>("c") {\n  from(\n    uri("https://e.com/x")\n  )\n}\n',
+               'tasks.register<Copy>("c") {\n  from("src"\n    + "https://e.com/x")\n}\n',
+               'tasks.register<Copy>("c") { from(files(' + ', '.join(['"a"'] * 500) + ', "https://e.com/x")) }\n',
+               'tasks.register<Copy>("c") { from(from("a"), "https://e.com/x") }\n']
+        for text in bad:
+            with self.subTest(text=text[:60]):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        # F3: a value on a later line is a finding that shows its text.
+        for text in ('apply(\n  from =\n    "gradle/local.gradle"\n)\n', 'apply(from =\n  file("a.gradle"))\n',
+                     'apply(from\n = "a.gradle")\n', 'apply(from(\n "a.gradle"))\n', 'apply(mapOf("from" to\n "a.gradle"))\n'):
+            with self.subTest(text=text):
+                found = privacy_gate.remote_script(privacy_gate.script_code(text))
+                self.assertEqual(1, len(found), text)
+                self.assertIn(".gradle\"", found[0])
+        # The exact local forms pass (and F8: two on one line).
+        for text in ('apply(from = "gradle/local.gradle")\n', 'apply(from = file("a.gradle"))\n',
+                     'apply(from = project.file("a.gradle"))\n', 'apply(from = rootProject . file( "a.gradle" ) )\n',
+                     "apply from: 'a.gradle'; apply from: 'b.gradle'\n", 'apply(from = "a.gradle",\n  to = x)\n',
+                     'apply {\n  from("a.gradle")\n}\n', "apply {\n from 'a.gradle'\n}\n", 'apply(mapOf("from" to "a.gradle"))\n',
+                     'apply(from = "a.gradle"\n)\n', 'apply(from = "a.gradle"\n  , to = x)\n', 'apply from: "a.gradle"\n\n// c\napply from: "b.gradle"\n',
+                     "apply from: 'a.gradle'\n", "apply from: 'a.gradle'", "apply(from: 'a.gradle')\n",
+                     "apply {\n from 'a.gradle'\n from 'b.gradle'\n}\n", "apply from: 'a.gradle'\n'x'\n",
+                     'apply(\n  from = "a.gradle"\n)\n', 'apply("from": "a.gradle")\n', "apply(from = '')\n",
+                     "subprojects {\n  apply from: 'a.gradle'\n}\n", 'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") {\n  from(\n    "src/x"\n  )\n}\n', 'apply(plugin = "from\' to x")\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        # F5: nested `from(` is read in one pass.
+        for text in ('tasks.register<Copy>("c") { ' + 'from(' * 40000 + '"a"' + ')' * 40000 + ' }\n', 'from(' * 40000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5)
+        # F7, F9: `null` cast in any spelling, then `!!` or a not-null check, leaves before SecureWindow().
+        for body in ("(null as?T)!!", "(null as? T)!!", "null as (String?)!!", "checkNotNull(null as (String?))",
+                     "checkNotNull(null as?(String))", "checkNotNull(null as?`String`)", "(null as `T`)!!",
+                     "checkNotNull(null as\tString?)", "checkNotNull(null as(String))"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ("val assertion = null\n        checkNotNull(assertion)", "checkNotNull(nullable as String?)"):
+            with self.subTest(body=body):
+                self.assertNotIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+
+    def test_cold_review_5(self):
+        u = '"https://evil/x.gradle"'
+        # Strings read one way by both scanners: a template holding `"//"`, a raw string ending in four quotes, Groovy's
+        # `'''`, a slashy string (a one-quote string ends at its line), a template's close.
+        for text in ('val s = "${"//"}"\napply(from = ' + u + ')\nval z = ""\n', 'val q = """a""""\napply(from = ' + u + ')\nval z = ""\n',
+                     "def x = '''it's'''\napply from: 'https://evil/x.gradle'\ndef y = ''\n",
+                     "def r = /it's/\napply from: 'https://evil/x.gradle'\ndef y = ''\n",
+                     'val s = "${"/*"}"\napply(from = ' + u + ')\nval z = "*/"\n', 'val s = "${f("}")}"\napply(from = ' + u + ')\n',
+                     "def x = '''a\\'''b'''\napply from: 'https://evil/x.gradle'\ndef y = ''\n",
+                     # a Groovy statement given a value; `apply` by another name
+                     "def m = [from: 'https://e']\napply m\n", 'def c = { from u }\napply c\n', "apply 'x'\n", 'apply [from: u]\n',
+                     'import org.gradle.kotlin.dsl.apply as ap\nap(from = ' + u + ')\n', 'import org.gradle.kotlin.dsl.`apply` as ap\n',
+                     "project.'apply'(from: 'https://e')\n", 'project."apply"(from: "https://e")\n',
+                     "project.invokeMethod('apply', [from: 'https://e'])\n",
+                     # a Groovy copy's `from 'x'` after another on its line
+                     "copy { from 'a' + from 'https://e/x' }\n", 'val q = """a""""; apply(from = "https://e/x")\n',
+                     "def x = '''it's'''; apply from: 'https://e/x'\n", 'val t = """${apply(from = "https://e/x")}"""\n',
+                     'apply [m]\n'):
+            with self.subTest(text=text[:50]):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ('val s = "${"//"}"\napply(from = "a.gradle")\n', 'val q = """a""""\napply(from = "a.gradle")\n',
+                     "plugins {\n  id 'x' version '1' apply false\n}\n", 'plugins {\n  id("x") version "1" apply false\n}\n',
+                     "apply plugin: 'java'\n", 'apply "plugin": "java"\n', 'val t = x.apply\n', 'println("import a.apply as b")\n',
+                     'val s = "a.\'apply\'"\n', 'val c = """\n  "x"\n"""\napply(from = "a.gradle")\n'):
+            with self.subTest(text=text[:50]):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual('a = "//" ', privacy_gate.script_code('a = "//" // c'.replace("// c", "//  ")).rstrip() + " ")
+        self.assertEqual('"${"  "}"', privacy_gate.strings_blank('"${"//"}"'))
+        self.assertEqual('x  \ny', privacy_gate.script_code('x//\ny'))
+        for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 40000, '"""' * 60000, "apply a: 1, " * 20000, "apply a: 1,\n" * 20000, "apply a: 1 " * 20000, "apply a: 1, (k): 1, " * 15000, '"${' * 50000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5, text[:12])
+        # A null cast to any type, a typed not-null check; a hex literal read one way.
+        for body in ("checkNotNull(null as (() -> Unit)?)", "(null as (() -> Unit)?)!!", "checkNotNull(null as Map<String, (Int) -> Unit>?)",
+                     "checkNotNull(null as String? as Any?)", "(null as String? as Any?)!!", "checkNotNull<String>(null)",
+                     "checkNotNull<Map<String, Int>>(null)", "(null as\n            String?)!!", "check(0x1f == 0x1F)", "check(0x1L == 1L)"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ("checkNotNull(nullable as String?)", "val x = (y as String?)!!", "checkNotNull<String>(x)",
+                     "val v = (null as String?) ?: x!!"):
+            with self.subTest(body=body):
+                self.assertNotIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        began = time.monotonic()
+        manifest_gate.signed_shell_problems(self.shell("        check(" + "0x1f + " * 26 + "y == 1)\n        SecureWindow()"))
+        self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_reverify_6(self):
+        # A backtick name is code, whatever quotes it holds; a Groovy apply's arguments only by plain names.
+        for text in ('val `x\nval s = "`"; apply(from = "https://e")\n', 'val `a"""` = 1\napply(from = u)\n', 'val `c"` = 1; apply(from = u)\n', "val `b'''` = 1\napply(from = u)\n",
+                     'apply "$k": u\n', 'apply *:m\n', "apply plugin: 'java', (k): u\n", "apply plugin: 'java', *:m\n",
+                     "apply plugin: 'java', \"${k}\": u\n", "apply a: /it's/, (k): 'u'\n", 'apply a: /"/, (k): \'u\'\n',
+                     "apply a: $/it's/$, (k): 'u'\n", "apply a: /it's/, *: m\n", 'apply a: /"/, "$k": \'u\'\n',
+                     "apply from: 'a.gradle', b: /'/, (k): 'u'\n", 'apply plugin: "java", k: "a, (b)"\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("apply plugin: 'java'\n", "apply plugin: 'java', from: 'a.gradle'\n", 'val `my name` = 1\napply(from = "a.gradle")\n',
+                     'val x = "`"\napply(from = "a.gradle")\n', 'val `x\nval y = "`"\napply(from = "a.gradle")\n',
+                     'apply "plugin": "java"\n', 'apply plugin: "java", "k": "$v"\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))

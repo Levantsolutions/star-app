@@ -58,12 +58,37 @@ def palette(problems: list | None = None) -> set[str]:
             if line.strip() and not line.startswith("# ")}
 
 
-def token_colours(tokens: dict) -> list[str]:
-    out = list(tokens["color"].values()) + list(tokens.get("darkColor", {}).values())
-    out += [v for pair in tokens["tags"].values() for v in pair.values()]
-    out += [v for theme in tokens["themes"].values() for v in theme.values()]
-    out += [v for family in tokens.get("accents", {}).values() for v in family.values()]
-    return [c.upper() for c in out]
+TOKEN_SECTIONS = (("color", True, 1), ("darkColor", False, 1), ("tags", True, 2), ("themes", True, 2), ("accents", False, 2))
+
+
+def token_colours(tokens, problems: list | None = None) -> list[str]:
+    """Every colour in the tokens: `color` and `darkColor` map names to colours, `tags`, `themes` and `accents` map
+    names to such maps. A value of another shape (the file not an object, a section a list, a colour a number) or a
+    required section missing is a finding in [problems], never a crash (#220's list, D-272); what can be read is read."""
+    problems = [] if problems is None else problems
+    where = "design/tokens/star-tokens.json"
+    if not isinstance(tokens, dict):
+        problems.append(f"{where} is not a JSON object, so no token colour is checked")
+        return []
+    out = []
+
+    def read(value, name: str, depth: int):
+        if not isinstance(value, dict):
+            problems.append(f"{where}: {name} is not an object, so its colours are not checked")
+            return
+        for key, inner in value.items():
+            if depth > 1:
+                read(inner, f"{name}.{key}", depth - 1)
+            elif isinstance(inner, str):
+                out.append(inner.upper())
+            else:
+                problems.append(f"{where}: {name}.{key} is not a colour text, so it is not checked")
+    for section, required, depth in TOKEN_SECTIONS:
+        if section in tokens:
+            read(tokens[section], section, depth)
+        elif required:
+            problems.append(f"{where}: {section} is missing, so its colours are not checked")
+    return out
 
 
 def _args(code: str, start: int) -> list | None:
@@ -298,11 +323,18 @@ def main() -> None:
 
     # A file that is not UTF-8 is a finding, never read as empty (D-271, L6).
     before = len(problems)
-    tokens = json.loads(text_or_problem(ROOT / "design/tokens/star-tokens.json", problems) or "{}")
-    if not tokens and len(problems) == before:
+    try:
+        tokens = json.loads(text_or_problem(ROOT / "design/tokens/star-tokens.json", problems) or "{}")
+    except (ValueError, RecursionError) as e:  # not JSON, or nested past Python's reach (D-272): a finding, no crash
+        problems.append(f"design/tokens/star-tokens.json is not JSON ({type(e).__name__}), so no token colour is checked")
+        tokens = None
+    else:
+        if tokens is None:  # the text `null` (review 1)
+            tokens = "null"
+    if tokens == {} and len(problems) == before:
         problems.append("design/tokens/star-tokens.json is missing or empty, so no token colour is checked")
     allowed = palette(problems)
-    for c in (token_colours(tokens) if tokens else []):
+    for c in (token_colours(tokens, problems) if tokens is not None and tokens != {} else []):
         if c not in allowed:
             problems.append(f"token colour {c} is not in the brand palette (config/brand-palette.txt)")
 

@@ -1641,3 +1641,233 @@ class D271Test(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([1], self.lines(src), self.found(src))
         self.assertEqual([], self.lines('val f = File("$base/report.pdf", ".")\n'))
+
+
+class D272Test(unittest.TestCase):
+    """D-272: a path's child read by its text, not its spelling (the liaison's replay of #220's last fix)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    # Children that resolve to the parent: `File(parent, child)` names the parent.
+    PARENT_FORMS = ('"."', '"././"', '".//"', '"//"', '"/."', '"./."', '"\\u002E"', '"\\u002F"', '"\\u002E\\u002F"',
+                    '"${"."}"', '"${""}"', '"${"." + ""}"', '"." + ""', '"" + ""', '("." + "")', '"""."""', '"""/"""',
+                    '""""""', '"""./"""', '"""${"."}"""')
+    # Their safe twins: each names a fixed file.
+    NAME_FORMS = ('"a"', '"./a"', '"a/."', '"a//"', '"\\u002Ea"', '"\\u002Fa"', '"${"a"}"', '"." + "a"', '"" + "a"',
+                  '"""a"""', '"""./a"""', '"""${"a"}"""')
+
+    def test_a_child_that_resolves_to_the_parent_names_the_parent(self):
+        for child in self.PARENT_FORMS:
+            with self.subTest(child=child):
+                self.assertEqual([1], self.lines('val f = File(c.name, %s)\n' % child), child)
+                self.assertEqual([], self.lines('val f = File("$base/report.pdf", %s)\n' % child),
+                                 self.found('val f = File("$base/report.pdf", %s)\n' % child))
+
+    def test_its_safe_twin_names_a_file(self):
+        # (`("a")` and `"${"." + "a"}"` stay findings: a name in parentheses or a template's joined code is not a
+        # fixed pattern to `safe_name`, fail closed as before D-272.)
+        for child in self.NAME_FORMS:
+            with self.subTest(child=child):
+                self.assertEqual([], self.lines('val f = File(c.name, %s)\n' % child),
+                                 self.found('val f = File(c.name, %s)\n' % child))
+
+    def test_a_child_naming_a_folder_above_fails(self):
+        for child in ('".."', '"a/.."', '"../a"', '"\\u002E\\u002E"', '"${".."}"', '"." + "."', '"""a/.."""'):
+            with self.subTest(child=child):
+                self.assertEqual([1], self.lines('val f = File("$base/report.pdf", %s)\n' % child), child)
+        self.assertEqual([], self.lines('val f = File("$base/report.pdf", "a..b")\n'))
+
+    def test_a_child_with_no_fixed_name_may_be_the_parent(self):
+        # `"$FOO"` passes as a name, but may be empty: then the path names the parent, judged too (fail closed).
+        for src in ('val f = File(c.name, "$FOO")\n', 'val f = File(c.name, "${FOO}/$BAR")\n',
+                    'val f = File(c.name, "$FOO" + "")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File(c.name, "$FOO.pdf")\n', 'val f = File("$base/report.pdf", "$FOO")\n',
+                    'val f = File(c.name, FOO)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_a_path_whose_parts_resolve_to_the_first_names_it(self):
+        head = "import java.nio.file.Paths\nimport java.nio.file.Path\n"
+        for call in ('Paths.get(c.name, ".")', 'Path.of(c.name, ".")', 'Path(c.name, ".")', 'Paths.get(c.name, "")',
+                     'Paths.get(c.name, ".", "")', 'java.nio.file.Paths.get(c.name, "./")', 'Path.of(c.name, "a/..")',
+                     'Paths.get(c.name, "\\u002E")'):
+            with self.subTest(call=call):
+                self.assertEqual([3], self.lines(head + "val f = %s\n" % call), call)
+        for call in ('Paths.get(c.name, "a")', 'Path.of(c.name, ".", "a")', 'Path(c.name, "a", ".")',
+                     'Paths.get("$base/report.pdf", ".")', 'Path.of(dir, "report.pdf")'):
+            with self.subTest(call=call):
+                self.assertEqual([], self.lines(head + "val f = %s\n" % call), self.found(head + "val f = %s\n" % call))
+
+    def test_accepted_false_positives_stay_fail_closed(self):
+        # The safe direction, recorded in the D-272 row: a folder value named alone is no fixed path, and a raw
+        # string holding quotes is not read.
+        for src in ('val f = File(filesDir, ".")\n', 'val f = File(filesDir, "")\n', 'val f = File(dir, """"""")\n',
+                    'val f = File(dir, """a"b""")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+
+    def test_literal_text(self):
+        for expr, text in (('"a"', "a"), ('"\\u002E"', "."), ('"${"."}"', "."), ('"." + ""', "."), ('"""/"""', "/"),
+                           ('("." + "a")', ".a"), ('"\\$x"', "$x"), ('"\\n"', "\n")):
+            with self.subTest(expr=expr):
+                self.assertEqual(text, gate.literal_text(expr))
+        for expr in ("name", '"$x"', '"${f()}"', "", '"a".trim()'):
+            with self.subTest(expr=expr):
+                self.assertIn(gate.UNKNOWN, gate.literal_text(expr))
+
+    def test_a_one_argument_paths_last_part_read_by_its_text(self):
+        # #220's list: `\u002E` or `${""}` as a path's last part names no file, so the folder value before it is the
+        # name; `..` in any spelling names a folder above.
+        for src in ('val f = File("/data/$base/\\u002E")\n', 'val f = File("/data/$base/${""}")\n',
+                    'val f = File("/data/$base/${"."}/")\n', 'val f = File("""/data/$base/${"."}""")\n',
+                    'val f = File("/data/$base/\\u002E\\u002E")\n', 'val f = File("/data/$base/${".."}")\n',
+                    'val f = File("/data/x/..")\n', 'val f = File("..")\n', 'val f = File("\\u002E\\u002E")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File("/data/$base/x.pdf")\n', 'val f = File("/data/$base/\\u002Ex.pdf")\n',
+                    'val f = File("/data/$base/${"x"}.pdf")\n', 'val f = File("""/data/$base/x.pdf""")\n',
+                    'val f = File("/data/$base/x.pdf/\\u002E")\n', 'val f = File("$base/report.pdf")\n',
+                    'val f = File("""/data/$base/\\u002E""")\n'):  # a raw string's `\u002E` is its own text
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_url_text_joined_in_parentheses_or_by_plus(self):
+        # #220's list: `"?" + ("name=...")`; a key with an escaped `$`, or pieces mixed (`a${x}b`). (An escaped `$`
+        # before a name, `na\$me`, is still read as a template too: the string's kind is not known, fail closed.)
+        for src in ('val u = "https://x/y?" + ("name=" + c.name)\n', 'val u = "https://x/y?" + ("name=${c.name}")\n',
+                    'val u = "https://x/y?" + (("name=") + c.name)\n', 'val u = "https://x/y?".plus("name=${c.name}")\n',
+                    'val u = "https://x/y?" + ( "name=" + c.name)\n', 'val u = "https://x/y?na\\$me=" + c.name\n',
+                    'val u = "https://x/y?a${K}b=" + c.name\n', 'val u = "https://x/y?id=1&na\\$me=${c.name}"\n',
+                    'val u = "https://x/y?" +\n    ("name=" + c.name)\n', 'val u = "https://x/y?" +\n    .plus("name=${c.name}")\n',
+                    'val u = "https://x/y?na\\$me="\n    + c.name\n', 'val u = "https://x/y?a\\$=" + c.name\n', 'val u = "https://x/y?a${K}b="\n    + c.name\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val u = "https://x/y?" + ("id=" + c.id)\n', 'val u = "https://x/y?" + ("id=${c.id}")\n',
+                    'val u = "https://x/y?a\\$=" + c.id\n', 'val u = "https://x/y?" +\n    ("id=" + c.id)\n',
+                    'val u = "https://x/y?a${K}b="\n    + c.id\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_key_at_end_is_read_from_the_end(self):
+        for text in ('"?name="', '"?name=" ', '"""?name="""', '?na\\$me="', '?a${K}="', '?a$="', '?a.b="', "?a="):
+            with self.subTest(text=text):
+                self.assertTrue(gate.key_at_end(text), text)
+        for text in ('"?name"', '"?name=x"', '"?=="', '"=" "', "=", '?a ="', ""):
+            with self.subTest(text=text):
+                self.assertFalse(gate.key_at_end(text), text)
+        # #220's list (pre-existing): 40k characters of `.format(c.id)` after URL text took 7 s; now linear.
+        src = 'val u = "https://x/y?id=$a" + "' + ".format(c.id)" * 3000 + '"\n'
+        began = time.monotonic()
+        gate.check_source(src)
+        self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_the_deprecated_messaging_style_takes_text(self):
+        # #220's list: `MessagingStyle(CharSequence)` takes the user's name as text.
+        for src in ('val st = NotificationCompat.MessagingStyle(c.name)\n', 'val st = MessagingStyle("$who")\n',
+                    'val st = Notification.MessagingStyle(user.displayName)\n', 'val st = MessagingStyle(c.name + "")\n',
+                    'val st = androidx.core.app.NotificationCompat.MessagingStyle(c.name)\n', 'val st = MessagingStyle(title)\n',
+                    'val st = MessagingStyle(\n    c.name)\n', 'val st = MessagingStyle(c.label())\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val st = NotificationCompat.MessagingStyle(me)\n', 'val st = MessagingStyle(getString(R.string.you))\n',
+                    'val st = MessagingStyle(Person.Builder().setName(getString(R.string.you)).build())\n',
+                    'val st = MessagingStyle(self.person)\n', 'val st = MessagingStyle("You")\n',
+                    'val st = NotificationCompat.MessagingStyle.Message("a", 1L, me)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_a_resolved_name_that_names_no_file_leaves_the_receiver(self):
+        for src in ('val f = dir.resolve(".")\n', 'val f = dir.resolve("")\n', 'val f = dir.resolve("\\u002E")\n',
+                    'val f = dir.resolve("a/..")\n', 'val f = dir.resolveSibling("./")\n', 'val f = p.resolve("""/""")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = dir.resolve("report.pdf")\n', 'val f = dir.resolve("./report.pdf")\n',
+                    'val f = dir.resolveSibling("x.pdf")\n', 'val f = dir.resolve(REPORT)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_a_child_that_may_name_nothing_or_a_folder_above(self):
+        # A `.` beside unknown pieces is no name (`"." + EXT` may be `.`); `..` beside them may be `..`.
+        for src in ('val f = File(pupil.name, "." + EXT)\n', 'val f = File(pupil.name, ".$EXT")\n',
+                    'val f = File(pupil.name, "$EXT.")\n', 'val f = File(pupil.name, "$A.$B")\n',
+                    'val f = File("$base/report.pdf", "..$EXT")\n', 'val f = File("$base/report.pdf", "$EXT..")\n',
+                    'val f = File("$base/report.pdf", "a/..$EXT")\n', 'val f = pupilDir.resolve("$EXT")\n',
+                    'val f = base.resolve(".$EXT")\n', 'val f = base.resolve("..$EXT")\n', 'val f = base.resolveSibling("$EXT")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File(pupil.name, "a.$EXT")\n', 'val f = File(pupil.name, "$EXT.pdf")\n',
+                    'val f = File(pupil.name, "...x$EXT")\n', 'val f = File("$base/report.pdf", ".$EXT")\n',
+                    'val f = base.resolve("r.$EXT")\n', 'val f = base.resolve(EXT)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_a_last_part_whose_text_holds_a_slash(self):
+        for src in ('val f = File("/data/$base/\\u002F")\n', 'val f = File("/data/$base/${"/"}")\n',
+                    'val f = File("/data/$base/${"/."}")\n', 'val f = File("/data/$base/.\\u002F")\n',
+                    'val f = File("""/data/$base/${"/"}""")\n', 'val f = File("/data/$base/${"x/.."}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File("/data/$base/\\u002Fx.pdf")\n', 'val f = File("/data/$base/${"/x.pdf"}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_messaging_style_by_a_name_that_may_be_text(self):
+        for src in ('val st = NotificationCompat.MessagingStyle(child)\n', 'val st = MessagingStyle(c.teacher)\n',
+                    'val st = MessagingStyle(c.sender)\n', 'val st = MessagingStyle(c.from)\n', 'val st = MessagingStyle(label)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val st = MessagingStyle(you)\n', 'val st = MessagingStyle(myPerson)\n', 'val st = MessagingStyle(self)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_literal_text_is_linear_in_its_parentheses(self):
+        self.assertEqual(".", gate.literal_text("(" * 4000 + '"."' + ")" * 4000))
+        self.assertIn(gate.UNKNOWN, gate.literal_text('("a") + ("b"'))
+        self.assertEqual("ab", gate.literal_text('("a") + ("b")'))
+        self.assertEqual(0, gate._outer_parens('("a") + ("b")'))
+        self.assertEqual(0, gate._outer_parens("((x)"))  # unbalanced: none taken off (a mutant survived without it)
+        self.assertEqual(1, gate._outer_parens("(f(x))"))
+        self.assertEqual(2, gate._outer_parens('(("a") + ("b"))'.join("()")))
+        began = time.monotonic()
+        gate.literal_text("(" * 20000 + '"."' + ")" * 20000)
+        self.assertLess(time.monotonic() - began, 1.0)
+
+    def test_reverify_1_children_and_names(self):
+        head = "import java.nio.file.Paths\n"
+        for src in ('val f = File(pupil.name, EXT + ".")\n', 'val f = File(pupil.name, EXT + "")\n',
+                    head + 'val f = Paths.get(pupil.name, EXT + ".")\n', 'val f = base.resolve(EXT + ".")\n',
+                    'val f = File("/data/$dir/..$EXT")\n', 'val f = base.div("..")\n', 'val f = base.div(".$EXT")\n',
+                    'val f = base.div("")\n', 'val st = MessagingStyle(namePerson)\n', 'val st = MessagingStyle(childNamePerson)\n',
+                    'val st = MessagingStyle(user)\n', 'val st = MessagingStyle(c.user)\n', 'val st = MessagingStyle(USER)\n',
+                    'val st = MessagingStyle(StringBuilder(child.name).build())\n', 'val st = MessagingStyle(self.user)\n',
+                    'val st = MessagingStyle(childPerson)\n', 'val st = MessagingStyle(pupilPerson)\n', 'val f = base.div("..$EXT")\n',
+                    'val f = base.div("a/..$EXT")\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        # Accepted: a last part that may name nothing leaves a folder's value (no person's word) as the name.
+        for src in ('val f = File(pupil.name, EXT + ".pdf")\n', 'val f = File("/data/$dir/r.$EXT")\n', 'val f = base.div("x.pdf")\n',
+                    'val f = x.div(2)\n', 'val f = x.div(n)\n', 'val st = MessagingStyle(myPerson)\n', 'val f = File(dir, NAME)\n',
+                    'val f = File("/data/$dir/$EXT")\n', 'val f = File("/data/$dir/.$EXT")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        # Nested joins: no recursion error, read as unknown past the bound.
+        self.assertIn(gate.UNKNOWN, gate.literal_text("(" * 500 + '"a"' + ' + "b")' * 500))
+        self.assertEqual("ab", gate.literal_text("(" * 40 + '"a"' + ' + "b")' + ")" * 39))
+
+    def test_reverify_2(self):
+        for src in ('val f = base.div(other = "..")\n', 'val f = base.div(other = "")\n', 'val f = File("..$EXT")\n',
+                    'val f = File("$EXT..")\n', 'val f = File("""..$EXT""")\n',
+                    'val st = MessagingStyle(StringBuilder(Person.Builder()).build())\n',
+                    'val st = MessagingStyle(foo(Person.Builder(), child.name).build())\n',
+                    'val st = MessagingStyle(x.also { Person.Builder() }.build())\n', 'val st = MessagingStyle(chatPerson)\n',
+                    'val st = MessagingStyle(nickPerson)\n', 'val st = MessagingStyle(contactPerson)\n'):
+            with self.subTest(src=src):
+                self.assertTrue(self.lines(src), src)
+        for src in ('val f = base.div(other = "x.pdf")\n', 'val f = File("$EXT.pdf")\n', 'val f = File("a..$EXT")\n',
+                    'val st = MessagingStyle(androidx.core.app.Person.Builder().setName(getString(R.string.you)).build())\n',
+                    'val st = MessagingStyle(this.me)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))

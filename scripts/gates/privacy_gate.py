@@ -432,42 +432,88 @@ DEPENDENCIES_CALL = re.compile(r"(?<!\w)dependencies\s*\.\s*(?=\w+\s*\()")
 NOT_DECLARATIONS = {"constraints", "components", "modules"}
 
 
-def script_code(text: str) -> str:
-    """[text] with `//` and `/* */` comments blanked (string text kept, newlines kept), so a comment between
-    arguments hides no coordinate and adds no statement (D-270)."""
-    out, i, n, quote = [], 0, len(text), None
+def _build_kinds(text: str) -> bytearray:
+    """What each character of a build script is, in one pass: C code (also a template's code), Q a string's quote or
+    a template's `${` and `}`, S string text, M a comment (D-272, re-verifier 5: `script_code` and `strings_blank` read
+    strings two ways, so a template holding `"//"`, a raw string ending in four quotes or Groovy's `'\'\'\''` hid the
+    next line). Kotlin's and Groovy's strings both: `"`, `'` (a char or a Groovy string; both end at their line, so an
+    unread form such as a slashy string `/it's/` hides no later line), `\"\"\"` (ends at the last three of a run of
+    quotes) and Groovy's `\'\'\'`; templates in `"` and `\"\"\"`, their code read as code, nested braces counted."""
+    kinds, i, n = bytearray(b"C" * len(text)), 0, len(text)
+    stack = []  # open strings' quotes, and "{" for a template's code (or a brace inside it)
     while i < n:
         c = text[i]
+        quote = stack[-1] if stack and stack[-1] not in ("{", "{{") else None
         if quote:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
+            if quote in ('"', "'") and c == "\n":
+                stack.pop()  # a one-line string ends at its line (fail closed: the next line is code)
+                i += 1
+                continue
+            if quote != '"""' and c == "\\" and i + 1 < n:
+                kinds[i] = ord("S")
+                if text[i + 1] != "\n":
+                    kinds[i + 1] = ord("S")
                 i += 2
                 continue
             if text.startswith(quote, i):
-                out.append(text[i + 1:i + len(quote)])
-                i += len(quote)
-                quote = None
+                end = i + len(quote)
+                if quote == '"""':
+                    while end < n and text[end] == '"':
+                        end += 1  # `"""a""""`: the string is `a"`
+                    kinds[i:end - 3] = b"S" * (end - 3 - i)
+                    kinds[end - 3:end] = b"QQQ"
+                else:
+                    kinds[i:end] = b"Q" * len(quote)
+                stack.pop()
+                i = end
                 continue
+            if quote in ('"', '"""') and text.startswith("${", i):
+                kinds[i:i + 2] = b"QQ"
+                stack.append("{")
+                i += 2
+                continue
+            if c != "\n":
+                kinds[i] = ord("S")
             i += 1
-        elif text.startswith('"""', i) or c in "\"'":
-            quote = '"""' if text.startswith('"""', i) else c
-            out.append(quote)
-            i += len(quote)
-        elif text.startswith("//", i):
+            continue
+        if text.startswith("//", i):
             j = text.find("\n", i)
             j = n if j < 0 else j
-            out.append(" " * (j - i))
+            kinds[i:j] = b"M" * (j - i)
             i = j
-        elif text.startswith("/*", i):
+            continue
+        if text.startswith("/*", i):
             j = text.find("*/", i + 2)
             j = n if j < 0 else j + 2
-            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+            for k in range(i, j):
+                if text[k] != "\n":
+                    kinds[k] = ord("M")
             i = j
+            continue
+        if c == "`":  # a backtick name is code, whatever it holds (re-verifier 6: ``val `a\"\"\"` = 1``)
+            j = text.find("`", i + 1, (text.find("\n", i) + 1 or n + 1) - 1)
+            i = j + 1 if j > 0 else i + 1
+            continue
+        for q in ('"""', "\'\'\'", '"', "'"):
+            if text.startswith(q, i):
+                kinds[i:i + len(q)] = b"Q" * len(q)
+                stack.append(q)
+                i += len(q)
+                break
         else:
-            out.append(c)
+            if stack and c == "{":
+                stack.append("{{")
+            elif stack and c == "}":
+                stack.pop()  # a template's close, or a brace in its code
             i += 1
-    return "".join(out)
+    return kinds
+
+
+def script_code(text: str) -> str:
+    """[text] with `//` and `/* */` comments blanked (string text kept, newlines kept), so a comment between
+    arguments hides no coordinate and adds no statement (D-270); strings read as `_build_kinds` reads them."""
+    kinds = _build_kinds(text)
+    return "".join(" " if k == 77 else ch for ch, k in zip(text, kinds))  # 77: M
 
 
 def _balanced_end(text: str, start: int, opener: str, closer: str) -> int:
@@ -623,12 +669,245 @@ def build_logic(r: str) -> bool:
     return r.endswith((".kt", ".kts", ".gradle", ".groovy", ".java")) and re.search(r"(?:^|/)(?:buildSrc|build-logic)/", r) is not None
 
 
-# Also Project's `apply { from("https://...") }` on any receiver (`project(":a").apply {`, `p.apply {`; D-271
-# re-verifier): any `from(` given a URL.
-REMOTE_SCRIPT = re.compile(r"""\bapply\s*\(?\s*from\s*[:=]\s*["']\s*(?:https?|ftp)://|"""
-                           # any scheme, any case, a raw string, a template scheme or `uri(...)`, after `this.` too
-                           # (re-verifier 2); a script applied from a value (`from(u)`) is left to D-272
-                           r"""(?<!\w)from\s*\(\s*(?:uri\s*\(|\"\"\"|["']\s*(?:[A-Za-z][\w+.\-]*|\$\{?\w+\}?)://)""", re.I)
+# A script applied, and what it is applied from (D-270 F9; D-271; D-272). Each `apply` statement is read whole: its
+# parentheses (`apply(from = x)`, `` `apply`(...) ``, `apply<T>(...)`, over lines, with `from` in any argument place, in
+# a lambda or object given to it: `apply({ })`, `apply(Action { })`, `apply(object : Action<T> { ... a.from(x) })`, a
+# map's `"from" to x` or `"from": x`), its block (`apply { from(x) }`, on any receiver), or Groovy's statement
+# (`apply plugin: 'j', from: x`, to its line's end, and the next while a line ends with `,`). Every `from` in it, in code,
+# is accepted as local in one exact form only (D-272, re-verifier 5: a finer reader found a new bypass each round, so
+# the rule is simple and fails closed): on the line of `from`, a plain literal (no template, escape or `:`, so no
+# scheme) or `file(...)` / `project.file(...)` / `rootProject.file(...)` of one, then `)`, `,`, `;`, `}` or the line's
+# end; at a line's end, the next text (blank lines and comments passed) must close the brackets the value is in (`)`,
+# `]`, `,`), or, outside parentheses, must not go on with an operator, `.`, `?`, `[`, `(` or `{`. Anything else (a value,
+# `uri(...)`, a raw string, a template, a join, a call on it, a value on a later line) is a finding; a false positive on
+# an unusual local form is accepted (fail closed). Any other `from(` (a copy's source, `from("src/x")`) is a finding
+# only when its whole argument, escapes decoded and literal joins read, holds a scheme; one pass, nested calls inside a
+# read argument not read again.
+APPLY_WORD = re.compile(r"""(?<![\w$])(?:`apply`|apply)(?![\w$`])""")
+FROM_WORD = re.compile(r"""(?<![\w$])from(?![\w$])""")
+FROM_CALL = re.compile(r"""(?<![\w$])from\s*(\(|(?=["']))""")
+LOCAL_LITERAL = r"""(?:"[^"$\\\n:]*"|'[^'$\\\n:]*')"""  # no `:`, so no scheme (`https:`, `jar:file:`)
+_H = r"[ \t]*"  # blanks on one line only
+LOCAL_SCRIPT = re.compile(_H + r"(?:" + LOCAL_LITERAL + r"|(?:(?:rootProject|project)" + _H + r"\." + _H + r")?file"
+                          + _H + r"\(" + _H + LOCAL_LITERAL + _H + r"\))" + _H)
+SCHEME = re.compile(r"""["']\s*[A-Za-z][\w+.\-]*\s*:|:\s*/\s*/""")
+LITERAL_JOIN = re.compile(r"""["']\s*\+\s*["']""")
+MAP_KEY = re.compile(r"""["']\s*(?:to(?![\w$])|:)""")  # after a map's `"from`: where its value starts
+FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in code: how its value is given
+# Groovy's `apply` statement takes named arguments only (`apply plugin: 'j'`, `apply from: x`), or is the plugins
+# block's `apply false`; any other value given (`apply m`, `apply c`) is a finding (re-verifier 5).
+GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"\w+"|'[\w$]+')[ \t]*:|(?:true|false)(?![\w$])""")  # `"$k":` no name
+# A later argument not given by a plain name (re-verifier 6): `(k): u`, `*:m`, `"$k": u`.
+GROOVY_UNNAMED = re.compile(r""",\s*[(*"]""")
+HIDDEN_APPLY = re.compile(r"""\.\s*(["'])apply\1|\binvokeMethod\s*\(\s*["']apply["']""")
+GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
+
+
+def strings_blank(code: str) -> str:
+    """[code] with string text blanked (quotes kept, newlines kept), same length; a template's code (`${...}`, in a
+    `"` or `\"\"\"` string) is kept as code, its own strings blanked, so a brace in either is counted rightly
+    (re-verifier 1: `"${"}"}"`). Read as `_build_kinds` reads it, the same reading as `script_code` (re-verifier 5)."""
+    kinds = _build_kinds(code)
+    return "".join(" " if k == 83 else ch for ch, k in zip(code, kinds))  # 83: S
+
+
+def _pairs(blank: str) -> dict:
+    """Each `(`, `[` or `{` in [blank] mapped to just past its closer, in one pass (re-verifier 2: a scan per
+    `apply(` to the file's end was quadratic); an unclosed one maps to len(blank)."""
+    out, stack = {}, []
+    for i, c in enumerate(blank):
+        if c in "([{":
+            stack.append(i)
+        elif c in ")]}" and stack:
+            out[stack.pop()] = i + 1
+    for i in stack:
+        out[i] = len(blank)
+    return out
+
+
+def _close_at(blank: str, at: int, opener: str, closer: str, limit: int | None = None) -> int:
+    """Just past the [closer] matching the [opener] at [at] in [blank], or [limit] (len(blank) by default); only the
+    brackets are visited (re-verifier 5: a step per character was slow on many `apply<`)."""
+    depth, limit = 0, len(blank) if limit is None else min(limit, len(blank))
+    for m in re.compile(re.escape(opener) + "|" + re.escape(closer)).finditer(blank, at, limit):
+        depth += 1 if m.group() == opener else -1
+        if depth == 0:
+            return m.end()
+    return limit
+
+
+def _argument(code: str, at: int, paren: bool, blank: str | None = None, pairs: dict | None = None) -> str:
+    """The argument that starts at [at]: to its closing parenthesis or the next top-level `,` ([paren]: [at] is just
+    past a `(`, or after a named argument's `=` or `:`), or to its line's end, a `;` or a block's `}` (Groovy's `from 'x'`).
+    Quotes are skipped, so a `)` in a string ends nothing."""
+    if blank is None:
+        blank = strings_blank(code)
+    pairs = _pairs(blank) if pairs is None else pairs
+    i = at
+    while i < len(blank):  # a nested bracket is jumped over whole, so each argument is read once
+        c = blank[i]
+        if c in "([{":
+            i = pairs.get(i, len(blank))
+            continue
+        # An argument ends at its line too (round 4: Groovy's `apply from: 'a.gradle'` read on to the file's end);
+        # a value cut over lines is then not a plain literal: a finding, fail closed.
+        if c in ")]}\n" or c == "," and paren or c == ";" and not paren:
+            return code[at:i]
+        i += 1
+    return code[at:]
+
+
+def _apply_regions(code: str, blank: str, pairs: dict, given: list | None = None) -> list:
+    """(start, end) of each `apply` statement in [code] (see APPLY_WORD), read on [blank]; a Groovy statement given a
+    value, not named arguments, is added to [given]."""
+    out, given = [], ([] if given is None else given)
+    # Where each line's statement ends: its own end, or a later line's while it ends with `,`; worked out once, from
+    # the last line back (re-verifier 3: a scan per `apply` over the lines after it was cubic).
+    starts = [0] + [m.end() for m in re.finditer("\n", blank)]
+    ends = [s - 1 for s in starts[1:]] + [len(blank)]
+    continued = ends[:]
+    for n in range(len(ends) - 2, -1, -1):
+        text = blank[starts[n]:ends[n]].strip()
+        # Round 4: a blank line (comments are blanked) passes on, so a `,` reaches through it.
+        if text.endswith(",") or not text:
+            continued[n] = continued[n + 1]
+
+    def line_of(at: int) -> int:
+        return bisect.bisect_right(starts, at) - 1
+    # GROOVY_UNNAMED's matches found once, so each statement asks by bisection (liaison: a search per statement over
+    # its region was quadratic).
+    # Each match is short (`,` then `(`, `*` or `"`), so none hides another; a `"` key is one only if a `$` comes
+    # before its closing quote or its line's end, read on an array built from the end in one pass.
+    stop, after = [len(code)] * (len(code) + 1), len(code)
+    for i in range(len(code) - 1, -1, -1):
+        if code[i] in "\"\n$":
+            after = i
+        stop[i] = after
+    # Every comma counts, in a string too (re-verifier 7: the string reader does not know Groovy's slashy strings, so a
+    # comma it reads as text may be code): `k: "a, (b)"` is a false positive, accepted (fail closed).
+    unnamed = [u.start() for u in GROOVY_UNNAMED.finditer(code)
+               if u.group()[-1] != '"' or code[stop[u.end()]:stop[u.end()] + 1] == "$"]
+
+    def unnamed_before(at: int, end: int) -> bool:
+        i = bisect.bisect_left(unnamed, at)
+        return i < len(unnamed) and unnamed[i] < end
+    for m in APPLY_WORD.finditer(blank):
+        k = m.end()
+        while k < len(blank) and blank[k] in " \t\r\n":
+            k += 1
+        if k < len(blank) and blank[k] == "<":
+            k = _close_at(blank, k, "<", ">", k + 200)  # a type argument, bounded (`<` is also less-than)
+            while k < len(blank) and blank[k] in " \t\r\n":
+                k += 1
+        if k < len(blank) and blank[k] == "(":
+            end = pairs[k]
+            after = end
+            while after < len(blank) and blank[after] in " \t\r\n":
+                after += 1
+            if after < len(blank) and blank[after] == "{":  # a trailing lambda
+                end = pairs[after]
+        elif k < len(blank) and blank[k] == "{":
+            end = pairs[k]
+        else:  # Groovy's statement: to its line's end, and on while a line ends with `,`
+            end = continued[line_of(k)]
+            if k < len(blank) and (blank[k].isalnum() or blank[k] in "_$\"'[*") and (
+                    not GROOVY_NAMED.match(code, k) or unnamed_before(k, end)):
+                given.append(m.start())  # `apply m`, `apply c`: a value given (re-verifier 5)
+        out.append((m.start(), end))
+    return out
+
+
+def _innermost(blank: str) -> list:
+    """For each place in [blank], the innermost bracket open there (`(`, `[`, `{`, or "" at the top), in one pass."""
+    out, stack = [""] * (len(blank) + 1), []
+    for i, c in enumerate(blank):
+        out[i] = stack[-1] if stack else ""
+        if c in "([{":
+            stack.append(c)
+        elif c in ")]}" and stack:
+            stack.pop()
+    out[len(blank)] = stack[-1] if stack else ""
+    return out
+
+
+def _local_value(code: str, blank: str, at: int, inner: list) -> bool:
+    """Whether the `from` value that starts at [at] (on the line of its `from`) is one of the exact local forms (see
+    APPLY_WORD), read on [blank] past the value."""
+    m = LOCAL_SCRIPT.match(code, at)
+    if not m:  # its blanks and literal are on one line (`_H`, LOCAL_LITERAL)
+        return False
+    end, n = m.end(), len(blank)
+    if end == n or blank[end] in ",;)}":
+        return True
+    if blank[end] not in "\r\n":
+        return False  # `"a" + x`, `"a".plus(x)`, `"a" as T`: a finding
+    k = end
+    while k < n and blank[k] in " \t\r\n":
+        k += 1
+    if k == n:
+        return True
+    if inner[at] in ("(", "["):  # newlines join lines inside brackets: only a close or the next argument may follow
+        return blank[k] in ",)]"
+    return blank[k] not in GOES_ON
+
+
+def remote_script(code: str) -> list:
+    """What [code] (a build script, comments blanked: `script_code`) applies a script from, when the gate cannot read
+    it (see APPLY_WORD): each such `from`, as written (its text on, blanks closed up)."""
+    out, blank, applied = [], strings_blank(code), set()
+    pairs = _pairs(blank)
+    inner = _innermost(blank)
+
+    def shown(at: int) -> str:
+        return " ".join(code[at:at + 360].split())[:120]
+    # Whether each place is inside some `apply` statement, from the regions' starts and ends in one pass (regions nest;
+    # re-verifier 2: a scan per region was quadratic).
+    depth = [0] * (len(code) + 1)
+    given = []
+    for start, end in _apply_regions(code, blank, pairs, given):
+        depth[start] += 1
+        depth[end] -= 1
+    inside = 0
+    for i in range(len(code)):
+        inside += depth[i]
+        depth[i] = inside
+    for f in FROM_WORD.finditer(code):
+        if depth[f.start()] <= 0:
+            continue
+        applied.add(f.start())
+        if blank[f.start()] == " ":  # string text: only a map's key, `"from" to x` or `"from": x`
+            quote = code[f.start() - 1:f.start()]
+            key = MAP_KEY.match(code, f.end())
+            if not (quote in ("\"", "'") and key and code[f.end()] == quote):
+                continue
+            value_at, line = key.end(), code[f.start():key.end()]
+        else:
+            rest = FROM_REST.match(code, f.end())
+            if not rest:
+                out.append(shown(f.start()))  # a `from` the gate cannot read
+                continue
+            value_at, line = rest.end(), code[f.start():rest.end()]
+        if "\n" in line or not _local_value(code, blank, value_at, inner):
+            out.append(shown(f.start()))
+    out += [shown(at) for at in given]
+    # `apply` by another name (re-verifier 5): a quoted method name, `invokeMethod("apply", ...)`; an import alias
+    # (`import ...apply as ap`) is a Groovy statement given a value, above.
+    for h in HIDDEN_APPLY.finditer(code):
+        if blank[h.start()] != " ":
+            out.append(shown(h.start()))
+    covered = 0  # the end of the last argument read: a `from(` inside it is read with it (re-verifier 5: one pass)
+    for f in FROM_CALL.finditer(code):
+        if f.start() in applied or blank[f.start()] == " " or f.start() < covered:
+            continue
+        if f.group(1):  # its whole argument, to its closing parenthesis, over lines (re-verifier 5)
+            covered = pairs.get(f.end() - 1, len(code))
+            arg = code[f.end():covered]
+        else:  # Groovy's `from 'x'`: to its line's end, a later `from` in it read with it (re-verifier 5: quadratic)
+            arg = _argument(code, f.end(), False, blank, pairs)
+            covered = f.end() + len(arg)
+        if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
+            out.append(shown(f.start()))
+    return list(dict.fromkeys(out))
 
 
 def library_file_problems(paths: list) -> list:
@@ -719,8 +998,9 @@ def main() -> None:
         script = text_of(kts, problems, unreadable)
         # As written and decoded: one Kotlin `\u` escape in a coordinate once passed (review A8f).
         modules += list(dict.fromkeys(script_modules(script) + script_modules(decoded(script))))
-        if REMOTE_SCRIPT.search(script_code(script)):
-            problems.append(f"{rel(kts)}: a build script applied from a URL, which the gate cannot read (D-270, F9)")
+        for source in remote_script(script_code(script)):
+            problems.append(f"{rel(kts)}: a build script applied from a URL or a value, which the gate cannot read "
+                            f"(D-270, F9; D-272): {source[:120]}")
         unread, kotlin_modules = dependency_problems(script, keys)
         problems += [f"{rel(kts)}: {p}" for p in unread]
         modules += kotlin_modules
