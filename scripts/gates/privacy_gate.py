@@ -722,7 +722,9 @@ def _argument(code: str, at: int, paren: bool, blank: str | None = None, pairs: 
         if c in "([{":
             i = pairs.get(i, len(blank))
             continue
-        if c in ")]}" or c == "," and paren or c in "\n;" and not paren:
+        # An argument ends at its line too (round 4: Groovy's `apply from: 'a.gradle'` read on to the file's end);
+        # a value cut over lines is then not a plain literal: a finding, fail closed.
+        if c in ")]}\n" or c == "," and paren or c == ";" and not paren:
             return code[at:i]
         i += 1
     return code[at:]
@@ -740,7 +742,9 @@ def _apply_regions(code: str, blank: str, pairs: dict) -> list:
     ends = [s - 1 for s in starts[1:]] + [len(blank)]
     continued = ends[:]
     for n in range(len(ends) - 2, -1, -1):
-        if blank[starts[n]:ends[n]].rstrip().endswith(","):
+        text = blank[starts[n]:ends[n]].strip()
+        # Round 4: a blank line (comments are blanked) passes on, so a `,` reaches through it.
+        if text.endswith(",") or not text:
             continued[n] = continued[n + 1]
 
     def line_of(at: int) -> int:
@@ -804,7 +808,7 @@ def remote_script(code: str) -> list:
     for f in FROM_CALL.finditer(code):
         if f.start() not in applied and blank[f.start()] != " ":
             arg = _argument(code, f.end(), bool(f.group(1)), blank, pairs)
-            if len(arg) > ARGUMENT_MAX or SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):  # too long: unread
+            if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg[:ARGUMENT_MAX]))):  # a copy's source: its start read
                 out.append(arg.strip()[:120])
     return list(dict.fromkeys(out))
 

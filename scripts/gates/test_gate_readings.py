@@ -2525,7 +2525,7 @@ class D272ReadingsTest(unittest.TestCase):
         # A brace in a template's code blanked the rest of the file; a value given to `apply(` is the plugin reader's.
         for text in ('val t = "${a.map { it }}"\napply from: "https://e/x"\n', 'val t = "${a.map { it }}"\np.apply { from("https://e/x") }\n',
                      'val t = """${f { 1 }}"""\napply(from = "https://e/x")\n', 'apply plugin: "j",\n   from: u\n',
-                     'from("a" (' + "x" * 3000):
+                     'apply(from = f("a" (' + "x" * 3000, 'apply(from = file(' + '"a", ' * 600 + '"b"))\n'):
             with self.subTest(text=text[:40]):
                 self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
         self.assertEqual([], privacy_gate.remote_script('val t = "${a.map { it }}"\napply(from = "gradle/x.gradle")\n'))
@@ -2542,3 +2542,20 @@ class D272ReadingsTest(unittest.TestCase):
             began = time.monotonic()
             manifest_gate.signed_shell_problems(self.shell("        " + lead + "\n        SecureWindow()"))
             self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_reverify_4(self):
+        for text in ('apply plugin: "java",\n\n  from: "https://e.com/x"\n', 'apply plugin: "java",\n// c\n  from: "https://e.com/x"\n',
+                     'apply plugin: "java",\n/* c */\n  from: "https://e.com/x"\n', 'apply plugin: "j",   \n\t\n from: "https://e.com/x"\n',
+                     'apply(\n  from = "a" +\n    "https://x"\n)\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("apply from: 'a.gradle'\n\ndependencies {\n implementation 'x:y:1'\n}\n", 'apply from: "a.gradle"\napply from: "b.gradle"\n',
+                     'tasks.register<Copy>("c") {\n  from(files(' + ", ".join('"src/d%d/file.txt"' % i for i in range(120)) + '))\n}\n',
+                     "apply plugin: 'java'\n\nfrom: 'https://x'\n"):
+            with self.subTest(text=text[:40]):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        began = time.monotonic()
+        privacy_gate.remote_script(privacy_gate.script_code('apply from: "a.gradle"\n' * 16000))
+        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(
+            self.shell("        checkNotNull(null as?String)\n        SecureWindow()"))))
