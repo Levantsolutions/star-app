@@ -250,14 +250,18 @@ class PrivacyGateReadingTest(unittest.TestCase):
         # times the time (linear is about four, quadratic sixteen).
         import time
 
+        # D-274 (item 5): it once failed under load and passed alone. The sizes are now timed in turn (small, large,
+        # small, ...), so a busy spell slows both alike, on this process's CPU clock, which other processes' load does
+        # not advance; the best of three for each size, the inputs and the ratio unchanged.
         def took(k: int) -> float:
-            start = time.monotonic()
+            start = time.process_time()
             privacy_gate.card_numbers(" ".join(["4242"] * (2500 * k)))
             privacy_gate.card_numbers(" ".join(["7"] * (6000 * k)))
             privacy_gate.card_numbers("DE44 5001 0517 5407 3249 31 " * (2500 * k))
-            return time.monotonic() - start
+            return time.process_time() - start
         took(1)  # warm
-        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
+        pairs = [(took(1), took(4)) for _ in range(3)]
+        small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
         self.assertLess(large / small, 8.0, (small, large))
 
     def test_an_iban_is_read_for_its_country_s_length_and_no_further(self):
@@ -2771,9 +2775,14 @@ class D273ReadingsTest(unittest.TestCase):
             for read in (privacy_gate.slashy_strings, self.remote, lambda t: privacy_gate.script_plugins(t, {}, "groovy"),
                          lambda t: privacy_gate.dependency_problems(t, {"\0libs"}, "groovy")):
                 with self.subTest(text=text[:12], read=read):
-                    began = time.monotonic()
-                    read(text)
-                    self.assertLess(time.monotonic() - began, 1.5, text[:12])
+                    best = float("inf")
+                    for _ in range(3):  # D-274 (item 5): the best of three timings, the inputs and bound unchanged
+                        began = time.monotonic()
+                        read(text)
+                        best = min(best, time.monotonic() - began)
+                        if best < 1.5:
+                            break
+                    self.assertLess(best, 1.5, text[:12])
 
     def test_reverify_4_a_member_named_false_is_no_exit(self):
         # Re-verifier 4 (survivor at cd91ffc): `false` after a dot is a member, not the literal.
