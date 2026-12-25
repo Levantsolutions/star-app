@@ -1967,6 +1967,18 @@ class D273Test(unittest.TestCase):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
 
+    def test_reverify_4_survivors(self):
+        # Survivors at cd91ffc: `++` and `+=` are no joins; a bracket past the bound is a finding; the next line's
+        # literal and literal call are no values.
+        for src in ('val u = "https://e/x?page=" + page++\n', 'val u = "https://e/x?page=" + page++ + PAGE_SIZE\n',
+                    'm["https://e/x?a=" + PAGE_SIZE] += 1\n', 'val u = "https://e/x?id=1" +\n    "&page=2"\n',
+                    'val u = "https://e/x?id=1" +\n    "&page=".plus(page)\n', 'val u = "https://e/x?id=1" +\n    """&page=2"""\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        found = self.found('val u = "https://e/x?a" + (' + "x" * (gate.CUT_CALL_MAX + 1) + ")\n")
+        self.assertIn(gate.TOO_LONG, " ".join(p for _, p in found))
+        self.assertNotIn(gate.TOO_LONG, " ".join(p for _, p in self.found('val u = "https://e/x?a" + (' + "x" * (gate.CUT_CALL_MAX - 2) + ")\n")))
+
     def test_reverify_2(self):
         # Values joined on after URL text: in brackets, after a literal's call, from the next line.
         for form in ('"https://e/x?name" + \'=\' + (c.%s)', '"https://e/x?name" + \'=\' + (c.%s ?: "")',

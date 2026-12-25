@@ -2775,6 +2775,12 @@ class D273ReadingsTest(unittest.TestCase):
                     read(text)
                     self.assertLess(time.monotonic() - began, 1.5, text[:12])
 
+    def test_reverify_4_a_member_named_false_is_no_exit(self):
+        # Re-verifier 4 (survivor at cd91ffc): `false` after a dot is a member, not the literal.
+        for body in ('check(x.false)', 'check(x.false && y)', 'require(a.b.false)'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
+
     def test_a_null_cast_or_a_cast_check_before_secure_window_is_an_exit(self):
         for body in ("val s = null as String", "val n = (null as String?)?.length!!", "val s = (null) as String",
                      "check(false as Boolean)", "require(true as Boolean)", "check(!(1 is Int))", "kotlin.check(value = false as Boolean)",
