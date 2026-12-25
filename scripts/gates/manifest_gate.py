@@ -181,28 +181,44 @@ _NO_NAME = (r"(?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|null|in|or|and|xor|until|d
             r"|\b(?:0[xXbB][0-9a-fA-F_]+[uU]?[lL]?|\d[\d_]*(?:[eE][+-]?\d+)?[uU]?[lLfF]?)\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*")
 # `null`, in parentheses (`(null)`), blanks around it. A cast of it (`null as T`) is read on its own below.
 _NULL = r"[\s(]*null[\s)]*"
+_ZERO = r"(?:0[xXbB]0[0_]*|0[0_]*)[lLuU]*(?![\w.])"  # a literal zero (D-273)
+# A cast or a type test after a condition that holds no name (D-273), and where such a check's argument ends.
+_CAST = r"(?:as|is)(?![\w$])"  # after _NO_NAME, which ends before any word
+_END = r"(?:[,)]|" + _CAST + ")"
 _KOTLIN = r"(?:`?kotlin`?\s*\.\s*(?:`?system`?\s*\.\s*)?)?"
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
                      # and an endless loop (`while (true)`; one that breaks is read as endless too: fail closed).
                      + _KOTLIN + r"`?(?:TODO|error|exitProcess)`?\s*\(|"
                      # A check whose condition holds no name (`check(false)`, `require(value = !true)`, `check(1 == 2)`;
-                     # `check(true)` too, fail closed), and a not-null check of `null`.
-                     + _KOTLIN + r"`?(?:check|require)`?\s*\((?:\s*value\s*=)?" + _NO_NAME + r"[,)]|"  # no `\s*` before _NO_NAME,
+                     # `check(true)` too, fail closed), also one cast or tested after it (D-273: `check(false as
+                     # Boolean)`, `check(!(1 is Int))`; fail closed whatever follows), and a not-null check of `null`.
+                     + _KOTLIN + r"`?(?:check|require)`?\s*\((?:\s*value\s*=)?" + _NO_NAME + _END + "|"  # no `\s*` before _NO_NAME,
                      # which reads blanks itself (re-verifier 2: the two together backtracked over a long comment)
-                     # A not-null check of `null`, with a type argument too; `null` cast to any type (re-verifier 5:
-                     # function types, annotations, a cast twice) is null, so `null as` alone is enough.
+                     # A not-null check of `null`, with a type argument too.
                      + _KOTLIN + r"`?(?:check|require)NotNull`?\s*(?:<[\w.<>, ?*()\->@]{0,200}>\s*)?\((?:\s*value\s*=)?"
-                     + r"(?:" + _NULL + r"[,)]|[\s(]*null\s+as(?![\w$]))|"
-                     # `null!!`, `(null)!!`, and `(null as T)!!` with any T (re-verifier 2; re-verifier 5: function
-                     # types, a cast twice), read to the first `)` then `!!`, bounded; read from `null`
-                     + r"(?<![\w.])null(?:[\s)]*!!|\s+as(?![\w$])[^;]{0,200}?\)\s*!!)|"
-                     # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`).
-                     r"while\s*\(" + _NO_NAME + r"\))"
+                     + _NULL + r"[,)]|"
+                     # `null!!`, `(null)!!`; and `null` cast to any type, wherever it stands (D-273: `null as String`
+                     # throws, `(null as String?)?.length!!` leaves by `!!`, so every cast of `null` is read as an exit;
+                     # `listOf(null as String?)` and `(null as String?) ?: x` too, accepted, fail closed)
+                     + r"(?<![\w.])null[\s)]*(?:!!|as(?![\w$])|\??\.)|"  # a call on `null` too (review 1: `null.let`)
+                     # A check whose condition holds `false` anywhere on its line (review 1 and
+                     # re-verifier 1: `false && x`, `x && false`, `!!false`, `false and x`; fail closed), and a
+                     # division or remainder by a literal zero in any spelling (`/ 0`, `%= 0L`, `/ -0x0`, `.div(0)`;
+                     # fail closed: `1.0 / 0` does not throw).
+                     + _KOTLIN + r"`?(?:check|require)`?\s*\([^;{}\n]{0,200}?(?<![\w$.])(?:false|!\s*true)(?![\w$])|"
+                     + r"(?!)|"
+                     # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`), also
+                     # one cast or tested after it (D-273: `while (true as Boolean)`).
+                     r"while\s*\(" + _NO_NAME + r"(?:\)|" + _CAST + r"))"
                      # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
                      # `Runtime.getRuntime().halt(1)`, `r.exit(0)`, `Process.killProcess(pid)`, `Os.kill(pid, 9)`;
                      # fail closed).
-                     r"|(?<![\w`])`?(?:exit|halt|killProcess|sendSignal|kill)`?\s*\(")
+                     r"|(?<![\w`])`?(?:exit|halt|killProcess|sendSignal|kill)`?\s*\("
+                     # D-273 (re-verifier 1): a division by zero as a call, after its receiver's dot.
+                     r"|(?<=\.)\s*`?(?:div|rem|mod|floorDiv|floorMod)`?\s*\((?:\s*other\s*=)?[\s(+-]*" + _ZERO
+                     # and as an operator, after a word too (re-verifier 2: `x/0`, `x / -(0)`, `x / +0`).
+                     + r"|[/%]=?[\s(+-]*" + _ZERO)
 # An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
 # the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")

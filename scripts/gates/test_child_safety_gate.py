@@ -1871,3 +1871,203 @@ class D272Test(unittest.TestCase):
                     'val st = MessagingStyle(this.me)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+
+class D273Test(unittest.TestCase):
+    """D-273: URL text read by its spelling as well as its text; the unclosed `${` reads linear."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    # Each with a person's value, beside a twin with an id.
+    FORMS = ('"https://e/x?\\u006eame=${c.%s}"', '"https://e/x\\u003Fname=${c.%s}"', '"https://e/x\\u003fname=${c.%s}"',
+             '"https://e/x?id=1\\u0026name=${c.%s}"', '"https://e/x?name\\u003D${c.%s}"', '"https://e/x?name\\u003d${c.%s}"',
+             '"https://e/x?na" + "me=${c.%s}"', '"https://e/x?na" + "me=" + c.%s', '"https://e/x?na".plus("me=${c.%s}")',
+             '"https://e/x?na" + ("me=${c.%s}")', '"https://e/x?na" +\n    "me=${c.%s}"', '"https://e/x?a" + "b" + "c=${c.%s}"',
+             '"https://e/x?na\\nme=${c.%s}"',
+             # review 1
+             '"https://e/x?name" + "=" + c.%s', '"https://e/x?" + "name" + "=" + c.%s', '"https://e/x?name" +\n "=${c.%s}"',
+             '"https://e/x?na".plus(\n "me=${c.%s}")', '"https://e/x?" +\n "na" +\n "me=${c.%s}"',
+             '"https://e/x?na" + "me".plus("=") + c.%s', '"https://e/x?name" + \'=\' + c.%s',
+             '"https://e/x?" + ("name") + "=" + c.%s', '"https://e/x?name" + \"\"\"=\"\"\" + c.%s',
+             '"https://e/x?" + k + "=" + c.%s'.replace("k + ", "KEY + "), '"https://e/x?name" + "$EQ" + c.%s',
+             '"x\\u0026name=${c.%s}"')
+
+    def test_a_url_key_spelled_another_way_is_read(self):
+        for form in self.FORMS:
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+        # `${"?"}` and `${'?'}` start URL text too; the template itself is then a value: accepted, fail closed.
+        for form in ('"https://e/x${"?"}name=${c.name}"', "\"https://e/x${'?'}name=${c.name}\"", '"https://e/x${"&"}name=${c.name}"',
+                     '"https://e/x${"?"}" +\n "name=${c.name}"'):
+            with self.subTest(form=form):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("val u = " + form + "\n")))
+        self.assertTrue(self.lines('val u = "https://e/x${"?"}id=${c.id}"\n'))
+        self.assertTrue(self.lines('val u = "https://e/x${"?"}" +\n "id=${c.id}"\n'))
+        # Lone key pieces over lines, one of them starting URL text itself: each start reads on to the value.
+        self.assertEqual([2, 3], self.lines('fun f() {\nval u = "?" +\n "\\u003Fa" +\n "b" +\n "c=${c.name}"\n}\n'))
+        self.assertTrue(gate.key_at_end('"?name\\u003D"'))
+        self.assertFalse(gate.key_at_end('"?name\\u003E"'))
+        self.assertFalse(gate.key_at_end('"?a\\u003Dxyzxyz"'))
+        self.assertIn("c.name", " ".join(p for _, p in self.found('val u = "https://e/x?name${"="}${c.name}"\n')))
+        # A key holding a template of `$` (D-272's form) is still read.
+        self.assertEqual([1], self.lines('val u = "https://e/x?${"$"}name=${c.name}"\n'))
+
+    def test_an_unclosed_or_long_template_in_url_text_is_a_finding(self):
+        self.assertIn("not closed", " ".join(p for _, p in self.found('val u = "https://e/x?a=${\n')))
+        long = 'val u = "https://e/x?a=${\n' + "    1 +\n" * 300 + "    c.id\n}"
+        self.assertIn("too long", " ".join(p for _, p in self.found(long + '"\n')))
+        self.assertEqual([1], self.lines('val u = "https://e/x?a=${\n    c.name\n}"\n'))
+        self.assertEqual([], self.lines('val u = "https://e/x?a=${\n    c.id\n}"\n'))
+
+    def test_the_url_readers_stay_linear(self):
+        for text in ('"?a=${' * 20000, '"?${' * 20000, '"?a${' * 20000, '"?${?' * 20000, '"?' + "${a" * 20000,
+                     '"?na" + "' * 20000, '"a" + ' * 20000, '"?a=${"' + "?a${\n" * 20000, '"?' + '" + "a' * 20000,
+                     '"?a=' + "${x}" * 20000 + '"', '"?a=${' + "${" * 40000 + "}", '"\\u003F' * 20000,
+                     '"?" + ' + '"a" + ' * 20000, '"https://e/x?" +\n    "a=' + "${" * 40000 + '"',
+                     '"?" +\n' + '"\\u003Fa" +\n' * 20000 + '"b=${c.name}"', '"?" +\n' + '"a" +\n' * 20000,
+                     '"?" + ' + 'a + ' * 40000 + 'b', '"?a" + ' + '(' * 20000 + 'x' + ')' * 20000, '"?a" + ' + 'f(a + ' * 20000,
+                     '"?a" + ' + '"b" + ' * 30000, '"?a".plus(' * 20000, '"?a" + ' * 30000) + tuple(
+                # Re-verifier 4 (F3): a value joined on after a literal ending in `=`, each near 230 KB.
+                head + unit * (230000 // len(unit)) for head, unit in (
+                    ('"?a=" + ', '"=".plus('), ('"?a" + ', '"=".plus('), ('"?a=" + ', '"""=""".plus('),
+                    ('"?a=" + ', '"=" + ('), ('"?a=" + ', '"=" + f('), ('"?a=" + ', '("=") + ('), ('', '"=" + f('),
+                    ('', '("=") + ('), ('"?a=".plus(', '"=".plus('), ('"?a=" + ', '"=" + listOf('), ('', '"=" + listOf('),
+                    ('"?a=" + ', '"=" + {'), ('', '"=" + {'), ('"?a=1" + ', '"a=".plus('), ('"?a=" + ', '"a=" + ('))):
+            with self.subTest(text=text[:12]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:12])
+
+    def test_reverify_4(self):
+        # F1, F2: a raw string before a call, its operand ending in a raw string, is one literal no more.
+        for form in ('"https://e/x?name" + """=x""".plus(c.%s) ?: """"""', '"https://e/x?name" + """=x""".plus(c.%s) cat """"""',
+                     '"https://e/x?name".plus("""=x""".plus(c.%s) ?: """""")',
+                     '"https://e/x?q" + """=x""".plus(pupil.first%s) ?: """"""',
+                     '"https://e/x?name" + """=x""".plus(c.%s) ?: """""" + "&id=1"',
+                     '"https://e/x?q" + """=x""".plus(pupil.first%s) ?: """""" + "&id=1"',
+                     '"https://e/x?name" + """name=x""".plus(c.%s).takeIf { it.isNotBlank() } ?: """x"""',
+                     '"https://e/x?name" + """=x""".let { it + c.%s } ?: """"""',
+                     '"https://e/x?name" + """=%%s""".format(c.%s) ?: """"""',
+                     '"https://e/x?name" + """=x""".replace("x", c.%s) ?: """"""'):
+            with self.subTest(form=form):
+                name = form % ("Name" if "first" in form else "name")
+                self.assertEqual([2], self.lines("fun f(c: Pupil) {\nval u = " + name + "\n}\n"), form)
+        for whole in ('"""a""b"""', '""""""', '"""x""""', '"""a"b"""'):
+            self.assertTrue(gate.WHOLE_LITERAL.fullmatch(whole), whole)
+        for two in ('"""=x""".plus(c.name) ?: """"""', '"""a""" + """b"""', '"""a"""x"""'):
+            self.assertFalse(gate.WHOLE_LITERAL.fullmatch(two), two)
+        # F4: the value after `=` over lines.
+        for form in ('"https://e/x?name" +\n    "=x" + c.%s', '"https://e/x?name" +\n    "=x".plus(c.%s)',
+                     '"https://e/x?name"\n    .plus("=x".plus(c.%s))', '"https://e/x?name"\n    .plus("=x")\n    .plus(c.%s)',
+                     '"https://e/x?name"\n\n    .plus("=x")\n\n    .plus(c.%s)', '"https://e/x?name" +\n    "=x" +\n    c.%s',
+                     '"https://e/x?name" +\n    "=${c.%s}"', '"https://e/x?name" +\n    "=x" +\n    "y" + c.%s',
+                     # Cold review: a closing bracket, or a dot cut from `plus(`, goes on the chain.
+                     '"https://e/x?name"\n    .plus(\n        "="\n    )\n    .plus(c.%s)', '"https://e/x?name".plus(\n    "="\n) + c.%s',
+                     '"https://e/x?name".plus(\n    "="\n).plus(c.%s)', '("https://e/x?name" +\n    "="\n    ) + c.%s',
+                     '"https://e/x?name".\n    plus("=" + c.%s)', '"https://e/x?name".\n    plus("=").plus(c.%s)',
+                     # Mutants: a value before URL text on a line joined on; a template alone; a blank line between.
+                     '"https://e/x?name" +\n    "=x" + c.%s + "&id=1"', '"https://e/x?name" +\n    "=x" +\n    "${c.%s}"',
+                     '"https://e/x?name" +\n    "=x" +\n\n    c.%s'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+
+    def test_reverify_4_review_rounds(self):
+        # Re-verifier 1 of the fix: a call after URL text over lines is no join (no false positive on a chain).
+        for src in ('val req = Request.Builder()\n    .url("https://x/api?page=$page")\n    .header("Authorization", "Bearer " + token)\n    .build()\n',
+                    'val u = "https://x/api?page=$page"\n    .toUri()\n    .buildUpon()\n    .appendPath(prefix + suffix)\n    .build()\n',
+                    'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    .map { it.items.size + offset }\n',
+                    'val r = api.call(\n    ContractV1.INBOX, token, query = "page=$page"\n) { parse(it) + extra }\n',
+                    'val u = Uri.parse("https://x/?page=$page")\n    .buildUpon()\n    .build()\n    .toString()\n    .let { label + it }\n',
+                    'val u = "https://x/api?page=$page"\n    .also { log(it) }\n    .let { it.toString() + suffix }\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        for form in ('"https://x/?a=1&name="\n    ?.plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    ?.plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    )?.plus(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        # Re-verifier 2 of the fix: calls with no arguments, `!!` and `as T` between URL text and its join.
+        for form in ('"https://x/?a=1&name="\n    .trim()\n    .plus(c.%s)', '"https://x/?a=1"\n    .plus("&name=")\n    .orEmpty()\n    .plus(c.%s)',
+                     '"https://x/?a=1&name="\n    .trim() + c.%s', '"https://x/?a=1&name="\n    .lowercase().plus(c.%s)',
+                     '("https://x/?a=1" +\n    "&name="\n    ).trim().plus(c.%s)', '"https://x/?a=1".plus(\n    "&name="\n).trim() + c.%s',
+                     '("https://x/?a=1" +\n    "&name="\n    )!!.plus(c.%s)', '("https://x/?a=1&name="\n    )!! + c.%s',
+                     '("https://x/?a=1" +\n    "&name="\n    ) as String + c.%s', '("https://x/?a=1&name="\n    ).toString() + c.%s'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        src = 'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    ?.plus(cachedItems)\n'
+        self.assertEqual([], self.lines(src), self.found(src))
+        for text in ('"https://x/?page=$page"\n' + ")\n" * 57500, '"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
+                     '"https://x/?page=$page" +\n' + "+ (" * 77000):
+            with self.subTest(text=text[:30]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:30])
+
+    def test_reverify_4_round_3(self):
+        # Re-verifier 3 of the fix: a `query =` argument joined on from the next line; no join on to the result of the
+        # call that holds the URL text; the chain's pattern linear.
+        for form in ('api.call(\n    query = "school=$id"\n        + AMP + "name=" + c.%s\n)', 'val q = f(query = "a=1"\n    .plus("&")\n    .plus("name=" + c.%s))',
+                     'f(query = prefix\n    + "name=" + c.%s)', 'f(query = "name"\n    + "=" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertTrue(self.lines("fun f() {\n" + form % "name" + "\n}\n"), form)
+                self.assertEqual([], self.lines("fun f() {\n" + form % "id" + "\n}\n"))
+        for src in ('val items = repo.load("https://x/?page=$page")\n    .orEmpty()\n    + cached.map { it.title }\n',
+                    'val items = repo.load("https://x/?page=$page")\n    .orEmpty()\n    .plus(localItems)\n',
+                    'val i = repo.load("https://x/?page=$page")!!\n    .toList()\n    + pinnedItems\n',
+                    'val n = client.get("https://x/?page=$page")\n    .execute()\n    .body()!!\n    .count()\n    + offset\n',
+                    'val items = repo.load(\n    "https://x/?page=$page"\n).orEmpty() + cached\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        self.assertIsNone(gate.CHAIN_LEADS_LINE.match(")" + "    as T" * 14 + " x"))
+        # Re-verifier 4: a grouping bracket after a keyword, `->`, `to`, and `format(` or a block, read on.
+        for form in ('return ("https://x/?page=1&name=")\n    + SEP + c.%s', 'return ("https://x/?page=1" +\n    "&name=")\n    + SEP + c.%s',
+                     'val u = if (ok) ("https://x/?page=1&name=")\n    + SEP + c.%s else ""', 'val g = { k: C -> ("https://x/?page=1&name=")\n    + SEP + k.%s }',
+                     'val m = mapOf("u" to ("https://x/?page=1&name=")\n    + SEP + c.%s)', 'val u = String.format("https://x/?a=%%s&name=", id)\n    + SEP + c.%s',
+                     'val u = base.let { "$it?page=1&name=" }\n    + SEP + c.%s', 'val u = "${"https://x/?page=1&name="}"\n    + SEP + c.%s'):
+            with self.subTest(form=form):
+                found = self.found("fun f(c: C): String {\n" + form % "name" + "\n}\n")
+                self.assertIn("c.name" if "k.%s" not in form else "k.name", " ".join(p for _, p in found), form)
+        for text in ('"https://x/?a=1"\n' + " " * 230000 + "x", '"https://x/?a=1"\n)' + " " * 230000 + "x",
+                     '"https://x/?a=1"\n        )' + "    as T" * 28000 + " x", '"https://x/?a=1" + f(' + "(" * 230000,
+                     "f(" * 57000 + '"https://x/?a=1" +\n' + ")\n" * 57000, ('g(' + " " * 20 + '"?a=" +\n') * 8000):
+            with self.subTest(text=text[:20]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:20])
+
+    def test_reverify_4_survivors(self):
+        # Survivors at cd91ffc: `++` and `+=` are no joins; a bracket past the bound is a finding; the next line's
+        # literal and literal call are no values.
+        for src in ('val u = "https://e/x?page=" + page++\n', 'val u = "https://e/x?page=" + page++ + PAGE_SIZE\n',
+                    'm["https://e/x?a=" + PAGE_SIZE] += 1\n', 'val u = "https://e/x?id=1" +\n    "&page=2"\n',
+                    'val u = "https://e/x?id=1" +\n    "&page=".plus(page)\n', 'val u = "https://e/x?id=1" +\n    """&page=2"""\n',
+                    'val u = "https://e/x?" +\n    ("id=" + c.id)\n', 'val u = "https://e/x?" +\n    ("id=" + c.id + "&page=" + page)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        found = self.found('val u = "https://e/x?a" + (' + "x" * (gate.CUT_CALL_MAX + 1) + ")\n")
+        self.assertIn(gate.TOO_LONG, " ".join(p for _, p in found))
+        self.assertNotIn(gate.TOO_LONG, " ".join(p for _, p in self.found('val u = "https://e/x?a" + (' + "x" * (gate.CUT_CALL_MAX - 2) + ")\n")))
+
+    def test_reverify_2(self):
+        # Values joined on after URL text: in brackets, after a literal's call, from the next line.
+        for form in ('"https://e/x?name" + \'=\' + (c.%s)', '"https://e/x?name" + \'=\' + (c.%s ?: "")',
+                     '"https://e/x?name" + \'=\'.plus(c.%s)', '"https://e/x?name" + \'=\' + "%%s".format(c.%s)',
+                     '"https://e/x?name" + \'=\' + "".plus(c.%s)', '"https://e/x?name" + \'=\' + "x".plus((c.%s))',
+                     '"https://e/x?name" + \'=\' +\n    c.%s', '"https://e/x?name".plus("=")\n    .plus(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+        for form in ('"https://e/x?name" + \'=\' + (c.%s)', '"https://e/x?name" + \'=\' +\n    c.%s',
+                     '"https://e/x?name".plus("=")\n    .plus(c.%s)', '"https://e/x?" + ("id=" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+        # Accepted, fail closed: text ending in `?` joined to a value is read as URL text.
+        self.assertTrue(self.lines('val u = "Delete?" + c.name\n'))
+        for text in ('"?a" + ' + '("b" + ' * 20000, '"?a" + ' + '"b".plus(' * 20000, '"?a" + (' + "x" * 200000 + ")",
+                     '"?a" + ' + '"""x""" + ' * 20000, '"?a=" + ' + '"""' * 60000, '"?a" + ' + '""" + ' * 40000):
+            with self.subTest(text=text[:12]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:12])
