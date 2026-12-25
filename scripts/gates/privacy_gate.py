@@ -624,25 +624,31 @@ def build_logic(r: str) -> bool:
 
 
 # A script applied, and what it is applied from (D-270 F9; D-271; D-272). Each `apply` statement is read whole: its
-# parentheses (`apply(from = x)`, over lines, with `from` in any argument place, in a lambda or object given to it:
-# `apply({ })`, `apply(Action { })`, `apply(closureOf<T> { })`, `apply(object : Action<T> { ... a.from(x) })`, a map's
-# `"from" to x`), its block (`apply { from(x) }`, on any receiver), or Groovy's statement (`apply plugin: 'j', from: x`,
-# to its line's end, and the next while a line ends with `,`). Every `from` in it, in code, must be given a fixed local
-# path: a plain literal with no template, escape or scheme, or `file(...)` of one; anything else (a value, `uri(...)`,
-# a raw string, a template, any scheme) is a finding, and so is a `from` in it the gate cannot read (fail closed; #220's
-# list: `from(u)`, `apply(from = uri(...))`; re-verifier 1: the forms above). Any other `from(` (a copy's source,
-# `from("src/x")`, `from(uri("src"))`) is a finding only when its text, escapes decoded and literal joins read, holds a
-# scheme (#220's list: the wider arm matched some local paths).
-APPLY_WORD = re.compile(r"""(?<![\w$])apply(?![\w$])""")
+# parentheses (`apply(from = x)`, `` `apply`(...) ``, `apply<T>(...)`, over lines, with `from` in any argument place, in
+# a lambda or object given to it: `apply({ })`, `apply(Action { })`, `apply(object : Action<T> { ... a.from(x) })`, a
+# map's `"from" to x` or `"from": x`), its block (`apply { from(x) }`, on any receiver), or Groovy's statement
+# (`apply plugin: 'j', from: x`, to its line's end, and the next while a line ends with `,`). Every `from` in it, in code,
+# is accepted as local in one exact form only (D-272, re-verifier 5: a finer reader found a new bypass each round, so
+# the rule is simple and fails closed): on the line of `from`, a plain literal (no template, escape or `:`, so no
+# scheme) or `file(...)` / `project.file(...)` / `rootProject.file(...)` of one, then `)`, `,`, `;`, `}` or the line's
+# end; at a line's end, the next text (blank lines and comments passed) must close the brackets the value is in (`)`,
+# `]`, `,`), or, outside parentheses, must not go on with an operator, `.`, `?`, `[`, `(` or `{`. Anything else (a value,
+# `uri(...)`, a raw string, a template, a join, a call on it, a value on a later line) is a finding; a false positive on
+# an unusual local form is accepted (fail closed). Any other `from(` (a copy's source, `from("src/x")`) is a finding
+# only when its whole argument, escapes decoded and literal joins read, holds a scheme; one pass, nested calls inside a
+# read argument not read again.
+APPLY_WORD = re.compile(r"""(?<![\w$])(?:`apply`|apply)(?![\w$`])""")
 FROM_WORD = re.compile(r"""(?<![\w$])from(?![\w$])""")
 FROM_CALL = re.compile(r"""(?<![\w$])from\s*(\(|(?=["']))""")
 LOCAL_LITERAL = r"""(?:"[^"$\\\n:]*"|'[^'$\\\n:]*')"""  # no `:`, so no scheme (`https:`, `jar:file:`)
-LOCAL_SCRIPT = re.compile(r"""\s*(?:""" + LOCAL_LITERAL + r"""|(?:(?:rootProject|project)\s*\.\s*)?file\s*\(\s*"""
-                          + LOCAL_LITERAL + r"""\s*\))\s*""")
+_H = r"[ \t]*"  # blanks on one line only
+LOCAL_SCRIPT = re.compile(_H + r"(?:" + LOCAL_LITERAL + r"|(?:(?:rootProject|project)" + _H + r"\." + _H + r")?file"
+                          + _H + r"\(" + _H + LOCAL_LITERAL + _H + r"\))" + _H)
 SCHEME = re.compile(r"""["']\s*[A-Za-z][\w+.\-]*\s*:|:\s*/\s*/""")
 LITERAL_JOIN = re.compile(r"""["']\s*\+\s*["']""")
-MAP_KEY = re.compile(r"""["']\s*to\s+""")  # after a map's `"from`: its value
+MAP_KEY = re.compile(r"""["']\s*(?:to(?![\w$])|:)""")  # after a map's `"from`: where its value starts
 FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in code: how its value is given
+GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
 
 
 def strings_blank(code: str) -> str:
@@ -730,9 +736,6 @@ def _argument(code: str, at: int, paren: bool, blank: str | None = None, pairs: 
     return code[at:]
 
 
-ARGUMENT_MAX = 2000  # a longer argument (an unclosed bracket runs to the file's end) is not read: a finding
-
-
 def _apply_regions(code: str, blank: str, pairs: dict) -> list:
     """(start, end) of each `apply` statement in [code] (see APPLY_WORD), read on [blank]."""
     out = []
@@ -772,11 +775,49 @@ def _apply_regions(code: str, blank: str, pairs: dict) -> list:
     return out
 
 
+def _innermost(blank: str) -> list:
+    """For each place in [blank], the innermost bracket open there (`(`, `[`, `{`, or "" at the top), in one pass."""
+    out, stack = [""] * (len(blank) + 1), []
+    for i, c in enumerate(blank):
+        out[i] = stack[-1] if stack else ""
+        if c in "([{":
+            stack.append(c)
+        elif c in ")]}" and stack:
+            stack.pop()
+    out[len(blank)] = stack[-1] if stack else ""
+    return out
+
+
+def _local_value(code: str, blank: str, at: int, inner: list) -> bool:
+    """Whether the `from` value that starts at [at] (on the line of its `from`) is one of the exact local forms (see
+    APPLY_WORD), read on [blank] past the value."""
+    m = LOCAL_SCRIPT.match(code, at)
+    if not m:  # its blanks and literal are on one line (`_H`, LOCAL_LITERAL)
+        return False
+    end, n = m.end(), len(blank)
+    if end == n or blank[end] in ",;)}":
+        return True
+    if blank[end] not in "\r\n":
+        return False  # `"a" + x`, `"a".plus(x)`, `"a" as T`: a finding
+    k = end
+    while k < n and blank[k] in " \t\r\n":
+        k += 1
+    if k == n:
+        return True
+    if inner[at] in ("(", "["):  # newlines join lines inside brackets: only a close or the next argument may follow
+        return blank[k] in ",)]"
+    return blank[k] not in GOES_ON
+
+
 def remote_script(code: str) -> list:
     """What [code] (a build script, comments blanked: `script_code`) applies a script from, when the gate cannot read
-    it (see APPLY_WORD): each such argument, as written."""
+    it (see APPLY_WORD): each such `from`, as written (its text on, blanks closed up)."""
     out, blank, applied = [], strings_blank(code), set()
     pairs = _pairs(blank)
+    inner = _innermost(blank)
+
+    def shown(at: int) -> str:
+        return " ".join(code[at:at + 360].split())[:120]
     # Whether each place is inside some `apply` statement, from the regions' starts and ends in one pass (regions nest;
     # re-verifier 2: a scan per region was quadratic).
     depth = [0] * (len(code) + 1)
@@ -791,25 +832,31 @@ def remote_script(code: str) -> list:
         if depth[f.start()] <= 0:
             continue
         applied.add(f.start())
-        at = f.end()
-        if blank[f.start()] == " ":  # string text: only a map's key, `"from" to x`
-            key = MAP_KEY.match(code, at)
-            if not (code[f.start() - 1:f.start()] in "\"'" and key):
+        if blank[f.start()] == " ":  # string text: only a map's key, `"from" to x` or `"from": x`
+            quote = code[f.start() - 1:f.start()]
+            key = MAP_KEY.match(code, f.end())
+            if not (quote in ("\"", "'") and key and code[f.end()] == quote):
                 continue
-            arg = _argument(code, key.end(), True, blank, pairs)
+            value_at, line = key.end(), code[f.start():key.end()]
         else:
-            rest = FROM_REST.match(code, at)
+            rest = FROM_REST.match(code, f.end())
             if not rest:
-                out.append(code[f.start():f.start() + 60].strip())  # a `from` the gate cannot read
+                out.append(shown(f.start()))  # a `from` the gate cannot read
                 continue
-            arg = _argument(code, rest.end(), rest.group(1) != "", blank, pairs)
-        if len(arg) > ARGUMENT_MAX or not LOCAL_SCRIPT.fullmatch(arg):
-            out.append(arg.strip()[:120])
+            value_at, line = rest.end(), code[f.start():rest.end()]
+        if "\n" in line or not _local_value(code, blank, value_at, inner):
+            out.append(shown(f.start()))
+    covered = 0  # the end of the last argument read: a `from(` inside it is read with it (re-verifier 5: one pass)
     for f in FROM_CALL.finditer(code):
-        if f.start() not in applied and blank[f.start()] != " ":
-            arg = _argument(code, f.end(), bool(f.group(1)), blank, pairs)
-            if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg[:ARGUMENT_MAX]))):  # a copy's source: its start read
-                out.append(arg.strip()[:120])
+        if f.start() in applied or blank[f.start()] == " " or f.start() < covered:
+            continue
+        if f.group(1):  # its whole argument, to its closing parenthesis, over lines (re-verifier 5)
+            covered = pairs.get(f.end() - 1, len(code))
+            arg = code[f.end():covered]
+        else:  # Groovy's `from 'x'`: to its line's end
+            arg = _argument(code, f.end(), False, blank, pairs)
+        if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
+            out.append(shown(f.start()))
     return list(dict.fromkeys(out))
 
 

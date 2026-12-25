@@ -2559,3 +2559,66 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 1.5)
         self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(
             self.shell("        checkNotNull(null as?String)\n        SecureWindow()"))))
+
+    def test_reverify_5(self):
+        # F1: a value that goes on past its line, in any spelling (round 5: the reader ended an argument at its line).
+        u = '"https://e.com/x.gradle"'
+        bad = ['apply(from = ""\n  + ' + u + ')\n', 'apply(from = ""\n  .plus(' + u + '))\n',
+               'apply(from = ""\n  ?.plus(' + u + '))\n', 'apply(from = ""\n  .let { ' + u + ' })\n',
+               'apply(from = ""\n  .ifEmpty { ' + u + ' })\n', 'apply(from = "a.gradle"\n  .replace("a.gradle", ' + u + '))\n',
+               'apply(from = "" // c\n  + ' + u + ')\n', 'apply(from = "" /* c */\n  + ' + u + ')\n',
+               'apply(from = ""\n\n  + ' + u + ')\n', 'project.apply(from = ""\n  + ' + u + ')\n',
+               'apply<T>(from = ""\n  + ' + u + ')\n', 'apply(mapOf("from" to ""\n  + ' + u + '))\n',
+               "apply(from: ''\n  + 'https://e.com/x.gradle')\n", "apply(from: ''\n  .plus('https://e.com/x.gradle'))\n",
+               'apply(from = ""\n  to "x")\n', 'apply(from = "a" + ' + u + ')\n', 'apply(from = "a".plus(' + u + '))\n',
+               'apply(from = file("a")\n  .resolve(' + u + '))\n', "apply from: 'a.gradle'\n  .plus('https://e/x')\n",
+               "apply from: 'a.gradle'\n  + 'https://e/x'\n", 'subprojects {\n  apply(from = ""\n    + ' + u + ')\n}\n',
+               # F6: a backticked `apply`.
+               '`apply`(\n  from = "https://e.com/x.gradle"\n)\n', '`apply`(from = u)\n',
+               # Groovy `apply "from": u` (D-272's list for D-273).
+               'apply "from": u\n', "apply 'from': 'https://e/x'\n", "apply([from: ''\n  u])\n",
+               # F2, F4: a copy's source read whole, over lines, with no window.
+               'tasks.register<Copy>("c") {\n  from(\n    "https://e.com/x"\n  )\n}\n',
+               'tasks.register<Copy>("c") {\n  from(\n    uri("https://e.com/x")\n  )\n}\n',
+               'tasks.register<Copy>("c") {\n  from("src"\n    + "https://e.com/x")\n}\n',
+               'tasks.register<Copy>("c") { from(files(' + ', '.join(['"a"'] * 500) + ', "https://e.com/x")) }\n',
+               'tasks.register<Copy>("c") { from(from("a"), "https://e.com/x") }\n']
+        for text in bad:
+            with self.subTest(text=text[:60]):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        # F3: a value on a later line is a finding that shows its text.
+        for text in ('apply(\n  from =\n    "gradle/local.gradle"\n)\n', 'apply(from =\n  file("a.gradle"))\n',
+                     'apply(from\n = "a.gradle")\n', 'apply(from(\n "a.gradle"))\n', 'apply(mapOf("from" to\n "a.gradle"))\n'):
+            with self.subTest(text=text):
+                found = privacy_gate.remote_script(privacy_gate.script_code(text))
+                self.assertEqual(1, len(found), text)
+                self.assertIn(".gradle\"", found[0])
+        # The exact local forms pass (and F8: two on one line).
+        for text in ('apply(from = "gradle/local.gradle")\n', 'apply(from = file("a.gradle"))\n',
+                     'apply(from = project.file("a.gradle"))\n', 'apply(from = rootProject . file( "a.gradle" ) )\n',
+                     "apply from: 'a.gradle'; apply from: 'b.gradle'\n", 'apply(from = "a.gradle",\n  to = x)\n',
+                     'apply {\n  from("a.gradle")\n}\n', "apply {\n from 'a.gradle'\n}\n", 'apply(mapOf("from" to "a.gradle"))\n',
+                     'apply(from = "a.gradle"\n)\n', 'apply(from = "a.gradle"\n  , to = x)\n', 'apply from: "a.gradle"\n\n// c\napply from: "b.gradle"\n',
+                     "apply from: 'a.gradle'\n", "apply from: 'a.gradle'", "apply(from: 'a.gradle')\n",
+                     "apply {\n from 'a.gradle'\n from 'b.gradle'\n}\n", "apply from: 'a.gradle'\n'x'\n",
+                     'apply(\n  from = "a.gradle"\n)\n', 'apply("from": "a.gradle")\n', "apply(from = '')\n",
+                     "subprojects {\n  apply from: 'a.gradle'\n}\n", 'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") {\n  from(\n    "src/x"\n  )\n}\n', 'apply(plugin = "from\' to x")\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        # F5: nested `from(` is read in one pass.
+        for text in ('tasks.register<Copy>("c") { ' + 'from(' * 40000 + '"a"' + ')' * 40000 + ' }\n', 'from(' * 40000):
+            began = time.monotonic()
+            privacy_gate.remote_script(privacy_gate.script_code(text))
+            self.assertLess(time.monotonic() - began, 1.5)
+        # F7, F9: `null` cast in any spelling, then `!!` or a not-null check, leaves before SecureWindow().
+        for body in ("(null as?T)!!", "(null as? T)!!", "null as (String?)!!", "checkNotNull(null as (String?))",
+                     "checkNotNull(null as?(String))", "checkNotNull(null as?`String`)", "(null as `T`)!!",
+                     "checkNotNull(null as\tString?)", "checkNotNull(null as(String))"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ("val assertion = null\n        checkNotNull(assertion)", "checkNotNull(nullable as String?)"):
+            with self.subTest(body=body):
+                self.assertNotIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))

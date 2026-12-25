@@ -178,8 +178,12 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 # (strings blanked, chars, `null`, `1L`, `0x1`, `1e3`), operators, `in` ranges and the infix words.
 _NO_NAME = (r"(?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|null|in|or|and|xor|until|downTo|step|shl|shr|ushr)\b"
             r"|\b(?:0[xXbB][0-9a-fA-F_]+|\d[\d_]*(?:[eE][+-]?\d+)?)[uU]?[lLfF]?\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*")
-# `null`, in parentheses or cast (`(null)`, `null as String?`; re-verifier 2), blanks around it.
-_NULL = r"[\s(]*null(?:\s+as(?:\?\s*|\s+)[\w.]+(?:<[\w.<>, ?*]{0,200}>)?\??)?[\s)]*"
+# A cast after `null` (`null as String?`, `null as? T`; re-verifier 2), also of a backticked or parenthesized type
+# (D-272 F7: `null as (String?)`, `null as?(String)`, ``null as?`String` ``). One run of blanks after `as`, so a long
+# one does not backtrack (re-verifier 2).
+_CAST = r"(?:\s+as(?=[?\s(])\??[(\s]*`?[\w.]+`?(?:<[\w.<>, ?*]{0,200}>)?\??)?"
+# `null`, in parentheses or cast (`(null)`, `null as String?`), blanks around it.
+_NULL = r"[\s(]*null" + _CAST + r"[\s)]*"
 _KOTLIN = r"(?:`?kotlin`?\s*\.\s*(?:`?system`?\s*\.\s*)?)?"
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
@@ -191,7 +195,7 @@ _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|
                      # which reads blanks itself (re-verifier 2: the two together backtracked over a long comment)
                      + _KOTLIN + r"`?(?:check|require)NotNull`?\s*\((?:\s*value\s*=)?" + _NULL + r"[,)]|"
                      # `null!!`, `(null as T?)!!` (re-verifier 2)
-                     + r"(?<![\w.])null(?:\s+as(?:\?\s*|\s+)[\w.]+(?:<[\w.<>, ?*]{0,200}>)?\??)?[\s)]*!!|"  # read from `null`: the reader takes `(` first
+                     + r"(?<![\w.])null" + _CAST + r"[\s)]*!!|"  # read from `null`: the reader takes `(` first
                      # D-272: a loop whose condition holds no name (`while (!false)`, `while (1 in 0 until 3)`).
                      r"while\s*\(" + _NO_NAME + r"\))"
                      # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
