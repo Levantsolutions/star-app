@@ -2515,11 +2515,18 @@ class D278Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
                 self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
-        # A bare `format(` given to a `format<T>(` on a later line: its finding at its own line, as on main.
+        # A bare `format(` given to a `format<T>(` on a later line: judged at its own line too, as before D-277.
         found = self.found('fun f(c: C) {\n    val u = format<String>(\n x, format(\n "?a=%s", c.name))\n}\n')
         self.assertIn((3, gate.URL_PROBLEM.format("c.name")), found)
-        self.assertNotIn(2, [n for n, p in found if "c.name" in p])
-        self.assertEqual([], [p for _, p in self.found('fun f(c: C) {\n    val u = format<String>(\n c.id, format(\n "?a=%s", c.id))\n}\n')])
+        # The cold review (high): the argument is still judged whole at the outer call's line, so a value joined after
+        # the inner call is a finding.
+        for tail in (" + c.name", " ?: c.name", ".plus(c.name)", "?.let { c.name }"):
+            with self.subTest(tail=tail):
+                src = 'fun f(c: C) {\n    load(format<String>(\n        "https://x/p?q=%s",\n        format(FMT, id)' + tail + "))\n}\n"
+                self.assertEqual([2], self.lines(src))
+        # Its id twin: the inner call's own arguments are no finding at its line (the outer call judges the call whole,
+        # fail closed, as on main).
+        self.assertNotIn(3, self.lines('fun f(c: C) {\n    val u = format<String>(\n c.id, format(\n "?a=%s", c.id))\n}\n'))
 
     def test_template_separator_in_a_cut_format(self):
         # Item 5 (low, on main): a separator given by a constant template (`${Q}name=%s`), fail closed.
@@ -2529,13 +2536,24 @@ class D278Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([3], self.lines('const val Q = "?"\nfun f(c: C) {\n    ' + form % "name" + "\n}\n"))
                 self.assertEqual([], self.lines('const val Q = "?"\nfun f(c: C) {\n    ' + form % "id" + "\n}\n"))
+        # Linear: a template then a long name (the cold review, high: 5 s at 230 KB), in each form read.
+        for text in ('    load(String.format(\n        "$' + "a" * 1400 + '",\n        c.id))\n',
+                     '    load(format(\n        "$' + "a" * 1400 + '",\n        c.id))\n',
+                     '    load("$' + "a" * 1400 + '".format(\n        c.id))\n',
+                     '    load(format(\n        "' + "${" * 700 + '",\n        c.id))\n'):
+            with self.subTest(text=text[:24]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + text * (230000 // len(text)) + "}\n")), 1.5)
         # Linear: a run of templates in a cut call.
         text = "val u = format(\n" + '"' + "$a" * 700 + '=%s", x)\n'
         self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text * (230000 // len(text)) + "}\n")), 1.5)
 
     def test_query_in_string_text_is_no_argument(self):
         # Item 6 (low, fail closed): a `query =` in string text before a chained line is no `query =` argument.
-        self.assertEqual([], self.lines('fun f(c: C) {\n    api.call(x = "query = " + c\n        .name)\n}\n'))
         self.assertEqual([], self.lines('fun f() {\n    val r = db.find(query = "where query = x"\n        .first())\n}\n'))
+        # The cold review (medium): one in string text outside a code `query =`'s argument is read as before.
+        for form in ('load("https://x/p?query=" + c.id\n        ?: c.%s)', 'load("https://x/p?a=1&query=" + c.id\n        .let { c.%s })',
+                     'g(query = a, "https://x/p?query=" + c.id\n        ?: c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = c\n        .name)\n}\n'))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(x = "a", query = c\n        .name)\n}\n'))

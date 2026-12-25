@@ -1810,8 +1810,9 @@ FORMAT_SLOT = re.compile(URL_SEP + URL_KEY + URL_EQ + URL_PCT)
 PCT_ANY = re.compile(URL_PCT)
 # D-278 (item 5, on main, fail open): a template before a key, its `=` and a `%` (`${Q}name=%s`), in a format call cut
 # over lines: the template may give the separator, so it is read as a slot (fail closed). Its key holds no `$`, and a
-# template's code no `$`, so each `$` is read on to the next at most (linear).
-TEMPLATE_SLOT = re.compile(r"\$(?:\{[^}$\n]*\}|" + NAME + ")(?:" + KEY_CHARS + r'|"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*")*'
+# template's code no `$`, so each `$` is read on to the next at most; the template is atomic, so a name's letters are
+# not split between it and the key (the cold review: `$` then 1,400 letters was quadratic, 5 s at 230 KB).
+TEMPLATE_SLOT = re.compile(r"\$(?>\{[^}$\n]*\}|" + NAME + ")(?:" + KEY_CHARS + r'|"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*")*'
                            + URL_EQ + URL_PCT)
 # D-278 (item 3): each separator-led pattern's ways after its separator, in its order, each with the pieces its key is
 # made of: a key's dead starts (`_sep_led`) are marked over those pieces. A way of URL_TEXT ending `()` gives an empty
@@ -2148,10 +2149,16 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
-        last_query = None
-        for q_m in QUERY_EQ.finditer(line) if has_query else ():
-            if line_plain[q_m.start()] != " ":  # D-278 (item 6): in code, not string text (`"where query = title"`)
-                last_query = q_m
+        last_query = last_code = None
+        for last_query in QUERY_EQ.finditer(line) if has_query else ():
+            if line_plain[last_query.start()] != " ":
+                last_code = last_query
+        if last_code is not None and last_query is not last_code and \
+                last_code.end() + len(argument(line, line_plain, last_code.end())) > last_query.start():
+            # D-278 (item 6): a `query =` in string text inside the last code `query =`'s argument (`query = "where
+            # query = title"`) is part of that argument, judged with it; any other is read as main reads it (the cold
+            # review, medium: `"https://x/p?query=" + c.id` then `?: c.name`).
+            last_query = last_code
         if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
             # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`
             # then `.name`): read with the next line joined, as one line (fail closed).
@@ -2229,12 +2236,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         args = next(iter(calls(joined, FORMAT_NAME, joined_plain)), None) or [TOO_LONG]
         n = bisect.bisect_right(line_starts_at, word)
         if "<" in m.group() and args != [TOO_LONG]:
-            # D-278 (item 4): a `format<T>(` call, no call to main (D-277 item 7 reads it), keeps the finding of a bare
-            # `format(` call given to it on a later line at that call's line, as main had it (one level: the cost of
-            # one more split of the call's text).
+            # D-278 (item 4): a `format<T>(` call, no call to main before D-277 (item 7 reads it): a bare `format(` call
+            # given to it on a later line is judged at that call's line too, as it was then (one level: the cost of one
+            # more split of the call's text). Its argument is still judged whole at the outer call's line (the cold
+            # review, high: a value joined after the inner call, `format(F, id) + c.name`, had been dropped).
             opened_at = m.end() - 1 - word
             at_args = [opened_at + 1] + [k + 1 for k in paren_commas(joined_plain).get(opened_at, ())]
-            kept = []
             for a, at in zip(args, at_args):
                 at += len(joined[at:]) - len(joined[at:].lstrip())
                 inner = FORMAT_CALL.match(joined_plain, at) if joined.startswith("format", at) else None
@@ -2243,9 +2250,6 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     k = bisect.bisect_right(line_starts_at, word + at)
                     out += [(k, URL_PROBLEM.format(v)) for v in format_values(list(given or [a]))
                             if v.strip() and bad_url_value(v)]
-                else:
-                    kept.append(a)
-            args = kept
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
     return out
 
