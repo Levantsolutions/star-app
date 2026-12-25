@@ -1360,6 +1360,7 @@ CALL_SINKS = (
 # Each sink's last name, as a cheap test before its pattern runs (a line or file without it holds no call of it), and
 # its compiled finder for a whole file.
 SINK_NEEDLES = [pattern.replace("\\", "").rsplit(".", 1)[-1] for pattern, _, _ in CALL_SINKS]
+ANY_NEEDLE = re.compile("|".join(sorted(map(re.escape, set(SINK_NEEDLES)), key=len, reverse=True)))  # D-275: one search a line
 SINK_FINDERS = [re.compile((r"(?:\.|(?<![\w.]))" if method else r"(?<!\w)") + spaced(pattern) + r"(?=\s*\()")
                 for pattern, method, _ in CALL_SINKS]
 
@@ -1425,7 +1426,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
-    for (pattern, method, judge), needle in zip(CALL_SINKS, SINK_NEEDLES):
+    for (pattern, method, judge), needle in zip(CALL_SINKS, SINK_NEEDLES) if ANY_NEEDLE.search(plain) else ():
         if needle not in plain:
             continue
         for args in _sink_args(line, pattern, method, plain):
@@ -1437,7 +1438,9 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
     for m in QUERY_EQ.finditer(line):
         expr = line[m.end():]
         bad = unsafe_url_values(expr, plain[m.end():])
-        if m.end() >= read_to:  # one inside an argument read before is judged with it (re-verifier 1: quadratic)
+        # One inside an argument judged before is judged with it (re-verifier 1: quadratic); one inside a `copy(`'s
+        # argument, which is not judged, is read on its own (re-verifier 2: `copy(query = Q(query = c.name))`).
+        if m.end() >= read_to and not in_copy(m.end()):
             read_to = m.end() + len(argument(line, plain, m.end()))
             bad += query_value(line, plain, m.end(), in_copy)
         if bad:
@@ -1585,7 +1588,8 @@ def url_text_values(line: str, plain: str, starts: list | None = None) -> list:
 def values_from(text: str, text_plain: str, start: int) -> list:
     """The values in [text] from [start] that are not safe, read as URL text (`url_text_values`): every template,
     every value after a key's `=`, every value joined on."""
-    bad = [v for m in template_matches(text, start, True) for v in template_values(m, text) if bad_url_value(v)]
+    bad = [v for m in template_matches(text, start, True) for v in template_values(m, text) if bad_url_value(v)] \
+        if "$" in text else []  # a template holds a `$` (D-275: cost)
     # Re-verifier 4 (F3): a match whose value starts inside one read before is read with it: that operand holds the match's
     # quote and join, so it is judged bad already (fail closed), and each operand is read once (an unclosed bracket
     # had been read to the line's end from each match: quadratic).

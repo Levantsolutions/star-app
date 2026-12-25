@@ -2258,3 +2258,12 @@ class D275Test(unittest.TestCase):
             with self.subTest(body=body[:12]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + body + "\n}\n")), 1.5, body[:12])
         # `query = a + ` repeated over one line took 2.6 s at 230 KB on main too (each match's rest read): left for D-276.
+        # A later `query =` on the line, outside the argument read before, is still read.
+        self.assertEqual([2], self.lines("fun f(c: C) {\n    g(query = a, query = c.name)\n}\n"))
+        self.assertEqual([2], self.lines("fun f(c: C) {\n    g(query = f(query = c.name))\n}\n"))
+        # Re-verifier 2: a `query =` inside a `copy(query = ...)` argument is judged.
+        for src in ("val u = c.copy(query = Q(query = c.name))", "val u = c.copy(query = Q(other = 1, query = c.name))",
+                    'val u = copy(query = foo(query = "x" + c.name))'):
+            with self.subTest(src=src):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + src + "\n}\n"), src)
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + "c.copy(query = " * 4000 + "1" + ")" * 4000 + "\n}\n")), 1.5)
