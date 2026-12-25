@@ -1842,7 +1842,9 @@ class D272Test(unittest.TestCase):
                     'val f = File("/data/$dir/..$EXT")\n', 'val f = base.div("..")\n', 'val f = base.div(".$EXT")\n',
                     'val f = base.div("")\n', 'val st = MessagingStyle(namePerson)\n', 'val st = MessagingStyle(childNamePerson)\n',
                     'val st = MessagingStyle(user)\n', 'val st = MessagingStyle(c.user)\n', 'val st = MessagingStyle(USER)\n',
-                    'val st = MessagingStyle(StringBuilder(child.name).build())\n', 'val st = MessagingStyle(self.user)\n'):
+                    'val st = MessagingStyle(StringBuilder(child.name).build())\n', 'val st = MessagingStyle(self.user)\n',
+                    'val st = MessagingStyle(childPerson)\n', 'val st = MessagingStyle(pupilPerson)\n', 'val f = base.div("..$EXT")\n',
+                    'val f = base.div("a/..$EXT")\n'):
             with self.subTest(src=src):
                 self.assertTrue(self.lines(src), src)
         # Accepted: a last part that may name nothing leaves a folder's value (no person's word) as the name.

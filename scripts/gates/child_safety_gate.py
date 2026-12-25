@@ -1173,7 +1173,7 @@ def _div(args):
     """`base.div(name)` (kotlin.io.path's `/`): a literal name that names no file or may be `..` leaves the receiver
     as the name, a finding (re-verifier 1); any other argument is left as it is (a number's `div`). The operator form,
     `base / name`, needs the `div` import, itself a finding."""
-    if len(args) == 1 and any(p.lstrip("(").startswith('"') for p in plus_parts(args[0])):
+    if len(args) == 1:  # a value alone (`n`) reads as one unknown part, written as no text: never a finding here
         parts = child_parts(args[0])
         if not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts):
             return [f"path part that names no file, so the receiver is the name: {args[0]}"]
