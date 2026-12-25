@@ -2210,3 +2210,22 @@ class D275Test(unittest.TestCase):
                     '_state.value = _state.value.copy(query = text)', 'OutlinedTextField(value = query, onValueChange = { query = it.take(60) })'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines("fun f() {\n    " + src + "\n}\n"), self.found("fun f() {\n    " + src + "\n}\n"))
+
+    def test_cold_review(self):
+        P = "URL query value that is not an id, a code, a date or a number: "
+        # High: a spaced `.format (`; a cut argument that starts with a literal and goes on.
+        for form, value in (('"https://x/?name=%%s".format (\n    c.%s)', "c.name"), ('"https://x/?name=%%s".format  (\n    c.%s)', "c.name"),
+                            ('"https://x/?name=%%s".format(\n    "" + c.%s)', '"" + c.name'),
+                            ('"https://x/?name=%%s".format(\n    c.id,\n    "-" + c.%s)', '"-" + c.name')):
+            with self.subTest(form=form):
+                self.assertIn((2, P + value), self.found("fun f(c: C) {\n    val u = " + form % "name" + "\n}\n"))
+        # High: many `query =` on one line read in linear time (the `copy(` test once per line).
+        for body in ("g(" + "query = a, " * 20000 + ")", "x.copy(" + "query = a, " * 20000 + ")"):
+            with self.subTest(body=body[:8]):
+                # main took 2.1 to 2.6 s on this shape (left for D-276): the bound is the head's 2x of it.
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + body + "\n}\n"), 5.0), 5.0)
+        # Medium: a literal joined to the value, on one line or over two; a `copy(` before another call's argument.
+        for src in ('api.call(t, query = "" + c.name)', 'api.call(t, query =\n        "x" + c.name)', 's.copy(a), g(query = c.name)'):
+            with self.subTest(src=src):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + src + "\n}\n"), src)
+        self.assertEqual([], self.lines("fun f(c: C) {\n    s.copy(a = 1, query = text)\n}\n"))

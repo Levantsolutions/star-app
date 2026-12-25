@@ -1373,18 +1373,49 @@ QUERY_EQ = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*")
 PATH_ID = re.compile(r"\bpathId\s*=(?!=)\s*([^,)]+)")
 
 
-COPY_OPEN = re.compile(r"(?<![\w`])copy\s*\([^()]*\Z")
+def argument(expr: str, plain: str, start: int) -> str:
+    """The argument of [expr] that begins at [start]: up to its first top-level `,` or closing bracket, joins and all."""
+    depth = 0
+    for m in ARGUMENT_MARKS.finditer(plain, start):
+        c = m.group()
+        if c in "([{":
+            depth += 1
+        elif depth == 0:
+            return expr[start:m.start()].strip()
+        elif c != ",":
+            depth -= 1
+    return expr[start:].strip()
 
 
-def query_value(line: str, plain: str, at: int) -> list:
+ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
+
+
+def copy_args(plain: str):
+    """A test of whether a place on [plain] is an argument of a `copy(` call: the last parenthesis before it opens
+    one. Each line's parentheses found once (review 1: a search from the line's start per `query =` was quadratic)."""
+    if "copy" not in plain:
+        return lambda at: False
+    parens = [m.start() for m in PARENS.finditer(plain)]
+    opens = {m.end() - 1 for m in COPY_CALL.finditer(plain)}
+    return lambda at: (lambda k: k > 0 and parens[k - 1] in opens)(bisect.bisect_left(parens, at))
+
+
+PARENS = re.compile(r"[()]")
+COPY_CALL = re.compile(r"(?<![\w`])copy\s*\(")
+
+
+def query_value(line: str, plain: str, at: int, in_copy=None) -> list:
     """D-275 (3): a `query =` value given whole (no literal), holding a person's word (`query = c.name`), is a URL
     query of its own: judged. A value without one is read where it is built (`val query = "..."`), and a data class's
     `copy(query = ...)` names a field, not a URL. Not every value: main's `query = query(cursor, before)`,
     `query = if (...) "contacts=1" else null` and the like hold none."""
-    value = operand(line, plain, at)
-    if not value or value.startswith(('"', "'")) or COPY_OPEN.search(plain, 0, at):
+    in_copy = copy_args(plain) if in_copy is None else in_copy
+    value = argument(line, plain, at)
+    if not value or in_copy(at):
         return []
-    return [value] if PERSONAL.search(value) and bad_url_value(value) else []
+    # Review 1: each part joined, a literal's too (`query = "" + c.name`); a literal alone is read by its text.
+    parts = [x for x in plus_parts(value) if not WHOLE_LITERAL.fullmatch(x)]
+    return [x for x in parts if PERSONAL.search(x) and bad_url_value(x)]
 
 
 def check_line(line: str, plain: str, starts: list | None = None) -> list:
@@ -1402,9 +1433,10 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
+    in_copy = copy_args(plain)
     for m in QUERY_EQ.finditer(line):
         expr = line[m.end():]
-        bad = unsafe_url_values(expr, plain[m.end():]) + query_value(line, plain, m.end())
+        bad = unsafe_url_values(expr, plain[m.end():]) + query_value(line, plain, m.end(), in_copy)
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
@@ -1730,8 +1762,12 @@ def format_cut_over_lines(code: str, plain: str, offset: int, line_plain: str) -
             continue  # closed on its line: read there
         if end is None or end - opened > CUT_CALL_MAX:
             return None
-        text, text_plain = code[opened - 6:end].replace("\n", " "), plain[opened - 6:end].replace("\n", " ")
-        out += next(iter(calls(text, "format", text_plain)), [])
+        at = offset + m.start()  # from the dot (review 1: `.format (` had been cut to `rmat (`)
+        text, text_plain = code[at:end].replace("\n", " "), plain[at:end].replace("\n", " ")
+        args = next(iter(methods(text, "format", text_plain)), None)
+        if not args:
+            return None  # not read: the cut arguments are judged
+        out += args
     return out
 
 
@@ -1854,6 +1890,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
+                # Review 1: an argument read whole that starts with a literal and goes on (`"" + c.name`) is judged whole.
+                values += [a for a in (whole or []) if a.lstrip().startswith('"') and not WHOLE_LITERAL.fullmatch(a.strip())]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
@@ -1888,7 +1926,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
                 values = unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])
-                values += [] if COPY_OPEN.search(line_plain) else query_value(code_lines[k], plain_lines[k], q)
+                values += [] if copy_args(line_plain)(len(line_plain)) else query_value(code_lines[k], plain_lines[k], q)
                 out += [(n, URL_PROBLEM.format(v)) for v in values]
         open_before = opener_kinds(line_plain, 0, len(line_plain), open_before)
         offset += len(line) + 1
