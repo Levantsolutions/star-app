@@ -2652,7 +2652,7 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertEqual('a = "//" ', privacy_gate.script_code('a = "//" // c'.replace("// c", "//  ")).rstrip() + " ")
         self.assertEqual('"${"  "}"', privacy_gate.strings_blank('"${"//"}"'))
         self.assertEqual('x  \ny', privacy_gate.script_code('x//\ny'))
-        for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 25000, '"""' * 60000, '"${' * 50000):
+        for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 40000, '"""' * 60000, "apply a: 1, " * 20000, "apply a: 1,\n" * 20000, "apply a: 1 " * 20000, '"${' * 50000):
             began = time.monotonic()
             privacy_gate.remote_script(privacy_gate.script_code(text))
             self.assertLess(time.monotonic() - began, 1.5, text[:12])
@@ -2681,6 +2681,6 @@ class D272ReadingsTest(unittest.TestCase):
                 self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
         for text in ("apply plugin: 'java'\n", "apply plugin: 'java', from: 'a.gradle'\n", 'val `my name` = 1\napply(from = "a.gradle")\n',
                      'val x = "`"\napply(from = "a.gradle")\n', 'val `x\nval y = "`"\napply(from = "a.gradle")\n',
-                     'apply "plugin": "java"\n'):
+                     'apply "plugin": "java"\n', 'apply plugin: "java", "k": "$v"\n', 'apply plugin: "java", k: "a, (b)"\n'):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))

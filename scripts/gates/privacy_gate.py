@@ -698,7 +698,7 @@ FROM_REST = re.compile(r"""\s*(\(|[:=](?!=)|(?=["'\w$(]))""")  # after `from` in
 # block's `apply false`; any other value given (`apply m`, `apply c`) is a finding (re-verifier 5).
 GROOVY_NAMED = re.compile(r"""(?:[\w$]+|"\w+"|'[\w$]+')[ \t]*:|(?:true|false)(?![\w$])""")  # `"$k":` no name
 # A later argument not given by a plain name (re-verifier 6): `(k): u`, `*:m`, `"$k": u`.
-GROOVY_UNNAMED = re.compile(r""",\s*(?:\(|\*|"[^"\n]*\$)""")
+GROOVY_UNNAMED = re.compile(r""",\s*[(*"]""")
 HIDDEN_APPLY = re.compile(r"""\.\s*(["'])apply\1|\binvokeMethod\s*\(\s*["']apply["']""")
 GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding
 
@@ -774,6 +774,21 @@ def _apply_regions(code: str, blank: str, pairs: dict, given: list | None = None
 
     def line_of(at: int) -> int:
         return bisect.bisect_right(starts, at) - 1
+    # GROOVY_UNNAMED's matches found once, so each statement asks by bisection (liaison: a search per statement over
+    # its region was quadratic).
+    # Each match is short (`,` then `(`, `*` or `"`), so none hides another; a `"` key is one only if a `$` comes
+    # before its closing quote or its line's end, read on an array built from the end in one pass.
+    stop, after = [len(code)] * (len(code) + 1), len(code)
+    for i in range(len(code) - 1, -1, -1):
+        if code[i] in "\"\n$":
+            after = i
+        stop[i] = after
+    unnamed = [u.start() for u in GROOVY_UNNAMED.finditer(code)
+               if u.group()[-1] != '"' or code[stop[u.end()]:stop[u.end()] + 1] == "$"]
+
+    def unnamed_before(at: int, end: int) -> bool:
+        i = bisect.bisect_left(unnamed, at)
+        return i < len(unnamed) and unnamed[i] < end
     for m in APPLY_WORD.finditer(blank):
         k = m.end()
         while k < len(blank) and blank[k] in " \t\r\n":
@@ -794,7 +809,7 @@ def _apply_regions(code: str, blank: str, pairs: dict, given: list | None = None
         else:  # Groovy's statement: to its line's end, and on while a line ends with `,`
             end = continued[line_of(k)]
             if k < len(blank) and (blank[k].isalnum() or blank[k] in "_$\"'[*") and (
-                    not GROOVY_NAMED.match(code, k) or GROOVY_UNNAMED.search(code, k, end)):
+                    not GROOVY_NAMED.match(code, k) or unnamed_before(k, end)):
                 given.append(m.start())  # `apply m`, `apply c`: a value given (re-verifier 5)
         out.append((m.start(), end))
     return out
