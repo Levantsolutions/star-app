@@ -2797,7 +2797,7 @@ class D273ReadingsTest(unittest.TestCase):
                 self.assertTrue(privacy_gate.slashy_strings(hidden % word), word)
         self.assertEqual([], privacy_gate.slashy_strings("x = statics / 2\nx = this / 2\nx = nulls / 2\n"))
         for text in ("def m = 'apply'\nproject.(m)(from: 'https://e/x')\n", "project?.(m)(from: u)\n",
-                     "evaluate(new URL('https://e/x').text)\n", "new GroovyShell().evaluate(t)\n", "Eval.me(t)\n",
+                     "evaluate(new URL('https://e/x').text)\n", "new GroovyShell().evaluate(t)\n", "Eval.me(t)\n", "evaluate(t)\n", "def s = u.openStream()\n",
                      'val t = java.net.URL(u).readText()\n', "def s = u.toURL().openStream()\n"):
             with self.subTest(text=text):
                 self.assertTrue(self.remote(text), text)
@@ -2807,17 +2807,23 @@ class D273ReadingsTest(unittest.TestCase):
         # or begin code; `$/` and `$$` are text in a dollar-slashy string.
         self.assertEqual(1, len(privacy_gate.slashy_strings("x = /a/ / 2")))
         self.assertTrue(privacy_gate.slashy_strings('x = "${a}${/b/}"'))
+        for word in privacy_gate.GROOVY_KEYWORDS:  # each reserved word, one by one
+            with self.subTest(word=word):
+                self.assertTrue(privacy_gate.slashy_strings(hidden % word), word)
+        self.assertEqual([], privacy_gate.slashy_strings("x = record / 2\nx = yield / 2\n"))  # names in Groovy 3
         self.assertEqual("x = $/        /$", privacy_gate.strings_blank("x = $/a$/$ + y/$", "groovy"))
         # The language reaches the readers of scripts applied and of dependencies.
         self.assertTrue(self.remote("def x = /a'/; apply from: u\n"))
-        self.assertTrue(privacy_gate.dependency_problems("def x = /a'/; dependencies { implementation evil }\n",
+        self.assertTrue(privacy_gate.dependency_problems("def x = /a\\/*/; dependencies { implementation evil }\n// */\n",
                                                          {"\0libs"}, "groovy")[0])
-        for body in ("null.let { it!! }", "null?.let { }", "check(false && x)", "require(!true && x)", "val n = 1 / 0",
+        for body in ("null.let { it!! }", "null?.let { }", "check(false && x)", "check(x && false)", "check(false and x)",
+                     "check(!!false && x)", "check(false == true && x)", "val n = x / 0x0", "val n = x / -0", "x /= 0",
+                     "x %= 0", "val n = x.div(0)", "val n = x.floorDiv(0)", "val n = x / 0_0", "require(!true && x)", "val n = 1 / 0",
                      "val n = x % 0L", "val n = x / (0)"):
             with self.subTest(body=body):
                 self.assertIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
-        for body in ("val n = x / 2", "val n = x / 10", "val n = x / 0.5", "check(x && false)", "val n = nullable?.let { }"):
+        for body in ("val n = x / 2", "val n = x / 10", "val n = x / 0.5", "check(x && isOn)", "val n = x / 0x10", "val n = x.div(2)", "val n = nullable?.let { }"):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))

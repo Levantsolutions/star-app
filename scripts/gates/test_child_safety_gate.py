@@ -1888,8 +1888,10 @@ class D273Test(unittest.TestCase):
              # review 1
              '"https://e/x?name" + "=" + c.%s', '"https://e/x?" + "name" + "=" + c.%s', '"https://e/x?name" +\n "=${c.%s}"',
              '"https://e/x?na".plus(\n "me=${c.%s}")', '"https://e/x?" +\n "na" +\n "me=${c.%s}"',
-             '"https://e/x?na" + "me".plus("=") + c.%s', '"https://e/x?na" + \'m\' + "e=${c.%s}"',
-             '"https://e/x${"?"}" +\n "name=${c.%s}"', '"x\\u0026name=${c.%s}"')
+             '"https://e/x?na" + "me".plus("=") + c.%s', '"https://e/x?name" + \'=\' + c.%s',
+             '"https://e/x?" + ("name") + "=" + c.%s', '"https://e/x?name" + \"\"\"=\"\"\" + c.%s',
+             '"https://e/x?" + k + "=" + c.%s'.replace("k + ", "KEY + "), '"https://e/x?name" + "$EQ" + c.%s',
+             '"x\\u0026name=${c.%s}"')
 
     def test_a_url_key_spelled_another_way_is_read(self):
         for form in self.FORMS:
@@ -1897,10 +1899,14 @@ class D273Test(unittest.TestCase):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
         # `${"?"}` and `${'?'}` start URL text too; the template itself is then a value: accepted, fail closed.
-        for form in ('"https://e/x${"?"}name=${c.name}"', "\"https://e/x${'?'}name=${c.name}\"", '"https://e/x${"&"}name=${c.name}"'):
+        for form in ('"https://e/x${"?"}name=${c.name}"', "\"https://e/x${'?'}name=${c.name}\"", '"https://e/x${"&"}name=${c.name}"',
+                     '"https://e/x${"?"}" +\n "name=${c.name}"'):
             with self.subTest(form=form):
                 self.assertIn("c.name", " ".join(p for _, p in self.found("val u = " + form + "\n")))
         self.assertTrue(self.lines('val u = "https://e/x${"?"}id=${c.id}"\n'))
+        self.assertTrue(self.lines('val u = "https://e/x${"?"}" +\n "id=${c.id}"\n'))
+        # Lone key pieces over lines, one of them starting URL text itself: each start reads on to the value.
+        self.assertEqual([2, 3], self.lines('fun f() {\nval u = "?" +\n "\\u003Fa" +\n "b" +\n "c=${c.name}"\n}\n'))
         self.assertTrue(gate.key_at_end('"?name\\u003D"'))
         self.assertFalse(gate.key_at_end('"?name\\u003E"'))
         self.assertFalse(gate.key_at_end('"?a\\u003Dxyzxyz"'))
@@ -1920,7 +1926,9 @@ class D273Test(unittest.TestCase):
                      '"?na" + "' * 20000, '"a" + ' * 20000, '"?a=${"' + "?a${\n" * 20000, '"?' + '" + "a' * 20000,
                      '"?a=' + "${x}" * 20000 + '"', '"?a=${' + "${" * 40000 + "}", '"\\u003F' * 20000,
                      '"?" + ' + '"a" + ' * 20000, '"https://e/x?" +\n    "a=' + "${" * 40000 + '"',
-                     '"?" +\n' + '"\\u003Fa" +\n' * 20000 + '"b=${c.name}"', '"?" +\n' + '"a" +\n' * 20000):
+                     '"?" +\n' + '"\\u003Fa" +\n' * 20000 + '"b=${c.name}"', '"?" +\n' + '"a" +\n' * 20000,
+                     '"?" + ' + 'a + ' * 40000 + 'b', '"?a" + ' + '(' * 20000 + 'x' + ')' * 20000, '"?a" + ' + 'f(a + ' * 20000,
+                     '"?a" + ' + '"b" + ' * 30000, '"?a".plus(' * 20000, '"?a" + ' * 30000):
             with self.subTest(text=text[:12]):
                 began = time.monotonic()
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")

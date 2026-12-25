@@ -436,9 +436,9 @@ NOT_DECLARATIONS = {"constraints", "components", "modules"}
 # only a plain name, `this`, `null`, `true` and `false` end an operand.
 GROOVY_KEYWORDS = frozenset("abstract as assert boolean break byte case catch char class const continue def default do "
                             "double else enum extends final finally float for goto if implements import in instanceof "
-                            "int interface long native new non-sealed package permits private protected public record "
-                            "return sealed short static strictfp super switch synchronized threadsafe throw throws "
-                            "trait transient try var void volatile while yield".split())
+                            "int interface long native new package private protected public "
+                            "return short static strictfp super switch synchronized threadsafe throw throws "
+                            "trait transient try var void volatile while".split())  # `record`, `yield`: names
 
 
 def script_lang(name: str) -> str:

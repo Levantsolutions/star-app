@@ -462,7 +462,7 @@ KEY_CHARS = "[\\w\\[\\].%:~+!*'(),;@/-]"
 # literals (`"?na" + "me="`, `"?na".plus("me=")`); a template's code holds no `${`, so each `?` reads at most to the
 # next one (an unclosed `${` had read to the line's end from each `?`: quadratic).
 _KEY_PIECE = KEY_CHARS + r"|\\.|\$(?!\{)|\$\{(?:[^}$\n]|\$(?!\{))*\}"
-URL_KEY = r"(?:" + _KEY_PIECE + r"|[\"'][\s(]*(?:\+|\.\s*plus\s*\()[\s(]*[\"'])+"  # a Char joined too (review 1)
+URL_KEY = r"(?:" + _KEY_PIECE + r"|\"[\s(]*(?:\+|\.\s*plus\s*\()[\s(]*\")+"
 # A key within one literal: APPENDED reads from every quote, so a key run through joins from each was quadratic; a
 # key cut by a join is read there from its second literal (`"me=" + c.name`), once URL_PAIR has found the text.
 LITERAL_KEY = r"(?:" + _KEY_PIECE + r")+"
@@ -1459,6 +1459,9 @@ def paren_closes(plain: str, opener: str = "(") -> dict:
 
 
 URL_PAIR = re.compile(URL_SEP + URL_KEY + URL_EQ)
+# URL text: a pair, or (re-verifier 1, fail closed) a key at a literal's end joined on by `+` or `.plus(`, whatever
+# follows (`"?name" + '=' + c.name`, `"?" + KEY + "="`): every value joined on is then judged (`url_text_values`).
+URL_TEXT = re.compile(URL_SEP + "(?:" + URL_KEY + URL_EQ + "|(?:" + LITERAL_KEY + r')?("+\s*(?:\+|\.\s*plus\s*\()))')
 # Text ending in `?` or `&`, joined by `+` to a string that starts with a key (D-271, M2).
 # D-272: in parentheses or through `.plus(`, `"...?" + ("name=" + c.name)`.
 URL_JOIN = re.compile(URL_SEP + r'"+\s*(?:\+|\.\s*plus\s*\()\s*(?:\(\s*)*"(?=' + URL_KEY + URL_EQ + ")")
@@ -1477,10 +1480,11 @@ def url_text_starts(line: str, plain: str) -> list:
     lines), read as one quote standing for the string's opening before the line. Its values are read from there to the
     line's end."""
     starts, last, k = set(), -1, 0  # [last]: the last quote in [plain] before [k], found in one pass over the line
-    for m in URL_PAIR.finditer(line):
+    for m in URL_TEXT.finditer(line):
         # The `?` or `&` and the `=` are string text; a key may be a template, whose code is not (D-247, item 2).
-        # D-273: but not the `?` given by a template of a literal (`${"?"}`), whose `$` is code, nor the `=` given so (review 1: `${"="}`), whose `}` is code.
-        ends = (m.start(), m.end() - 1)[line.startswith("${", m.start()):2 - (line[m.end() - 1] == "}")]
+        # D-273: but not the `?` given by a template of a literal (`${"?"}`), whose `$` is code, nor the `=` given so
+        # (review 1: `${"="}`), whose `}` is code; a key that ends its literal before a join has no `=` read here.
+        ends = (m.start(), m.end() - 1)[line.startswith("${", m.start()):2 - (line[m.end() - 1] == "}" or bool(m.group(1)))]
         if all(plain[j] == " " and line[j] != " " for j in ends):
             found = plain.rfind('"', k, m.start())
             last, k = (found if found >= 0 else last), m.start()
@@ -1520,7 +1524,21 @@ def url_text_values(line: str, plain: str) -> list:
         rest = operand(text, text_plain, m.end())
         if bad_url_value(rest):
             bad.append(rest)
+    # Re-verifier 1 (fail closed): every value joined on after URL text on its line is judged, whatever the key's
+    # spelling (`'='`, `("name")`, `"$EQ"`, `k + "="`, a raw `"""="""`); a literal is judged by its templates, above.
+    # A join inside an operand already read is read with it (linear).
+    covered = 0
+    for j in URL_VALUE_JOIN.finditer(text_plain, min(starts)):
+        if j.start() < covered or text_plain.startswith("(", j.end()):
+            continue  # a bracket's own joins are read one by one
+        rest = operand(text, text_plain, j.end())
+        covered = j.end() + len(rest)
+        if rest and rest[0] not in "\"'" and bad_url_value(rest):
+            bad.append(rest)
     return bad
+
+
+URL_VALUE_JOIN = re.compile(r"(?<!\+)\+(?![+=])\s*|\.\s*plus\s*\(\s*")
 
 
 URL_PROBLEM = "URL query value that is not an id, a code, a date or a number: {}"
