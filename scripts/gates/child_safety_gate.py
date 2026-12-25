@@ -2088,8 +2088,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
             # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`
             # then `.name`): read with the next line joined, as one line (fail closed).
-            q, rest = last_query.end(), line[last_query.end():].strip()
-            if rest and argument(line, line_plain, q) == rest and not copy_args(line_plain)(q):
+            # One the line closes reads the same joined (judged there already); `query_value` skips a `copy(`'s.
+            q = last_query.end()
+            if line[q:].strip():
                 nxt, nxt_plain = code_lines[k_next], plain_lines[k_next]
                 lead = len(nxt) - len(nxt.lstrip())
                 joined, joined_plain = line + " " + nxt[lead:], line_plain + " " + nxt_plain[lead:]

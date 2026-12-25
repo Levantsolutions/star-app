@@ -2423,6 +2423,8 @@ class D277Test(unittest.TestCase):
         self.assertEqual([2], self.lines("fun f(c: C) {\n    api.call(query = c\n        ?.name, b = 1)\n}\n"))
         self.assertEqual([], self.lines("fun f(c: C) {\n    api.call(query = c\n        .id)\n}\n"))
         self.assertEqual([], self.lines("fun f(c: C) {\n    x.copy(query = c\n        .name)\n}\n"))
+        # A line not going on with it is not joined (`run { query = c` then `name.length }`).
+        self.assertEqual([], self.lines("fun f(c: C) {\n    run { query = c\n        name.length }\n}\n"))
         # By the rule's intent: `"x="` with no `?` or `&` is no URL text, and the `query =` argument is `1` (D-277 row).
         self.assertEqual([], self.lines('fun f(c: C) {\n    val u = "x=" + g(query = 1, c.name)\n}\n'))
 
@@ -2439,6 +2441,8 @@ class D277Test(unittest.TestCase):
         self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "?' + '\\"' * 50 + '=" + c.name\n}\n'))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = "a\\"' + '\\"' * 50 + 'b=" + c.name)\n}\n'))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "' + '\\?' * 50 + '?name=${c.name}"\n}\n'))
+        # The last escaped quote of a key run is tried: its `[^"]*` runs past the run's end (`"ab\"x y?z=" + foo`).
+        self.assertEqual([2], self.lines('fun f() {\n    api.call(query = "ab\\"x y?z=" + foo)\n}\n'))
 
     def test_mutants_left_by_d276(self):
         # Item 5: (h) skips a call opened inside one read whole (a mutant without it took 3.0 s).
