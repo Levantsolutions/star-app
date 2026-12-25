@@ -1590,8 +1590,9 @@ KEY_PIECE = re.compile(_KEY_PIECE)
 
 
 def sep_led(pattern, text: str, start: int = 0):
-    """`pattern.finditer(text, start)` for a [pattern] that starts with URL_SEP and then a key's pieces, in linear time
-    (D-277, item 4: a run of `\\?` or `${"?"}` in one literal had each separator read a key to the line's end). Once a
+    """`pattern.finditer(text, start)` for a [pattern] that starts with URL_SEP and then a key's pieces: linear on a run of
+    separators in one literal (D-277, item 4: a run of `\\?` or `${"?"}` had each separator read a key to the line's end;
+    a key joined on over literals, `"\\u003fa" + "\\u003fa" + ...`, is still read on from each, as on main: D-278). Once a
     separator's match fails, every place its key could go on to in that run (each piece's end) is a key start that fails
     too: a key from there would be the end of the failed one's key, so that one would have matched. A separator whose
     key starts at such a place is not tried; each place is marked once."""

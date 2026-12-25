@@ -2407,6 +2407,8 @@ class D277Test(unittest.TestCase):
         for form in ("val u = format(\n x, " + far, "val u = format(\n " + far + ", " + "y" * 100 + ")"):
             with self.subTest(form=form[:24]):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form + "\n}\n"))
+        # No `%` after the separator: none (a slot needs one).
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n "' + "a" * 1600 + '?name=x", c.name, ' + "y" * 100 + ')\n}\n'))
         # No URL text in the call: none; a separator only after its close: none (the bound is the call's close).
         self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n "' + "a" * 1600 + '", c.name)\n}\n'))
         self.assertEqual([], self.lines('fun f() = format(\n  x, ' + "y" * 1600 + ')\nval s = "https://x/?a=%s"\n'))
