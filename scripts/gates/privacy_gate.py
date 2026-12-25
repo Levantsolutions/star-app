@@ -630,9 +630,12 @@ def build_logic(r: str) -> bool:
 # escaped or computed scheme) is a finding, fail closed (#220's list: `from(u)`, `apply(from = uri(...))`). Any other
 # `from(` (a copy's source, `from("src/x")`, `from(uri("src"))`) is a finding only when its text, escapes decoded and
 # literal joins read, holds a scheme's `://` (#220's list: the wider arm matched some local paths).
-APPLIED_FROM = re.compile(r"""\bapply\s*(\(?)\s*from\s*[:=]""")
-APPLY_BLOCK = re.compile(r"""\bapply\s*\{""")
-FROM_CALL = re.compile(r"""(?<![\w$])from\s*\(""")
+# `from` among the named arguments, in any order (`apply(plugin = "java", from = x)`, `apply plugin: 'j', from: x`).
+APPLIED_FROM = re.compile(r"""\bapply\s*(\(?)(?:[^()\n]*?[,\s])?from\s*[:=]""")
+# A block applied: `apply {`, `apply({`, `apply(Action {` (review 1: main's `uri(`/raw string arm read these).
+APPLY_BLOCK = re.compile(r"""\bapply\s*(?:\(\s*(?:Action\s*(?:<[^<>]*>)?\s*)?)?\{""")
+# `from(x)`, and Groovy's `from 'x'` with no parentheses (to its line's end).
+FROM_CALL = re.compile(r"""(?<![\w$])from\s*(\(|(?=["']))""")
 LOCAL_LITERAL = r"""(?:"[^"$\\\n:]*"|'[^'$\\\n:]*')"""  # no `:`, so no scheme (`https:`, `jar:file:`)
 LOCAL_SCRIPT = re.compile(r"""\s*(?:""" + LOCAL_LITERAL + r"""|(?:(?:rootProject|project)\s*\.\s*)?file\s*\(\s*"""
                           + LOCAL_LITERAL + r"""\s*\))\s*""")
@@ -642,7 +645,7 @@ LITERAL_JOIN = re.compile(r"""["']\s*\+\s*["']""")
 
 def _argument(code: str, at: int, paren: bool) -> str:
     """The argument that starts at [at]: to its closing parenthesis ([paren]: [at] is just past a `(`), or to the
-    line's end (Groovy's `apply from: x`). Quotes are skipped, so a `)` in a string ends nothing."""
+    line's end, a `;` or a block's `}` (Groovy's `apply from: x`, `from 'x'`). Quotes are skipped, so a `)` in a string ends nothing."""
     depth, i, quote = 0, at, None
     while i < len(code):
         c = code[i]
@@ -664,10 +667,45 @@ def _argument(code: str, at: int, paren: bool) -> str:
             if depth == 0 and paren:
                 return code[at:i]
             depth -= 1
-        elif c == "\n" and not paren:
+        elif c in "\n;}" and not paren and depth == 0:  # Groovy's `from 'x'` ends at its line, `;` or block
             return code[at:i]
         i += 1
     return code[at:]
+
+
+def _block_end(code: str, at: int) -> int:
+    """Just past the `}` that closes the block whose body starts at [at]; braces in strings are text (review 1:
+    `val s = "}"` ended the block)."""
+    blank = strings_blank(code)
+    depth = 1
+    for i in range(at, len(blank)):
+        depth += {"{": 1, "}": -1}.get(blank[i], 0)
+        if depth == 0:
+            return i + 1
+    return len(blank)
+
+
+def strings_blank(code: str) -> str:
+    """[code] with string text blanked (quotes kept), same length, by `_argument`'s reading of quotes."""
+    out, i, quote = list(code), 0, None
+    while i < len(code):
+        c = code[i]
+        if quote:
+            if c == "\\":
+                out[i:i + 2] = "  "[:len(out[i:i + 2])]
+                i += 2
+                continue
+            if code.startswith(quote, i):
+                i += len(quote)
+                quote = None
+                continue
+            out[i] = " " if c != "\n" else c
+        elif code.startswith('"""', i) or c in "\"'":
+            quote = '"""' if code.startswith('"""', i) else c
+            i += len(quote)
+            continue
+        i += 1
+    return "".join(out)
 
 
 def remote_script(code: str) -> list:
@@ -679,19 +717,15 @@ def remote_script(code: str) -> list:
         if not LOCAL_SCRIPT.fullmatch(arg):
             out.append(arg.strip())
     for m in APPLY_BLOCK.finditer(code):
-        body_end = m.end()
-        depth = 1
-        while body_end < len(code) and depth:
-            depth += {"{": 1, "}": -1}.get(code[body_end], 0)
-            body_end += 1
+        body_end = _block_end(code, m.end())
         for f in FROM_CALL.finditer(code, m.end(), body_end):
             applied.add(f.start())
-            arg = _argument(code, f.end(), paren=True)
+            arg = _argument(code, f.end(), paren=bool(f.group(1)))
             if not LOCAL_SCRIPT.fullmatch(arg):
                 out.append(arg.strip())
     for f in FROM_CALL.finditer(code):
         if f.start() not in applied:
-            arg = _argument(code, f.end(), paren=True)
+            arg = _argument(code, f.end(), paren=bool(f.group(1)))
             if SCHEME.search(LITERAL_JOIN.sub("", decoded(arg))):
                 out.append(arg.strip())
     return list(dict.fromkeys(out))

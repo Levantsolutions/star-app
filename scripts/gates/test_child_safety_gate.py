@@ -1788,3 +1788,47 @@ class D272Test(unittest.TestCase):
                     'val f = dir.resolveSibling("x.pdf")\n', 'val f = dir.resolve(REPORT)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_a_child_that_may_name_nothing_or_a_folder_above(self):
+        # A `.` beside unknown pieces is no name (`"." + EXT` may be `.`); `..` beside them may be `..`.
+        for src in ('val f = File(pupil.name, "." + EXT)\n', 'val f = File(pupil.name, ".$EXT")\n',
+                    'val f = File(pupil.name, "$EXT.")\n', 'val f = File(pupil.name, "$A.$B")\n',
+                    'val f = File("$base/report.pdf", "..$EXT")\n', 'val f = File("$base/report.pdf", "$EXT..")\n',
+                    'val f = File("$base/report.pdf", "a/..$EXT")\n', 'val f = pupilDir.resolve("$EXT")\n',
+                    'val f = base.resolve(".$EXT")\n', 'val f = base.resolve("..$EXT")\n', 'val f = base.resolveSibling("$EXT")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File(pupil.name, "a.$EXT")\n', 'val f = File(pupil.name, "$EXT.pdf")\n',
+                    'val f = File(pupil.name, "...x$EXT")\n', 'val f = File("$base/report.pdf", ".$EXT")\n',
+                    'val f = base.resolve("r.$EXT")\n', 'val f = base.resolve(EXT)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_a_last_part_whose_text_holds_a_slash(self):
+        for src in ('val f = File("/data/$base/\\u002F")\n', 'val f = File("/data/$base/${"/"}")\n',
+                    'val f = File("/data/$base/${"/."}")\n', 'val f = File("/data/$base/.\\u002F")\n',
+                    'val f = File("""/data/$base/${"/"}""")\n', 'val f = File("/data/$base/${"x/.."}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val f = File("/data/$base/\\u002Fx.pdf")\n', 'val f = File("/data/$base/${"/x.pdf"}")\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_messaging_style_by_a_name_that_may_be_text(self):
+        for src in ('val st = NotificationCompat.MessagingStyle(child)\n', 'val st = MessagingStyle(c.teacher)\n',
+                    'val st = MessagingStyle(c.sender)\n', 'val st = MessagingStyle(c.from)\n', 'val st = MessagingStyle(label)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([1], self.lines(src), src)
+        for src in ('val st = MessagingStyle(you)\n', 'val st = MessagingStyle(chatPerson)\n', 'val st = MessagingStyle(self)\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+
+    def test_review_1_literal_text_is_linear_in_its_parentheses(self):
+        self.assertEqual(".", gate.literal_text("(" * 4000 + '"."' + ")" * 4000))
+        self.assertIn(gate.UNKNOWN, gate.literal_text('("a") + ("b"'))
+        self.assertEqual("ab", gate.literal_text('("a") + ("b")'))
+        self.assertEqual(0, gate._outer_parens('("a") + ("b")'))
+        self.assertEqual(2, gate._outer_parens('(("a") + ("b"))'.join("()")))
+        began = time.monotonic()
+        gate.literal_text("(" * 20000 + '"."' + ")" * 20000)
+        self.assertLess(time.monotonic() - began, 1.0)

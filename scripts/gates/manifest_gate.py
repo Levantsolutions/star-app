@@ -177,12 +177,16 @@ _RUN_HEAD = re.compile(r"(?:\btry|\bfinally|(?<![\w.?])run|\bwith\s*\((?:[^()]|\
 _LEAVES = re.compile(r"(?<![\w.])(?:(?:return(?!@(?!SignedShell\b))|throw|break|continue)\b|"  # `return@SignedShell` leaves
                      # D-271: a call that never returns (`TODO()`, `error(...)`, `exitProcess(...)`, bare or qualified)
                      # and an endless loop (`while (true)`; one that breaks is read as endless too: fail closed).
-                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?(?:TODO|error|exitProcess)\s*\(|"
+                     r"(?:kotlin\s*\.\s*(?:system\s*\.\s*)?)?`?(?:TODO|error|exitProcess)`?\s*\(|"
+                     # review 1: a check that always fails (`check(false)`, `require(false)`)
+                     r"(?:check|require)\s*\(\s*false\s*\)|"
                      # D-272: a loop whose condition holds no name (`while (!false)`, `while (true && true)`, `(1 == 1)`).
-                     r"while\s*\((?:\s|[()!&|=<>+\-*/%0-9.]|\btrue\b|\bfalse\b)*\))"
+                     # Review 1: literals of any kind (`"" == ""` blanked, `'a'`, `1L`, `0x1`) and `in` ranges.
+                     r"while\s*\((?:\s|[()!&|=<>+\-*/%.]|\b(?:true|false|in)\b|\b(?:0[xXbB][0-9a-fA-F_]+|\d[\d_]*)"
+                     r"[uU]?[lLfF]?\b|\"[^\"\n]*\"|'(?:\\.|[^'\\\n])+')*\))"
                      # D-272: the JVM's and Android's exits, on any receiver or bare after an import (`System.exit(0)`,
                      # `Runtime.getRuntime().halt(1)`, `r.exit(0)`, `Process.killProcess(pid)`; fail closed).
-                     r"|(?<!\w)(?:exit|halt|killProcess)\s*\(")
+                     r"|(?<![\w`])`?(?:exit|halt|killProcess|sendSignal)`?\s*\(")
 # An exit that leaves only a loop: `break` or `continue` inside a loop's block (round 2, item 8). Any other exit before
 # the call, also one in a local function's body, makes it dead (round 7: fail closed, as a local function is rare).
 _LOOP_HEAD = re.compile(r"\b(?:for|while)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\Z|\bdo\s*\Z")
@@ -276,7 +280,12 @@ def secure_calls(source: str) -> tuple[list, list]:
         at = max(0, q - 300) + head.start()
         return starts_statement(statement_start(at), at, open_at + 1)
     found = {m.start(): m for m in _SECURE_CALL.finditer(b, open_at + 1, end)}
-    leaves = {m.start() for m in _LEAVES.finditer(b, open_at + 1, end)}
+    # Exits read with backtick names kept (review 1: ``System.`exit`(0)`` was blanked to no name).
+    code, named = code_only(source), list(b)
+    for t in re.finditer(r"`[^`\n]+`", code):
+        if b[t.start()] == "`":  # a name in code, not text in a string
+            named[t.start():t.end()] = code[t.start():t.end()]
+    leaves = {m.start() for m in _LEAVES.finditer("".join(named), open_at + 1, end)}
     while k < end:
         c = b[k]
         if c == "(":

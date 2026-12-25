@@ -2299,6 +2299,8 @@ class D271Test(unittest.TestCase):
 class D272ReadingsTest(unittest.TestCase):
     """D-272: the readings items of #220's list."""
 
+    shell = staticmethod(D270SignedShellTest.shell)
+
     def test_a_script_applied_must_come_from_a_fixed_local_path(self):
         # `from(u)`, `apply(from = ...)` with `uri(...)`, a raw string, a template or another scheme, an escaped or
         # computed scheme; and a copy's local `from(uri("src"))` or raw string no longer a finding.
@@ -2383,6 +2385,62 @@ class D272ReadingsTest(unittest.TestCase):
         try:
             for text, word in (("[1]", "not a JSON object"), ("{nope", "is not JSON"), ('{"color": 1}', "color is not an object")):
                 with self.subTest(text=text):
+                    code, out = run_main(_RootAt(palette_gate), {**palette, "design/tokens/star-tokens.json": text})
+                    self.assertEqual(1, code)
+                    self.assertIn(word, out)
+        finally:
+            palette_gate.subprocess.run, palette_gate.ROOT = saved
+
+    def test_review_1_scripts_applied(self):
+        # Cold review 1: a block given to `apply(`, a `}` in a string, named arguments in any order, Groovy's `from 'x'`;
+        # a scheme joined from literals or any other scheme (two mutants survived without these).
+        for text in ('apply({ from(uri(u)) })\n',
+                     'apply(Action { from(uri(u)) })\n',
+                     'apply({ from("""$u""") })\n',
+                     'apply {\n    val s = "}"\n    from(uri(u))\n}\n',
+                     'apply(plugin = "java", from = "https://x.y/a.gradle")\n',
+                     'apply(to = project, from = u)\n',
+                     "apply plugin: 'java', from: 'https://x.y/a.gradle'\n",
+                     "p.apply { from 'https://e/x' }\n",
+                     "p.apply {\n    from 'x' + u\n}\n",
+                     'apply(Action<ObjectConfigurationAction> { from(u) })\n',
+                     'tasks.register<Copy>("c") { from("ht" + "tps:/" + "/x.y") }\n',
+                     'tasks.register<Copy>("c") { from("jar:file:x.gradle") }\n',
+                     'tasks.register<Copy>("c") { from("data:text/plain,x") }\n'):
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.remote_script(privacy_gate.script_code(text)), text)
+        for text in ("p.apply { from 'gradle/x.gradle' }\n",
+                     'apply(plugin = "java")\n',
+                     'apply {\n    val s = "}"\n    from("gradle/x.gradle")\n}\n',
+                     'tasks.register<Copy>("c") { from("src/x") }\n',
+                     'tasks.register<Copy>("c") { from "src/x" }\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+        self.assertEqual("'x' ", privacy_gate._argument("'x' }", 0, paren=False))
+        self.assertEqual('a " " b """ """ \'  \'', privacy_gate.strings_blank('a "}" b """{""" \'\\}\''))
+
+    def test_review_1_exits_and_loops(self):
+        for body in ('        while ("" == "") { }\n        SecureWindow()', "        while ('a' == 'a') { }\n        SecureWindow()",
+                     "        while (1L == 1L) { }\n        SecureWindow()", "        while (0x1 == 0x1) { }\n        SecureWindow()",
+                     "        while (1 in 0..2) { }\n        SecureWindow()", "        System.`exit`(0)\n        SecureWindow()",
+                     "        kotlin.system.`exitProcess`(0)\n        SecureWindow()", "        check(false)\n        SecureWindow()",
+                     "        require(false)\n        SecureWindow()", "        Process.sendSignal(p, 9)\n        SecureWindow()",
+                     "        `TODO`()\n        SecureWindow()"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(self.shell(body))))
+        for body in ("        while (x in 0..2) { }\n        SecureWindow()", "        while (i < 10) { }\n        SecureWindow()",
+                     "        check(x)\n        SecureWindow()", '        val s = "`exit`("\n        SecureWindow()',
+                     "        `my fun`(0)\n        SecureWindow()", '        while (s == "") { }\n        SecureWindow()'):
+            with self.subTest(body=body):
+                self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(body)))
+
+    def test_review_1_tokens_null_or_too_deep(self):
+        saved = palette_gate.subprocess.run, palette_gate.ROOT
+        palette_gate.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})()
+        palette = {"config/brand-palette.txt": (common.ROOT / "config/brand-palette.txt").read_bytes()}
+        try:
+            for text, word in (("null", "not a JSON object"), ("[" * 100000, "is not JSON")):
+                with self.subTest(text=text[:10]):
                     code, out = run_main(_RootAt(palette_gate), {**palette, "design/tokens/star-tokens.json": text})
                     self.assertEqual(1, code)
                     self.assertIn(word, out)

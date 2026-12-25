@@ -405,10 +405,11 @@ def safe_path(expr: str) -> bool:
         def part(start: int, stop: int) -> str:
             seg = expr[start:stop - closing if stop == len(expr) else stop]
             return literal_text('"""%s"""' % seg if raw else '"%s"' % seg)
+        # A part's text may hold `/` itself (`\\u002F`, `${"/."}`; review 1): its pieces are read.
         end = len(expr)
-        while slashes and part(slashes[-1] + 1, end) in ("", "."):
+        while slashes and all(p in ("", ".") for p in part(slashes[-1] + 1, end).split("/")):
             end = slashes.pop()
-        if (part(slashes[-1] + 1, end) if slashes else part(1 if not raw else 3, end)) == "..":
+        if ".." in (part(slashes[-1] + 1, end) if slashes else part(1 if not raw else 3, end)).split("/"):
             return False
         cut = slashes[-1] if slashes else -1
         return all(_safe_name_part(v) or (m.end() <= cut and FOLDER_VALUE.match(v) and not PERSON_WORD.search(v))
@@ -1029,19 +1030,35 @@ def _file_name(at: int, what: str, arity: int | None = None):
 UNKNOWN = "\x00"  # a piece of a child's text that `literal_text` cannot work out
 
 
-def literal_text(expr: str, depth: int = 0) -> str:
+def _outer_parens(expr: str) -> int:
+    """How many parentheses wrap all of [expr] (`(("." + ""))` is two), in one scan (review 1: one scan per level was
+    quadratic in the nesting)."""
+    lead = len(expr) - len(expr.lstrip("("))
+    if not lead or not expr.endswith(")"):
+        return 0
+    plain, depth = strings_blanked(expr), 0
+    trail = len(plain) - len(plain.rstrip(")"))
+    low = min(lead, trail)
+    for i, c in enumerate(plain):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if lead <= i < len(plain) - trail:  # the depth inside, between the leading and the trailing parentheses
+            low = min(low, depth)
+    return low if depth == 0 else 0
+
+
+def literal_text(expr: str) -> str:
     """The text of [expr] when it is string literals joined by `+` (`"." + ""`, a raw string, `"\\u002E"`,
     `"${"."}"`): escapes decoded, a template whose code is such a literal put in. A piece it cannot work out (a value,
     `$name`, `${if (a) "." else ""}`, an unknown escape) is `UNKNOWN`; an expression that is not such a literal at all
     is `UNKNOWN` (D-272)."""
     expr = expr.strip()
-    if depth > 8 or not expr:
+    k = _outer_parens(expr)
+    expr = expr[k:len(expr) - k].strip() if k else expr
+    if not expr:
         return UNKNOWN
-    while expr.startswith("(") and expr.endswith(")") and balanced(expr, 0, "(", ")") == len(expr):
-        expr = expr[1:-1].strip()
     parts = plus_parts(expr)
     if len(parts) > 1:
-        return "".join(literal_text(p, depth + 1) for p in parts)
+        return "".join(literal_text(p) for p in parts)
     raw = expr.startswith('"""') and expr.endswith('"""') and len(expr) >= 6
     if raw:
         body = expr[3:-3]
@@ -1067,7 +1084,7 @@ def literal_text(expr: str, depth: int = 0) -> str:
         if c == "$":
             m = TEMPLATE.match(body, i)
             if m:
-                out.append(literal_text(m.group(1), depth + 1) if m.group(1) is not None else UNKNOWN)
+                out.append(literal_text(m.group(1)) if m.group(1) is not None else UNKNOWN)
                 i = m.end()
                 continue
         out.append(c)
@@ -1086,6 +1103,22 @@ def child_parts(child: str):
     return parts
 
 
+def _part_kind(part: str) -> str:
+    """A child's part: "name" when it holds a fixed name, "empty" when it may name nothing (only unknown pieces, or
+    them and one `.`: `"$EXT"`, `".$EXT"`), "above" when it may be `..` (`"..$EXT"`; review 1)."""
+    if UNKNOWN not in part:
+        return "name"
+    fixed = part.replace(UNKNOWN, "")
+    if fixed in ("", "."):
+        return "empty"
+    return "above" if set(fixed) == {"."} else "name"
+
+
+def _may_name_nothing(child: str, parts: list) -> bool:
+    """[child], written as text, holds no part sure to name something (review 1: `"." + EXT`, `"$EXT."`)."""
+    return child.strip().lstrip("(").startswith('"') and all(_part_kind(p) == "empty" for p in parts)
+
+
 def _child_problems(parent: str, children: list) -> list | None:
     """The children of a path built from [parent] (`File(parent, child)`, `Paths.get(parent, more...)`), read for
     what the path names (D-272): a child that resolves to the parent itself (`"."`, `"././"`, `"//"`, `"\\u002E"`,
@@ -1093,12 +1126,12 @@ def _child_problems(parent: str, children: list) -> list | None:
     finding. A child that may resolve to the parent (only templates or values: `"$x"`) is safe only when both it and
     the parent are (fail closed). None: every child names something, so each is judged as a name."""
     read = [child_parts(c) for c in children]
+    read = [None if r is not None and any(_part_kind(p) == "above" for p in r) else r for r in read]
     if any(r is None for r in read):
         return [f"path child that names a folder above or cannot be read: {c}" for c, r in zip(children, read) if r is None]
     if all(not r for r in read):
         return _one_path([parent])
-    if all(c.strip().lstrip("(").startswith('"') for c in children) and not any(
-            part.replace(UNKNOWN, "") for r in read for part in r):
+    if all(_may_name_nothing(c, r) for c, r in zip(children, read)):
         # Written as text, but no child holds a fixed name (`"$x"`, `"${a}/${b}"`): each may be empty, and then the
         # path names the parent. A child that is a value (`name`) is judged as a name, as before.
         named = [f"file name not from a fixed pattern: {c}" for c in children if not safe_name(c)]
@@ -1122,7 +1155,8 @@ def _resolved(args):
     """`base.resolve(name)`, `base.resolveSibling(name)`: the name; one that names no file (`"."`, `""`, `"\\u002E"`)
     or a folder above (`".."`) leaves the receiver, which a call's arguments do not show, as the name: a finding
     (D-272, fail closed)."""
-    if args and not child_parts(args[0]):
+    parts = child_parts(args[0]) if args else []
+    if args and (not parts or any(_part_kind(p) == "above" for p in parts) or _may_name_nothing(args[0], parts)):
         return [f"file name that names no file, so the receiver is the name: {args[0]}"]
     return _file_name(0, "file name not from a fixed pattern")(args)
 
@@ -1198,13 +1232,15 @@ def _message(args):
 def _messaging_style(args):
     """`MessagingStyle(user)`: a Person, its name judged where it is built (`setName`); the deprecated
     `MessagingStyle(CharSequence)` takes the user's name as text, judged as a notification's text (D-272). A value
-    passes as a Person when it is a plain name or property with no personal word (`me`, `self.user`) or a Person built
-    in place (`... .build()`); anything else is text (fail closed)."""
+    passes as a Person when it is a plain name or property named as one (`me`, `you`, `self`, `user`, `...person`) or a
+    Person built in place (`... .build()`); anything else is text (fail closed)."""
     if len(args) != 1 or FIXED_TEXT.match(args[0]):
         return []
     value = args[0].strip()
+    last = value.rsplit(".", 1)[-1]
+    # Review 1: a Person by its name only (`me`, `self.user`, `chatPerson`), as any other name may be a String.
     if value.endswith(".build()") or (re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", value)
-                                      and not PERSONAL.search(value.rsplit(".", 1)[-1])):
+                                      and re.fullmatch(r"(?i)me|you|self|user|\w*person", last)):
         return []
     return [f"{NOTIFY_TEXT.format('MessagingStyle')}: {value}"]
 

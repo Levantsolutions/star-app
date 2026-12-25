@@ -325,9 +325,12 @@ def main() -> None:
     before = len(problems)
     try:
         tokens = json.loads(text_or_problem(ROOT / "design/tokens/star-tokens.json", problems) or "{}")
-    except ValueError as e:  # not JSON (D-272): a finding, never a crash
-        problems.append(f"design/tokens/star-tokens.json is not JSON ({e}), so no token colour is checked")
+    except (ValueError, RecursionError) as e:  # not JSON, or nested past Python's reach (D-272): a finding, no crash
+        problems.append(f"design/tokens/star-tokens.json is not JSON ({type(e).__name__}), so no token colour is checked")
         tokens = None
+    else:
+        if tokens is None:  # the text `null` (review 1)
+            tokens = "null"
     if tokens == {} and len(problems) == before:
         problems.append("design/tokens/star-tokens.json is missing or empty, so no token colour is checked")
     allowed = palette(problems)
