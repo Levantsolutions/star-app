@@ -1601,8 +1601,47 @@ JOIN_LEADS_LINE = re.compile(r"\s*(?:\+|\.\s*plus\s*\()")
 CHAIN_ENDS_LINE = re.compile(r"(?:\+|\.\s*plus\s*\(|\.)\s*$")
 # Re-verifier 2: closing brackets, `!!`, `as T` and calls with no arguments lead a line on the chain when a join
 # follows them or nothing does (`"...&name="` then `.trim().plus(c.name)`, `)!! + c.name`, `) as String + c.name`).
-_POSTFIX = r"(?:\)|!!|\s+as\??\s+[\w.?]+|\??\.\s*\w+\s*\(\s*\))"
+# Each piece atomic and starting at no blank, so a run of them is read one way only (re-verifier 3: `\s+as` after `\s*`
+# backtracked, quadratic on blanks and exponential on `as T` runs).
+_POSTFIX = r"(?>\)|!!|as\??\s+[\w.?]+|\??\.\s*\w+\s*\(\s*\))"
 CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\??\.\s*plus\s*\(|plus\s*\(|(?:" + _POSTFIX + r"\s*)+(?:\+|\??\.\s*plus\s*\(|$))")
+
+
+def opener_kinds(plain: str, start: int, end: int, stack=None):
+    """[stack] (the brackets open before [start], innermost first, as linked pairs (kind, rest), so a copy costs
+    nothing) after the brackets of [plain] from [start] to [end]: "call" for a call's (after a name, `)`, `]`, `>`, `!`
+    or a backtick on its line) and for `[` and `{`, "group" for a bracket that only groups."""
+    for i in range(start, end):
+        c = plain[i]
+        if c in "([{":
+            j = i - 1
+            while j >= 0 and plain[j] in " \t":
+                j -= 1  # the blanks before it only (linear)
+            before = plain[j] if c == "(" and j >= 0 else ""
+            stack = ("group" if c == "(" and not (before.isalnum() or before in "_)]>!`") else "call", stack)
+        elif c in ")]}" and stack:
+            stack = stack[1]
+    return stack
+
+
+def url_scope(plain: str, start: int, state: tuple):
+    """Read [plain] from [start] on the bracket [state] (the brackets open before the URL text, and those opened since):
+    where the URL text's expression ends (a bracket closing a call that holds it, `load("...?page=$page")`; a group's
+    goes on, `("...?name=" +` then `) + c.name`), or None, and the state after (re-verifier 3)."""
+    outer, inner = state
+    for i in range(start, len(plain)):
+        c = plain[i]
+        if c in "([{":
+            inner += 1
+        elif c in ")]}":
+            if inner:
+                inner -= 1
+            elif outer:
+                kind, outer = outer
+                if kind == "call":
+                    return i, (outer, inner)
+            # a bracket opened on a line before the URL text: read on (fail closed)
+    return None, (outer, inner)
 
 
 def next_code_line(code_lines: list, n: int) -> int | None:
@@ -1622,14 +1661,16 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
         given to the format."""
     plain = strings_blanked(code)
     out, offset, braces, key_lines_end = [], 0, paren_closes(plain, "{"), {}
+    open_before = None  # the brackets open before the line (`opener_kinds`)
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
         starts = [max(0, s) for s in url_text_starts(line, line_plain)]
-        text_on_line = bool(starts)  # URL text itself, not only a `query =` argument
         starts += [m.end() for m in re.finditer(r"(?<![!=<>])\bquery\s*=(?!=)\s*", line)]
-        origin, before = continued.get(n - 1, (None, None))
+        origin, before, scope = continued.get(n - 1, (None, None, None))
+        ended = None
         if origin is not None:
+            ended, scope = url_scope(line_plain, 0, scope)
             # (g) Fail closed: a line joined on to URL text over lines is read as URL text whole, from its start
             # (`"?name" +` then `"=x" + c.name`, or `.plus("=x")` then `.plus(c.name)`), its first operand too when
             # the join ends the line before. Each line is read once.
@@ -1641,6 +1682,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 # URL text from the line's start: the line checks read it all but the operand a join before it joins
                 # on (each line read once, not twice).
                 end = lead + len(operand(line, line_plain, lead)) if ends_join and not lead_join else lead
+            end = end if ended is None else min(end, ended)  # what follows the URL text's call is not URL text
             join_text = "." if ends_join and ends_join.group(0).strip() == "." else "+ "  # a dot cut from `plus(`
             text, text_plain = (join_text + line[:end], join_text + line_plain[:end]) if ends_join and not lead_join \
                 else (line[:end], line_plain[:end])
@@ -1705,17 +1747,21 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # D-271 (M2): (d) a join cut over lines, `"...?" +` then `"name=${c.name}"`; (e) `query =` at the line's end.
-        join = URL_JOIN_AT_END.search(line)
+        join_m = join = URL_JOIN_AT_END.search(line)
         join = join and (line_plain[join.start()] == " " and line[join.start()] != " " or line.startswith("${", join.start()))
-        dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
+        dot_m = dot = URL_DOT_AT_END.search(line)  # `"...?n".` then `plus(...)` on the next line
         dot = dot and line_plain[dot.start()] == " " and line[dot.start()] != " "
-        # (g): the next line goes on the URL text when a join links them; a `query =` argument only when a join ends
-        # its line (re-verifier 2: `query = "page=$page")` then `?.plus(items)` joins on to the call's result).
-        if text_on_line or join or dot or origin is not None or starts and CHAIN_ENDS_LINE.search(line_plain):
+        # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
+        # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
+        # call's result (re-verifier 3).
+        if origin is None and (starts or join or dot):
+            first_at = min(starts + [m.start() for m, ok in ((join_m, join), (dot_m, dot)) if ok])
+            ended, scope = url_scope(line_plain, first_at, (opener_kinds(line_plain, 0, first_at, open_before), 0))
+        if (starts or join or dot or origin is not None) and ended is None:
             k = next_code_line(code_lines, n)
             if k is not None and (CHAIN_ENDS_LINE.search(line_plain)
                                   or CHAIN_LEADS_LINE.match(plain_lines[k])):
-                continued[k] = (n if origin is None else origin, n)
+                continued[k] = (n if origin is None else origin, n, scope)
         if join:
             k = next_code_line(code_lines, n)
             # Lone key pieces joined on over lines are passed, each line once (memo: linear).
@@ -1735,6 +1781,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list) -> list:
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
                 out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
+        open_before = opener_kinds(line_plain, 0, len(line_plain), open_before)
         offset += len(line) + 1
     # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
     closes, read_to = paren_closes(plain), -1

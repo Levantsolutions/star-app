@@ -2006,6 +2006,30 @@ class D273Test(unittest.TestCase):
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")
                 self.assertLess(time.monotonic() - began, 1.5, text[:30])
 
+    def test_reverify_4_round_3(self):
+        # Re-verifier 3 of the fix: a `query =` argument joined on from the next line; no join on to the result of the
+        # call that holds the URL text; the chain's pattern linear.
+        for form in ('api.call(\n    query = "school=$id"\n        + AMP + "name=" + c.%s\n)', 'val q = f(query = "a=1"\n    .plus("&")\n    .plus("name=" + c.%s))',
+                     'f(query = prefix\n    + "name=" + c.%s)', 'f(query = "name"\n    + "=" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertTrue(self.lines("fun f() {\n" + form % "name" + "\n}\n"), form)
+                self.assertEqual([], self.lines("fun f() {\n" + form % "id" + "\n}\n"))
+        for src in ('val items = repo.load("https://x/?page=$page")\n    .orEmpty()\n    + cached.map { it.title }\n',
+                    'val items = repo.load("https://x/?page=$page")\n    .orEmpty()\n    .plus(localItems)\n',
+                    'val i = repo.load("https://x/?page=$page")!!\n    .toList()\n    + pinnedItems\n',
+                    'val n = client.get("https://x/?page=$page")\n    .execute()\n    .body()!!\n    .count()\n    + offset\n',
+                    'val items = repo.load(\n    "https://x/?page=$page"\n).orEmpty() + cached\n'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines(src), self.found(src))
+        self.assertIsNone(gate.CHAIN_LEADS_LINE.match(")" + "    as T" * 14 + " x"))
+        for text in ('"https://x/?a=1"\n' + " " * 230000 + "x", '"https://x/?a=1"\n)' + " " * 230000 + "x",
+                     '"https://x/?a=1"\n        )' + "    as T" * 28000 + " x", '"https://x/?a=1" + f(' + "(" * 230000,
+                     "f(" * 57000 + '"https://x/?a=1" +\n' + ")\n" * 57000, ('g(' + " " * 20 + '"?a=" +\n') * 8000):
+            with self.subTest(text=text[:20]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:20])
+
     def test_reverify_4_survivors(self):
         # Survivors at cd91ffc: `++` and `+=` are no joins; a bracket past the bound is a finding; the next line's
         # literal and literal call are no values.
