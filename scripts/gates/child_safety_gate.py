@@ -298,6 +298,15 @@ def _calls_by_reader(line: str, name: str, plain: str):
         if close is not None and close - start > CUT_CALL_MAX:
             yield Args([TOO_LONG], too_long=True)  # one unsafe value, so every reader of it fails (re-verifier 2, H1)
             continue
+        if close is not None:
+            # D-277 (item 4): its arguments split at the commas found for it in one pass over [plain] (`paren_commas`):
+            # nested calls on a line had each been read to its close, a character at a time.
+            cuts = paren_commas(plain).get(m.end() - 1, ())
+            args = [line[a:b] for a, b in zip([m.end()] + [k + 1 for k in cuts], list(cuts) + [close - 1])]
+            if len(args) > 1 and not args[-1].strip():
+                args.pop()  # a trailing comma adds no argument (D-247: `File(dir, name,)` has two)
+            yield Args(a.strip() for a in args)
+            continue
         # An unclosed call (it goes on past the line) is read for 256 characters at most: the line checks leave it
         # to `cut_call_problems`, and the URL readers judge its first argument, marked never complete.
         args, depth, last = [], 0, m.end()
@@ -329,6 +338,25 @@ def _calls_by_reader(line: str, name: str, plain: str):
 TOO_LONG = "\u2026 a call too long to read"
 
 
+@functools.lru_cache(maxsize=8)
+def paren_commas(plain: str) -> dict:
+    """For each opening bracket in [plain] (string text blanked), the commas directly inside it, found in one pass."""
+    out, stack = {}, []
+    for m in COMMA_MARKS.finditer(plain):
+        c = m.group()
+        if c in "([{":
+            stack.append(m.start())
+        elif c == ",":
+            if stack:
+                out.setdefault(stack[-1], []).append(m.start())
+        elif stack:
+            stack.pop()
+    return out
+
+
+COMMA_MARKS = re.compile(r"[()\[\]{},]")
+
+
 class Args(list):
     """A call's top-level arguments; [cut] when the call goes on past the text read (its line), so the line checks
     leave it to the whole call's reading (`cut_call_problems`, D-247)."""
@@ -340,8 +368,9 @@ class Args(list):
 def methods(line: str, name: str, plain: str):
     """Each call of the method [name] (after a dot): its top-level args."""
     dotted = re.compile(r"\." + name + r"(?=\s*\()")  # `.name(` or `.name (`: the dot becomes a space, same length
-    plain = dotted.sub(" " + name, plain)
-    for args in calls(dotted.sub(" " + name, line), name, plain):
+    blank_dot = lambda m: " " + m.group()[1:]  # D-277: [name] may be a pattern (`format<T>`), so the text is kept
+    plain = dotted.sub(blank_dot, plain)
+    for args in calls(dotted.sub(blank_dot, line), name, plain):
         yield args
 
 
@@ -1552,6 +1581,7 @@ URL_DOT_AT_END = re.compile(URL_SEP + "(?:" + LITERAL_KEY + r')?"+\s*\.\s*$')
 # A lone piece of a key on its own line, joined on (review 1: `"?" +`, `"na" +`, `"me=..."` over three lines).
 KEY_LINE = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*["\']' + LITERAL_KEY + r'["\']\s*\)*\s*(?:\+|\.\s*plus\s*\()\s*$')  # a key cut too (D-273)
 QUERY_AT_END = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*$")
+QUERY_GOES_ON = re.compile(r"\s*(?:\??\.|!!|\+|\?:|as\b)")  # a line going on with the expression before it (D-277)
 
 
 SEP_FIRST = re.compile(r"[?&\\$]")  # the first character of any URL_SEP
@@ -1849,14 +1879,23 @@ def format_values(given: list) -> list:
     (`"$x" + c.name`) whole as well (D-276, item 2); any other value as it is."""
     out = []
     for a in given:
+        named = NAMED_ARGUMENT.match(a)  # D-277 (item 6): a named argument's value (`args = c.id`), not its name
+        a = a[named.end():] if named else a
         if a.lstrip().startswith('"'):
-            out += templates(a) + ([] if WHOLE_LITERAL.fullmatch(a.strip()) else [a])
+            # D-277 (item 6): literals joined only to literals are text, judged by their templates alone.
+            text = WHOLE_LITERAL.fullmatch(a.strip()) or all(WHOLE_LITERAL.fullmatch(x) for x in plus_parts(a.strip()))
+            out += templates(a) + ([] if text else [a])
         else:
             out.append(a)
     return out
 
 
-FORMAT_CALL = re.compile(r"(?:\.\s*)?(?<![\w`])format\s*\(")  # bare too (the liaison's re-verifier, M1)
+NAMED_ARGUMENT = re.compile(r"\s*[A-Za-z_]\w*\s*=(?!=)\s*")
+
+
+# D-277 (item 7): a generic call too (`format<String>(`).
+FORMAT_NAME = r"format(?:\s*<[^<>()\n]*>)?"
+FORMAT_CALL = re.compile(r"(?:\.\s*)?(?<![\w`])" + FORMAT_NAME + r"\s*\(")  # bare too (the liaison's re-verifier, M1)
 
 
 def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str, plain: str, state: dict) -> list | None:
@@ -1868,8 +1907,8 @@ def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str,
     out = []
     for m in FORMAT_CALL.finditer(line_plain):
         opened = offset + m.end() - 1
-        if opened < state["read_to"]:
-            continue  # inside a call read whole: judged with it
+        if opened < state["read_to"] or declared(plain, offset + m.start() + m.group().index("format")):
+            continue  # inside a call read whole: judged with it; or a declaration (`fun format(`, D-277 item 7)
         end = closes.get(opened)
         if end is not None and end <= offset + len(line_plain):
             continue  # closed on its line: read there
@@ -1879,7 +1918,7 @@ def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str,
         # not read and its first nested call was read in its place), so the call read is the one matched.
         at = offset + m.start() + m.group().index("format")
         text, text_plain = code[at:end].replace("\n", " "), plain[at:end].replace("\n", " ")
-        args = next(iter(calls(text, "format", text_plain)), None)
+        args = next(iter(calls(text, FORMAT_NAME, text_plain)), None)
         if not args:
             return None  # not read: the cut arguments are judged
         out += args
@@ -1996,7 +2035,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             if k is not None and (FORMAT_LEADS.match(code_lines[k]) or dot_cut):  # (c) `.format(` on the next line (D-271)
                 # D-276: or the dot ending this line (`"...?name=%s".` then `format(c.name)`).
                 nxt, nxt_plain = ("." + code_lines[k].lstrip(), "." + plain_lines[k].lstrip()) if dot_cut else (code_lines[k], plain_lines[k])
-                given = [a for args in methods(nxt, "format", nxt_plain) for a in args]
+                given = [a for args in methods(nxt, FORMAT_NAME, nxt_plain) for a in args]
                 values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             if sep_search(FORMAT_SLOT, line, start):  # (c)
@@ -2004,7 +2043,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
                 closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
                 whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain, format_read)
-                given = [a for args in methods(line, "format", line_plain)
+                given = [a for args in methods(line, FORMAT_NAME, line_plain)
                          for a in (args if not args.cut or not whole else [])] + (whole or [])
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
@@ -2042,6 +2081,18 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 if lead:
                     q = lead.end()
                     out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
+        last_query = None
+        for last_query in QUERY_EQ.finditer(line):
+            pass
+        if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
+            # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`
+            # then `.name`): read with the next line joined, as one line (fail closed).
+            q, rest = last_query.end(), line[last_query.end():].strip()
+            if rest and argument(line, line_plain, q) == rest and not copy_args(line_plain)(q):
+                nxt, nxt_plain = code_lines[k_next], plain_lines[k_next]
+                lead = len(nxt) - len(nxt.lstrip())
+                joined, joined_plain = line + " " + nxt[lead:], line_plain + " " + nxt_plain[lead:]
+                out += [(n, URL_PROBLEM.format(v)) for v in query_value(joined, joined_plain, q)]
         if QUERY_AT_END.search(line):
             k = k_next
             if k is not None:
@@ -2077,8 +2128,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     read_to, sep_at, pct_at = -1, -1, -1
     for m in FORMAT_CALL.finditer(plain):
         word = m.start() + m.group().index("format")
-        if STRING_BEFORE.search(plain, max(0, word - 64), word) or m.start() < read_to:
-            continue  # `String.format(`: (f) reads it
+        if STRING_BEFORE.search(plain, max(0, word - 64), word) or m.start() < read_to or declared(plain, word):
+            continue  # `String.format(`: (f) reads it; a declaration (`fun format(`) is no call (D-277, item 7)
         opened = m.end() - 1
         end, line_end = closes.get(opened), plain.find("\n", word)
         if line_end < 0 or end is not None and end <= line_end:
@@ -2104,7 +2155,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         joined, joined_plain = code[word:end].replace("\n", " "), plain[word:end].replace("\n", " ")
         if not sep_search(FORMAT_SLOT, joined):
             continue
-        args = next(iter(calls(joined, "format", joined_plain)), None) or [TOO_LONG]
+        args = next(iter(calls(joined, FORMAT_NAME, joined_plain)), None) or [TOO_LONG]
         n = bisect.bisect_right(line_starts_at, word)
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
     return out
