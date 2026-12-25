@@ -2229,3 +2229,19 @@ class D275Test(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + src + "\n}\n"), src)
         self.assertEqual([], self.lines("fun f(c: C) {\n    s.copy(a = 1, query = text)\n}\n"))
+
+    def test_mutants(self):
+        P = "URL query value that is not an id, a code, a date or a number: "
+        found = lambda body: self.found("fun f(c: C) {\n    " + body + "\n}\n")
+        # A cut call read whole: its cut arguments are not judged too; a whole literal argument by its templates; one
+        # longer than the bound keeps its cut arguments.
+        self.assertEqual([], found('val u = "https://x/?name=%s".format(\n    c.id)'))
+        self.assertEqual([], found('val u = "https://x/?name=%s".format(\n    "abc")'))
+        self.assertEqual([(2, P)], found('val u = "https://x/?name=%s".format(\n    ' + "c.id + " * 300 + "c.id)"))
+        # `query =`: an argument holding brackets; a place with no parenthesis before it on its line; `(` right after
+        # the `=`; a name ending in `copy`; a `copy(` cut over lines.
+        self.assertEqual([2], [n for n, _ in found("api.call(t, query = m[a, c.name])")])
+        self.assertEqual([2], [n for n, _ in found("query = c.name, x.copy(")])
+        self.assertEqual([], found("s.copy(query = (c.name))"))
+        self.assertEqual([2], [n for n, _ in found("mycopy(query = c.name)")])
+        self.assertEqual([], found("s.copy(query =\n        text)"))
