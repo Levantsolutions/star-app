@@ -1607,18 +1607,36 @@ _POSTFIX = r"(?>\)|!!|as\??\s+[\w.?]+|\??\.\s*\w+\s*\(\s*\))"
 CHAIN_LEADS_LINE = re.compile(r"\s*(?:\+|\??\.\s*plus\s*\(|plus\s*\(|(?:" + _POSTFIX + r"\s*)+(?:\+|\??\.\s*plus\s*\(|$))")
 
 
+_NOT_CALLS = {"if", "when", "while", "for", "return", "else", "in", "is", "as", "throw", "catch", "try", "do", "format"}
+
+
+def bracket_kind(plain: str, i: int) -> str:
+    """"call" for a `(` or `[` right after a name or a backtick (`load(`, `f<T>(`, `a[`), "group" for any other: after a
+    blank, a keyword, `->`, an operator, and every `{` (a block or lambda may return the URL text) and `format(` (it
+    returns its text): those read on, fail closed (re-verifier 4: `return (`, `to (`, `.let {`, `String.format(`)."""
+    c, j = plain[i], i - 1
+    if c == "{" or j < 0:
+        return "group"
+    b = plain[j]
+    if b == ">" and j > 0 and plain[j - 1] == "-":
+        return "group"
+    if b in ">`":
+        return "call"
+    if not (b.isalnum() or b == "_"):
+        return "group"
+    k = j
+    while k > 0 and (plain[k - 1].isalnum() or plain[k - 1] == "_") and j - k < 16:
+        k -= 1  # a name's last 16 characters at most: a keyword is shorter (linear)
+    return "group" if plain[k:j + 1] in _NOT_CALLS else "call"
+
+
 def opener_kinds(plain: str, start: int, end: int, stack=None):
     """[stack] (the brackets open before [start], innermost first, as linked pairs (kind, rest), so a copy costs
-    nothing) after the brackets of [plain] from [start] to [end]: "call" for a call's (after a name, `)`, `]`, `>`, `!`
-    or a backtick on its line) and for `[` and `{`, "group" for a bracket that only groups."""
+    nothing) after the brackets of [plain] from [start] to [end], each of its `bracket_kind`."""
     for i in range(start, end):
         c = plain[i]
         if c in "([{":
-            j = i - 1
-            while j >= 0 and plain[j] in " \t":
-                j -= 1  # the blanks before it only (linear)
-            before = plain[j] if c == "(" and j >= 0 else ""
-            stack = ("group" if c == "(" and not (before.isalnum() or before in "_)]>!`") else "call", stack)
+            stack = (bracket_kind(plain, i), stack)
         elif c in ")]}" and stack:
             stack = stack[1]
     return stack

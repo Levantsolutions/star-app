@@ -2022,6 +2022,14 @@ class D273Test(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
         self.assertIsNone(gate.CHAIN_LEADS_LINE.match(")" + "    as T" * 14 + " x"))
+        # Re-verifier 4: a grouping bracket after a keyword, `->`, `to`, and `format(` or a block, read on.
+        for form in ('return ("https://x/?page=1&name=")\n    + SEP + c.%s', 'return ("https://x/?page=1" +\n    "&name=")\n    + SEP + c.%s',
+                     'val u = if (ok) ("https://x/?page=1&name=")\n    + SEP + c.%s else ""', 'val g = { k: C -> ("https://x/?page=1&name=")\n    + SEP + k.%s }',
+                     'val m = mapOf("u" to ("https://x/?page=1&name=")\n    + SEP + c.%s)', 'val u = String.format("https://x/?a=%%s&name=", id)\n    + SEP + c.%s',
+                     'val u = base.let { "$it?page=1&name=" }\n    + SEP + c.%s', 'val u = "${"https://x/?page=1&name="}"\n    + SEP + c.%s'):
+            with self.subTest(form=form):
+                found = self.found("fun f(c: C): String {\n" + form % "name" + "\n}\n")
+                self.assertIn("c.name" if "k.%s" not in form else "k.name", " ".join(p for _, p in found), form)
         for text in ('"https://x/?a=1"\n' + " " * 230000 + "x", '"https://x/?a=1"\n)' + " " * 230000 + "x",
                      '"https://x/?a=1"\n        )' + "    as T" * 28000 + " x", '"https://x/?a=1" + f(' + "(" * 230000,
                      "f(" * 57000 + '"https://x/?a=1" +\n' + ")\n" * 57000, ('g(' + " " * 20 + '"?a=" +\n') * 8000):
