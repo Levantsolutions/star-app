@@ -8,6 +8,19 @@ import unittest
 
 import child_safety_gate as gate
 
+
+def least_time(run, bound: float = 1.5, tries: int = 3) -> float:
+    """The least of up to [tries] wall-clock timings of [run], stopping at the first under [bound]: the same verdict as
+    the best of three, as a busy machine can slow one timing (D-274, item 5); the inputs and bounds are unchanged."""
+    best = float("inf")
+    for _ in range(tries):
+        began = time.monotonic()
+        run()
+        best = min(best, time.monotonic() - began)
+        if best < bound:
+            break
+    return best
+
 PLANTED_SOURCE = '''
 package com.starucation.app
 
@@ -1934,11 +1947,11 @@ class D273Test(unittest.TestCase):
                     ('"?a=" + ', '"=".plus('), ('"?a" + ', '"=".plus('), ('"?a=" + ', '"""=""".plus('),
                     ('"?a=" + ', '"=" + ('), ('"?a=" + ', '"=" + f('), ('"?a=" + ', '("=") + ('), ('', '"=" + f('),
                     ('', '("=") + ('), ('"?a=".plus(', '"=".plus('), ('"?a=" + ', '"=" + listOf('), ('', '"=" + listOf('),
-                    ('"?a=" + ', '"=" + {'), ('', '"=" + {'), ('"?a=1" + ', '"a=".plus('), ('"?a=" + ', '"a=" + ('))):
+                    ('"?a=" + ', '"=" + {'), ('', '"=" + {'), ('"?a=1" + ', '"a=".plus('), ('"?a=" + ', '"a=" + ('),
+                    # D-274 (items 3 and 4): a format call per finding on one line, and a chain of blocks over lines.
+                    ('', 'val u = String.format("?a=%s", '), ('', '{ "?a=" +\n'))):
             with self.subTest(text=text[:12]):
-                began = time.monotonic()
-                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
-                self.assertLess(time.monotonic() - began, 1.5, text[:12])
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\nval u = " + text + "\n}\n")), 1.5, text[:12])
 
     def test_reverify_4(self):
         # F1, F2: a raw string before a call, its operand ending in a raw string, is one literal no more.
@@ -1997,14 +2010,14 @@ class D273Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"))
+        # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is read as URL
+        # text: an accepted false positive (it was none since D-273's re-verifier 2).
         src = 'val r = api.call(ContractV1.INBOX, token, query = "page=$page")\n    ?.plus(cachedItems)\n'
-        self.assertEqual([], self.lines(src), self.found(src))
+        self.assertEqual([1], self.lines(src), self.found(src))
         for text in ('"https://x/?page=$page"\n' + ")\n" * 57500, '"https://x/?page=$page" +\n        x + "&p=1" ' + "+(" * 115000, '"https://x/?page=$page" +\n' + "+(" * 115000,
                      '"https://x/?page=$page" +\n' + "+ (" * 77000):
             with self.subTest(text=text[:30]):
-                began = time.monotonic()
-                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
-                self.assertLess(time.monotonic() - began, 1.5, text[:30])
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\nval u = " + text + "\n}\n")), 1.5, text[:30])
 
     def test_reverify_4_round_3(self):
         # Re-verifier 3 of the fix: a `query =` argument joined on from the next line; no join on to the result of the
@@ -2020,7 +2033,9 @@ class D273Test(unittest.TestCase):
                     'val n = client.get("https://x/?page=$page")\n    .execute()\n    .body()!!\n    .count()\n    + offset\n',
                     'val items = repo.load(\n    "https://x/?page=$page"\n).orEmpty() + cached\n'):
             with self.subTest(src=src):
-                self.assertEqual([], self.lines(src), self.found(src))
+                # D-274 (item 2, fail closed): joined on to the call's result, read as URL text, as on one line
+                # (accepted false positives; D-273 had passed them).
+                self.assertTrue(self.lines(src), self.found(src))
         self.assertIsNone(gate.CHAIN_LEADS_LINE.match(")" + "    as T" * 14 + " x"))
         # Re-verifier 4: a grouping bracket after a keyword, `->`, `to`, and `format(` or a block, read on.
         for form in ('return ("https://x/?page=1&name=")\n    + SEP + c.%s', 'return ("https://x/?page=1" +\n    "&name=")\n    + SEP + c.%s',
@@ -2034,9 +2049,7 @@ class D273Test(unittest.TestCase):
                      '"https://x/?a=1"\n        )' + "    as T" * 28000 + " x", '"https://x/?a=1" + f(' + "(" * 230000,
                      "f(" * 57000 + '"https://x/?a=1" +\n' + ")\n" * 57000, ('g(' + " " * 20 + '"?a=" +\n') * 8000):
             with self.subTest(text=text[:20]):
-                began = time.monotonic()
-                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
-                self.assertLess(time.monotonic() - began, 1.5, text[:20])
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\nval u = " + text + "\n}\n")), 1.5, text[:20])
 
     def test_reverify_4_survivors(self):
         # Survivors at cd91ffc: `++` and `+=` are no joins; a bracket past the bound is a finding; the next line's
@@ -2068,6 +2081,89 @@ class D273Test(unittest.TestCase):
         for text in ('"?a" + ' + '("b" + ' * 20000, '"?a" + ' + '"b".plus(' * 20000, '"?a" + (' + "x" * 200000 + ")",
                      '"?a" + ' + '"""x""" + ' * 20000, '"?a=" + ' + '"""' * 60000, '"?a" + ' + '""" + ' * 40000):
             with self.subTest(text=text[:12]):
-                began = time.monotonic()
-                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
-                self.assertLess(time.monotonic() - began, 1.5, text[:12])
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\nval u = " + text + "\n}\n")), 1.5, text[:12])
+
+
+class D274Test(unittest.TestCase):
+    """D-274: rule (g)'s follow-ups; each input of the brief with a person's value, beside a twin with an id."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_url_text_after_the_call_closes_is_a_chain_of_its_own(self):
+        # Item 1: a continued line's call closes on that line, and URL text starts again after the close.
+        for form in ('val a = load(run { "https://x/?page=1" } +\n    "") + "https://x/?id=1&name=" + SEP +\n    "" + c.%s',
+                     'val a = load(x, "https://x/?page=1" +\n    "") + "https://x/?id=1&name=" + SEP +\n    "" + c.%s',
+                     'val a = load(x, "https://x/?page=1" +\n    "") + "https://x/?id=1&name=" + SEP +\n    c.%s'):
+            with self.subTest(form=form):
+                src = "fun f(c: C): String {\n    " + form % "name" + "\n    return a\n}\n"
+                self.assertIn(3, self.lines(src), self.found(src))
+                self.assertEqual([], self.lines("fun f(c: C): String {\n    " + form % "id" + "\n    return a\n}\n"))
+        # A value joined on between the close and the new URL text is read with the first chain (fail closed).
+        src = 'fun f(c: C): String {\n    val a = load(x, "https://x/?page=1" +\n    "") + c.name + "https://x/?id=1"\n}\n'
+        self.assertEqual([2], self.lines(src), self.found(src))
+
+    def test_a_value_joined_on_after_the_call_closes_is_read(self):
+        # Item 2 (fail closed): a call returning its argument, then a value joined on over lines, as on one line.
+        for form in ('val u = requireNotNull("https://x/?page=1&name=")\n        + SEP + c.%s',
+                     'val u = requireNotNull("https://x/?page=1&name=")\n        .plus(c.%s)',
+                     'val u = checkNotNull(\n        "https://x/?page=1&name="\n    ) + SEP +\n        c.%s',
+                     'val u = f(requireNotNull("https://x/?page=1&name=")\n        + SEP + c.%s)',
+                     'val u = requireNotNull("https://x/?page=1&name=") + SEP + c.%s'):
+            with self.subTest(form=form):
+                src = "fun f(c: C): String {\n    " + form % "name" + "\n    return u\n}\n"
+                self.assertTrue(self.lines(src), form)
+                self.assertEqual([], self.lines("fun f(c: C): String {\n    " + form % "id" + "\n    return u\n}\n"), form)
+        # A join after the call's close on its line, then the value over the line's end.
+        src = 'fun f(c: C): String {\n    val u = requireNotNull("https://x/?page=1&name=") + SEP +\n        c.%s\n}\n'
+        self.assertEqual([2], self.lines(src % "name"), self.found(src % "name"))
+        self.assertEqual([], self.lines(src % "id"), self.found(src % "id"))
+
+    def test_each_line_is_stripped_once(self):
+        # Item 3: one long line holding many findings is shown once, shared by them all (was a copy per finding).
+        text = 'val u = String.format("?a=%s", ' * 100 + "\n"
+        found = gate.check_source(text)
+        self.assertTrue(found)
+        self.assertEqual(1, len({id(shown) for _, shown, _ in found}))
+
+    def test_cold_review(self):
+        # High (introduced): runs of blank or comment lines were read once per line for the next code line (quadratic).
+        for text in ("\n" * 230000, "//\n" * 76000):
+            with self.subTest(text=text[:3]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {}\n" + text + "val x = 1\n")), 1.5)
+        # Low (introduced): URL text on a later line of a chain read on past a call's close starts a chain of its own,
+        # so its finding stays on its own line, as on main.
+        for mid in ('"https://x/b?"', '"?"', '"&who="'):
+            with self.subTest(mid=mid):
+                src = 'fun f() {\n    val u = load("https://x/a?page=$page") +\n        %s\n        + c.name\n}\n' % mid
+                self.assertIn(3, self.lines(src), self.found(src))
+
+    def test_mutants(self):
+        # Each kills a mutant of D-274's code that survived the tests above.
+        P = "URL query value that is not an id, a code, a date or a number: "
+        # URL text after the close that only a join or a dot at the line's end starts (not a start of its own).
+        src = 'fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "") + "https://x/?"\n    + SEP + c.name\n}\n'
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # A fresh chain is read from the URL text after the close, not from URL text inside the call.
+        src = ('fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "?a=1") + "https://x/?id=1" +\n'
+               '    "https://x/?name=" +\n    c.name\n}\n')
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # A template opened before the URL text on its line is not read as URL text's template (as on main).
+        src = 'fun f(c: C) {\n    val t = "${load("https://x/?id=1") +\n    c.name}"\n}\n'
+        self.assertEqual([(2, P + "c.name")], self.found(src))
+        # (b) after a raw string's close and blanks; (d) with the key in brackets on the next line.
+        src = 'fun f(c: C) {\n    val u = """https://x/?name=\n"""   .plus(c.name)\n}\n'
+        self.assertEqual([(2, P + "c.name")], self.found(src))
+        src = 'fun f(c: C) {\n    val u = "https://x/?a=1" +\n    "&" +\n    ("name=" + c.name)\n}\n'
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # The readers visit only the characters that matter: commas, braces, brackets and a leading join count.
+        self.assertEqual("a", gate.operand("a, b", "a, b", 0))
+        self.assertEqual("{ a + b }", gate.operand("{ a + b } + c", "{ a + b } + c", 0))
+        self.assertEqual("+x", gate.operand("+x + y", "+x + y", 0))
+        for plain in ("{ ) )", "[ ) )"):
+            self.assertEqual(4, gate.url_scope(plain, 0, (("call", None), 0))[0], plain)
+            self.assertEqual("group", gate.opener_kinds("f(" + plain[0], 0, 3)[0], plain)
+        self.assertTrue(gate.bad_url_value("c.nameId"))  # an id's spelling, a person's word in it
+        text = '"?a=" + x + "b=" + y'
+        self.assertEqual([text.index('"b=')], [m.start() for m in gate.matches_from(gate.APPENDED, '"', text, 5)])
+        self.assertIsNone(gate.QUERY_EQ.search("a>query = 1"))
