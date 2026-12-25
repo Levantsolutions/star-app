@@ -1719,11 +1719,11 @@ def next_code_line(code_lines: list, n: int) -> int | None:
 FORMAT_CALL = re.compile(r"\.\s*format\s*\(")
 
 
-def format_cut_over_lines(code: str, plain: str, offset: int, line_plain: str, start: int) -> list | None:
-    """The arguments of each `.format(` on the line from [start] whose call goes on past the line, read whole (D-275,
+def format_cut_over_lines(code: str, plain: str, offset: int, line_plain: str) -> list | None:
+    """The arguments of each `.format(` on the line (every one `methods` reads, review 1) whose call goes on past the line, read whole (D-275,
     item 2), or None when one has no close or is longer than `CUT_CALL_MAX` (its cut arguments are judged then)."""
     closes, out = paren_closes(plain), []
-    for m in FORMAT_CALL.finditer(line_plain, start):
+    for m in FORMAT_CALL.finditer(line_plain):
         opened = offset + m.end() - 1
         end = closes.get(opened)
         if end is not None and end <= offset + len(line_plain):
@@ -1844,9 +1844,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             if FORMAT_SLOT.search(line, start):  # (c)
                 # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
-                whole = format_cut_over_lines(code, plain, offset, line_plain, start)
+                whole = format_cut_over_lines(code, plain, offset, line_plain)
                 given = [a for args in methods(line, "format", line_plain)
-                         for a in (args if not args.cut or whole is None else [])] + (whole or [])
+                         for a in (args if not args.cut or not whole else [])] + (whole or [])
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
                         given += list(args)

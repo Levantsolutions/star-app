@@ -2190,6 +2190,9 @@ class D275Test(unittest.TestCase):
                 src = "fun f(c: C) {\n    " + form % "name" + "\n}\n"
                 self.assertIn("c.name", " ".join(p for _, p in self.found(src)), self.found(src))
                 self.assertNotIn("c.id", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "id" + "\n}\n")))
+        # A `.format(` cut before the URL text's start on its line is read too (the comparison against main, at 382db14).
+        src = 'fun f(c: C) {\n    x = String.format(!! + "?a=%s"\n    g(x, "https://x/?id=1"\n    ))\n}\n'
+        self.assertIn(2, self.lines(src), self.found(src))
         # A cut call that cannot be read whole is judged on what it shows (fail closed).
         src = 'fun f(c: C) {\n    val u = "https://x/?name=%s".format(\n    c.id\n'
         self.assertTrue(self.lines(src), self.found(src))
