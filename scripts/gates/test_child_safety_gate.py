@@ -2550,6 +2550,10 @@ class D278Test(unittest.TestCase):
     def test_query_in_string_text_is_no_argument(self):
         # Item 6 (low, fail closed): a `query =` in string text before a chained line is no `query =` argument.
         self.assertEqual([], self.lines('fun f() {\n    val r = db.find(query = "where query = x"\n        .first())\n}\n'))
+        # Read from the code `query =`, not from inside its text (the problem shows the whole argument).
+        found = self.found('fun f() {\n    val r = db.find(query = "where query = title"\n        .first())\n}\n')
+        self.assertIn((2, gate.URL_PROBLEM.format('"where query = title" .first()')), found)
+        self.assertNotIn((2, gate.URL_PROBLEM.format('title" .first()')), found)
         # The cold review (medium): one in string text outside a code `query =`'s argument is read as before.
         for form in ('load("https://x/p?query=" + c.id\n        ?: c.%s)', 'load("https://x/p?a=1&query=" + c.id\n        .let { c.%s })',
                      'g(query = a, "https://x/p?query=" + c.id\n        ?: c.%s)',
