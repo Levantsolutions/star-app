@@ -2144,10 +2144,11 @@ class D274Test(unittest.TestCase):
         # URL text after the close that only a join or a dot at the line's end starts (not a start of its own).
         src = 'fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "") + "https://x/?"\n    + SEP + c.name\n}\n'
         self.assertIn((3, P + "c.name"), self.found(src))
-        # A fresh chain is read from the URL text after the close, not from URL text inside the call.
+        # A fresh chain is read from the URL text after the close, not from URL text inside the call; URL text on a
+        # later line then starts its own chain, as on main (D-275, 1).
         src = ('fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "?a=1") + "https://x/?id=1" +\n'
                '    "https://x/?name=" +\n    c.name\n}\n')
-        self.assertIn((3, P + "c.name"), self.found(src))
+        self.assertEqual([(4, P), (4, P + "c.name")], self.found(src))
         # A template opened before the URL text on its line is not read as URL text's template (as on main).
         src = 'fun f(c: C) {\n    val t = "${load("https://x/?id=1") +\n    c.name}"\n}\n'
         self.assertEqual([(2, P + "c.name")], self.found(src))
@@ -2167,3 +2168,42 @@ class D274Test(unittest.TestCase):
         text = '"?a=" + x + "b=" + y'
         self.assertEqual([text.index('"b=')], [m.start() for m in gate.matches_from(gate.APPENDED, '"', text, 5)])
         self.assertIsNone(gate.QUERY_EQ.search("a>query = 1"))
+
+
+class D275Test(unittest.TestCase):
+    """D-275: rule (g)'s lows left by D-274; each with a person's value, beside a twin with an id."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_a_later_url_piece_keeps_main_s_line(self):
+        # (1) URL text on a line after a fresh chain's starts a chain of its own, so its finding stays on its line.
+        form = 'fun f(c: C) {\n    val u = load("https://x/?a="\n    as String) + "?id=1&name="\n    + "?" +\n    "?page=${c.%s}"\n}\n'
+        self.assertIn((4, "URL query value that is not an id, a code, a date or a number: c.name"), self.found(form % "name"))
+        self.assertNotIn(4, self.lines(form % "id"))
+
+    def test_a_format_cut_over_lines_is_read_whole(self):
+        # (2) `.format(` with its arguments on the next lines: the value, not an empty one.
+        for form in ('val u = load("?p=1" +\n    x) + "&name=%%s".format(\n    c.%s)',
+                     'val u = "https://x/?a=1&name=%%s".format(\n    c.%s)', 'val u = "https://x/?name=%%s".format(\n    id,\n    c.%s\n)'):
+            with self.subTest(form=form):
+                src = "fun f(c: C) {\n    " + form % "name" + "\n}\n"
+                self.assertIn("c.name", " ".join(p for _, p in self.found(src)), self.found(src))
+                self.assertNotIn("c.id", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "id" + "\n}\n")))
+        # A cut call that cannot be read whole is judged on what it shows (fail closed).
+        src = 'fun f(c: C) {\n    val u = "https://x/?name=%s".format(\n    c.id\n'
+        self.assertTrue(self.lines(src), self.found(src))
+
+    def test_a_query_value_with_a_person_s_word_is_judged(self):
+        # (3) `query =` given a value whole, on one line or over two: judged when it holds a person's word.
+        for form in ('api.call(token, query = c.%s)', 'api.call(token, query =\n        c.%s)', 'api.call(token, query = c.%s + "")',
+                     'call(route, token, query = pupil.%s, pathId = id)'):
+            with self.subTest(form=form):
+                self.assertTrue(self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"), form)
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"), form)
+        # Not judged: main's builders (each read where built), and a data class's copy (a field, no URL).
+        for src in ('api.call(ContractV1.CHAT, token, query = if (contacts) "contacts=1" else null) { parseList(it) }',
+                    'return api.call(ContractV1.CHAT_THREAD, token, query = query(cursor, before), pathId = id) { parseThread(it) }',
+                    '_state.value = _state.value.copy(query = text)', 'OutlinedTextField(value = query, onValueChange = { query = it.take(60) })'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.lines("fun f() {\n    " + src + "\n}\n"), self.found("fun f() {\n    " + src + "\n}\n"))

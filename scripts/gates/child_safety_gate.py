@@ -1373,6 +1373,20 @@ QUERY_EQ = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*")
 PATH_ID = re.compile(r"\bpathId\s*=(?!=)\s*([^,)]+)")
 
 
+COPY_OPEN = re.compile(r"(?<![\w`])copy\s*\([^()]*\Z")
+
+
+def query_value(line: str, plain: str, at: int) -> list:
+    """D-275 (3): a `query =` value given whole (no literal), holding a person's word (`query = c.name`), is a URL
+    query of its own: judged. A value without one is read where it is built (`val query = "..."`), and a data class's
+    `copy(query = ...)` names a field, not a URL. Not every value: main's `query = query(cursor, before)`,
+    `query = if (...) "contacts=1" else null` and the like hold none."""
+    value = operand(line, plain, at)
+    if not value or value.startswith(('"', "'")) or COPY_OPEN.search(plain, 0, at):
+        return []
+    return [value] if PERSONAL.search(value) and bad_url_value(value) else []
+
+
 def check_line(line: str, plain: str, starts: list | None = None) -> list:
     """Problems on one source line: [line] with comments blanked (`code_only`), [plain] the same line with string text
     blanked too (`strings_blanked`), so the reader tells code from text (D-216, D-222). A call cut at the line's end is
@@ -1390,7 +1404,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out += judge(args)
     for m in QUERY_EQ.finditer(line):
         expr = line[m.end():]
-        bad = unsafe_url_values(expr, plain[m.end():])
+        bad = unsafe_url_values(expr, plain[m.end():]) + query_value(line, plain, m.end())
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
@@ -1702,6 +1716,25 @@ def next_code_line(code_lines: list, n: int) -> int | None:
     return None
 
 
+FORMAT_CALL = re.compile(r"\.\s*format\s*\(")
+
+
+def format_cut_over_lines(code: str, plain: str, offset: int, line_plain: str, start: int) -> list | None:
+    """The arguments of each `.format(` on the line from [start] whose call goes on past the line, read whole (D-275,
+    item 2), or None when one has no close or is longer than `CUT_CALL_MAX` (its cut arguments are judged then)."""
+    closes, out = paren_closes(plain), []
+    for m in FORMAT_CALL.finditer(line_plain, start):
+        opened = offset + m.end() - 1
+        end = closes.get(opened)
+        if end is not None and end <= offset + len(line_plain):
+            continue  # closed on its line: read there
+        if end is None or end - opened > CUT_CALL_MAX:
+            return None
+        text, text_plain = code[opened - 6:end].replace("\n", " "), plain[opened - 6:end].replace("\n", " ")
+        out += next(iter(calls(text, "format", text_plain)), [])
+    return out
+
+
 def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: list | None = None) -> list:
     """URL values the line checks cannot see on one line (D-247, item 2): (line, problem) for
     (a) a template opened in URL text that closes on a later line (`?who=${` and `}` apart), read whole;
@@ -1734,11 +1767,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is URL text still,
         # on its line or over its end (`requireNotNull("...&name=")` then `+ SEP + c.name`), as on one line.
         goes_on = k_next is not None and bool(CHAIN_ENDS_LINE.search(line_plain) or CHAIN_LEADS_LINE.match(plain_lines[k_next]))
-        ended, fresh = None, None
+        ended, fresh, after_close = None, None, False
         if origin is not None:
             ended, scope = url_scope(line_plain, 0, scope)
             # D-274 (item 1): URL text that starts again after that call closes is a chain of its own, from this line.
             fresh = min((h for h in heads if h > ended), default=None) if ended is not None else None
+            after_close = fresh is not None  # main had no chain from here (D-275, 1)
             fresh = min(heads) if fresh is None and passed and heads else fresh
             if fresh is None:
                 ended, scope, passed = read_on(line_plain, ended, scope, goes_on) if ended is not None else (ended, scope, passed)
@@ -1808,7 +1842,11 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             if FORMAT_SLOT.search(line, start):  # (c)
-                given = [a for args in methods(line, "format", line_plain) for a in args]
+                # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
+                # call's bound; one that cannot be read keeps its cut arguments (fail closed).
+                whole = format_cut_over_lines(code, plain, offset, line_plain, start)
+                given = [a for args in methods(line, "format", line_plain)
+                         for a in (args if not args.cut or whole is None else [])] + (whole or [])
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
                         given += list(args)
@@ -1826,6 +1864,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             first_at = min(heads) if fresh is None else fresh
             ended, scope = url_scope(line_plain, first_at, (opener_kinds(line_plain, 0, first_at, open_before), 0))
             ended, scope, passed = read_on(line_plain, ended, scope, goes_on)
+            # D-275 (1): main had no chain on a fresh chain's line, so URL text on a later line starts its own, as on
+            # main (a finding had moved to the fresh chain's line).
+            passed = passed or (fresh is not None and after_close)
         if (heads or origin is not None) and ended is None and goes_on:
             continued[k_next] = (n if origin is None else origin, n, scope, passed)
         if join:
@@ -1846,7 +1887,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             k = k_next
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
-                out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
+                values = unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])
+                values += [] if COPY_OPEN.search(line_plain) else query_value(code_lines[k], plain_lines[k], q)
+                out += [(n, URL_PROBLEM.format(v)) for v in values]
         open_before = opener_kinds(line_plain, 0, len(line_plain), open_before)
         offset += len(line) + 1
     # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
