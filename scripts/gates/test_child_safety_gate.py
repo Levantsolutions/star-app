@@ -2291,3 +2291,34 @@ class D275Test(unittest.TestCase):
         self.assertEqual([], self.found('fun f(c: C) {\n    val u = myformat("https://x/?a=%s", k, "x".format(\n        id))\n}\n'))
         self.assertEqual(["+x", "y"], gate.plus_parts("+x + y"))
         self.assertEqual(["+x", "y"], gate.plus_parts(" +x + y"))
+
+
+class D276Test(unittest.TestCase):
+    """D-276: `query =` read once a line; format calls cut in more places; each with a person's value and an id twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_many_query_arguments_on_a_line_read_in_linear_time(self):
+        # Item 1 (high, on main): each `query =` had its rest of the line read (28 s at 230 KB).
+        for body in ('query = "" + c.name, ' * 11000, "g(query = a, " * 17700, "query = {" * 25600, "copy(query = Q(query = a), " * 8500,
+                     "x.copy(query = a, " * 12800):
+            with self.subTest(body=body[:12]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "\n}\n")), 1.5, body[:12])
+        # Every `query =`'s values still judged: the second's rest is part of the first's.
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(t, query = "a=1", query = "b=" + c.name)\n}\n'))
+        self.assertEqual([], self.lines('fun f(c: C) {\n    api.call(t, query = "a=1", query = "b=" + c.id)\n}\n'))
+
+    def test_format_calls_cut_in_more_places(self):
+        # Item 2: URL text on the line after the call opens; a dot ending the line before `format(`; a literal joined to
+        # a value in a cut `String.format(`.
+        for form in ('val u = format(\n        "https://x/?name=%%s", c.%s)', 'val u = x.format(\n        "https://x/?a=1&name=%%s", c.%s)',
+                     'val u = "https://x/?name=%%s".\n        format(c.%s)', 'val u = String.format(\n        "https://x/?name=%%s", "$x" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "name" + "\n}\n")), form)
+                if "$x" not in form:  # a literal joined to any value is judged whole: an accepted false positive
+                    self.assertNotIn("c.id", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + form % "id" + "\n}\n")), form)
+        # Cut calls read once each over the file (linear).
+        for text in ("val u = format(\n" + '"?a=%s", x,\n' * 1 + "c.id)\n") * 6000, "val u = format(\n" * 15000 + "x" + ")" * 15000:
+            with self.subTest(text=text[:20]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text + "\n}\n")), 1.5)

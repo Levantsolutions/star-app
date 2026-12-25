@@ -1406,6 +1406,22 @@ PARENS = re.compile(r"[()]")
 COPY_CALL = re.compile(r"(?<![\w`])copy\s*\(")
 
 
+def query_rest_values(line: str, plain: str, start: int) -> list:
+    """`unsafe_url_values` of [line] from [start], read once for every `query =` on it: each template from [start], each
+    value appended after a literal ending in `=` at every quote (`matches_from`), each operand read once (one that
+    starts inside one read before holds that one's quote, so it is judged with it)."""
+    bad = [v for m in template_matches(line, start, True) for v in template_values(m, line) if bad_url_value(v)]
+    read_to = -1
+    for m in matches_from(APPENDED, '"', line, start):
+        if m.end() < read_to:
+            continue
+        rest = operand(line, plain, m.end())
+        read_to = m.end() + len(rest)
+        if bad_url_value(rest):
+            bad.append(rest)
+    return bad
+
+
 def query_value(line: str, plain: str, at: int, in_copy=None) -> list:
     """D-275 (3): a `query =` value given whole (no literal), holding a person's word (`query = c.name`), is a URL
     query of its own: judged. A value without one is read where it is built (`val query = "..."`), and a data class's
@@ -1435,10 +1451,12 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
-    in_copy, read_to = copy_args(plain), -1
+    in_copy, read_to, first = copy_args(plain), -1, None
     for m in QUERY_EQ.finditer(line):
-        expr = line[m.end():]
-        bad = unsafe_url_values(expr, plain[m.end():])
+        bad = []
+        if first is None:  # D-276 (item 1): the rest of the line read once, from the first `query =` (each match's
+            first = m.end()  # own rest had been read: quadratic); every later one's rest is part of it
+            bad += query_rest_values(line, plain, first)
         # One inside an argument judged before is judged with it (re-verifier 1: quadratic); one inside a `copy(`'s
         # argument, which is not judged, is read on its own (re-verifier 2: `copy(query = Q(query = c.name))`).
         if m.end() >= read_to and not in_copy(m.end()):
@@ -1728,9 +1746,11 @@ def url_scope(plain: str, start: int, state: tuple):
 
 
 TEMPLATE_OPEN = re.compile(r"\$\{")
+NEWLINE = re.compile(r"\n")
 PLUS_CALL = re.compile(r"\.\s*plus\s*\(")
 LEAD_JOIN = re.compile(r"\s*(?:\+|\.\s*plus\s*\()?\s*")
 FORMAT_LEADS = re.compile(r"\s*\.\s*format\s*\(")
+FORMAT_WORD_LEADS = re.compile(r"\s*format\s*\(")
 KEY_LEADS = re.compile(r'\s*(?:\+|\.\s*plus\s*\()?\s*(?:\(\s*)*(?="(?:' + URL_KEY + ")?" + URL_EQ + ")")
 
 
@@ -1754,6 +1774,18 @@ def next_code_line(code_lines: list, n: int) -> int | None:
         if code_lines[k].strip():
             return k
     return None
+
+
+def format_values(given: list) -> list:
+    """The values given to a format: a literal by its templates, and one that starts with a literal and goes on
+    (`"$x" + c.name`) whole as well (D-276, item 2); any other value as it is."""
+    out = []
+    for a in given:
+        if a.lstrip().startswith('"'):
+            out += templates(a) + ([] if WHOLE_LITERAL.fullmatch(a.strip()) else [a])
+        else:
+            out.append(a)
+    return out
 
 
 FORMAT_CALL = re.compile(r"(?:\.\s*)?(?<![\w`])format\s*\(")  # bare too (the liaison's re-verifier, M1)
@@ -1892,9 +1924,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                         and bad_url_value(inner):
                     out.append((n, URL_PROBLEM.format(inner)))
             k = k_next if FORMAT_SLOT.search(line, start) else None
-            if k is not None and FORMAT_LEADS.match(code_lines[k]):  # (c) `.format(` on the next line (D-271)
-                given = [a for args in methods(code_lines[k], "format", plain_lines[k]) for a in args]
-                values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
+            dot_cut = k is not None and line_plain.rstrip().endswith(".") and FORMAT_WORD_LEADS.match(code_lines[k])
+            if k is not None and (FORMAT_LEADS.match(code_lines[k]) or dot_cut):  # (c) `.format(` on the next line (D-271)
+                # D-276: or the dot ending this line (`"...?name=%s".` then `format(c.name)`).
+                nxt, nxt_plain = ("." + code_lines[k].lstrip(), "." + plain_lines[k].lstrip()) if dot_cut else (code_lines[k], plain_lines[k])
+                given = [a for args in methods(nxt, "format", nxt_plain) for a in args]
+                values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             if FORMAT_SLOT.search(line, start):  # (c)
                 # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
@@ -1909,9 +1944,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                         continue
                     given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
-                values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
-                # Review 1: an argument read whole that starts with a literal and goes on (`"" + c.name`) is judged whole.
-                values += [a for a in (whole or []) if a.lstrip().startswith('"') and not WHOLE_LITERAL.fullmatch(a.strip())]
+                values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
@@ -1952,6 +1985,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         offset += len(line) + 1
     # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
     closes, read_to = paren_closes(plain), -1
+    line_starts_at = [0] + [m.end() for m in NEWLINE.finditer(plain)]
     for m in re.finditer(r"(?<!\w)String\s*\.\s*format\s*\(", plain):
         s = package_start(plain, m.start())  # `java.lang.String.format(` too (review L3)
         if s is None or m.start() < read_to:
@@ -1966,10 +2000,32 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue
         args = next(iter(calls(joined, r"String\.format", joined_plain)), None) or []  # the outer call only
         given = args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
-        values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
-        n = code.count("\n", 0, s) + 1
+        values = format_values(given)
+        n = bisect.bisect_right(line_starts_at, s)  # D-276: found by bisection (a count from the start per call)
         out += [(n, URL_PROBLEM.format(v)) for v in values if v.strip() and bad_url_value(v)]
+    # (h) D-276 (item 2): any other `format(` call, bare or after a dot, cut over lines with a format slot anywhere in
+    # it (`format(` then `"...?name=%s", c.name)`): each argument judged, the format's own text by its templates. A call
+    # opened inside one read whole is judged with it; one unclosed or too long is left to (c)'s cut reading.
+    read_to = -1
+    for m in FORMAT_CALL.finditer(plain):
+        word = m.start() + m.group().index("format")
+        if STRING_BEFORE.search(plain, max(0, word - 64), word) or m.start() < read_to:
+            continue  # `String.format(`: (f) reads it
+        opened = m.end() - 1
+        end, line_end = closes.get(opened), plain.find("\n", word)
+        if line_end < 0 or end is None or end <= line_end or end - word > CUT_CALL_MAX:
+            continue
+        read_to = end
+        joined, joined_plain = code[word:end].replace("\n", " "), plain[word:end].replace("\n", " ")
+        if not FORMAT_SLOT.search(joined):
+            continue
+        args = next(iter(calls(joined, "format", joined_plain)), None) or [TOO_LONG]
+        n = bisect.bisect_right(line_starts_at, word)
+        out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
     return out
+
+
+STRING_BEFORE = re.compile(r"(?<![\w`])String\s*\.\s*\Z")
 
 
 FAULT = "the reader cannot read this as Kotlin that compiles"
