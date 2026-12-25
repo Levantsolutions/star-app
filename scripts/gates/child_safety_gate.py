@@ -359,15 +359,16 @@ def plus_parts(expr: str) -> list:
     """[expr] split on its top-level `+`, read on code only (`strings_blanked`), spaced or not: `"r-"+pupil.name+".pdf"`
     is three parts (D-247, item 10: a spaced `+` alone was split, so that was one literal and passed)."""
     plain = strings_blanked(expr)
-    parts, depth, last = [], 0, 0
+    parts, depth, last, seen = [], 0, 0, False  # [seen]: code before (D-275: `plain[:i].strip()` per `+` was quadratic)
     for i, c in enumerate(plain):
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
-        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and plain[:i].strip() and not _exponent(plain, i):
+        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and seen and not _exponent(plain, i):
             parts.append(expr[last:i])
             last = i + 1
+        seen = seen or not c.isspace()
     parts.append(expr[last:])
     return [p.strip() for p in parts]
 
@@ -1360,6 +1361,7 @@ CALL_SINKS = (
 # Each sink's last name, as a cheap test before its pattern runs (a line or file without it holds no call of it), and
 # its compiled finder for a whole file.
 SINK_NEEDLES = [pattern.replace("\\", "").rsplit(".", 1)[-1] for pattern, _, _ in CALL_SINKS]
+ANY_NEEDLE = re.compile("|".join(sorted(map(re.escape, set(SINK_NEEDLES)), key=len, reverse=True)))  # D-275: one search a line
 SINK_FINDERS = [re.compile((r"(?:\.|(?<![\w.]))" if method else r"(?<!\w)") + spaced(pattern) + r"(?=\s*\()")
                 for pattern, method, _ in CALL_SINKS]
 
@@ -1373,6 +1375,51 @@ QUERY_EQ = re.compile(r"(?<![!=<>])\bquery\s*=(?!=)\s*")
 PATH_ID = re.compile(r"\bpathId\s*=(?!=)\s*([^,)]+)")
 
 
+def argument(expr: str, plain: str, start: int) -> str:
+    """The argument of [expr] that begins at [start]: up to its first top-level `,` or closing bracket, joins and all."""
+    depth = 0
+    for m in ARGUMENT_MARKS.finditer(plain, start):
+        c = m.group()
+        if c in "([{":
+            depth += 1
+        elif depth == 0:
+            return expr[start:m.start()].strip()
+        elif c != ",":
+            depth -= 1
+    return expr[start:].strip()
+
+
+ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
+
+
+def copy_args(plain: str):
+    """A test of whether a place on [plain] is an argument of a `copy(` call: the last parenthesis before it opens
+    one. Each line's parentheses found once (review 1: a search from the line's start per `query =` was quadratic)."""
+    if "copy" not in plain:
+        return lambda at: False
+    parens = [m.start() for m in PARENS.finditer(plain)]
+    opens = {m.end() - 1 for m in COPY_CALL.finditer(plain)}
+    return lambda at: (lambda k: k > 0 and parens[k - 1] in opens)(bisect.bisect_left(parens, at))
+
+
+PARENS = re.compile(r"[()]")
+COPY_CALL = re.compile(r"(?<![\w`])copy\s*\(")
+
+
+def query_value(line: str, plain: str, at: int, in_copy=None) -> list:
+    """D-275 (3): a `query =` value given whole (no literal), holding a person's word (`query = c.name`), is a URL
+    query of its own: judged. A value without one is read where it is built (`val query = "..."`), and a data class's
+    `copy(query = ...)` names a field, not a URL. Not every value: main's `query = query(cursor, before)`,
+    `query = if (...) "contacts=1" else null` and the like hold none."""
+    in_copy = copy_args(plain) if in_copy is None else in_copy
+    value = argument(line, plain, at)
+    if not value or in_copy(at):
+        return []
+    # Review 1: each part joined, a literal's too (`query = "" + c.name`); a literal alone is read by its text.
+    parts = [x for x in plus_parts(value) if not WHOLE_LITERAL.fullmatch(x)]
+    return [x for x in parts if PERSONAL.search(x) and bad_url_value(x)]
+
+
 def check_line(line: str, plain: str, starts: list | None = None) -> list:
     """Problems on one source line: [line] with comments blanked (`code_only`), [plain] the same line with string text
     blanked too (`strings_blanked`), so the reader tells code from text (D-216, D-222). A call cut at the line's end is
@@ -1380,7 +1427,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
     out = []
     if LOGGING.search(line):
         out.append("logging (no logs, so no pupil data can reach one)")
-    for (pattern, method, judge), needle in zip(CALL_SINKS, SINK_NEEDLES):
+    for (pattern, method, judge), needle in zip(CALL_SINKS, SINK_NEEDLES) if ANY_NEEDLE.search(plain) else ():
         if needle not in plain:
             continue
         for args in _sink_args(line, pattern, method, plain):
@@ -1388,9 +1435,15 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
+    in_copy, read_to = copy_args(plain), -1
     for m in QUERY_EQ.finditer(line):
         expr = line[m.end():]
         bad = unsafe_url_values(expr, plain[m.end():])
+        # One inside an argument judged before is judged with it (re-verifier 1: quadratic); one inside a `copy(`'s
+        # argument, which is not judged, is read on its own (re-verifier 2: `copy(query = Q(query = c.name))`).
+        if m.end() >= read_to and not in_copy(m.end()):
+            read_to = m.end() + len(argument(line, plain, m.end()))
+            bad += query_value(line, plain, m.end(), in_copy)
         if bad:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
@@ -1536,7 +1589,8 @@ def url_text_values(line: str, plain: str, starts: list | None = None) -> list:
 def values_from(text: str, text_plain: str, start: int) -> list:
     """The values in [text] from [start] that are not safe, read as URL text (`url_text_values`): every template,
     every value after a key's `=`, every value joined on."""
-    bad = [v for m in template_matches(text, start, True) for v in template_values(m, text) if bad_url_value(v)]
+    bad = [v for m in template_matches(text, start, True) for v in template_values(m, text) if bad_url_value(v)] \
+        if "$" in text else []  # a template holds a `$` (D-275: cost)
     # Re-verifier 4 (F3): a match whose value starts inside one read before is read with it: that operand holds the match's
     # quote and join, so it is judged bad already (fail closed), and each operand is read once (an unclosed bracket
     # had been read to the line's end from each match: quadratic).
@@ -1702,7 +1756,39 @@ def next_code_line(code_lines: list, n: int) -> int | None:
     return None
 
 
-def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: list | None = None) -> list:
+FORMAT_CALL = re.compile(r"(?:\.\s*)?(?<![\w`])format\s*\(")  # bare too (the liaison's re-verifier, M1)
+
+
+def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str, plain: str, state: dict) -> list | None:
+    """The arguments of each `format(` call on the line (bare or after a dot: every one `methods` reads, review 1 and
+    the liaison's re-verifier, M1) whose call goes on past the line, read whole (D-275, item 2), or None when one has no
+    close or is longer than `CUT_CALL_MAX` (its cut arguments are judged then). [state] holds where the last call read
+    whole ends, over lines: a call opened inside it is judged with it (re-verifier 1; the liaison's re-verifier, M2: a
+    call opened on each line inside one still open was read whole again on each)."""
+    out = []
+    for m in FORMAT_CALL.finditer(line_plain):
+        opened = offset + m.end() - 1
+        if opened < state["read_to"]:
+            continue  # inside a call read whole: judged with it
+        end = closes.get(opened)
+        if end is not None and end <= offset + len(line_plain):
+            continue  # closed on its line: read there
+        if end is None or end - opened > CUT_CALL_MAX:
+            return None
+        # From the word (review 1: `.format (` had been cut to `rmat (`; re-verifier 4: from the dot, `x. format(` was
+        # not read and its first nested call was read in its place), so the call read is the one matched.
+        at = offset + m.start() + m.group().index("format")
+        text, text_plain = code[at:end].replace("\n", " "), plain[at:end].replace("\n", " ")
+        args = next(iter(calls(text, "format", text_plain)), None)
+        if not args:
+            return None  # not read: the cut arguments are judged
+        out += args
+        state["read_to"] = end
+    return out
+
+
+def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: list | None = None,
+                   plain: str | None = None) -> list:
     """URL values the line checks cannot see on one line (D-247, item 2): (line, problem) for
     (a) a template opened in URL text that closes on a later line (`?who=${` and `}` apart), read whole;
     (b) URL text, or a `query =` text, that ends its line with a key and no value (`"...?name="`), whose next line
@@ -1710,7 +1796,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     (c) URL text with a format slot (`?name=%s`) and `.format(...)` or `String.format(...)` on its line: every value
         given to the format.
     [line_starts]: each line's `url_text_starts`, when read already (D-274: each line read for them once)."""
-    plain = strings_blanked(code)
+    plain = strings_blanked(code) if plain is None else plain  # D-275: the caller's, when it is the same reading
     out, offset, braces, key_lines_end = [], 0, paren_closes(plain, "{"), {}
     open_before = None  # the brackets open before the line (`opener_kinds`)
     # D-274 cold review (high): each line's next code line found in one pass from the end (a scan per line over a run of
@@ -1718,6 +1804,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     nexts = [None] * (len(code_lines) + 1)
     for i in range(len(code_lines) - 1, -1, -1):
         nexts[i] = i if code_lines[i].strip() else nexts[i + 1]
+    format_read = {"read_to": -1}  # where the last `format(` call read whole over lines ends
+    closes_all = None  # the file's parenthesis closes, found once when a cut `.format(` needs them
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
         # Every piece runs to the line's end, so the first start holds them all: each line is read once.
@@ -1734,11 +1822,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         # D-274 (item 2, fail closed): a value joined on after the call holding the URL text closes is URL text still,
         # on its line or over its end (`requireNotNull("...&name=")` then `+ SEP + c.name`), as on one line.
         goes_on = k_next is not None and bool(CHAIN_ENDS_LINE.search(line_plain) or CHAIN_LEADS_LINE.match(plain_lines[k_next]))
-        ended, fresh = None, None
+        ended, fresh, after_close = None, None, False
         if origin is not None:
             ended, scope = url_scope(line_plain, 0, scope)
             # D-274 (item 1): URL text that starts again after that call closes is a chain of its own, from this line.
             fresh = min((h for h in heads if h > ended), default=None) if ended is not None else None
+            after_close = fresh is not None  # main had no chain from here (D-275, 1)
             fresh = min(heads) if fresh is None and passed and heads else fresh
             if fresh is None:
                 ended, scope, passed = read_on(line_plain, ended, scope, goes_on) if ended is not None else (ended, scope, passed)
@@ -1808,7 +1897,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
             if FORMAT_SLOT.search(line, start):  # (c)
-                given = [a for args in methods(line, "format", line_plain) for a in args]
+                # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
+                # call's bound; one that cannot be read keeps its cut arguments (fail closed).
+                closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
+                whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain, format_read)
+                given = [a for args in methods(line, "format", line_plain)
+                         for a in (args if not args.cut or not whole else [])] + (whole or [])
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
                         given += list(args)
@@ -1816,6 +1910,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                     given += args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
                 values = [v for a in given for v in (templates(a) if a.lstrip().startswith('"') else [a])]
+                # Review 1: an argument read whole that starts with a literal and goes on (`"" + c.name`) is judged whole.
+                values += [a for a in (whole or []) if a.lstrip().startswith('"') and not WHOLE_LITERAL.fullmatch(a.strip())]
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
@@ -1826,6 +1922,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             first_at = min(heads) if fresh is None else fresh
             ended, scope = url_scope(line_plain, first_at, (opener_kinds(line_plain, 0, first_at, open_before), 0))
             ended, scope, passed = read_on(line_plain, ended, scope, goes_on)
+            # D-275 (1): main had no chain on a fresh chain's line, so URL text on a later line starts its own, as on
+            # main (a finding had moved to the fresh chain's line).
+            passed = passed or (fresh is not None and after_close)
         if (heads or origin is not None) and ended is None and goes_on:
             continued[k_next] = (n if origin is None else origin, n, scope, passed)
         if join:
@@ -1846,7 +1945,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             k = k_next
             if k is not None:
                 q = len(code_lines[k]) - len(code_lines[k].lstrip())
-                out += [(n, URL_PROBLEM.format(v)) for v in unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])]
+                values = unsafe_url_values(code_lines[k][q:], plain_lines[k][q:])
+                values += [] if copy_args(line_plain)(len(line_plain)) else query_value(code_lines[k], plain_lines[k], q)
+                out += [(n, URL_PROBLEM.format(v)) for v in values]
         open_before = opener_kinds(line_plain, 0, len(line_plain), open_before)
         offset += len(line) + 1
     # (f) `String.format(` cut over lines with a format slot in it: judged whole, its lines joined (D-271, M2).
@@ -1918,7 +2019,8 @@ def check_source(text: str) -> list:
         if "\n" in m.group(0):
             n = whole_plain.count("\n", 0, m.start()) + 1
             out.append((n, shown(n), "logging (no logs, so no pupil data can reach one)"))
-    out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts)]
+    out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts,
+                                                                  plain_code if "`" not in text else None)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
