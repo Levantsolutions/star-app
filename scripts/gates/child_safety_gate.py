@@ -2006,7 +2006,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # (h) D-276 (item 2): any other `format(` call, bare or after a dot, cut over lines with a format slot anywhere in
     # it (`format(` then `"...?name=%s", c.name)`): each argument judged, the format's own text by its templates. A call
     # opened inside one read whole is judged with it; one unclosed or too long is left to (c)'s cut reading.
-    read_to, slot_at = -1, -1
+    read_to, sep_at, pct_at = -1, -1, -1
     for m in FORMAT_CALL.finditer(plain):
         word = m.start() + m.group().index("format")
         if STRING_BEFORE.search(plain, max(0, word - 64), word) or m.start() < read_to:
@@ -2017,13 +2017,17 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue
         if end is None or end - word > CUT_CALL_MAX:
             # The cold review (pre-existing, fail open): one unclosed or too long, with a format slot within a cut
-            # call's bound, is a finding unread. [slot_at]: the first slot starting at or after the last search's start,
-            # which is at or before [word] (calls come in text order), so each stretch is searched once and a slot
-            # is never cut by a window's end (re-verifier 1: a slot across one window's end was hidden from the next).
-            if slot_at < word:
-                found = FORMAT_SLOT.search(code, word)
-                slot_at = found.start() if found else len(code)
-            if slot_at < word + CUT_CALL_MAX:
+            # call's bound, is a finding unread. Fail closed, a simple rule (re-verifier 2: a slot's key read on from
+            # every separator was quadratic): a URL separator within the bound, then a `%` within it or just past it.
+            # [sep_at], [pct_at]: the first after the last search's start, at or before [word] (calls come in text
+            # order), so each stretch is searched once (re-verifier 1: no slot is cut by a window's end).
+            if sep_at < word:
+                found = URL_SEP_ANY.search(code, word)
+                sep_at = found.start() if found else NEVER
+            if sep_at < word + CUT_CALL_MAX and pct_at < sep_at:
+                pct_at = code.find("%", sep_at)
+                pct_at = NEVER if pct_at < 0 else pct_at
+            if sep_at < word + CUT_CALL_MAX and pct_at < word + CUT_CALL_MAX + 256:
                 out.append((bisect.bisect_right(line_starts_at, word), URL_PROBLEM.format(TOO_LONG)))
             continue
         read_to = end
@@ -2036,6 +2040,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     return out
 
 
+URL_SEP_ANY = re.compile(URL_SEP)
+NEVER = 1 << 62  # past any text
 STRING_BEFORE = re.compile(r"(?<![\w`])String\s*\.\s*\Z")
 
 

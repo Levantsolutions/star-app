@@ -2348,3 +2348,16 @@ class D276Test(unittest.TestCase):
             src = pre + '"' + "z" * (head.index("format") + off - len(pre) - 1) + "?" + "k" * 30 + '=%s"' + ", c.name, " + "y" * 1600 + ")\n    , " + "y" * 1600 + ")\n}\n"
             with self.subTest(off=off):
                 self.assertIn(3, self.lines(src))
+
+    def test_mutants_2(self):
+        # (f)'s line by bisection, a call at a line's first column; `query_rest_values` reads each operand once.
+        self.assertEqual([2], self.lines('fun f(c: C) {\nString.format(\n "https://x/?name=%s", c.name)\n}\n'))
+        body = 'query = ' + '"a=" + f(' * 25000
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + body + "\n}\n")), 1.5)
+
+    def test_reverify_2(self):
+        # Medium: keys holding separators over joined lines after a too-long call (68 s at 223 KB); low: no finding for
+        # an unclosed call near a file's end with no separator.
+        text = 'fun f() = format(\n' + '    1,\n' * 300 + '  1)\nval s = "' + '\\u0026a" +\n "' * 17000 + '"\n'
+        self.assertLess(least_time(lambda: gate.check_source(text)), 1.5)
+        self.assertEqual([], self.lines('fun f() = format(\n  1,\n'))
