@@ -2133,9 +2133,9 @@ class D274Test(unittest.TestCase):
                 self.assertLess(least_time(lambda: gate.check_source("fun f() {}\n" + text + "val x = 1\n")), 1.5)
         # Low (introduced): URL text on a later line of a chain read on past a call's close starts a chain of its own,
         # so its finding stays on its own line, as on main.
-        for mid in ('"https://x.org/b?"', '"?"', '"&who="'):
+        for mid in ('"https://x/b?"', '"?"', '"&who="'):
             with self.subTest(mid=mid):
-                src = 'fun f() {\n    val u = load("https://x.org/a?page=$page") +\n        %s\n        + c.name\n}\n' % mid
+                src = 'fun f() {\n    val u = load("https://x/a?page=$page") +\n        %s\n        + c.name\n}\n' % mid
                 self.assertIn(3, self.lines(src), self.found(src))
 
     def test_mutants(self):
