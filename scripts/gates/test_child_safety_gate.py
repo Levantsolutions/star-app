@@ -2267,3 +2267,16 @@ class D275Test(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + src + "\n}\n"), src)
         self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + "c.copy(query = " * 4000 + "1" + ")" * 4000 + "\n}\n")), 1.5)
+
+    def test_liaison_reverify(self):
+        # M1: a bare `format(` call cut over lines holding a nested cut `.format(`: its own arguments are read.
+        for src in ('val u = format("https://x/?name=%s", c.name, "x".format(\n        id))',
+                    'val u = with(String) { format("https://x/?name=%s&b=%s", c.name, "%d".format(\n        n)) }',
+                    'val u = format("https://x/?name=%s", c.name, String.format(\n "%s", id), x)'):
+            with self.subTest(src=src):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("fun f(c: C) {\n    " + src + "\n}\n")), src)
+        # M2: nested cut `.format(` calls, one opened per line, each read whole once; low: `plus_parts` linear.
+        blk = '"?a=%".format(\n' * 99 + 'c.id\n' + ')\n' * 99
+        for text in ("fun f() {\nval u = " + blk * (229000 // len(blk)) + "}\n", 'fun f(c: C) {\n    query = ' + '+' * 230000 + 'a\n}\n'):
+            with self.subTest(text=text[17:30]):
+                self.assertLess(least_time(lambda: gate.check_source(text)), 1.5)

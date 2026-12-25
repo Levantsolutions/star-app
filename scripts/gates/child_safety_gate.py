@@ -359,15 +359,16 @@ def plus_parts(expr: str) -> list:
     """[expr] split on its top-level `+`, read on code only (`strings_blanked`), spaced or not: `"r-"+pupil.name+".pdf"`
     is three parts (D-247, item 10: a spaced `+` alone was split, so that was one literal and passed)."""
     plain = strings_blanked(expr)
-    parts, depth, last = [], 0, 0
+    parts, depth, last, seen = [], 0, 0, False  # [seen]: code before (D-275: `plain[:i].strip()` per `+` was quadratic)
     for i, c in enumerate(plain):
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
-        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and plain[:i].strip() and not _exponent(plain, i):
+        elif c == "+" and depth == 0 and not plain.startswith("+=", i) and seen and not _exponent(plain, i):
             parts.append(expr[last:i])
             last = i + 1
+        seen = seen or not c.isspace()
     parts.append(expr[last:])
     return [p.strip() for p in parts]
 
@@ -1755,17 +1756,20 @@ def next_code_line(code_lines: list, n: int) -> int | None:
     return None
 
 
-FORMAT_CALL = re.compile(r"\.\s*format\s*\(")
+FORMAT_CALL = re.compile(r"(?:\.\s*)?(?<![\w`])format\s*\(")  # bare too (the liaison's re-verifier, M1)
 
 
-def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str, plain: str) -> list | None:
-    """The arguments of each `.format(` on the line (every one `methods` reads, review 1) whose call goes on past the line, read whole (D-275,
-    item 2), or None when one has no close or is longer than `CUT_CALL_MAX` (its cut arguments are judged then)."""
-    out, read_to = [], -1
+def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str, plain: str, state: dict) -> list | None:
+    """The arguments of each `format(` call on the line (bare or after a dot: every one `methods` reads, review 1 and
+    the liaison's re-verifier, M1) whose call goes on past the line, read whole (D-275, item 2), or None when one has no
+    close or is longer than `CUT_CALL_MAX` (its cut arguments are judged then). [state] holds where the last call read
+    whole ends, over lines: a call opened inside it is judged with it (re-verifier 1; the liaison's re-verifier, M2: a
+    call opened on each line inside one still open was read whole again on each)."""
+    out = []
     for m in FORMAT_CALL.finditer(line_plain):
         opened = offset + m.end() - 1
-        if opened < read_to:
-            continue  # inside a call read whole: judged with it (re-verifier 1: nested calls were read once each)
+        if opened < state["read_to"]:
+            continue  # inside a call read whole: judged with it
         end = closes.get(opened)
         if end is not None and end <= offset + len(line_plain):
             continue  # closed on its line: read there
@@ -1777,7 +1781,7 @@ def format_cut_over_lines(code: str, closes: dict, offset: int, line_plain: str,
         if not args:
             return None  # not read: the cut arguments are judged
         out += args
-        read_to = end
+        state["read_to"] = end
     return out
 
 
@@ -1798,6 +1802,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     nexts = [None] * (len(code_lines) + 1)
     for i in range(len(code_lines) - 1, -1, -1):
         nexts[i] = i if code_lines[i].strip() else nexts[i + 1]
+    format_read = {"read_to": -1}  # where the last `format(` call read whole over lines ends
     closes_all = None  # the file's parenthesis closes, found once when a cut `.format(` needs them
     continued = {}  # re-verifier 4 (F4): a line that goes on URL text -> (the line it starts on, the line before)
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines), 1):
@@ -1893,7 +1898,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 # D-275 (2): a `.format(` cut over lines is read whole, its lines joined, when it closes within a cut
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
                 closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
-                whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain)
+                whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain, format_read)
                 given = [a for args in methods(line, "format", line_plain)
                          for a in (args if not args.cut or not whole else [])] + (whole or [])
                 for args in calls(line, r"String\.format", line_plain):
