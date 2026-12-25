@@ -2154,10 +2154,12 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             if line_plain[last_query.start()] != " ":
                 last_code = last_query
         if last_code is not None and last_query is not last_code and \
-                last_code.end() + len(argument(line, line_plain, last_code.end())) > last_query.start():
+                last_code.end() + len(argument(line, line_plain, last_code.end())) > last_query.start() and \
+                not copy_args(line_plain)(last_code.end()):
             # D-278 (item 6): a `query =` in string text inside the last code `query =`'s argument (`query = "where
             # query = title"`) is part of that argument, judged with it; any other is read as main reads it (the cold
-            # review, medium: `"https://x/p?query=" + c.id` then `?: c.name`).
+            # review, medium: `"https://x/p?query=" + c.id` then `?: c.name`), and so is one inside a `copy(`'s
+            # `query =`, which is not judged (re-verifier 1, medium: `s.copy(query = load("...?query=" + c.id`).
             last_query = last_code
         if last_query is not None and k_next is not None and QUERY_GOES_ON.match(code_lines[k_next]):
             # D-277 (item 3): a `query =` argument running to its line's end, the next line going on with it (`query = c`

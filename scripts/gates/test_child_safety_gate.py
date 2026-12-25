@@ -2552,7 +2552,10 @@ class D278Test(unittest.TestCase):
         self.assertEqual([], self.lines('fun f() {\n    val r = db.find(query = "where query = x"\n        .first())\n}\n'))
         # The cold review (medium): one in string text outside a code `query =`'s argument is read as before.
         for form in ('load("https://x/p?query=" + c.id\n        ?: c.%s)', 'load("https://x/p?a=1&query=" + c.id\n        .let { c.%s })',
-                     'g(query = a, "https://x/p?query=" + c.id\n        ?: c.%s)'):
+                     'g(query = a, "https://x/p?query=" + c.id\n        ?: c.%s)',
+                     # Re-verifier 1 (medium): inside a `copy(`'s `query =`, which is not judged.
+                     's.copy(query = load("https://x/p?query=" + c.id\n        ?: c.%s))',
+                     's.copy(query = g(x, "https://x/p?a=1&query=" + c.id\n        .let { c.%s }))'):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
         self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = c\n        .name)\n}\n'))
