@@ -766,7 +766,7 @@ GROOVY_UNNAMED = re.compile(r""",\s*[(*"]""")
 # `invokeMethod('app' + 'ly', ...)`), read on code with string text blanked: a quoted member name, a string called, a
 # subscript's value called (`this['apply'](...)`), a method pointer (`this.&apply`), a reference to `apply`, Groovy's
 # meta-object protocol and Kotlin's or Java's reflection by these names. Any one is a finding (fail closed).
-DYNAMIC_CALL = re.compile(r"""\.\s*["'&]|["'\]]\s*\(|::\s*`?apply(?![\w$`])|\b(?:invokeMethod|metaClass|getMetaClass|"""
+DYNAMIC_CALL = re.compile(r"""\.\s*["'&]|["'\]]\s*\(|::\s*(?:`apply`|apply(?![\w$]))|\b(?:invokeMethod|metaClass|getMetaClass|"""
                           r"""methodMissing|getMethods?|getDeclaredMethods?|getAt|members|declaredMembers|functions|"""
                           r"""memberFunctions|declaredFunctions|declaredMemberFunctions|methods|declaredMethods)(?![\w$])""")
 GOES_ON = set("+-*/%.?:|&<>=!^~[({")  # a next line that starts so may go on with the value: a finding

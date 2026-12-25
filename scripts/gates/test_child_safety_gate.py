@@ -1871,3 +1871,46 @@ class D272Test(unittest.TestCase):
                     'val st = MessagingStyle(this.me)\n'):
             with self.subTest(src=src):
                 self.assertEqual([], self.lines(src), self.found(src))
+
+
+class D273Test(unittest.TestCase):
+    """D-273: URL text read by its spelling as well as its text; the unclosed `${` reads linear."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    # Each with a person's value, beside a twin with an id.
+    FORMS = ('"https://e/x?\\u006eame=${c.%s}"', '"https://e/x\\u003Fname=${c.%s}"', '"https://e/x\\u003fname=${c.%s}"',
+             '"https://e/x?id=1\\u0026name=${c.%s}"', '"https://e/x?name\\u003D${c.%s}"', '"https://e/x?name\\u003d${c.%s}"',
+             '"https://e/x?na" + "me=${c.%s}"', '"https://e/x?na" + "me=" + c.%s', '"https://e/x?na".plus("me=${c.%s}")',
+             '"https://e/x?na" + ("me=${c.%s}")', '"https://e/x?na" +\n    "me=${c.%s}"', '"https://e/x?a" + "b" + "c=${c.%s}"',
+             '"https://e/x?na\\nme=${c.%s}"')
+
+    def test_a_url_key_spelled_another_way_is_read(self):
+        for form in self.FORMS:
+            with self.subTest(form=form):
+                self.assertEqual([1], self.lines("val u = " + form % "name" + "\n"), form)
+                self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
+        # `${"?"}` and `${'?'}` start URL text too; the template itself is then a value: accepted, fail closed.
+        for form in ('"https://e/x${"?"}name=${c.name}"', "\"https://e/x${'?'}name=${c.name}\"", '"https://e/x${"&"}name=${c.name}"'):
+            with self.subTest(form=form):
+                self.assertIn("c.name", " ".join(p for _, p in self.found("val u = " + form + "\n")))
+        self.assertTrue(self.lines('val u = "https://e/x${"?"}id=${c.id}"\n'))
+        self.assertTrue(gate.key_at_end('"?name\\u003D"'))
+        self.assertFalse(gate.key_at_end('"?name\\u003E"'))
+
+    def test_an_unclosed_or_long_template_in_url_text_is_a_finding(self):
+        self.assertIn("not closed", " ".join(p for _, p in self.found('val u = "https://e/x?a=${\n')))
+        long = 'val u = "https://e/x?a=${\n' + "    1 +\n" * 300 + "    c.id\n}"
+        self.assertIn("too long", " ".join(p for _, p in self.found(long + '"\n')))
+        self.assertEqual([1], self.lines('val u = "https://e/x?a=${\n    c.name\n}"\n'))
+        self.assertEqual([], self.lines('val u = "https://e/x?a=${\n    c.id\n}"\n'))
+
+    def test_the_url_readers_stay_linear(self):
+        for text in ('"?a=${' * 20000, '"?${' * 20000, '"?a${' * 20000, '"?${?' * 20000, '"?' + "${a" * 20000,
+                     '"?na" + "' * 20000, '"a" + ' * 20000, '"?a=${"' + "?a${\n" * 20000, '"?' + '" + "a' * 20000,
+                     '"?a=' + "${x}" * 20000 + '"', '"?a=${' + "${" * 40000 + "}", '"\\u003F' * 20000):
+            with self.subTest(text=text[:12]):
+                began = time.monotonic()
+                gate.check_source("fun f() {\nval u = " + text + "\n}\n")
+                self.assertLess(time.monotonic() - began, 1.5, text[:12])

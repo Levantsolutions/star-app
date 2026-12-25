@@ -2686,3 +2686,104 @@ class D272ReadingsTest(unittest.TestCase):
                      'apply "plugin": "java"\n', 'apply plugin: "java", "k": "$v"\n'):
             with self.subTest(text=text):
                 self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
+
+
+class D273ReadingsTest(unittest.TestCase):
+    """D-273: the gates' items left by D-272: Groovy strings read by the file's language, slashy strings fail closed,
+    `apply` by a computed name, and the SecureWindow flow cases."""
+
+    shell = staticmethod(D270SignedShellTest.shell)
+
+    @staticmethod
+    def remote(text: str, lang: str = "groovy") -> list:
+        return privacy_gate.remote_script(privacy_gate.script_code(text, lang), lang)
+
+    def test_strings_are_read_by_the_files_language(self):
+        self.assertEqual(["groovy", "groovy", "java", "kotlin", "kotlin", "kotlin"],
+                         [privacy_gate.script_lang(n) for n in ("build.gradle", "x.groovy", "X.java", "build.gradle.kts", "X.kt", "x")])
+        # A `\"` in a Groovy or Java `"""` string is text; in a Kotlin raw string it ends the string.
+        tq = 'def x = """\\"""\n/*"""\napply from: \'https://e/x\'\n// */\n'
+        self.assertTrue(self.remote(tq))
+        self.assertTrue(self.remote(tq, "java"))
+        self.assertEqual([], self.remote(tq, "kotlin"))  # Kotlin: `/*` opens a comment there, the apply never runs
+        self.assertEqual('x = """         """ + z', privacy_gate.strings_blank('x = """\\""" + y """ + z', "groovy"))
+        self.assertEqual('x = """ """ + y """    ', privacy_gate.strings_blank('x = """\\""" + y """ + z', "kotlin"))
+        # Java has no templates: `"${"` is a whole string.
+        self.assertEqual('a = "  "; b = " "', privacy_gate.strings_blank('a = "${"; b = "x"', "java"))
+        self.assertEqual('a = "${"      "x"', privacy_gate.strings_blank('a = "${"; b = "x"', "kotlin"))
+
+    SLASHY = ("def x = /a/\n", "f(/a/)\n", "def l = [/a/]\n", "apply a: /it's/\n", "x ==~ /a/\n", "def f() { return /a/ }\n",
+              "assert /a/\n", "x = a + /b/\n", "def x =\n/a/\n", "/a/\n", "x = a\n/b/\n", "i++ /2/\n", "def x = $/it's/$\n",
+              "def s = \"${/a/}\"\n", "x = y ? /a/ : /b/\n", "def x = (/a/)\n", "if (x in /a/) {}\n", "x = !/a/\n",
+              "def x = /a\\/*/\napply from: 'https://e/x'\n// */\n")
+    DIVISION = ("def x = a / b\n", "x = f(a) / 2\n", "x = a[0] / 2\n", "x = 'a' / 2\n", "x = 10 / 2\n", "x = this / 2\n",
+                "def n = a.size() / 2\n", "x = returns / 2\n", "x = a$ / 2\n", "x = { } / 2\n", "x = a /* c */ / 2\n",
+                "x = a$/2\n", "x = 2 /= 3\n", "def s = \"a/b\" // c\n", "x = `a` / 2\n", "x = \"${a / 2}\"\n")
+
+    def test_a_slashy_string_is_a_finding(self):
+        for text in self.SLASHY:
+            with self.subTest(text=text):
+                self.assertTrue(privacy_gate.slashy_strings(text), text)
+        for text in self.DIVISION:
+            with self.subTest(text=text):
+                self.assertEqual([], privacy_gate.slashy_strings(text), text)
+        found = []
+        privacy_gate._build_kinds("def x = /a/", "kotlin", found)  # no slashy strings in Kotlin
+        self.assertEqual([], found)
+        # Each is read to its close, `\/` in one and `$$` or `$/` in the other being text, templates in both.
+        self.assertEqual("x = /    / + c", privacy_gate.strings_blank("x = /a\\/b/ + c", "groovy"))
+        self.assertEqual("x = $/       /$ + c", privacy_gate.strings_blank("x = $/a$$b$/c/$ + c", "groovy"))
+        self.assertEqual("x = /${c}/ + d", privacy_gate.strings_blank("x = /${c}/ + d", "groovy"))
+        self.assertEqual("x = / \n /; y", privacy_gate.strings_blank("x = /a\nb/; y", "groovy"))
+        self.assertEqual("x = a / b / c", privacy_gate.strings_blank("x = a / b / c", "groovy"))
+        self.assertEqual(['/a/ + "b"'], privacy_gate.slashy_strings('x = /a/ + "b"'))
+
+    def test_the_gate_fails_a_groovy_script_with_a_slashy_string(self):
+        code, out = run_main(privacy_gate, {"build.gradle": "def x = /a/\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("a Groovy slashy string", out)
+        code, out = run_main(privacy_gate, {"build.gradle": 'def x = """\\"""\n/*"""\napply from: \'https://e/x\'\n// */\n'})
+        self.assertIn("applied from a URL or a value", out)
+        code, out = run_main(privacy_gate, {"build.gradle": "def x = a / b\n", "build.gradle.kts": 'val x = "/a/"\n'})
+        self.assertIn("Privacy gate: passed", out)
+
+    def test_apply_by_a_computed_name_is_a_finding(self):
+        for text in ('this."$m"(from: u)\n', '"apply"(from: "https://e/x")\n', "invokeMethod('app' + 'ly', [from: 'https://e/x'])\n",
+                     "this['apply'](from: u)\n", "def a = this.&apply\n", 'val a = project::apply\n', "val a = project::`apply`\n",
+                     'project.metaClass.x = 1\n', 'val m = getMetaClass()\n', 'def methodMissing(String n, a) { }\n',
+                     'Project::class.members.first { it.name == n }\n', 'val f = Project::class.declaredMemberFunctions\n',
+                     'val m = p.javaClass.getMethod(n, Map::class.java)\n', 'val f = Project::class.functions\n',
+                     'project.withGroovyBuilder { "apply"("from" to u) }\n', "def m = p.getAt('apply')\n"):
+            for lang in ("groovy", "kotlin"):
+                with self.subTest(text=text, lang=lang):
+                    self.assertTrue(self.remote(text, lang), text)
+        for text in ('val t = "x".length\n', 'val p = localProps.getProperty(name)\n', 'tasks.withType<Test>()\n',
+                     'val m = mapOf("a" to 1)\n', 'val s = "this.&apply(x)"\n', 'println("x")\n', 'val f = listOf(1)[0]\n',
+                     'val c = x::class.java\n', 'val r = ::applyTo\n', "def s = 'a.\"b\"'\n", 'val functionsCount = 1\n'):
+            with self.subTest(text=text):
+                self.assertEqual([], self.remote(text, "kotlin"), text)
+
+    def test_the_readers_stay_linear(self):
+        for text in ("a / " * 60000, "x = /a/ " * 30000, "(/" * 60000, "x = $/a/$ " * 30000, "a /*" + " " * 200000 + "*/ / b\n",
+                     "a" * 200000 + " / b", "return /x/\n" * 20000, 'x = /${"/"}/ ' * 20000, "a" + "\n" * 200000 + "/b/",
+                     "x = /" + "a" * 240000, '"""\\"""' * 40000, "this.&x " * 30000, '"a"(' * 50000):
+            with self.subTest(text=text[:12]):
+                began = time.monotonic()
+                privacy_gate.slashy_strings(text)
+                self.remote(text)
+                privacy_gate.script_plugins(text, {}, "groovy")
+                privacy_gate.dependency_problems(text, {"\0libs"}, "groovy")
+                self.assertLess(time.monotonic() - began, 1.5, text[:12])
+
+    def test_a_null_cast_or_a_cast_check_before_secure_window_is_an_exit(self):
+        for body in ("val s = null as String", "val n = (null as String?)?.length!!", "val s = (null) as String",
+                     "check(false as Boolean)", "require(true as Boolean)", "check(!(1 is Int))", "kotlin.check(value = false as Boolean)",
+                     "while (true as Boolean) { }", "val l = listOf(null as String?)", "check(false\n    as Boolean)"):
+            with self.subTest(body=body):
+                self.assertIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+        for body in ("check(x as Boolean)", "check(flag is Boolean)", "val y = nullable as String?", "while (x as Boolean) { }",
+                     "val n = nullValue as String", "check(asked)", "check(isOn)"):
+            with self.subTest(body=body):
+                self.assertNotIn("must call SecureWindow()", " ".join(
+                    manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
