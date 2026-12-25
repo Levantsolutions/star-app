@@ -2381,3 +2381,83 @@ class D276Test(unittest.TestCase):
         self.assertEqual([2], self.lines(src))
         # L1: a literal-led value given to a format is judged whole (`"$id"` alone is safe).
         self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = String.format(\n "https://x/?name=%s",\n "$id" + c.name)\n}\n'))
+
+
+class D277Test(unittest.TestCase):
+    """D-277: the gates' items left by D-276; each with a person's value and an id twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def test_escaped_percent_is_a_format_slot(self):
+        # Item 1 (medium, on main, fail open): Kotlin reads `\u0025` (and `${"%"}`) in a literal as `%`.
+        for form in ('val u = String.format("https://x/?name=\\u0025s", c.%s)', 'val u = "https://x/?name=\\u0025s".format(c.%s)',
+                     'val u = String.format(\n "https://x/?name=\\u0025s", c.%s)', 'val u = format(\n "https://x/?name=\\u0025s", c.%s)',
+                     'val u = "https://x/?name=\\u0025s"\n        .format(c.%s)', 'val u = "https://x/?name=${"\\u0025"}s".format(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                if "${" not in form:  # a template of a literal in URL text is judged as a value (on main: fail closed)
+                    self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+        # A cut call too long to read, its slot written so: a finding unread.
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = format(\n "https://x/?name=\\u0025s", c.name, ' + "y" * 1600 + ')\n}\n'))
+
+    def test_cut_call_separator_past_the_bound(self):
+        # Item 2 (medium, on main, fail open): URL text more than CUT_CALL_MAX past a too-long or unclosed call's word.
+        far = '"' + "a" * 1600 + '?name=%s", c.name'
+        for form in ("val u = format(\n x, " + far, "val u = format(\n " + far + ", " + "y" * 100 + ")"):
+            with self.subTest(form=form[:24]):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form + "\n}\n"))
+        # No URL text in the call: none; a separator only after its close: none (the bound is the call's close).
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n "' + "a" * 1600 + '", c.name)\n}\n'))
+        self.assertEqual([], self.lines('fun f() = format(\n  x, ' + "y" * 1600 + ')\nval s = "https://x/?a=%s"\n'))
+        # Item 6: a `?` in code (`x?.y`) is no separator.
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = format(\n x?.y, ' + "z" * 1600 + ')\n    val p = 5 % 2\n}\n'))
+        long = "val u = format(\n" + "y" * 1600 + ' "?a=%s"\n'
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + long * 140 + "\n}\n")), 1.5)
+
+    def test_query_value_on_the_next_line(self):
+        # Item 3: `query = c` then `.name` is read as one line (fail closed); a `copy(` names a field.
+        self.assertEqual([2], self.lines("fun f(c: C) {\n    api.call(query = c\n        .name)\n}\n"))
+        self.assertEqual([2], self.lines("fun f(c: C) {\n    api.call(query = c\n        ?.name, b = 1)\n}\n"))
+        self.assertEqual([], self.lines("fun f(c: C) {\n    api.call(query = c\n        .id)\n}\n"))
+        self.assertEqual([], self.lines("fun f(c: C) {\n    x.copy(query = c\n        .name)\n}\n"))
+        # By the rule's intent: `"x="` with no `?` or `&` is no URL text, and the `query =` argument is `1` (D-277 row).
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = "x=" + g(query = 1, c.name)\n}\n'))
+
+    def test_quadratic_shapes_read_in_linear_time(self):
+        # Item 4 (speed, on main): each at about 230 KB.
+        n = 230000
+        for body in ('val u = "?' + '\\"' * (n // 2) + '=" + x', 'val u = "?' + '\\"' * (n // 2) + '=x" + y',
+                     'api.call(query = "' + '\\"' * (n // 2) + '")', 'val u = "' + '\\?' * (n // 2) + '"',
+                     'val u = "' + '${"?"}' * (n // 6) + '"',
+                     'val u = format(\n "?a=%s", ' + ("format(" * 200 + ")" * 200) * (n // 1400) + "\n)"):
+            with self.subTest(body=body[:16]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n    " + body + "\n}\n")), 1.5, body[:16])
+        # Still read: a value after a run of escaped quotes and its key.
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "?' + '\\"' * 50 + '=" + c.name\n}\n'))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    api.call(query = "a\\"' + '\\"' * 50 + 'b=" + c.name)\n}\n'))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = "' + '\\?' * 50 + '?name=${c.name}"\n}\n'))
+
+    def test_mutants_left_by_d276(self):
+        # Item 5: (h) skips a call opened inside one read whole (a mutant without it took 3.0 s).
+        text = "val u = format(\n" * 180 + '"?a=%s"' + ")" * 180 + "\n"
+        self.assertLess(least_time(lambda: gate.check_source("fun f() {\n" + text * (230000 // len(text)) + "}\n")), 1.5)
+        # (c) reads `format(` on the next line only after a dot ending this one.
+        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = "https://x/?name=%s"\n    format(c.name)\n}\n'))
+
+    def test_format_false_positives(self):
+        # Item 6 (fail closed before): literals joined to literals, and named arguments' names, are no values.
+        for form in ('val u = format("https://x/?a=%%s" + "&b=%%s", c.id, c.%s)', 'val u = "https://x/?a=%%s".format(args = c.%s)',
+                     'val u = format(format = "https://x/?a=%%s", c.%s)', 'val u = format(\n format = "https://x/?a=%%s", args = c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+        self.assertEqual([2], self.lines('fun f(c: C) {\n    val u = format("https://x/?a=%s" + c.name, c.id)\n}\n'))
+
+    def test_generic_format_and_declarations(self):
+        # Item 7: `format<T>(` is a call; a cut `fun format(` is none.
+        for form in ('val u = format<String>(\n "https://x/?name=%%s", c.%s)', 'val u = format<String>("https://x/?name=%%s", c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
+                self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
+        self.assertEqual([], self.lines('fun format(a: String = "https://x/?a=%s",\n  b: Int) = a\n'))
