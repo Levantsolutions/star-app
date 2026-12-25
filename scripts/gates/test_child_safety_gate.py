@@ -1948,7 +1948,8 @@ class D273Test(unittest.TestCase):
                 self.assertEqual([], self.lines("val u = " + form % "id" + "\n"), self.found("val u = " + form % "id" + "\n"))
         # Accepted, fail closed: text ending in `?` joined to a value is read as URL text.
         self.assertTrue(self.lines('val u = "Delete?" + c.name\n'))
-        for text in ('"?a" + ' + '("b" + ' * 20000, '"?a" + ' + '"b".plus(' * 20000, '"?a" + (' + "x" * 200000 + ")"):
+        for text in ('"?a" + ' + '("b" + ' * 20000, '"?a" + ' + '"b".plus(' * 20000, '"?a" + (' + "x" * 200000 + ")",
+                     '"?a" + ' + '"""x""" + ' * 20000, '"?a=" + ' + '"""' * 60000, '"?a" + ' + '""" + ' * 40000):
             with self.subTest(text=text[:12]):
                 began = time.monotonic()
                 gate.check_source("fun f() {\nval u = " + text + "\n}\n")

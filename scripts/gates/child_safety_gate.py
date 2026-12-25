@@ -1554,7 +1554,9 @@ def url_text_values(line: str, plain: str) -> list:
     return bad
 
 
-LITERAL_THEN_PLUS = re.compile(r'(?:"""[\s\S]*?"{3,}|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\')\s*\.\s*plus\s*\(')
+# One-line literals only (re-verifier 3: a raw string's lazy scan from every join was quadratic); a raw string before
+# `.plus(` is judged whole, fail closed.
+LITERAL_THEN_PLUS = re.compile(r'(?:"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\')\s*\.\s*plus\s*\(')
 WHOLE_LITERAL = re.compile(r'"""[\s\S]*"""|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'')
 
 
