@@ -2137,3 +2137,33 @@ class D274Test(unittest.TestCase):
             with self.subTest(mid=mid):
                 src = 'fun f() {\n    val u = load("https://x.org/a?page=$page") +\n        %s\n        + c.name\n}\n' % mid
                 self.assertIn(3, self.lines(src), self.found(src))
+
+    def test_mutants(self):
+        # Each kills a mutant of D-274's code that survived the tests above.
+        P = "URL query value that is not an id, a code, a date or a number: "
+        # URL text after the close that only a join or a dot at the line's end starts (not a start of its own).
+        src = 'fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "") + "https://x/?"\n    + SEP + c.name\n}\n'
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # A fresh chain is read from the URL text after the close, not from URL text inside the call.
+        src = ('fun f(c: C) {\n    val a = load(x, "https://x/?page=1" +\n    "?a=1") + "https://x/?id=1" +\n'
+               '    "https://x/?name=" +\n    c.name\n}\n')
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # A template opened before the URL text on its line is not read as URL text's template (as on main).
+        src = 'fun f(c: C) {\n    val t = "${load("https://x/?id=1") +\n    c.name}"\n}\n'
+        self.assertEqual([(2, P + "c.name")], self.found(src))
+        # (b) after a raw string's close and blanks; (d) with the key in brackets on the next line.
+        src = 'fun f(c: C) {\n    val u = """https://x/?name=\n"""   .plus(c.name)\n}\n'
+        self.assertEqual([(2, P + "c.name")], self.found(src))
+        src = 'fun f(c: C) {\n    val u = "https://x/?a=1" +\n    "&" +\n    ("name=" + c.name)\n}\n'
+        self.assertIn((3, P + "c.name"), self.found(src))
+        # The readers visit only the characters that matter: commas, braces, brackets and a leading join count.
+        self.assertEqual("a", gate.operand("a, b", "a, b", 0))
+        self.assertEqual("{ a + b }", gate.operand("{ a + b } + c", "{ a + b } + c", 0))
+        self.assertEqual("+x", gate.operand("+x + y", "+x + y", 0))
+        for plain in ("{ ) )", "[ ) )"):
+            self.assertEqual(4, gate.url_scope(plain, 0, (("call", None), 0))[0], plain)
+            self.assertEqual("group", gate.opener_kinds("f(" + plain[0], 0, 3)[0], plain)
+        self.assertTrue(gate.bad_url_value("c.nameId"))  # an id's spelling, a person's word in it
+        text = '"?a=" + x + "b=" + y'
+        self.assertEqual([text.index('"b=')], [m.start() for m in gate.matches_from(gate.APPENDED, '"', text, 5)])
+        self.assertIsNone(gate.QUERY_EQ.search("a>query = 1"))
