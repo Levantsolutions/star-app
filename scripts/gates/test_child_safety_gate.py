@@ -2361,3 +2361,11 @@ class D276Test(unittest.TestCase):
         text = 'fun f() = format(\n' + '    1,\n' * 300 + '  1)\nval s = "' + '\\u0026a" +\n "' * 17000 + '"\n'
         self.assertLess(least_time(lambda: gate.check_source(text)), 1.5)
         self.assertEqual([], self.lines('fun f() = format(\n  1,\n'))
+
+    def test_reverify_3(self):
+        # Medium: a slot whose key runs long past the bound (joins of literals) still makes the call a finding.
+        head = 'fun f(c: C) {\n    val u = format(\n        "'
+        for src in (head + "a" * 1400 + '?n" +\n' + '        "a" +\n' * 40 + '        "me=%s", c.name\n',
+                    head + "a" * 1400 + '?n"' + ' + "a"' * 60 + ' + "me=%s", c.name\n'):
+            with self.subTest(src=src[-40:]):
+                self.assertIn(2, self.lines(src))

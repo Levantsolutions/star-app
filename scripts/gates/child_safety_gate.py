@@ -2018,7 +2018,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
         if end is None or end - word > CUT_CALL_MAX:
             # The cold review (pre-existing, fail open): one unclosed or too long, with a format slot within a cut
             # call's bound, is a finding unread. Fail closed, a simple rule (re-verifier 2: a slot's key read on from
-            # every separator was quadratic): a URL separator within the bound, then a `%` within it or just past it.
+            # every separator was quadratic): a URL separator within the bound, then a `%` anywhere after it.
             # [sep_at], [pct_at]: the first after the last search's start, at or before [word] (calls come in text
             # order), so each stretch is searched once (re-verifier 1: no slot is cut by a window's end).
             if sep_at < word:
@@ -2027,7 +2027,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             if sep_at < word + CUT_CALL_MAX and pct_at < sep_at:
                 pct_at = code.find("%", sep_at)
                 pct_at = NEVER if pct_at < 0 else pct_at
-            if sep_at < word + CUT_CALL_MAX and pct_at < word + CUT_CALL_MAX + 256:
+            if sep_at < word + CUT_CALL_MAX and pct_at < NEVER:  # re-verifier 3: any `%` after it (a key has no bound)
                 out.append((bisect.bisect_right(line_starts_at, word), URL_PROBLEM.format(TOO_LONG)))
             continue
         read_to = end
