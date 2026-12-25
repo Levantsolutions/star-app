@@ -1828,6 +1828,8 @@ class D272Test(unittest.TestCase):
         self.assertIn(gate.UNKNOWN, gate.literal_text('("a") + ("b"'))
         self.assertEqual("ab", gate.literal_text('("a") + ("b")'))
         self.assertEqual(0, gate._outer_parens('("a") + ("b")'))
+        self.assertEqual(0, gate._outer_parens("((x)"))  # unbalanced: none taken off (a mutant survived without it)
+        self.assertEqual(1, gate._outer_parens("(f(x))"))
         self.assertEqual(2, gate._outer_parens('(("a") + ("b"))'.join("()")))
         began = time.monotonic()
         gate.literal_text("(" * 20000 + '"."' + ")" * 20000)
