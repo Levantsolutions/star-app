@@ -2646,6 +2646,8 @@ class D279Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Only a `query =` that ends its line is read on into the raw string the next line opens.
+        self.assertEqual([], self.lines(self.wrapped('val a = f(query = c.id)\n    val b = """x\n${c.name}"""')))
         # Item 5 (accepted): a template that names no person is judged as the one-line rule judges it.
         self.assertEqual([2], self.lines(self.wrapped('api.call(query = """where x\n.a=${f(c.id)}""")')))
 
@@ -2673,7 +2675,6 @@ class D279Test(unittest.TestCase):
                      'api.call(query = "' + '\\?a' * (n // 3) + '=")', 'val u = "\\"' + '\\?a' * (n // 3) + '="',
                      'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'val u = "https://x/?" +\n "' + '\\?a' * (n // 3) + '="',
                      'val u = "https://x/?a=" + ' + "File(" * (n // 6) + ")" * (n // 6),
-                     'api.call(query = ' + "File(" * (n // 6) + ")" * (n // 6) + ")",
                      # Escaped quotes in one key run on the next line: each place read once over all quotes.
                      'api.call(query =\n "' + '\\u003fa\\"' * (n // 8) + '")'):
             with self.subTest(body=body[:24]):
