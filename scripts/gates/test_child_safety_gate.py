@@ -2604,6 +2604,7 @@ class D279Test(unittest.TestCase):
                 self.assertEqual([], self.lines(self.wrapped(form)))
         # A word in the URL text on the line going on is its text's, not a value (`.plus("&name=")`).
         self.assertEqual([], self.lines(self.wrapped('val u = "https://x/?a=1"\n        .plus("&name=")\n        ?.plus(c.id)')))
+        self.assertEqual([], self.lines(self.wrapped('f(a, "x?name=".plus(c.id)\n        ?.let { "title" })')))
         # A `copy(`'s `query =` names a field (D-277).
         self.assertEqual([], self.lines(self.wrapped('x.copy(query = c\n        .name)')))
 
@@ -2688,3 +2689,16 @@ class D279Test(unittest.TestCase):
         breaks = [k for k, c in enumerate(text) if c == "\n"]
         self.assertEqual([text.find("\n", k) for k in range(len(text) + 1)],
                          [gate.next_break(breaks, k) for k in range(len(text) + 1)])
+
+    def test_new_readers_linear(self):
+        # Items 1 and 2: each line is read in one chain and one join at most (a chain of lines going on, a raw string
+        # over many lines with URL text on each), about 230 KB each.
+        n = 230000
+        for body in ('val u = load("https://x/?a=" + c.id\n' + '        ?: "https://x/?a=" + c.id\n' * (n // 34) + ")",
+                     'val u = load("""https://x/?a=x\n' + '?a=x\n' * (n // 5) + '""")',
+                     'api.call(query = """where x\n' + 'query = x\n' * (n // 10) + '""")',
+                     'val u = "https://x/?a=" + c.id\n' + '        .let { it }\n' * (n // 20)):
+            with self.subTest(body=body[:24]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5, body[:24])
+        # A join on the way is passed over, and the chain goes on after it.
+        self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?name=" + c.id +\n        c.id\n        ?: c.name)')))
