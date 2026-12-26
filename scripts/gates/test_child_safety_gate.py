@@ -3105,6 +3105,15 @@ class D281Test(unittest.TestCase):
                 found = self.found(self.wrapped(form % "name"))
                 self.assertTrue(any("c.name" in p for _, p in found), found)
 
+    def test_mutants_left_by_the_copy_change(self):
+        # D16's mutants on 7d70590: `(` leading the next line goes on in the join (`CONT_LEADS`), after `.plus` too.
+        form = 'val query = f(1)\n        .plus\n        ("a=${c.%s}")'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A join begun only on a string open at the line's end does not cover its lines (`sep_to`): main's line 3 kept.
+        form = 'load("""x?a\n        ?query=\n        .also { log(\n        ?.let { x: C -> x.name }\n        trimmed("""\n    )'
+        self.assertEqual([2, 3], self.lines(self.wrapped(form)))
+
     def test_moved_line_in_kotlin_that_lexes(self):
         # Item 8 (records): a nested `query =` call in a join is reported at the join's first line (main 1fb3f8c: line
         # 4): an allowance keyed by the line's text would no longer match it, so the gate fails closed.
