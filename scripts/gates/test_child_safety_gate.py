@@ -3032,6 +3032,11 @@ class D281Test(unittest.TestCase):
         form = 'b.copy("""x?a\n        x""" + query =\n        x.copy(query =\n        c.%s))'
         self.assertTrue(any("c.name" in p for _, p in self.found(self.wrapped(form % "name"))))
         self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+        # The third re-verifier (medium, introduced by item 5): a line inside a join begun on an open string with a URL
+        # separator starts its own join, as on main (line 3, the twin too: main reads the text `query =` as code).
+        form = 'load("""x?a\n        query = f(a,\n        note""" + c.%s)'
+        self.assertTrue(any("c.label" in p for n, p in self.found(self.wrapped(form % "label")) if n == 3))
+        self.assertEqual([3], self.lines(self.wrapped(form % "id")))
         # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
         self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
 
@@ -3077,7 +3082,11 @@ class D281Test(unittest.TestCase):
                      'b.copy("""x?a\n' + '        x""" + query =\n        """y\n' * (n // 35) + '        """)',
                      'load("""https://x/p?a\n        """ +\n' + '        a +\n' * (n // 12) + '        b)',
                      'b.copy(query = a +\n' + '        query\n        = x.copy(query = a +\n' * (n // 45) + '        c.id'
-                     + ')' * (n // 45) + ')'):
+                     + ')' * (n // 45) + ')',
+                     # The third re-verifier's fix: `query =` lines, and strings closed and opened again, inside one
+                     # open string's join.
+                     'load("""x?a\n' + '        query = f(a,\n' * (n // 22) + '        note""" + c.id)',
+                     'load("""x?a\n' + '        y""" + """z?a\n' * (n // 30) + '        note""" + c.id)'):
             with self.subTest(body=body[:40]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5, body[:40])
 

@@ -2465,7 +2465,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
     Each is reported at the first line. Each line is read in one chain and one join at most (linear)."""
     out, total = [], len(code_lines)
     open_at_end = [q % 2 == 1 for q in itertools.accumulate(p.count('"') for p in plain_lines)]
-    chained = joined_to = opened_to = -1
+    chained = joined_to = opened_to = sep_to = -1
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines)):
         if n <= chained and "query" not in line and (n <= joined_to or not open_at_end[n]):
             continue  # read in a chain already, and no join starts here: passed at once (the liaison: a timing margin)
@@ -2575,7 +2575,11 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         # D-281 (the second re-verifier, medium): the line that ends an earlier join, if a join starts on it, starts
         # its own, as on main (`query` then `= x.copy(query =` then `c.name))`; `"""x?a` then `x""" + query =` then
         # `x.copy(query =` then `c.name))`): only this line is read twice (linear).
-        if n <= joined_to and not own or not ((chains or in_copy) and open_at_end[n] or open_sep or query_end):
+        # D-281 (the third re-verifier, medium): a join begun only on an open string with a URL separator (item 5) does
+        # not cover its lines: one inside it starts its own join, as on main (`load("""x?a` then `query = f(a,` then
+        # `note""" + c.label)`); no second such join starts inside it (`sep_to`), so each line is read twice at most.
+        sep_only = not ((chains or in_copy) and open_at_end[n] or query_end)
+        if n <= joined_to and not own or sep_only and (not open_sep or n <= sep_to):
             continue
         m = n
         parts, parts_plain = [[line]], [[line_plain]]  # each part's pieces, joined once (the cold review, medium)
@@ -2593,7 +2597,10 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             m = k
             parts.append([code_lines[m]])
             parts_plain.append([plain_lines[m]])
-        joined_to = m
+        if sep_only:
+            sep_to = m
+        else:
+            joined_to = m
         joined, joined_plain = " ".join(map("".join, parts)), " ".join(map("".join, parts_plain))
         out += [(n + 1, p) for p in url_query_problems(joined, joined_plain)]
     return out
