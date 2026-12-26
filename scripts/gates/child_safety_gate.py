@@ -2409,14 +2409,14 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         chains = starts or in_copy and any(not in_copy(q.end()) for q in QUERY_EQ.finditer(line))
         if not (chains or query_word):
             continue
-        m, m_at, before = n, None, n
+        m, m_at = n, None
         while chains and m > chained:  # (1)
             k = nexts[m + 1] if m + 1 < total else None
             if k is None:
                 break
             last = plain_lines[m].rstrip()[-1:]  # each `*_ENDS` pattern ends with one of these (searched only then)
             if last == "+":  # a join ending the line: passed over at once (the liaison: a timing margin)
-                m, m_at, before = k, None, m
+                m, m_at = k, None
                 continue
             ends = last in ".:(" and GOES_ON_ENDS.search(plain_lines[m])
             opened = last in "{[>" and OPENS_AT_END.search(plain_lines[m])
@@ -2434,18 +2434,18 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                 o = opened.start() if m_at is None else m_at
                 text = code_lines[m][o:].rstrip() + " " + code_lines[k][lead_k:]
                 text_plain = plain_lines[m][o:].rstrip() + " " + plain_lines[k][lead_k:]
-                at, alt = 0, plain_lines[m][o:].lstrip().startswith("?:") and name_ends(plain_lines[before])
+                at = 0  # after `?:`, this line's own value (`run {`, `c[`) was judged already (an alternative)
             elif not join:
                 alt = (plain_lines[k].lstrip().startswith("?:") and name_ends(plain_lines[m])) or \
                     (lead is ends and plain_lines[m].rstrip().endswith("?:") and name_ends(plain_lines[m]))
             value = "" if join else argument(text, text_plain, at) or text.strip()
             # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
             # D-280 (item 5): an alternative for a value still open is judged as the one-line rule judges it.
-            if value and (alt or PERSONAL.search(value)) and bad_url_value(value.removeprefix("?:").strip()):
+            if value and (alt or PERSONAL.search(value)) and bad_url_value(value):
                 out.append((n + 1, URL_PROBLEM.format(value)))
             if lead is opened and lead.re is not GOES_ON_LEADS:
                 break  # the chain ends at the body's or key's line, which starts its own, as on main
-            m, m_at, before = k, (None if join else at if lead.re is GOES_ON_LEADS else lead_k), m
+            m, m_at = k, (None if join else at if lead.re is GOES_ON_LEADS else lead_k)
         chained = max(chained, m)
         k = nexts[n + 1] if n + 1 < total else None
         # The cold review: `query =` ending the line, its raw string opened on the next (`api.call(query =` then

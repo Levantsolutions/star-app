@@ -2834,3 +2834,17 @@ class D280Test(unittest.TestCase):
                      'val u = "https://x/?a=" + c.id\n        ?.let { x' + ", x" * (n // 3) + " ->\n        c.id }"):
             with self.subTest(body=body[:40]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5, body[:40])
+
+    def test_mutants(self):
+        # The chain ends at a body's line, which starts its own chain: a later line's finding keeps main's line.
+        self.assertEqual([2, 5], self.lines(self.wrapped(
+            'f(a, "x${"?"}name=".plus(c.name)\n        ?: run {\n        c.label }\n        .plus("&q=")\n        ?: c.title)')))
+        self.assertEqual([3], self.lines(self.wrapped(
+            'val u = load("https://x/p?id=" + c.id)?.let {\n        load("https://x/p&a=" + c.id)\n            ?: c.title }')))
+        # A `query =` argument's join does not run on into a lambda's body (its statements are read on their own).
+        self.assertEqual([5], self.lines(self.wrapped(
+            'api.call(query =\n        f(c.id))\n        .also {\n        api.call(query = """where x\n        .a=${c.id.trim()}""")\n    }')))
+        # An alternative after `as String ?:` ending the line.
+        self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=" + c.id\n        as String ?:\n        c.label)')))
+        # The body is read from the opener, not from the line's start (its URL text's key is no value).
+        self.assertEqual([], self.lines(self.wrapped('load("https://x/p?name=" + c.id).let {\n        c.id }')))
