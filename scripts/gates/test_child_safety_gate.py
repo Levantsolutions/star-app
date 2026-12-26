@@ -2984,6 +2984,22 @@ class D281Test(unittest.TestCase):
         self.assertEqual([2], self.lines(self.wrapped(form)))
         self.assertEqual([2], self.lines(self.one_line(form)))
 
+    def test_mutants(self):
+        # A join ending a line opens the value again (`"...${c.id}" +` then `c.id` then `?: c.label`), as on one line.
+        form = 'load("https://x/p?id=${c.id}" +\n        c.id\n        ?: c.label)'
+        self.assertEqual([2], self.lines(self.wrapped(form)))
+        self.assertEqual([2], self.lines(self.one_line(form)))
+        # The raw string's next line read from its first character (its indentation is not part of the key).
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =x y z $name""")')))
+        # `.plus(` with no `+` on the line: the appended value is still read.
+        self.assertEqual([2], self.lines(self.wrapped('api.call(query = "a=".plus(c.label))')))
+        # The body joined once over many lines, and a raw string's lines: linear (the cold review, high and medium).
+        n = 230000
+        for body in ('load("https://x/p?id=" + c.id.let {\n        c\n' + "        .a\n" * (n // 11) + "        })",
+                     'load("""https://x/p?a\n' + "a\n" * (n // 2) + '""")'):
+            with self.subTest(body=body[:30]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5)
+
     def test_moved_line_in_kotlin_that_lexes(self):
         # Item 8 (records): a nested `query =` call in a join is reported at the join's first line (main 1fb3f8c: line
         # 4): an allowance keyed by the line's text would no longer match it, so the gate fails closed.

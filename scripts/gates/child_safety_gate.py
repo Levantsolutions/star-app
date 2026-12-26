@@ -2499,12 +2499,16 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                 text_plain = plain_lines[m][o:].rstrip() + " " + plain_lines[k][lead_k:]
                 # D-281 (item 6): a body going on over lines (`c` then `.name }`) read on with it, each line once.
                 # Not past a body line with URL text of its own: it starts its own chain, as on main.
+                more, more_plain = [], []
                 j, own = k, (url_text_starts(code_lines[k], plain_lines[k]) if line_starts is None else line_starts[k])
                 while k > opened_to and not own and j + 1 < total and nexts[j + 1] is not None and \
                         GOES_ON_LEADS.match(plain_lines[nexts[j + 1]]):
                     j = nexts[j + 1]
                     lead_j = len(code_lines[j]) - len(code_lines[j].lstrip())
-                    text, text_plain = text + " " + code_lines[j][lead_j:], text_plain + " " + plain_lines[j][lead_j:]
+                    more.append(code_lines[j][lead_j:])
+                    more_plain.append(plain_lines[j][lead_j:])
+                if more:  # joined once (the cold review, high: a copy per line was quadratic)
+                    text, text_plain = " ".join([text] + more), " ".join([text_plain] + more_plain)
                 opened_to = max(opened_to, j)
                 at = 0  # after `?:`, this line's own value (`run {`, `c[`) was judged already (an alternative)
                 # D-281 (item 1): a URL value still open is judged as the one-line rule judges it (`.let {` then
@@ -2544,26 +2548,25 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                 CONT_ENDS.search(line_plain) or CONT_LEADS.match(plain_lines[k])))
         if n <= joined_to or not ((chains or in_copy) and open_at_end[n] or open_sep or query_end):
             continue
-        m, crossed = n, False
-        parts, parts_plain = [line], [line_plain]
+        m = n
+        parts, parts_plain = [[line]], [[line_plain]]  # each part's pieces, joined once (the cold review, medium)
         while m + 1 < total:  # (2)
             if open_at_end[m]:
                 # D-281 (item 5): a string open over the break joined with no space, as one line holds it.
-                m, crossed = m + 1, True
+                m += 1
                 lead_m = len(code_lines[m]) - len(code_lines[m].lstrip())
-                parts[-1], parts_plain[-1] = parts[-1] + code_lines[m][lead_m:], parts_plain[-1] + plain_lines[m][lead_m:]
+                parts[-1].append(code_lines[m][lead_m:])
+                parts_plain[-1].append(plain_lines[m][lead_m:])
                 continue
             k = nexts[m + 1] if query_end else None
             if k is None or not (m == n or CONT_ENDS.search(plain_lines[m]) or CONT_LEADS.match(plain_lines[k])):
                 break
             m = k
-            parts.append(code_lines[m])
-            parts_plain.append(plain_lines[m])
+            parts.append([code_lines[m]])
+            parts_plain.append([plain_lines[m]])
         joined_to = m
-        joined, joined_plain = " ".join(parts), " ".join(parts_plain)
-        # D-281 (item 10): URL text is read over the lines of a join only where a string crosses a break; elsewhere
-        # each line's own reading and (g) read it, and the join's `query =` readers alone are run (no line read twice).
-        out += [(n + 1, p) for p in url_query_problems(joined, joined_plain, None if crossed else [])]
+        joined, joined_plain = " ".join(map("".join, parts)), " ".join(map("".join, parts_plain))
+        out += [(n + 1, p) for p in url_query_problems(joined, joined_plain)]
     return out
 
 
