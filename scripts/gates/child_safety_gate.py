@@ -2575,21 +2575,29 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         # D-281 (the second re-verifier, medium): the line that ends an earlier join, if a join starts on it, starts
         # its own, as on main (`query` then `= x.copy(query =` then `c.name))`; `"""x?a` then `x""" + query =` then
         # `x.copy(query =` then `c.name))`): only this line is read twice (linear).
-        # D-281 (the third re-verifier, medium): a join begun only on an open string with a URL separator (item 5) does
-        # not cover its lines: one inside it starts its own join, as on main (`load("""x?a` then `query = f(a,` then
-        # `note""" + c.label)`); no second such join starts inside it (`sep_to`), so each line is read twice at most.
-        sep_only = not ((chains or in_copy) and open_at_end[n] or query_end)
-        if n <= joined_to and not own or sep_only and (not open_sep or n <= sep_to):
+        # D-281 (the third re-verifier, medium): a join begun only on a string open at the line's end (no `query =`
+        # going on) does not cover its lines: one inside it starts its own join, as on main (`load("""x?a` then
+        # `query = f(a,` then `note""" + c.label)`; `b.copy(query = """` then `?query=` then `"""+` then
+        # `c.name)`); no second such join starts inside it (`sep_to`), so each line is read twice at most.
+        sep_only = not query_end
+        if not ((chains or in_copy) and open_at_end[n] or open_sep or query_end) or n <= joined_to and not own or \
+                sep_only and n <= sep_to:
             continue
         m = n
         parts, parts_plain = [[line]], [[line_plain]]  # each part's pieces, joined once (the cold review, medium)
         while m + 1 < total:  # (2)
             if open_at_end[m]:
-                # D-281 (item 5): a string open over the break joined with no space, as one line holds it.
+                # D-281 (item 5): a string open over the break, cut before its `=`, joined with no space, as one line
+                # holds it (`?a` then `=$name`); any other break with a space, as main joins it (the whole-diff
+                # review, medium: the break is a character of the string, and `$label` then `Id` is no `$labelId`).
                 m += 1
                 lead_m = len(code_lines[m]) - len(code_lines[m].lstrip())
-                parts[-1].append(code_lines[m][lead_m:])
-                parts_plain[-1].append(plain_lines[m][lead_m:])
+                if code_lines[m].startswith("=", lead_m) and not parts[-1][-1].rstrip().endswith("="):
+                    parts[-1].append(code_lines[m][lead_m:])
+                    parts_plain[-1].append(plain_lines[m][lead_m:])
+                else:
+                    parts.append([code_lines[m]])
+                    parts_plain.append([plain_lines[m]])
                 continue
             k = nexts[m + 1] if query_end or open_sep else None
             if k is None or not (m == n or CONT_ENDS.search(plain_lines[m]) or CONT_LEADS.match(plain_lines[k])):

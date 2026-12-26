@@ -3027,16 +3027,33 @@ class D281Test(unittest.TestCase):
                 self.assertIn(2, [n for n, _ in found])
                 self.assertTrue(any("c.name" in p for _, p in found), found)
                 self.assertFalse(any("c.id" in p for _, p in self.found(self.wrapped(form % "id"))))
-        # A raw string closed at a line's start, then `+ query =`: the twin's line 2 is a finding, as on 1275951 (item
-        # 5's open-string join reads `x""" + query =` on: fail closed, and not Kotlin that compiles).
+        # A raw string closed at a line's start, then `+ query =`: the twin is clean, as on main (a break with no `=`
+        # after it is joined with a space).
         form = 'b.copy("""x?a\n        x""" + query =\n        x.copy(query =\n        c.%s))'
         self.assertTrue(any("c.name" in p for _, p in self.found(self.wrapped(form % "name"))))
-        self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # The third re-verifier (medium, introduced by item 5): a line inside a join begun on an open string with a URL
-        # separator starts its own join, as on main (line 3, the twin too: main reads the text `query =` as code).
+        # separator is read, the value reported (main: line 3, reading the text `query =` as code, the twin too; the
+        # head: line 2, the open string read whole, as one line is). And a `?query=` line inside a `copy(`'s open raw
+        # string starts its own join, as on main, so the value appended after the string's close is named.
         form = 'load("""x?a\n        query = f(a,\n        note""" + c.%s)'
-        self.assertTrue(any("c.label" in p for n, p in self.found(self.wrapped(form % "label")) if n == 3))
-        self.assertEqual([3], self.lines(self.wrapped(form % "id")))
+        self.assertTrue(any("c.label" in p for _, p in self.found(self.wrapped(form % "label"))))
+        self.assertTrue(self.lines(self.wrapped(form % "id")))
+        for form in ('load(query("""\n        ?query=\n        """+\n        c.%s))',
+                     'b.copy(query = """\n        ?query=\n        """+\n        c.%s)'):
+            with self.subTest(form=form):
+                self.assertTrue(any("c.name" in p for n, p in self.found(self.wrapped(form % "name")) if n == 3))
+                self.assertFalse(any("c.id" in p for _, p in self.found(self.wrapped(form % "id"))))
+        # The whole-diff review (medium, introduced by item 5): a break joined with no space only before an `=`; a
+        # template glued to the next line (`$label` then `Id`) is no id.
+        for form in ('api.call(query = """where x\n        .a=$%s\n        Id""")',
+                     'api.call(query = trimmed("""\n        where a = 1\n        and b = $%s\n        _id = 2"""))',
+                     'load("""https://x/p?a=1&\n        b=$%s\n        Id""")'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =$name""")')))
+        self.assertEqual([], self.lines(self.wrapped('load("""https://x/p?a\n        =$id""")')))
         # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
         self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
 
