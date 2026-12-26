@@ -1482,6 +1482,17 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
+    out += url_query_problems(line, plain, starts)
+    for m in PATH_ID.finditer(line) if "pathId" in line else ():
+        if bad_url_value(m.group(1).strip()):
+            out.append(f"URL path value that is not an id: {m.group(1).strip()}")
+    return sorted(set(out))
+
+
+def url_query_problems(line: str, plain: str, starts: list | None = None) -> list:
+    """`check_line`'s URL query readers alone (D-280: a joined line is read by these, not by the sink readers, which
+    read each line and each cut call already: the cold review, a `query =` joined over 17,700 `File(` lines)."""
+    out = []
     in_copy, read_to, first = copy_args(plain), -1, None
     for m in QUERY_EQ.finditer(line) if "query" in line else ():  # D-278 (item 2): each pattern needs its word
         bad = []
@@ -1497,10 +1508,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
         out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
-    for m in PATH_ID.finditer(line) if "pathId" in line else ():
-        if bad_url_value(m.group(1).strip()):
-            out.append(f"URL path value that is not an id: {m.group(1).strip()}")
-    return sorted(set(out))
+    return out
 
 
 def next_break(breaks: list, pos: int) -> int:
@@ -2377,10 +2385,11 @@ def name_ends(plain: str) -> bool:
     end = end[:-2].rstrip() if end.endswith("?:") else end
     return end[-1:].isalnum() or end[-1:] in "_`"
 # D-280 (items 2, 3, 4): a `query =` ending its line (or `query` with `=` leading the next) is read joined to the lines
-# its argument goes on over: a line ending with `(`, `[`, a join, a dot or `?:`, or the next leading with one of these.
+# its argument goes on over: a line ending with `(`, `[`, `=`, a join, a dot or `?:`, or the next leading with one of these.
 QUERY_WORD_AT_END = re.compile(r"(?<![!=<>])\bquery\s*$")
 EQ_LEADS = re.compile(r"\s*=(?![=>])")
-CONT_ENDS = re.compile(r"(?:[(\[+.]|\?:)\s*$")  # not `{`: a lambda's body is statements, each read on its own
+# Not `{`: a lambda's body is statements, each read on its own. `=` too: a nested `query =` (the cold review, high).
+CONT_ENDS = re.compile(r"(?:[(\[+.=]|\?:)\s*$")
 
 
 def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | None, nexts: list) -> list:
@@ -2435,7 +2444,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                 text = code_lines[m][o:].rstrip() + " " + code_lines[k][lead_k:]
                 text_plain = plain_lines[m][o:].rstrip() + " " + plain_lines[k][lead_k:]
                 at = 0  # after `?:`, this line's own value (`run {`, `c[`) was judged already (an alternative)
-            elif not join:
+            elif not join and starts:  # a `query =` value is judged by a person's word, on one line too
                 alt = (plain_lines[k].lstrip().startswith("?:") and name_ends(plain_lines[m])) or \
                     (lead is ends and plain_lines[m].rstrip().endswith("?:") and name_ends(plain_lines[m]))
             value = "" if join else argument(text, text_plain, at) or text.strip()
@@ -2465,7 +2474,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             m = k
         joined_to = m
         joined, joined_plain = " ".join(code_lines[n:m + 1]), " ".join(plain_lines[n:m + 1])
-        out += [(n + 1, p) for p in check_line(joined, joined_plain) if p.startswith("URL query value")]
+        out += [(n + 1, p) for p in url_query_problems(joined, joined_plain)]
     return out
 
 

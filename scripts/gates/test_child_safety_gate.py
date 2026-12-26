@@ -2848,3 +2848,24 @@ class D280Test(unittest.TestCase):
         self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=" + c.id\n        as String ?:\n        c.label)')))
         # The body is read from the opener, not from the line's start (its URL text's key is no value).
         self.assertEqual([], self.lines(self.wrapped('load("https://x/p?name=" + c.id).let {\n        c.id }')))
+
+    def test_cold_review(self):
+        # High (introduced, fixed): a nested `query =` whose raw string opens on the next line is still read.
+        for form in ('val r = load(query =\n        api.call(query =\n        """where x\n        .a=${c.%s}"""))',
+                     'val query =\n        api.call(query =\n        """where x\n        a=${c.%s}""")',
+                     'load(query =\n        wrap(\n        api.call(query =\n        """where x\n        .a=${c.%s}""")))',
+                     's.copy(query\n        = api.call(query =\n        """where x\n        .a=${c.%s}"""))'):
+            with self.subTest(form=form):
+                self.assertTrue(self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Low (introduced, fixed): an alternative in a `query =` value is judged by a person's word, as on one line.
+        for form in ('api.call(query = c.id ?:\n        c["id"])', 'val query = it.id ?:\n        c["id"]',
+                     'val query = c.id\n        ?:\n        c["id"]'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+                self.assertEqual([], self.lines(self.wrapped(form.replace("\n        ", " "))))
+        # Medium (introduced, fixed: timing): a `query =` joined over many `File(` lines is read by the URL readers
+        # alone, the sink readers having read each line; about 230 KB.
+        n = 230000
+        body = "api.call(query =\n" + "        java.io.File(\n" * (n // 21) + '        "x"' + ")" * (n // 21) + ")"
+        self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5)
