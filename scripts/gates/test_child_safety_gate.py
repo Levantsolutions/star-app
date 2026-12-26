@@ -3061,11 +3061,24 @@ class D281Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "label")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
-        # Accepted (fail open against main's cut form only): a copy's field cut as `x.copy` then `(query =` inside an
-        # earlier copy join is no URL value, as the one-line form reads it (main reports `y.copy(query = c.name)`).
+        # Accepted by the liaison (a false-positive change against main's cut form only): a copy's field cut as `x.copy`
+        # then `(query =` inside an earlier copy join is no URL value, as the one-line form reads it (main reports line 2
+        # and line 4, `y.copy(query = c.name`; the head line 2 only). The one-line form is clean on both trees, because
+        # a `copy` call's named argument is a field, and the file still fails at line 2.
         form = 'b.copy(query = a +\n        x.copy\n        (query =\n        y.copy(query =\n        c.%s)))'
         self.assertEqual([2], self.lines(self.wrapped(form % "name")))
         self.assertEqual([], self.lines(self.one_line(form % "name")))
+        # D16's mutants: each part of c33579d's rule opens the value again on its own (a quote, a `+`, a `plus`), fail
+        # closed; `.let` then `{` on the next line is an opener (`OPENS_NEXT`); a lambda body joined on after a
+        # `query =` value stays clean, as on one line.
+        for form in ('load("https://x/p?id=${c.id}"\n        .get("x").id\n        ?: c.%s)',
+                     'load("https://x/p?id=${c.id}"\n        .get(a + c.id).id\n        ?: c.%s)',
+                     'load("https://x/p?id=${c.id}"\n        .get(a.plus(c.id)).id\n        ?: c.%s)',
+                     'load("https://x/p?id=" + c.id)\n        .let\n        { it + c.%s }'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        self.assertEqual([], self.lines(self.wrapped('api.call(query = c.id\n        .let {\n        it + c.label })')))
         # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
         self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
 
