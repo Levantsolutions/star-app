@@ -2383,14 +2383,18 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             join = JOIN_LEADS_LINE.match(plain_lines[k]) or JOIN_ENDS_LINE.search(plain_lines[m])
             at = lead.end() if lead.re is GOES_ON_LEADS else len(code_lines[k]) - len(code_lines[k].lstrip())
             value = "" if join else argument(code_lines[k], plain_lines[k], at) or code_lines[k].strip()
-            # Its code only: a word in its text (`.plus("&name=")`) is the URL text's, read where it is.
-            if value and PERSONAL.search(argument(plain_lines[k], plain_lines[k], at)) and bad_url_value(value):
+            # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
+            if value and PERSONAL.search(value) and bad_url_value(value):
                 out.append((n + 1, URL_PROBLEM.format(value)))
             m = k
         chained = max(chained, m)
-        if n <= joined_to or not open_at_end[n]:
+        k = nexts[n + 1] if n + 1 < total else None
+        # The cold review: `query =` ending the line, its raw string opened on the next (`api.call(query =` then
+        # `\"\"\"where x`), is read from this line.
+        opens_next = k is not None and open_at_end[k] and not open_at_end[n] and "query" in line and QUERY_AT_END.search(line)
+        if n <= joined_to or not (open_at_end[n] or opens_next):
             continue
-        m = n
+        m = k if opens_next else n
         while m + 1 < total and open_at_end[m]:  # (2)
             m += 1
         joined_to = m

@@ -2594,7 +2594,9 @@ class D279Test(unittest.TestCase):
                      'load("https://x/p?name=" + c.id\n        ?.takeIf { true } ?: c.%s)',
                      'load("https://x/p\\u003fquery=" + c.id\n        ?: c.%s)',
                      'f(a, "x?name=".plus(c.id)\n        ?: c.%s)', 'load("https://x/p?name=" + c.id ?:\n        c.%s)',
-                     'load("https://x/p?name=" + c.id\n        ?.takeIf { true }\n        ?: c.%s)'):
+                     'load("https://x/p?name=" + c.id\n        ?.takeIf { true }\n        ?: c.%s)',
+                     # What goes on is read to its argument's end, not to its first join.
+                     'load("https://x/p?name=" + c.id\n        ?: c.id + c.%s)', 'f(a, "x?name=".plus(c.id)\n        ?: c.id + c.%s)'):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
         # The `c.id` twin is clean where the one-line rule leaves it clean.
@@ -2604,7 +2606,11 @@ class D279Test(unittest.TestCase):
                 self.assertEqual([], self.lines(self.wrapped(form)))
         # A word in the URL text on the line going on is its text's, not a value (`.plus("&name=")`).
         self.assertEqual([], self.lines(self.wrapped('val u = "https://x/?a=1"\n        .plus("&name=")\n        ?.plus(c.id)')))
-        self.assertEqual([], self.lines(self.wrapped('f(a, "x?name=".plus(c.id)\n        ?.let { "title" })')))
+        # The cold review: a key written as text is read too (fail closed).
+        for form in ('load("https://x/p?name=" + c.id\n        ?: c["%s"])', 'load("https://x/p?name=" + c.id\n        ?: c.get("%s"))'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # A `copy(`'s `query =` names a field (D-277).
         self.assertEqual([], self.lines(self.wrapped('x.copy(query = c\n        .name)')))
 
@@ -2634,7 +2640,9 @@ class D279Test(unittest.TestCase):
         for form in ('api.call(query = """where x\n.a=${c.%s}""")', 'load("""https://x/p?a=x\n${c.%s}""")',
                      'api.call(query = """where query = x\n.a\n.b=${c.%s}""")', 'load("""https://x/p?a=x\n// c\n${c.%s}""")',
                      'api.call(query = """where x\n""" + c.%s)', 'load("""https://x/p?a=x\n\n\n${c.%s}""")',
-                     'api.call(query = """where x\n.a\n""" + c.%s)'):
+                     'api.call(query = """where x\n.a\n""" + c.%s)',
+                     # The cold review: `query =` ends its line, the raw string opens on the next.
+                     'api.call(query =\n"""where x\n.a=${c.%s}""")'):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
@@ -2665,7 +2673,9 @@ class D279Test(unittest.TestCase):
                      'api.call(query = "' + '\\?a' * (n // 3) + '=")', 'val u = "\\"' + '\\?a' * (n // 3) + '="',
                      'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'val u = "https://x/?" +\n "' + '\\?a' * (n // 3) + '="',
                      'val u = "https://x/?a=" + ' + "File(" * (n // 6) + ")" * (n // 6),
-                     'api.call(query = ' + "File(" * (n // 6) + ")" * (n // 6) + ")"):
+                     'api.call(query = ' + "File(" * (n // 6) + ")" * (n // 6) + ")",
+                     # Escaped quotes in one key run on the next line: each place read once over all quotes.
+                     'api.call(query =\n "' + '\\u003fa\\"' * (n // 8) + '")'):
             with self.subTest(body=body[:24]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f() {\n    " + body + "\n}\n")), 1.5, body[:24])
         # Still read: a value after such a run and its key.
