@@ -2760,11 +2760,11 @@ class D280Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
-        # A `copy(`'s `query =` names a field; `query ==` is a comparison. D-281 (item 2): a template in the text after
-        # a `copy(`'s `query =` is judged, as the one-line form judges it (`s.copy(query = trimmed("""...${c.name}"""))`).
-        self.assertEqual([2], self.lines(self.wrapped('s.copy(query =\n        trimmed(\n        """where a=${c.name}"""))')))
+        # A `copy(`'s `query =` names a field; `query ==` is a comparison. D-281 (item 2): the cut `copy(` form taken
+        # back to main's reading (the liaison's re-verifier, high, below): clean, while the one-line form is judged
+        # (`s.copy(query = trimmed("""...${c.name}"""))`: fail open, as on main; left for D-282).
         self.assertEqual([2], self.lines(self.wrapped('s.copy(query = trimmed("""where a=${c.name}"""))')))
-        for form in ('s.copy(query\n        = c.name)',
+        for form in ('s.copy(query =\n        trimmed(\n        """where a=${c.name}"""))', 's.copy(query\n        = c.name)',
                      'val b = query\n        == c.name'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
@@ -2922,14 +2922,18 @@ class D281Test(unittest.TestCase):
         self.assertEqual([], self.lines(self.one_line('load("https://x/p?id=" + c.id)\n        .let {\n        c.label }')))
 
     def test_query_call_opened_on_its_line(self):
-        # Item 2 (medium, on main, fail open): the call opened on the `query =` line, its string on the next. A
-        # `copy(`'s too: its text's templates are judged on one line, so here (fail closed).
-        for form in ('api.call(query = trimmed(\n        """where a=${c.%s}"""))', 'api.call(query = trimmed(\n        "a=${c.%s}"))',
-                     's.copy(query = trimmed(\n        """where a=${c.%s}"""))', 's.copy(query =\n        trimmed(\n        """where a=${c.%s}"""))',
-                     's.copy(query = """where x\n        a=${c.%s}""")'):
+        # Item 2 (medium, on main, fail open): the call opened on the `query =` line, its string on the next.
+        for form in ('api.call(query = trimmed(\n        """where a=${c.%s}"""))', 'api.call(query = trimmed(\n        "a=${c.%s}"))'):
             with self.subTest(form=form):
                 self.agree(form)
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A `copy(`'s: taken back to main's reading (the liaison's re-verifier, high): clean as on main, while the
+        # one-line form is judged (fail open, as on main; left for D-282).
+        for form in ('s.copy(query = trimmed(\n        """where a=${c.%s}"""))', 's.copy(query =\n        trimmed(\n        """where a=${c.%s}"""))',
+                     's.copy(query = """where x\n        a=${c.%s}""")'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([2], self.lines(self.one_line(form % "name")))
 
     def test_comma_and_call_paren_in_the_join(self):
         # Items 3 and 4 (medium, on main, fail open): a line ending in a comma inside the join; the call's `(` leading
@@ -3061,12 +3065,10 @@ class D281Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "label")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
-        # Accepted by the liaison (a false-positive change against main's cut form only): a copy's field cut as `x.copy`
-        # then `(query =` inside an earlier copy join is no URL value, as the one-line form reads it (main reports line 2
-        # and line 4, `y.copy(query = c.name`; the head line 2 only). The one-line form is clean on both trees, because
-        # a `copy` call's named argument is a field, and the file still fails at line 2.
+        # A copy's field cut as `x.copy` then `(query =` inside an earlier copy join: main's lines 2 and 4 (once accepted
+        # by the liaison as line 2 alone; back to main's reading with item 2's `copy(` part). The one-line form is clean.
         form = 'b.copy(query = a +\n        x.copy\n        (query =\n        y.copy(query =\n        c.%s)))'
-        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([2, 4], self.lines(self.wrapped(form % "name")))
         self.assertEqual([], self.lines(self.one_line(form % "name")))
         # D16's mutants: each part of c33579d's rule opens the value again on its own (a quote, a `+`, a `plus`), fail
         # closed; `.let` then `{` on the next line is an opener (`OPENS_NEXT`); a lambda body joined on after a
@@ -3081,6 +3083,27 @@ class D281Test(unittest.TestCase):
         self.assertEqual([], self.lines(self.wrapped('api.call(query = c.id\n        .let {\n        it + c.label })')))
         # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
         self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
+
+    def test_cut_copy_query_read_as_main(self):
+        # The liaison's re-verifier (high, introduced by item 2's `copy(` part): `b.copy(query =` cut over lines with a
+        # nested copy's `query =` dropped main's line 4 and the file passed. Back to main's reading: line 4, the `c.id`
+        # twin clean, the one-line form clean (a `copy`'s named argument is a field).
+        seconds = ("x.copy(\n        query =", "x.copy\n        (query =", "x.copy(a = 1,\n        query =")
+        values = ("c.%s", "c.%s + c.id", "trimmed(\n        c.%s)")
+        for second, value in itertools.product(seconds, values):
+            form = "val u = b.copy(query =\n        " + second + "\n        y.copy(query =\n        " + value + ")))"
+            with self.subTest(form=form):
+                self.assertEqual([4], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+                self.assertEqual([], self.lines(self.one_line(form % "name")))
+        # Its siblings joined on with `+`: the file fails, and the person's value is named (at main's line, or at the
+        # first line of the join it is in, as on 9f1a813).
+        for start, mid, second, value in itertools.product(("b.copy(query = a +", 'b.copy(query = "w" +'),
+                                                           ("", '\n        "where " + query ='), seconds, values):
+            form = start + mid + "\n        " + second + "\n        y.copy(query =\n        " + value + ")))"
+            with self.subTest(form=form):
+                found = self.found(self.wrapped(form % "name"))
+                self.assertTrue(any("c.name" in p for _, p in found), found)
 
     def test_moved_line_in_kotlin_that_lexes(self):
         # Item 8 (records): a nested `query =` call in a join is reported at the join's first line (main 1fb3f8c: line

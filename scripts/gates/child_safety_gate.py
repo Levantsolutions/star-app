@@ -2477,10 +2477,12 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         # D-280 (item 4): `query` ending the line, `=` leading the next: read by the join (2) alone.
         query_word = k is not None and in_copy and QUERY_WORD_AT_END.search(line) and EQ_LEADS.match(plain_lines[k])
         chains = starts or in_copy and any(not in_copy(q.end()) for q in QUERY_EQ.finditer(line))
-        # D-281 (items 2, 5): a join (2) starts on a `copy(`'s `query =` too, and on a string open at the line's end
-        # with a URL separator on the line and no `=` after it (`load("""https://x/p?a` then `=$name"""`).
+        # D-281 (item 5): a join (2) starts on a string open at the line's end with a URL separator on the line and no
+        # `=` after it (`load("""https://x/p?a` then `=$name"""`). Not on a `copy(`'s `query =` alone, as on main (the
+        # liaison's re-verifier, high: `b.copy(query =` then `x.copy(` then `query =` then `y.copy(query =` then
+        # `c.name)))` dropped main's line 4; item 2's `copy(` part taken back to main's reading).
         open_sep = open_at_end[n] and SEP_AT.search(line)
-        if not (chains or query_word or open_sep or in_copy):
+        if not (chains or query_word or open_sep):
             continue
         m, m_at = n, None
         # D-281 (item 7): whether the value line [m] ends is a URL value still open: not after the close of the literal
