@@ -2025,7 +2025,11 @@ class D273Test(unittest.TestCase):
     def test_reverify_4_round_3(self):
         # Re-verifier 3 of the fix: a `query =` argument joined on from the next line; no join on to the result of the
         # call that holds the URL text; the chain's pattern linear.
-        for form in ('api.call(\n    query = "school=$id"\n        + AMP + "name=" + c.%s\n)', 'val q = f(query = "a=1"\n    .plus("&")\n    .plus("name=" + c.%s))',
+        # D-281 (item 4): `query = "a=1"` then `.plus("&")` then `.plus("name=" + c.id)` is joined, and judged as the
+        # one-line form judges it: the literal `"name="` holds a person's word (a finding on one line too).
+        self.assertEqual([2], self.lines('fun f() {\nval q = f(query = "a=1"\n    .plus("&")\n    .plus("name=" + c.id))\n}\n'))
+        self.assertEqual([2], self.lines('fun f() {\nval q = f(query = "a=1".plus("&").plus("name=" + c.id))\n}\n'))
+        for form in ('api.call(\n    query = "school=$id"\n        + AMP + "name=" + c.%s\n)',
                      'f(query = prefix\n    + "name=" + c.%s)', 'f(query = "name"\n    + "=" + c.%s)'):
             with self.subTest(form=form):
                 self.assertTrue(self.lines("fun f() {\n" + form % "name" + "\n}\n"), form)
@@ -2730,15 +2734,15 @@ class D280Test(unittest.TestCase):
         # value on the next; on the URL line itself or on a line going on from it.
         for form in ('load("https://x/p?id=" + c.id).let {\n        c.%s }',
                      'load("https://x/p?id=" + c.id)?.let {\n        c.%s }', 'load("https://x/p?id=" + c.id).also {\n        log(c.%s) }',
-                     'load("https://x/p?id=" + c.id\n        .let {\n        c.%s })', 'load("https://x/p?id=" + c.id)\n        ?.let {\n        c.%s }',
-                     'load("https://x/p?id=" + c.id)\n        .also { x ->\n        log(c.%s) }', 'load("https://x/p?id=" + c.id)\n        .also {\n        c.%s }',
-                     'val u = "https://x/p?id=" + c.id\n        ?.let {\n        c.%s }'):
+                     'load("https://x/p?id=" + c.id)\n        ?.let {\n        c.%s }',
+                     'load("https://x/p?id=" + c.id)\n        .also { x ->\n        log(c.%s) }', 'load("https://x/p?id=" + c.id)\n        .also {\n        c.%s }'):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # `?: run {` stands in for the value, and `c.id.let {` is read on from it: each twin judged as the one-line form
-        # judges it (a finding there).
-        for form in ('load("https://x/p?id=" + c.id.let {\n        c.%s })', 'load("https://x/p?id=" + c.id ?: run {\n        c.%s })', 'load("https://x/p?id=" + c.id\n        ?: run {\n        c.%s })'):
+        # judges it (a finding there). D-281 (item 1): so is a lambda opened on its own line on a value still open.
+        for form in ('load("https://x/p?id=" + c.id.let {\n        c.%s })', 'load("https://x/p?id=" + c.id ?: run {\n        c.%s })', 'load("https://x/p?id=" + c.id\n        ?: run {\n        c.%s })',
+                     'load("https://x/p?id=" + c.id\n        .let {\n        c.%s })', 'val u = "https://x/p?id=" + c.id\n        ?.let {\n        c.%s }'):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([2], self.lines(self.wrapped((form % "id").replace("\n        ", " "))))
@@ -2756,7 +2760,10 @@ class D280Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
-        # A `copy(`'s `query =` names a field; `query ==` is a comparison.
+        # A `copy(`'s `query =` names a field; `query ==` is a comparison. D-281 (item 2): the cut `copy(` form taken
+        # back to main's reading (the liaison's re-verifier, high, below): clean, while the one-line form is judged
+        # (`s.copy(query = trimmed("""...${c.name}"""))`: fail open, as on main; left for D-282).
+        self.assertEqual([2], self.lines(self.wrapped('s.copy(query = trimmed("""where a=${c.name}"""))')))
         for form in ('s.copy(query =\n        trimmed(\n        """where a=${c.name}"""))', 's.copy(query\n        = c.name)',
                      'val b = query\n        == c.name'):
             with self.subTest(form=form):
@@ -2869,3 +2876,329 @@ class D280Test(unittest.TestCase):
         n = 230000
         body = "api.call(query =\n" + "        java.io.File(\n" * (n // 21) + '        "x"' + ")" * (n // 21) + ")"
         self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5)
+
+
+class D281Test(unittest.TestCase):
+    """D-281: the gates' items left by D-280; each with a person's value and its `c.id` twin, which is clean where the
+    one-line form is clean and a finding where it is one."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = D279Test.wrapped
+
+    def one_line(self, form: str) -> str:
+        return self.wrapped(form.replace("\n        ", " "))
+
+    def agree(self, form: str):
+        """[form]'s person's value and its twin are found as the one-line form finds them."""
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")), form)
+        self.assertEqual([2], self.lines(self.one_line(form % "name")), form)
+        self.assertEqual(self.lines(self.one_line(form % "id")), self.lines(self.wrapped(form % "id")), form)
+
+    def test_lambda_body_joined_on_judged_as_on_one_line(self):
+        # Item 1 (medium, on main, fail open): a value in a lambda's body with no person's word in `PERSONAL` (`label`,
+        # `author`, `teacher`, `child`, `sender`) is judged as the one-line form judges it (fail closed).
+        for word in ("label", "author", "teacher", "child", "sender"):
+            for form in ('load("https://x/p?id=" + c.id\n        .let {\n        it + c.%s })',
+                         'load("https://x/p?id=" + c.id.let {\n        it + c.%s })',
+                         'val u = "https://x/p?id=" + c.id\n        ?.let {\n        c.%s }'):
+                with self.subTest(form=form, word=word):
+                    self.assertEqual([2], self.lines(self.wrapped(form % word)))
+                    self.assertEqual([2], self.lines(self.one_line(form % word)))
+        # On a closed call or literal, a value joined on in the body is judged as the one-line rule judges a value
+        # joined on after URL text (a finding there); the twin `it + c.id` is clean, and so is `c.label` not joined.
+        for form in ('load("https://x/p?id=" + c.id)\n        .let {\n        it + c.%s }',
+                     'load("https://x/p?id=${c.id}"\n        .let {\n        it + c.%s })',
+                     'load("https://x/p?id=" + c.id)\n        .let {\n        it\n        + c.%s }'):
+            for word in ("label", "name"):
+                with self.subTest(form=form, word=word):
+                    self.assertEqual([2], self.lines(self.wrapped(form % word)))
+                    self.assertEqual([2], self.lines(self.one_line(form % word)))
+            self.assertEqual([], self.lines(self.wrapped(form % "id")))
+            self.assertEqual([], self.lines(self.one_line(form % "id")))
+        # A body on the line going on is read as main reads it (D-273: `.let { label + it }` clean).
+        self.assertEqual([], self.lines(self.wrapped('load("https://x/p?id=" + c.id)\n        .let { it + c.label }')))
+        self.assertEqual([], self.lines(self.wrapped('load("https://x/p?id=" + c.id)\n        .let {\n        c.label }')))
+        self.assertEqual([], self.lines(self.one_line('load("https://x/p?id=" + c.id)\n        .let {\n        c.label }')))
+
+    def test_query_call_opened_on_its_line(self):
+        # Item 2 (medium, on main, fail open): the call opened on the `query =` line, its string on the next.
+        for form in ('api.call(query = trimmed(\n        """where a=${c.%s}"""))', 'api.call(query = trimmed(\n        "a=${c.%s}"))'):
+            with self.subTest(form=form):
+                self.agree(form)
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A `copy(`'s: taken back to main's reading (the liaison's re-verifier, high): clean as on main, while the
+        # one-line form is judged (fail open, as on main; left for D-282).
+        for form in ('s.copy(query = trimmed(\n        """where a=${c.%s}"""))', 's.copy(query =\n        trimmed(\n        """where a=${c.%s}"""))',
+                     's.copy(query = """where x\n        a=${c.%s}""")'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([2], self.lines(self.one_line(form % "name")))
+
+    def test_comma_and_call_paren_in_the_join(self):
+        # Items 3 and 4 (medium, on main, fail open): a line ending in a comma inside the join; the call's `(` leading
+        # the next line.
+        for form in ('val query =\n        f(1,\n        """where a=$%s""")', 'val query = trimmed\n        ("""where a=${c.%s}""")',
+                     'api.call(query = "where x ".plus\n        ("a=${c.%s}"))', 'api.call(query = f(1,\n        "a=${c.%s}"))'):
+            with self.subTest(form=form):
+                self.agree(form)
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+
+    def test_openers_with_typed_or_destructured_parameters(self):
+        # Item 5 (low, on main, fail open): an opener on its own line with typed or destructured parameters.
+        for form in ('load("https://x/p?id=" + c.id\n        .let { x: C ->\n        c.%s })',
+                     'load("https://x/p?id=" + c.id\n        ?.let { (a, b) ->\n        c.%s })',
+                     'load("https://x/p?id=" + c.id\n        .also { log(\n        c.%s) })'):
+            with self.subTest(form=form):
+                self.agree(form)
+        # A raw string's key cut before its `=`: read joined, as the one line holds it.
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n=x y z $name""")')))
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a=x y z $name""")')))
+        self.assertEqual([], self.lines(self.wrapped('load("""https://x/p?a\n=x y z $id""")')))
+        self.assertEqual([], self.lines(self.wrapped('load("""https://x/p?a=x y z $id""")')))
+        # A raw string with no separator on its opening line starts no join (its later lines are read as before).
+        self.assertEqual([2], self.lines('val u = """\nimport ?name=${child.name}\n"""\n'))
+
+    def test_messages_name_the_value(self):
+        # Item 6 (low, on main): an opener ending a line, a body over two lines, `?: run` then `{`: a message names the
+        # person's value, not only the opener's text.
+        for form in ('load("https://x/p?id=" + c.id.let { x: C ->\n        c.name })', 'load("https://x/p?id=" + c.id?.let { (a, b) ->\n        c.name })',
+                     'load("https://x/p?id=" + c.id?.get(\n        c.name))', 'load("https://x/p?id=" + c.id.also { log(\n        c.name) })',
+                     'load("https://x/p?id=" + c.id\n        ?: with(c) {\n        c.name })', 'load("https://x/p?id=" + c.id\n        .let {\n        c\n        .name })',
+                     'load("https://x/p?id=" + c.id\n        ?: run\n        { c.name })', 'load("https://x/p?id=" + c.id\n        ?.get(\n        c.name))'):
+            with self.subTest(form=form):
+                found = self.found(self.wrapped(form))
+                self.assertEqual({2}, {n for n, _ in found})
+                self.assertTrue(any("name" in p.rsplit(": ", 1)[-1] for _, p in found), found)
+
+    def test_alternatives_after_a_closed_literal(self):
+        # Item 7 (low, introduced by D-280, fail closed): after the close of the literal its URL text is in, an
+        # alternative's alternative is none of the URL's: clean as on one line; a person's value is still found.
+        for tail in ('?: run {\n        %s })', '?: run{\n        %s })', '?:run {\n        %s })', '?: c[\n        "%s"])',
+                     '?: c.data[\n        "%s"])', '?: with(c) {\n        %s })', '?: c.%s)'):
+            form = 'load("https://x/p?id=${c.id}"\n        ?: c.id\n        ' + tail
+            for value in (("c.%s" if "run" in tail else "%s") % "id",):
+                with self.subTest(form=form):
+                    self.assertEqual([], self.lines(self.wrapped(form % value)))
+                    self.assertEqual([], self.lines(self.one_line(form % value)))
+            person = ("c.%s" if "run" in tail else "%s") % "name"
+            self.assertEqual([2], self.lines(self.wrapped(form % person)), form)
+        # After a join the value is the URL's again (`+ "&b=" + c.id` then `?: c.label`), as on one line.
+        form = 'load("https://x/p?id=${c.id}"\n        + "&b=" + c.id\n        ?: c.label)'
+        self.assertEqual([2], self.lines(self.wrapped(form)))
+        self.assertEqual([2], self.lines(self.one_line(form)))
+
+    def test_mutants(self):
+        # A join ending a line opens the value again (`"...${c.id}" +` then `c.id` then `?: c.label`), as on one line.
+        form = 'load("https://x/p?id=${c.id}" +\n        c.id\n        ?: c.label)'
+        self.assertEqual([2], self.lines(self.wrapped(form)))
+        self.assertEqual([2], self.lines(self.one_line(form)))
+        # The raw string's next line read from its first character (its indentation is not part of the key).
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =x y z $name""")')))
+        # The re-verifier (medium): `query` then `= c.name` inside an earlier join is read, at main's line.
+        for form in ('api.call(query = trimmed(\n        query\n        = c.%s))', 'x.copy(query =\n        c.id, query\n        = c.%s)',
+                     'api.call(query = a +\n        query\n        = c.%s)'):
+            with self.subTest(form=form):
+                self.assertIn(3, self.lines(self.wrapped(form % "name")))
+                self.assertNotIn(3, self.lines(self.wrapped(form % "id")))
+        # `.plus(` with no `+` on the line: the appended value is still read.
+        self.assertEqual([2], self.lines(self.wrapped('api.call(query = "a=".plus(c.label))')))
+        # The body joined once over many lines, and a raw string's lines: linear (the cold review, high and medium).
+        n = 230000
+        for body in ('load("https://x/p?id=" + c.id.let {\n        c\n' + "        .a\n" * (n // 11) + "        })",
+                     'load("""https://x/p?a\n' + "a\n" * (n // 2) + '""")'):
+            with self.subTest(body=body[:30]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5)
+
+    def test_query_inside_an_earlier_join_keeps_its_value(self):
+        # The second re-verifier (medium, introduced since 1275951): a `query =` line inside an earlier join dropped
+        # the value main reports (`b.copy(query = a +` / `"where " + query =` / `x.copy(query =` / `c.name))`). Its
+        # family: `+` joins, ordinary and raw strings, `copy` and plain calls, two and three levels, `query` then `=`.
+        # Each person's value is reported at least where main reports it; each `c.id` twin is clean, as on main.
+        for form in ('b.copy(query = a +\n        "where " + query =\n        x.copy(query =\n        c.%s))',
+                     'load(query = a +\n        "where " + query =\n        x.copy(query =\n        c.%s))',
+                     'b.copy(query = """where """ +\n        """where """ + query =\n        x.copy(query =\n        c.%s))',
+                     'load(query = a +\n        "where " + query =\n        load(query =\n        c.%s))',
+                     'b.copy(query = a +\n        "where " + query =\n        x.copy(query =\n        y.copy(query =\n'
+                     '        c.%s)))',
+                     'b.copy(query = a + query =\n        x.copy(query =\n        c.%s))',
+                     'b.copy(query = a +\n        query\n        = x.copy(query =\n        c.%s))',
+                     'b.copy(query = a +\n        query\n        = x.copy(query =\n        "a=${c.%s}"))',
+                     'b.copy("""x?a\n        "where " + query =\n        """ + where +\n        c.%s))',
+                     'b.copy("""x?a\n        "where " + query =\n        """ + where\n        .plus(c.%s))'):
+            with self.subTest(form=form):
+                found = self.found(self.wrapped(form % "name"))
+                self.assertIn(2, [n for n, _ in found])
+                self.assertTrue(any("c.name" in p for _, p in found), found)
+                self.assertFalse(any("c.id" in p for _, p in self.found(self.wrapped(form % "id"))))
+        # A raw string closed at a line's start, then `+ query =`: the twin is clean, as on main (a break with no `=`
+        # after it is joined with a space).
+        form = 'b.copy("""x?a\n        x""" + query =\n        x.copy(query =\n        c.%s))'
+        self.assertTrue(any("c.name" in p for _, p in self.found(self.wrapped(form % "name"))))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # The third re-verifier (medium, introduced by item 5): a line inside a join begun on an open string with a URL
+        # separator is read, the value reported (main: line 3, reading the text `query =` as code, the twin too; the
+        # head: line 2, the open string read whole, as one line is). And a `?query=` line inside a `copy(`'s open raw
+        # string starts its own join, as on main, so the value appended after the string's close is named.
+        form = 'load("""x?a\n        query = f(a,\n        note""" + c.%s)'
+        self.assertTrue(any("c.label" in p for _, p in self.found(self.wrapped(form % "label"))))
+        self.assertTrue(self.lines(self.wrapped(form % "id")))
+        for form in ('load(query("""\n        ?query=\n        """+\n        c.%s))',
+                     'b.copy(query = """\n        ?query=\n        """+\n        c.%s)'):
+            with self.subTest(form=form):
+                self.assertTrue(any("c.name" in p for n, p in self.found(self.wrapped(form % "name")) if n == 3))
+                self.assertFalse(any("c.id" in p for _, p in self.found(self.wrapped(form % "id"))))
+        # The whole-diff review (medium, introduced by item 5): a break joined with no space only before an `=`; a
+        # template glued to the next line (`$label` then `Id`) is no id.
+        for form in ('api.call(query = """where x\n        .a=$%s\n        Id""")',
+                     'api.call(query = trimmed("""\n        where a = 1\n        and b = $%s\n        _id = 2"""))',
+                     'load("""https://x/p?a=1&\n        b=$%s\n        Id""")'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =$name""")')))
+        self.assertEqual([], self.lines(self.wrapped('load("""https://x/p?a\n        =$id""")')))
+        # The final review (medium, introduced by item 7): a going-on line with a literal or a join of its own opens a
+        # URL value again, so an alternative after it is judged; its `c.id` twin stays clean.
+        for form in ('val u = "https://x/?a=${c.id}"\n        .replace("x", "&b=" + c.id\n        ?: c.%s)',
+                     'val u = "https://x/?a=${c.id}"\n        .format("&b=" + c.id\n        ?: c.%s))'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A copy's field cut as `x.copy` then `(query =` inside an earlier copy join: main's lines 2 and 4 (once accepted
+        # by the liaison as line 2 alone; back to main's reading with item 2's `copy(` part). The one-line form is clean.
+        form = 'b.copy(query = a +\n        x.copy\n        (query =\n        y.copy(query =\n        c.%s)))'
+        self.assertEqual([2, 4], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.one_line(form % "name")))
+        # D16's mutants: each part of c33579d's rule opens the value again on its own (a quote, a `+`, a `plus`), fail
+        # closed; `.let` then `{` on the next line is an opener (`OPENS_NEXT`); a lambda body joined on after a
+        # `query =` value stays clean, as on one line.
+        for form in ('load("https://x/p?id=${c.id}"\n        .get("x").id\n        ?: c.%s)',
+                     'load("https://x/p?id=${c.id}"\n        .get(a + c.id).id\n        ?: c.%s)',
+                     'load("https://x/p?id=${c.id}"\n        .get(a.plus(c.id)).id\n        ?: c.%s)',
+                     'load("https://x/p?id=" + c.id)\n        .let\n        { it + c.%s }'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        self.assertEqual([], self.lines(self.wrapped('api.call(query = c.id\n        .let {\n        it + c.label })')))
+        # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
+        self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
+
+    def test_cut_copy_query_read_as_main(self):
+        # The liaison's re-verifier (high, introduced by item 2's `copy(` part): `b.copy(query =` cut over lines with a
+        # nested copy's `query =` dropped main's line 4 and the file passed. Back to main's reading: line 4, the `c.id`
+        # twin clean, the one-line form clean (a `copy`'s named argument is a field).
+        seconds = ("x.copy(\n        query =", "x.copy\n        (query =", "x.copy(a = 1,\n        query =")
+        values = ("c.%s", "c.%s + c.id", "trimmed(\n        c.%s)")
+        for second, value in itertools.product(seconds, values):
+            form = "val u = b.copy(query =\n        " + second + "\n        y.copy(query =\n        " + value + ")))"
+            with self.subTest(form=form):
+                self.assertEqual([4], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+                self.assertEqual([], self.lines(self.one_line(form % "name")))
+        # Its siblings joined on with `+`: the file fails, and the person's value is named (at main's line, or at the
+        # first line of the join it is in, as on 9f1a813).
+        for start, mid, second, value in itertools.product(("b.copy(query = a +", 'b.copy(query = "w" +'),
+                                                           ("", '\n        "where " + query ='), seconds, values):
+            form = start + mid + "\n        " + second + "\n        y.copy(query =\n        " + value + ")))"
+            with self.subTest(form=form):
+                found = self.found(self.wrapped(form % "name"))
+                self.assertTrue(any("c.name" in p for _, p in found), found)
+
+    def test_mutants_left_by_the_copy_change(self):
+        # D16's mutants on 7d70590: `(` leading the next line goes on in the join (`CONT_LEADS`), after `.plus` too.
+        form = 'val query = f(1)\n        .plus\n        ("a=${c.%s}")'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A join begun only on a string open at the line's end does not cover its lines (`sep_to`): main's line 3 kept.
+        form = 'load("""x?a\n        ?query=\n        .also { log(\n        ?.let { x: C -> x.name }\n        trimmed("""\n    )'
+        self.assertEqual([2, 3], self.lines(self.wrapped(form)))
+
+    def test_moved_line_in_kotlin_that_lexes(self):
+        # Item 8 (records): a nested `query =` call in a join is reported at the join's first line (main 1fb3f8c: line
+        # 4): an allowance keyed by the line's text would no longer match it, so the gate fails closed.
+        form = 'load(query =\n        wrap(\n        api.call(query = """where x\n        .a=${c.%s}""")))'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+
+    def test_template_slot_search_equals_the_pattern(self):
+        # Item 9: `template_slot` gives `TEMPLATE_SLOT.search`'s match, from any start and to any end.
+        rng = random.Random(281)
+        alpha = ['$', '${', '}', 'a', 'Q', '=', '%', '\\u003d', '\\u0025', '${"="}', '${"%"}', '"', ' + ', '.plus(', '(',
+                 '\\', '?', '&', '-', '\n', ' ', '`', '{', '1']
+        for _ in range(20000):
+            text = "".join(rng.choice(alpha) for _ in range(rng.randint(1, 14)))
+            start = rng.randint(0, len(text))
+            end = rng.choice([None, rng.randint(start, len(text))])
+            a = gate.TEMPLATE_SLOT.search(text, start, len(text) if end is None else end)
+            b = gate.template_slot(text, start, end)
+            self.assertEqual(a and a.span(), b and b.span(), (text, start, end))
+
+    def test_new_paths_linear(self):
+        # Each new path at about 230 KB: openers line after line (typed, a call, `?: run` then `{`), a body read on
+        # over lines, `query =` joins going on with `,`, `(` leading, a call opened on the line, a copy's, and a raw
+        # string cut before its `=`; a long value with no join after `query =` (item 10).
+        n = 230000
+        for body in ('val u = "https://x/?a=" + c.id\n' + '        .let { x: C ->\n        c.id }\n' * (n // 40),
+                     'val u = "https://x/?a=" + c.id\n' + '        ?.get(\n        c.id)\n' * (n // 30),
+                     'val u = "https://x/?a=" + c.id\n' + '        ?: run\n        { c.id }\n' * (n // 30),
+                     'val u = "https://x/?a=" + c.id\n        .let {\n        c\n' + '        .a\n' * (n // 11) + "        }",
+                     'api.call(query = f(1,\n' + '        2,\n' * (n // 11) + '        "b")',
+                     'val query = trimmed\n' + '        ("a")\n' * (n // 15),
+                     'api.call(query = trimmed(\n' + '        trimmed(\n' * (n // 17) + '        "b"' + ")" * (n // 17) + ")",
+                     's.copy(query =\n' + '        "a=x" +\n' * (n // 16) + '        "b")',
+                     'load("""https://x/p?a\n' + '        x\n' * (n // 10) + '=$id""")',
+                     'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'api.call(query = "' + 'a' * n + '")',
+                     # The second re-verifier's fix: nested `query =` lines in one join, a join's last line starting
+                     # its own, and an open-string join going on past the string's close.
+                     'b.copy(query = a +\n' + '        "w" + query =\n        x.copy(query =\n' * (n // 45) + '        c.id'
+                     + ')' * (n // 45) + ')',
+                     'b.copy("""x?a\n' + '        x""" + query =\n        """y\n' * (n // 35) + '        """)',
+                     'load("""https://x/p?a\n        """ +\n' + '        a +\n' * (n // 12) + '        b)',
+                     'b.copy(query = a +\n' + '        query\n        = x.copy(query = a +\n' * (n // 45) + '        c.id'
+                     + ')' * (n // 45) + ')',
+                     # The third re-verifier's fix: `query =` lines, and strings closed and opened again, inside one
+                     # open string's join.
+                     'load("""x?a\n' + '        query = f(a,\n' * (n // 22) + '        note""" + c.id)',
+                     'load("""x?a\n' + '        y""" + """z?a\n' * (n // 30) + '        note""" + c.id)'):
+            with self.subTest(body=body[:40]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5, body[:40])
+
+    def test_left_for_d282(self):
+        # Part B, pinned as they read now (Left for D-282), each with its twin.
+        # A two-level type argument: not read as a format call (fail open, left).
+        form = 'val u = format<Map<String, List<Int>>>(\n        "https://x/?name=%%s", c.%s)'
+        self.assertEqual([], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # A join running to the file's end in Kotlin that does not compile: its value still found.
+        form = 'api.call(query =\n        trimmed(\n        "a=${c.%s}"'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Next-line templates judged by `bad_url_value` alone (fail closed, accepted): `${f(c.id)}` is a finding.
+        form = 'load("""https://x/p?a=x\n        ${f(c.%s)}""")'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+        # A nested format call reported at the outer `format<T>(` or `?.format(` line as well as at its own; and on a
+        # template-slot receiver line, merged into the outer finding.
+        for head in ("format<String>(", "f?.format(", '"${Q}a=%%s".format('):
+            form = 'val u = ' + head + '\n        "%%s",\n        format("https://x/?name=%%s", c.%s))'
+            src = 'const val Q = "?"\n' + self.wrapped(form % "name")
+            self.assertIn(3, self.lines(src), form)
+            self.assertTrue(set(self.lines(src)) - {3}, form)
+            self.assertEqual([3], self.lines('const val Q = "?"\n' + self.wrapped(form % "id")), form)
+        # A value split as `?:` alone on its line is named `?:` in the message (the value is still found).
+        found = self.found(self.wrapped('load("https://x/p?id=" + c.id\n        ?:\n        c.name)'))
+        self.assertIn((2, gate.URL_PROBLEM.format("?:")), found)
+        self.assertIn((2, gate.URL_PROBLEM.format("c.name")), found)
+        # `query` then `= c.name` inside an outer `query =` join: read since the re-verifier's fix (closed in D-281).
+        form = 'load(query =\n        f(query\n        = c.%s))'
+        self.assertEqual([3], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # The join shapes at about twice main's time and `File(` nested many times on one line: their findings (their
+        # full-size timings are in the D-281 row, over the 1.0 s acceptance bound on main too).
+        form = 'val u = "https://x/?a=" + File(\n        """${c.%s}""")'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+        form = 'val u = "https://x/?a=" + ' + "File(" * 50 + "c.%s" + ")" * 50
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([2], self.lines(self.wrapped(form % "id")))
