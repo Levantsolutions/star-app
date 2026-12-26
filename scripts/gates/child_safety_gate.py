@@ -2448,7 +2448,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
     open_at_end = [q % 2 == 1 for q in itertools.accumulate(p.count('"') for p in plain_lines)]
     chained = joined_to = opened_to = -1
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines)):
-        if n <= chained and (n <= joined_to or not open_at_end[n] and "query" not in line):
+        if n <= chained and "query" not in line and (n <= joined_to or not open_at_end[n]):
             continue  # read in a chain already, and no join starts here: passed at once (the liaison: a timing margin)
         if not line.strip():
             continue
@@ -2546,6 +2546,12 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         query_end = k is not None and "query" in line and (
             QUERY_AT_END.search(line) or query_word or QUERY_EQ.search(line) and (
                 CONT_ENDS.search(line_plain) or CONT_LEADS.match(plain_lines[k])))
+        if n <= joined_to and query_word:
+            # D-281 (the re-verifier, medium): `query` ending a line inside an earlier join, `=` leading the next
+            # (`api.call(query = trimmed(` then `query` then `= c.name))`): these two lines read on their own, as on main
+            # (two lines only: linear).
+            out += [(n + 1, p) for p in url_query_problems(line + " " + code_lines[k], line_plain + " " + plain_lines[k])]
+            continue
         if n <= joined_to or not ((chains or in_copy) and open_at_end[n] or open_sep or query_end):
             continue
         m = n

@@ -2991,6 +2991,12 @@ class D281Test(unittest.TestCase):
         self.assertEqual([2], self.lines(self.one_line(form)))
         # The raw string's next line read from its first character (its indentation is not part of the key).
         self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =x y z $name""")')))
+        # The re-verifier (medium): `query` then `= c.name` inside an earlier join is read, at main's line.
+        for form in ('api.call(query = trimmed(\n        query\n        = c.%s))', 'x.copy(query =\n        c.id, query\n        = c.%s)',
+                     'api.call(query = a +\n        query\n        = c.%s)'):
+            with self.subTest(form=form):
+                self.assertIn(3, self.lines(self.wrapped(form % "name")))
+                self.assertNotIn(3, self.lines(self.wrapped(form % "id")))
         # `.plus(` with no `+` on the line: the appended value is still read.
         self.assertEqual([2], self.lines(self.wrapped('api.call(query = "a=".plus(c.label))')))
         # The body joined once over many lines, and a raw string's lines: linear (the cold review, high and medium).
@@ -3064,9 +3070,9 @@ class D281Test(unittest.TestCase):
         found = self.found(self.wrapped('load("https://x/p?id=" + c.id\n        ?:\n        c.name)'))
         self.assertIn((2, gate.URL_PROBLEM.format("?:")), found)
         self.assertIn((2, gate.URL_PROBLEM.format("c.name")), found)
-        # `query` then `= c.name` inside an outer `query =` join: not read (fail open, low, left).
+        # `query` then `= c.name` inside an outer `query =` join: read since the re-verifier's fix (closed in D-281).
         form = 'load(query =\n        f(query\n        = c.%s))'
-        self.assertEqual([], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([3], self.lines(self.wrapped(form % "name")))
         self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # The join shapes at about twice main's time and `File(` nested many times on one line: their findings (their
         # full-size timings are in the D-281 row, over the 1.0 s acceptance bound on main too).
