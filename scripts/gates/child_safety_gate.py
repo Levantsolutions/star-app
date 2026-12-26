@@ -1482,6 +1482,17 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
                 out.append(f"a sink call longer than {CUT_CALL_MAX} characters, too long to read (fail closed)")
             elif not args.cut:
                 out += judge(args)
+    out += url_query_problems(line, plain, starts)
+    for m in PATH_ID.finditer(line) if "pathId" in line else ():
+        if bad_url_value(m.group(1).strip()):
+            out.append(f"URL path value that is not an id: {m.group(1).strip()}")
+    return sorted(set(out))
+
+
+def url_query_problems(line: str, plain: str, starts: list | None = None) -> list:
+    """`check_line`'s URL query readers alone (D-280: a joined line is read by these, not by the sink readers, which
+    read each line and each cut call already: the cold review, a `query =` joined over 17,700 `File(` lines)."""
+    out = []
     in_copy, read_to, first = copy_args(plain), -1, None
     for m in QUERY_EQ.finditer(line) if "query" in line else ():  # D-278 (item 2): each pattern needs its word
         bad = []
@@ -1497,10 +1508,7 @@ def check_line(line: str, plain: str, starts: list | None = None) -> list:
             out.append(f"URL query value that is not an id, a code, a date or a number: {', '.join(bad)}")
     for value in url_text_values(line, plain, starts):
         out.append(f"URL query value that is not an id, a code, a date or a number: {value}")
-    for m in PATH_ID.finditer(line) if "pathId" in line else ():
-        if bad_url_value(m.group(1).strip()):
-            out.append(f"URL path value that is not an id: {m.group(1).strip()}")
-    return sorted(set(out))
+    return out
 
 
 def next_break(breaks: list, pos: int) -> int:
@@ -1738,7 +1746,8 @@ def appended_match(text: str, i: int, memo: dict):
         return APPENDED.match(text, i)
     # Each separator that starts before the next quote (a `${"?"}` may run past it), each place read once.
     seps = [m.end() for m in (SEP_AT.match(text, k.start()) for k in SEP_FIRST.finditer(text, i + 1, q)) if m]
-    for j in reversed(seps + [None]):
+    # The separators first, the last first, then none (D-280, item 6: APPENDED's order; none had been tried first)
+    for j in [*reversed(seps), None]:
         b = _furthest_tail(text, i + 1 if j is None else j, memo)
         if b is not None:
             return Span(i, APPENDED_TAIL.match(text, b).end())
@@ -2364,6 +2373,23 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
 # `as`, or this one ends with `?:`, a dot or a join; or a string (a raw string) is open at its end.
 GOES_ON_LEADS = QUERY_GOES_ON
 GOES_ON_ENDS = re.compile(r"(?:\?:|\.|\+|\.\s*plus\s*\()\s*$")
+# D-280 (items 1, 4): a lambda or an index opened at the line's end (`.let {`, `?.let {`, `.also {`, `?: run {`,
+# `?: c[`): its body or key, on the next line, is read with it. Each piece starts after no name character or dot, so a
+# search is linear.
+OPENS_AT_END = re.compile(r"(?:\??\.\s*\w+|\?:\s*\w*)\s*\{(?:[\w\s,]*->)?\s*$|(?:\?:\s*)?(?<![\w.`])[\w.`]+\s*\[\s*$")
+# D-280 (item 5): an alternative (`?:`) after a value still open (a name ends it) stands in for that value, as the one-line
+# rule reads `+ c.id ?: c.label`: judged as a URL value (fail closed), not only for a person's word.
+def name_ends(plain: str) -> bool:
+    """[plain] ends with a name (a value still open), a `?:` after it or not."""
+    end = plain.rstrip()
+    end = end[:-2].rstrip() if end.endswith("?:") else end
+    return end[-1:].isalnum() or end[-1:] in "_`"
+# D-280 (items 2, 3, 4): a `query =` ending its line (or `query` with `=` leading the next) is read joined to the lines
+# its argument goes on over: a line ending with `(`, `[`, `=`, a join, a dot or `?:`, or the next leading with one of these.
+QUERY_WORD_AT_END = re.compile(r"(?<![!=<>])\bquery\s*$")
+EQ_LEADS = re.compile(r"\s*=(?![=>])")
+# Not `{`: a lambda's body is statements, each read on its own. `=` too: a nested `query =` (the cold review, high).
+CONT_ENDS = re.compile(r"(?:[(\[+.=]|\?:)\s*$")
 
 
 def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | None, nexts: list) -> list:
@@ -2386,42 +2412,69 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             continue
         starts = url_text_starts(line, line_plain) if line_starts is None else line_starts[n]
         in_copy = copy_args(line_plain) if "query" in line else None  # a `copy(`'s `query =` names a field
-        if not starts and not (in_copy and any(not in_copy(q.end()) for q in QUERY_EQ.finditer(line))):
+        k = nexts[n + 1] if n + 1 < total else None
+        # D-280 (item 4): `query` ending the line, `=` leading the next: read by the join (2) alone.
+        query_word = k is not None and in_copy and QUERY_WORD_AT_END.search(line) and EQ_LEADS.match(plain_lines[k])
+        chains = starts or in_copy and any(not in_copy(q.end()) for q in QUERY_EQ.finditer(line))
+        if not (chains or query_word):
             continue
-        m = n
-        while m > chained:  # (1)
+        m, m_at = n, None
+        while chains and m > chained:  # (1)
             k = nexts[m + 1] if m + 1 < total else None
             if k is None:
                 break
             last = plain_lines[m].rstrip()[-1:]  # each `*_ENDS` pattern ends with one of these (searched only then)
             if last == "+":  # a join ending the line: passed over at once (the liaison: a timing margin)
-                m = k
+                m, m_at = k, None
                 continue
             ends = last in ".:(" and GOES_ON_ENDS.search(plain_lines[m])
-            lead = GOES_ON_LEADS.match(plain_lines[k]) or ends
+            opened = last in "{[>" and OPENS_AT_END.search(plain_lines[m])
+            lead = GOES_ON_LEADS.match(plain_lines[k]) or ends or opened
             if not lead:
                 break
             # A join (`+`, `.plus(`) is read by (b), (d) and (g): passed over, not judged again here.
             join = JOIN_LEADS_LINE.match(plain_lines[k]) or last == "(" and JOIN_ENDS_LINE.search(plain_lines[m])
-            at = lead.end() if lead.re is GOES_ON_LEADS else len(code_lines[k]) - len(code_lines[k].lstrip())
-            value = "" if join else argument(code_lines[k], plain_lines[k], at) or code_lines[k].strip()
+            lead_k = len(code_lines[k]) - len(code_lines[k].lstrip())
+            at = lead.end() if lead.re is GOES_ON_LEADS else lead_k
+            text, text_plain, alt = code_lines[k], plain_lines[k], None
+            if lead is opened and lead.re is not GOES_ON_LEADS:
+                # D-280 (items 1, 4): the body or key on the next line read with its opener (`.let {` then `c.name })`,
+                # `?: c[` then `"name"])`), from where this line's value began.
+                o = opened.start() if m_at is None else m_at
+                text = code_lines[m][o:].rstrip() + " " + code_lines[k][lead_k:]
+                text_plain = plain_lines[m][o:].rstrip() + " " + plain_lines[k][lead_k:]
+                at = 0  # after `?:`, this line's own value (`run {`, `c[`) was judged already (an alternative)
+            elif not join and starts:  # a `query =` value is judged by a person's word, on one line too
+                alt = (plain_lines[k].lstrip().startswith("?:") and name_ends(plain_lines[m])) or \
+                    (lead is ends and plain_lines[m].rstrip().endswith("?:") and name_ends(plain_lines[m]))
+            value = "" if join else argument(text, text_plain, at) or text.strip()
             # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
-            if value and PERSONAL.search(value) and bad_url_value(value):
+            # D-280 (item 5): an alternative for a value still open is judged as the one-line rule judges it.
+            if value and (alt or PERSONAL.search(value)) and bad_url_value(value):
                 out.append((n + 1, URL_PROBLEM.format(value)))
-            m = k
+            if lead is opened and lead.re is not GOES_ON_LEADS:
+                break  # the chain ends at the body's or key's line, which starts its own, as on main
+            m, m_at = k, (None if join else at if lead.re is GOES_ON_LEADS else lead_k)
         chained = max(chained, m)
         k = nexts[n + 1] if n + 1 < total else None
         # The cold review: `query =` ending the line, its raw string opened on the next (`api.call(query =` then
-        # `\"\"\"where x`), is read from this line.
-        opens_next = k is not None and open_at_end[k] and not open_at_end[n] and "query" in line and QUERY_AT_END.search(line)
-        if n <= joined_to or not (open_at_end[n] or opens_next):
+        # `\"\"\"where x`), is read from this line. D-280 (items 2, 3, 4): and the lines its argument goes on over
+        # (`trimmed(` then a raw string; `"where x " +` then `"a=${c.name}"`); `query` then `= c.name` too.
+        query_end = k is not None and "query" in line and (QUERY_AT_END.search(line) or query_word)
+        if n <= joined_to or not (open_at_end[n] or query_end):
             continue
-        m = k if opens_next else n
-        while m + 1 < total and open_at_end[m]:  # (2)
-            m += 1
+        m = n
+        while m + 1 < total:  # (2)
+            if open_at_end[m]:
+                m += 1
+                continue
+            k = nexts[m + 1] if query_end else None
+            if k is None or not (m == n or CONT_ENDS.search(plain_lines[m]) or GOES_ON_LEADS.match(plain_lines[k])):
+                break
+            m = k
         joined_to = m
         joined, joined_plain = " ".join(code_lines[n:m + 1]), " ".join(plain_lines[n:m + 1])
-        out += [(n + 1, p) for p in check_line(joined, joined_plain) if p.startswith("URL query value")]
+        out += [(n + 1, p) for p in url_query_problems(joined, joined_plain)]
     return out
 
 
