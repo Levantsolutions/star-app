@@ -2554,7 +2554,10 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                             out.append((n + 1, URL_PROBLEM.format(joined_value)))
             if lead is opened and lead.re is not GOES_ON_LEADS:
                 break  # the chain ends at the body's or key's line, which starts its own, as on main
-            closed = closed and not join
+            # The final review (medium): a going-on line with a literal or a join of its own (`.replace("x", "&b=" +
+            # c.id`) opens a URL value again, so an alternative after it is judged (fail closed).
+            closed = closed and not join and '"' not in plain_lines[k] and "+" not in plain_lines[k] and \
+                "plus" not in plain_lines[k]
             m_prev, m, m_at = m, k, (None if join else at if lead.re is GOES_ON_LEADS else lead_k)
         chained = max(chained, m)
         k = nexts[n + 1] if n + 1 < total else None

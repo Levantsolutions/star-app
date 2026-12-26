@@ -3054,6 +3054,18 @@ class D281Test(unittest.TestCase):
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
         self.assertEqual([2], self.lines(self.wrapped('load("""https://x/p?a\n        =$name""")')))
         self.assertEqual([], self.lines(self.wrapped('load("""https://x/p?a\n        =$id""")')))
+        # The final review (medium, introduced by item 7): a going-on line with a literal or a join of its own opens a
+        # URL value again, so an alternative after it is judged; its `c.id` twin stays clean.
+        for form in ('val u = "https://x/?a=${c.id}"\n        .replace("x", "&b=" + c.id\n        ?: c.%s)',
+                     'val u = "https://x/?a=${c.id}"\n        .format("&b=" + c.id\n        ?: c.%s))'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Accepted (fail open against main's cut form only): a copy's field cut as `x.copy` then `(query =` inside an
+        # earlier copy join is no URL value, as the one-line form reads it (main reports `y.copy(query = c.name)`).
+        form = 'b.copy(query = a +\n        x.copy\n        (query =\n        y.copy(query =\n        c.%s)))'
+        self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        self.assertEqual([], self.lines(self.one_line(form % "name")))
         # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
         self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
 
