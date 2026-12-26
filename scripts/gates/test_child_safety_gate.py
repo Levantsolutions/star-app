@@ -1,6 +1,8 @@
 """Tests for the child-safety gate (G1): planted violations in a Kotlin source fail; safe code and comments pass."""
+import itertools
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import time
@@ -2574,3 +2576,115 @@ class D278Test(unittest.TestCase):
                 self.assertEqual([2], self.lines("fun f(c: C) {\n    " + form % "name" + "\n}\n"))
                 self.assertEqual([], self.lines("fun f(c: C) {\n    " + form % "id" + "\n}\n"))
         self.assertEqual([2], self.lines('fun f(c: C, name: String) {\n    api.call(query = """where query = x\n+ $name""")\n}\n'))
+
+
+class D279Test(unittest.TestCase):
+    """D-279: the gates' items left by D-278; each with a person's value and an id twin."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    def wrapped(self, form: str) -> str:
+        return "fun f(c: C) {\n    " + form + "\n}\n"
+
+    def test_url_value_going_on_over_the_line(self):
+        # Item 1 (high, on main, fail open): the next line goes on with `?:`, `.let` and the like.
+        for form in ('load("https://x/p?name=" + c.id\n        ?: c.%s)', 'load("https://x/p?name=" + c.id\n        .let { c.%s })',
+                     'load("https://x/p?name=" + c.id\n        ?.let { c.%s })', 'load("https://x/p?name=" + c.id\n        ?: "x" + c.%s)',
+                     'load("https://x/p?name=" + c.id\n        ?.takeIf { true } ?: c.%s)',
+                     'load("https://x/p\\u003fquery=" + c.id\n        ?: c.%s)',
+                     'f(a, "x?name=".plus(c.id)\n        ?: c.%s)', 'load("https://x/p?name=" + c.id ?:\n        c.%s)',
+                     'load("https://x/p?name=" + c.id\n        ?.takeIf { true }\n        ?: c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+        # The `c.id` twin is clean where the one-line rule leaves it clean.
+        for form in ('load("https://x/p?name=" + c.id\n        )', 'f(a, "x?name=".plus(c.id)\n        ?: c.id)',
+                     'f(a, "x?name=".plus(c.id)\n        .let { c.id })', 'load("https://x/p?name=" + c.id\n        ?.let { "x" })'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        # A word in the URL text on the line going on is its text's, not a value (`.plus("&name=")`).
+        self.assertEqual([], self.lines(self.wrapped('val u = "https://x/?a=1"\n        .plus("&name=")\n        ?.plus(c.id)')))
+        # A `copy(`'s `query =` names a field (D-277).
+        self.assertEqual([], self.lines(self.wrapped('x.copy(query = c\n        .name)')))
+
+    def test_url_value_matrix(self):
+        # Item 1: 7 keys, 4 separators, 8 leads, 9 ways of going on: each with a person's value a finding; each `c.id`
+        # twin no finding where the one-line form is none.
+        keys = ["name", "query", "q", "who", "filter[name]", "a-b", "${K}"]
+        seps = ["?", "&", "\\u003f", "\\u0026"]
+        leads = ['load("https://x/p{s}{k}=" + c.id', 'val u = "https://x/p{s}{k}=" + c.id', 'api.get(url = "/p{s}{k}=" + c.id',
+                 'return "x{s}{k}=" + c.id', 'f(a, "x{s}{k}=".plus(c.id)', 'load("x{s}{k}=" + (c.id)', 'x = "p{s}{k}=" + c.id',
+                 'load(base + "{s}{k}=" + c.id']
+        wraps = ["?: {v})", ".let {{ {v} }})", "?.let {{ {v} }})", '?: "x" + {v})', "?.takeIf {{ true }} ?: {v})",
+                 "!! + {v})", "?.plus({v}))", "?: run {{ {v} }})", "\n?: {v})"]
+        missed, twins = [], []
+        for k, s, lead, w in itertools.product(keys, seps, leads, wraps):
+            head = lead.format(s=s, k=k)
+            if not gate.check_source(head + "\n" + w.format(v="c.name")):
+                missed.append(head + " / " + w)
+            two = gate.check_source(head + "\n" + w.format(v="c.id"))
+            if two and not gate.check_source(head + " " + w.format(v="c.id").replace("\n", " ")):
+                twins.append(head + " / " + w)
+        self.assertEqual([], missed[:5])
+        self.assertEqual([], twins[:5])
+
+    def test_raw_string_template_on_a_later_line(self):
+        # Item 2 (medium, on main, fail open): a raw string's template on a later line, no separator before it.
+        for form in ('api.call(query = """where x\n.a=${c.%s}""")', 'load("""https://x/p?a=x\n${c.%s}""")',
+                     'api.call(query = """where query = x\n.a\n.b=${c.%s}""")', 'load("""https://x/p?a=x\n// c\n${c.%s}""")',
+                     'api.call(query = """where x\n""" + c.%s)', 'load("""https://x/p?a=x\n\n\n${c.%s}""")',
+                     'api.call(query = """where x\n.a\n""" + c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Item 5 (accepted): a template that names no person is judged as the one-line rule judges it.
+        self.assertEqual([2], self.lines(self.wrapped('api.call(query = """where x\n.a=${f(c.id)}""")')))
+
+    def test_format_calls_read(self):
+        # Item 3 (low): `?.format(` cut onto the next line, a nested type argument, a template slot on one line, and a
+        # dot cut before `format(` whose receiver holds it.
+        for form in ('val u = "https://x/?name=%%s"\n        ?.format<String>(c.%s)', 'val u = "https://x/?name=%%s"\n        ?.format(c.%s)',
+                     'val u = format<Map<String, Int>>("https://x/?name=%%s", c.%s)',
+                     'val u = format<Map<String, Int>>(\n        "https://x/?name=%%s", c.%s)',
+                     'val u = "https://x/?name=%%s".format<Map<String, Int>>(c.%s)',
+                     'val u = format("${Q}name=%%s", c.%s)', 'val u = "${Q}name=%%s".format(c.%s)',
+                     'val u = "${Q}name=%%s".\n        format(c.%s)', 'val u = "${Q}name=%%s"\n        .format(c.%s)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+        # Cut over three lines: its cut arguments judged (fail closed), as a cut `.format(` is.
+        self.assertEqual([2], self.lines(self.wrapped('val u = "https://x/?name=%s"\n        ?.format<String>(\n            c.id)')))
+
+    def test_appended_and_nested_calls_linear(self):
+        # Item 4 (speed, on main): `APPENDED` on one long literal of escaped separators, on its line and on the next
+        # (`unsafe_url_values`); a call nested many times on one line. Each at about 230 KB.
+        n = 230000
+        for body in ('val u = "' + '\\u003fa\\u003d' * (n // 12) + '"', 'val u = "' + '\\u003fa\\u003d' * (n // 12),
+                     'val u = "' + '\\?a' * (n // 3) + '="', 'api.call(query = "' + '\\u003fa\\u003d' * (n // 12) + '")',
+                     'api.call(query = "' + '\\?a' * (n // 3) + '=")', 'val u = "\\"' + '\\?a' * (n // 3) + '="',
+                     'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'val u = "https://x/?" +\n "' + '\\?a' * (n // 3) + '="',
+                     'val u = "https://x/?a=" + ' + "File(" * (n // 6) + ")" * (n // 6),
+                     'api.call(query = ' + "File(" * (n // 6) + ")" * (n // 6) + ")"):
+            with self.subTest(body=body[:24]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f() {\n    " + body + "\n}\n")), 1.5, body[:24])
+        # Still read: a value after such a run and its key.
+        self.assertEqual([2], self.lines(self.wrapped('val u = "' + '\\u003fa' * 50 + '\\u003d" + c.name')))
+        self.assertEqual([2], self.lines(self.wrapped('val u = "' + '\\?a' * 50 + '=" + c.name')))
+
+    def test_appended_reading_equals_the_pattern(self):
+        # Item 4: `appended_match` and `appended_finditer` give `APPENDED`'s matches, place for place.
+        rng = random.Random(279)
+        alpha = ['"', '"', '\\"', '?', '&', '\\u003f', '\\u0026', '${"?"}', '${ "=" }', '=', '\\u003d', '${"="}', 'a', '%',
+                 ' ', '+', '.plus(', ')', '$', '${x}', '${', '}', '\\', 'u', '\n', '\\$', "'", '"""']
+        for _ in range(20000):
+            text = "".join(rng.choice(alpha) for _ in range(rng.randint(1, 18)))
+            memo = {}
+            for i in (k for k, c in enumerate(text) if c == '"'):
+                a, b = gate.APPENDED.match(text, i), gate.appended_match(text, i, memo)
+                self.assertEqual(a and a.span(), b and (b.start(), b.end()), (text, i))
+            self.assertEqual([m.span() for m in gate.APPENDED.finditer(text)],
+                             [(m.start(), m.end()) for m in gate.appended_finditer(text)], text)
+        text = "a\nbc\n\nd"
+        breaks = [k for k, c in enumerate(text) if c == "\n"]
+        self.assertEqual([text.find("\n", k) for k in range(len(text) + 1)],
+                         [gate.next_break(breaks, k) for k in range(len(text) + 1)])
