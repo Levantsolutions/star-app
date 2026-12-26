@@ -3006,6 +3006,35 @@ class D281Test(unittest.TestCase):
             with self.subTest(body=body[:30]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5)
 
+    def test_query_inside_an_earlier_join_keeps_its_value(self):
+        # The second re-verifier (medium, introduced since 1275951): a `query =` line inside an earlier join dropped
+        # the value main reports (`b.copy(query = a +` / `"where " + query =` / `x.copy(query =` / `c.name))`). Its
+        # family: `+` joins, ordinary and raw strings, `copy` and plain calls, two and three levels, `query` then `=`.
+        # Each person's value is reported at least where main reports it; each `c.id` twin is clean, as on main.
+        for form in ('b.copy(query = a +\n        "where " + query =\n        x.copy(query =\n        c.%s))',
+                     'load(query = a +\n        "where " + query =\n        x.copy(query =\n        c.%s))',
+                     'b.copy(query = """where """ +\n        """where """ + query =\n        x.copy(query =\n        c.%s))',
+                     'load(query = a +\n        "where " + query =\n        load(query =\n        c.%s))',
+                     'b.copy(query = a +\n        "where " + query =\n        x.copy(query =\n        y.copy(query =\n'
+                     '        c.%s)))',
+                     'b.copy(query = a + query =\n        x.copy(query =\n        c.%s))',
+                     'b.copy(query = a +\n        query\n        = x.copy(query =\n        c.%s))',
+                     'b.copy(query = a +\n        query\n        = x.copy(query =\n        "a=${c.%s}"))',
+                     'b.copy("""x?a\n        "where " + query =\n        """ + where +\n        c.%s))',
+                     'b.copy("""x?a\n        "where " + query =\n        """ + where\n        .plus(c.%s))'):
+            with self.subTest(form=form):
+                found = self.found(self.wrapped(form % "name"))
+                self.assertIn(2, [n for n, _ in found])
+                self.assertTrue(any("c.name" in p for _, p in found), found)
+                self.assertFalse(any("c.id" in p for _, p in self.found(self.wrapped(form % "id"))))
+        # A raw string closed at a line's start, then `+ query =`: the twin's line 2 is a finding, as on 1275951 (item
+        # 5's open-string join reads `x""" + query =` on: fail closed, and not Kotlin that compiles).
+        form = 'b.copy("""x?a\n        x""" + query =\n        x.copy(query =\n        c.%s))'
+        self.assertTrue(any("c.name" in p for _, p in self.found(self.wrapped(form % "name"))))
+        self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+        # A copy's named argument follows its `(` or a `,` only: `copy(a = 1, query = c.name)` stays a field.
+        self.assertEqual([], self.lines(self.wrapped('b.copy(a = 1, query = c.name)')))
+
     def test_moved_line_in_kotlin_that_lexes(self):
         # Item 8 (records): a nested `query =` call in a join is reported at the join's first line (main 1fb3f8c: line
         # 4): an allowance keyed by the line's text would no longer match it, so the gate fails closed.
@@ -3040,7 +3069,15 @@ class D281Test(unittest.TestCase):
                      'api.call(query = trimmed(\n' + '        trimmed(\n' * (n // 17) + '        "b"' + ")" * (n // 17) + ")",
                      's.copy(query =\n' + '        "a=x" +\n' * (n // 16) + '        "b")',
                      'load("""https://x/p?a\n' + '        x\n' * (n // 10) + '=$id""")',
-                     'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'api.call(query = "' + 'a' * n + '")'):
+                     'api.call(query =\n "' + '\\?a' * (n // 3) + '=")', 'api.call(query = "' + 'a' * n + '")',
+                     # The second re-verifier's fix: nested `query =` lines in one join, a join's last line starting
+                     # its own, and an open-string join going on past the string's close.
+                     'b.copy(query = a +\n' + '        "w" + query =\n        x.copy(query =\n' * (n // 45) + '        c.id'
+                     + ')' * (n // 45) + ')',
+                     'b.copy("""x?a\n' + '        x""" + query =\n        """y\n' * (n // 35) + '        """)',
+                     'load("""https://x/p?a\n        """ +\n' + '        a +\n' * (n // 12) + '        b)',
+                     'b.copy(query = a +\n' + '        query\n        = x.copy(query = a +\n' * (n // 45) + '        c.id'
+                     + ')' * (n // 45) + ')'):
             with self.subTest(body=body[:40]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n    " + body + "\n}\n")), 1.5, body[:40])
 

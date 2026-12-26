@@ -1429,7 +1429,26 @@ def copy_args(plain: str):
         return lambda at: False
     parens = [m.start() for m in PARENS.finditer(plain)]
     opens = {m.end() - 1 for m in COPY_CALL.finditer(plain)}
-    return lambda at: (lambda k: k > 0 and parens[k - 1] in opens)(bisect.bisect_left(parens, at))
+
+    def named(at: int) -> bool:
+        """D-281 (the re-verifier, medium): a named argument follows its call's `(` or a `,`; any other `query =` in
+        the argument (`b.copy(query = a + query = x.copy(query = c.name))`'s second) is a value, judged (fail closed).
+        Each walk is over the blanks around its own `query =` (linear)."""
+        i = at
+        while i > 0 and plain[i - 1].isspace():
+            i -= 1
+        if not plain.endswith("=", 0, i):
+            return False
+        i -= 1
+        while i > 0 and plain[i - 1].isspace():
+            i -= 1
+        if not plain.endswith("query", 0, i):
+            return False
+        i -= 5
+        while i > 0 and plain[i - 1].isspace():
+            i -= 1
+        return i > 0 and plain[i - 1] in "(,"
+    return lambda at: (lambda k: k > 0 and parens[k - 1] in opens and named(at))(bisect.bisect_left(parens, at))
 
 
 PARENS = re.compile(r"[()]")
@@ -2546,13 +2565,17 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         query_end = k is not None and "query" in line and (
             QUERY_AT_END.search(line) or query_word or QUERY_EQ.search(line) and (
                 CONT_ENDS.search(line_plain) or CONT_LEADS.match(plain_lines[k])))
-        if n <= joined_to and query_word:
+        own = n <= joined_to and query_word or n == joined_to and query_end
+        if own and k <= joined_to:
             # D-281 (the re-verifier, medium): `query` ending a line inside an earlier join, `=` leading the next
             # (`api.call(query = trimmed(` then `query` then `= c.name))`): these two lines read on their own, as on main
             # (two lines only: linear).
             out += [(n + 1, p) for p in url_query_problems(line + " " + code_lines[k], line_plain + " " + plain_lines[k])]
             continue
-        if n <= joined_to or not ((chains or in_copy) and open_at_end[n] or open_sep or query_end):
+        # D-281 (the second re-verifier, medium): the line that ends an earlier join, if a join starts on it, starts
+        # its own, as on main (`query` then `= x.copy(query =` then `c.name))`; `"""x?a` then `x""" + query =` then
+        # `x.copy(query =` then `c.name))`): only this line is read twice (linear).
+        if n <= joined_to and not own or not ((chains or in_copy) and open_at_end[n] or open_sep or query_end):
             continue
         m = n
         parts, parts_plain = [[line]], [[line_plain]]  # each part's pieces, joined once (the cold review, medium)
@@ -2564,7 +2587,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
                 parts[-1].append(code_lines[m][lead_m:])
                 parts_plain[-1].append(plain_lines[m][lead_m:])
                 continue
-            k = nexts[m + 1] if query_end else None
+            k = nexts[m + 1] if query_end or open_sep else None
             if k is None or not (m == n or CONT_ENDS.search(plain_lines[m]) or CONT_LEADS.match(plain_lines[k])):
                 break
             m = k
