@@ -42,6 +42,7 @@ Standard library only.
 """
 import bisect
 import functools
+import itertools
 import re
 import sys
 import unicodedata
@@ -1699,6 +1700,8 @@ def matches_from(pattern, first: str, text: str, start: int) -> list:
     return [m for m in found if m]
 
 
+APPENDED_SHORT = 64  # a literal this short read by the pattern itself (`appended_match`)
+ESCAPE_OR_TEMPLATE = re.compile(r"[\\$]")
 SEP_FIRST = re.compile(r"[?&]|\\u003[fF]|\\u0026|\$\{")  # where a URL_SEP may start
 APPENDED_TAIL = re.compile(URL_EQ + r'"+\s*(?:\)\s*)*(?:\+|\.\s*plus\s*\()\s*')  # APPENDED from its `=` on
 
@@ -1728,6 +1731,11 @@ def appended_match(text: str, i: int, memo: dict):
         return None
     q = text.find('"', i + 1)
     q = len(text) if q < 0 else q
+    if q - i <= APPENDED_SHORT and not ESCAPE_OR_TEMPLATE.search(text, i + 1, q):
+        # A short literal with no escape or template (the most of them): every key run from it ends at its quote, so
+        # the pattern reads at most the literal over for each place in it (bounded), at C speed (the liaison: the
+        # pattern's reading by hand had made a line of many short literals slower than main).
+        return APPENDED.match(text, i)
     # Each separator that starts before the next quote (a `${"?"}` may run past it), each place read once.
     seps = [m.end() for m in (SEP_AT.match(text, k.start()) for k in SEP_FIRST.finditer(text, i + 1, q)) if m]
     for j in reversed(seps + [None]):
@@ -1739,6 +1747,9 @@ def appended_match(text: str, i: int, memo: dict):
 
 def appended_finditer(text: str):
     """`APPENDED.finditer(text)`, linear (`appended_match`): each match from the first quote at or after the last's end."""
+    if "\\" not in text and "$" not in text:
+        yield from APPENDED.finditer(text)  # no escape or template: the pattern is linear itself (`appended_match`)
+        return
     memo, pos = {}, 0
     for q in _FIRSTS['"'].finditer(text):
         if q.start() < pos:
@@ -1774,13 +1785,17 @@ def appended_at_quotes(text: str, start: int, skip_inside: bool = False):
     end) is not tried, as its match, if any, is this quote's, or none. [skip_inside]: a quote inside the last match is
     not tried (`query_rest_values`)."""
     skip, matched_to, memo = set(), -1, {}
-    escaped = text.find('\\"', start) >= 0  # D-278 (item 2): with no `\"`, no quote is skipped: no key run is walked
+    backslash = text.find("\\", start) >= 0
+    escaped = backslash and text.find('\\"', start) >= 0  # D-278 (item 2): with no `\"`, no quote is skipped: no key run is walked
+    # D-279: with no escape or template, every key run ends at the next separator or quote, so the pattern reads each
+    # literal over once from each of its quotes: linear, at C speed.
+    plain_text = not backslash and text.find("$", start) < 0
     for q in _FIRSTS['"'].finditer(text, start):
         i = q.start()
         if skip_inside and i < matched_to or escaped and i in skip:
             continue
         if not escaped:
-            m = appended_match(text, i, memo)
+            m = APPENDED.match(text, i) if plain_text else appended_match(text, i, memo)
             if m:
                 matched_to = m.end()
                 yield m
@@ -1794,7 +1809,7 @@ def appended_at_quotes(text: str, start: int, skip_inside: bool = False):
                 inner.append(b + 1)
             b = piece.end()
         skip.update(inner[:-1])
-        m = appended_match(text, i, memo)
+        m = APPENDED.match(text, i) if plain_text else appended_match(text, i, memo)
         if m:
             matched_to = m.end()
             yield m
@@ -2361,12 +2376,12 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         close one) is read joined with the lines up to the one it closes on, as one line, by the one-line URL readers
         (`check_line`): a raw string's template on a later line (`query = \"\"\"where x` then `.a=${c.name}\"\"\"`).
     Each is reported at the first line. Each line is read in one chain and one join at most (linear)."""
-    out, total, open_at_end, quotes = [], len(code_lines), [], 0
-    for line_plain in plain_lines:
-        quotes += line_plain.count('"')
-        open_at_end.append(quotes % 2 == 1)
+    out, total = [], len(code_lines)
+    open_at_end = [q % 2 == 1 for q in itertools.accumulate(p.count('"') for p in plain_lines)]
     chained = joined_to = -1
     for n, (line, line_plain) in enumerate(zip(code_lines, plain_lines)):
+        if n <= chained and (n <= joined_to or not open_at_end[n] and "query" not in line):
+            continue  # read in a chain already, and no join starts here: passed at once (the liaison: a timing margin)
         if not line.strip():
             continue
         starts = url_text_starts(line, line_plain) if line_starts is None else line_starts[n]
@@ -2376,11 +2391,18 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
         m = n
         while m > chained:  # (1)
             k = nexts[m + 1] if m + 1 < total else None
-            lead = k is not None and (GOES_ON_LEADS.match(plain_lines[k]) or GOES_ON_ENDS.search(plain_lines[m]))
+            if k is None:
+                break
+            last = plain_lines[m].rstrip()[-1:]  # each `*_ENDS` pattern ends with one of these (searched only then)
+            if last == "+":  # a join ending the line: passed over at once (the liaison: a timing margin)
+                m = k
+                continue
+            ends = last in ".:(" and GOES_ON_ENDS.search(plain_lines[m])
+            lead = GOES_ON_LEADS.match(plain_lines[k]) or ends
             if not lead:
                 break
             # A join (`+`, `.plus(`) is read by (b), (d) and (g): passed over, not judged again here.
-            join = JOIN_LEADS_LINE.match(plain_lines[k]) or JOIN_ENDS_LINE.search(plain_lines[m])
+            join = JOIN_LEADS_LINE.match(plain_lines[k]) or last == "(" and JOIN_ENDS_LINE.search(plain_lines[m])
             at = lead.end() if lead.re is GOES_ON_LEADS else len(code_lines[k]) - len(code_lines[k].lstrip())
             value = "" if join else argument(code_lines[k], plain_lines[k], at) or code_lines[k].strip()
             # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
