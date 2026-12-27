@@ -3264,7 +3264,8 @@ class D288Test(unittest.TestCase):
         found = gate.check_source("fun f(c: C) {\n" + many + "}\n")
         self.assertTrue(found and all("too long to read" in p for _, _, p in found))
         self.assertEqual(found[0][0], 2 + 2 * (gate.TEMPLATE_RUNS_MAX // 45))  # the first past the budget (45 a run)
-        # Main's findings in a run are kept, and the run not read again.
+        # Main's findings in a run are kept, and the run not read again (main reports this at line 3 alone).
+        self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}&b=${c.name}"')))
         self.assertEqual([2, 3], self.lines(self.wrapped('val u = "https://x/p?a=${\n        c.id}&b=${c.name}"')))
 
     def test_person_words(self):
@@ -3276,7 +3277,7 @@ class D288Test(unittest.TestCase):
         # `child` and `from` as a call or a named argument are no property; ids stay ids.
         for form in ('api.call(query = family(t).child("t", it))', "api.call(query = q(from = 1))",
                      "api.call(query = Query.from(x))", "api.call(query = c.childId)", "api.call(query = c.fromDate)",
-                     "api.call(query = c.requestedById)", 'listOf("c1?x=1").forEach {\n        check(family(t).child("t", it)) }'):
+                     "api.call(query = c.requestedById)", "api.call(query = c.datefrom)", 'listOf("c1?x=1").forEach {\n        check(family(t).child("t", it)) }'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
 
@@ -3286,6 +3287,8 @@ class D288Test(unittest.TestCase):
         self.assertEqual([2], self.lines(self.wrapped('val u = String.format(\n        c.name, "https://x/p?n=%s")')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.name)')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    )!!.format(\n        c.name)')))
+        self.assertEqual([4], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").\n        first(\n        ).format(c.email)')))
+        self.assertEqual([2], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").first().format(c.email)')))
         for form in ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)',
                      'val u = String.format(\n        Locale.US, "https://x/p?n=%s", c.id)',
                      'val u = listOf(\n        "a"\n    ).first().format(c.name)'):
@@ -3306,6 +3309,15 @@ class D288Test(unittest.TestCase):
                      "    val u = " + "f(\n" * 20000 + '"?n=%s"\n' + ").format(a)\n" * 20000):
             with self.subTest(body=body[:24]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+        # Round 1 (high, medium): a long chain after a `)` with `format` in the file (main 0.16 s, 0.09 s), and nested
+        # cut receivers (main 0.49 s, 0.53 s): each `)` tried once, a receiver inside one read already not read again.
+        unit = '(\n"?a=%s").format(' * 85 + "c.id" + ")" * 85 + "\n"
+        for text in ("val format = 1\nfun f() = listOf(\n 1)" + "\n    .map()" * 20000 + "\n",
+                     "val format = 1\nfun f() {\n  val x = listOf(\n 1)" + ".a()" * 50000 + "\n}\n",
+                     "fun f() {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n",
+                     "fun f() {\n" + ("val u = " + '(\n"?a=%s").format(' * 20 + "c.id" + ")" * 20 + "\n") * 600 + "}\n"):
+            with self.subTest(text=text[-24:]):
+                self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
 
     def test_left_for_d294(self):
         # D-282's first, third and fourth families: clean as on main (recorded in the D-288 row, Left for D-294).
