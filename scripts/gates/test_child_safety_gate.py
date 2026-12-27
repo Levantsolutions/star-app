@@ -3386,3 +3386,26 @@ class D294Test(unittest.TestCase):
     def values(self, form: str) -> list:
         """The URL values reported for [form], as (line, value)."""
         return [(n, p.split(": ", 1)[1]) for n, _, p in gate.check_source(self.wrapped(form)) if p.startswith(gate.URL_FINDING)]
+
+    def test_outer_receiver_read(self):
+        # L3 (the liaison's re-verifier): a cut receiver holding one already read is read too, at its format's line
+        # (main and D-288: clean); one inside a receiver read is still not read again.
+        nest = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.{})\n    ).first().format(c.{})'
+        self.assertEqual([("5", "c.email")], [(str(n), v) for n, v in D294Test.values(self, nest.format("id", "email"))])
+        self.assertEqual([4], self.lines(self.wrapped(nest.format("name", "id"))))
+        self.assertEqual([], self.lines(self.wrapped(nest.format("id", "id"))))
+        three = ('val u = listOf(\n        listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n'
+                 '    ).first().format(c.id)\n    ).first().format(c.email)')
+        self.assertEqual([7], self.lines(self.wrapped(three)))
+        # The outer receiver with no slot of its own and no receiver read inside it stays unread.
+        self.assertEqual([], self.lines(self.wrapped('val u = listOf(\n        listOf(\n        "a").first()\n    ).first().format(c.email)')))
+
+    def test_timing(self):
+        # L3: receivers nested 40 and 60 deep, each read once (main 0.20 to 0.23 s, the head 0.25 to 0.29 s); L4: three
+        # links (main 0.19 s).
+        for unit in ("listOf(\n" * 40 + '"?a=%s"' + ").first().format(c.email)\n" * 40,
+                     "f(\n" * 60 + '"?a=%s"' + ").first().format(c.id)\n" * 60,
+                     'listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.id)\n'):
+            text = "fun f(c: C) {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n"
+            with self.subTest(unit=unit[-30:]):
+                self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
