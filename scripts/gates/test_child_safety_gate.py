@@ -3202,3 +3202,38 @@ class D281Test(unittest.TestCase):
         form = 'val u = "https://x/?a=" + ' + "File(" * 50 + "c.%s" + ")" * 50
         self.assertEqual([2], self.lines(self.wrapped(form % "name")))
         self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+
+
+class D282Test(unittest.TestCase):
+    """D-282: a person property outside `PERSONAL` judged by its word (item 2), a `copy(`'s `query =` a field (item 3).
+    Item 1 (the cut statement families) is as on main: taken back after two review fixes (D-282 row, Left for D-288)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    @staticmethod
+    def wrapped(form: str) -> str:
+        return "fun f(c: C) {\n    " + form + "\n}\n"
+
+    def test_person_property_words(self):
+        # Item 2 (low, from D-281's item 7): `c.teacher`, `c.author`, `c.sender` (and their plurals) are judged by their
+        # word, as `PERSONAL`'s are: an alternative after a closed URL literal, a `query =` value given whole.
+        # A capital first letter (`primaryTeacher`) and a camel-case word after (`authorUid`) are read too (round 4).
+        for word in ("teacher", "author", "sender", "teachers", "authorName", "senderName", "primaryTeacher", "authorUid"):
+            with self.subTest(word=word):
+                self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=${c.id}")\n        ?: c.' + word)))
+                self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.%s)" % word)))
+        # An id stays an id; `Authorization` is no author; `PERSON_WORD`'s other words (`family(t).child(`) are not read.
+        for form in ('load("https://x/p?id=${c.id}")\n        ?: c.authorId', "api.call(query = c.teacherId)",
+                     'val r = Request.Builder().url("https://x/api?page=$page")\n        .header("Authorization", "Bearer " + t)',
+                     'listOf("c1?x=1").forEach {\n        check(family(t).child("t", it)) }'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+
+    def test_copy_query_is_a_field(self):
+        # Item 3 (decided): a `copy(`'s `query = c.name` sets a data class's field (ComposeModel's on-phone filter,
+        # which never travels): not reported, as on main; where the field is sent, the URL readers judge it.
+        for form in ("s.copy(query = c.name)", "s.copy(open = false, query = text)", "_state.value.copy(query = text)"):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.name)")))

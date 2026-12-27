@@ -407,6 +407,19 @@ def plus_parts(expr: str) -> list:
 # given one (`file(child)`), is not trusted to be a file built from a fixed pattern (D-247, item 5).
 PERSON_WORD = re.compile(r"(?i)(pupil|child|kid|student|teacher|guardian|parent|person|people|family|collector|"
                          r"author|sender|user|member|staff)")
+
+
+PERSON_PROPERTY_WORD = re.compile(r"(?:[tT]eacher|[aA]uthor|[sS]ender)s?(?![a-z])")  # not `Authorization`
+
+
+def person_value(value: str) -> bool:
+    """D-282 (item 2): a value named with a person's word, `PERSONAL`'s (`c.name`) or a person property outside it
+    (`c.teacher`, `c.author`, `c.sender`), for the readers that judge a value by its word (a `query =` value given
+    whole, an alternative after URL text). Not `PERSON_WORD` whole: `family(t).child("t", it)` in a test is no person's
+    value. `PERSONAL` itself is unchanged: `bad_url_value` reads it, so `c.teacherId` stays an id."""
+    return bool(PERSONAL.search(value) or PERSON_PROPERTY_WORD.search(value))
+
+
 BUILT_FILE = re.compile(r"^\s*(\w+?)?(File|file|target)(\(([^()]*)\))?\.name\s*$")
 
 
@@ -1483,7 +1496,7 @@ def query_value(line: str, plain: str, at: int, in_copy=None) -> list:
         return []
     # Review 1: each part joined, a literal's too (`query = "" + c.name`); a literal alone is read by its text.
     parts = [x for x in plus_parts(value) if not WHOLE_LITERAL.fullmatch(x)]
-    return [x for x in parts if PERSONAL.search(x) and bad_url_value(x)]
+    return [x for x in parts if person_value(x) and bad_url_value(x)]
 
 
 def check_line(line: str, plain: str, starts: list | None = None) -> list:
@@ -2541,7 +2554,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             value = "" if join else argument(text, text_plain, at) or text.strip()
             # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
             # D-280 (item 5): an alternative for a value still open is judged as the one-line rule judges it.
-            if value and (alt or PERSONAL.search(value)) and bad_url_value(value):
+            if value and (alt or person_value(value)) and bad_url_value(value):
                 out.append((n + 1, URL_PROBLEM.format(value)))
             if value and starts and not alt and lead is opened and lead.re is not GOES_ON_LEADS:
                 # D-281 (item 1): a value joined on inside a body read on the next line (`.let {` then `it + c.label }`)
