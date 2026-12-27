@@ -3237,3 +3237,80 @@ class D282Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
         self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.name)")))
+
+
+class D288Test(unittest.TestCase):
+    """D-288: a template open at a line's end read as its one-line form (item 1), `PERSON_PROPERTY`'s other words judged
+    by their word (item 2), the cut format-slot forms and a `String.format(` locale (item 3)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = staticmethod(D282Test.wrapped)
+
+    def test_template_open_at_line_end(self):
+        # Item 1: D-282's second family, clean on main while its one-line form reports, judged at the run's first line.
+        for form in ('val u = "${\n        Q}a=%s".format(f(c.name))', 'val u = "${\n        Q}a=%s".format(c.name)',
+                     'load(query = "${\n        Q}" + c.email)'):
+            with self.subTest(form=form):
+                self.assertEqual([2], self.lines(self.wrapped(form)))
+        for form in ('val u = "${\n        Q}a=%s".format(c.id)', 'val u = "${\n        list.map {\n        it.id }}a"',
+                     'val u = "${ Q}a=%s".format(c.id)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        # A run longer than a cut call is read, or past the file's budget, is a finding unread (fail closed).
+        long = 'val u = "${\n' + "        Q +\n" * 200 + '    }a=%s".format(c.id)'
+        self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(self.wrapped(long))))
+        many = '    val u = "${\n        Q}a=%s".format(c.id)\n' * (gate.TEMPLATE_RUNS_MAX // 40)
+        found = gate.check_source("fun f(c: C) {\n" + many + "}\n")
+        self.assertTrue(found and all("too long to read" in p for _, _, p in found))
+        self.assertEqual(found[0][0], 2 + 2 * (gate.TEMPLATE_RUNS_MAX // 45))  # the first past the budget (45 a run)
+        # Main's findings in a run are kept, and the run not read again.
+        self.assertEqual([2, 3], self.lines(self.wrapped('val u = "https://x/p?a=${\n        c.id}&b=${c.name}"')))
+
+    def test_person_words(self):
+        # Item 2 (decided: reported): `PERSON_PROPERTY`'s words that `person_value` missed are a person's data.
+        for word in ("feedback", "teacherFeedback", "requestedBy", "decidedBy", "child", "children", "from"):
+            with self.subTest(word=word):
+                self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=${c.id}")\n        ?: c.' + word)))
+                self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.%s)" % word)))
+        # `child` and `from` as a call or a named argument are no property; ids stay ids.
+        for form in ('api.call(query = family(t).child("t", it))', "api.call(query = q(from = 1))",
+                     "api.call(query = Query.from(x))", "api.call(query = c.childId)", "api.call(query = c.fromDate)",
+                     "api.call(query = c.requestedById)", 'listOf("c1?x=1").forEach {\n        check(family(t).child("t", it)) }'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+
+    def test_format_slot_cut_forms(self):
+        # Item 3: a format slot cut over lines, the format second after a value that is no locale, or in a receiver
+        # closed on the format's line.
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(\n        c.name, "https://x/p?n=%s")')))
+        self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.name)')))
+        self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    )!!.format(\n        c.name)')))
+        for form in ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)',
+                     'val u = String.format(\n        Locale.US, "https://x/p?n=%s", c.id)',
+                     'val u = listOf(\n        "a"\n    ).first().format(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        # A locale first in a one-line `String.format(` is no URL value (on main, `locale` was reported); the others are.
+        for first in ("locale", "Locale.US", "Locale.getDefault()", "java.util.Locale.ROOT"):
+            with self.subTest(first=first):
+                self.assertEqual([], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.id)' % first)))
+                self.assertEqual([2], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.name)' % first)))
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(c.lang, "https://x/p?n=%s", c.id)')))
+
+    def test_timing(self):
+        # Each new reading is linear: runs, a long run, receivers and nested receivers (main: 0.07 to 0.39 s).
+        for body in ('    val u = "${\n        Q}a=%s".format(c.id)\n' * (230000 // 44),
+                     '    val u = "${\n' + "        Q +\n" * 20000 + '    }a=%s".format(c.id)\n',
+                     '    val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)\n' * (230000 // 70),
+                     "    val u = " + "f(\n" * 20000 + '"?n=%s"\n' + ").format(a)\n" * 20000):
+            with self.subTest(body=body[:24]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+
+    def test_left_for_d294(self):
+        # D-282's first, third and fourth families: clean as on main (recorded in the D-288 row, Left for D-294).
+        for form in ('load("https://x/p?id=" + c.id\n        .let { it +\n        c.name })',
+                     'load(query = a + "where " + query = x\n        .copy(query\n        = c.email))',
+                     'load(query = load("https://x/p?id=${c.id}".plus(c.id\n        ) ?: c.name))'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
