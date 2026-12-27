@@ -3249,6 +3249,7 @@ class D288Test(unittest.TestCase):
 
     def test_template_open_at_line_end(self):
         # Item 1: D-282's second family, clean on main while its one-line form reports, judged at the run's first line.
+        # The `query =` form is reported at line 2 on main too (D-294, L6: the comment had called it clean on main).
         for form in ('val u = "${\n        Q}a=%s".format(f(c.name))', 'val u = "${\n        Q}a=%s".format(c.name)',
                      'load(query = "${\n        Q}" + c.email)'):
             with self.subTest(form=form):
@@ -3257,12 +3258,14 @@ class D288Test(unittest.TestCase):
                      'val u = "${ Q}a=%s".format(c.id)'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
-        # A run longer than a cut call is read, or past the file's budget, is a finding unread (fail closed).
+        # A run longer than a cut call is read, or past the file's budget, is a finding unread (fail closed). D-294 (L5):
+        # by the run's own text, not (h)'s `TOO_LONG`, which a run read whole also gives (the per-run bound off).
+        run_too_long = gate.TEMPLATE_RUN_TOO_LONG.split("`")[0]
         long = 'val u = "${\n' + "        Q +\n" * 200 + '    }a=%s".format(c.id)'
-        self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(self.wrapped(long))))
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(long))))
         many = '    val u = "${\n        Q}a=%s".format(c.id)\n' * (gate.TEMPLATE_RUNS_MAX // 40)
         found = gate.check_source("fun f(c: C) {\n" + many + "}\n")
-        self.assertTrue(found and all("too long to read" in p for _, _, p in found))
+        self.assertTrue(found and all(p.startswith(run_too_long) for _, _, p in found))
         self.assertEqual(found[0][0], 2 + 2 * (gate.TEMPLATE_RUNS_MAX // 45))  # the first past the budget (45 a run)
         # Main's findings in a run are kept, and the run not read again (main reports this at line 3 alone).
         self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}&b=${c.name}"')))
@@ -3288,6 +3291,10 @@ class D288Test(unittest.TestCase):
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.name)')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    )!!.format(\n        c.name)')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").\n        first(\n        ).format(c.email)')))
+        # D-294 (L5): two links between the receiver's close and `.format(` are read; a bare word first in a cut
+        # `String.format(` is a value, not a locale.
+        self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first()!!.format(c.name)')))
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(\n        name, "https://x/p?n=%s")')))
         self.assertEqual([2], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").first().format(c.email)')))
         for form in ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)',
                      'val u = String.format(\n        Locale.US, "https://x/p?n=%s", c.id)',
@@ -3299,7 +3306,11 @@ class D288Test(unittest.TestCase):
             with self.subTest(first=first):
                 self.assertEqual([], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.id)' % first)))
                 self.assertEqual([2], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.name)' % first)))
+        # A locale written another way is read as a value (reported on main too, D-294 L6).
         self.assertEqual([2], self.lines(self.wrapped('val u = String.format(c.lang, "https://x/p?n=%s", c.id)')))
+        # D-294 (L5): a locale is dropped only with a format and a value after it: `String.format(locale, "...")` keeps
+        # `locale` a value (fail closed), as on main.
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(locale, "https://x/p?n=%s")')))
 
     def test_timing(self):
         # Each new reading is linear: runs, a long run, receivers and nested receivers (main: 0.07 to 0.39 s).
@@ -3326,3 +3337,106 @@ class D288Test(unittest.TestCase):
                      'load(query = load("https://x/p?id=${c.id}".plus(c.id\n        ) ?: c.name))'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
+
+
+class D294Test(unittest.TestCase):
+    """D-294: a template run with no URL mark not read (L1), a locale dropped from its own `String.format(` only (L2);
+    L3 and L4 as on main (Left for D-300)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = staticmethod(D282Test.wrapped)
+
+    def test_run_without_url_mark(self):
+        # L1 (the liaison's re-verifier): a run with no URL mark in its string text and no `query` is neither read nor
+        # reported, too long or past the budget (main, 33a68b0: reported; before D-288: clean).
+        run_too_long = gate.TEMPLATE_RUN_TOO_LONG.split("`")[0]
+        long = 'val s = "Items: ${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}"'
+        self.assertEqual([], gate.check_source(self.wrapped(long)))
+        many = "fun f(x: X) {\n" + '    t("Total: ${\n        x.total}")\n' * 1200 + "}\n"
+        self.assertEqual([], gate.check_source(many))
+        # Each mark, or `query`, keeps the run read (fail closed): too long, it is reported.
+        for mark in ("?", "&", "=", "%", "/", "\\\\u003f", "${\"?\"}"):
+            with self.subTest(mark=mark):
+                text = 'val s = "a%s${xs.joinToString {\n' % mark + "        it.id\n" * 160 + '    }}"'
+                found = [p for _, _, p in gate.check_source(self.wrapped(text))]
+                self.assertTrue(found and all(p.startswith(run_too_long) for p in found), found)
+        text = 'val s = "a${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}?n="'  # a mark on its last line
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(text))))
+        text = 'val s = "a${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}".let { load(query = it) }'
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(text))))
+        # A mark in code only (`?.`, `=`, `/`) is no URL text.
+        code = 'val s = "Items: ${xs.joinToString {\n' + "        it?.id ?: a / b\n" * 120 + '    }}"'
+        self.assertEqual([], gate.check_source(self.wrapped(code)))
+        # The runs main and D-288 report on URL text are kept (D288Test.test_template_open_at_line_end too).
+        self.assertEqual([2], self.lines(self.wrapped('val u = "${\n        Q}a=%s".format(c.name)')))
+        self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}\\u003fa=%s".format(c.name)')))  # main's line
+        # GEN (seed 2, source 15082, reduced): a run on a line the reader faults on is read as on main, its marks being
+        # out of step there (`a=%s` blanked as code): main's `c.from` is kept at its line.
+        faulted = ('    load(query = "Total: ${\n    }" + "?n=" + f(c.name))\n    val s = "Total: ${xs.joinToString {\n'
+                   '        list.map {\n    }}a=%s".format(c.code)\n    f(String.format(name, "${Q}n=%s", name), '
+                   'y.format(c.id, "https://x/p?n=%s", c.id))\n        "a").format(c.from)\n}')
+        self.assertIn((3, "c.from"), [(n, p.split(": ")[-1]) for n, _, p in gate.check_source(faulted)])
+        # The fault on a line of the run past its first (a string broken before it): main's `c.from` at its line.
+        faulted = faulted.replace('val s = "Total: ${', 'val s = "Total\n: ${')
+        self.assertIn((4, "c.from"), [(n, p.split(": ")[-1]) for n, _, p in gate.check_source(faulted)])
+
+    def test_locale_of_its_own_call(self):
+        # L2 (the liaison's re-verifier): a locale is dropped only from the `String.format(` that gives it first; one
+        # given to another `.format(` on the line is a value, as on main before D-288.
+        for form in ('val u = String.format(locale, "https://x/p?n=%s", c.id); val v = "https://x/p?l=%s".format(locale)',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), "https://x/p?l=%s".format(locale))',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), y.format(locale, "https://x/p?n=%s", c.id))'):
+            with self.subTest(form=form):
+                self.assertIn("locale", [v for _, v in self.values(form)])
+        for form in ('val u = String.format(locale, "https://x/p?n=%s", c.id)',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?m=%s", c.id))',
+                     'val u = String.format(locale, "https://x/p?n=%s", c.id, y.format(c.id))'):  # `.format` in its arguments
+            with self.subTest(form=form):
+                self.assertNotIn("locale", [v for _, v in self.values(form)])
+        # The key: the call's argument count and its first two arguments, blanks and dots not counted (a `.format` in them
+        # read by `methods` as ` format`); a value that is no locale is never dropped.
+        for form, given in (('val v = String.format(locale, F.format(a), c.id) + "https://x/p?n=%s".format(c.id)',
+                             ["F format(a)", "a"]),
+                            ('f(y.format(Locale . US, "https://x/q?m=%s", c.id), String.format(Locale.US, "https://x/p?n=%s", c.id))',
+                             ["Locale . US"]),
+                            ('f(y.format(Locale . US, "https://x/p?n=%s"), String.format(Locale.US, "https://x/p?n=%s", c.id))',
+                             ["Locale . US"]),
+                            ('f(y.format(loc.ale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?n=%s", c.id))',
+                             ["loc.ale"])):
+            with self.subTest(form=form):
+                self.assertEqual(given, sorted(v for _, v in self.values(form)))
+
+    def values(self, form: str) -> list:
+        """The URL values reported for [form], as (line, value)."""
+        return [(n, p.split(": ", 1)[1]) for n, _, p in gate.check_source(self.wrapped(form)) if p.startswith(gate.URL_FINDING)]
+
+    def test_left_for_d300(self):
+        # L3 and L4 (the liaison's re-verifier), taken back to main's reading in this PR: clean as on main. Reading an
+        # enclosing receiver, or three links, lost main's finding of a cut receiver in its arguments (round 1, medium),
+        # and with a skip window kept apart for main's reads, receivers nested in arguments were read again: 2.3 and
+        # 2.5 times main (recorded in the D-294 row, Left for D-300).
+        nest = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)'
+        three = 'val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.name)'
+        for form in (nest, three):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        # Main's findings kept: a receiver in the arguments of one main does not read, at its own line.
+        for outer in ('listOf(\n        "https://x/p?a=%s"\n    ).first().trim().a()',
+                      'listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first()'):
+            with self.subTest(outer=outer):
+                form = "val u = " + outer + '.format(listOf(\n        "https://x/p?b=%s"\n    ).first().format(c.name))'
+                self.assertEqual(form.count("\n") + 2, self.lines(self.wrapped(form))[-1])
+
+    def test_timing(self):
+        # L1: runs with no mark, and runs with a mark on their last line only, each line looked at once; L2: a
+        # `String.format(locale, ...)` and a `.format(locale, ...)` on each line, and a nest (main 0.2 to 0.4 s).
+        for body in ('    t("Total: ${\n        x.total}")\n' * (230000 // 34),
+                     '    val s = "a${xs.joinToString {\n' + "        it?.id ?: a / b\n" * 9000 + '    }}?n="\n',
+                     '    f(String.format(locale, "https://x/p?n=%s", c.id), y.format(locale, "https://x/p?n=%s", c.id))\n'
+                     * (230000 // 98),
+                     # Round 2 (medium): `String.format(locale, ...)` nested 30 deep (main 0.28 s; keyed whole, 0.55 s).
+                     ("    val u = " + 'String.format(locale, "https://x/p?n=%s", ' * 30 + "c.id" + ")" * 30 + "\n")
+                     * (220000 // 1300)):
+            with self.subTest(body=body[:30]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)

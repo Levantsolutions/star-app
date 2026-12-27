@@ -2122,11 +2122,24 @@ def string_format_given(args: list) -> list:
     return args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
 
 
-def string_format_locales(line: str, plain: str) -> set:
+def string_format_locales(line: str, plain: str) -> dict:
     """D-288 (item 3): the locale given first to a one-line `String.format(` (`String.format(locale, "...", c.id)`),
-    which `methods` reads as a `.format(` call's argument: no URL value."""
-    return {args[0].strip() for args in calls(line, r"String\.format", plain)
-            if len(args) > 2 and LOCALE_VALUE.fullmatch(args[0])} if "String" in plain else set()
+    which `methods` reads as a `.format(` call's argument: no URL value. D-294 (L2): as a count of each such call's
+    `locale_key`, so that only the `.format(` call `methods` reads it as drops its locale (the liaison's re-verifier: a
+    `locale` given to another `.format(` on the line had been dropped too)."""
+    keys = {}
+    for args in calls(line, r"String\.format", plain) if "String" in plain else ():
+        if len(args) > 2 and LOCALE_VALUE.fullmatch(args[0]):
+            keys[locale_key(args)] = keys.get(locale_key(args), 0) + 1
+    return keys
+
+
+def locale_key(args) -> tuple:
+    """D-294 (L2): a call's argument count and its first two arguments' first 64 characters without blanks or dots, the
+    same for `String.format(` read by `calls` and by `methods` (which reads each `.format` in the line as ` format`).
+    Bounded, so a call's key costs the same at any depth (round 2, medium: whole arguments keyed at each level of a
+    nest of `String.format(locale, ...)` were quadratic in its depth)."""
+    return (len(args),) + tuple(re.sub(r"[\s.]", "", a[:64]) for a in args[:2])
 
 
 # D-277 (item 7): a generic call too (`format<String>(`).
@@ -2291,16 +2304,21 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
                 closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
                 whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain, format_read)
-                given = [a for args in methods(line, FORMAT_NAME, line_plain)
-                         for a in (args if not args.cut or not whole else [])] + (whole or [])
+                locales, given = string_format_locales(line, line_plain), []
+                for args in methods(line, FORMAT_NAME, line_plain):
+                    kept = list(args if not args.cut or not whole else [])
+                    if kept and locales and LOCALE_VALUE.fullmatch(kept[0]) and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
+                        locales[locale_key(args)] -= 1
+                        kept = kept[1:]
+                    given += kept
+                given += whole or []
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
                         given += list(args)
                         continue
                     given += string_format_given(args)
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
-                locales = string_format_locales(line, line_plain)
-                values = [v for v in format_values(given) if v.strip() not in locales]
+                values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
@@ -2719,15 +2737,32 @@ def template_runs(plain_lines: list) -> list:
     return runs
 
 
-def template_run_problems(code_lines: list, plain_lines: list, found: set) -> list:
+# D-294 (L1): a mark of URL text in a run's string text (a separator, a key's `=`, a slot's `%`, a path's `/`, an escape),
+# or `query` in its code: a run with neither is not read, nor reported past a bound (no URL text to read).
+RUN_URL_MARK = re.compile(r"[?&=%/\\]")
+
+
+def run_has_url_mark(code_lines: list, plain_lines: list, first: int, last: int) -> bool:
+    """D-294 (L1, fail closed): whether lines [first] to [last] hold a `RUN_URL_MARK` in string text, or `query`
+    anywhere. Each character looked at once, the run's lines in order; it stops at the first found."""
+    for line, plain in zip(code_lines[first:last + 1], plain_lines[first:last + 1]):
+        if "query" in line or any(plain[m.start()] == " " for m in RUN_URL_MARK.finditer(line)):
+            return True
+    return False
+
+
+def template_run_problems(code_lines: list, plain_lines: list, found: set, faults: frozenset = frozenset()) -> list:
     """D-288 (item 1, fail closed): a run over which a template stays open at a line's end (`template_runs`), with no URL
     finding on its lines, is read as its one-line form (the lines and the file's own blanked view joined with a space) by
     the URL readers, reported at its first line. A run longer than `CUT_CALL_MAX`, or past `TEMPLATE_RUNS_MAX` read in
-    the file, is reported unread, naming its joined text's start. Each run read once (linear)."""
+    the file, is reported unread, naming its joined text's start. Each run read once (linear). D-294 (L1): a run with
+    no URL mark (`run_has_url_mark`) is neither read nor reported, unless the reader faults on one of its lines
+    (`faults`, line numbers): there the file's blanked view is out of step, so its marks cannot be trusted (GEN)."""
     out, budget = [], TEMPLATE_RUNS_MAX
     for first, last in template_runs(plain_lines):
-        if any(n in found for n in range(first + 1, last + 2)):
-            continue
+        if any(n in found for n in range(first + 1, last + 2)) or not (
+                any(n in faults for n in range(first + 1, last + 2)) or run_has_url_mark(code_lines, plain_lines, first, last)):
+            continue  # D-294 (L1): a run with no URL mark, read in step, has no URL text to read: not read, not reported
         size = sum(len(line) + 1 for line in code_lines[first:last + 1])
         text = " ".join(code_lines[first:last + 1]) if size <= CUT_CALL_MAX else ""
         if not text or size > budget:
@@ -2785,7 +2820,8 @@ def check_source(text: str) -> list:
                                                                   plain_code if "`" not in text else None)]
     if "${" in plain_code:  # D-288 (item 1): a template open at a line's end read as its one-line form
         found = {n for n, _, p in out if p.startswith(URL_FINDING)}
-        out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found)]
+        faults = frozenset(n for n, _, p in out if p.startswith(FAULT))  # D-294 (L1, GEN): the lines the reader faults on
+        out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found, faults)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
