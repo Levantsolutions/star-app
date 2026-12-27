@@ -3371,6 +3371,12 @@ class D294Test(unittest.TestCase):
         # The runs main and D-288 report on URL text are kept (D288Test.test_template_open_at_line_end too).
         self.assertEqual([2], self.lines(self.wrapped('val u = "${\n        Q}a=%s".format(c.name)')))
         self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}\\u003fa=%s".format(c.name)')))  # main's line
+        # GEN (seed 2, source 15082, reduced): a run on a line the reader faults on is read as on main, its marks being
+        # out of step there (`a=%s` blanked as code): main's `c.from` is kept at its line.
+        faulted = ('    load(query = "Total: ${\n    }" + "?n=" + f(c.name))\n    val s = "Total: ${xs.joinToString {\n'
+                   '        list.map {\n    }}a=%s".format(c.code)\n    f(String.format(name, "${Q}n=%s", name), '
+                   'y.format(c.id, "https://x/p?n=%s", c.id))\n        "a").format(c.from)\n}')
+        self.assertIn((3, "c.from"), [(n, p.split(": ")[-1]) for n, _, p in gate.check_source(faulted)])
 
     def test_locale_of_its_own_call(self):
         # L2 (the liaison's re-verifier): a locale is dropped only from the `String.format(` that gives it first; one

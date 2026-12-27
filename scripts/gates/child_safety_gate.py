@@ -2751,16 +2751,18 @@ def run_has_url_mark(code_lines: list, plain_lines: list, first: int, last: int)
     return False
 
 
-def template_run_problems(code_lines: list, plain_lines: list, found: set) -> list:
+def template_run_problems(code_lines: list, plain_lines: list, found: set, faults: frozenset = frozenset()) -> list:
     """D-288 (item 1, fail closed): a run over which a template stays open at a line's end (`template_runs`), with no URL
     finding on its lines, is read as its one-line form (the lines and the file's own blanked view joined with a space) by
     the URL readers, reported at its first line. A run longer than `CUT_CALL_MAX`, or past `TEMPLATE_RUNS_MAX` read in
     the file, is reported unread, naming its joined text's start. Each run read once (linear). D-294 (L1): a run with
-    no URL mark (`run_has_url_mark`) is neither read nor reported."""
+    no URL mark (`run_has_url_mark`) is neither read nor reported, unless the reader faults on one of its lines
+    (`faults`, line numbers): there the file's blanked view is out of step, so its marks cannot be trusted (GEN)."""
     out, budget = [], TEMPLATE_RUNS_MAX
     for first, last in template_runs(plain_lines):
-        if any(n in found for n in range(first + 1, last + 2)) or not run_has_url_mark(code_lines, plain_lines, first, last):
-            continue  # D-294 (L1): a run with no URL mark has no URL text to read: not read, not reported
+        if any(n in found for n in range(first + 1, last + 2)) or not (
+                any(n in faults for n in range(first + 1, last + 2)) or run_has_url_mark(code_lines, plain_lines, first, last)):
+            continue  # D-294 (L1): a run with no URL mark, read in step, has no URL text to read: not read, not reported
         size = sum(len(line) + 1 for line in code_lines[first:last + 1])
         text = " ".join(code_lines[first:last + 1]) if size <= CUT_CALL_MAX else ""
         if not text or size > budget:
@@ -2818,7 +2820,8 @@ def check_source(text: str) -> list:
                                                                   plain_code if "`" not in text else None)]
     if "${" in plain_code:  # D-288 (item 1): a template open at a line's end read as its one-line form
         found = {n for n, _, p in out if p.startswith(URL_FINDING)}
-        out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found)]
+        faults = frozenset(n for n, _, p in out if p.startswith(FAULT))  # D-294 (L1, GEN): the lines the reader faults on
+        out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found, faults)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
