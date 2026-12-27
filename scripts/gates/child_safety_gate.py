@@ -2305,7 +2305,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 locales, given = string_format_locales(line, line_plain), []
                 for args in methods(line, FORMAT_NAME, line_plain):
                     kept = list(args if not args.cut or not whole else [])
-                    if kept and len(args) > 2 and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
+                    if kept and locales and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
                         locales[locale_key(args)] -= 1
                         kept = kept[1:]
                     given += kept

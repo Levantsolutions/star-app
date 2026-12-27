@@ -3361,6 +3361,8 @@ class D294Test(unittest.TestCase):
                 text = 'val s = "a%s${xs.joinToString {\n' % mark + "        it.id\n" * 160 + '    }}"'
                 found = [p for _, _, p in gate.check_source(self.wrapped(text))]
                 self.assertTrue(found and all(p.startswith(run_too_long) for p in found), found)
+        text = 'val s = "a${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}?n="'  # a mark on its last line
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(text))))
         text = 'val s = "a${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}".let { load(query = it) }'
         self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(text))))
         # A mark in code only (`?.`, `=`, `/`) is no URL text.
@@ -3379,7 +3381,8 @@ class D294Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertIn("locale", [v for _, v in self.values(form)])
         for form in ('val u = String.format(locale, "https://x/p?n=%s", c.id)',
-                     'f(String.format(locale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?m=%s", c.id))'):
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?m=%s", c.id))',
+                     'val u = String.format(locale, "https://x/p?n=%s", c.id, y.format(c.id))'):  # `.format` in its arguments
             with self.subTest(form=form):
                 self.assertNotIn("locale", [v for _, v in self.values(form)])
 
