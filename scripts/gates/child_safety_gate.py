@@ -2679,8 +2679,8 @@ def cut_statement_runs(plain_lines: list) -> list:
 
 def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> list:
     """D-282 (item 1, fail closed): a statement cut over lines (`cut_statement_runs`) on which no line has a URL finding
-    is read as its one-line form, the lines joined with a space, by `check_source` itself; the URL findings that form
-    has are reported at the run's first line, naming the joined text's value. Each run read once, and only one of
+    is read as its one-line form, the lines and their blanked view joined with a space, by the URL readers
+    (`url_query_problems`, `url_over_lines`); what they find is reported at the run's first line, naming the joined text's value. Each run read once, and only one of
     at most `CUT_CALL_MAX` characters (linear)."""
     out = []
     for first, last in cut_statement_runs(plain_lines):
@@ -2688,11 +2688,14 @@ def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> l
             continue
         if sum(len(line) + 1 for line in code_lines[first:last + 1]) > CUT_CALL_MAX:
             continue  # longer than a cut call is read: left as on main (recorded for D-288), each run's cost bounded
-        text = " ".join(code_lines[first:last + 1])
+        text, plain = " ".join(code_lines[first:last + 1]), " ".join(plain_lines[first:last + 1])
         if "query" not in text and "${" not in text and "\\u00" not in text and not any(
-                c in "?&" and c != p for c, p in zip(text, " ".join(plain_lines[first:last + 1]))):
+                c in "?&" and c != p for c, p in zip(text, plain)):
             continue  # no `query`, no template, no `?` or `&` in text (`?.`, `?:`, `&&` are code): no URL reader reports
-        out += [(first + 1, p) for _, _, p in check_source(text) if p.startswith(URL_FINDING)]
+        # The file's own blanked view, joined the same way: the run is not lexed again, so a run that begins inside a
+        # string (a raw string closed on its first line) keeps its text as text (the cold review, M1 and L1).
+        problems = url_query_problems(text, plain) + [p for _, p in url_over_lines(text, [text], [plain], None, plain)]
+        out += [(first + 1, p) for p in sorted(set(problems))]
     return out
 
 
