@@ -3337,3 +3337,35 @@ class D288Test(unittest.TestCase):
                      'load(query = load("https://x/p?id=${c.id}".plus(c.id\n        ) ?: c.name))'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
+
+
+class D294Test(unittest.TestCase):
+    """D-294: a template run with no URL mark not read (L1), a locale dropped from its own `String.format(` only (L2),
+    an outer cut receiver read (L3), three links read (L4)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = staticmethod(D282Test.wrapped)
+
+    def test_run_without_url_mark(self):
+        # L1 (the liaison's re-verifier): a run with no URL mark in its string text and no `query` is neither read nor
+        # reported, too long or past the budget (main: clean; D-288: reported).
+        run_too_long = gate.TEMPLATE_RUN_TOO_LONG.split("`")[0]
+        long = 'val s = "Items: ${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}"'
+        self.assertEqual([], gate.check_source(self.wrapped(long)))
+        many = "fun f(x: X) {\n" + '    t("Total: ${\n        x.total}")\n' * 1200 + "}\n"
+        self.assertEqual([], gate.check_source(many))
+        # Each mark, or `query`, keeps the run read (fail closed): too long, it is reported.
+        for mark in ("?", "&", "=", "%", "/", "\\\\u003f", "${\"?\"}"):
+            with self.subTest(mark=mark):
+                text = 'val s = "a%s${xs.joinToString {\n' % mark + "        it.id\n" * 160 + '    }}"'
+                found = [p for _, _, p in gate.check_source(self.wrapped(text))]
+                self.assertTrue(found and all(p.startswith(run_too_long) for p in found), found)
+        text = 'val s = "a${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}".let { load(query = it) }'
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(text))))
+        # A mark in code only (`?.`, `=`, `/`) is no URL text.
+        code = 'val s = "Items: ${xs.joinToString {\n' + "        it?.id ?: a / b\n" * 120 + '    }}"'
+        self.assertEqual([], gate.check_source(self.wrapped(code)))
+        # The runs main and D-288 report on URL text are kept (D288Test.test_template_open_at_line_end too).
+        self.assertEqual([2], self.lines(self.wrapped('val u = "${\n        Q}a=%s".format(c.name)')))
+        self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}\\u003fa=%s".format(c.name)')))  # main's line

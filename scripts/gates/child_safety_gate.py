@@ -2719,15 +2719,30 @@ def template_runs(plain_lines: list) -> list:
     return runs
 
 
+# D-294 (L1): a mark of URL text in a run's string text (a separator, a key's `=`, a slot's `%`, a path's `/`, an escape),
+# or `query` in its code: a run with neither is not read, nor reported past a bound (no URL text to read).
+RUN_URL_MARK = re.compile(r"[?&=%/\\]")
+
+
+def run_has_url_mark(code_lines: list, plain_lines: list, first: int, last: int) -> bool:
+    """D-294 (L1, fail closed): whether lines [first] to [last] hold a `RUN_URL_MARK` in string text, or `query`
+    anywhere. Each character looked at once, the run's lines in order; it stops at the first found."""
+    for line, plain in zip(code_lines[first:last + 1], plain_lines[first:last + 1]):
+        if "query" in line or any(plain[m.start()] == " " for m in RUN_URL_MARK.finditer(line)):
+            return True
+    return False
+
+
 def template_run_problems(code_lines: list, plain_lines: list, found: set) -> list:
     """D-288 (item 1, fail closed): a run over which a template stays open at a line's end (`template_runs`), with no URL
     finding on its lines, is read as its one-line form (the lines and the file's own blanked view joined with a space) by
     the URL readers, reported at its first line. A run longer than `CUT_CALL_MAX`, or past `TEMPLATE_RUNS_MAX` read in
-    the file, is reported unread, naming its joined text's start. Each run read once (linear)."""
+    the file, is reported unread, naming its joined text's start. Each run read once (linear). D-294 (L1): a run with
+    no URL mark (`run_has_url_mark`) is neither read nor reported."""
     out, budget = [], TEMPLATE_RUNS_MAX
     for first, last in template_runs(plain_lines):
-        if any(n in found for n in range(first + 1, last + 2)):
-            continue
+        if any(n in found for n in range(first + 1, last + 2)) or not run_has_url_mark(code_lines, plain_lines, first, last):
+            continue  # D-294 (L1): a run with no URL mark has no URL text to read: not read, not reported
         size = sum(len(line) + 1 for line in code_lines[first:last + 1])
         text = " ".join(code_lines[first:last + 1]) if size <= CUT_CALL_MAX else ""
         if not text or size > budget:
