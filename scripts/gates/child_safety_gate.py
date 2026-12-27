@@ -2461,21 +2461,19 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # (i) D-288 (item 3): a `.format(` whose receiver opened on an earlier line (`listOf(` then `"...?n=%s"` then
     # `).first().format(c.name)`, or `listOf("...?n=%s").` then `first().format(c.name)`): with a format slot in the
     # receiver, its arguments judged.
-    opens, read_to, read_from = None, -1, -1  # [read_from, read_to]: the last receiver read, its opener to its close
+    opens, read_to = None, -1
     for m in RECEIVER_CUT_FORMAT.finditer(plain) if ")" in plain and "format" in plain else ():
         opens = {c: o for o, c in closes.items()} if opens is None else opens
         opener, word = opens.get(m.start() + 1), m.end() - 1  # [closes]: an opener to past its close
         end, at = closes.get(word), m.start() + m.group().rindex("format")
         if opener is None or opener >= line_starts_at[bisect.bisect_right(line_starts_at, at) - 1] \
-                or end is None or end - opener > CUT_CALL_MAX or read_from < opener < read_to:
+                or end is None or end - opener > CUT_CALL_MAX or opener < read_to:
             continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main),
             # or inside one read already: judged in its arguments, whole (round 1, medium: nested ones read again)
-        # D-294 (L3): a receiver opened before the last one read holds it (brackets nest, and each `)` comes after the
-        # last match), so it holds its slot: read, not searched again (linear). One after it is searched.
-        receiver = code[opener:m.start()] if opener > read_from else ""
-        if receiver and not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
+        receiver = code[opener:m.start()]
+        if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
             continue
-        read_from, read_to = opener, end
+        read_to = end
         args = next(iter(calls(code[at:end].replace("\n", " "), FORMAT_NAME, plain[at:end].replace("\n", " "))), None) or []
         n = bisect.bisect_right(line_starts_at, at)
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
@@ -2483,9 +2481,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
 
 
 # Round 1 (high): at most two links between the receiver's close and `.format(` (`.first()`, `!!`): a chain of any
-# length was tried again from each `)` (quadratic); a longer chain is not read, as on main. D-294 (L4): three links
-# (`).first().trim().a().format(`), still a bound; four or more are not read (Left for D-300).
-RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,3}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
+# length was tried again from each `)` (quadratic); a longer chain is not read, as on main.
+RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,2}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
 
 
 # D-279 (items 1, 2): a line going on to the next one: the next code line leads with `?:`, `?.`, a dot, `!!`, `+` or

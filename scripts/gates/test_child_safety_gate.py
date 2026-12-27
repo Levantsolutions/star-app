@@ -3340,8 +3340,8 @@ class D288Test(unittest.TestCase):
 
 
 class D294Test(unittest.TestCase):
-    """D-294: a template run with no URL mark not read (L1), a locale dropped from its own `String.format(` only (L2),
-    an outer cut receiver read (L3), three links read (L4)."""
+    """D-294: a template run with no URL mark not read (L1), a locale dropped from its own `String.format(` only (L2);
+    L3 and L4 as on main (Left for D-300)."""
 
     lines = D247Test.lines
     found = staticmethod(D247Test.found)
@@ -3349,7 +3349,7 @@ class D294Test(unittest.TestCase):
 
     def test_run_without_url_mark(self):
         # L1 (the liaison's re-verifier): a run with no URL mark in its string text and no `query` is neither read nor
-        # reported, too long or past the budget (main: clean; D-288: reported).
+        # reported, too long or past the budget (main, 33a68b0: reported; before D-288: clean).
         run_too_long = gate.TEMPLATE_RUN_TOO_LONG.split("`")[0]
         long = 'val s = "Items: ${xs.joinToString {\n' + "        it.id\n" * 160 + '    }}"'
         self.assertEqual([], gate.check_source(self.wrapped(long)))
@@ -3390,34 +3390,19 @@ class D294Test(unittest.TestCase):
         """The URL values reported for [form], as (line, value)."""
         return [(n, p.split(": ", 1)[1]) for n, _, p in gate.check_source(self.wrapped(form)) if p.startswith(gate.URL_FINDING)]
 
-    def test_outer_receiver_read(self):
-        # L3 (the liaison's re-verifier): a cut receiver holding one already read is read too, at its format's line
-        # (main and D-288: clean); one inside a receiver read is still not read again.
-        nest = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.{})\n    ).first().format(c.{})'
-        self.assertEqual([("5", "c.email")], [(str(n), v) for n, v in D294Test.values(self, nest.format("id", "email"))])
-        self.assertEqual([4], self.lines(self.wrapped(nest.format("name", "id"))))
-        self.assertEqual([], self.lines(self.wrapped(nest.format("id", "id"))))
-        three = ('val u = listOf(\n        listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n'
-                 '    ).first().format(c.id)\n    ).first().format(c.email)')
-        self.assertEqual([7], self.lines(self.wrapped(three)))
-        # The outer receiver with no slot of its own and no receiver read inside it stays unread.
-        self.assertEqual([], self.lines(self.wrapped('val u = listOf(\n        listOf(\n        "a").first()\n    ).first().format(c.email)')))
-
-    def test_timing(self):
-        # L3: receivers nested 40 and 60 deep, each read once (main 0.20 to 0.23 s, the head 0.25 to 0.29 s); L4: three
-        # links (main 0.19 s).
-        for unit in ("listOf(\n" * 40 + '"?a=%s"' + ").first().format(c.email)\n" * 40,
-                     "f(\n" * 60 + '"?a=%s"' + ").first().format(c.id)\n" * 60,
-                     'listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.id)\n'):
-            text = "fun f(c: C) {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n"
-            with self.subTest(unit=unit[-30:]):
-                self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
-
-    def test_three_links(self):
-        # L4 (the liaison's re-verifier): three links between a cut receiver's close and `.format(` are read; four are
-        # not, as on main (Left for D-300).
-        for links, found in ((".first().trim().a()", [4]), ("!!.a()!!", [4]),
-                             (".first().trim().a().b()", [])):
-            with self.subTest(links=links):
-                form = 'val u = listOf(\n        "https://x/p?n=%s"\n    )' + links + ".format(c.name)"
-                self.assertEqual(found, self.lines(self.wrapped(form)))
+    def test_left_for_d300(self):
+        # L3 and L4 (the liaison's re-verifier), taken back to main's reading in this PR: clean as on main. Reading an
+        # enclosing receiver, or three links, lost main's finding of a cut receiver in its arguments (round 1, medium),
+        # and with a skip window kept apart for main's reads, receivers nested in arguments were read again: 2.3 and
+        # 2.5 times main (recorded in the D-294 row, Left for D-300).
+        nest = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)'
+        three = 'val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.name)'
+        for form in (nest, three):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        # Main's findings kept: a receiver in the arguments of one main does not read, at its own line.
+        for outer in ('listOf(\n        "https://x/p?a=%s"\n    ).first().trim().a()',
+                      'listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first()'):
+            with self.subTest(outer=outer):
+                form = "val u = " + outer + '.format(listOf(\n        "https://x/p?b=%s"\n    ).first().format(c.name))'
+                self.assertEqual(form.count("\n") + 2, self.lines(self.wrapped(form))[-1])
