@@ -3369,3 +3369,20 @@ class D294Test(unittest.TestCase):
         # The runs main and D-288 report on URL text are kept (D288Test.test_template_open_at_line_end too).
         self.assertEqual([2], self.lines(self.wrapped('val u = "${\n        Q}a=%s".format(c.name)')))
         self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}\\u003fa=%s".format(c.name)')))  # main's line
+
+    def test_locale_of_its_own_call(self):
+        # L2 (the liaison's re-verifier): a locale is dropped only from the `String.format(` that gives it first; one
+        # given to another `.format(` on the line is a value, as on main before D-288.
+        for form in ('val u = String.format(locale, "https://x/p?n=%s", c.id); val v = "https://x/p?l=%s".format(locale)',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), "https://x/p?l=%s".format(locale))',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), y.format(locale, "https://x/p?n=%s", c.id))'):
+            with self.subTest(form=form):
+                self.assertIn("locale", [v for _, v in self.values(form)])
+        for form in ('val u = String.format(locale, "https://x/p?n=%s", c.id)',
+                     'f(String.format(locale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?m=%s", c.id))'):
+            with self.subTest(form=form):
+                self.assertNotIn("locale", [v for _, v in self.values(form)])
+
+    def values(self, form: str) -> list:
+        """The URL values reported for [form], as (line, value)."""
+        return [(n, p.split(": ", 1)[1]) for n, _, p in gate.check_source(self.wrapped(form)) if p.startswith(gate.URL_FINDING)]

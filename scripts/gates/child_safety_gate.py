@@ -2122,11 +2122,22 @@ def string_format_given(args: list) -> list:
     return args[1:] if args and args[0].lstrip().startswith('"') else args[2:]
 
 
-def string_format_locales(line: str, plain: str) -> set:
+def string_format_locales(line: str, plain: str) -> dict:
     """D-288 (item 3): the locale given first to a one-line `String.format(` (`String.format(locale, "...", c.id)`),
-    which `methods` reads as a `.format(` call's argument: no URL value."""
-    return {args[0].strip() for args in calls(line, r"String\.format", plain)
-            if len(args) > 2 and LOCALE_VALUE.fullmatch(args[0])} if "String" in plain else set()
+    which `methods` reads as a `.format(` call's argument: no URL value. D-294 (L2): as a count of each such call's
+    `locale_key`, so that only the `.format(` call `methods` reads it as drops its locale (the liaison's re-verifier: a
+    `locale` given to another `.format(` on the line had been dropped too)."""
+    keys = {}
+    for args in calls(line, r"String\.format", plain) if "String" in plain else ():
+        if len(args) > 2 and LOCALE_VALUE.fullmatch(args[0]):
+            keys[locale_key(args)] = keys.get(locale_key(args), 0) + 1
+    return keys
+
+
+def locale_key(args) -> tuple:
+    """D-294 (L2): a call's arguments without blanks or dots, the same for `String.format(` read by `calls` and by
+    `methods` (which reads each `.format` in the line as ` format`)."""
+    return tuple(re.sub(r"[\s.]", "", a) for a in args)
 
 
 # D-277 (item 7): a generic call too (`format<String>(`).
@@ -2291,16 +2302,21 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 # call's bound; one that cannot be read keeps its cut arguments (fail closed).
                 closes_all = paren_closes(plain) if closes_all is None else closes_all  # once (re-verifier 1)
                 whole = format_cut_over_lines(code, closes_all, offset, line_plain, plain, format_read)
-                given = [a for args in methods(line, FORMAT_NAME, line_plain)
-                         for a in (args if not args.cut or not whole else [])] + (whole or [])
+                locales, given = string_format_locales(line, line_plain), []
+                for args in methods(line, FORMAT_NAME, line_plain):
+                    kept = list(args if not args.cut or not whole else [])
+                    if kept and len(args) > 2 and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
+                        locales[locale_key(args)] -= 1
+                        kept = kept[1:]
+                    given += kept
+                given += whole or []
                 for args in calls(line, r"String\.format", line_plain):
                     if args.too_long or TOO_LONG in args:
                         given += list(args)
                         continue
                     given += string_format_given(args)
                 # Text given (the format itself, or a literal) is judged by its templates; any other value as it is.
-                locales = string_format_locales(line, line_plain)
-                values = [v for v in format_values(given) if v.strip() not in locales]
+                values = format_values(given)
                 out += [(n, URL_PROBLEM.format(v)) for v in values if bad_url_value(v)]
         # (g): the next line goes on the URL text when a join links them, unless the call holding the URL text (a
         # `query =` argument too) closes first: `load("...?page=$page")` then `.orEmpty() + cached` joins on to the
