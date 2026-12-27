@@ -2305,6 +2305,12 @@ class D276Test(unittest.TestCase):
     lines = D247Test.lines
     found = staticmethod(D247Test.found)
 
+    @staticmethod
+    def cut_lines(src: str) -> list:
+        """The lines the cut-over-lines URL readers report, without D-282's statement backstop."""
+        code, plain = gate.unwrap_names(gate.code_only(src))
+        return sorted({n for n, _ in gate.url_over_lines(code, code.split("\n"), plain.split("\n"), None, plain)})
+
     def test_many_query_arguments_on_a_line_read_in_linear_time(self):
         # Item 1 (high, on main): each `query =` had its rest of the line read (28 s at 230 KB).
         for body in ('query = "" + c.name, ' * 11000, "g(query = a, " * 17700, "query = {" * 25600, "copy(query = Q(query = a), " * 8500,
@@ -2343,7 +2349,9 @@ class D276Test(unittest.TestCase):
 
     def test_mutants(self):
         # (h) leaves `String.format(` to (f), which skips its locale; a cut call with no format slot is no URL text.
-        self.assertEqual([], self.lines('fun f(c: C) {\n    val u = String.format(\n locale, "https://x/?a=%s", c.id)\n}\n'))
+        # D-282: read by the cut readers alone, as the statement backstop judges the one-line form, which reports
+        # `locale` (on main too, recorded for D-288).
+        self.assertEqual([], self.cut_lines('fun f(c: C) {\n    val u = String.format(\n locale, "https://x/?a=%s", c.id)\n}\n'))
         self.assertEqual([], self.lines("fun f(c: C) {\n    val s = x.format(\n c.name)\n}\n"))
 
     def test_reverify_1(self):
@@ -2605,9 +2613,12 @@ class D279Test(unittest.TestCase):
                 self.assertEqual([2], self.lines(self.wrapped(form % "name")))
         # The `c.id` twin is clean where the one-line rule leaves it clean.
         for form in ('load("https://x/p?name=" + c.id\n        )', 'f(a, "x?name=".plus(c.id)\n        ?: c.id)',
-                     'f(a, "x?name=".plus(c.id)\n        .let { c.id })', 'load("https://x/p?name=" + c.id\n        ?.let { "x" })'):
+                     'f(a, "x?name=".plus(c.id)\n        .let { c.id })'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
+        # D-282 (item 1, fail closed): a cut statement no line of which reports is judged as its one-line form, which
+        # reports `c.id ?.let { "x" }` (an accepted change against main).
+        self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?name=" + c.id\n        ?.let { "x" })')))
         # A word in the URL text on the line going on is its text's, not a value (`.plus("&name=")`).
         self.assertEqual([], self.lines(self.wrapped('val u = "https://x/?a=1"\n        .plus("&name=")\n        ?.plus(c.id)')))
         # The cold review: a key written as text is read too (fail closed).
@@ -2762,9 +2773,11 @@ class D280Test(unittest.TestCase):
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # A `copy(`'s `query =` names a field; `query ==` is a comparison. D-281 (item 2): the cut `copy(` form taken
         # back to main's reading (the liaison's re-verifier, high, below): clean, while the one-line form is judged
-        # (`s.copy(query = trimmed("""...${c.name}"""))`: fail open, as on main; left for D-282).
+        # (`s.copy(query = trimmed("""...${c.name}"""))`). D-282 (item 1): the cut form is judged as the one-line form is
+        # (the statement backstop, fail closed); a `copy(`'s `query = c.name` stays clean (item 3, decided).
         self.assertEqual([2], self.lines(self.wrapped('s.copy(query = trimmed("""where a=${c.name}"""))')))
-        for form in ('s.copy(query =\n        trimmed(\n        """where a=${c.name}"""))', 's.copy(query\n        = c.name)',
+        self.assertEqual([2], self.lines(self.wrapped('s.copy(query =\n        trimmed(\n        """where a=${c.name}"""))')))
+        for form in ('s.copy(query\n        = c.name)',
                      'val b = query\n        == c.name'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
@@ -2788,8 +2801,9 @@ class D280Test(unittest.TestCase):
                     self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=" + c.id' + cut + tail + ")")))
         self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=" + c.id ?:\n        c.label)')))
         # The twin is clean, and so is an alternative after a closed call (the one-line form is clean too).
-        for form in ('load("https://x/p?id=" + c.id\n        ?: c.id)',
-                     'load("https://x/p?id=${c.id}")\n        ?: return', 'load("https://x/p?id=" + c.id)\n        ?: c.label'):
+        # D-282 (item 1, fail closed): `c.id` then `?: c.id` is judged as its one-line form, a finding (accepted).
+        self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=" + c.id\n        ?: c.id)')))
+        for form in ('load("https://x/p?id=${c.id}")\n        ?: return', 'load("https://x/p?id=" + c.id)\n        ?: c.label'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
         # On one line, `c.id ?: c.id` is a finding (the one-line rule); a closed call's alternative is not.
@@ -2929,10 +2943,11 @@ class D281Test(unittest.TestCase):
                 self.assertEqual([], self.lines(self.wrapped(form % "id")))
         # A `copy(`'s: taken back to main's reading (the liaison's re-verifier, high): clean as on main, while the
         # one-line form is judged (fail open, as on main; left for D-282).
+        # D-282 (item 1, fail closed): the cut forms are judged as the one-line form is (the statement backstop).
         for form in ('s.copy(query = trimmed(\n        """where a=${c.%s}"""))', 's.copy(query =\n        trimmed(\n        """where a=${c.%s}"""))',
                      's.copy(query = """where x\n        a=${c.%s}""")'):
             with self.subTest(form=form):
-                self.assertEqual([], self.lines(self.wrapped(form % "name")))
+                self.assertEqual([2], self.lines(self.wrapped(form % "name")))
                 self.assertEqual([2], self.lines(self.one_line(form % "name")))
 
     def test_comma_and_call_paren_in_the_join(self):
@@ -3063,8 +3078,10 @@ class D281Test(unittest.TestCase):
         for form in ('val u = "https://x/?a=${c.id}"\n        .replace("x", "&b=" + c.id\n        ?: c.%s)',
                      'val u = "https://x/?a=${c.id}"\n        .format("&b=" + c.id\n        ?: c.%s))'):
             with self.subTest(form=form):
-                self.assertEqual([2], self.lines(self.wrapped(form % "label")))
-                self.assertEqual([], self.lines(self.wrapped(form % "id")))
+                # D-282 (item 1, fail closed): the call cut from line 3 is also judged as its one-line form, which
+                # reports `c.id ?: c.%s` (`c.id ?: c.id` too, as on one line): line 3 added (accepted).
+                self.assertEqual([2, 3], self.lines(self.wrapped(form % "label")))
+                self.assertEqual([3], self.lines(self.wrapped(form % "id")))
         # A copy's field cut as `x.copy` then `(query =` inside an earlier copy join: main's lines 2 and 4 (once accepted
         # by the liaison as line 2 alone; back to main's reading with item 2's `copy(` part). The one-line form is clean.
         form = 'b.copy(query = a +\n        x.copy\n        (query =\n        y.copy(query =\n        c.%s)))'
@@ -3202,3 +3219,79 @@ class D281Test(unittest.TestCase):
         form = 'val u = "https://x/?a=" + ' + "File(" * 50 + "c.%s" + ")" * 50
         self.assertEqual([2], self.lines(self.wrapped(form % "name")))
         self.assertEqual([2], self.lines(self.wrapped(form % "id")))
+
+
+class D282Test(unittest.TestCase):
+    """D-282: a statement cut over lines judged as its one-line form when no line of it reports (item 1, fail closed),
+    a person property outside `PERSONAL` judged by its word (item 2), a `copy(`'s `query =` a field (item 3)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+
+    @staticmethod
+    def wrapped(form: str) -> str:
+        return "fun f(c: C) {\n    " + form + "\n}\n"
+
+    @staticmethod
+    def one_line(form: str) -> str:
+        return "fun f(c: C) {\n    " + " ".join(x.strip() for x in form.split("\n")) + "\n}\n"
+
+    FAMILIES = ('load("https://x/p?id=" + c.id\n        .let { it +\n        c.%s })',
+                'val u = "${\n        Q}a=%%s".format(f(c.%s))',
+                'load(query = a + "where " + query = x\n        .copy(query\n        = c.%s))',
+                'load(query = load("https://x/p?id=${c.id}".plus(c.id\n        ) ?: c.%s))')
+
+    def test_families_main_misses(self):
+        # Item 1 (low, on main, fail open): each cut form was clean while its one-line form reports; now reported at
+        # the run's first line, naming the value. Each twin as its one-line form has it.
+        for form in self.FAMILIES:
+            for word in ("name", "email", "label", "id"):
+                with self.subTest(form=form, word=word):
+                    one = self.lines(self.one_line(form % word))
+                    self.assertEqual([2] if one else [], self.lines(self.wrapped(form % word)))
+                    if word != "id" and one:
+                        self.assertTrue(any("c." + word in p for _, p in self.found(self.wrapped(form % word))))
+        # Every family's one-line form reports the person's value.
+        for form in self.FAMILIES:
+            self.assertEqual([2], self.lines(self.one_line(form % "name")))
+
+    def test_backstop_bounds(self):
+        # A run with a URL finding on a line of its own is left to the line readers (no second finding); a run longer
+        # than a cut call is read (`CUT_CALL_MAX`) is left as on main (recorded for D-288); a list over lines whose one
+        # line form reports nothing stays clean.
+        self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?a=" + c.name,\n        b)')))
+        form = 'load("https://x/p?id=" + c.id\n' + "        .a\n" * 200 + '        .let { it +\n        c.name })'
+        self.assertEqual([], self.lines(self.wrapped(form)))
+        self.assertEqual([], self.lines(self.wrapped('listOf(\n        "a?b",\n        c.name)')))
+
+    def test_person_property_words(self):
+        # Item 2 (low, from D-281's item 7): `c.teacher`, `c.author`, `c.sender` (and their plurals) are judged by their
+        # word, as `PERSONAL`'s are: an alternative after a closed URL literal, a `query =` value given whole.
+        for word in ("teacher", "author", "sender", "teachers", "authorName", "senderName"):
+            with self.subTest(word=word):
+                self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=${c.id}")\n        ?: c.' + word)))
+                self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.%s)" % word)))
+        # An id stays an id; `Authorization` is no author; `PERSON_WORD`'s other words (`family(t).child(`) are not read.
+        for form in ('load("https://x/p?id=${c.id}")\n        ?: c.authorId', "api.call(query = c.teacherId)",
+                     'val r = Request.Builder().url("https://x/api?page=$page")\n        .header("Authorization", "Bearer " + t)',
+                     'listOf("c1?x=1").forEach {\n        check(family(t).child("t", it)) }'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+
+    def test_copy_query_is_a_field(self):
+        # Item 3 (decided): a `copy(`'s `query = c.name` sets a data class's field (ComposeModel's on-phone filter,
+        # which never travels): not reported, as on main; where the field is sent, the URL readers judge it.
+        for form in ("s.copy(query = c.name)", "s.copy(open = false, query = text)", "_state.value.copy(query = text)"):
+            with self.subTest(form=form):
+                self.assertEqual([], self.lines(self.wrapped(form)))
+        self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.name)")))
+
+    def test_backstop_linear(self):
+        # Every line in one run at most and each run read once: many short runs, runs over the cap, unclosed brackets.
+        n = 230000
+        for body in ('load("https://x/p?id=" + c.id\n        .let { it +\n        c.id })\n' * (n // 60),
+                     'load(query = a + "where " + query = x\n        .copy(query\n        = c.id))\n' * (n // 70),
+                     "f(\n" * (n // 2), "{ (\n" * (n // 4), "${\n" * (n // 3), '"?a=" + f(\n' * (n // 11),
+                     'load("https://x/p?a=" +\n' + "        c.id +\n" * (n // 16) + "        c.id)"):
+            with self.subTest(body=body[:24]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "\n}\n")), 1.5)

@@ -407,6 +407,19 @@ def plus_parts(expr: str) -> list:
 # given one (`file(child)`), is not trusted to be a file built from a fixed pattern (D-247, item 5).
 PERSON_WORD = re.compile(r"(?i)(pupil|child|kid|student|teacher|guardian|parent|person|people|family|collector|"
                          r"author|sender|user|member|staff)")
+
+
+PERSON_PROPERTY_WORD = re.compile(r"(?:[tT]eacher|[aA]uthor|[sS]ender)s?(?![a-z])")  # not `Authorization`
+
+
+def person_value(value: str) -> bool:
+    """D-282 (item 2): a value named with a person's word, `PERSONAL`'s (`c.name`) or a person property outside it
+    (`c.teacher`, `c.author`, `c.sender`), for the readers that judge a value by its word (a `query =` value given
+    whole, an alternative after URL text). Not `PERSON_WORD` whole: `family(t).child("t", it)` in a test is no person's
+    value. `PERSONAL` itself is unchanged: `bad_url_value` reads it, so `c.teacherId` stays an id."""
+    return bool(PERSONAL.search(value) or PERSON_PROPERTY_WORD.search(value))
+
+
 BUILT_FILE = re.compile(r"^\s*(\w+?)?(File|file|target)(\(([^()]*)\))?\.name\s*$")
 
 
@@ -1483,7 +1496,7 @@ def query_value(line: str, plain: str, at: int, in_copy=None) -> list:
         return []
     # Review 1: each part joined, a literal's too (`query = "" + c.name`); a literal alone is read by its text.
     parts = [x for x in plus_parts(value) if not WHOLE_LITERAL.fullmatch(x)]
-    return [x for x in parts if PERSONAL.search(x) and bad_url_value(x)]
+    return [x for x in parts if person_value(x) and bad_url_value(x)]
 
 
 def check_line(line: str, plain: str, starts: list | None = None) -> list:
@@ -2541,7 +2554,7 @@ def joined_line_values(code_lines: list, plain_lines: list, line_starts: list | 
             value = "" if join else argument(text, text_plain, at) or text.strip()
             # Its text too: a key written as text (`?: c["name"]`) names a person's value (the cold review, fail closed).
             # D-280 (item 5): an alternative for a value still open is judged as the one-line rule judges it.
-            if value and (alt or PERSONAL.search(value)) and bad_url_value(value):
+            if value and (alt or person_value(value)) and bad_url_value(value):
                 out.append((n + 1, URL_PROBLEM.format(value)))
             if value and starts and not alt and lead is opened and lead.re is not GOES_ON_LEADS:
                 # D-281 (item 1): a value joined on inside a body read on the next line (`.let {` then `it + c.label }`)
@@ -2637,6 +2650,51 @@ def fault_problem(what: str) -> str:
     return f"{FAULT} ({what}), so no check of this file can be trusted: fix the source, or the reader"
 
 
+STATEMENT_MARKS = re.compile(r"\$\{|[()\[\]{}]")
+URL_FINDING = URL_PROBLEM.split(":")[0]
+
+
+def cut_statement_runs(plain_lines: list) -> list:
+    """D-282 (item 1): the runs of lines over which a `(`, a `[` or a template's `${` stays open (a `{` alone, a body,
+    does not hold a run), as (first, last) line indexes: each line in one run at most, each character read once."""
+    runs, stack, held, first = [], [], 0, None  # held: how many entries on the stack hold a run (no `any`: quadratic)
+    for i, plain in enumerate(plain_lines):
+        for m in STATEMENT_MARKS.finditer(plain):
+            c = m.group()
+            if c in ")]}":
+                if stack:
+                    held -= stack.pop()
+            else:
+                stack.append(c != "{")
+                held += c != "{"
+        if held and first is None:
+            first = i
+        elif not held and first is not None:
+            runs.append((first, i))
+            first = None
+    if first is not None and first < len(plain_lines) - 1:
+        runs.append((first, len(plain_lines) - 1))
+    return runs
+
+
+def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> list:
+    """D-282 (item 1, fail closed): a statement cut over lines (`cut_statement_runs`) on which no line has a URL finding
+    is read as its one-line form, the lines joined with a space, by `check_source` itself; the URL findings that form
+    has are reported at the run's first line, naming the joined text's value. Each run read once, and only one of
+    at most `CUT_CALL_MAX` characters (linear)."""
+    out = []
+    for first, last in cut_statement_runs(plain_lines):
+        if any(n in found for n in range(first + 1, last + 2)):
+            continue
+        if sum(len(line) + 1 for line in code_lines[first:last + 1]) > CUT_CALL_MAX:
+            continue  # longer than a cut call is read: left as on main (recorded for D-288), each run's cost bounded
+        text = " ".join(code_lines[first:last + 1])
+        if "?" not in text and "&" not in text and "query" not in text and "\\u00" not in text and "${" not in text:
+            continue  # no URL separator, no `query`: no URL reader can report it
+        out += [(first + 1, p) for _, _, p in check_source(text) if p.startswith(URL_FINDING)]
+    return out
+
+
 def check_source(text: str) -> list:
     """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
@@ -2679,6 +2737,8 @@ def check_source(text: str) -> list:
             out.append((n, shown(n), "logging (no logs, so no pupil data can reach one)"))
     out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts,
                                                                   plain_code if "`" not in text else None)]
+    found = {n for n, _, p in out if p.startswith(URL_FINDING)}
+    out += [(n, shown(n), p) for n, p in cut_statement_problems(code_lines, plain_lines, found)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
