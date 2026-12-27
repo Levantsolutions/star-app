@@ -2463,19 +2463,33 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # (i) D-288 (item 3): a `.format(` whose receiver opened on an earlier line (`listOf(` then `"...?n=%s"` then
     # `).first().format(c.name)`, or `listOf("...?n=%s").` then `first().format(c.name)`): with a format slot in the
     # receiver, its arguments judged.
-    opens, read_to = None, -1
+    # D-300 (L3, L4): a receiver that encloses one read (`listOf(` then `listOf(` then `"...?b=%s").first().format(c.id)`
+    # then `).first().format(c.email)`) or with three links (`)!!.a()!!.format(`) is read too, with its own window
+    # (`x_to`, `x_last`), so main's reads and their skips are unchanged: a receiver in its arguments keeps its own
+    # finding at its line. One that encloses a read holds that read's slot (fail closed: no scan, so a nest is linear).
+    opens, read_to, last, x_to, x_last = None, -1, -1, -1, -1
     for m in RECEIVER_CUT_FORMAT.finditer(plain) if ")" in plain and "format" in plain else ():
         opens = {c: o for o, c in closes.items()} if opens is None else opens
         opener, word = opens.get(m.start() + 1), m.end() - 1  # [closes]: an opener to past its close
         end, at = closes.get(word), m.start() + m.group().rindex("format")
         if opener is None or opener >= line_starts_at[bisect.bisect_right(line_starts_at, at) - 1] \
-                or end is None or end - opener > CUT_CALL_MAX or opener < read_to:
-            continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main),
-            # or inside one read already: judged in its arguments, whole (round 1, medium: nested ones read again)
-        receiver = code[opener:m.start()]
-        if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
-            continue
-        read_to = end
+                or end is None or end - opener > CUT_CALL_MAX:
+            continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main)
+        encloses = opener < last or opener < x_last
+        if not encloses and m.group(1) is None:  # main's reading
+            if opener < read_to:
+                continue  # inside one read already: judged in its arguments, whole (round 1, medium: read again)
+            receiver = code[opener:m.start()]
+            if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
+                continue
+            read_to, last = end, opener
+        else:
+            if not encloses and (opener < read_to or opener < x_to):
+                continue  # in the arguments of one read: judged there, whole
+            receiver = code[opener:m.start()]
+            if not encloses and not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
+                continue
+            x_to, x_last = end, opener
         args = next(iter(calls(code[at:end].replace("\n", " "), FORMAT_NAME, plain[at:end].replace("\n", " "))), None) or []
         n = bisect.bisect_right(line_starts_at, at)
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
@@ -2484,7 +2498,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
 
 # Round 1 (high): at most two links between the receiver's close and `.format(` (`.first()`, `!!`): a chain of any
 # length was tried again from each `)` (quadratic); a longer chain is not read, as on main.
-RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,2}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
+# D-300 (L4): a third link is read in its own group, by the receiver's own window.
+_RECEIVER_LINK = r"(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\))"
+RECEIVER_CUT_FORMAT = re.compile(r"\)" + _RECEIVER_LINK + "{0,2}(" + _RECEIVER_LINK + r")?\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
 
 
 # D-279 (items 1, 2): a line going on to the next one: the next code line leads with `?:`, `?.`, a dot, `!!`, `+` or
@@ -2776,6 +2792,41 @@ def template_run_problems(code_lines: list, plain_lines: list, found: set, fault
     return out
 
 
+# D-300 (D-281's builders): a URL builder's call (`appendQueryParameter("name", c.name)`, OkHttp's `addQueryParameter(`),
+# and `append(` in a file that appends URL text (`buildString {` then `append("https://x/p?n=")` then `append(c.name)`):
+# each argument that is not a plain literal is judged by its word (`person_value`), over the lines the call goes on
+# over. One unclosed, or longer than `CUT_CALL_MAX`, is a finding (fail closed).
+URL_BUILDER = re.compile(r"(?<![\w$])(append|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|encodedPath|"
+                         r"encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|setQueryParameter|"
+                         r"setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|setPathSegment)\s*\(")
+URL_APPEND = re.compile(r'(?<![\w$])append\s*\(\s*"[^"\n]*(?:://|[?&=/])')
+PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
+BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
+
+
+def builder_problems(code: str, plain: str) -> list:
+    """D-300: the person values given to a URL builder call, as (line, problem), at the call's line."""
+    if "(" not in plain or not URL_BUILDER.search(plain):
+        return []
+    url_append, out, closes, commas = URL_APPEND.search(code) is not None, [], None, None
+    for m in URL_BUILDER.finditer(plain):
+        if (m.group(1) == "append" and not url_append) or declared(plain, m.start()):
+            continue
+        if closes is None:
+            closes, commas = paren_closes(plain), paren_commas(plain)
+        opener, n = m.end() - 1, plain.count("\n", 0, m.start()) + 1
+        end = closes.get(opener)
+        if end is None or end - opener > CUT_CALL_MAX:
+            out.append((n, BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
+            continue
+        cuts = [opener] + commas.get(opener, []) + [end - 1]
+        for a, b in zip(cuts, cuts[1:]):
+            value = code[a + 1:b]
+            if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
+                out.append((n, URL_PROBLEM.format(" ".join(value.split()))))
+    return out
+
+
 def check_source(text: str) -> list:
     """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
@@ -2822,6 +2873,7 @@ def check_source(text: str) -> list:
         found = {n for n, _, p in out if p.startswith(URL_FINDING)}
         faults = frozenset(n for n, _, p in out if p.startswith(FAULT))  # D-294 (L1, GEN): the lines the reader faults on
         out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found, faults)]
+    out += [(n, shown(n), p) for n, p in builder_problems(code, plain_code)]  # D-300: after the runs (their skip unchanged)
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):

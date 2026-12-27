@@ -3341,7 +3341,7 @@ class D288Test(unittest.TestCase):
 
 class D294Test(unittest.TestCase):
     """D-294: a template run with no URL mark not read (L1), a locale dropped from its own `String.format(` only (L2);
-    L3 and L4 as on main (Left for D-300)."""
+    L3 and L4 read by D-300 (`D300Test`)."""
 
     lines = D247Test.lines
     found = staticmethod(D247Test.found)
@@ -3411,23 +3411,6 @@ class D294Test(unittest.TestCase):
         """The URL values reported for [form], as (line, value)."""
         return [(n, p.split(": ", 1)[1]) for n, _, p in gate.check_source(self.wrapped(form)) if p.startswith(gate.URL_FINDING)]
 
-    def test_left_for_d300(self):
-        # L3 and L4 (the liaison's re-verifier), taken back to main's reading in this PR: clean as on main. Reading an
-        # enclosing receiver, or three links, lost main's finding of a cut receiver in its arguments (round 1, medium),
-        # and with a skip window kept apart for main's reads, receivers nested in arguments were read again: 2.3 and
-        # 2.5 times main (recorded in the D-294 row, Left for D-300).
-        nest = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)'
-        three = 'val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.name)'
-        for form in (nest, three):
-            with self.subTest(form=form):
-                self.assertEqual([], self.lines(self.wrapped(form)))
-        # Main's findings kept: a receiver in the arguments of one main does not read, at its own line.
-        for outer in ('listOf(\n        "https://x/p?a=%s"\n    ).first().trim().a()',
-                      'listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first()'):
-            with self.subTest(outer=outer):
-                form = "val u = " + outer + '.format(listOf(\n        "https://x/p?b=%s"\n    ).first().format(c.name))'
-                self.assertEqual(form.count("\n") + 2, self.lines(self.wrapped(form))[-1])
-
     def test_timing(self):
         # L1: runs with no mark, and runs with a mark on their last line only, each line looked at once; L2: a
         # `String.format(locale, ...)` and a `.format(locale, ...)` on each line, and a nest (main 0.2 to 0.4 s).
@@ -3440,3 +3423,74 @@ class D294Test(unittest.TestCase):
                      * (220000 // 1300)):
             with self.subTest(body=body[:30]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+
+
+class D300Test(unittest.TestCase):
+    """D-300: a receiver enclosing one read (L3) or with three links (L4) read by its own window; URL builders."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = staticmethod(D282Test.wrapped)
+    values = D294Test.values
+
+    NEST = 'val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)'
+    THREE = 'val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.name)'
+
+    def test_enclosing_and_three_links(self):
+        # L3: the outer receiver holds the inner one's slot (fail closed); L4: three links, `!!` or `.x()`.
+        self.assertEqual([(5, "c.email")], self.values(self.NEST))
+        for form in (self.THREE, 'val u = listOf(\n        "https://x/p?n=%s"\n    )!!.a()!!.format(c.name)',
+                     'val u = listOf(\n        "https://x/p?n=%s"\n    )?.a()!!.b()?.format(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([(4, "c.name")], self.values(form))
+        # Two levels up, and an outer three-link receiver around a read one.
+        two_up = 'val u = listOf(\n listOf(\n listOf(\n "https://x/p?b=%s").first().format(c.id)\n ).first().format(c.id)\n' \
+                 ' ).first().format(c.name)'
+        self.assertEqual([(7, "c.name")], self.values(two_up))
+        around = 'val u = listOf(\n listOf(\n "https://x/p?b=%s").first().format(c.id)\n ).a().b().c().format(c.name)'
+        self.assertEqual([(5, "c.name")], self.values(around))
+        # No slot in a three-link receiver: clean; four links: not read (as on main).
+        for form in ('val u = listOf(\n        "https://x/p?n=1"\n    ).first().trim().a().format(c.name)',
+                     'val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().b().format(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+
+    def test_inner_finding_kept_at_its_line(self):
+        # A receiver in the arguments of an outer one D-300 reads keeps its own finding, at its own line (main's).
+        for outer in ('listOf(\n        "https://x/p?a=%s"\n    ).first().trim().a()',
+                      'listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first()'):
+            with self.subTest(outer=outer):
+                form = "val u = " + outer + '.format(listOf(\n        "https://x/p?b=%s"\n    ).first().format(c.name))'
+                self.assertIn((form.count("\n") + 2, "c.name"), self.values(form))
+        # A three-link receiver in a read one's arguments: judged there, whole, at the outer line.
+        form = 'val u = listOf(\n "https://x/p?a=%s"\n ).first().format(listOf(\n "https://x/p?b=%s"\n ).a().b().c().format(c.name))'
+        self.assertEqual([4], sorted({n for n, _ in self.values(form)}))
+
+    def test_url_builders(self):
+        for form, value in (('val u = buildString {\n        append("https://x/p?n=")\n        append(c.name)\n    }', "c.name"),
+                            ('b.appendQueryParameter("name", c.name)', "c.name"),
+                            ('b.appendQueryParameter(\n        "name",\n        c.email)', "c.email"),
+                            ('b.addQueryParameter("q", "${c.name}")', '"${c.name}"'),
+                            ('b.appendPath(c.teacher).build()', "c.teacher"),
+                            ('val s = StringBuilder()\n    s.append("/p/").append(c.name)', "c.name")):
+            with self.subTest(form=form):
+                self.assertIn(value, [v for _, v in self.values(form)])
+        # An id or a literal key is clean; `append(` with a person value in a file that appends no URL text is clean.
+        for form in ('b.appendQueryParameter("name", c.id).appendPath("name")', 'val s = buildString { append(c.name) }',
+                     'fun appendPath(name: String) = 1'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+        # Unclosed: a finding (fail closed).
+        self.assertTrue(any(p.startswith("URL builder call") for _, _, p in
+                            gate.check_source(self.wrapped('b.appendQueryParameter("q", c.id'))))
+
+    def test_timing(self):
+        # The nests above repeated, nested 30 deep in receivers and in arguments (main 0.20 to 0.35 s).
+        nest, three = "    " + self.NEST + "\n", "    " + self.THREE + "\n"
+        for body in (nest, three, "    val u = " + "listOf(\n" * 30 + '"https://x/p?b=%s"\n' + ").first().format(c.id)\n" * 30,
+                     "    val u = " + "listOf(\n" * 30 + '"https://x/p?b=%s"\n' + ")!!.a()!!.format(c.id)\n" * 30,
+                     "    val u = " + 'listOf(\n"https://x/p?a=%s"\n).first().trim().a().format(' * 30 + "c.name" + ")" * 30 + "\n",
+                     '    val u = buildString {\n        append("https://x/p?n=")\n        append(c.id)\n    }\n'):
+            with self.subTest(body=body[:40]):
+                src = "fun f(c: C) {\n" + body * (220000 // len(body)) + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src)), 1.0)
