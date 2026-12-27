@@ -2483,8 +2483,9 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
 
 
 # Round 1 (high): at most two links between the receiver's close and `.format(` (`.first()`, `!!`): a chain of any
-# length was tried again from each `)` (quadratic); a longer chain is not read, as on main.
-RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,2}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
+# length was tried again from each `)` (quadratic); a longer chain is not read, as on main. D-294 (L4): three links
+# (`).first().trim().a().format(`), still a bound; four or more are not read (Left for D-300).
+RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,3}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
 
 
 # D-279 (items 1, 2): a line going on to the next one: the next code line leads with `?:`, `?.`, a dot, `!!`, `+` or

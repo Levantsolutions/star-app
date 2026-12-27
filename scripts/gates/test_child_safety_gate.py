@@ -3409,3 +3409,12 @@ class D294Test(unittest.TestCase):
             text = "fun f(c: C) {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n"
             with self.subTest(unit=unit[-30:]):
                 self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
+
+    def test_three_links(self):
+        # L4 (the liaison's re-verifier): three links between a cut receiver's close and `.format(` are read; four are
+        # not, as on main (Left for D-300).
+        for links, found in ((".first().trim().a()", [4]), ("!!.a()!!", [4]),
+                             (".first().trim().a().b()", [])):
+            with self.subTest(links=links):
+                form = 'val u = listOf(\n        "https://x/p?n=%s"\n    )' + links + ".format(c.name)"
+                self.assertEqual(found, self.lines(self.wrapped(form)))
