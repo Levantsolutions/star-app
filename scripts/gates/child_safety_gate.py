@@ -2677,7 +2677,7 @@ def cut_statement_runs(plain_lines: list) -> list:
     return runs
 
 
-def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> list:
+def cut_statement_problems(code_lines: list, plain_lines: list, line_starts: list, found: set) -> list:
     """D-282 (item 1, fail closed): a statement cut over lines (`cut_statement_runs`) on which no line has a URL finding
     is read as its one-line form, the lines and their blanked view joined with a space, by the URL readers
     (`url_query_problems`, `url_over_lines`); what they find is reported at the run's first line, naming the joined text's value. Each run read once, and only one of
@@ -2689,12 +2689,13 @@ def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> l
         if sum(len(line) + 1 for line in code_lines[first:last + 1]) > CUT_CALL_MAX:
             continue  # longer than a cut call is read: left as on main (recorded for D-288), each run's cost bounded
         text, plain = " ".join(code_lines[first:last + 1]), " ".join(plain_lines[first:last + 1])
-        if "query" not in text and "${" not in text and "\\u00" not in text and not any(
-                c in "?&" and c != p for c, p in zip(text, plain)):
-            continue  # no `query`, no template, no `?` or `&` in text (`?.`, `?:`, `&&` are code): no URL reader reports
+        if "query" not in text and "${" not in text and "\\u00" not in text and not any(line_starts[first:last + 1]):
+            continue  # no `query`, no template, and no line with a URL text start: no URL reader reports (round 2: a run read twice only then)
         # The file's own blanked view, joined the same way: the run is not lexed again, so a run that begins inside a
         # string (a raw string closed on its first line) keeps its text as text (the cold review, M1 and L1).
-        problems = url_query_problems(text, plain) + [p for _, p in url_over_lines(text, [text], [plain], None, plain)]
+        problems = url_query_problems(text, plain)
+        if "${" in text:  # round 2: the over-lines reader is the cost of a second read; only a template start needs it
+            problems += [p for _, p in url_over_lines(text, [text], [plain], None, plain)]
         out += [(first + 1, p) for p in sorted(set(problems))]
     return out
 
@@ -2742,7 +2743,7 @@ def check_source(text: str) -> list:
     out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts,
                                                                   plain_code if "`" not in text else None)]
     found = {n for n, _, p in out if p.startswith(URL_FINDING)}
-    out += [(n, shown(n), p) for n, p in cut_statement_problems(code_lines, plain_lines, found)]
+    out += [(n, shown(n), p) for n, p in cut_statement_problems(code_lines, plain_lines, line_starts, found)]
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
