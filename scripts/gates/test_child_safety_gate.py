@@ -3377,6 +3377,9 @@ class D294Test(unittest.TestCase):
                    '        list.map {\n    }}a=%s".format(c.code)\n    f(String.format(name, "${Q}n=%s", name), '
                    'y.format(c.id, "https://x/p?n=%s", c.id))\n        "a").format(c.from)\n}')
         self.assertIn((3, "c.from"), [(n, p.split(": ")[-1]) for n, _, p in gate.check_source(faulted)])
+        # The fault on a line of the run past its first (a string broken before it): main's `c.from` at its line.
+        faulted = faulted.replace('val s = "Total: ${', 'val s = "Total\n: ${')
+        self.assertIn((4, "c.from"), [(n, p.split(": ")[-1]) for n, _, p in gate.check_source(faulted)])
 
     def test_locale_of_its_own_call(self):
         # L2 (the liaison's re-verifier): a locale is dropped only from the `String.format(` that gives it first; one
@@ -3391,6 +3394,18 @@ class D294Test(unittest.TestCase):
                      'val u = String.format(locale, "https://x/p?n=%s", c.id, y.format(c.id))'):  # `.format` in its arguments
             with self.subTest(form=form):
                 self.assertNotIn("locale", [v for _, v in self.values(form)])
+        # The key: the call's argument count and its first two arguments, blanks and dots not counted (a `.format` in them
+        # read by `methods` as ` format`); a value that is no locale is never dropped.
+        for form, given in (('val v = String.format(locale, F.format(a), c.id) + "https://x/p?n=%s".format(c.id)',
+                             ["F format(a)", "a"]),
+                            ('f(y.format(Locale . US, "https://x/q?m=%s", c.id), String.format(Locale.US, "https://x/p?n=%s", c.id))',
+                             ["Locale . US"]),
+                            ('f(y.format(Locale . US, "https://x/p?n=%s"), String.format(Locale.US, "https://x/p?n=%s", c.id))',
+                             ["Locale . US"]),
+                            ('f(y.format(loc.ale, "https://x/p?n=%s", c.id), String.format(locale, "https://x/p?n=%s", c.id))',
+                             ["loc.ale"])):
+            with self.subTest(form=form):
+                self.assertEqual(given, sorted(v for _, v in self.values(form)))
 
     def values(self, form: str) -> list:
         """The URL values reported for [form], as (line, value)."""
