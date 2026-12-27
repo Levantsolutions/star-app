@@ -3472,11 +3472,16 @@ class D300Test(unittest.TestCase):
                             ('b.appendQueryParameter(\n        "name",\n        c.email)', "c.email"),
                             ('b.addQueryParameter("q", "${c.name}")', '"${c.name}"'),
                             ('b.appendPath(c.teacher).build()', "c.teacher"),
-                            ('val s = StringBuilder()\n    s.append("/p/").append(c.name)', "c.name")):
+                            ('val s = StringBuilder()\n    s.append("https://x/p/").append(c.name)', "c.name"),
+                            ('val u = buildString {\n        append(\"\"\"https://x/p?n=\"\"\")\n        appendLine(c.name)\n    }', "c.name"),
+                            ('b.addQueryParameter(name = "q", value = c.email)', "c.email"),
+                            ('b.appendQueryParameter("a", c.id).appendPath(\n        c.name)', "c.name")):
             with self.subTest(form=form):
                 self.assertIn(value, [v for _, v in self.values(form)])
         # An id or a literal key is clean; `append(` with a person value in a file that appends no URL text is clean.
         for form in ('b.appendQueryParameter("name", c.id).appendPath("name")', 'val s = buildString { append(c.name) }',
+                     'val s = buildString {\n        append(" / ")\n        append(c.name)\n    }',
+                     'b.addQueryParameter(name = "q", value = c.id)',
                      'fun appendPath(name: String) = 1'):
             with self.subTest(form=form):
                 self.assertEqual([], self.values(form))
@@ -3493,4 +3498,13 @@ class D300Test(unittest.TestCase):
                      '    val u = buildString {\n        append("https://x/p?n=")\n        append(c.id)\n    }\n'):
             with self.subTest(body=body[:40]):
                 src = "fun f(c: C) {\n" + body * (220000 // len(body)) + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src)), 1.0)
+        # Round 1 (high, medium): builder calls on many lines, nested, unclosed, and in chains, at 440 KB (quadratic
+        # before: a line counted from the file's start per call, each nested level judged again; 3 to 4.5 s).
+        url = '    append("https://x/p?n=")\n'
+        for body in (url + "    append(c.id)\n" * 50, url + "    " + "append(" * 100 + "c.name" + ")" * 100 + "\n",
+                     url + "    append(\n" * 50, '    b.appendQueryParameter("q", c.id)\n',
+                     '    Uri.Builder().appendQueryParameter("a", c.id).appendQueryParameter("b", c.id).appendPath("x").build()\n'):
+            with self.subTest(body=body[:60]):
+                src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
                 self.assertLess(least_time(lambda: gate.check_source(src)), 1.0)

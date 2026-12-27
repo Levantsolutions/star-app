@@ -2795,35 +2795,60 @@ def template_run_problems(code_lines: list, plain_lines: list, found: set, fault
 # D-300 (D-281's builders): a URL builder's call (`appendQueryParameter("name", c.name)`, OkHttp's `addQueryParameter(`),
 # and `append(` in a file that appends URL text (`buildString {` then `append("https://x/p?n=")` then `append(c.name)`):
 # each argument that is not a plain literal is judged by its word (`person_value`), over the lines the call goes on
-# over. One unclosed, or longer than `CUT_CALL_MAX`, is a finding (fail closed).
-URL_BUILDER = re.compile(r"(?<![\w$])(append|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|encodedPath|"
-                         r"encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|setQueryParameter|"
-                         r"setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|setPathSegment)\s*\(")
-URL_APPEND = re.compile(r'(?<![\w$])append\s*\(\s*"[^"\n]*(?:://|[?&=/])')
+# over, a named argument's name not counted. One unclosed, or longer than `CUT_CALL_MAX`, is a finding (fail closed).
+URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|"
+                         r"encodedPath|encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|"
+                         r"setQueryParameter|setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|"
+                         r"setPathSegment)\s*\(")
+URL_APPEND = re.compile(r'(?<![\w$])append(?:Line)?\s*\(\s*"(?:"")?[^"\n]*(?:://|[?&][^"\n]*=)')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
+NAMED_ARGUMENT = re.compile(r"\s*\w+\s*=(?!=)")
+ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
 BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
 
 
 def builder_problems(code: str, plain: str) -> list:
-    """D-300: the person values given to a URL builder call, as (line, problem), at the call's line."""
+    """D-300: the person values given to a URL builder call, as (line, problem), at the call's line. Each call's
+    arguments are found by one scan from its `(` (string text blanked), bounded by `CUT_CALL_MAX`; a call opened inside
+    one read is judged in its arguments already, whole (round 1, high: each level judged again was quadratic)."""
     if "(" not in plain or not URL_BUILDER.search(plain):
         return []
-    url_append, out, closes, commas = URL_APPEND.search(code) is not None, [], None, None
+    url_append, out, read_to, starts = URL_APPEND.search(code) is not None, [], -1, None
+
+    def line_of(pos: int) -> int:
+        nonlocal starts
+        starts = [0] + [m.end() for m in NEWLINE.finditer(plain)] if starts is None else starts
+        return bisect.bisect_right(starts, pos)  # round 1 (high): counted from the file's start per call, quadratic
     for m in URL_BUILDER.finditer(plain):
-        if (m.group(1) == "append" and not url_append) or declared(plain, m.start()):
+        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append):
             continue
-        if closes is None:
-            closes, commas = paren_closes(plain), paren_commas(plain)
-        opener, n = m.end() - 1, plain.count("\n", 0, m.start()) + 1
-        end = closes.get(opener)
-        if end is None or end - opener > CUT_CALL_MAX:
-            out.append((n, BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
+        depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)
+        for k in ARGUMENT_MARKS.finditer(plain, m.end(), stop):
+            c = k.group()
+            if c in "([{":
+                depth += 1
+            elif c == ",":
+                if depth == 0:
+                    cuts.append(k.start())
+            elif depth:
+                depth -= 1
+            else:  # its close, or a `]` or `}` that closes what holds it: unclosed
+                end, stop = (k.start() if c == ")" else None), k.start()
+                break
+        if end is None:
+            read_to = stop
+            if not declared(plain, m.start()):
+                out.append((line_of(m.start()), BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
             continue
-        cuts = [opener] + commas.get(opener, []) + [end - 1]
-        for a, b in zip(cuts, cuts[1:]):
+        read_to, bad = end, []
+        for a, b in zip(cuts, cuts[1:] + [end]):
             value = code[a + 1:b]
+            named = NAMED_ARGUMENT.match(value)
+            value = value[named.end():] if named else value
             if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
-                out.append((n, URL_PROBLEM.format(" ".join(value.split()))))
+                bad.append(" ".join(value.split()))
+        if bad and not declared(plain, m.start()):
+            out += [(line_of(m.start()), URL_PROBLEM.format(v)) for v in bad]
     return out
 
 
