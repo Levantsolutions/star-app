@@ -3409,10 +3409,13 @@ class D294Test(unittest.TestCase):
 
     def test_timing(self):
         # L1: runs with no mark, and runs with a mark on their last line only, each line looked at once; L2: a
-        # `String.format(locale, ...)` and a `.format(locale, ...)` on each line (main 0.2 to 0.4 s).
+        # `String.format(locale, ...)` and a `.format(locale, ...)` on each line, and a nest (main 0.2 to 0.4 s).
         for body in ('    t("Total: ${\n        x.total}")\n' * (230000 // 34),
                      '    val s = "a${xs.joinToString {\n' + "        it?.id ?: a / b\n" * 9000 + '    }}?n="\n',
                      '    f(String.format(locale, "https://x/p?n=%s", c.id), y.format(locale, "https://x/p?n=%s", c.id))\n'
-                     * (230000 // 98)):
+                     * (230000 // 98),
+                     # Round 2 (medium): `String.format(locale, ...)` nested 30 deep (main 0.28 s; keyed whole, 0.55 s).
+                     ("    val u = " + 'String.format(locale, "https://x/p?n=%s", ' * 30 + "c.id" + ")" * 30 + "\n")
+                     * (220000 // 1300)):
             with self.subTest(body=body[:30]):
                 self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)

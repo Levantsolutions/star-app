@@ -2135,9 +2135,11 @@ def string_format_locales(line: str, plain: str) -> dict:
 
 
 def locale_key(args) -> tuple:
-    """D-294 (L2): a call's arguments without blanks or dots, the same for `String.format(` read by `calls` and by
-    `methods` (which reads each `.format` in the line as ` format`)."""
-    return tuple(re.sub(r"[\s.]", "", a) for a in args)
+    """D-294 (L2): a call's argument count and its first two arguments' first 64 characters without blanks or dots, the
+    same for `String.format(` read by `calls` and by `methods` (which reads each `.format` in the line as ` format`).
+    Bounded, so a call's key costs the same at any depth (round 2, medium: whole arguments keyed at each level of a
+    nest of `String.format(locale, ...)` were quadratic in its depth)."""
+    return (len(args),) + tuple(re.sub(r"[\s.]", "", a[:64]) for a in args[:2])
 
 
 # D-277 (item 7): a generic call too (`format<String>(`).
@@ -2305,7 +2307,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 locales, given = string_format_locales(line, line_plain), []
                 for args in methods(line, FORMAT_NAME, line_plain):
                     kept = list(args if not args.cut or not whole else [])
-                    if kept and locales and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
+                    if kept and locales and LOCALE_VALUE.fullmatch(kept[0]) and locales.get(locale_key(args)):  # D-294 (L2): this call's locale only
                         locales[locale_key(args)] -= 1
                         kept = kept[1:]
                     given += kept
