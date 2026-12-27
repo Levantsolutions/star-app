@@ -2484,8 +2484,8 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
                 continue
             read_to, last = end, opener
         else:
-            if not encloses and (opener < read_to or opener < x_to):
-                continue  # in the arguments of one read: judged there, whole
+            if x_last < opener < x_to or (not encloses and opener < read_to):
+                continue  # in the arguments of one read: judged there, whole (round 2: enclosing ones too, linear)
             receiver = code[opener:m.start()]
             if not encloses and not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
                 continue
@@ -2793,14 +2793,16 @@ def template_run_problems(code_lines: list, plain_lines: list, found: set, fault
 
 
 # D-300 (D-281's builders): a URL builder's call (`appendQueryParameter("name", c.name)`, OkHttp's `addQueryParameter(`),
-# and `append(` in a file that appends URL text (`buildString {` then `append("https://x/p?n=")` then `append(c.name)`):
+# and `append(` in a file that appends URL text (a `?`, `&`, `=` or `/` in it) (`buildString {` then `append("https://x/p?n=")` then `append(c.name)`):
 # each argument that is not a plain literal is judged by its word (`person_value`), over the lines the call goes on
 # over, a named argument's name not counted. One unclosed, or longer than `CUT_CALL_MAX`, is a finding (fail closed).
 URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|"
                          r"encodedPath|encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|"
                          r"setQueryParameter|setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|"
                          r"setPathSegment)\s*\(")
-URL_APPEND = re.compile(r'(?<![\w$])append(?:Line)?\s*\(\s*"(?:"")?[^"\n]*(?:://|[?&][^"\n]*=)')
+# Round 2: any `?`, `&`, `=` or `/` in the literal (fail closed: path text, `append("?")`), and one given to
+# `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
+URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
 NAMED_ARGUMENT = re.compile(r"\s*\w+\s*=(?!=)")
 ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
@@ -2810,7 +2812,8 @@ BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too 
 def builder_problems(code: str, plain: str) -> list:
     """D-300: the person values given to a URL builder call, as (line, problem), at the call's line. Each call's
     arguments are found by one scan from its `(` (string text blanked), bounded by `CUT_CALL_MAX`; a call opened inside
-    one read is judged in its arguments already, whole (round 1, high: each level judged again was quadratic)."""
+    one read is judged in its arguments already, whole (round 1, high: each level judged again was quadratic). A
+    declaration (`fun appendPath(`) is not read."""
     if "(" not in plain or not URL_BUILDER.search(plain):
         return []
     url_append, out, read_to, starts = URL_APPEND.search(code) is not None, [], -1, None
@@ -2820,8 +2823,8 @@ def builder_problems(code: str, plain: str) -> list:
         starts = [0] + [m.end() for m in NEWLINE.finditer(plain)] if starts is None else starts
         return bisect.bisect_right(starts, pos)  # round 1 (high): counted from the file's start per call, quadratic
     for m in URL_BUILDER.finditer(plain):
-        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append):
-            continue
+        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append) or declared(plain, m.start()):
+            continue  # round 2 (low): a declaration sets no `read_to`, so calls in its defaults are read
         depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)
         for k in ARGUMENT_MARKS.finditer(plain, m.end(), stop):
             c = k.group()
@@ -2837,8 +2840,7 @@ def builder_problems(code: str, plain: str) -> list:
                 break
         if end is None:
             read_to = stop
-            if not declared(plain, m.start()):
-                out.append((line_of(m.start()), BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
+            out.append((line_of(m.start()), BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
             continue
         read_to, bad = end, []
         for a, b in zip(cuts, cuts[1:] + [end]):
@@ -2847,7 +2849,7 @@ def builder_problems(code: str, plain: str) -> list:
             value = value[named.end():] if named else value
             if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
                 bad.append(" ".join(value.split()))
-        if bad and not declared(plain, m.start()):
+        if bad:
             out += [(line_of(m.start()), URL_PROBLEM.format(v)) for v in bad]
     return out
 
