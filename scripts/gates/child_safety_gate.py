@@ -2689,8 +2689,9 @@ def cut_statement_problems(code_lines: list, plain_lines: list, found: set) -> l
         if sum(len(line) + 1 for line in code_lines[first:last + 1]) > CUT_CALL_MAX:
             continue  # longer than a cut call is read: left as on main (recorded for D-288), each run's cost bounded
         text = " ".join(code_lines[first:last + 1])
-        if "?" not in text and "&" not in text and "query" not in text and "\\u00" not in text and "${" not in text:
-            continue  # no URL separator, no `query`: no URL reader can report it
+        if "query" not in text and "${" not in text and "\\u00" not in text and not any(
+                c in "?&" and c != p for c, p in zip(text, " ".join(plain_lines[first:last + 1]))):
+            continue  # no `query`, no template, no `?` or `&` in text (`?.`, `?:`, `&&` are code): no URL reader reports
         out += [(first + 1, p) for _, _, p in check_source(text) if p.startswith(URL_FINDING)]
     return out
 
