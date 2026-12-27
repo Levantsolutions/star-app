@@ -3465,6 +3465,12 @@ class D300Test(unittest.TestCase):
         # A three-link receiver in a read one's arguments: judged there, whole, at the outer line.
         form = 'val u = listOf(\n "https://x/p?a=%s"\n ).first().format(listOf(\n "https://x/p?b=%s"\n ).a().b().c().format(c.name))'
         self.assertEqual([4], sorted({n for n, _ in self.values(form)}))
+        # Round 3: an enclosing receiver in the arguments of one D-300 reads is judged there, whole, at the outer line.
+        form = 'val u = listOf(\n "https://x/p?a=%s"\n ).a().b().c().format(' + self.NEST[8:] + ')'
+        self.assertEqual([4], sorted({n for n, _ in self.values(form)}))
+        self.assertTrue(any("c.email" in v for _, v in self.values(form)))
+        # Main's named format argument keeps its message (round 3, low: a shadowed name had added a blank).
+        self.assertEqual([(2, "c.name")], self.values('val u = "https://x/p?n=%s".format(args = c.name)'))
 
     def test_url_builders(self):
         for form, value in (('val u = buildString {\n        append("https://x/p?n=")\n        append(c.name)\n    }', "c.name"),

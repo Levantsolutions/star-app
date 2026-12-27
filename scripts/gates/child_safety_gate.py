@@ -2804,7 +2804,7 @@ URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|app
 # `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
 URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
-NAMED_ARGUMENT = re.compile(r"\s*\w+\s*=(?!=)")
+BUILDER_NAMED = re.compile(r"\s*\w+\s*=(?!=)")  # round 3 (low): main's NAMED_ARGUMENT kept as it is
 ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
 BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
 
@@ -2845,7 +2845,7 @@ def builder_problems(code: str, plain: str) -> list:
         read_to, bad = end, []
         for a, b in zip(cuts, cuts[1:] + [end]):
             value = code[a + 1:b]
-            named = NAMED_ARGUMENT.match(value)
+            named = BUILDER_NAMED.match(value)
             value = value[named.end():] if named else value
             if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
                 bad.append(" ".join(value.split()))
