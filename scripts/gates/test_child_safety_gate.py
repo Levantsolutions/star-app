@@ -3218,7 +3218,8 @@ class D282Test(unittest.TestCase):
     def test_person_property_words(self):
         # Item 2 (low, from D-281's item 7): `c.teacher`, `c.author`, `c.sender` (and their plurals) are judged by their
         # word, as `PERSONAL`'s are: an alternative after a closed URL literal, a `query =` value given whole.
-        for word in ("teacher", "author", "sender", "teachers", "authorName", "senderName"):
+        # A capital first letter (`primaryTeacher`) and a camel-case word after (`authorUid`) are read too (round 4).
+        for word in ("teacher", "author", "sender", "teachers", "authorName", "senderName", "primaryTeacher", "authorUid"):
             with self.subTest(word=word):
                 self.assertEqual([2], self.lines(self.wrapped('load("https://x/p?id=${c.id}")\n        ?: c.' + word)))
                 self.assertEqual([2], self.lines(self.wrapped("api.call(query = c.%s)" % word)))
