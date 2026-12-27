@@ -3406,3 +3406,13 @@ class D294Test(unittest.TestCase):
             with self.subTest(outer=outer):
                 form = "val u = " + outer + '.format(listOf(\n        "https://x/p?b=%s"\n    ).first().format(c.name))'
                 self.assertEqual(form.count("\n") + 2, self.lines(self.wrapped(form))[-1])
+
+    def test_timing(self):
+        # L1: runs with no mark, and runs with a mark on their last line only, each line looked at once; L2: a
+        # `String.format(locale, ...)` and a `.format(locale, ...)` on each line (main 0.2 to 0.4 s).
+        for body in ('    t("Total: ${\n        x.total}")\n' * (230000 // 34),
+                     '    val s = "a${xs.joinToString {\n' + "        it?.id ?: a / b\n" * 9000 + '    }}?n="\n',
+                     '    f(String.format(locale, "https://x/p?n=%s", c.id), y.format(locale, "https://x/p?n=%s", c.id))\n'
+                     * (230000 // 98)):
+            with self.subTest(body=body[:30]):
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
