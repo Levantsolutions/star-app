@@ -3249,6 +3249,7 @@ class D288Test(unittest.TestCase):
 
     def test_template_open_at_line_end(self):
         # Item 1: D-282's second family, clean on main while its one-line form reports, judged at the run's first line.
+        # The `query =` form is reported at line 2 on main too (D-294, L6: the comment had called it clean on main).
         for form in ('val u = "${\n        Q}a=%s".format(f(c.name))', 'val u = "${\n        Q}a=%s".format(c.name)',
                      'load(query = "${\n        Q}" + c.email)'):
             with self.subTest(form=form):
@@ -3257,12 +3258,14 @@ class D288Test(unittest.TestCase):
                      'val u = "${ Q}a=%s".format(c.id)'):
             with self.subTest(form=form):
                 self.assertEqual([], self.lines(self.wrapped(form)))
-        # A run longer than a cut call is read, or past the file's budget, is a finding unread (fail closed).
+        # A run longer than a cut call is read, or past the file's budget, is a finding unread (fail closed). D-294 (L5):
+        # by the run's own text, not (h)'s `TOO_LONG`, which a run read whole also gives (the per-run bound off).
+        run_too_long = gate.TEMPLATE_RUN_TOO_LONG.split("`")[0]
         long = 'val u = "${\n' + "        Q +\n" * 200 + '    }a=%s".format(c.id)'
-        self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(self.wrapped(long))))
+        self.assertIn(run_too_long, " ".join(p for _, _, p in gate.check_source(self.wrapped(long))))
         many = '    val u = "${\n        Q}a=%s".format(c.id)\n' * (gate.TEMPLATE_RUNS_MAX // 40)
         found = gate.check_source("fun f(c: C) {\n" + many + "}\n")
-        self.assertTrue(found and all("too long to read" in p for _, _, p in found))
+        self.assertTrue(found and all(p.startswith(run_too_long) for _, _, p in found))
         self.assertEqual(found[0][0], 2 + 2 * (gate.TEMPLATE_RUNS_MAX // 45))  # the first past the budget (45 a run)
         # Main's findings in a run are kept, and the run not read again (main reports this at line 3 alone).
         self.assertEqual([3], self.lines(self.wrapped('val u = "${\n        Q}&b=${c.name}"')))
@@ -3288,6 +3291,10 @@ class D288Test(unittest.TestCase):
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.name)')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    )!!.format(\n        c.name)')))
         self.assertEqual([4], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").\n        first(\n        ).format(c.email)')))
+        # D-294 (L5): two links between the receiver's close and `.format(` are read; a bare word first in a cut
+        # `String.format(` is a value, not a locale.
+        self.assertEqual([4], self.lines(self.wrapped('val u = listOf(\n        "https://x/p?n=%s"\n    ).first()!!.format(c.name)')))
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(\n        name, "https://x/p?n=%s")')))
         self.assertEqual([2], self.lines(self.wrapped('val u = listOf("https://x/p?n=%s").first().format(c.email)')))
         for form in ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)',
                      'val u = String.format(\n        Locale.US, "https://x/p?n=%s", c.id)',
@@ -3299,7 +3306,11 @@ class D288Test(unittest.TestCase):
             with self.subTest(first=first):
                 self.assertEqual([], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.id)' % first)))
                 self.assertEqual([2], self.lines(self.wrapped('val u = String.format(%s, "https://x/p?n=%%s", c.name)' % first)))
+        # A locale written another way is read as a value (reported on main too, D-294 L6).
         self.assertEqual([2], self.lines(self.wrapped('val u = String.format(c.lang, "https://x/p?n=%s", c.id)')))
+        # D-294 (L5): a locale is dropped only with a format and a value after it: `String.format(locale, "...")` keeps
+        # `locale` a value (fail closed), as on main.
+        self.assertEqual([2], self.lines(self.wrapped('val u = String.format(locale, "https://x/p?n=%s")')))
 
     def test_timing(self):
         # Each new reading is linear: runs, a long run, receivers and nested receivers (main: 0.07 to 0.39 s).
