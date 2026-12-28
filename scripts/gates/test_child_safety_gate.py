@@ -3579,6 +3579,11 @@ class D301Test(unittest.TestCase):
                 self.assertEqual([(3, "c.email")], self.values("val x = 1\n    b." + name + "(\n        0, c.email)"))
                 self.assertEqual([], self.values("b." + name + "(c.id)"))
         self.assertEqual([], self.values("fun password(x: String = c.name) = x"))  # a declaration, as on main
+        # Tree: a bare call of the file's own function (AccountSecurity.kt's `password(`) is not read; `b.` is.
+        own = "private fun password(r: String, body: String) = r\n    "
+        self.assertEqual([], self.values(own + "password(c.name, body)"))
+        self.assertEqual([(3, "c.name")], self.values(own + "b.password(c.name)"))
+        self.assertEqual([(3, "c.name")], self.values(own + "b.username(c.name)"))
 
     def test_scope_blocks_and_bangs(self):
         # Limit 14: `append(` in a scope block on parameters (the file read, fail closed) and after `!!`.

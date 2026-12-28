@@ -2884,6 +2884,11 @@ KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\
                          r"encodedFragment|encodedPathSegments|pathSegments)\s*\+?=(?!=)")
 
 
+# Tree (D-301): a bare call of a function the file declares (the app's own `private suspend fun password(`) is that
+# function, not a builder's setter: not read. One with a receiver (`b.password(`) is read.
+D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]*>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
+
+
 def parameters_before(plain: str, pos: int) -> bool:
     """Whether `parameters.` ends right before [pos], blanks (a blanked comment) between not counted. Linear: each
     call walks back over its own blanks only."""
@@ -2911,9 +2916,12 @@ def d301_problems(code: str, plain: str, before: list) -> list:
     """D-301: the findings of limits 13 to 15, as (line, problem), that [before] (main's builder pass) lacks. Each
     call is read as `builder_problems` reads one: one bounded scan from its `(`, nested calls skipped (linear)."""
     out = ktor_assign_problems(code, plain) if "=" in plain and KTOR_ASSIGN.search(plain) else []
-    scope, read_to, starts = None, -1, None
+    scope, read_to, starts, own = None, -1, None, None
     for m in D301_BUILDER.finditer(plain) if "(" in plain else ():
         if m.start() < read_to:
+            continue
+        own = {d.group(1) for d in D301_DECLARED.finditer(plain)} if own is None else own
+        if m.group(1) in own and not plain[max(0, m.start() - 40):m.start()].rstrip().endswith("."):
             continue
         if m.group(1) in D301_GATED:
             scope = PARAMETERS_SCOPE.search(plain) is not None if scope is None else scope
