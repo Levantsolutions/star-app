@@ -2776,6 +2776,96 @@ def template_run_problems(code_lines: list, plain_lines: list, found: set, fault
     return out
 
 
+# D-300 (D-281's builders): a URL builder's call (`appendQueryParameter("name", c.name)`, OkHttp's `addQueryParameter(`),
+# and `append(` in a file that appends URL text (a `?`, `&`, `=` or `/` in it) (`buildString {` then `append("https://x/p?n=")` then `append(c.name)`):
+# each argument that is not a plain literal is judged by its word (`person_value`), over the lines the call goes on
+# over, a named argument's name not counted. One unclosed, or longer than `CUT_CALL_MAX`, is a finding (fail closed).
+URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|"
+                         r"encodedPath|encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|"
+                         r"setQueryParameter|setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|"
+                         r"setPathSegment|query|path|parameter|appendPathSegments|appendEncodedPathSegments|"
+                         r"withAppendedPath|fromParts)\s*\(")  # liaison M2: Uri's and Ktor's too
+# Liaison M2: Ktor's `parameters.append("n", c.name)` (and `encodedParameters.`), read in any file.
+PARAMETERS_APPEND = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*\??\.\s*$")
+# Round 2: any `?`, `&`, `=` or `/` in the literal (fail closed: path text, `append("?")`), and one given to
+# `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
+URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
+# Round 8 (medium, on main too): also any literal after the `(` on its line, not only the first argument
+# (`append(BASE + "?n=")`, `append(if (x) "?n=" else "&n=")`); each line searched once (`appends_url_text`). Round 9
+# (medium): with `URL_APPEND` kept, so a first literal on the next line (`append(` then `"?n="`) still counts.
+APPEND_OPEN = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(')
+APPEND_URL_TEXT = re.compile(r'"[^"\n]*[?&=/]')
+PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
+BUILDER_NAMED = re.compile(r"\s*\w+\s*=(?!=)")  # round 3 (low): main's NAMED_ARGUMENT kept as it is
+BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
+
+
+def appends_url_text(code: str) -> bool:
+    """Whether [code] gives URL text to an `append(`, `appendLine(` or `StringBuilder(`: as its first literal
+    (`URL_APPEND`, over lines), or in a literal after it on its line (`APPEND_URL_TEXT`; fail closed: a literal after
+    the call's close counts too)."""
+    if URL_APPEND.search(code):
+        return True
+    for line in code.split("\n"):
+        m = APPEND_OPEN.search(line)
+        if m and APPEND_URL_TEXT.search(line, m.end()):
+            return True
+    return False
+
+
+def maybe_declared(plain: str, pos: int) -> bool:
+    """Whether a keyword `DECLARED` needs is in the window `declared()` reads (each of its matches holds one)."""
+    window = plain[max(0, pos - 128):pos]
+    return "fun" in window or "class" in window or "object" in window or "interface" in window
+
+
+def builder_problems(code: str, plain: str) -> list:
+    """D-300: the person values given to a URL builder call, as (line, problem), at the call's line. Each call's
+    arguments are found by one scan from its `(` (string text blanked), bounded by `CUT_CALL_MAX`; a call opened inside
+    one read is judged in its arguments already, whole (round 1, high: each level judged again was quadratic). A
+    declaration (`fun appendPath(`) is not read."""
+    if "(" not in plain or not URL_BUILDER.search(plain):
+        return []
+    url_append, out, read_to, starts = appends_url_text(code), [], -1, None
+
+    def line_of(pos: int) -> int:
+        nonlocal starts
+        starts = [0] + [m.end() for m in NEWLINE.finditer(plain)] if starts is None else starts
+        return bisect.bisect_right(starts, pos)  # round 1 (high): counted from the file's start per call, quadratic
+    for m in URL_BUILDER.finditer(plain):
+        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append
+                                       and not PARAMETERS_APPEND.search(plain, max(0, m.start() - 40), m.start())) or (
+                maybe_declared(plain, m.start()) and declared(plain, m.start())):
+            continue  # round 2 (low): a declaration sets no `read_to`, so calls in its defaults are read
+        depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)
+        for k in ARGUMENT_MARKS.finditer(plain, m.end(), stop):
+            c = k.group()
+            if c in "([{":
+                depth += 1
+            elif c == ",":
+                if depth == 0:
+                    cuts.append(k.start())
+            elif depth:
+                depth -= 1
+            else:  # its close, or a `]` or `}` that closes what holds it: unclosed
+                end, stop = (k.start() if c == ")" else None), k.start()
+                break
+        if end is None:
+            read_to = stop
+            out.append((line_of(m.start()), BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
+            continue
+        read_to, bad = end, []
+        for a, b in zip(cuts, cuts[1:] + [end]):
+            value = code[a + 1:b]
+            named = BUILDER_NAMED.match(value)
+            value = value[named.end():] if named else value
+            if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
+                bad.append(" ".join(value.split()))
+        if bad:
+            out += [(line_of(m.start()), URL_PROBLEM.format(v)) for v in bad]
+    return out
+
+
 def check_source(text: str) -> list:
     """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
@@ -2822,6 +2912,7 @@ def check_source(text: str) -> list:
         found = {n for n, _, p in out if p.startswith(URL_FINDING)}
         faults = frozenset(n for n, _, p in out if p.startswith(FAULT))  # D-294 (L1, GEN): the lines the reader faults on
         out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found, faults)]
+    out += [(n, shown(n), p) for n, p in builder_problems(code, plain_code)]  # D-300: after the runs (their skip unchanged)
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):

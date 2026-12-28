@@ -3319,7 +3319,7 @@ class D288Test(unittest.TestCase):
                      '    val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)\n' * (230000 // 70),
                      "    val u = " + "f(\n" * 20000 + '"?n=%s"\n' + ").format(a)\n" * 20000):
             with self.subTest(body=body[:24]):
-                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n"), 1.0), 1.0)
         # Round 1 (high, medium): a long chain after a `)` with `format` in the file (main 0.16 s, 0.09 s), and nested
         # cut receivers (main 0.49 s, 0.53 s): each `)` tried once, a receiver inside one read already not read again.
         unit = '(\n"?a=%s").format(' * 85 + "c.id" + ")" * 85 + "\n"
@@ -3328,7 +3328,7 @@ class D288Test(unittest.TestCase):
                      "fun f() {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n",
                      "fun f() {\n" + ("val u = " + '(\n"?a=%s").format(' * 20 + "c.id" + ")" * 20 + "\n") * 600 + "}\n"):
             with self.subTest(text=text[-24:]):
-                self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source(text), 1.0), 1.0)
 
     def test_left_for_d294(self):
         # D-282's first, third and fourth families: clean as on main (recorded in the D-288 row, Left for D-294).
@@ -3439,4 +3439,123 @@ class D294Test(unittest.TestCase):
                      ("    val u = " + 'String.format(locale, "https://x/p?n=%s", ' * 30 + "c.id" + ")" * 30 + "\n")
                      * (220000 // 1300)):
             with self.subTest(body=body[:30]):
-                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n"), 1.0), 1.0)
+
+class D300Test(unittest.TestCase):
+    """D-300: URL builders read (Uri, OkHttp, Ktor, `buildString`); L3, L4 and chained `.format(` as on main (known limits)."""
+
+    lines = D247Test.lines
+    found = staticmethod(D247Test.found)
+    wrapped = staticmethod(D282Test.wrapped)
+    values = D294Test.values
+
+
+    def test_uri_and_ktor_builders(self):
+        # Liaison M2: Uri's `query(`, `path(`, `fromParts(` and `withAppendedPath(`; Ktor's `parameter(`,
+        # `appendPathSegments(` and `parameters.append(` (read in any file); each at the call's line.
+        for form, value in (('Uri.Builder().query("n=" + c.name)', '"n=" + c.name'),
+                            ('Uri.Builder().path("/children/" + c.name)', '"/children/" + c.name'),
+                            ('url.newBuilder().query("n=${c.name}")', '"n=${c.name}"'),
+                            ('Uri.fromParts("mailto", c.email, null)', "c.email"),
+                            ('Uri.withAppendedPath(BASE_URI, c.name)', "c.name"),
+                            ('parameter("n", c.name)', "c.name"),
+                            ('URLBuilder(x).appendPathSegments(c.name)', "c.name"),
+                            ('url {\n        parameters.append("n", c.name)\n    }', "c.name")):
+            with self.subTest(form=form):
+                self.assertEqual([(form.count("\n") + 2 - (1 if "parameters" in form else 0), value)], self.values(form))
+        for form in ('parameter("n", c.id)', 'query(cursor, before)', 'sb.append(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+
+    def test_each_builder_name(self):
+        # Liaison L3 (tests only): each name `URL_BUILDER` reads, and Ktor's `encodedParameters.` and `parameters?.`.
+        for name in ("appendQueryParameter", "appendPath", "appendEncodedPath", "encodedQuery", "encodedPath",
+                     "encodedFragment", "fragment", "addQueryParameter", "addEncodedQueryParameter", "setQueryParameter",
+                     "setEncodedQueryParameter", "addPathSegment", "addPathSegments", "addEncodedPathSegment",
+                     "addEncodedPathSegments", "setPathSegment", "query", "path", "parameter", "appendPathSegments",
+                     "appendEncodedPathSegments", "withAppendedPath", "fromParts"):
+            with self.subTest(name=name):
+                self.assertEqual([(2, "c.name")], self.values("b." + name + "(c.name)"))
+        for form in ('url {\n        encodedParameters.append("n", c.name)\n    }',
+                     'url {\n        parameters?.append("n", c.name)\n    }'):
+            with self.subTest(form=form):
+                self.assertEqual([(3, "c.name")], self.values(form))
+
+    def test_builder_lines_and_arguments(self):
+        # Liaison L2: a person value in an argument that is not the last one, and each finding at its call's line.
+        self.assertEqual([(4, "c.name")], self.values(
+            'val u = buildString {\n        append("https://x/p?n=")\n        append(c.name, 0, 3)\n    }'))
+        self.assertEqual([(2, "c.email")], self.values('b.appendQueryParameter(\n        "name",\n        c.email)'))
+        self.assertEqual([(3, "c.name"), (4, "c.email")], self.values(
+            'val b = Uri.Builder()\n    b.appendQueryParameter("n", c.name)\n    b.appendPath(c.email, 1)'))
+
+    def test_url_builders(self):
+        for form, value in (('val u = buildString {\n        append("https://x/p?n=")\n        append(c.name)\n    }', "c.name"),
+                            ('b.appendQueryParameter("name", c.name)', "c.name"),
+                            ('b.appendQueryParameter(\n        "name",\n        c.email)', "c.email"),
+                            ('b.addQueryParameter("q", "${c.name}")', '"${c.name}"'),
+                            ('b.appendPath(c.teacher).build()', "c.teacher"),
+                            ('val s = StringBuilder()\n    s.append("/p/").append(c.name)', "c.name"),
+                            ('val u = buildString {\n        append(BASE)\n        append("/children/")\n        append(c.name)\n    }', "c.name"),
+                            ('val u = buildString { append(BASE); append("?"); append(c.name) }', "c.name"),
+                            ('val u = StringBuilder("https://x/p?n=").append(c.name)', "c.name"),
+                            ('fun appendPath(x: String = b.appendQueryParameter("n", c.name).toString()) = x', "c.name"),
+                            ('val u = buildString {\n        append(\"\"\"https://x/p?n=\"\"\")\n        appendLine(c.name)\n    }', "c.name"),
+                            ('b.addQueryParameter(name = "q", value = c.email)', "c.email"),
+                            ('b.appendQueryParameter("a", c.id).appendPath(\n        c.name)', "c.name")):
+            with self.subTest(form=form):
+                self.assertIn(value, [v for _, v in self.values(form)])
+        # An id or a literal key is clean; `append(` with a person value in a file that appends no URL text is clean.
+        for form in ('b.appendQueryParameter("name", c.id).appendPath("name")', 'val s = buildString { append(c.name) }',
+                     'b.addQueryParameter(name = "q", value = c.id)',
+                     'fun appendPath(name: String) = 1'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+        # Unclosed: a finding (fail closed).
+        self.assertTrue(any(p.startswith("URL builder call") for _, _, p in
+                            gate.check_source(self.wrapped('b.appendQueryParameter("q", c.id'))))
+
+    def test_append_url_text_anywhere_on_its_line(self):
+        # Round 8 (medium, on main too): URL text in any literal after `append(` on its line marks the file, not only
+        # in its first argument; each `append(c.name)` then judged, at its line.
+        for first in ('append(BASE + "?n=")', 'append("https:" + "//x/p?n=")', 'append(if (x) "?n=" else "&n=")',
+                      'append(String.format("%s?n=", base))', 'appendLine(BASE_URL + "/children/")'):
+            with self.subTest(first=first):
+                self.assertIn((4, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
+        self.assertEqual([(2, "c.name")], self.values('val u = buildString { append(base + "?n=").append(c.name) }'))
+        # Round 9 (medium): a first literal on the line after the `(` still counts, as before round 8.
+        for first in ('append(\n            "https://x/children?name="\n        )', 'appendLine( // c\n "/children/")',
+                      'val b = StringBuilder(\n            "https://x/children?name=")\n        b.append(c.name)\n        append(x)'):
+            with self.subTest(first=first):
+                n = first.count("\n") + 4
+                self.assertIn((n, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
+        self.assertEqual([(3, "c.name")], self.values('val b = StringBuilder(base + "?n=")\n    b.append(c.name)'))
+        # No URL text after an `append(` on its line (one before it on its line not counted): not judged (as before).
+        self.assertEqual([], self.values('val s = "a/b"\n    val u = buildString { append(c.name); append(x + "n") }'))
+        self.assertEqual([], self.values('val s = "a/b"; val u = buildString { append(c.name) }'))
+
+    def test_timing(self):
+        # L3 and L4 (read as on main) repeated, nested 30 deep in receivers and in arguments (main 0.20 to 0.35 s).
+        nest = '    val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)\n'
+        three = '    val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(c.name)\n'
+        for body in (nest, three, "    val u = " + "listOf(\n" * 30 + '"https://x/p?b=%s"\n' + ").first().format(c.id)\n" * 30,
+                     "    val u = " + "listOf(\n" * 30 + '"https://x/p?b=%s"\n' + ")!!.a()!!.format(c.id)\n" * 30,
+                     "    val u = " + 'listOf(\n"https://x/p?a=%s"\n).first().trim().a().format(' * 30 + "c.name" + ")" * 30 + "\n",
+                     # Enclosing receivers nested in a read one's arguments (main 0.47 s).
+                     '    val u = ' + 'listOf(\nlistOf(\n"?b=%s").a().format(c.id)\n).a().format(' * 30 + 'c.id' + ')' * 30 + '\n',
+                     '    val u = buildString {\n        append("https://x/p?n=")\n        append(c.id)\n    }\n'):
+            with self.subTest(body=body[:40]):
+                src = "fun f(c: C) {\n" + body * (220000 // len(body)) + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
+        # Round 1 (high, medium): builder calls on many lines, nested, unclosed, and in chains, at 440 KB (quadratic
+        # before: a line counted from the file's start per call, each nested level judged again; 3 to 4.5 s).
+        url = '    append("https://x/p?n=")\n'
+        for body in ('    append("' + "?" * 2000 + '")\n',  # round 2 (high): `?..=` backtracked over each `?`
+url + "    append(c.id)\n" * 50, url + "    " + "append(" * 100 + "c.name" + ")" * 100 + "\n",
+                     url + "    append(\n" * 50, '    b.appendQueryParameter("q", c.id)\n',
+                     '    Uri.Builder().appendQueryParameter("a", c.id).appendQueryParameter("b", c.id).appendPath("x").build()\n',
+                     # Round 8: every line has an `append(` and literals with no URL text, so each is searched whole.
+                     '    append(c.id + "a" + "b" + "c" + "d" + "e" + "f" + "g" + "h")\n'):
+            with self.subTest(body=body[:60]):
+                src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
