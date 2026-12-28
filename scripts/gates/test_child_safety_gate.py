@@ -3661,6 +3661,15 @@ class D301Test(unittest.TestCase):
                 self.assertIn(3, [n for n, p in self.problems(form) if p.startswith("URL builder call the gate cannot read")])
         self.assertEqual([], self.problems('url { encodedPath = if (ok) c.id else "" }'))
 
+    def test_round_3(self):
+        # Medium: the key judged; a receiver after blanks; the own-function skip off in a file with a scope call.
+        self.assertEqual([(3, "c.name")], self.values('url {\n        parameters[c.name] = "1"\n    }'))
+        self.assertEqual([], self.values('url {\n        parameters["n"] = "1"\n    }'))
+        own = "private fun password(r: String) = r\n    "
+        self.assertEqual([(3, "c.name")], self.values(own + "b. /* " + "x" * 60 + " */ password(c.name)"))
+        self.assertEqual([(3, "c.name")], self.values(own + "with(b) { password(c.name) }"))
+        self.assertEqual([], self.values(own + "val y = 1; password(c.name)"))
+
     def test_only_adds(self):
         # Main's builder pass is unchanged: a main finding is not repeated, and a call main reads keeps its line.
         self.assertEqual([(2, "c.name")], self.values('url { parameters.append("n", c.name) }'))

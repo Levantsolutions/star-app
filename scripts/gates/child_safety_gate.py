@@ -2911,6 +2911,10 @@ def _blanks_back(plain: str, pos: int) -> int:
     return pos
 
 
+# Round 3 (medium): nor in a file with a scope call (`with(b) {` then `password(c.name)`).
+SCOPE_CALL = re.compile(r"(?<![\w$])with\s*\(|\.\s*(?:apply|run)\s*\{")
+
+
 def parameters_before(plain: str, pos: int) -> bool:
     """Whether `parameters.` (`?.`, `!!.`) ends right before [pos], blanks (a blanked comment) before and after the
     dot and the `!!` not counted (round 1, medium). Linear: each call walks back over its own blanks only."""
@@ -2949,6 +2953,10 @@ def ktor_assign_problems(code: str, plain: str) -> list:
                 out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
             elif person_value(rest):
                 out.append((n, URL_PROBLEM.format(" ".join(rest.split()))))
+            if "[" in m.group():  # round 3 (medium): the key too (`parameters[c.name] = "1"`)
+                key = line[plain_line.index("[", m.start()) + 1:m.start() + m.group().rindex("]")]
+                if not PLAIN_LITERAL.fullmatch(key) and person_value(key):
+                    out.append((n, URL_PROBLEM.format(" ".join(key.split()))))
     return out
 
 
@@ -2960,9 +2968,9 @@ def d301_problems(code: str, plain: str, before: list) -> list:
     for m in (D301_BUILDER if "arameters" in plain else D301_NAMES).finditer(plain) if "(" in plain else ():
         if m.start() < read_to:
             continue
-        own = (set() if "Builder" in plain or "buildUpon" in plain else {d.group(1) for d in D301_DECLARED.finditer(plain)}
-               ) if own is None else own
-        if m.group(1) in own and not plain[max(0, m.start() - 40):m.start()].rstrip().endswith("."):
+        own = (set() if "Builder" in plain or "buildUpon" in plain or SCOPE_CALL.search(plain)
+               else {d.group(1) for d in D301_DECLARED.finditer(plain)}) if own is None else own
+        if m.group(1) in own and plain[_blanks_back(plain, m.start()) - 1:m.start()][:1] != ".":  # round 3: any blanks
             continue
         if m.group(1) in D301_GATED:
             scope = PARAMETERS_SCOPE.search(plain) is not None if scope is None else scope
