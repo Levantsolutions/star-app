@@ -3559,3 +3559,89 @@ url + "    append(c.id)\n" * 50, url + "    " + "append(" * 100 + "c.name" + ")"
             with self.subTest(body=body[:60]):
                 src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
                 self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
+
+
+class D301Test(unittest.TestCase):
+    """D-301: known limits (13), (14) and (15) of D-300 read in a pass of their own (`d301_problems`), only adding."""
+
+    values = D294Test.values
+    wrapped = staticmethod(D282Test.wrapped)
+
+    def problems(self, form: str) -> list:
+        return [(n, p) for n, _, p in gate.check_source(D282Test.wrapped(form))]
+
+    def test_each_added_name(self):
+        # Limit 13: OkHttp's and Uri's other setters, and Ktor's `URLBuilder(`; each at its call's line.
+        for name in ("setEncodedPathSegment", "username", "encodedUsername", "password", "encodedPassword",
+                     "opaquePart", "encodedOpaquePart", "authority", "encodedAuthority", "URLBuilder"):
+            with self.subTest(name=name):
+                self.assertEqual([(2, "c.name")], self.values("b." + name + "(c.name)"))
+                self.assertEqual([(3, "c.email")], self.values("val x = 1\n    b." + name + "(\n        0, c.email)"))
+                self.assertEqual([], self.values("b." + name + "(c.id)"))
+        self.assertEqual([], self.values("fun password(x: String = c.name) = x"))  # a declaration, as on main
+
+    def test_scope_blocks_and_bangs(self):
+        # Limit 14: `append(` in a scope block on parameters (the file read, fail closed) and after `!!`.
+        for form, line in (('url {\n        with(parameters) {\n            append("n", c.name)\n        }\n    }', 4),
+                           ('url {\n        parameters.apply {\n            append("n", c.name)\n        }\n    }', 4),
+                           ('url {\n        parameters.also { it.append("n", c.name) }\n    }', 3),
+                           ('url {\n        parameters.run {\n            set("n", c.name)\n        }\n    }', 4),
+                           ('url {\n        encodedParameters?.let { it.appendAll("n", listOf(c.name)) }\n    }', 3),
+                           ('url {\n        with(url.parameters!!) { append("n", c.name) }\n    }', 3),
+                           ('url.parameters!!.append("n", c.name)', 2),
+                           ('url.parameters !!.\n        append("n", c.name)', 3)):
+            with self.subTest(form=form):
+                self.assertEqual([line], [n for n, v in self.values(form) if "c.name" in v])
+        for form in ('url { with(parameters) { append("n", c.id) } }', 'sb.append(c.name)',
+                     'with(other) { append("n", c.name) }', 'map.set("n", c.name)', 'b.appendAll(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+
+    def test_ktor_setters(self):
+        # Limit 15: Ktor's other setters and assignments, and a comment between `parameters.` and `append`.
+        for form, value in (('url {\n        parameters["n"] = c.name\n    }', "c.name"),
+                            ('url.parameters?.set("n", c.name)', "c.name"),
+                            ('url.parameters.appendAll("n", listOf(c.name))', "listOf(c.name)"),
+                            ('url {\n        encodedPath = "/p/" + c.name\n    }', '"/p/" + c.name'),
+                            ('url {\n        fragment = c.email\n    }', "c.email"),
+                            ('url {\n        encodedPathSegments = listOf(c.name)\n    }', "listOf(c.name)"),
+                            ('url.encodedPath += c.name', "c.name"),
+                            ('url.parameters. /* a comment that is longer than forty characters */ append("n", c.name)', "c.name"),
+                            ('url.parameters.\n        // a comment that is longer than forty characters, on its line\n        append("n", c.name)', "c.name")):
+            with self.subTest(form=form):
+                self.assertEqual([value], [v for _, v in self.values(form)])
+        self.assertEqual([(2, "listOf(c.name)"), (2, "listOf(c.name))")], self.values('URLBuilder(pathSegments = listOf(c.name))'))
+        self.assertEqual([(3, "c.email"), (3, "c.name;")], self.values(  # each value up to the next assignment
+            'url {\n        fragment = c.name; encodedPath = c.email\n    }'))
+        for form in ('url { fragment = c.id }', 'fragment = MyFragment()', 'url.parameters["n"] = c.code',
+                     'if (fragment == c.name) x()', 'url.parameters.set("n", c.id)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+
+    def test_fail_closed(self):
+        # An assignment with no value on its line, or an unclosed bracket in it; an unclosed new call.
+        for form in ('url {\n        encodedPath =\n            c.name\n    }', 'url {\n        parameters["n"] = listOf(\n            c.name)\n    }',
+                     'b.username(c.name'):
+            with self.subTest(form=form):
+                self.assertTrue(any(p.startswith("URL builder call the gate cannot read") for _, p in self.problems(form)))
+
+    def test_only_adds(self):
+        # Main's builder pass is unchanged: a main finding is not repeated, and a call main reads keeps its line.
+        self.assertEqual([(2, "c.name")], self.values('url { parameters.append("n", c.name) }'))
+        self.assertEqual([(2, "c.name")], self.values('b.appendQueryParameter("n", c.name)'))
+        self.assertEqual([(2, "c.name"), (4, "c.email")], self.values(
+            'b.username(c.name).appendQueryParameter(\n        "n", c.id)\n    b.appendQueryParameter("e", c.email)'))
+
+    def test_timing(self):
+        # Builder-dense and scope-block-dense inputs, and assignments, at 440 KB: linear.
+        for body in ('    b.username(c.id).password(c.id).authority(c.id).setEncodedPathSegment(0, c.id)\n',
+                     '    url { parameters.apply { append("n", c.id); set("m", c.id) } }\n',
+                     '    with(parameters) {\n        append("n", c.id)\n    }\n',
+                     '    url { parameters["n"] = c.id; fragment = c.id; encodedPath = c.id }\n',
+                     '    parameters.' + " " * 200 + 'append("n", c.id)\n',
+                     '    url { with(parameters) { ' + "set(" * 100 + "c.id" + ")" * 100 + ' } }\n',
+                     '    ' + "fragment = " * 300 + "c.id\n",
+                     '    b.username(\n' * 50):
+            with self.subTest(body=body[:50]):
+                src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
