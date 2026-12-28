@@ -3740,6 +3740,15 @@ class D301Test(unittest.TestCase):
                 self.assertGreater(len(src), 400000)
                 self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
 
+    def test_timing_round_6(self):
+        # Liaison (medium): a reported assignment copied its whole line each time (quadratic on one long line).
+        nested = "    x = " + "f(fragment = " * 79000 + "1" + ")" * 79000 + "\n"
+        flat = "    " + "u(b = 1, fragment = 1); " * 18000 + "\n"
+        for body in (nested, flat):
+            with self.subTest(body=body[:30]):
+                src = "fun u(b: Int, fragment: Int) {}\nfun f(c: C) {\n" + body + "}\n"
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
+
     def test_round_5_still_reported(self):
         # The fixes keep the findings: a value after blanks or a comment, and a call in a file whose `fun <` is not read.
         self.assertTrue(self.problems("    url.parameters" + " " * 400 + '.append("n", c.name)'))

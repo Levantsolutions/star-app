@@ -2931,12 +2931,14 @@ def ktor_assign_problems(code: str, plain: str) -> list:
     """D-301 (limit 15): a person value assigned to Ktor's parameters or URL parts (`KTOR_ASSIGN`), at its line."""
     out, plain_lines = [], plain.split("\n")
     for n, (line, plain_line) in enumerate(zip(code.split("\n"), plain_lines), 1):
+        cut = None  # the liaison (medium): the line's text built once, when first reported, not per assignment
         if "arameters" in plain_line:  # round 2 (high): searched after the line's last `]` only, linear
             sets = [k.start() for k in INDEX_SET.finditer(plain_line)]
             if KTOR_INDEX_OPEN.search(plain_line, plain_line.rfind("]") + 1) or any(
                     sets[-1] > k.end() and not KTOR_ASSIGN.match(plain_line, k.start())
                     for k in KTOR_INDEX.finditer(plain_line) if sets):
-                out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
+                cut = cut or BUILDER_PROBLEM.format(line.strip()[:80])
+                out.append((n, cut))
         found = list(KTOR_ASSIGN.finditer(plain_line)) if "=" in plain_line else []
         for m, after in zip(found, found[1:] + [None]):  # each value read up to the next assignment: linear
             stop = after.start() if after else len(line)
@@ -2950,7 +2952,8 @@ def ktor_assign_problems(code: str, plain: str) -> list:
                 goes_on = k < len(plain_lines) and LINE_GOES_ON.match(plain_lines[k]) is not None
             if not plain_rest.strip() or goes_on or (
                     sum(map(plain_rest.count, "([{")) > sum(map(plain_rest.count, ")]}"))):
-                out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
+                cut = cut or BUILDER_PROBLEM.format(line.strip()[:80])
+                out.append((n, cut))
             elif person_value(rest):
                 out.append((n, URL_PROBLEM.format(" ".join(rest.split()))))
             if "[" in m.group():  # round 3 (medium): the key too (`parameters[c.name] = "1"`)
