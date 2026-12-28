@@ -3509,6 +3509,12 @@ class D300Test(unittest.TestCase):
             with self.subTest(first=first):
                 self.assertIn((4, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
         self.assertEqual([(2, "c.name")], self.values('val u = buildString { append(base + "?n=").append(c.name) }'))
+        # Round 9 (medium): a first literal on the line after the `(` still counts, as before round 8.
+        for first in ('append(\n            "https://x/children?name="\n        )', 'appendLine( // c\n "/children/")',
+                      'val b = StringBuilder(\n            "https://x/children?name=")\n        b.append(c.name)\n        append(x)'):
+            with self.subTest(first=first):
+                n = first.count("\n") + 4
+                self.assertIn((n, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
         # No URL text after an `append(` on its line: not judged (as before).
         self.assertEqual([], self.values('val s = "a/b"\n    val u = buildString { append(c.name); append(x + "n") }'))
 

@@ -2789,9 +2789,11 @@ URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|app
 PARAMETERS_APPEND = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*\??\.\s*$")
 # Round 2: any `?`, `&`, `=` or `/` in the literal (fail closed: path text, `append("?")`), and one given to
 # `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
-# Round 8 (medium, on main too): any literal after the `(` on its line, not only the first argument
-# (`append(BASE + "?n=")`, `append(if (x) "?n=" else "&n=")`); each line searched once (`appends_url_text`).
-URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(')
+URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
+# Round 8 (medium, on main too): also any literal after the `(` on its line, not only the first argument
+# (`append(BASE + "?n=")`, `append(if (x) "?n=" else "&n=")`); each line searched once (`appends_url_text`). Round 9
+# (medium): with `URL_APPEND` kept, so a first literal on the next line (`append(` then `"?n="`) still counts.
+APPEND_OPEN = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(')
 APPEND_URL_TEXT = re.compile(r'"[^"\n]*[?&=/]')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
 BUILDER_NAMED = re.compile(r"\s*\w+\s*=(?!=)")  # round 3 (low): main's NAMED_ARGUMENT kept as it is
@@ -2799,10 +2801,13 @@ BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too 
 
 
 def appends_url_text(code: str) -> bool:
-    """Whether a line of [code] holds URL text (`APPEND_URL_TEXT`) in a literal after an `append(`, `appendLine(` or
-    `StringBuilder(` on it (fail closed: a literal after the call's close counts too)."""
+    """Whether [code] gives URL text to an `append(`, `appendLine(` or `StringBuilder(`: as its first literal
+    (`URL_APPEND`, over lines), or in a literal after it on its line (`APPEND_URL_TEXT`; fail closed: a literal after
+    the call's close counts too)."""
+    if URL_APPEND.search(code):
+        return True
     for line in code.split("\n"):
-        m = URL_APPEND.search(line)
+        m = APPEND_OPEN.search(line)
         if m and APPEND_URL_TEXT.search(line, m.end()):
             return True
     return False
