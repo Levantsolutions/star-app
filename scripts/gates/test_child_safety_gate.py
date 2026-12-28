@@ -3724,3 +3724,34 @@ class D301Test(unittest.TestCase):
             with self.subTest(body=body[:50]):
                 src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
                 self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
+
+    def test_timing_round_5(self):
+        # Liaison's re-verifier (high): blanks or a blanked comment after `parameters` backtracked quadratically
+        # (5.8 s at 32 KB); (medium): `fun <` with no `>` scanned to the line's end each time. Each at 440 KB.
+        comment = ("fun f(c: C, sb: StringBuilder) {\n    val p = call.parameters\n    /*\n"
+                   + ("     * " + "x" * 70 + "\n") * 420 + "     */\n    sb.append(c.id)\n}\n")
+        block = "    val x = url.parameters\n    /*\n" + ("     * " + "x" * 70 + "\n") * 40 + '     */.append("n", c.id)\n'
+        sources = [("    val x = url.parameters" + " " * w + '.append("n", c.id)\n') for w in (400, 1000)]
+        sources = ["fun f(c: C) {\n" + b * (440000 // len(b)) + "}\n" for b in sources + [block]]
+        sources += [comment * (440000 // len(comment)),
+                    "fun f(c: C) {\n    b.password(c.id)\n" + ("    " + "fun <" * 8000 + "\n") * 11 + "}\n"]
+        for src in sources:
+            with self.subTest(src=src[:60]):
+                self.assertGreater(len(src), 400000)
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
+
+    def test_round_5_still_reported(self):
+        # The fixes keep the findings: a value after blanks or a comment, and a call in a file whose `fun <` is not read.
+        self.assertTrue(self.problems("    url.parameters" + " " * 400 + '.append("n", c.name)'))
+        self.assertTrue(self.problems("    url.parameters /* x */ ?.append(\"n\", c.name)"))
+        self.assertTrue(self.problems("    b.password(c.name)\n    " + "fun <" * 300))
+        self.assertTrue(self.problems("    password(c.name)\n}\nfun <" + "T" * 300 + "> password(x: T) {"))
+        # A generic up to 200 characters is still read as the file's own declaration (the bound is not shorter).
+        own = "private fun <T : " + "A" * 150 + "> password(r: T) = r\n    "
+        self.assertEqual([], self.values(own + "password(c.name)"))
+        # Blanks after `!!` or `?` still read (`parameters !! .append(`, `parameters ? [`).
+        self.assertTrue(self.problems('    url.parameters !! .append("n", c.name)'))
+        self.assertTrue(self.problems('    with(parameters !! ) {\n        append("n", c.name)\n    }'))
+        self.assertTrue(self.problems('    url.parameters !! ["n"] = c.name'))
+        self.assertTrue(self.problems('    url.parameters !! [\n        "n"] = c.name'))
+        self.assertTrue(self.problems('    url.parameters !! [k("' + "k" * 210 + '")] = c.name'))

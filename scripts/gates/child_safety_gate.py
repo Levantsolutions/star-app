@@ -2877,19 +2877,19 @@ D301_NAMES = re.compile(r"(?<![\w$])(setEncodedPathSegment|username|encodedUsern
 D301_GATED = ("append", "appendAll", "set")
 # Limit 14 (fail closed): `with(parameters) {`, `parameters.apply {`, `.also {`, `.run {`, `.let {` (and `?.`, `!!.`,
 # `encodedParameters`): every `append(`, `appendAll(` and `set(` in the file is read.
-PARAMETERS_SCOPE = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*(?:\)|\.\s*(?:apply|also|run|let))\s*\{")
+PARAMETERS_SCOPE = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?(?:\)|\.\s*(?:apply|also|run|let))\s*\{")
 PARAMETERS_WORD = re.compile(r"(?<![\w$])(?:encodedP|p)arameters$")
 # Limit 15 (fail closed): Ktor's assignments, `parameters["n"] = c.name`, `encodedPath = ...`, `fragment = ...`,
 # `encodedPathSegments = listOf(c.name)`: the value up to the line's end (or the next one) is judged; an empty value
 # or one with an unclosed bracket is a finding.
 # Round 1 (low-medium): the index may hold `=` (`[key(a = 1)]`), up to 200 characters; an index left open at the
 # line's end (`parameters[` then `"n"] = c.name`) is a finding.
-KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\n]{0,200}?\]|encodedPath|fragment|"
+KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[[^\n]{0,200}?\]|encodedPath|fragment|"
                          r"encodedFragment|encodedPathSegments|pathSegments)\s*\+?=(?!=)")
-KTOR_INDEX_OPEN = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\]\n]*$")
+KTOR_INDEX_OPEN = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[[^\]\n]*$")
 # Round 2 (high): an index `KTOR_ASSIGN` cannot read (over 200 characters, nested) before a later `] =` on its line is
 # a finding; each `parameters[` matched once, bounded (linear).
-KTOR_INDEX = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[")
+KTOR_INDEX = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[")
 INDEX_SET = re.compile(r"\]\s*\+?=(?!=)")
 # Round 2 (medium): a value that is an `if` with no `else` on its line, or a raw string left open, goes on over lines.
 VALUE_IF_OPEN = re.compile(r"\s*if(?![\w$])(?!.*(?<![\w$])else(?![\w$]))")
@@ -2902,7 +2902,7 @@ LINE_GOES_ON = re.compile(r"\s*(?:[-+*/%?:.&|<>=]|(?:as|is|in|to|else|and|or)(?!
 # Tree (D-301): a bare call of a function the file declares (the app's own `private suspend fun password(`) is that
 # function, not a builder's setter: not read. One with a receiver (`b.password(`) is read, and every call is read in a
 # file that names a builder (`Builder`, `buildUpon`: round 2, high, `HttpUrl.Builder().apply {` then `password(c.name)`).
-D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]*>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
+D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]{0,200}>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
 
 
 def _blanks_back(plain: str, pos: int) -> int:
