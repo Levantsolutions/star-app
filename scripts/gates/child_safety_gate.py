@@ -2872,16 +2872,25 @@ def builder_problems(code: str, plain: str) -> list:
 # comment between allowed, `parameters_before`) or anywhere in a file with a scope block on parameters.
 D301_BUILDER = re.compile(r"(?<![\w$])(setEncodedPathSegment|username|encodedUsername|password|encodedPassword|"
                           r"opaquePart|encodedOpaquePart|authority|encodedAuthority|URLBuilder|append|appendAll|set)\s*\(")
+D301_NAMES = re.compile(r"(?<![\w$])(setEncodedPathSegment|username|encodedUsername|password|encodedPassword|"
+                        r"opaquePart|encodedOpaquePart|authority|encodedAuthority|URLBuilder)\s*\(")  # no `parameters`
 D301_GATED = ("append", "appendAll", "set")
 # Limit 14 (fail closed): `with(parameters) {`, `parameters.apply {`, `.also {`, `.run {`, `.let {` (and `?.`, `!!.`,
 # `encodedParameters`): every `append(`, `appendAll(` and `set(` in the file is read.
 PARAMETERS_SCOPE = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*(?:\)|\.\s*(?:apply|also|run|let))\s*\{")
-PARAMETERS_BEFORE = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\.$")
+PARAMETERS_WORD = re.compile(r"(?<![\w$])(?:encodedP|p)arameters$")
 # Limit 15 (fail closed): Ktor's assignments, `parameters["n"] = c.name`, `encodedPath = ...`, `fragment = ...`,
 # `encodedPathSegments = listOf(c.name)`: the value up to the line's end (or the next one) is judged; an empty value
 # or one with an unclosed bracket is a finding.
-KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^=\n]*\]|encodedPath|fragment|"
+# Round 1 (low-medium): the index may hold `=` (`[key(a = 1)]`), up to 200 characters; an index left open at the
+# line's end (`parameters[` then `"n"] = c.name`) is a finding.
+KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\n]{0,200}?\]|encodedPath|fragment|"
                          r"encodedFragment|encodedPathSegments|pathSegments)\s*\+?=(?!=)")
+KTOR_INDEX_OPEN = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\]\n]*$")
+# Round 1 (medium): a value that goes on over lines (`encodedPath = "/p/" +` then `c.name`; `fragment = c.id` then
+# `?: c.name`) is a finding: one ending in an operator, or followed by a line that starts with one.
+VALUE_GOES_ON = re.compile(r"(?:[-+*/%?:.,=&|<>!]|(?<![\w$])(?:to|as|in|is|else|and|or))\s*$")
+LINE_GOES_ON = re.compile(r"\s*(?:[-+*/%?:.&|<>=]|(?:as|is|in|to|else|and|or)(?![\w$]))")
 
 
 # Tree (D-301): a bare call of a function the file declares (the app's own `private suspend fun password(`) is that
@@ -2889,23 +2898,42 @@ KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\
 D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]*>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
 
 
-def parameters_before(plain: str, pos: int) -> bool:
-    """Whether `parameters.` ends right before [pos], blanks (a blanked comment) between not counted. Linear: each
-    call walks back over its own blanks only."""
+def _blanks_back(plain: str, pos: int) -> int:
     while pos > 0 and plain[pos - 1].isspace():
         pos -= 1
-    return PARAMETERS_BEFORE.search(plain, max(0, pos - 40), pos) is not None
+    return pos
+
+
+def parameters_before(plain: str, pos: int) -> bool:
+    """Whether `parameters.` (`?.`, `!!.`) ends right before [pos], blanks (a blanked comment) before and after the
+    dot and the `!!` not counted (round 1, medium). Linear: each call walks back over its own blanks only."""
+    pos = _blanks_back(plain, pos)
+    if not pos or plain[pos - 1] != ".":
+        return False
+    pos = _blanks_back(plain, pos - 1)
+    pos = pos - 2 if plain.endswith("!!", 0, pos) else pos - 1 if pos and plain[pos - 1] == "?" else pos
+    pos = _blanks_back(plain, pos)
+    return PARAMETERS_WORD.search(plain, max(0, pos - 30), pos) is not None
 
 
 def ktor_assign_problems(code: str, plain: str) -> list:
     """D-301 (limit 15): a person value assigned to Ktor's parameters or URL parts (`KTOR_ASSIGN`), at its line."""
-    out = []
-    for n, (line, plain_line) in enumerate(zip(code.split("\n"), plain.split("\n")), 1):
+    out, plain_lines = [], plain.split("\n")
+    for n, (line, plain_line) in enumerate(zip(code.split("\n"), plain_lines), 1):
+        if "arameters" in plain_line and KTOR_INDEX_OPEN.search(plain_line):
+            out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
         found = list(KTOR_ASSIGN.finditer(plain_line)) if "=" in plain_line else []
         for m, after in zip(found, found[1:] + [None]):  # each value read up to the next assignment: linear
             stop = after.start() if after else len(line)
             rest, plain_rest = line[m.end():stop], plain_line[m.end():stop]
-            if not plain_rest.strip() or sum(map(plain_rest.count, "([{")) > sum(map(plain_rest.count, ")]}")):
+            goes_on = VALUE_GOES_ON.search(plain_rest) is not None
+            if not after and not goes_on:  # the next line that is not blank (a run of blank lines walked once)
+                k = n
+                while k < len(plain_lines) and not plain_lines[k].strip():
+                    k += 1
+                goes_on = k < len(plain_lines) and LINE_GOES_ON.match(plain_lines[k]) is not None
+            if not plain_rest.strip() or goes_on or (
+                    sum(map(plain_rest.count, "([{")) > sum(map(plain_rest.count, ")]}"))):
                 out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
             elif person_value(rest):
                 out.append((n, URL_PROBLEM.format(" ".join(rest.split()))))
@@ -2915,9 +2943,9 @@ def ktor_assign_problems(code: str, plain: str) -> list:
 def d301_problems(code: str, plain: str, before: list) -> list:
     """D-301: the findings of limits 13 to 15, as (line, problem), that [before] (main's builder pass) lacks. Each
     call is read as `builder_problems` reads one: one bounded scan from its `(`, nested calls skipped (linear)."""
-    out = ktor_assign_problems(code, plain) if "=" in plain and KTOR_ASSIGN.search(plain) else []
+    out = ktor_assign_problems(code, plain) if "=" in plain and ("arameters" in plain or KTOR_ASSIGN.search(plain)) else []
     scope, read_to, starts, own = None, -1, None, None
-    for m in D301_BUILDER.finditer(plain) if "(" in plain else ():
+    for m in (D301_BUILDER if "arameters" in plain else D301_NAMES).finditer(plain) if "(" in plain else ():
         if m.start() < read_to:
             continue
         own = {d.group(1) for d in D301_DECLARED.finditer(plain)} if own is None else own

@@ -3630,6 +3630,23 @@ class D301Test(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertTrue(any(p.startswith("URL builder call the gate cannot read") for _, p in self.problems(form)))
 
+    def test_round_1(self):
+        # Medium: a comment or blanks before the dot (and `!!`); found nowhere before the fix.
+        for form in ('url.parameters /* a comment that is longer than forty characters here */.append("n", c.name)',
+                     'url.parameters\n        // a comment that is longer than forty characters, aaaaaaaaaa\n        .append("n", c.name)',
+                     'url.parameters!! /* a comment that is longer than forty characters here */ .append("n", c.name)',
+                     'url.parameters' + " " * 45 + '?.append("n", c.name)', 'url.encodedParameters !! . set("n", c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual(["c.name"], [v for _, v in self.values(form)])
+        self.assertEqual([], self.values('url.parametersX /* c */ .append("n", c.name)'))
+        # Medium: a value going on over lines is a finding (fail closed); low-medium: an index with `=` or left open.
+        for form in ('url {\n        encodedPath = "/p/" +\n            c.name\n    }', 'url {\n        fragment = c.id\n            ?: c.name\n    }',
+                     'url {\n        encodedPath = base\n\n            .plus(c.name)\n    }', 'url {\n        parameters[\n            "n"] = c.name\n    }'):
+            with self.subTest(form=form):
+                self.assertEqual([3], [n for n, p in self.problems(form) if p.startswith("URL builder call the gate cannot read")])
+        self.assertEqual([(2, "c.name")], self.values('url.parameters[key(a = 1)] = c.name'))
+        self.assertEqual([], self.problems('url {\n        fragment = c.id\n        encodedPath = c.code\n    }'))
+
     def test_only_adds(self):
         # Main's builder pass is unchanged: a main finding is not repeated, and a call main reads keeps its line.
         self.assertEqual([(2, "c.name")], self.values('url { parameters.append("n", c.name) }'))
