@@ -2463,33 +2463,19 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # (i) D-288 (item 3): a `.format(` whose receiver opened on an earlier line (`listOf(` then `"...?n=%s"` then
     # `).first().format(c.name)`, or `listOf("...?n=%s").` then `first().format(c.name)`): with a format slot in the
     # receiver, its arguments judged.
-    # D-300 (L3, L4): a receiver that encloses one read (`listOf(` then `listOf(` then `"...?b=%s").first().format(c.id)`
-    # then `).first().format(c.email)`) or with three links (`)!!.a()!!.format(`) is read too, with its own window
-    # (`x_to`, `x_last`), so main's reads and their skips are unchanged: a receiver in its arguments keeps its own
-    # finding at its line. One that encloses a read holds that read's slot (fail closed: no scan, so a nest is linear).
-    opens, read_to, last, x_to, x_last, rword, xword = None, -1, -1, -1, -1, -1, -1
+    opens, read_to = None, -1
     for m in RECEIVER_CUT_FORMAT.finditer(plain) if ")" in plain and "format" in plain else ():
         opens = {c: o for o, c in closes.items()} if opens is None else opens
         opener, word = opens.get(m.start() + 1), m.end() - 1  # [closes]: an opener to past its close
         end, at = closes.get(word), m.start() + m.group().rindex("format")
         if opener is None or opener >= line_starts_at[bisect.bisect_right(line_starts_at, at) - 1] \
-                or end is None or end - opener > CUT_CALL_MAX:
-            continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main)
-        encloses = opener < last or opener < x_last
-        if not encloses and m.group(1) is None:  # main's reading
-            if opener < read_to and opener != rword:  # liaison M1: one chained on a read's own `format(` is not in it
-                continue  # inside one read already: judged in its arguments, whole (round 1, medium: read again)
-            receiver = code[opener:m.start()]
-            if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
-                continue
-            read_to, last, rword = end, opener, word
-        else:
-            if (x_last < opener < x_to and opener != xword) or (not encloses and opener < read_to and opener != rword):
-                continue  # in the arguments of one read: judged there, whole (round 2: enclosing ones too, linear)
-            receiver = code[opener:m.start()]
-            if not encloses and not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
-                continue
-            x_to, x_last, xword = end, opener, word
+                or end is None or end - opener > CUT_CALL_MAX or opener < read_to:
+            continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main),
+            # or inside one read already: judged in its arguments, whole (round 1, medium: nested ones read again)
+        receiver = code[opener:m.start()]
+        if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
+            continue
+        read_to = end
         args = next(iter(calls(code[at:end].replace("\n", " "), FORMAT_NAME, plain[at:end].replace("\n", " "))), None) or []
         n = bisect.bisect_right(line_starts_at, at)
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
@@ -2498,9 +2484,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
 
 # Round 1 (high): at most two links between the receiver's close and `.format(` (`.first()`, `!!`): a chain of any
 # length was tried again from each `)` (quadratic); a longer chain is not read, as on main.
-# D-300 (L4): a third link is read in its own group, by the receiver's own window.
-_RECEIVER_LINK = r"(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\))"
-RECEIVER_CUT_FORMAT = re.compile(r"\)" + _RECEIVER_LINK + "{0,2}(" + _RECEIVER_LINK + r")?\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
+RECEIVER_CUT_FORMAT = re.compile(r"\)(?:\s*!!|\s*\??\.\s*\w+\s*\(\s*\)){0,2}\s*\??\.\s*" + FORMAT_NAME + r"\s*\(")
 
 
 # D-279 (items 1, 2): a line going on to the next one: the next code line leads with `?:`, `?.`, a dot, `!!`, `+` or
