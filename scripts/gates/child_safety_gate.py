@@ -2805,8 +2805,13 @@ URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|app
 URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
 BUILDER_NAMED = re.compile(r"\s*\w+\s*=(?!=)")  # round 3 (low): main's NAMED_ARGUMENT kept as it is
-ARGUMENT_MARKS = re.compile(r"[()\[\]{},]")
 BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
+
+
+def maybe_declared(plain: str, pos: int) -> bool:
+    """Whether a keyword `DECLARED` needs is in the window `declared()` reads (each of its matches holds one)."""
+    window = plain[max(0, pos - 128):pos]
+    return "fun" in window or "class" in window or "object" in window or "interface" in window
 
 
 def builder_problems(code: str, plain: str) -> list:
@@ -2823,7 +2828,8 @@ def builder_problems(code: str, plain: str) -> list:
         starts = [0] + [m.end() for m in NEWLINE.finditer(plain)] if starts is None else starts
         return bisect.bisect_right(starts, pos)  # round 1 (high): counted from the file's start per call, quadratic
     for m in URL_BUILDER.finditer(plain):
-        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append) or declared(plain, m.start()):
+        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append) or (
+                maybe_declared(plain, m.start()) and declared(plain, m.start())):
             continue  # round 2 (low): a declaration sets no `read_to`, so calls in its defaults are read
         depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)
         for k in ARGUMENT_MARKS.finditer(plain, m.end(), stop):
