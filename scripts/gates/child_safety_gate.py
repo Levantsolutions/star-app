@@ -2866,6 +2866,151 @@ def builder_problems(code: str, plain: str) -> list:
     return out
 
 
+# D-301 (limits 13, 14 and 15): read in a pass of its own after `builder_problems`, which is main's as it is; a
+# finding it gives that main's pass gave too is not added again. Limit 13: OkHttp's and Uri's other setters; limit 15:
+# Ktor's `URLBuilder(`; limits 14 and 15: `append(`, `appendAll(` and `set(` after `parameters.` (`!!` and a blanked
+# comment between allowed, `parameters_before`) or anywhere in a file with a scope block on parameters.
+D301_BUILDER = re.compile(r"(?<![\w$])(setEncodedPathSegment|username|encodedUsername|password|encodedPassword|"
+                          r"opaquePart|encodedOpaquePart|authority|encodedAuthority|URLBuilder|append|appendAll|set)\s*\(")
+D301_NAMES = re.compile(r"(?<![\w$])(setEncodedPathSegment|username|encodedUsername|password|encodedPassword|"
+                        r"opaquePart|encodedOpaquePart|authority|encodedAuthority|URLBuilder)\s*\(")  # no `parameters`
+D301_GATED = ("append", "appendAll", "set")
+# Limit 14 (fail closed): `with(parameters) {`, `parameters.apply {`, `.also {`, `.run {`, `.let {` (and `?.`, `!!.`,
+# `encodedParameters`): every `append(`, `appendAll(` and `set(` in the file is read.
+PARAMETERS_SCOPE = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?(?:\)|\.\s*(?:apply|also|run|let))\s*\{")
+PARAMETERS_WORD = re.compile(r"(?<![\w$])(?:encodedP|p)arameters$")
+# Limit 15 (fail closed): Ktor's assignments, `parameters["n"] = c.name`, `encodedPath = ...`, `fragment = ...`,
+# `encodedPathSegments = listOf(c.name)`: the value up to the line's end (or the next one) is judged; an empty value
+# or one with an unclosed bracket is a finding.
+# Round 1 (low-medium): the index may hold `=` (`[key(a = 1)]`), up to 200 characters; an index left open at the
+# line's end (`parameters[` then `"n"] = c.name`) is a finding.
+KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[[^\n]{0,200}?\]|encodedPath|fragment|"
+                         r"encodedFragment|encodedPathSegments|pathSegments)\s*\+?=(?!=)")
+KTOR_INDEX_OPEN = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[[^\]\n]*$")
+# Round 2 (high): an index `KTOR_ASSIGN` cannot read (over 200 characters, nested) before a later `] =` on its line is
+# a finding; each `parameters[` matched once, bounded (linear).
+KTOR_INDEX = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:(?:\?|!!)\s*)?\[")
+INDEX_SET = re.compile(r"\]\s*\+?=(?!=)")
+# Round 2 (medium): a value that is an `if` with no `else` on its line, or a raw string left open, goes on over lines.
+VALUE_IF_OPEN = re.compile(r"\s*if(?![\w$])(?!.*(?<![\w$])else(?![\w$]))")
+# Round 1 (medium): a value that goes on over lines (`encodedPath = "/p/" +` then `c.name`; `fragment = c.id` then
+# `?: c.name`) is a finding: one ending in an operator, or followed by a line that starts with one.
+VALUE_GOES_ON = re.compile(r"(?:[-+*/%?:.,=&|<>!]|(?<![\w$])(?:to|as|in|is|else|and|or))\s*$")
+LINE_GOES_ON = re.compile(r"\s*(?:[-+*/%?:.&|<>=]|(?:as|is|in|to|else|and|or)(?![\w$]))")
+
+
+# Tree (D-301): a bare call of a function the file declares (the app's own `private suspend fun password(`) is that
+# function, not a builder's setter: not read. One with a receiver (`b.password(`) is read, and every call is read in a
+# file that names a builder (`Builder`, `buildUpon`: round 2, high, `HttpUrl.Builder().apply {` then `password(c.name)`).
+D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]{0,200}>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
+
+
+def _blanks_back(plain: str, pos: int) -> int:
+    while pos > 0 and plain[pos - 1].isspace():
+        pos -= 1
+    return pos
+
+
+# Round 3 (medium): nor in a file with a scope call (`with(b) {` then `password(c.name)`).
+SCOPE_CALL = re.compile(r"(?<![\w$])with\s*\(|\.\s*(?:apply|run)\s*\{")
+
+
+def parameters_before(plain: str, pos: int) -> bool:
+    """Whether `parameters.` (`?.`, `!!.`) ends right before [pos], blanks (a blanked comment) before and after the
+    dot and the `!!` not counted (round 1, medium). Linear: each call walks back over its own blanks only."""
+    pos = _blanks_back(plain, pos)
+    if not pos or plain[pos - 1] != ".":
+        return False
+    pos = _blanks_back(plain, pos - 1)
+    pos = pos - 2 if plain.endswith("!!", 0, pos) else pos - 1 if pos and plain[pos - 1] == "?" else pos
+    pos = _blanks_back(plain, pos)
+    return PARAMETERS_WORD.search(plain, max(0, pos - 30), pos) is not None
+
+
+def ktor_assign_problems(code: str, plain: str) -> list:
+    """D-301 (limit 15): a person value assigned to Ktor's parameters or URL parts (`KTOR_ASSIGN`), at its line."""
+    out, plain_lines = [], plain.split("\n")
+    for n, (line, plain_line) in enumerate(zip(code.split("\n"), plain_lines), 1):
+        cut = None  # the liaison (medium): the line's text built once, when first reported, not per assignment
+        if "arameters" in plain_line:  # round 2 (high): searched after the line's last `]` only, linear
+            sets = [k.start() for k in INDEX_SET.finditer(plain_line)]
+            if KTOR_INDEX_OPEN.search(plain_line, plain_line.rfind("]") + 1) or any(
+                    sets[-1] > k.end() and not KTOR_ASSIGN.match(plain_line, k.start())
+                    for k in KTOR_INDEX.finditer(plain_line) if sets):
+                cut = cut or BUILDER_PROBLEM.format(line.strip()[:80])
+                out.append((n, cut))
+        found = list(KTOR_ASSIGN.finditer(plain_line)) if "=" in plain_line else []
+        for m, after in zip(found, found[1:] + [None]):  # each value read up to the next assignment: linear
+            stop = after.start() if after else len(line)
+            rest, plain_rest = line[m.end():stop], plain_line[m.end():stop]
+            goes_on = (VALUE_GOES_ON.search(plain_rest) is not None or plain_rest.count('"""') % 2 == 1
+                       or VALUE_IF_OPEN.match(plain_rest) is not None)
+            if not after and not goes_on:  # the next line that is not blank (a run of blank lines walked once)
+                k = n
+                while k < len(plain_lines) and not plain_lines[k].strip():
+                    k += 1
+                goes_on = k < len(plain_lines) and LINE_GOES_ON.match(plain_lines[k]) is not None
+            if not plain_rest.strip() or goes_on or (
+                    sum(map(plain_rest.count, "([{")) > sum(map(plain_rest.count, ")]}"))):
+                cut = cut or BUILDER_PROBLEM.format(line.strip()[:80])
+                out.append((n, cut))
+            elif person_value(rest):
+                out.append((n, URL_PROBLEM.format(" ".join(rest.split()))))
+            if "[" in m.group():  # round 3 (medium): the key too (`parameters[c.name] = "1"`)
+                key = line[plain_line.index("[", m.start()) + 1:m.start() + m.group().rindex("]")]
+                if not PLAIN_LITERAL.fullmatch(key) and person_value(key):
+                    out.append((n, URL_PROBLEM.format(" ".join(key.split()))))
+    return out
+
+
+def d301_problems(code: str, plain: str, before: list) -> list:
+    """D-301: the findings of limits 13 to 15, as (line, problem), that [before] (main's builder pass) lacks. Each
+    call is read as `builder_problems` reads one: one bounded scan from its `(`, nested calls skipped (linear)."""
+    out = ktor_assign_problems(code, plain) if "=" in plain and ("arameters" in plain or KTOR_ASSIGN.search(plain)) else []
+    scope, read_to, starts, own = None, -1, None, None
+    for m in (D301_BUILDER if "arameters" in plain else D301_NAMES).finditer(plain) if "(" in plain else ():
+        if m.start() < read_to:
+            continue
+        own = (set() if "Builder" in plain or "buildUpon" in plain or SCOPE_CALL.search(plain)
+               else {d.group(1) for d in D301_DECLARED.finditer(plain)}) if own is None else own
+        if m.group(1) in own and plain[_blanks_back(plain, m.start()) - 1:m.start()][:1] != ".":  # round 3: any blanks
+            continue
+        if m.group(1) in D301_GATED:
+            scope = PARAMETERS_SCOPE.search(plain) is not None if scope is None else scope
+            if not scope and not parameters_before(plain, m.start()):
+                continue
+        if maybe_declared(plain, m.start()) and declared(plain, m.start()):
+            continue
+        depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)
+        for k in ARGUMENT_MARKS.finditer(plain, m.end(), stop):
+            c = k.group()
+            if c in "([{":
+                depth += 1
+            elif c == ",":
+                if depth == 0:
+                    cuts.append(k.start())
+            elif depth:
+                depth -= 1
+            else:
+                end, stop = (k.start() if c == ")" else None), k.start()
+                break
+        starts = [0] + [s.end() for s in NEWLINE.finditer(plain)] if starts is None else starts
+        n = bisect.bisect_right(starts, m.start())
+        if end is None:
+            read_to = stop
+            out.append((n, BUILDER_PROBLEM.format(code[m.start():m.start() + 80].split("\n")[0].strip())))
+            continue
+        read_to = end
+        for a, b in zip(cuts, cuts[1:] + [end]):
+            value = code[a + 1:b]
+            named = BUILDER_NAMED.match(value)
+            value = value[named.end():] if named else value
+            if not PLAIN_LITERAL.fullmatch(value) and person_value(value):
+                out.append((n, URL_PROBLEM.format(" ".join(value.split()))))
+    seen = set(before)
+    return [f for f in out if f not in seen and not seen.add(f)]
+
+
 def check_source(text: str) -> list:
     """The line checks over [text], read by the reader alone (D-216, D-222): over `code_only` (comments blanked), with
     `strings_blanked` of it giving where text is, so a call in text is never taken for code and a quote, a bracket or
@@ -2912,7 +3057,9 @@ def check_source(text: str) -> list:
         found = {n for n, _, p in out if p.startswith(URL_FINDING)}
         faults = frozenset(n for n, _, p in out if p.startswith(FAULT))  # D-294 (L1, GEN): the lines the reader faults on
         out += [(n, shown(n), p) for n, p in template_run_problems(code_lines, plain_lines, found, faults)]
-    out += [(n, shown(n), p) for n, p in builder_problems(code, plain_code)]  # D-300: after the runs (their skip unchanged)
+    builders = builder_problems(code, plain_code)
+    out += [(n, shown(n), p) for n, p in builders]  # D-300: after the runs (their skip unchanged)
+    out += [(n, shown(n), p) for n, p in d301_problems(code, plain_code, builders)]  # D-301: only adds findings
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
             if "\n" in m.group(0):
