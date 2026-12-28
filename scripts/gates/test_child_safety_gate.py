@@ -3647,6 +3647,20 @@ class D301Test(unittest.TestCase):
         self.assertEqual([(2, "c.name")], self.values('url.parameters[key(a = 1)] = c.name'))
         self.assertEqual([], self.problems('url {\n        fragment = c.id\n        encodedPath = c.code\n    }'))
 
+    def test_round_2(self):
+        # High: the file's own `password(` declared, a bare call in a builder's scope is still read.
+        self.assertEqual([(4, "c.name")], self.values(
+            'class R { private fun password(): String = "" }\n    fun g(c: C) = HttpUrl.Builder().apply {\n'
+            '        password(c.name)\n    }.build()'))
+        self.assertEqual([(3, "c.name")], self.values('fun Other.username(x: String) = x\n    uri.buildUpon().apply { username(c.name) }'))
+        # High: an index over 200 characters before `] = c.name`; medium: an `if` with no `else`, a raw string left open.
+        for form in ('url {\n        parameters["' + "a" * 201 + '"] = c.name\n    }',
+                     'url {\n        encodedPath = if (ok)\n            c.name\n        else ""\n    }',
+                     'url {\n        encodedPath = """\n/p/${c.name}\n"""\n    }'):
+            with self.subTest(form=form[:60]):
+                self.assertIn(3, [n for n, p in self.problems(form) if p.startswith("URL builder call the gate cannot read")])
+        self.assertEqual([], self.problems('url { encodedPath = if (ok) c.id else "" }'))
+
     def test_only_adds(self):
         # Main's builder pass is unchanged: a main finding is not repeated, and a call main reads keeps its line.
         self.assertEqual([(2, "c.name")], self.values('url { parameters.append("n", c.name) }'))
@@ -3663,7 +3677,9 @@ class D301Test(unittest.TestCase):
                      '    parameters.' + " " * 200 + 'append("n", c.id)\n',
                      '    url { with(parameters) { ' + "set(" * 100 + "c.id" + ")" * 100 + ' } }\n',
                      '    ' + "fragment = " * 300 + "c.id\n",
-                     '    b.username(\n' * 50):
+                     '    b.username(\n' * 50,
+                     # Round 2 (high): `parameters[` many times on a line before one `]` (99.5 s at 85ba3a6).
+                     '    x = ' + "parameters[" * 2000 + '] = c.id\n', '    url { parameters[k] = c.id; ' + "parameters[i] = c.id; " * 200 + '}\n'):
             with self.subTest(body=body[:50]):
                 src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
                 self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)

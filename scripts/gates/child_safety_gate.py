@@ -2887,6 +2887,12 @@ PARAMETERS_WORD = re.compile(r"(?<![\w$])(?:encodedP|p)arameters$")
 KTOR_ASSIGN = re.compile(r"(?<![\w$])(?:(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\n]{0,200}?\]|encodedPath|fragment|"
                          r"encodedFragment|encodedPathSegments|pathSegments)\s*\+?=(?!=)")
 KTOR_INDEX_OPEN = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[[^\]\n]*$")
+# Round 2 (high): an index `KTOR_ASSIGN` cannot read (over 200 characters, nested) before a later `] =` on its line is
+# a finding; each `parameters[` matched once, bounded (linear).
+KTOR_INDEX = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*(?:\?|!!)?\s*\[")
+INDEX_SET = re.compile(r"\]\s*\+?=(?!=)")
+# Round 2 (medium): a value that is an `if` with no `else` on its line, or a raw string left open, goes on over lines.
+VALUE_IF_OPEN = re.compile(r"\s*if(?![\w$])(?!.*(?<![\w$])else(?![\w$]))")
 # Round 1 (medium): a value that goes on over lines (`encodedPath = "/p/" +` then `c.name`; `fragment = c.id` then
 # `?: c.name`) is a finding: one ending in an operator, or followed by a line that starts with one.
 VALUE_GOES_ON = re.compile(r"(?:[-+*/%?:.,=&|<>!]|(?<![\w$])(?:to|as|in|is|else|and|or))\s*$")
@@ -2894,7 +2900,8 @@ LINE_GOES_ON = re.compile(r"\s*(?:[-+*/%?:.&|<>=]|(?:as|is|in|to|else|and|or)(?!
 
 
 # Tree (D-301): a bare call of a function the file declares (the app's own `private suspend fun password(`) is that
-# function, not a builder's setter: not read. One with a receiver (`b.password(`) is read.
+# function, not a builder's setter: not read. One with a receiver (`b.password(`) is read, and every call is read in a
+# file that names a builder (`Builder`, `buildUpon`: round 2, high, `HttpUrl.Builder().apply {` then `password(c.name)`).
 D301_DECLARED = re.compile(r"(?<![\w$])fun\s+(?:<[^>\n]*>\s*)?(?:[\w$.]+\s*\.\s*)?(\w+)\s*\(")
 
 
@@ -2920,13 +2927,18 @@ def ktor_assign_problems(code: str, plain: str) -> list:
     """D-301 (limit 15): a person value assigned to Ktor's parameters or URL parts (`KTOR_ASSIGN`), at its line."""
     out, plain_lines = [], plain.split("\n")
     for n, (line, plain_line) in enumerate(zip(code.split("\n"), plain_lines), 1):
-        if "arameters" in plain_line and KTOR_INDEX_OPEN.search(plain_line):
-            out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
+        if "arameters" in plain_line:  # round 2 (high): searched after the line's last `]` only, linear
+            sets = [k.start() for k in INDEX_SET.finditer(plain_line)]
+            if KTOR_INDEX_OPEN.search(plain_line, plain_line.rfind("]") + 1) or any(
+                    sets[-1] > k.end() and not KTOR_ASSIGN.match(plain_line, k.start())
+                    for k in KTOR_INDEX.finditer(plain_line) if sets):
+                out.append((n, BUILDER_PROBLEM.format(line.strip()[:80])))
         found = list(KTOR_ASSIGN.finditer(plain_line)) if "=" in plain_line else []
         for m, after in zip(found, found[1:] + [None]):  # each value read up to the next assignment: linear
             stop = after.start() if after else len(line)
             rest, plain_rest = line[m.end():stop], plain_line[m.end():stop]
-            goes_on = VALUE_GOES_ON.search(plain_rest) is not None
+            goes_on = (VALUE_GOES_ON.search(plain_rest) is not None or plain_rest.count('"""') % 2 == 1
+                       or VALUE_IF_OPEN.match(plain_rest) is not None)
             if not after and not goes_on:  # the next line that is not blank (a run of blank lines walked once)
                 k = n
                 while k < len(plain_lines) and not plain_lines[k].strip():
@@ -2948,7 +2960,8 @@ def d301_problems(code: str, plain: str, before: list) -> list:
     for m in (D301_BUILDER if "arameters" in plain else D301_NAMES).finditer(plain) if "(" in plain else ():
         if m.start() < read_to:
             continue
-        own = {d.group(1) for d in D301_DECLARED.finditer(plain)} if own is None else own
+        own = (set() if "Builder" in plain or "buildUpon" in plain else {d.group(1) for d in D301_DECLARED.finditer(plain)}
+               ) if own is None else own
         if m.group(1) in own and not plain[max(0, m.start() - 40):m.start()].rstrip().endswith("."):
             continue
         if m.group(1) in D301_GATED:
