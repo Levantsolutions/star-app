@@ -3515,8 +3515,10 @@ class D300Test(unittest.TestCase):
             with self.subTest(first=first):
                 n = first.count("\n") + 4
                 self.assertIn((n, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
-        # No URL text after an `append(` on its line: not judged (as before).
+        self.assertEqual([(3, "c.name")], self.values('val b = StringBuilder(base + "?n=")\n    b.append(c.name)'))
+        # No URL text after an `append(` on its line (one before it on its line not counted): not judged (as before).
         self.assertEqual([], self.values('val s = "a/b"\n    val u = buildString { append(c.name); append(x + "n") }'))
+        self.assertEqual([], self.values('val s = "a/b"; val u = buildString { append(c.name) }'))
 
     def test_timing(self):
         # L3 and L4 (read as on main) repeated, nested 30 deep in receivers and in arguments (main 0.20 to 0.35 s).
