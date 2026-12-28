@@ -3509,7 +3509,7 @@ class D300Test(unittest.TestCase):
                      '    val u = buildString {\n        append("https://x/p?n=")\n        append(c.id)\n    }\n'):
             with self.subTest(body=body[:40]):
                 src = "fun f(c: C) {\n" + body * (220000 // len(body)) + "}\n"
-                self.assertLess(least_time(lambda: gate.check_source(src)), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
         # Round 1 (high, medium): builder calls on many lines, nested, unclosed, and in chains, at 440 KB (quadratic
         # before: a line counted from the file's start per call, each nested level judged again; 3 to 4.5 s).
         url = '    append("https://x/p?n=")\n'
@@ -3519,4 +3519,4 @@ url + "    append(c.id)\n" * 50, url + "    " + "append(" * 100 + "c.name" + ")"
                      '    Uri.Builder().appendQueryParameter("a", c.id).appendQueryParameter("b", c.id).appendPath("x").build()\n'):
             with self.subTest(body=body[:60]):
                 src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
-                self.assertLess(least_time(lambda: gate.check_source(src)), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
