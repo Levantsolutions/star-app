@@ -3319,7 +3319,7 @@ class D288Test(unittest.TestCase):
                      '    val u = listOf(\n        "https://x/p?n=%s"\n    ).first().format(c.id)\n' * (230000 // 70),
                      "    val u = " + "f(\n" * 20000 + '"?n=%s"\n' + ").format(a)\n" * 20000):
             with self.subTest(body=body[:24]):
-                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n"), 1.0), 1.0)
         # Round 1 (high, medium): a long chain after a `)` with `format` in the file (main 0.16 s, 0.09 s), and nested
         # cut receivers (main 0.49 s, 0.53 s): each `)` tried once, a receiver inside one read already not read again.
         unit = '(\n"?a=%s").format(' * 85 + "c.id" + ")" * 85 + "\n"
@@ -3328,7 +3328,7 @@ class D288Test(unittest.TestCase):
                      "fun f() {\n" + ("val u = " + unit) * (220000 // (len(unit) + 8)) + "}\n",
                      "fun f() {\n" + ("val u = " + '(\n"?a=%s").format(' * 20 + "c.id" + ")" * 20 + "\n") * 600 + "}\n"):
             with self.subTest(text=text[-24:]):
-                self.assertLess(least_time(lambda: gate.check_source(text)), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source(text), 1.0), 1.0)
 
     def test_left_for_d294(self):
         # D-282's first, third and fourth families: clean as on main (recorded in the D-288 row, Left for D-294).
@@ -3439,7 +3439,7 @@ class D294Test(unittest.TestCase):
                      ("    val u = " + 'String.format(locale, "https://x/p?n=%s", ' * 30 + "c.id" + ")" * 30 + "\n")
                      * (220000 // 1300)):
             with self.subTest(body=body[:30]):
-                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n")), 1.0)
+                self.assertLess(least_time(lambda: gate.check_source("fun f(c: C) {\n" + body + "}\n"), 1.0), 1.0)
 
 class D300Test(unittest.TestCase):
     """D-300: URL builders read (Uri, OkHttp, Ktor, `buildString`); L3, L4 and chained `.format(` as on main (known limits)."""
@@ -3466,6 +3466,20 @@ class D300Test(unittest.TestCase):
         for form in ('parameter("n", c.id)', 'query(cursor, before)', 'sb.append(c.name)'):
             with self.subTest(form=form):
                 self.assertEqual([], self.values(form))
+
+    def test_each_builder_name(self):
+        # Liaison L3 (tests only): each name `URL_BUILDER` reads, and Ktor's `encodedParameters.` and `parameters?.`.
+        for name in ("appendQueryParameter", "appendPath", "appendEncodedPath", "encodedQuery", "encodedPath",
+                     "encodedFragment", "fragment", "addQueryParameter", "addEncodedQueryParameter", "setQueryParameter",
+                     "setEncodedQueryParameter", "addPathSegment", "addPathSegments", "addEncodedPathSegment",
+                     "addEncodedPathSegments", "setPathSegment", "query", "path", "parameter", "appendPathSegments",
+                     "appendEncodedPathSegments", "withAppendedPath", "fromParts"):
+            with self.subTest(name=name):
+                self.assertEqual([(2, "c.name")], self.values("b." + name + "(c.name)"))
+        for form in ('url {\n        encodedParameters.append("n", c.name)\n    }',
+                     'url {\n        parameters?.append("n", c.name)\n    }'):
+            with self.subTest(form=form):
+                self.assertEqual([(3, "c.name")], self.values(form))
 
     def test_builder_lines_and_arguments(self):
         # Liaison L2: a person value in an argument that is not the last one, and each finding at its call's line.
