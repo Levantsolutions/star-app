@@ -2789,10 +2789,23 @@ URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|app
 PARAMETERS_APPEND = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*\??\.\s*$")
 # Round 2: any `?`, `&`, `=` or `/` in the literal (fail closed: path text, `append("?")`), and one given to
 # `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
-URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
+# Round 8 (medium, on main too): any literal after the `(` on its line, not only the first argument
+# (`append(BASE + "?n=")`, `append(if (x) "?n=" else "&n=")`); each line searched once (`appends_url_text`).
+URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(')
+APPEND_URL_TEXT = re.compile(r'"[^"\n]*[?&=/]')
 PLAIN_LITERAL = re.compile(r'\s*"[^"$\\]*"\s*')
 BUILDER_NAMED = re.compile(r"\s*\w+\s*=(?!=)")  # round 3 (low): main's NAMED_ARGUMENT kept as it is
 BUILDER_PROBLEM = "URL builder call the gate cannot read whole (unclosed or too long): {}"
+
+
+def appends_url_text(code: str) -> bool:
+    """Whether a line of [code] holds URL text (`APPEND_URL_TEXT`) in a literal after an `append(`, `appendLine(` or
+    `StringBuilder(` on it (fail closed: a literal after the call's close counts too)."""
+    for line in code.split("\n"):
+        m = URL_APPEND.search(line)
+        if m and APPEND_URL_TEXT.search(line, m.end()):
+            return True
+    return False
 
 
 def maybe_declared(plain: str, pos: int) -> bool:
@@ -2808,7 +2821,7 @@ def builder_problems(code: str, plain: str) -> list:
     declaration (`fun appendPath(`) is not read."""
     if "(" not in plain or not URL_BUILDER.search(plain):
         return []
-    url_append, out, read_to, starts = URL_APPEND.search(code) is not None, [], -1, None
+    url_append, out, read_to, starts = appends_url_text(code), [], -1, None
 
     def line_of(pos: int) -> int:
         nonlocal starts

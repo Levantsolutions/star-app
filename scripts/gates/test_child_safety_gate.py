@@ -3501,6 +3501,17 @@ class D300Test(unittest.TestCase):
         self.assertTrue(any(p.startswith("URL builder call") for _, _, p in
                             gate.check_source(self.wrapped('b.appendQueryParameter("q", c.id'))))
 
+    def test_append_url_text_anywhere_on_its_line(self):
+        # Round 8 (medium, on main too): URL text in any literal after `append(` on its line marks the file, not only
+        # in its first argument; each `append(c.name)` then judged, at its line.
+        for first in ('append(BASE + "?n=")', 'append("https:" + "//x/p?n=")', 'append(if (x) "?n=" else "&n=")',
+                      'append(String.format("%s?n=", base))', 'appendLine(BASE_URL + "/children/")'):
+            with self.subTest(first=first):
+                self.assertIn((4, "c.name"), self.values("val u = buildString {\n        " + first + "\n        append(c.name)\n    }"))
+        self.assertEqual([(2, "c.name")], self.values('val u = buildString { append(base + "?n=").append(c.name) }'))
+        # No URL text after an `append(` on its line: not judged (as before).
+        self.assertEqual([], self.values('val s = "a/b"\n    val u = buildString { append(c.name); append(x + "n") }'))
+
     def test_timing(self):
         # L3 and L4 (read as on main) repeated, nested 30 deep in receivers and in arguments (main 0.20 to 0.35 s).
         nest = '    val u = listOf(\n        listOf(\n        "https://x/p?b=%s").first().format(c.id)\n    ).first().format(c.email)\n'
@@ -3520,7 +3531,9 @@ class D300Test(unittest.TestCase):
         for body in ('    append("' + "?" * 2000 + '")\n',  # round 2 (high): `?..=` backtracked over each `?`
 url + "    append(c.id)\n" * 50, url + "    " + "append(" * 100 + "c.name" + ")" * 100 + "\n",
                      url + "    append(\n" * 50, '    b.appendQueryParameter("q", c.id)\n',
-                     '    Uri.Builder().appendQueryParameter("a", c.id).appendQueryParameter("b", c.id).appendPath("x").build()\n'):
+                     '    Uri.Builder().appendQueryParameter("a", c.id).appendQueryParameter("b", c.id).appendPath("x").build()\n',
+                     # Round 8: every line has an `append(` and literals with no URL text, so each is searched whole.
+                     '    append(c.id + "a" + "b" + "c" + "d" + "e" + "f" + "g" + "h")\n'):
             with self.subTest(body=body[:60]):
                 src = "fun f(c: C) {\n" + body * (440000 // len(body)) + "}\n"
                 self.assertLess(least_time(lambda: gate.check_source(src), 1.0), 1.0)
