@@ -3670,6 +3670,38 @@ class D301Test(unittest.TestCase):
         self.assertEqual([(3, "c.name")], self.values(own + "with(b) { password(c.name) }"))
         self.assertEqual([], self.values(own + "val y = 1; password(c.name)"))
 
+    def test_mutants(self):
+        # Each name read in a file holding `parameters` too (`D301_BUILDER`, not only `D301_NAMES`).
+        for name in ("setEncodedPathSegment", "username", "encodedUsername", "password", "encodedPassword",
+                     "opaquePart", "encodedOpaquePart", "authority", "encodedAuthority", "URLBuilder"):
+            with self.subTest(name=name):
+                self.assertEqual([(3, "c.name")], self.values('url.parameters.append("n", c.id)\n    b.' + name + "(c.name)"))
+        # The own-function skip is off with `Builder`, `buildUpon`, `.apply {` and `.run {` in the file.
+        own = "private fun password(r: String) = r\n    "
+        for form in ("fun HttpUrl.Builder.creds(c: C) { password(c.name) }", "edit(uri.buildUpon()) { password(c.name) }",
+                     "b.apply { password(c.name) }", "b.run { password(c.name) }"):
+            with self.subTest(form=form):
+                self.assertEqual([(3, "c.name")], self.values(own + form))
+        # Each assignment target and index form read as a value; unreadable ones fail closed.
+        for form in ("url.encodedFragment = c.name", 'url.parameters!!["n"] = c.name', 'url.parameters?["n"] = c.name',
+                     'url.encodedParameters["n"] = c.name', 'url.parameters["' + "a" * 150 + '"] = c.name'):
+            with self.subTest(form=form[:40]):
+                self.assertEqual([(2, "c.name")], self.values(form))
+        cannot = "URL builder call the gate cannot read"
+        for form in ('url.parameters["' + "a" * 201 + '"] += c.name', 'url.encodedParameters["' + "a" * 201 + '"] = c.name',
+                     'url.parameters!!["' + "a" * 201 + '"] = c.name', 'url.encodedParameters[\n        "n"] = c.name',
+                     'url.parameters!![\n        "n"] = c.name'):
+            with self.subTest(form=form[:40]):
+                self.assertIn(2, [n for n, p in self.problems(form) if p.startswith(cannot)])
+        self.assertEqual([(3, "c.name;")], self.values('url {\n        fragment = c.name; encodedPath = x\n            .trim()\n    }'))
+        # Not findings: a read key, a literal key or value, a comparison, other receivers, declarations.
+        for form in ('url.parameters["n"] = c.id', 'url.parameters["name"] = c.id', 'if (parameters["a"] == c.name) x()',
+                     'parameters;append("n", c.name)', 'myparameters.append("n", c.name)', 'b.username("name")',
+                     "fun <T> password(x: T) = x\n    password(c.name)", "fun B.password(x: String) = x\n    password(c.name)",
+                     "fun HttpUrl.Builder.username(x: String = c.name) = x"):
+            with self.subTest(form=form):
+                self.assertEqual([], self.problems(form))
+
     def test_only_adds(self):
         # Main's builder pass is unchanged: a main finding is not repeated, and a call main reads keeps its line.
         self.assertEqual([(2, "c.name")], self.values('url { parameters.append("n", c.name) }'))
