@@ -2467,7 +2467,7 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
     # then `).first().format(c.email)`) or with three links (`)!!.a()!!.format(`) is read too, with its own window
     # (`x_to`, `x_last`), so main's reads and their skips are unchanged: a receiver in its arguments keeps its own
     # finding at its line. One that encloses a read holds that read's slot (fail closed: no scan, so a nest is linear).
-    opens, read_to, last, x_to, x_last = None, -1, -1, -1, -1
+    opens, read_to, last, x_to, x_last, rword, xword = None, -1, -1, -1, -1, -1, -1
     for m in RECEIVER_CUT_FORMAT.finditer(plain) if ")" in plain and "format" in plain else ():
         opens = {c: o for o, c in closes.items()} if opens is None else opens
         opener, word = opens.get(m.start() + 1), m.end() - 1  # [closes]: an opener to past its close
@@ -2477,19 +2477,19 @@ def url_over_lines(code: str, code_lines: list, plain_lines: list, line_starts: 
             continue  # the receiver opened on the format's line (read as on main), unclosed or too long (as on main)
         encloses = opener < last or opener < x_last
         if not encloses and m.group(1) is None:  # main's reading
-            if opener < read_to:
+            if opener < read_to and opener != rword:  # liaison M1: one chained on a read's own `format(` is not in it
                 continue  # inside one read already: judged in its arguments, whole (round 1, medium: read again)
             receiver = code[opener:m.start()]
             if not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
                 continue
-            read_to, last = end, opener
+            read_to, last, rword = end, opener, word
         else:
-            if x_last < opener < x_to or (not encloses and opener < read_to):
+            if (x_last < opener < x_to and opener != xword) or (not encloses and opener < read_to and opener != rword):
                 continue  # in the arguments of one read: judged there, whole (round 2: enclosing ones too, linear)
             receiver = code[opener:m.start()]
             if not encloses and not sep_search(FORMAT_SLOT, receiver) and not template_slot(receiver):
                 continue
-            x_to, x_last = end, opener
+            x_to, x_last, xword = end, opener, word
         args = next(iter(calls(code[at:end].replace("\n", " "), FORMAT_NAME, plain[at:end].replace("\n", " "))), None) or []
         n = bisect.bisect_right(line_starts_at, at)
         out += [(n, URL_PROBLEM.format(v)) for v in format_values(list(args)) if v.strip() and bad_url_value(v)]
@@ -2799,7 +2799,10 @@ def template_run_problems(code_lines: list, plain_lines: list, found: set, fault
 URL_BUILDER = re.compile(r"(?<![\w$])(append|appendLine|appendQueryParameter|appendPath|appendEncodedPath|encodedQuery|"
                          r"encodedPath|encodedFragment|fragment|addQueryParameter|addEncodedQueryParameter|"
                          r"setQueryParameter|setEncodedQueryParameter|addPathSegments?|addEncodedPathSegments?|"
-                         r"setPathSegment)\s*\(")
+                         r"setPathSegment|query|path|parameter|appendPathSegments|appendEncodedPathSegments|"
+                         r"withAppendedPath|fromParts)\s*\(")  # liaison M2: Uri's and Ktor's too
+# Liaison M2: Ktor's `parameters.append("n", c.name)` (and `encodedParameters.`), read in any file.
+PARAMETERS_APPEND = re.compile(r"(?<![\w$])(?:encodedP|p)arameters\s*\??\.\s*$")
 # Round 2: any `?`, `&`, `=` or `/` in the literal (fail closed: path text, `append("?")`), and one given to
 # `StringBuilder(`; one character class after the text, so a search is linear (`?..=` backtracked over each `?`).
 URL_APPEND = re.compile(r'(?<![\w$])(?:append(?:Line)?|StringBuilder)\s*\(\s*"(?:"")?[^"\n]*[?&=/]')
@@ -2828,7 +2831,8 @@ def builder_problems(code: str, plain: str) -> list:
         starts = [0] + [m.end() for m in NEWLINE.finditer(plain)] if starts is None else starts
         return bisect.bisect_right(starts, pos)  # round 1 (high): counted from the file's start per call, quadratic
     for m in URL_BUILDER.finditer(plain):
-        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append) or (
+        if m.start() < read_to or (m.group(1) in ("append", "appendLine") and not url_append
+                                       and not PARAMETERS_APPEND.search(plain, max(0, m.start() - 40), m.start())) or (
                 maybe_declared(plain, m.start()) and declared(plain, m.start())):
             continue  # round 2 (low): a declaration sets no `read_to`, so calls in its defaults are read
         depth, cuts, end, stop = 0, [m.end() - 1], None, min(len(plain), m.end() + CUT_CALL_MAX)

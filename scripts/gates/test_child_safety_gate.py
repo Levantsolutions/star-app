@@ -3472,6 +3472,48 @@ class D300Test(unittest.TestCase):
         # Main's named format argument keeps its message (round 3, low: a shadowed name had added a blank).
         self.assertEqual([(2, "c.name")], self.values('val u = "https://x/p?n=%s".format(args = c.name)'))
 
+    def test_chained_formats(self):
+        # Liaison M1: a `.format(` chained on a read's own `format(` is not inside that read (main read the first two;
+        # the head had lost them once an earlier read went by the D-300 window), nor on the D-300 path.
+        a = ('val u = listOf(\n        listOf(\n            "https://x/p?n=%s"\n        ).first().trim().lowercase().format(c.id)\n'
+             '    ).first().format(\n        "https://x/p?a=%s"\n    ).trim().format(\n        "https://x/p?b=%s"\n'
+             '    ).trim().format(c.name)')
+        b = ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().lowercase().format(listOf(\n'
+             '        "https://x/p?n=%s"\n    ).first().trim().format().format()).lowercase().format(\n'
+             '        "https://x/p?n=%s"\n    ).trim().format(c.name)')
+        two = 'val u = listOf(\n        "https://x/p?a=%s"\n    ).first().format(\n        "https://x/p?b=%s"\n    ).trim().format(c.name)'
+        three = ('val u = listOf(\n        "https://x/p?n=%s"\n    ).first().trim().a().format(\n        "https://x/p?b=%s"\n'
+                 '    ).trim().a().b().format(c.name)')
+        self.assertEqual([(10, "c.name")], self.values(a))
+        self.assertIn((8, "c.name"), self.values(b))
+        self.assertEqual([(6, "c.name")], self.values(two))
+        self.assertEqual([(6, "c.name")], self.values(three))
+
+    def test_uri_and_ktor_builders(self):
+        # Liaison M2: Uri's `query(`, `path(`, `fromParts(` and `withAppendedPath(`; Ktor's `parameter(`,
+        # `appendPathSegments(` and `parameters.append(` (read in any file); each at the call's line.
+        for form, value in (('Uri.Builder().query("n=" + c.name)', '"n=" + c.name'),
+                            ('Uri.Builder().path("/children/" + c.name)', '"/children/" + c.name'),
+                            ('url.newBuilder().query("n=${c.name}")', '"n=${c.name}"'),
+                            ('Uri.fromParts("mailto", c.email, null)', "c.email"),
+                            ('Uri.withAppendedPath(BASE_URI, c.name)', "c.name"),
+                            ('parameter("n", c.name)', "c.name"),
+                            ('URLBuilder(x).appendPathSegments(c.name)', "c.name"),
+                            ('url {\n        parameters.append("n", c.name)\n    }', "c.name")):
+            with self.subTest(form=form):
+                self.assertEqual([(form.count("\n") + 2 - (1 if "parameters" in form else 0), value)], self.values(form))
+        for form in ('parameter("n", c.id)', 'query(cursor, before)', 'sb.append(c.name)'):
+            with self.subTest(form=form):
+                self.assertEqual([], self.values(form))
+
+    def test_builder_lines_and_arguments(self):
+        # Liaison L2: a person value in an argument that is not the last one, and each finding at its call's line.
+        self.assertEqual([(4, "c.name")], self.values(
+            'val u = buildString {\n        append("https://x/p?n=")\n        append(c.name, 0, 3)\n    }'))
+        self.assertEqual([(2, "c.email")], self.values('b.appendQueryParameter(\n        "name",\n        c.email)'))
+        self.assertEqual([(3, "c.name"), (4, "c.email")], self.values(
+            'val b = Uri.Builder()\n    b.appendQueryParameter("n", c.name)\n    b.appendPath(c.email, 1)'))
+
     def test_url_builders(self):
         for form, value in (('val u = buildString {\n        append("https://x/p?n=")\n        append(c.name)\n    }', "c.name"),
                             ('b.appendQueryParameter("name", c.name)', "c.name"),
