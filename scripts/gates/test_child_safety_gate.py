@@ -3752,6 +3752,6 @@ class D301Test(unittest.TestCase):
         # Blanks after `!!` or `?` still read (`parameters !! .append(`, `parameters ? [`).
         self.assertTrue(self.problems('    url.parameters !! .append("n", c.name)'))
         self.assertTrue(self.problems('    with(parameters !! ) {\n        append("n", c.name)\n    }'))
-        self.assertTrue(self.problems('    url.parameters !! ["n"] = c.name'))
+        self.assertEqual([(2, "c.name")], self.values('    url.parameters !! ["n"] = c.name'))  # read, not cut
         self.assertTrue(self.problems('    url.parameters !! [\n        "n"] = c.name'))
         self.assertTrue(self.problems('    url.parameters !! [k("' + "k" * 210 + '")] = c.name'))
