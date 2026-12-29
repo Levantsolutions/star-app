@@ -1,6 +1,7 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.api.ApiError
+import com.starucation.core.api.FeesApi
 import com.starucation.core.data.Invoice
 import com.starucation.core.data.Receipt
 import com.starucation.core.data.SchoolDataSource
@@ -8,7 +9,9 @@ import com.starucation.core.fees.CheckoutFlow
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
-import java.security.SecureRandom
+import com.starucation.core.platform.platformRandomBytes
+import com.starucation.core.platform.secondCheckoutReading
+import kotlin.io.encoding.Base64
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,27 +178,68 @@ class PayModel(
 
     companion object {
         private const val KEY_BYTES = 24
-        private val random = SecureRandom()
+        private val random = platformRandomBytes()
 
-        /** A new payment attempt's key: 24 random bytes, URL-safe base64 without padding (32 characters). */
-        fun newPaymentKey(): String {
-            val bytes = ByteArray(KEY_BYTES).also(random::nextBytes)
-            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        }
+        /** A new payment attempt's key: 24 random bytes, URL-safe base64 (24 bytes need no padding: 32 characters). */
+        fun newPaymentKey(): String = Base64.UrlSafe.encode(random.next(KEY_BYTES))
 
         /** Pay shows only for a guardian (the contract's only paying role), on an owed invoice the source allows. */
         fun offersPay(invoice: Invoice, me: Me?, demo: Boolean): Boolean =
             invoice.open && invoice.canPay && (demo || me?.role == Role.GUARDIAN)
 
         /**
-         * A second, independent reading of the URL must agree with the core's check: https, exactly checkout.stripe.com,
-         * no user part or port. A URL Java cannot parse strictly (a space, a backslash) is refused.
+         * The checkout page opens only when three readings agree (D-311): the core's own ([FeesApi.isCardCheckoutUrl]:
+         * https, exactly `checkout.stripe.com/`, printable ASCII, no backslash), a strict check of every character after
+         * it ([isStrictCheckoutRest], what `java.net.URI` accepts there), and the platform's own URL parser
+         * ([secondCheckoutReading]: `java.net.URI` on Android, `NSURLComponents` on iOS) reading the same scheme and host
+         * with no user part or port. The first check already held for every URL the checkout flow hands over.
          */
-        fun isSafeCheckout(url: String): Boolean {
-            val uri = try { java.net.URI(url) } catch (ignored: java.net.URISyntaxException) { return false }
-            return uri.scheme == "https" && uri.rawAuthority == CHECKOUT_HOST && uri.host == CHECKOUT_HOST && uri.rawUserInfo == null && uri.port == -1
+        fun isSafeCheckout(url: String): Boolean =
+            FeesApi.isCardCheckoutUrl(url) && isStrictCheckoutRest(url.removePrefix(FeesApi.CARD_CHECKOUT_PREFIX)) &&
+                secondCheckoutReading(url)
+
+        /**
+         * The path, query and fragment after the checkout prefix, character by character as `java.net.URI` reads them
+         * (RFC 2396): path characters, then an optional `?` query and one optional `#` fragment, every `%` followed by
+         * two hex digits. Anything else (`"`, `<`, `>`, `^`, a backquote, `{`, `|`, `}`, a second `#`, `[` or `]`, a
+         * stray `%`) is refused, so a laxer platform parser can never accept more than Android did; raw brackets in the
+         * query or fragment, which `java.net.URI` took and RFC 3986 does not, are the one narrowing, so both platforms
+         * accept exactly the same URLs.
+         */
+        internal fun isStrictCheckoutRest(rest: String): Boolean {
+            // One pass, no regex: a pattern like (a|%XX)* recurses once per character in the JVM's and Kotlin/Native's
+            // regex engines, which can overflow the stack on a 2,000-character address (D-311 review).
+            var part = PATH
+            var i = 0
+            while (i < rest.length) {
+                val c = rest[i]
+                when {
+                    c == '%' -> {
+                        if (i + 2 >= rest.length || !isHex(rest[i + 1]) || !isHex(rest[i + 2])) return false
+                        i += 2
+                    }
+                    c == '?' && part == PATH -> part = QUERY
+                    c == '#' && part != FRAGMENT -> part = FRAGMENT
+                    c in PATH_CHARS -> Unit
+                    c == '?' -> Unit // in the query or the fragment
+                    else -> return false
+                }
+                i++
+            }
+            return true
         }
 
-        private const val CHECKOUT_HOST = "checkout.stripe.com"
+        private fun isHex(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
+        private const val PATH = 0
+        private const val QUERY = 1
+        private const val FRAGMENT = 2
+
+        /**
+         * RFC 2396 path characters as java.net.URI takes them: letters, digits, `-_.!~*'()`, `:@&=+$,` and `;/`. The
+         * query and the fragment take the same and `?`; java.net.URI also takes a raw `[` or `]` there, RFC 3986 (iOS)
+         * does not, so neither does this. A second `#` is never taken.
+         */
+        private const val PATH_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'():@&=+$,;/"
     }
 }

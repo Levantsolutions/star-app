@@ -143,7 +143,7 @@ class InboxApi(private val api: MobileApi) {
             return MailSent(id, recipients, flagged, held, notice, readable)
         }
 
-        fun query(folder: MailFolder, page: Int) = "folder=${folder.wire}&page=$page&pageSize=${MailFolder.PAGE_SIZE}"
+        fun query(folder: MailFolder, page: Int) = "folder=${folder.wire}&page=$page&pageSize=${MailFolder.MAIL_PAGE_SIZE}"
 
         fun parsePage(o: JsonObject) = MailPage(
             items = o.arr("items").objects().map(::parseItem),

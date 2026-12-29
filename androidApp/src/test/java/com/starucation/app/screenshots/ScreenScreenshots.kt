@@ -885,7 +885,7 @@ internal fun inboxSource(inner: SchoolDataSource, arabic: Boolean): SchoolDataSo
                 MailFolder.SENT -> inboxMail(arabic).take(1).map { it.copy(id = "s", recipients = emptyList(), recipientsWithheld = true, recipientCount = 28, readAt = SHOT_NOW.toString(), replyCount = 0) }
                 else -> emptyList()
             }
-            return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.PAGE_SIZE))
+            return ApiResult.Ok(MailPage(items, if (folder == MailFolder.INBOX) 40 else items.size, items.count { it.unread }, page, MailFolder.MAIL_PAGE_SIZE))
         }
 
         override suspend fun reply(item: MailItem, body: String, files: List<ReceiptFile>): ApiResult<MailSent> =
