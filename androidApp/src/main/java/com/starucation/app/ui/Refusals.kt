@@ -3,7 +3,8 @@ package com.starucation.app.ui
 import com.starucation.app.AccountKeys
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
-import java.security.MessageDigest
+import com.starucation.core.platform.hexOf
+import com.starucation.core.platform.platformSha256
 
 /**
  * The account of each session shown this run, so a refusal is matched to the account its token was for (D-208). Only
@@ -65,21 +66,10 @@ internal class Refusals {
          * The token's SHA-256 as lower-case hex, in one pass (D-215; HexFormat needs API 34, the app runs from 26): the
          * one-way form a token is matched by, also the locked session's (D-225).
          */
-        fun tokenKey(token: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray())
-            val out = CharArray(digest.size * 2)
-            for ((k, b) in digest.withIndex()) {
-                val v = b.toInt() and BYTE_MASK
-                out[2 * k] = HEX[v ushr NIBBLE]
-                out[2 * k + 1] = HEX[v and NIBBLE_MASK]
-            }
-            return String(out)
-        }
+        fun tokenKey(token: String): String = SHA256.hexOf(token)
 
         const val KEPT = 16
-        private const val HEX = "0123456789abcdef"
-        private const val BYTE_MASK = 0xFF
-        private const val NIBBLE = 4
-        private const val NIBBLE_MASK = 0x0F
+        /** The platform's SHA-256 (D-308): `MessageDigest` here, as before. */
+        private val SHA256 = platformSha256()
     }
 }

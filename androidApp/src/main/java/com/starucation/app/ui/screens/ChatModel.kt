@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.platform.parseIsoInstantMillis
 import com.starucation.core.state.Load
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -12,7 +13,6 @@ import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatMessage
 import com.starucation.core.data.ChatPolling
 import com.starucation.core.data.ChatText
-import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -365,6 +365,6 @@ class ChatModel(
         internal fun merge(first: List<ChatMessage>, second: List<ChatMessage>): List<ChatMessage> =
             (first + second).associateBy { it.id }.values.sortedBy { instant(it.createdAt) }
 
-        private fun instant(iso: String): Long = runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(Long.MIN_VALUE)
+        private fun instant(iso: String): Long = parseIsoInstantMillis(iso) ?: Long.MIN_VALUE
     }
 }

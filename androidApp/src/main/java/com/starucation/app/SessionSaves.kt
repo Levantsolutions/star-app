@@ -1,6 +1,7 @@
 package com.starucation.app
 
-import java.security.MessageDigest
+import com.starucation.core.platform.hexOf
+import com.starucation.core.platform.platformSha256
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -79,6 +80,8 @@ internal class SessionSaves(private val lock: ReentrantLock) {
         ended += tokenKey
     }
 
-    private fun key(token: String): String =
-        MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+    private fun key(token: String): String = sha256.hexOf(token)
+
+    /** The platform's SHA-256 (D-308): `MessageDigest` here, as before. */
+    private val sha256 = platformSha256()
 }

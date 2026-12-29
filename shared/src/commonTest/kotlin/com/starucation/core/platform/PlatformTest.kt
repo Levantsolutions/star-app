@@ -1,0 +1,67 @@
+package com.starucation.core.platform
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The platform seams (D-308), run on both platforms: commonTest runs on the JVM with the Android implementations and
+ * on the iOS simulator with the iOS ones. SHA-256 answers are the published FIPS 180-2 test vectors.
+ */
+class PlatformTest {
+    private val sha = platformSha256()
+    private val random = platformRandomBytes()
+
+    @Test
+    fun sha256KnownAnswers() {
+        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", sha.hexOf(""))
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sha.hexOf("abc"))
+        assertEquals(
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            sha.hexOf("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        )
+        assertEquals("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", sha.hexOf("a".repeat(1_000_000)))
+        // Text is hashed as its UTF-8 bytes: an Arabic word, as a token may never be but a key might.
+        assertEquals("80eff1a750bb540045622ad23c148c8875790515e3f768c77d5dff8c1d221b49", sha.hexOf("\u0645\u0631\u062D\u0628\u0627"))
+        assertEquals(32, sha.digest(ByteArray(0)).size)
+    }
+
+    @Test
+    fun hexIsLowerCaseTwoCharactersAByte() {
+        assertEquals("", ByteArray(0).toLowerHex())
+        assertEquals("000fff7f80", byteArrayOf(0, 0x0f, -1, 0x7f, -128).toLowerHex())
+    }
+
+    @Test
+    fun randomBytesHaveTheSizeAskedAndDiffer() {
+        assertEquals(0, random.next(0).size)
+        assertEquals(1, random.next(1).size)
+        assertEquals(24, random.next(24).size)
+        assertNotEquals(random.next(32).toLowerHex(), random.next(32).toLowerHex())
+        assertFailsWith<IllegalArgumentException> { random.next(-1) }
+    }
+
+    @Test
+    fun randomBytesCoverEveryValue() {
+        // 16,384 bytes miss a given value with probability (255/256)^16384, about 1e-28: a stuck or narrow generator
+        // fails, a working one never does.
+        val seen = random.next(16_384).map { it.toInt() and 0xFF }.toSet()
+        assertEquals(256, seen.size)
+    }
+
+    @Test
+    fun isoInstants() {
+        assertEquals(0L, parseIsoInstantMillis("1970-01-01T00:00:00Z"))
+        assertEquals(1_798_529_400_000L, parseIsoInstantMillis("2026-12-29T07:30:00Z"))
+        assertEquals(1_798_529_400_124L, parseIsoInstantMillis("2026-12-29T07:30:00.124Z"))
+        assertEquals(1_798_529_400_001L, parseIsoInstantMillis("2026-12-29T07:30:00.001Z"))
+        assertNull(parseIsoInstantMillis(""))
+        assertNull(parseIsoInstantMillis("not a date"))
+        assertNull(parseIsoInstantMillis("2026-12-29"))
+        assertNull(parseIsoInstantMillis("2026-13-01T00:00:00Z"))
+        assertTrue(parseIsoInstantMillis("2026-12-29T07:30:00Z")!! < parseIsoInstantMillis("2026-12-29T07:30:01Z")!!)
+    }
+}
