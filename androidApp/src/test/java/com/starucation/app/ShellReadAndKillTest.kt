@@ -155,15 +155,15 @@ class ShellReadAndKillTest {
             val m = withFees(ApiResult.Ok(emptyList()), ApiResult.Failed(error))
             m.refreshFees()
             m.refreshFees()
-            val kept = m.state.value.fees as com.starucation.app.ui.screens.Load.Ready
+            val kept = m.state.value.fees as com.starucation.core.state.Load.Ready
             assertEquals(error, kept.problem, "$error keeps the list, marked (STATE-7)")
         }
         val m = withFees(ApiResult.Ok(emptyList()), ApiResult.Failed(ApiError.NotFound), ApiResult.Ok(emptyList()))
         m.refreshFees()
         m.refreshFees()
-        assertEquals(com.starucation.app.ui.screens.Load.Failed(ApiError.NotFound), m.state.value.fees, "a refusal is not kept")
+        assertEquals(com.starucation.core.state.Load.Failed(ApiError.NotFound), m.state.value.fees, "a refusal is not kept")
         m.refreshFees()
-        assertNull((m.state.value.fees as com.starucation.app.ui.screens.Load.Ready).problem, "a fresh load clears the note")
+        assertNull((m.state.value.fees as com.starucation.core.state.Load.Ready).problem, "a fresh load clears the note")
     }
 
     @Test
@@ -174,9 +174,9 @@ class ShellReadAndKillTest {
         }
         val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {})
         kotlinx.coroutines.runBlocking { m.refreshSignRequests() }
-        assertTrue(m.state.value.signRequests is com.starucation.app.ui.screens.Load.Ready)
+        assertTrue(m.state.value.signRequests is com.starucation.core.state.Load.Ready)
         m.sign("any")
-        assertTrue(m.state.value.signRequests is com.starucation.app.ui.screens.Load.Ready, "STATE-4: the list stays")
+        assertTrue(m.state.value.signRequests is com.starucation.core.state.Load.Ready, "STATE-4: the list stays")
         assertEquals(ApiError.Offline, m.state.value.actionProblem)
     }
 }
