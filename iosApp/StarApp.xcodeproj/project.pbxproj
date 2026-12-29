@@ -10,6 +10,7 @@
 		5A0000000000000000000B01 /* StarApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A01 /* StarApp.swift */; };
 		5A0000000000000000000B02 /* ShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A02 /* ShellView.swift */; };
 		5A0000000000000000000B03 /* StarAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A03 /* StarAppTests.swift */; };
+		5A0000000000000000000B04 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000701 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,6 +27,8 @@
 		5A0000000000000000000A01 /* StarApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarApp.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A02 /* ShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellView.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A03 /* StarAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A21 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		5A0000000000000000000A22 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5A0000000000000000000A11 /* StarApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StarApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000A12 /* StarAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StarAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -62,6 +65,7 @@
 			children = (
 				5A0000000000000000000A01 /* StarApp.swift */,
 				5A0000000000000000000A02 /* ShellView.swift */,
+				5A0000000000000000000701 /* InfoPlist.strings */,
 			);
 			path = StarApp;
 			sourceTree = "<group>";
@@ -167,6 +171,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A0000000000000000000B04 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -206,6 +211,18 @@
 			targetProxy = 5A0000000000000000000C01 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		5A0000000000000000000701 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				5A0000000000000000000A21 /* en */,
+				5A0000000000000000000A22 /* ar */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		5A0000000000000000000201 /* Debug */ = {
