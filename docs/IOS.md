@@ -270,7 +270,7 @@ Failed (HANDOFF "Report for each PR").
   text, comments too (D-304): none may name a forbidden word (a secret, signing, an archive, a store upload, a
   download tool), and one that names xcodebuild names `CODE_SIGNING_ALLOWED=NO`. What a script does beyond that is
   for review; D-304 lists the limits.
-- **I3** (in parts; I3a is D-306: `Tab` and `ShellNav`, `minAppVersion.ios`, and `ci.sh`'s review notices; I3b is D-307: `Load`, `keepsScreen` and the five state holders with no platform call) Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
+- **I3** (in parts; I3a is D-306: `Tab` and `ShellNav`, `minAppVersion.ios`, and `ci.sh`'s review notices; I3b is D-307: `Load`, `keepsScreen` and the five state holders with no platform call; I3c is D-308: the platform seams for secure random bytes, SHA-256 and ISO instants; I3d: `SchoolClock` and `Now`, and the remaining state holders) Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
 - **I4** Gates learn Swift (section 6), before the first screen.
 - **I5** Platform layer: Keychain store, encrypted files, Darwin transport, CryptoKit verifier with Tink's vectors,
