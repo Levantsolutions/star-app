@@ -96,6 +96,16 @@ class SchoolClockTest {
         assertEquals("2026-03-08T07:30:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "02:30"))
         assertEquals("2026-11-01T05:30:00Z", clock.instantOf(ny, CalendarDate(2026, 11, 1), "01:30"))
         assertEquals("2026-10-25T00:30:00Z", clock.instantOf("Europe/London", CalendarDate(2026, 10, 25), "01:30"))
+        // Lord Howe goes forward by half an hour (02:00 to 02:30, 4 Oct 2026); Samoa skipped all of 30 Dec 2011.
+        val lordHowe = "Australia/Lord_Howe"
+        assertEquals("2026-10-02T21:30:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 3), "08:00"))
+        assertEquals("2026-10-03T21:00:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "08:00"))
+        assertEquals("2026-10-03T15:45:00Z", clock.instantOf(lordHowe, CalendarDate(2026, 10, 4), "02:15"))
+        assertEquals("2011-12-30T20:00:00Z", clock.instantOf("Pacific/Apia", CalendarDate(2011, 12, 30), "10:00"))
+        // Before 1970: 29 Dec 1969, 06:30 in Kolkata.
+        val early = schoolClockAt { -255_600_000L }
+        assertEquals(CalendarDate(1969, 12, 29), early.today("Asia/Kolkata"))
+        assertEquals("06:30", early.timeOfDay("Asia/Kolkata"))
     }
 
     @Test
