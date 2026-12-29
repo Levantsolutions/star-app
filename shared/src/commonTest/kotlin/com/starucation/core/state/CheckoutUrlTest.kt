@@ -97,6 +97,8 @@ class CheckoutUrlTest {
             "https://checkout.stripe.com/c\"d", "https://checkout.stripe.com/c^d", "https://checkout.stripe.com/c`d",
             "https://checkout.stripe.com/c%", "https://checkout.stripe.com/c%2", "https://checkout.stripe.com/c%zz",
             "https://checkout.stripe.com/c[0]", "https://checkout.stripe.com/c?a[0]=1", "https://checkout.stripe.com/c#a[0]",
+            "https://checkout.stripe.com/c[", "https://checkout.stripe.com/c]", "https://checkout.stripe.com/c?a]",
+            "https://checkout.stripe.com/c?[a", "https://checkout.stripe.com/c#[a", "https://checkout.stripe.com/c#a]",
             "https://checkout.stripe.com/c\u00e9",
             // A '#' in the host part, or more than one fragment.
             "https://checkout.stripe#.com/c", "https://checkout.stripe.com#@evil.example/c", "https://checkout#.stripe.com/c",
