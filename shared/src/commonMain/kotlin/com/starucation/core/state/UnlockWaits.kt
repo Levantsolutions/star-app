@@ -1,4 +1,4 @@
-package com.starucation.app.ui
+package com.starucation.core.state
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.withLock
  * a save that lands under the lock keeps the key open for it. A count, not one flag, so the first unlock to get the
  * lock never clears the wait of one still behind it. Main thread only, as every caller.
  */
-internal class UnlockWaits {
+class UnlockWaits {
     private var waiting = 0
 
     /** True while at least one unlock waits for the lock. */

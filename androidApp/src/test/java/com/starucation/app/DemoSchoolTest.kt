@@ -1,9 +1,9 @@
 package com.starucation.app
 
 import com.starucation.app.ui.AppLanguage
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.demoLanguage
-import com.starucation.app.ui.demoSchool
+import com.starucation.core.state.demoSchool
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
 import com.starucation.core.demo.DemoProgressStore

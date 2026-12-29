@@ -7,7 +7,7 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performTextInput
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.app.ui.screens.TwoStepContent
 import com.starucation.app.ui.theme.StarTheme

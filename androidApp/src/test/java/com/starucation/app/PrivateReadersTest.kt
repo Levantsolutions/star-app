@@ -26,7 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.components.AutofillShield
 import com.starucation.app.ui.components.PrivateTextInput
 import com.starucation.app.ui.screens.NewPasswordContent

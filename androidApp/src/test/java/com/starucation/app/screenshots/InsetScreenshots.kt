@@ -36,7 +36,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerContent
 import com.starucation.app.ui.screens.LanguageChoice

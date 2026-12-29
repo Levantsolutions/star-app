@@ -1,5 +1,9 @@
 package com.starucation.app
 
+import com.starucation.core.session.AccountRefusals
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.SchoolLearning
+import com.starucation.core.session.SessionEnd
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.stableHash
@@ -296,7 +300,7 @@ class AppGraph internal constructor(
                     sessionLock.claimChoiceAtStart(it)
                     // A session saved before its key was kept beside it gets one at its first read (D-230 review H2).
                     if (runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull() == null) {
-                        val key = com.starucation.app.ui.Refusals.tokenKey(it.token)
+                        val key = com.starucation.core.session.Refusals.tokenKey(it.token)
                         // Kept in memory whether or not the write lands: a key-less lock's own key (re-check HIGH 1 (i)).
                         sessionLock.learntKey = key
                         runCatching { sessionStore.write(AppLockStores.SESSION_KEY, key) }
@@ -330,13 +334,13 @@ class AppGraph internal constructor(
             claimAccount(s)
             try {
                 val stored = sessionLock.sessionForStore(s, text)
-                val key = com.starucation.app.ui.Refusals.tokenKey(s.token)
+                val key = com.starucation.core.session.Refusals.tokenKey(s.token)
                 // A session saved before its key was kept beside it is read for its token, where it opens (the
                 // re-verifier's low: the tell then also comes for a session saved by an earlier build).
                 val earlierKey = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
                     ?: runCatching {
                         sessionStore.read(SESSIONS)?.let(sessionLock::sessionFromStore)?.let { parseSavedSession(it, host)?.token }
-                    }.getOrNull()?.let(com.starucation.app.ui.Refusals::tokenKey)
+                    }.getOrNull()?.let(com.starucation.core.session.Refusals::tokenKey)
                 // The earlier session goes first, then its key, then the new key, then the session (re-check L1): an end at
                 // any step leaves the earlier session with its key, a key alone (no session), nothing, or the new session
                 // with its key; never a session beside the wrong key, nor one without its key.
@@ -668,7 +672,7 @@ private object NoOfflineCopy : OfflineStore {
  */
 private fun savedIsFor(sessionStore: SecureStore, sessionLock: AppLockStores, host: ApiHost, token: String): Boolean {
     val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
-    if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+    if (key != null) return key == com.starucation.core.session.Refusals.tokenKey(token)
     val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return true
     if (sessionLock.lock.isSealed(raw)) return true
     return runCatching { parseSavedSession(raw, host)?.token }.getOrNull()?.let { it == token } ?: true
@@ -680,7 +684,7 @@ private fun savedIsFor(sessionStore: SecureStore, sessionLock: AppLockStores, ho
  */
 private fun holdsToken(sessionStore: SecureStore, sessionLock: AppLockStores, host: ApiHost, token: String): Boolean {
     val key = runCatching { sessionStore.read(AppLockStores.SESSION_KEY) }.getOrNull()
-    if (key != null) return key == com.starucation.app.ui.Refusals.tokenKey(token)
+    if (key != null) return key == com.starucation.core.session.Refusals.tokenKey(token)
     val raw = runCatching { sessionStore.read(AppLockStores.SESSIONS) }.getOrNull() ?: return false
     if (sessionLock.lock.isSealed(raw)) return true
     return runCatching { parseSavedSession(raw, host)?.token }.getOrNull() == token

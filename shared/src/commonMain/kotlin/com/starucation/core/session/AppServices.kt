@@ -1,4 +1,4 @@
-package com.starucation.app
+package com.starucation.core.session
 
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal

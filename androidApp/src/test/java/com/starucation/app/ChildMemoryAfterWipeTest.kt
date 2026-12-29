@@ -67,7 +67,7 @@ class ChildMemoryAfterWipeTest {
 
     @Test
     fun aChoiceLandingAfterSignInAgainInsteadWritesNothing() = afterWipe {
-        graph.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey(session.token)) // the lock's own key (HIGH 1 (ii))
+        graph.sessionLock.forgetLockedAccount(com.starucation.core.session.Refusals.tokenKey(session.token)) // the lock's own key (HIGH 1 (ii))
     }
 
     private fun afterWipe(removes: Boolean = true, wipe: () -> Unit) {

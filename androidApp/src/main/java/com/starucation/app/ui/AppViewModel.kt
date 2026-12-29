@@ -1,10 +1,18 @@
 package com.starucation.app.ui
 
+import com.starucation.core.session.LockedKeys
+import com.starucation.core.session.Refusals
+import com.starucation.core.session.earlierKeyOf
+import com.starucation.core.session.endOf
+import com.starucation.core.state.Screen
+import com.starucation.core.state.UnlockWaits
+import com.starucation.core.state.demoSchool
+import com.starucation.core.state.nextScreen
 import com.starucation.core.platform.JavaTimeSchoolClock
 import com.starucation.core.platform.SchoolClock
 import com.starucation.core.demo.DemoDataset
-import com.starucation.app.ui.screens.KeptWork
-import com.starucation.app.ui.screens.KeptHolder
+import com.starucation.core.state.KeptWork
+import com.starucation.core.state.KeptHolder
 import com.starucation.app.ui.screens.schoolDate
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.fees.CheckoutMemory
@@ -16,9 +24,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.starucation.app.BuildConfig
 import com.starucation.app.AccountKeys
-import com.starucation.app.AppServices
-import com.starucation.app.SessionEnd
-import com.starucation.app.SessionLock
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.SessionEnd
+import com.starucation.core.session.SessionLock
 import com.starucation.app.StarApplication
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.NewSession
@@ -54,56 +62,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 
-/**
- * Every place the app can be, outside the signed-in shell's own tabs. There is no school
- * discovery: the host is fixed by the build, and no school name or list shows before sign-in.
- */
-sealed interface Screen {
-    data object Welcome : Screen
-    data class SignIn(
-        val wrong: Boolean = false, val busy: Boolean = false, val problem: ApiError? = null, val again: Boolean = false,
-        /** The platform refused the request itself: check the email or sign-in ID (never the server's words). */
-        val checkDetails: Boolean = false,
-    ) : Screen
-    data class TwoStep(val attemptsLeft: Int, val wrong: Boolean, val busy: Boolean = false, val problem: ApiError? = null) : Screen
-    data object ChallengeEnded : Screen
-    /** Step 1.7: turn on two-step sign-in in the app. [key] is a secret: the screen is a secure window. */
-    data class SetUpTwoStep(
-        val key: SignInFlow.SetupKey?, val wrong: Boolean, val attemptsLeft: Int, val busy: Boolean = false, val problem: ApiError? = null,
-    ) : Screen
-    /** Recovery codes, shown once in a secure window. */
-    data class RecoveryCodes(val codes: List<String>, val then: SignInFlow.AfterCodes) : Screen {
-        override fun toString(): String = "RecoveryCodes(${codes.size})"
-    }
-    /** Step 1.7: replace a temporary password. */
-    data class NewPassword(val rejected: PasswordRule?, val busy: Boolean = false, val problem: ApiError? = null) : Screen
-    data class Refused(val refusal: Refusal) : Screen
-    data class Signed(
-        val session: SchoolSession,
-        val source: SchoolDataSource,
-        /** This account's open card checkouts, kept across the app being closed (D-113). */
-        val checkouts: CheckoutMemory = CheckoutMemory.None,
-    ) : Screen {
-        override fun toString() = "Signed(role=${session.me.role})"
-    }
-    /** The demo picker: the school list, or the role step for [schoolId], which shows in that school's language. */
-    data class DemoPicker(val schoolId: String? = null) : Screen
-    data class Demo(val personaId: String, val source: DemoSource) : Screen
-    /**
-     * The app is locked and its session sealed under the app lock's key (MASVS-GAP-7, D-142): nothing of the session is
-     * in memory, only the role for the lock screen's look. The unlock opens the key and the session is read again.
-     */
-    data class Locked(val role: Role?) : Screen
-
-    /** The platform (426) or the verified app config says this version is too old. */
-    data object UpdateRequired : Screen
-
-    /**
-     * The first moments of a start, while a saved session is read and decrypted off the main thread (PERF-2). Shows
-     * nothing of any account; the app lock is decided before the session it opens is first drawn.
-     */
-    data object Starting : Screen
-}
 
 class AppViewModel @VisibleForTesting constructor(
     app: Application,
@@ -1187,12 +1145,6 @@ private fun today(zone: String? = null): CalendarDate = schoolClock.today(zone)
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */
 internal fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String = schoolClock.instantOf(zone, day, clock)
 
-/** The demo school this screen belongs to: the picker's chosen school, or the school of the demo role in use. */
-fun Screen.demoSchool(data: DemoDataset): String? = when (this) {
-    is Screen.DemoPicker -> schoolId
-    is Screen.Demo -> data.personas.firstOrNull { it.id == personaId }?.schoolId
-    else -> null
-}
 
 /** The offline store's encrypt, write, read and decrypt, on the IO threads (PERF-6). */
 private object IoStoreThread : StoreThread {
@@ -1226,9 +1178,6 @@ private fun settleMarks(graph: AppServices, marks: List<List<String>>, saved: Sc
     return null
 }
 
-/** [s]'s key from before it learnt its school (D-199), or null when it is the same as its own key. */
-internal fun earlierKeyOf(s: SchoolSession): String? =
-    AccountKeys.account(AccountScope.earlierPerson(s)).takeIf { it != AccountKeys.account(AccountScope.person(s)) }
 
 /** Tells the other windows that [token]'s session ended for [cause] (D-230); nothing for no token. */
 private fun SessionLock.tellEnd(token: String?, cause: SessionEnd.Cause, refusal: Refusal? = null, account: String? = null) {
@@ -1243,32 +1192,5 @@ private fun SessionEnd.endsSession(tokenKey: String?, account: String?, earlier:
     tokenKey != null && tokenKey == this.tokenKey ||
         cause != SessionEnd.Cause.ENDED && this.account != null && (this.account == account || this.account == earlier)
 
-/** The end told for [token]'s session, if any (D-230). */
-internal fun SessionLock.endOf(token: String): SessionEnd? = Refusals.tokenKey(token).let { k -> sessionEnds.value.lastOrNull { it.tokenKey == k } }
 
-/** Where a window goes whose session ended so (D-230): sign in again, Welcome, or the refusal's screen. */
-internal fun SessionEnd.nextScreen(): Screen = when (cause) {
-    SessionEnd.Cause.ENDED -> Screen.SignIn(again = true)
-    SessionEnd.Cause.SIGNED_OUT -> Screen.Welcome
-    SessionEnd.Cause.REFUSED -> refusal?.let { Screen.Refused(it) } ?: Screen.SignIn(again = true)
-}
 
-/**
- * A locked session's one-way keys (D-224): its own, and its earlier one ([earlierKeyOf]) when it differs. A refusal also
- * reads a shown session's keys through it (D-226), where its token's hash goes unused.
- */
-internal class LockedKeys private constructor(val account: String, val earlier: String?, private val token: String) {
-    companion object {
-        fun of(s: SchoolSession) =
-            LockedKeys(AccountKeys.account(AccountScope.person(s)), earlierKeyOf(s), Refusals.tokenKey(s.token))
-    }
-
-    /** The locked session's token's one-way key, matched against the ends told by other windows (D-230). */
-    val tokenKey: String get() = token
-
-    /** True when [token] is the locked session's own: the same session, whatever key it was noted under since (D-225). */
-    fun isFor(token: String): Boolean = Refusals.tokenKey(token) == this.token
-
-    /** One-way keys only, but kept out of any text all the same. */
-    override fun toString() = "LockedKeys"
-}

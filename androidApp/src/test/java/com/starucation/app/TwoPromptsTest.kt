@@ -3,7 +3,7 @@ package com.starucation.app
 import android.app.Application
 import android.os.Looper
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role

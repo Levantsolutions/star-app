@@ -1,5 +1,12 @@
 package com.starucation.app
 
+import com.starucation.core.session.AccountRefusals
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.KeyWindows
+import com.starucation.core.session.LockedSession
+import com.starucation.core.session.SessionEnd
+import com.starucation.core.session.SessionLock
+import com.starucation.core.session.WindowTells
 import com.starucation.core.api.MobileApi
 import com.starucation.core.demo.DemoDataset
 import com.starucation.core.demo.DemoProgress
@@ -54,7 +61,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         if (sealed && !open) return null
         // As the real read (re-check HIGH 1 (i)): a key-less session read is keyed, and its key learnt; only while its
         // token is live, as the real read's claim (D-249: a session wiped under the read teaches nothing).
-        if (noKey && saved != null && saved!!.token !in dead) { noKey = false; sessionLock.learntKey = com.starucation.app.ui.Refusals.tokenKey(saved!!.token) }
+        if (noKey && saved != null && saved!!.token !in dead) { noKey = false; sessionLock.learntKey = com.starucation.core.session.Refusals.tokenKey(saved!!.token) }
         // As SessionSaves (re-check M5): a read counts its token in this generation.
         saved?.token?.let { if (it !in dead) counted += it }
         return saved
@@ -72,7 +79,7 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         if (s.token !in dead) counted += s.token
         saved = s
         events += "save:${s.token}"
-        earlier?.let { sessionLock.noteSessionEnd(com.starucation.app.ui.Refusals.tokenKey(it), SessionEnd.Cause.ENDED) }
+        earlier?.let { sessionLock.noteSessionEnd(com.starucation.core.session.Refusals.tokenKey(it), SessionEnd.Cause.ENDED) }
         duringSave?.let { duringSave = null; it() }
     }
 
@@ -154,17 +161,17 @@ internal class LockFake(var saved: SchoolSession?, var sealed: Boolean, var open
         override fun lockedSession(): LockedSession? {
             duringLockedRead?.let { duringLockedRead = null; it() }
             return saved?.takeIf { sealed && !open }?.let {
-                LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.app.ui.Refusals.tokenKey(it.token).takeUnless { noKey })
+                LockedSession(it.me.role.takeUnless { roleUnknown }, it.expiresAtMillis, com.starucation.core.session.Refusals.tokenKey(it.token).takeUnless { noKey })
             }.also { afterLockedRead?.let { afterLockedRead = null; it() } }
         }
         override fun sealsSession() = sealed
-        override fun sessionLive(token: String) = token !in dead && com.starucation.app.ui.Refusals.tokenKey(token) !in deadKeys
+        override fun sessionLive(token: String) = token !in dead && com.starucation.core.session.Refusals.tokenKey(token) !in deadKeys
         override val wipes get() = this@LockFake.wipes
         // As the real lock (D-230): every close tells the windows.
         override fun closeLock() { open = false; closeCount++; noteWindowLock() }
         override val closes get() = closeCount
         override var learntKey: String? = null
-        private val storedKey get() = saved?.token?.takeUnless { noKey }?.let(com.starucation.app.ui.Refusals::tokenKey)
+        private val storedKey get() = saved?.token?.takeUnless { noKey }?.let(com.starucation.core.session.Refusals::tokenKey)
         // As the real lock (review H1 (b), re-check HIGH 1 (ii)): only while the store holds the lock's own session, or
         // one with no key; a key-less lock's own key is the one a read learnt.
         override fun forgetLockedSession(onlyFor: String?) {
