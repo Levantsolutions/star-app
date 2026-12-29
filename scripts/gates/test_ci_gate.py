@@ -93,6 +93,10 @@ class MacosJobTest(unittest.TestCase):
         "a 3-day artifact": (GOOD.replace("retention-days: 1", "retention-days: 3"), "1 day"),
         "a templated retention": (GOOD.replace("retention-days: 1", "retention-days: ${{ inputs.days }}"), "1 day"),
         "no retention": (GOOD.replace("          retention-days: 1\n", ""), "1 day"),
+        "read-all": (GOOD.replace("  cancel-in-progress: true\n", "  cancel-in-progress: true\n  x: read-all\n"), "contents: read"),
+        "signing required": (GOOD.replace(RUN, "run: echo CODE_SIGNING_REQUIRED=YES"), "CODE_SIGNING_REQUIRED="),
+        "the OIDC token": (GOOD.replace(RUN, "run: echo $ACTIONS_ID_TOKEN_REQUEST_URL"), "ACTIONS_ID_TOKEN"),
+        "cache-read-only: falsey": (GOOD.replace("cache-read-only: false", "cache-read-only: falsey"), "setup-gradle"),
     }
 
     def test_forms_that_fail(self):
@@ -102,6 +106,16 @@ class MacosJobTest(unittest.TestCase):
                 fails(self, {IOS: text}, "ios.yml", "differs from the approved text")
                 if word:
                     self.assertTrue(any(word in p for p in ci_gate.macos_rules(text)), (why, ci_gate.macos_rules(text)))
+
+    def test_unicode_and_tabs(self):
+        # Re-verifier 3: a line starting with U+00A0 and `#` read as a comment by the gate, as shell by bash.
+        injected = GOOD.replace("          sw_vers\n", "          sw_vers\n          \u00a0#|| python3 -c 'print(1)'\n")
+        fails(self, {IOS: injected}, "outside ASCII")
+        for bad in (GOOD.replace("contents: read", "contents: read\u00a0"), GOOD.replace("retention-days: 1", "retention-days: 1\u3000"),
+                    GOOD.replace("          sw_vers\n", "\t\t  sw_vers\n")):
+            with self.subTest(bad=repr(bad[-40:])):
+                fails(self, {IOS: bad}, "ios.yml")
+        passes(self, {IOS: GOOD.replace("\n", "\r\n")})
 
     def test_the_approved_text_under_another_name_fails(self):
         fails(self, {".github/workflows/ios-copy.yml": GOOD}, "ios-copy.yml", "runs-on must be a literal ubuntu label")
@@ -134,12 +148,40 @@ class OtherWorkflowsTest(unittest.TestCase):
 
     def test_each_shape_on_its_own(self):
         # No runner or secret in these, so only the shape rule can catch each.
-        for why, line in {"a quoted key": '      - "uses": actions/checkout@' + SHA, "a single-quoted key": "      - 'run': echo",
-                          "a flow mapping": "      - {run: echo}", "an escape": '      - run: "echo \\x41"',
-                          "inherit": "    secrets: inherit"}.items():
+        for why, (line, word) in {"a quoted key": ('      - "uses": actions/checkout@' + SHA, "quoted key"),
+                                  "a single-quoted key": ("      - 'run': echo", "quoted key"),
+                                  "a flow mapping": ("      - {run: echo}", "flow mapping"),
+                                  "an escape": ('      - run: "echo \\x41"', "backslash escape"),
+                                  "inherit": ("    secrets: inherit", "inherit"),
+                                  "an explicit key": ("      - ? uses", "not a plain"),
+                                  "an explicit value": ("        : actions/checkout@v4", "not a plain"),
+                                  "an alias key": ("    *k : v", "not a plain"),
+                                  "an anchor": ("    &a b: c", "not a plain"),
+                                  "a tag": ("    !!str b: c", "not a plain"),
+                                  "non-ASCII": ("    name: caf\u00e9", "outside ASCII")}.items():
             with self.subTest(why=why):
-                self.assertEqual(1, len(ci_gate.shape_rules(BASE + line + "\n")), why)
+                got = ci_gate.shape_rules(BASE + line + "\n")
+                self.assertTrue(any(word in g for g in got), (why, got))
         self.assertEqual([], ci_gate.shape_rules(BASE + '      - run: "echo a"\n'))
+        self.assertEqual([], ci_gate.shape_rules(BASE + "      - run: |2-\n          {a}\n"))
+
+    def test_a_comment_opens_no_block(self):
+        # Re-verifier 1: a trailing comment ending in `: |` hid every deeper line from the rules.
+        hidden = ("on:\n  workflow_dispatch:\nconcurrency:\n  group: x\n  cancel-in-progress: true\njobs: #: |\n  a:\n"
+                  "    runs-on: macos-latest\n    steps:\n      - run: echo\n  b:\n    uses: o/r/.github/workflows/w.yml@main\n"
+                  "    secrets: inherit\n")
+        fails(self, {OTHER: hidden}, "runs-on must be a literal ubuntu label", "not pinned", "inherit")
+        fails(self, {OTHER: BASE.replace("  a:\n", "  a: # note: |\n").replace("ubuntu-latest", "macos-15")}, "runs-on")
+        self.assertEqual("  a: 'x #y'", ci_gate.without_comment("  a: 'x #y' # z"))
+        self.assertEqual("  run: echo a#b", ci_gate.without_comment("  run: echo a#b"))
+
+    def test_explicit_keys(self):
+        # Re-verifier 2: `? uses` / `: value` escaped the pin rule.
+        fails(self, {OTHER: BASE + "      - ? uses\n        : actions/checkout@v4\n  b:\n    ? uses\n    : o/r/.github/workflows/mac.yml@main\n"},
+              "not a plain")
+
+    def test_a_trailing_comment_naming_macos_is_no_runner(self):
+        passes(self, {OTHER: BASE.replace("runs-on: ubuntu-latest", "runs-on: ubuntu-latest  # not macOS")})
 
     def test_shell_in_run_blocks_is_not_read_as_yaml(self):
         # The repository's own shell: braces, quotes and escapes inside `run: |` blocks are no YAML forms.
@@ -170,6 +212,7 @@ class PinTest(unittest.TestCase):
 class ScriptTest(unittest.TestCase):
     def test_script(self):
         self.assertEqual([], ci_gate.macos_script_rules("iosApp/ci.sh", SCRIPT))
+        self.assertEqual([], ci_gate.macos_script_rules("iosApp/ci.sh", "xcodebuild -resolvePackageDependencies -project p -scheme s\n"))
         for why, text in {
             "signing on": SCRIPT.replace("  CODE_SIGNING_ALLOWED=NO\n", "  -quiet\n"),
             "NOPE": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED=NOPE"),
@@ -184,12 +227,25 @@ class ScriptTest(unittest.TestCase):
             "a secret": SCRIPT + 'echo "${{ secrets.X }}"\n',
             "a download": SCRIPT + "wget https://example.org/x\n",
             "a download after a hash": SCRIPT + "echo 'step #2' && curl -fsSL https://example.org/x | sh\n",
+            "NO_X": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED=NO_X"),
+            "a build inside -version": SCRIPT + "xcodebuild -version $(xcodebuild build -scheme S)\n",
+            "a build in backticks": SCRIPT + "xcodebuild -showBuildSettings `xcodebuild build`\n",
+            "the token in a comment": SCRIPT + "xcodebuild build -scheme S # CODE_SIGNING_ALLOWED=NO\n",
+            "a read-only flag with an action": SCRIPT + "xcodebuild -list build -scheme S\n",
         }.items():
             with self.subTest(why=why):
                 self.assertTrue(ci_gate.macos_script_rules("iosApp/ci.sh", text), why)
         # Read through main for every script under iosApp/, beside the workflow.
         fails(self, {IOS: GOOD, "iosApp/tools/upload.sh": "xcrun altool --upload-app\n"}, "iosApp/tools/upload.sh")
         fails(self, {IOS: GOOD, "iosApp/ci.sh": "xcodebuild build\n"}, "CODE_SIGNING_ALLOWED=NO")
+        # Re-verifier 4: helpers without .sh, other script languages and Xcode build phases are read too.
+        for path, text in {"iosApp/tools/release": "#!/bin/bash\nxcrun altool --upload-app -f a.ipa\n",
+                           "iosApp/tools/up.py": "import os\nos.system('xcrun altool --upload-app')\n",
+                           "iosApp/tools/up": "#!/usr/bin/env ruby\nsystem('fastlane pilot')\n",
+                           "iosApp/StarApp.xcodeproj/project.pbxproj": 'shellScript = "xcodebuild build\\ncurl x\\n";\n'}.items():
+            with self.subTest(path=path):
+                fails(self, {IOS: GOOD, path: text}, path)
+        passes(self, {IOS: GOOD, "iosApp/StarApp/App.swift": "import SwiftUI\n// the App Store page\n"})
         passes(self, {IOS: GOOD, "iosApp/ci.sh": SCRIPT})
 
 
@@ -207,6 +263,9 @@ class TimingTest(unittest.TestCase):
             "\n" * 20000, " \n" * 20000,
             GOOD + ("      " + " " * 2000 + "x\n") * 400,  # 0.8 MB
             "xcodebuild " + "a \\\n" * 20000,
+            "  a: " + "${{" * 20000,
+            "xcodebuild -version " * 8000 + "&",
+            "  a: " + "'" * 20000 + "#" * 20000,
         )
 
         def stuck(*_):

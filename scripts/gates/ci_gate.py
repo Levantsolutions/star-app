@@ -106,6 +106,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 """
+BLOCK_OPENER = re.compile(r":[ \t]+[|>](?:[1-9][+-]?|[+-][1-9]?)?$")
+# A structure line is a plain key (`key:` or `- key:`) or a plain sequence item; anything else, an explicit key
+# (`? key`), an alias, anchor or tag, a quoted or flow form, fails (D-304 re-verifier 2).
+PLAIN_LINE = re.compile(r"[ \t]*(?:-[ \t]+)?(?:[A-Za-z0-9_][A-Za-z0-9_.-]*:(?:[ \t]|$)|[A-Za-z0-9_$~./(][^\n]*)")
 MACOS_RUNS_ON = re.compile(r"    runs-on: macos-\d+")
 PIN_NOTE = re.compile(r"^([ \t]*(?:-[ \t]+)?uses: \S+@[0-9a-f]{40}) # v\d+(?:\.\d+)*$")
 # Anything that signs, reads a secret or token, uploads a build or downloads code (D-303), without regard to case.
@@ -120,7 +124,10 @@ NO_SIGN_OR_UPLOAD = re.compile(
 PINNED_USE = re.compile(r"^[^\s@]+@[0-9a-f]{40}$")
 # Script lines that run the app's build: each must build without signing (D-303). Read-only calls are not builds.
 XCODEBUILD = re.compile(r"\bxcodebuild\b")
-XCODEBUILD_READ_ONLY = re.compile(r"\bxcodebuild[ \t]+-(?:version|list|showsdks|showdestinations|showBuildSettings)\b[^;&|]*$")
+XCODEBUILD_READ_ONLY = re.compile(r"[ \t]*xcodebuild[ \t]+-(?:version|list|showsdks|showdestinations|showBuildSettings|"
+                                  r"resolvePackageDependencies)\b")
+XCODEBUILD_ACTION = re.compile(r"(?:^|[ \t])(?:build|build-for-testing|test|test-without-building|archive|analyze|install|"
+                               r"installsrc|docbuild)(?=[ \t]|$)")
 NO_SIGNING = re.compile(r"(?:^|[ \t])CODE_SIGNING_ALLOWED=NO(?=[ \t]|$)")
 # Outside ios.yml a job runs on a literal Linux label only, so no input, variable or expression can pick macOS (D-303).
 LINUX_RUNS_ON = re.compile(r"[ \t]+runs-on: ubuntu-(?:latest|\d+(?:\.\d+)?)")
@@ -132,19 +139,47 @@ def structure_lines(text: str) -> list[tuple[int, str]]:
     out = []
     block = None  # indent of the key whose block scalar is open
     for n, line in enumerate(text.splitlines(), 1):
-        if not line.strip():
+        if not line.strip(" \t"):
             continue
         indent = len(line) - len(line.lstrip(" \t"))
         if block is not None:
             if indent > block:
                 continue
             block = None
-        if line.lstrip().startswith("#"):
+        if line.lstrip(" \t").startswith("#"):
             continue
         out.append((n, line))
-        if re.search(r":[ \t]*[|>][+-]?\d*[ \t]*(?:#.*)?$", line):
+        # A block scalar opens only when the indicator is the whole value, its trailing comment cut first, so a
+        # comment ending in `: |` opens nothing (D-304 re-verifier 1).
+        if BLOCK_OPENER.search(without_comment(line)):
             block = indent
     return out
+
+
+def without_expressions(line: str) -> str:
+    """[line] with each `${{ ... }}` taken out, read once from the left (linear; an unclosed one is kept)."""
+    out, at = [], 0
+    while True:
+        start = line.find("${{", at)
+        end = line.find("}}", start + 3) if start >= 0 else -1
+        if end < 0:
+            return "".join(out) + line[at:]
+        out.append(line[at:start])
+        at = end + 2
+
+
+def without_comment(line: str) -> str:
+    """[line] up to a YAML comment: a `#` at the start or after a blank, outside quotes."""
+    quote = None
+    for i, c in enumerate(line):
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "\"'" and (i == 0 or line[i - 1] in " \t:-[{,"):
+            quote = c
+        elif c == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i].rstrip(" \t")
+    return line.rstrip(" \t")
 
 
 def pin_rules(text: str) -> list[str]:
@@ -167,8 +202,13 @@ def shape_rules(text: str) -> list[str]:
     outside an expression, a backslash escape in a double-quoted value, `secrets: inherit`; and outside ios.yml every
     `runs-on` names a literal Linux label."""
     out = []
+    if any(ord(c) > 127 for c in text):
+        out.append("a character outside ASCII: YAML and the shell read some as text where Python strips them (D-304)")
     for n, line in structure_lines(text):
-        bare = re.sub(r"\$\{\{.*?\}\}", "", line)
+        bare = without_expressions(line)
+        if not PLAIN_LINE.fullmatch(without_comment(line)):
+            out.append(f"line {n}: not a plain `key:` or sequence item (an explicit key, alias, anchor, tag, quoted or "
+                       f"flow form); write it plainly (D-304)")
         if re.match(r"^[ \t]*(?:-[ \t]*)?[\"']", line):
             out.append(f"line {n}: a quoted key or value at the start of a line; write it plainly (D-304)")
         if re.search(r"(?<!\$)\{", bare):
@@ -184,7 +224,7 @@ def runner_rules(text: str) -> list[str]:
     """Outside ios.yml: no macOS or iOS runner in any form (D-303)."""
     out = []
     for n, line in structure_lines(text):
-        if "runs-on" in line and not LINUX_RUNS_ON.fullmatch(line.rstrip()):
+        if "runs-on" in line and not LINUX_RUNS_ON.fullmatch(without_comment(line)):
             out.append(f"line {n}: runs-on must be a literal ubuntu label; a macOS or iOS runner needs the owner's "
                        f"approval, and only {MACOS_WORKFLOW} has it (D-303)")
         elif re.search(r"mac[ \t_-]*os|\bios\b", re.sub(r"[ \t]#.*$", "", line), re.I):
@@ -194,7 +234,9 @@ def runner_rules(text: str) -> list[str]:
 
 def macos_text_rules(text: str) -> list[str]:
     """ios.yml is the approved text, line for line (D-304)."""
-    have = [line.rstrip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    if any(ord(c) > 127 or c in "\t\r\f\v" for c in text.replace("\r\n", "\n")):
+        return ["a tab, a lone carriage return or a character outside ASCII: the approved text has none (D-304)"]
+    have = [line.rstrip(" ") for line in text.splitlines() if line.strip(" ") and not line.lstrip(" ").startswith("#")]
     have = [PIN_NOTE.sub(r"\1", line) for line in have]
     want = MACOS_TEXT.splitlines()
     for i in range(max(len(have), len(want))):
@@ -232,6 +274,25 @@ def macos_rules(text: str) -> list[str]:
     return out
 
 
+def ios_script_kind(path) -> str | None:
+    """What under iosApp/ the macOS job may run (D-304 re-verifier 4): a shell script (`.sh`, `.bash`, `.zsh`, or a
+    shebang naming a shell), another script (`.py`, `.rb`, `.pl`, `.swift` with a shebang, or any other shebang), an
+    Xcode project (its build phase scripts), or none."""
+    if path.name == "project.pbxproj":
+        return "project"
+    if path.suffix in (".sh", ".bash", ".zsh"):
+        return "shell"
+    if path.suffix in (".py", ".rb", ".pl"):
+        return "other"
+    try:
+        head = path.read_bytes()[:64]
+    except OSError:
+        return "other"  # fail closed: read it
+    if head.startswith(b"#!"):
+        return "shell" if re.match(rb"#![^\n]*\b(?:sh|bash|zsh)\b", head) else "other"
+    return None
+
+
 def macos_script_rules(name: str, text: str) -> list[str]:
     """iosApp/*.sh, which the macOS job runs: no signing, secret, upload or download, read on the whole text (comments
     too), and every xcodebuild call but a read-only one builds with CODE_SIGNING_ALLOWED=NO (D-303)."""
@@ -240,7 +301,14 @@ def macos_script_rules(name: str, text: str) -> list[str]:
     joined = re.sub(r"\\\n", " ", text)  # a call continued over lines is one call
     for line in joined.splitlines():
         for call in re.split(r"(?:&&|\|\||;|\|)", line):
-            if XCODEBUILD.search(call) and not XCODEBUILD_READ_ONLY.search(call) and not NO_SIGNING.search(call):
+            call = re.split(r"(?:^|[ \t])#", call, maxsplit=1)[0]  # the token in a shell comment counts for nothing
+            if not XCODEBUILD.search(call):
+                continue
+            if "$(" in call or "`" in call:
+                out.append(f"{name}: an xcodebuild call with a command substitution (D-303): '{call.strip()[:80]}'")
+            elif XCODEBUILD_READ_ONLY.match(call) and not XCODEBUILD_ACTION.search(call):
+                continue
+            elif not NO_SIGNING.search(call):
                 out.append(f"{name}: every xcodebuild call builds with CODE_SIGNING_ALLOWED=NO (D-303): '{call.strip()[:80]}'")
     return out
 
@@ -325,8 +393,17 @@ def main() -> None:
             problems.append(f"{r}: artifact retention over 3 days")
     for path in tracked_files():
         r = rel(path)
-        if r.startswith("iosApp/") and path.suffix == ".sh":
-            problems.extend(macos_script_rules(r, text_or_problem(path, problems)))
+        if r.startswith("iosApp/"):
+            kind = ios_script_kind(path)
+            if kind == "shell":
+                problems.extend(macos_script_rules(r, text_or_problem(path, problems)))
+            elif kind == "other":
+                problems.extend(f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
+                                for m in NO_SIGN_OR_UPLOAD.finditer(text_or_problem(path, problems)))
+            elif kind == "project":
+                for m in re.finditer(r'shellScript = "((?:[^"\\]|\\.)*)"', text_or_problem(path, problems)):
+                    script = m.group(1).replace("\\n", "\n").replace('\\"', '"')
+                    problems.extend(macos_script_rules(f"{r} (build phase script)", script))
     finish("CI gate", problems)
 
 
