@@ -44,7 +44,8 @@ actual fun platformSha256(): Sha256 = Sha256 { data ->
 private const val MICROS_PER_SECOND = 1_000_000.0
 private const val MICROS_PER_MILLI = 1_000L
 
-// Made once: Apple documents NSISO8601DateFormatter as thread-safe, and chat sorting reads many keys.
+// Made once, as chat sorting reads many keys: Apple documents NSISO8601DateFormatter as thread-safe (not checked
+// offline here); either way its options are set once here and every later call only parses.
 private val withFraction = NSISO8601DateFormatter().apply {
     formatOptions = NSISO8601DateFormatWithInternetDateTime or NSISO8601DateFormatWithFractionalSeconds
 }

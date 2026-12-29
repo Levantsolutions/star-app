@@ -23,8 +23,8 @@ expect fun platformSha256(): Sha256
 /**
  * Milliseconds since 1970 for an ISO-8601 instant as the platform reads it (`java.time.Instant` on Android,
  * `NSISO8601DateFormatter` on iOS); null when it is not one. Both read the platform's form, `YYYY-MM-DDThh:mm:ssZ` with
- * up to three decimals, alike; at the edges they differ (Android also reads a lower-case `z`, a leap second and nine
- * decimals; iOS also reads an offset such as `+03:00`, which older Android refuses), so callers use this only to order
+ * up to three decimals, alike; at the edges they differ (Android also reads a lower-case `z`, a leap second, `24:00` as
+ * the next midnight and nine decimals; iOS also reads an offset such as `+03:00`, which older Android refuses), so callers use this only to order
  * (chat messages), where an unread value sorts first on either platform.
  */
 expect fun parseIsoInstantMillis(text: String): Long?
