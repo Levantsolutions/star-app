@@ -1,5 +1,9 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.DocProblem
+import com.starucation.core.state.SigningDoc
+import com.starucation.core.state.SigningModel
+import com.starucation.core.state.SigningScreenState
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

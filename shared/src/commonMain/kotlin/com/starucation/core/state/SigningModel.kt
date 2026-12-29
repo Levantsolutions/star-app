@@ -1,4 +1,4 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
@@ -349,7 +349,7 @@ class SigningModel(
         const val TEXT_MAX = 500
 
         /** A value as kept: text capped (never splitting a character) and trimmed; null when there is nothing left. */
-        internal fun cleaned(field: SignField, value: SignValue): SignValue? = when (value) {
+        fun cleaned(field: SignField, value: SignValue): SignValue? = when (value) {
             is SignValue.Typed -> cap(value.text, TYPED_MAX).takeIf { it.isNotBlank() }?.let { SignValue.Typed(it) }
             is SignValue.Text -> cap(value.text, TEXT_MAX).takeIf { it.isNotBlank() }?.let { SignValue.Text(it) }
             is SignValue.Drawn -> value.takeIf { v -> v.strokes.isNotEmpty() && v.strokes.sumOf { it.size } <= SigningRules.MAX_POINTS }

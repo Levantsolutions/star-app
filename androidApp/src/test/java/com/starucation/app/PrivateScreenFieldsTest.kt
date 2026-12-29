@@ -35,7 +35,7 @@ import com.starucation.app.ui.screens.ChatView
 import com.starucation.app.ui.screens.ConcernView
 import com.starucation.app.ui.screens.LabelledField
 import com.starucation.app.ui.screens.LanguageChoice
-import com.starucation.app.ui.screens.Load
+import com.starucation.core.state.Load
 import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel

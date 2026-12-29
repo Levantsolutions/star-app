@@ -1,9 +1,9 @@
 package com.starucation.app
 
-import com.starucation.app.ui.screens.LeaveModel
-import com.starucation.app.ui.screens.LeaveSent
-import com.starucation.app.ui.screens.LeaveTab
-import com.starucation.app.ui.screens.Load
+import com.starucation.core.state.LeaveModel
+import com.starucation.core.state.LeaveSent
+import com.starucation.core.state.LeaveTab
+import com.starucation.core.state.Load
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer

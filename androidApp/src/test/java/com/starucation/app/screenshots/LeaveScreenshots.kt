@@ -23,11 +23,11 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.ui.screens.LeaveAccess
 import com.starucation.app.ui.screens.LeaveContent
 import com.starucation.app.ui.screens.LeaveFormState
-import com.starucation.app.ui.screens.LeaveModel
-import com.starucation.app.ui.screens.LeaveTab
+import com.starucation.core.state.LeaveModel
+import com.starucation.core.state.LeaveTab
 import com.starucation.app.ui.screens.OfficeAccess
 import com.starucation.app.ui.screens.OfficeNoticesContent
-import com.starucation.app.ui.screens.StaffNoticesModel
+import com.starucation.core.state.StaffNoticesModel
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName

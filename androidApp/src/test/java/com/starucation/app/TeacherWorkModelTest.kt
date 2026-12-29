@@ -1,6 +1,6 @@
 package com.starucation.app
 
-import com.starucation.app.ui.screens.Load
+import com.starucation.core.state.Load
 import com.starucation.app.ui.screens.TeacherWorkModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult

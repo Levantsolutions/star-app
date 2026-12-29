@@ -86,7 +86,7 @@ import com.starucation.app.ui.screens.NoticesModel
 import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting
-import com.starucation.app.ui.screens.Load
+import com.starucation.core.state.Load
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.core.auth.RecoveryHint
