@@ -46,8 +46,9 @@ class PlatformTest {
 
     @Test
     fun randomBytesCoverEveryValue() {
-        // 16,384 bytes miss a given value with probability (255/256)^16384, about 1e-28: a stuck or narrow generator
-        // fails, a working one never does.
+        // 16,384 bytes miss some value with probability under 256 x (255/256)^16384, about 4e-26: a stuck or narrow
+        // generator fails, a working one never does. No black-box test tells SecureRandom from a weak generator; the
+        // code (the platform's generator, nothing else) is the guard there.
         val seen = random.next(16_384).map { it.toInt() and 0xFF }.toSet()
         assertEquals(256, seen.size)
     }
@@ -62,6 +63,7 @@ class PlatformTest {
         assertNull(parseIsoInstantMillis("not a date"))
         assertNull(parseIsoInstantMillis("2026-12-29"))
         assertNull(parseIsoInstantMillis("2026-13-01T00:00:00Z"))
+        assertNull(parseIsoInstantMillis("2026-12-29T25:00:00Z"))
         assertTrue(parseIsoInstantMillis("2026-12-29T07:30:00Z")!! < parseIsoInstantMillis("2026-12-29T07:30:01Z")!!)
     }
 }

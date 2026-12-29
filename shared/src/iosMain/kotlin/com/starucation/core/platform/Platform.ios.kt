@@ -44,11 +44,14 @@ actual fun platformSha256(): Sha256 = Sha256 { data ->
 private const val MICROS_PER_SECOND = 1_000_000.0
 private const val MICROS_PER_MILLI = 1_000L
 
+// Made once: Apple documents NSISO8601DateFormatter as thread-safe, and chat sorting reads many keys.
+private val withFraction = NSISO8601DateFormatter().apply {
+    formatOptions = NSISO8601DateFormatWithInternetDateTime or NSISO8601DateFormatWithFractionalSeconds
+}
+private val wholeSeconds = NSISO8601DateFormatter()
+
 actual fun parseIsoInstantMillis(text: String): Long? {
-    val withFraction = NSISO8601DateFormatter().apply {
-        formatOptions = NSISO8601DateFormatWithInternetDateTime or NSISO8601DateFormatWithFractionalSeconds
-    }
-    val date = withFraction.dateFromString(text) ?: NSISO8601DateFormatter().dateFromString(text) ?: return null
+    val date = withFraction.dateFromString(text) ?: wholeSeconds.dateFromString(text) ?: return null
     // Whole microseconds first, then milliseconds rounded down as java.time does, so 0.124 s is 124 ms, not 123.
     val micros = (date.timeIntervalSince1970 * MICROS_PER_SECOND).roundToLong()
     return micros.floorDiv(MICROS_PER_MILLI)
