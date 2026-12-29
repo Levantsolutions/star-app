@@ -1,5 +1,7 @@
 package com.starucation.app.ui
 
+import com.starucation.core.platform.JavaTimeSchoolClock
+import com.starucation.core.platform.SchoolClock
 import com.starucation.core.demo.DemoDataset
 import com.starucation.app.ui.screens.KeptWork
 import com.starucation.app.ui.screens.KeptHolder
@@ -51,11 +53,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import java.time.ZoneId
 
 /**
  * Every place the app can be, outside the signed-in shell's own tabs. There is no school
@@ -1175,26 +1172,20 @@ private suspend fun AppServices.signOutsSettled() {
     withTimeoutOrNull(AppViewModel.SIGN_OUT_WAIT_MILLIS) { awaitSignOutsSettled() }
 }
 
+/** The school clock (D-309): `java.time`, as before, behind the shared seam. */
+private val schoolClock: SchoolClock = JavaTimeSchoolClock()
+
+/** "HH:mm" in the school's zone (the device zone if unknown). */
+private fun nowTime(zone: String?): String = schoolClock.timeOfDay(zone)
+
 /**
  * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
  * will (school.timeZone). Until then real mode uses the device zone.
  */
-/** "HH:mm" in the school's zone (the device zone if unknown). */
-private fun nowTime(zone: String?): String {
-    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-    return LocalTime.now(id).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
-}
-
-private fun today(zone: String? = null): CalendarDate {
-    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-    return LocalDate.now(id).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
-}
+private fun today(zone: String? = null): CalendarDate = schoolClock.today(zone)
 
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */
-internal fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String {
-    val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-    return LocalDate.of(day.year, day.month, day.day).atTime(LocalTime.parse(clock)).atZone(id).toInstant().toString()
-}
+internal fun schoolInstant(zone: String?, day: CalendarDate, clock: String): String = schoolClock.instantOf(zone, day, clock)
 
 /** The demo school this screen belongs to: the picker's chosen school, or the school of the demo role in use. */
 fun Screen.demoSchool(data: DemoDataset): String? = when (this) {
