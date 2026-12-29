@@ -2,6 +2,8 @@
 
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ShellModel
+import com.starucation.core.state.ShellState
 import com.starucation.core.state.Load
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition

@@ -1,6 +1,7 @@
 package com.starucation.app.ui.screens
 
 import com.starucation.core.state.Load
+import com.starucation.core.state.isRetryable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -54,13 +55,6 @@ fun loadProblemText(error: ApiError): String = when (error) {
 }
 
 private fun isRefusal(error: ApiError) = error == ApiError.NotFound || error == ApiError.NotOpenToApp || error is ApiError.Forbidden
-
-/** Trying again can help: no answer, the service busy or failing, or an answer the app could not read. */
-fun isRetryable(error: ApiError): Boolean = when (error) {
-    ApiError.Offline, ApiError.ServiceUnreachable, ApiError.Unexpected -> true
-    is ApiError.Server, is ApiError.TooManyRequests -> true
-    else -> false
-}
 
 /**
  * Data kept on screen after a refresh failed for a passing reason (STATE-5, STATE-7; D-121): the reason, when the data

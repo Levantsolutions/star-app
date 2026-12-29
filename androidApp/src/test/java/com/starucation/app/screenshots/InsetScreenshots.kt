@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.res.Configuration
@@ -40,7 +41,7 @@ import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerContent
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.app.ui.screens.SignInContent
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.WelcomeContent

@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.StarTestRunner
 import android.app.Application
 import android.content.res.Configuration
@@ -34,7 +35,7 @@ import com.starucation.app.ui.screens.NEW_CLAIM
 import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.DisplaySize

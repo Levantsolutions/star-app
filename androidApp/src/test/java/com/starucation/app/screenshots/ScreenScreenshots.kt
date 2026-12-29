@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.StarTestRunner
 import kotlinx.coroutines.runBlocking
 import com.starucation.core.api.ApiError
@@ -87,7 +88,7 @@ import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.core.state.Load
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.core.auth.RecoveryHint
 import com.starucation.app.ui.screens.WelcomeContent

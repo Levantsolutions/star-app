@@ -25,7 +25,7 @@ import com.starucation.app.screenshots.inboxMail
 import com.starucation.app.screenshots.inboxSource
 import com.starucation.app.screenshots.startNew
 import com.starucation.app.ui.screens.InboxScreen
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.app.ui.screens.ChatContent
 import com.starucation.core.state.ChatModel
 import com.starucation.app.ui.screens.ChatView

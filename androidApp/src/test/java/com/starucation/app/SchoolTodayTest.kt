@@ -1,6 +1,7 @@
 package com.starucation.app
 
 import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.CapabilityAnswer
 import com.starucation.core.data.SchoolDataSource

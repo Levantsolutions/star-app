@@ -1,5 +1,6 @@
 package com.starucation.app
 
+import com.starucation.core.state.ChildMemory
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineStore
 import com.starucation.core.session.stableHash
@@ -462,7 +463,7 @@ class AppGraph internal constructor(
     }.getOrDefault(CheckoutMemory.None)
 
     /** The last child chosen in [s]'s shell: written only while [s] was not wiped (D-205). */
-    val childMemory: (SchoolSession) -> com.starucation.app.ui.screens.ChildMemory = { s ->
+    val childMemory: (SchoolSession) -> com.starucation.core.state.ChildMemory = { s ->
         SessionChildMemory(
             context.getSharedPreferences("ui", Context.MODE_PRIVATE), accountLock, { saves.live(s.token) },
             com.starucation.app.ui.displaySizeKey("user:" + AccountScope.person(s)) + ".child",

@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ShellModel
 import com.starucation.core.state.Load
 import com.starucation.core.state.SignNote
 import com.starucation.core.state.SigningModel

@@ -1,5 +1,6 @@
 package com.starucation.app.screenshots
 
+import com.starucation.app.ui.screens.ShellModel
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.foundation.background
@@ -25,7 +26,7 @@ import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.DisplaySize

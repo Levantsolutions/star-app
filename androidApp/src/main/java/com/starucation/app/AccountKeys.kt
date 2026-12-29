@@ -1,5 +1,6 @@
 package com.starucation.app
 
+import com.starucation.core.state.ChildMemory
 import android.content.SharedPreferences
 import com.starucation.app.ui.displaySizeKey
 import com.starucation.core.session.AccountScope
@@ -72,7 +73,7 @@ internal class SessionChildMemory(
     private val lock: java.util.concurrent.locks.ReentrantLock,
     private val live: () -> Boolean,
     private val key: String,
-) : com.starucation.app.ui.screens.ChildMemory {
+) : com.starucation.core.state.ChildMemory {
     private fun hash(id: String) = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
         .joinToString("") { "%02x".format(it) }
 

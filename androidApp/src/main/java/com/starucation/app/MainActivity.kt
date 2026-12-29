@@ -47,7 +47,7 @@ import com.starucation.app.ui.rememberDisplaySize
 import com.starucation.app.ui.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
 import com.starucation.app.ui.screens.AppearanceChoice
-import com.starucation.app.ui.screens.ChildMemory
+import com.starucation.core.state.ChildMemory
 import com.starucation.app.ui.screens.RecoveryHintDialog
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.DemoPickerScreen
@@ -58,9 +58,9 @@ import com.starucation.app.ui.screens.SettingsActions
 import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.LocalConfigSync
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellMemory
+import com.starucation.core.state.ShellMemory
 import com.starucation.app.ui.components.SecureWindow
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.keep
 import com.starucation.app.ui.screens.restore

@@ -1,6 +1,7 @@
 package com.starucation.app
 
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellMemory
+import com.starucation.core.state.ShellModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.Refusal
@@ -112,7 +113,7 @@ class ShellReadAndKillTest {
             override suspend fun today(childId: String?): ApiResult<com.starucation.core.data.TodaySnapshot> { todays++; return demo.today(childId) }
         }
         val saved = com.starucation.core.model.Me("u1", "Saved Name", com.starucation.core.model.Role.GUARDIAN, "River", null)
-        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {}, memory = com.starucation.app.ui.screens.ShellMemory(knownMe = saved))
+        val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {}, memory = com.starucation.core.state.ShellMemory(knownMe = saved))
         m.start()
         assertEquals(saved, m.state.value.me, "the saved person, not an endless skeleton")
         assertEquals(1, todays, "Today still loads (its offline copy when there is one)")
@@ -131,7 +132,7 @@ class ShellReadAndKillTest {
         }
         val heard = mutableListOf<String>()
         val saved = com.starucation.core.model.Me("u1", "Saved Name", com.starucation.core.model.Role.GUARDIAN, "River", null)
-        val memory = com.starucation.app.ui.screens.ShellMemory(knownMe = saved, onMe = { heard += it.id })
+        val memory = com.starucation.core.state.ShellMemory(knownMe = saved, onMe = { heard += it.id })
         val m = ShellModel(source, CoroutineScope(Dispatchers.Unconfined), { KillSwitches.NONE }, {}, {}, memory = memory)
         m.start()
         assertEquals(emptyList(), heard, "the saved person is not an answer")

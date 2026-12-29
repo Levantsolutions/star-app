@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ShellModel
 import com.starucation.core.state.EventsState
 import com.starucation.core.state.Load
 import androidx.activity.compose.BackHandler
@@ -164,7 +165,7 @@ private fun EventPage(padding: PaddingValues, model: ShellModel, state: EventsSt
         when (val d = state.detail) {
             Load.Loading -> item { Skeleton(3) }
             is Load.Failed -> item { LoadProblem(d.error, familyProblem(d.error)) { state.openId?.let { model.events.refreshDetail(it) } } }
-            is Load.Ready -> eventPage(d.value, state, EventPageView(shell.schoolTimeZone, canReply && open(d.value, model.instant)) { c, r ->
+            is Load.Ready -> eventPage(d.value, state, EventPageView(shell.schoolTimeZone, canReply && open(d.value, model.nowMillis)) { c, r ->
                 model.events.reply(c, r)
             })
         }
@@ -175,10 +176,10 @@ private fun EventPage(padding: PaddingValues, model: ShellModel, state: EventsSt
 private class EventPageView(val zone: String?, val canReply: Boolean, val onReply: (String, EventResponse) -> Unit)
 
 /** Replies are open until the event ends, and never on a cancelled one. */
-private fun open(e: SchoolEvent, now: Instant): Boolean {
+private fun open(e: SchoolEvent, nowMillis: Long): Boolean {
     if (e.cancelled) return false
     val end = runCatching { OffsetDateTime.parse(e.endsAt).toInstant() }.getOrNull() ?: return true
-    return end.isAfter(now)
+    return end.isAfter(Instant.ofEpochMilli(nowMillis))
 }
 
 private fun LazyListScope.eventPage(e: SchoolEvent, state: EventsState, view: EventPageView) {
