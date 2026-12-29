@@ -145,7 +145,7 @@ Tests: `CT/privacy/RedactionTest.kt` (all four), `CT/push/PushAndPrivacyTest.kt`
 - Signed app config: Ed25519 through Tink, with pinned current and next keys, small-order keys refused
   (`C/update/TinkSignatureVerifier.kt`, `C/update/ConfigUpdater.kt`). Demo file checked by SHA-256
   (`A/AppGraph.kt:97`).
-- Randomness: `SecureRandom` for the payment idempotency key (`A/ui/screens/PayModel.kt:178`) and the install
+- Randomness: `SecureRandom` for the payment idempotency key (through `platformRandomBytes`, `shared/.../core/state/PayModel.kt`, D-311) and the install
   spread (`A/update/AndroidUpdate.kt:154`). The multipart boundary uses `Random.Default`
   (`C/net/Multipart.kt:59`); it is not a secret, so this is fine.
 - `stableHash` is FNV-1a and is documented as "not a security boundary" (`C/session/Session.kt:32-40`). It only

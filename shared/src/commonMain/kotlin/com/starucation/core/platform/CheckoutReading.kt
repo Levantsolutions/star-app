@@ -6,7 +6,7 @@ package com.starucation.core.platform
  * not decoded), and no user, password or port. False when the parser refuses the text. `java.net.URI` on Android,
  * `NSURLComponents` on iOS.
  */
-expect fun secondCheckoutReading(url: String): Boolean
+internal expect fun secondCheckoutReading(url: String): Boolean
 
 /** The only host a card checkout opens on. */
 internal const val CHECKOUT_HOST = "checkout.stripe.com"

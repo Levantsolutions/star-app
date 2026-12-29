@@ -1,6 +1,7 @@
 package com.starucation.core.state
 
 import com.starucation.core.api.MobileApi
+import com.starucation.core.platform.secondCheckoutReading
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,6 +10,8 @@ import kotlin.test.assertTrue
 /**
  * The card checkout page's address (D-311): one table, run on the JVM against `java.net.URI` and on the iOS simulator
  * against `NSURLComponents`, so both platforms open exactly the same addresses, and no more than Android did before.
+ * Most refused rows are stopped by the core's own check (the prefix, the characters, the length) before the platform
+ * parser is asked; [thePlatformParserRefusesOnItsOwn] asks the parser directly.
  */
 class CheckoutUrlTest {
     @Test
@@ -19,6 +22,17 @@ class CheckoutUrlTest {
     @Test
     fun nothingElseOpens() {
         for (url in REFUSED) assertFalse(PayModel.isSafeCheckout(url), shown(url))
+    }
+
+    @Test
+    fun thePlatformParserRefusesOnItsOwn() {
+        assertTrue(secondCheckoutReading("https://checkout.stripe.com/c/pay/cs_test_a1B2c3"))
+        for (url in listOf(
+            "https://user@checkout.stripe.com/c", "https://user:pw@checkout.stripe.com/c", "https://checkout.stripe.com:443/c",
+            "https://checkout.stripe.com:8443/c", "https://checkout%2Estripe.com/c", "https://checkout.stripe%2ecom/c",
+            "https://%63heckout.stripe.com/c", "http://checkout.stripe.com/c", "https://evil.example/c",
+            "https://checkout.stripe.com.evil.example/c", "ftp://checkout.stripe.com/c", "checkout.stripe.com/c", "",
+        )) assertFalse(secondCheckoutReading(url), url)
     }
 
     @Test
@@ -45,6 +59,10 @@ class CheckoutUrlTest {
             "https://checkout.stripe.com/c/pay/cs_live_a1B2c3#fidkdWxOYHwnPyd1blpxYHZxWjA0TWZ%2BQ0lfXUY",
             "https://checkout.stripe.com/c/pay/cs_test_a1%2Fb2",
             "https://checkout.stripe.com/c/pay/a-b_c.d~e!f*g'h(i)j;k:l@m&n=o+p\$q,r",
+            // The longest the core's check takes (2,048 characters), plain and as escapes: read in one pass, no recursion.
+            "https://checkout.stripe.com/" + "a".repeat(2020),
+            "https://checkout.stripe.com/" + "%41".repeat(673),
+            "https://checkout.stripe.com/c?" + "a=1&".repeat(500) + "#" + "b".repeat(14),
         )
 
         val REFUSED = listOf(

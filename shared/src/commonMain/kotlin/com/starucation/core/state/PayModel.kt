@@ -206,14 +206,40 @@ class PayModel(
          * query or fragment, which `java.net.URI` took and RFC 3986 does not, are the one narrowing, so both platforms
          * accept exactly the same URLs.
          */
-        internal fun isStrictCheckoutRest(rest: String): Boolean = STRICT_REST.matches(rest)
+        internal fun isStrictCheckoutRest(rest: String): Boolean {
+            // One pass, no regex: a pattern like (a|%XX)* recurses once per character in the JVM's and Kotlin/Native's
+            // regex engines, which can overflow the stack on a 2,000-character address (D-311 review).
+            var part = PATH
+            var i = 0
+            while (i < rest.length) {
+                val c = rest[i]
+                when {
+                    c == '%' -> {
+                        if (i + 2 >= rest.length || !isHex(rest[i + 1]) || !isHex(rest[i + 2])) return false
+                        i += 2
+                    }
+                    c == '?' && part == PATH -> part = QUERY
+                    c == '#' && part != FRAGMENT -> part = FRAGMENT
+                    c in PATH_CHARS -> Unit
+                    c == '?' -> Unit // in the query or the fragment
+                    else -> return false
+                }
+                i++
+            }
+            return true
+        }
 
-        private const val ESCAPED = "%[0-9A-Fa-f]{2}"
-        private const val PATH_CHARS = "A-Za-z0-9_.!~*'():@&=+$,;/-"
-        // java.net.URI also takes a raw [ or ] in the query and fragment; RFC 3986 (iOS) does not, so neither does this.
-        private const val URIC_CHARS = "A-Za-z0-9_.!~*'();/?:@&=+$,-"
-        private val STRICT_REST = Regex(
-            "^(?:[$PATH_CHARS]|$ESCAPED)*(?:\\?(?:[$URIC_CHARS]|$ESCAPED)*)?(?:#(?:[$URIC_CHARS]|$ESCAPED)*)?$",
-        )
+        private fun isHex(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
+        private const val PATH = 0
+        private const val QUERY = 1
+        private const val FRAGMENT = 2
+
+        /**
+         * RFC 2396 path characters as java.net.URI takes them: letters, digits, `-_.!~*'()`, `:@&=+$,` and `;/`. The
+         * query and the fragment take the same and `?`; java.net.URI also takes a raw `[` or `]` there, RFC 3986 (iOS)
+         * does not, so neither does this. A second `#` is never taken.
+         */
+        private const val PATH_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'():@&=+$,;/"
     }
 }
