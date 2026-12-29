@@ -251,6 +251,27 @@ class TwoStepStepsOnlyOnTheirScreenTest {
     @Test fun aNewPasswordOffItsScreen() = refused { it.submitNewPassword("long-enough-1") }
 
     @Test
+    fun aNewPasswordOnTheRecoveryCodesScreenIsNotSent() {
+        // The one off-screen step that reached the platform before (round 2): a set-up that ends in a password change
+        // shows the codes first; a new password sent there went to the platform and skipped "codes kept".
+        val fake = FakeServices()
+        val m = AppModel(fake, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined, testPlatform())
+        fake.transport.answer("/auth/native/sign-in",
+            status(401, """{"error":"x","code":"two_step_setup","setupRequired":"two_step","challenge":"setup-challenge","expiresAt":"z"}"""))
+        fake.transport.answer("/two-step/enrol", ok("""{"otpauthUri":"otpauth://totp/x?secret=K","manualKey":"KEYKEY","expiresAt":"z"}"""))
+        fake.transport.answer("/two-step/confirm", ok("""{"recoveryCodes":["r1","r2"],"passwordChangeRequired":true,"changeTicket":"tk","expiresAt":"z"}"""))
+        fake.transport.answer("/auth/native/password",
+            ok("""{"token":"T3","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Demo Person","role":"GUARDIAN","schoolName":"River School","schoolId":"river"}}"""))
+        m.chooseSignIn(); m.signIn("a", "b"); m.setUpTwoStep(null); m.setUpTwoStep("123456")
+        val codes = m.screen.value
+        assertEquals(true, codes is Screen.RecoveryCodes)
+        val sent = fake.transport.sent.size
+        m.submitNewPassword("long-enough-1")
+        assertEquals(codes, m.screen.value, "the codes stay until they are kept")
+        assertEquals(sent, fake.transport.sent.size, "no password goes to the platform")
+    }
+
+    @Test
     fun eachStepStillWorksOnItsOwnScreen() {
         val fake = FakeServices()
         val m = AppModel(fake, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined, testPlatform())

@@ -274,6 +274,7 @@ maker's phone. Expected: a failure to open the key never unlocks; it offers to s
 ### 6.6 Start-up profiles after the shared state machine (D-314, D-315)
 The app's state machine moved from `AppViewModel` to the shared `AppModel` in I3i (D-314), so the baseline and start-up
 profiles (`androidApp/src/main/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`) still name the
-earlier `AppViewModel` methods and nothing of `core/state/AppModel`. On a device, run the baselineprofile module's
-generation (the `profile.yml` workflow's steps) and commit the two files it writes. Expected: the profiles name
+earlier `AppViewModel` methods and nothing of `core/state/AppModel`. No phone is needed: the `profile.yml` workflow makes
+them on its emulator and commits them (the liaison starts it, D-124); if it has not run by the next device round, run
+the baselineprofile module's generation there and commit the two files it writes. Expected: the profiles name
 `com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i.
