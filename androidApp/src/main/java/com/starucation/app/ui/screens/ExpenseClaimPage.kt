@@ -1,5 +1,7 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ExpensesState
+import com.starucation.core.state.ExpensesModel
 import com.starucation.core.state.Load
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.activity.compose.BackHandler

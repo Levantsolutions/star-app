@@ -82,7 +82,7 @@ import com.starucation.app.ui.screens.SettingsScreen
 import com.starucation.app.ui.screens.RecoveryHintDialog
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ChildPageScreen
-import com.starucation.app.ui.screens.NoticesModel
+import com.starucation.core.state.NoticesModel
 import com.starucation.app.ui.screens.TimetableScreen
 import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting

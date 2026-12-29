@@ -77,7 +77,7 @@ internal object WorkKeeping {
 
 /** The screen and the words being written now, for a sign-in again (D-131). Text only, never files. */
 fun ShellModel.keep(): KeptWork {
-    val c = chat.store.value
+    val c = chat.state.value
     return KeptWork(
         module = currentModule,
         newMail = WorkKeeping.mailToKeep(inbox.compose.state.value.draft),

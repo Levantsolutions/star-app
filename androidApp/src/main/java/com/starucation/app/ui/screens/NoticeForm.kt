@@ -1,5 +1,9 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.NoticesState
+import com.starucation.core.state.NoticeDraft
+import com.starucation.core.state.DraftProblem
+import com.starucation.core.state.NoticesModel
 import com.starucation.app.ui.components.PrivateTextInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

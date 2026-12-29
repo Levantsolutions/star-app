@@ -1,4 +1,4 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.state.ComposeModel
 import com.starucation.core.state.Load

@@ -1,5 +1,15 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ChatModel
+import com.starucation.core.state.EventsModel
+import com.starucation.core.state.ExpensesModel
+import com.starucation.core.state.FamilyModel
+import com.starucation.core.state.FormsModel
+import com.starucation.core.state.GradesModel
+import com.starucation.core.state.InboxModel
+import com.starucation.core.state.NoticesModel
+import com.starucation.core.state.TeacherWorkModel
+import com.starucation.core.state.TeachingModel
 import com.starucation.core.state.FeeReviewsModel
 import com.starucation.core.state.LeaveModel
 import com.starucation.core.state.Load

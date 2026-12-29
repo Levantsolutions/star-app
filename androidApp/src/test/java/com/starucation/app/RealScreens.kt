@@ -27,11 +27,11 @@ import com.starucation.app.screenshots.startNew
 import com.starucation.app.ui.screens.InboxScreen
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.ChatContent
-import com.starucation.app.ui.screens.ChatModel
+import com.starucation.core.state.ChatModel
 import com.starucation.app.ui.screens.ChatView
 import com.starucation.app.ui.screens.ExpenseAccess
 import com.starucation.app.ui.screens.ExpensesContent
-import com.starucation.app.ui.screens.ExpensesModel
+import com.starucation.core.state.ExpensesModel
 import com.starucation.app.ui.screens.FeeAccess
 import com.starucation.core.state.FeeReviewsModel
 import com.starucation.app.ui.screens.LeaveAccess
