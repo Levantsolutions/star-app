@@ -7,8 +7,14 @@ kotlin {
     androidTarget {
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
-    // iOS targets join in M8 (docs/PROMPT.md section 21). The core is already written for them.
-    // iosArm64(); iosSimulatorArm64()
+    // iOS (M8, D-303, step I2b): a static framework the SwiftUI app links (docs/IOS.md section 2.3). Apple targets
+    // compile only on macOS; on Linux Gradle skips their tasks, and the manual macOS job (ios.yml) builds them.
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "StarCore"
+            isStatic = true
+        }
+    }
 
     sourceSets {
         all {
@@ -21,6 +27,9 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
