@@ -66,4 +66,33 @@ class PlatformTest {
         assertNull(parseIsoInstantMillis("2026-12-29T25:00:00Z"))
         assertTrue(parseIsoInstantMillis("2026-12-29T07:30:00Z")!! < parseIsoInstantMillis("2026-12-29T07:30:01Z")!!)
     }
+
+    @Test
+    fun offsetsAndLongFractionsReadTheSameOnBothPlatforms() {
+        // The forms where java.time and NSISO8601DateFormatter differ: the common parser gives one answer (D-308).
+        assertEquals(1_798_518_600_000L, parseIsoInstantMillis("2026-12-29T07:30:00+03:00"))
+        assertEquals(1_798_549_200_000L, parseIsoInstantMillis("2026-12-29T07:30:00-05:30"))
+        assertEquals(1_798_529_400_000L, parseIsoInstantMillis("2026-12-29T07:30:00+00:00"))
+        assertEquals(1_798_529_400_000L, parseIsoInstantMillis("2026-12-29T07:30:00-00:00"))
+        assertEquals(1_798_518_600_124L, parseIsoInstantMillis("2026-12-29T07:30:00.124+03:00"))
+        // Four to nine decimals: rounded down to the millisecond, never up.
+        assertEquals(1_798_529_400_123L, parseIsoInstantMillis("2026-12-29T07:30:00.1239Z"))
+        assertEquals(1_798_529_400_123L, parseIsoInstantMillis("2026-12-29T07:30:00.123456Z"))
+        assertEquals(1_798_529_400_999L, parseIsoInstantMillis("2026-12-29T07:30:00.999999999Z"))
+        assertEquals(1_798_529_400_500L, parseIsoInstantMillis("2026-12-29T07:30:00.5Z"))
+        // Before 1970, and a leap day.
+        assertEquals(-1_000L, parseIsoInstantMillis("1969-12-31T23:59:59Z"))
+        assertEquals(-500L, parseIsoInstantMillis("1969-12-31T23:59:59.5Z"))
+        assertEquals(1_709_164_800_000L, parseIsoInstantMillis("2024-02-29T00:00:00Z"))
+        // Refused on both: what the strict form leaves out.
+        for (text in listOf(
+            "2026-12-29T07:30:00z", "2026-12-29t07:30:00Z", "2026-12-29T07:30Z", "2026-12-29T24:00:00Z",
+            "2026-12-29T23:59:60Z", "2026-12-29T07:30:00.Z", "2026-12-29T07:30:00.1234567890Z", "2026-12-29T07:30:00+19:00",
+            "2026-12-29T07:30:00+18:30", "2026-12-29T07:30:00+0300", "2026-12-29T07:30:00+03", "2023-02-29T00:00:00Z",
+            "2026-04-31T00:00:00Z", " 2026-12-29T07:30:00Z", "2026-12-29T07:30:00Z ", "+2026-12-29T07:30:00Z",
+        )) {
+            assertNull(parseIsoInstantMillis(text), text)
+        }
+        assertEquals(1_798_464_600_000L, parseIsoInstantMillis("2026-12-29T07:30:00+18:00"))
+    }
 }

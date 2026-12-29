@@ -1,5 +1,8 @@
 package com.starucation.core.platform
 
+import com.starucation.core.format.toEpochDay
+import com.starucation.core.model.CalendarDate
+
 /**
  * Cryptographically secure random bytes, from the platform's own generator: `SecureRandom` on Android,
  * `SecRandomCopyBytes` on iOS (step I3c, D-308). No generator is written here.
@@ -21,13 +24,44 @@ expect fun platformRandomBytes(): RandomBytes
 expect fun platformSha256(): Sha256
 
 /**
- * Milliseconds since 1970 for an ISO-8601 instant as the platform reads it (`java.time.Instant` on Android,
- * `NSISO8601DateFormatter` on iOS); null when it is not one. Both read the platform's form, `YYYY-MM-DDThh:mm:ssZ` with
- * up to three decimals, alike; at the edges they differ (Android also reads a lower-case `z`, a leap second, `24:00` as
- * the next midnight and nine decimals; iOS also reads an offset such as `+03:00`, which older Android refuses), so callers use this only to order
- * (chat messages), where an unread value sorts first on either platform.
+ * Milliseconds since 1970 for an ISO-8601 instant, `YYYY-MM-DDThh:mm:ss[.f]` then `Z` or an offset `+hh:mm`/`-hh:mm`
+ * (up to 18 hours), with up to nine decimals, rounded down to the millisecond as java.time does; null for anything
+ * else (a lower-case `z`, no seconds, `24:00`, a leap second, an impossible date). Read here in common code, not by
+ * each platform's own parser, so Android and iOS give the same answer for every input (D-308): `java.time.Instant`
+ * and `NSISO8601DateFormatter` differ on offsets and long fractions. Not cryptography.
  */
-expect fun parseIsoInstantMillis(text: String): Long?
+fun parseIsoInstantMillis(text: String): Long? {
+    val m = ISO_INSTANT.matchEntire(text) ?: return null
+    val g = m.groupValues
+    val day = try {
+        CalendarDate(g[1].toInt(), g[2].toInt(), g[3].toInt())
+    } catch (ignored: IllegalArgumentException) {
+        return null
+    }
+    val (hour, minute, second) = Triple(g[4].toInt(), g[5].toInt(), g[6].toInt())
+    if (hour > MAX_HOUR || minute > MAX_MINUTE || second > MAX_SECOND) return null
+    val millis = g[7].padEnd(MILLI_DIGITS, '0').take(MILLI_DIGITS).toInt()
+    val offsetMinutes = if (g[8] == "Z") {
+        0
+    } else {
+        val (oh, om) = g[10].toInt() to g[11].toInt()
+        if (oh > MAX_OFFSET_HOURS || om > MAX_MINUTE || (oh == MAX_OFFSET_HOURS && om > 0)) return null
+        (if (g[9] == "-") -1 else 1) * (oh * MINUTES_PER_HOUR + om)
+    }
+    val minutes = (day.toEpochDay() * HOURS_PER_DAY + hour) * MINUTES_PER_HOUR + minute - offsetMinutes
+    return minutes * MILLIS_PER_MINUTE + second * MILLIS_PER_SECOND + millis
+}
+
+private val ISO_INSTANT = Regex("""^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$""")
+private const val MAX_HOUR = 23
+private const val MAX_MINUTE = 59
+private const val MAX_SECOND = 59
+private const val MAX_OFFSET_HOURS = 18
+private const val MILLI_DIGITS = 3
+private const val HOURS_PER_DAY = 24L
+private const val MINUTES_PER_HOUR = 60
+private const val MILLIS_PER_MINUTE = 60_000L
+private const val MILLIS_PER_SECOND = 1_000L
 
 /** Lower-case hex, two characters a byte. Encoding only, no cryptography. */
 fun ByteArray.toLowerHex(): String {
