@@ -8,13 +8,12 @@ import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.offline.OfflineStore
-import com.starucation.core.session.SchoolSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What the app's ViewModel needs from the app graph: the platform, the saved session, the account's stores and the
- * demo. [AppGraph] is the real one; tests give a fake, so the start, the lock and the sign-in-again paths can be tested
+ * demo. The Android app's `AppGraph` is the real one; tests give a fake, so the start, the lock and the sign-in-again paths can be tested
  * without the Keystore or the network (D-133).
  */
 interface AppServices : SignOutsSettling {
@@ -48,7 +47,7 @@ interface AppServices : SignOutsSettling {
     val sessionLock: SessionLock get() = SessionLock.None
 }
 
-/** What a refusal for good does to an account named by its one-way key ([AccountKeys.account], D-208). */
+/** What a refusal for good does to an account named by its one-way key ([AccountKeyHashes.account], D-208). */
 interface AccountRefusals {
     /** As [AppServices.dropRefusedSession], for [account]; null for none known (no last child goes, as whose is unknown). */
     fun drop(account: String?)
