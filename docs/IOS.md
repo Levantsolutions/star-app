@@ -114,7 +114,7 @@ area, Android behaviour unchanged).
 ### 2.3 How Swift calls the core
 - Plain Kotlin/Native interop: `shared` builds a static Apple framework, `StarCore` (I2b, D-305); Swift imports it.
 - `suspend` functions arrive in Swift as completion-handler methods that Swift can `await` (**Unverified** on Kotlin
-  2.0.21; confirm in I2). `StateFlow` has no Swift form (**Unverified**), so a small `iosMain` helper (`watch(flow, onEach) -> Closeable`)
+  2.0.21; confirm in I2). `StateFlow` has no Swift form (**Unverified**), so a small `iosMain` helper (`watch(flow, onEach)`, returning a `Watch` to cancel)
   bridges it; cancelling the screen cancels the watch (PROMPT.md section 10, "cancels when the screen closes").
 - Sealed types arrive as class trees; Swift checks them with `as?`, with no compiler check that every case is handled
   (**Unverified**).
