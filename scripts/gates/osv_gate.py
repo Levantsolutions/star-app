@@ -168,8 +168,9 @@ def skipped(reason: str, strict: bool) -> None:
 def main() -> None:
     strict = "--strict" in sys.argv or os.environ.get("OSV_STRICT") == "1"
     sys.argv = [a for a in sys.argv if a != "--strict"]
-    if missing_configurations():  # read with or without a scanner, so a local run sees it (D-316)
-        finish("OSV gate", missing_configurations())
+    missing = missing_configurations()  # read with or without a scanner, so a local run sees it (D-316)
+    if missing:
+        finish("OSV gate", missing)
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
         if empty_lockfiles():
             finish("OSV gate", empty_lockfiles())

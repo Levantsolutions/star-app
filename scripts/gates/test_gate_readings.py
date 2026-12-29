@@ -2868,7 +2868,13 @@ class D316IosGatesTest(unittest.TestCase):
                      'os_log("x")', "os_signpost(.begin, log: l, name: n)", 'let l = Logger(subsystem: "s", category: "c")',
                      "let log = OSLog.default", 'fputs("x", stderr)', 'fprintf(stdout, "x")', 'printf("x")', 'puts("x")',
                      'perror("x")', "write(STDERR_FILENO, p, n)", "write(STDOUT_FILENO, p, n)", "let say = print",
-                     "`print`(x)", "let s = \"\\(print(x))\""):
+                     "`print`(x)", "let s = \"\\(print(x))\"",
+                     # round 1: Foundation brings Darwin's streams and the system log with it
+                     "FileHandle.standardError.write(d)", "FileHandle.standardOutput.write(contentsOf: d)",
+                     'syslog(LOG_ERR, "x")', "vsyslog(p, f, a)", "vprintf(f, a)", "vfprintf(f, s, a)", "putchar(65)",
+                     "putc(65, f)", "fputc(65, f)", "fwrite(p, 1, n, f)", "let e = __stderrp", "let o = __stdoutp",
+                     "write(2, p, n)", "write( 1 , p, n)", "CFShow(x)", "let s = OSSignposter()", "asl_log(c, m, l, f)",
+                     'let f = fdopen(2, "w")'):
             with self.subTest(body=body):
                 problems = privacy_gate.swift_problems(self.APP, f"import SwiftUI\n\nfunc f() {{\n    {body}\n}}\n")
                 self.assertTrue(any(":4: logging in app code" in p for p in problems), problems)
@@ -2878,7 +2884,8 @@ class D316IosGatesTest(unittest.TestCase):
 
     def test_swift_logging_in_a_comment_or_the_tests_passes(self):
         for src in ("import SwiftUI\n// print(x) to debug\n", "import SwiftUI\n/* NSLog(x) /* nested print(x) */ dump(y) */\n",
-                    "import SwiftUI\n/// Calls `print` never.\nlet printer = 1\nlet isPrinted = true\n"):
+                    "import SwiftUI\n/// Calls `print` never.\nlet printer = 1\nlet isPrinted = true\n",
+                    "import SwiftUI\nfunc f(h: FileHandle) { h.write(d); file.write(3, x) }\n"):
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\nfunc f() { print(1) }\n"))
@@ -2911,15 +2918,21 @@ class D316IosGatesTest(unittest.TestCase):
         for name in ("iosApp/StarApp/Bridge.m", "iosApp/StarApp/Bridge.mm", "iosApp/StarApp/Bridge.h", "shared/src/x.c",
                      "shared/src/x.cc", "shared/src/x.cpp", "shared/src/x.cxx", "shared/src/x.hpp", "shared/src/x.hh",
                      "iosApp/StarApp/Shade.metal", "docs/site/app.js", "iosApp/StarApp/X.JS", "shared/src/iosMain/X.swift",
-                     "scripts/X.swift", "X.swift"):
+                     "scripts/X.swift", "X.swift", "iosApp/StarApp/X.Swift", "iosApp/StarApp/X.SWIFT", "shared/src/x.s",
+                     "shared/src/x.S", "shared/src/x.hxx", "shared/src/x.c++", "docs/a.mjs", "docs/a.cjs", "docs/a.ts",
+                     "androidApp/src/main/java/com/starucation/app/A.java", "shared/src/androidMain/java/A.java"):
             with self.subTest(name=name):
                 code, out = self.privacy({name: "int x;\n"})
                 self.assertEqual(1, code, out)
                 self.assertIn(f"{name}: code no gate reads", out)
+        # A test set's Java is no app code (three are tracked today).
+        code, out = self.privacy({"androidApp/src/test/java/com/starucation/app/A.java": "class A {}\n"})
+        self.assertIn("Privacy gate: passed", out)
 
     def test_an_apple_library_or_framework_in_the_repo_fails(self):
         for name in ("iosApp/libSentry.a", "iosApp/Frameworks/Sentry.framework/Sentry",
-                     "iosApp/Frameworks/Sentry.xcframework/Info.plist", "iosApp/X.XCFramework/ios-arm64/X.framework/X"):
+                     "iosApp/Frameworks/Sentry.xcframework/Info.plist", "iosApp/X.XCFramework/ios-arm64/X.framework/X",
+                     "iosApp/libx.tbd", "iosApp/x.o", "iosApp/X.swiftmodule/arm64.swiftinterface", "iosApp/X.bundle/Info.plist"):
             with self.subTest(name=name):
                 code, out = self.privacy({name: b"\xcf\xfa\xed\xfe"})
                 self.assertEqual(1, code, out)
@@ -2930,7 +2943,11 @@ class D316IosGatesTest(unittest.TestCase):
 
     NATIVE_LOGS = ('NSLog("%@", x)', 'platform.Foundation.NSLog("%@", x)', "NSLogv(f, a)", 'platform.posix.printf("x")',
                    'printf("x")', 'fprintf(stderr, "x")', 'puts("x")', 'perror("x")', 'fputs("x", stdout)', "os_log(l, t)",
-                   "val say = ::NSLog", "`NSLog`(x)")
+                   "val say = ::NSLog", "`NSLog`(x)",
+                   # round 1
+                   "platform.posix.write(2, p, n.convert())", 'fwrite(p, 1u, n, fdopen(2, "w"))', 'vprintf("x", a)',
+                   "putchar(65)", "fputc(65, __stderrp)", 'platform.posix.syslog(3, "x")',
+                   "NSFileHandle.fileHandleWithStandardError().writeData(d)")
 
     def test_kotlin_native_logging_fails_both_gates(self):
         import child_safety_gate
@@ -2946,7 +2963,9 @@ class D316IosGatesTest(unittest.TestCase):
                 self.assertIn("logging", out)
         for target in ("platform.Foundation.NSLog", "platform.posix.printf", "platform.posix.fprintf", "platform.posix.puts",
                        "platform.posix.perror", "platform.posix.fputs", "platform.posix.stderr", "platform.posix.stdout",
-                       "platform.darwin.os_log_create", "platform.Foundation.NSLogv"):
+                       "platform.darwin.os_log_create", "platform.Foundation.NSLogv", "platform.posix.fwrite",
+                       "platform.posix.syslog", "platform.posix.putchar", "platform.posix.__stderrp",
+                       "platform.Foundation.NSFileHandle.Companion.fileHandleWithStandardError"):
             for alias in ("", " as say"):
                 with self.subTest(target=target, alias=alias):
                     self.assertTrue(child_safety_gate.header_problems(f"import {target}{alias}\n"))
@@ -3007,6 +3026,9 @@ class D316IosGatesTest(unittest.TestCase):
                                       ("a:b:1=releaseRuntimeClasspath,iosArm64CompileKlibraries2\nempty=x\n",
                                        ["iosArm64CompileKlibraries", "iosArm64ReleaseFrameworkExport"]),
                                       ("# iosArm64CompileKlibraries\na:b:1=releaseRuntimeClasspath\nempty=iosArm64ReleaseFrameworkExport\n",
+                                       ["iosArm64CompileKlibraries"]),
+                                      # a comment line with "=" names nothing (round 1)
+                                      ("# x=iosArm64CompileKlibraries\na:b:1=releaseRuntimeClasspath\nempty=iosArm64ReleaseFrameworkExport\n",
                                        ["iosArm64CompileKlibraries"])):
                     with self.subTest(text=text):
                         lock.write_text(text, encoding="utf-8")

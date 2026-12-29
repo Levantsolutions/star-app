@@ -86,14 +86,19 @@ NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
 # D-316: an Apple static library and a framework (a folder, so any file in one) too.
-LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib|a)$|\.(xc)?framework(/|$)", re.I)
-# D-316: code no gate reads fails closed: Objective-C, C, C++, Metal, JavaScript anywhere, and Swift outside iosApp/.
-UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|h|hh|hpp|metal|js)$", re.I)
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib|a|o|tbd)$|\.((xc)?framework|swiftmodule|bundle)(/|$)", re.I)
+# D-316: code no gate reads fails closed: Objective-C, C, C++, assembly, Metal, JavaScript and TypeScript anywhere, Swift
+# outside iosApp/, and Java in the app's own source (a test set's Java is no app code).
+UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mjs|cjs|ts)$", re.I)
 # D-316: no logging in the iOS app's own Swift (iosApp/ but its tests), read with comments blanked: every name that
 # writes to the system log, the console or a standard stream, as a bare name, so a reference (`let say = print`) is
 # read as a call is. `Swift.print` is read as `print`.
-SWIFT_LOGGING = re.compile(r"\b(print|debugPrint|dump|NSLog|NSLogv|os_log|os_signpost|Logger|OSLog|fputs|fprintf|printf|"
-                           r"puts|perror|stderr|stdout|STDERR_FILENO|STDOUT_FILENO)\b")
+# Foundation brings Darwin's C calls with it, so the streams' and the system log's names are read too, and a write to
+# descriptor 1 or 2 (round 1).
+SWIFT_LOGGING = re.compile(r"\b(print|debugPrint|dump|NSLog|NSLogv|os_log|os_signpost|OSSignposter|Logger|OSLog|asl_log|"
+                           r"syslog|vsyslog|CFShow|fputs|fprintf|vfprintf|printf|vprintf|puts|putchar|putc|fputc|fwrite|"
+                           r"fdopen|perror|stderr|stdout|__stderrp|__stdoutp|standardError|standardOutput|STDERR_FILENO|"
+                           r"STDOUT_FILENO)\b|\b(write)\s*\(\s*[12]\s*,")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
@@ -104,7 +109,9 @@ SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
 # blanked (child_safety's reading), so a comment's "puts" is no call.
 KOTLIN_LOGGING = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
-NATIVE_LOGGING = re.compile(r"\b(NSLogv?|os_log\w*|printf|fprintf|puts|perror|fputs|stderr|stdout)\b")
+NATIVE_NAMES = (r"NSLogv?|os_log\w*|syslog|vsyslog|printf|vprintf|fprintf|vfprintf|puts|putchar|putc|fputc|fputs|fwrite|"
+                r"fdopen|perror|stderr|stdout|__stderrp|__stdoutp|fileHandleWithStandard\w*")
+NATIVE_LOGGING = re.compile(r"\b(?:" + NATIVE_NAMES + r")\b|\bwrite\s*\(\s*[12]\s*,")
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -1030,7 +1037,7 @@ def swift_problems(r: str, source: str) -> list:
     if not r.startswith(SWIFT_TESTS):
         for m in SWIFT_LOGGING.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: logging in app code: {m.group(1)} (no logs, so no pupil data in logs; D-316)")
+            out.append(f"{r}:{line}: logging in app code: {m.group(1) or m.group(2)} (no logs, so no pupil data in logs; D-316)")
     return out
 
 
@@ -1172,8 +1179,10 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
-        if UNREAD_CODE.search(r) or path.suffix == ".swift" and not r.startswith("iosApp/"):
-            problems.append(f"{r}: code no gate reads (Objective-C, C, C++, Metal, JavaScript, or Swift outside iosApp/); "
+        if UNREAD_CODE.search(r) or path.suffix.lower() == ".swift" and (path.suffix != ".swift" or not r.startswith("iosApp/")) \
+                or path.suffix.lower() == ".java" and shipped_source(r, modules):
+            problems.append(f"{r}: code no gate reads (Objective-C, C, C++, assembly, Metal, JavaScript, TypeScript, Swift "
+                            f"outside iosApp/ or not named .swift, or Java in app code); "
                             f"it waits for a decision that gives it rules (D-316)")
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(code_roots) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
