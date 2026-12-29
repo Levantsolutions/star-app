@@ -1,8 +1,12 @@
 package com.starucation.core.platform
 
+import com.starucation.core.format.Digits
+import com.starucation.core.format.MonthNames
+import com.starucation.core.format.formatCalendarDate
 import com.starucation.core.model.CalendarDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -59,5 +63,74 @@ class SchoolClockTest {
         assertEquals("2026-12-29T07:30:00Z", isoUtcSeconds(at))
         assertEquals("2026-12-29T07:30:00Z", isoUtcSeconds(at + 999))
         assertEquals("1969-12-31T23:59:59Z", isoUtcSeconds(-1))
+        assertEquals("1969-12-31T23:59:58Z", isoUtcSeconds(-1001))
+    }
+
+    @Test
+    fun theLastMillisecondOfTheYear() {
+        val c = schoolClockAt { 1_798_761_599_999L } // 2026-12-31T23:59:59.999Z
+        assertEquals(CalendarDate(2026, 12, 31), c.today("UTC"))
+        assertEquals("23:59", c.timeOfDay("UTC"))
+        assertEquals(CalendarDate(2027, 1, 1), c.today("Asia/Qatar"))
+        assertEquals("02:59", c.timeOfDay("Asia/Qatar"))
+        assertEquals(CalendarDate(2026, 12, 31), c.today("America/Los_Angeles"))
+    }
+
+    @Test
+    fun theClocksChangeInTheSchoolsZone() {
+        // New York goes forward at 02:00 on 8 Mar 2026; London goes back at 02:00 BST on 25 Oct 2026.
+        for ((millis, zone, time) in listOf(
+            Triple(1_772_953_140_000L, "America/New_York", "01:59"),
+            Triple(1_772_953_200_000L, "America/New_York", "03:00"),
+            Triple(1_792_889_940_000L, "Europe/London", "01:59"),
+            Triple(1_792_890_000_000L, "Europe/London", "01:00"),
+        )) {
+            val c = schoolClockAt { millis }
+            assertEquals(time, c.timeOfDay(zone), "$zone $millis")
+            assertEquals(if (zone == "Europe/London") CalendarDate(2026, 10, 25) else CalendarDate(2026, 3, 8), c.today(zone))
+        }
+        val ny = "America/New_York"
+        assertEquals("2026-03-07T13:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 7), "08:00"))
+        assertEquals("2026-03-08T12:00:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "08:00"))
+        // A skipped time moves later by the gap (02:30 reads as 03:30 EDT); a repeated one takes the earlier offset.
+        assertEquals("2026-03-08T07:30:00Z", clock.instantOf(ny, CalendarDate(2026, 3, 8), "02:30"))
+        assertEquals("2026-11-01T05:30:00Z", clock.instantOf(ny, CalendarDate(2026, 11, 1), "01:30"))
+        assertEquals("2026-10-25T00:30:00Z", clock.instantOf("Europe/London", CalendarDate(2026, 10, 25), "01:30"))
+    }
+
+    @Test
+    fun timesAre24HourWesternDigitsWithNoAmOrPm() {
+        // As the app has always shown them (TimetableDays.clock, schoolClock): "23:30", never "11:30 PM" or "١١:٣٠ م".
+        for (zone in listOf("America/Los_Angeles", "Asia/Qatar", "Asia/Riyadh", "Africa/Cairo", "Europe/Paris", null)) {
+            val text = clock.timeOfDay(zone)
+            assertTrue(Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$").matches(text), "$zone $text")
+        }
+        assertEquals("23:30", clock.timeOfDay("America/Los_Angeles"))
+    }
+
+    @Test
+    fun theSchoolsDateInTheCataloguesWordsAndOrder() {
+        // The month names and the day-month-year order come from the wording catalogue (values/ and values-ar/
+        // strings.xml), never from a device locale; digits stay Western in Arabic.
+        val english = MonthNames(listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"))
+        val arabic = MonthNames(
+            listOf("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"),
+        )
+        val german = MonthNames(english.short, "{d}. {m} {y}")
+        assertEquals("29 Dec 2026", formatCalendarDate(clock.today("Asia/Qatar"), english))
+        assertEquals("28 Dec 2026", formatCalendarDate(clock.today("America/Los_Angeles"), english))
+        assertEquals("29 ديسمبر 2026", formatCalendarDate(clock.today("Asia/Qatar"), arabic))
+        assertEquals("28 ديسمبر 2026", formatCalendarDate(clock.today("America/Los_Angeles"), arabic, Digits.LATIN))
+        assertEquals("29. Dec 2026", formatCalendarDate(clock.today("Asia/Qatar"), german))
+        assertTrue(formatCalendarDate(clock.today("Asia/Qatar"), arabic).none { it in '\u0660'..'\u0669' })
+    }
+
+    @Test
+    fun onlyAStrictClockTimeIsASchoolTime() {
+        for (bad in listOf("7:30", "07:30:00", "24:00", "07:60", "٠٧:٣٠", "", " 07:30")) {
+            assertFailsWith<IllegalArgumentException>(bad) { clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), bad) }
+        }
+        assertEquals("2026-12-29T20:59:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "23:59"))
+        assertEquals("2026-12-28T21:00:00Z", clock.instantOf("Asia/Qatar", CalendarDate(2026, 12, 29), "00:00"))
     }
 }

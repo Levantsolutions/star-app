@@ -1172,16 +1172,16 @@ private suspend fun AppServices.signOutsSettled() {
     withTimeoutOrNull(AppViewModel.SIGN_OUT_WAIT_MILLIS) { awaitSignOutsSettled() }
 }
 
-/**
- * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
- * will (school.timeZone). Until then real mode uses the device zone.
- */
 /** The school clock (D-309): `java.time`, as before, behind the shared seam. */
 private val schoolClock: SchoolClock = JavaTimeSchoolClock()
 
 /** "HH:mm" in the school's zone (the device zone if unknown). */
 private fun nowTime(zone: String?): String = schoolClock.timeOfDay(zone)
 
+/**
+ * "Today" in the school's time zone. Contract v1 does not send the zone; the capability answer
+ * will (school.timeZone). Until then real mode uses the device zone.
+ */
 private fun today(zone: String? = null): CalendarDate = schoolClock.today(zone)
 
 /** The instant of [clock] ("HH:mm") on [day] in the school's zone (the device zone if unknown), as the platform writes it. */

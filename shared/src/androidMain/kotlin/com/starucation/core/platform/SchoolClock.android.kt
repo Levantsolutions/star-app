@@ -11,8 +11,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The school clock on `java.time` (D-309): the app's earlier code, unchanged, behind the shared interface. [clock] is the
- * real one in the app and a fixed one in tests.
+ * The school clock on `java.time` (D-309): the app's earlier code behind the shared interface, with the clock time
+ * read as strictly as on iOS. [clock] is the real one in the app and a fixed one in tests.
  */
 class JavaTimeSchoolClock(private val clock: Clock = Clock.systemUTC()) : SchoolClock {
     override fun nowMillis(): Long = clock.millis()
@@ -25,8 +25,11 @@ class JavaTimeSchoolClock(private val clock: Clock = Clock.systemUTC()) : School
 
     override fun hourOfDay(): Int = LocalTime.now(clock.withZone(ZoneId.systemDefault())).hour
 
-    override fun instantOf(zone: String?, day: CalendarDate, clock: String): String =
-        LocalDate.of(day.year, day.month, day.day).atTime(LocalTime.parse(clock)).atZone(zoneOf(zone)).toInstant().toString()
+    override fun instantOf(zone: String?, day: CalendarDate, clock: String): String {
+        val minutes = clockMinutes(clock).toInt()
+        val time = LocalTime.of(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+        return LocalDate.of(day.year, day.month, day.day).atTime(time).atZone(zoneOf(zone)).toInstant().toString()
+    }
 
     private fun zoneOf(zone: String?): ZoneId = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
 }
@@ -41,3 +44,5 @@ private class MillisClock(private val nowMillis: () -> Long, private val zone: Z
     override fun withZone(zone: ZoneId): Clock = MillisClock(nowMillis, zone)
     override fun instant(): Instant = Instant.ofEpochMilli(nowMillis())
 }
+
+private const val MINUTES_PER_HOUR = 60
