@@ -15,11 +15,16 @@ derived="${RUNNER_TEMP:-$(mktemp -d)}/ios-derived"
 project="iosApp/StarApp.xcodeproj"
 app_id="com.starucation.ios.preview"
 
+set +e
 ./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 2>&1 | tee "$out/gradle-link.log"
-# Kotlin/Native 2.0.21 is built against one Xcode version; a warning about the one in use goes to review.
+link_status=${PIPESTATUS[0]}
+set -e
+# Kotlin/Native 2.0.21 is built against one Xcode version; a warning about the one in use goes to review, also when
+# the link failed (it may be why).
 grep -iE "^w:.*xcode|warning:.*xcode" "$out/gradle-link.log" | head -3 | while IFS= read -r line; do
   echo "::warning title=Kotlin/Native and Xcode::$line"
 done || true
+[ "$link_status" -eq 0 ] || exit "$link_status"
 
 # The first iPhone of the newest iOS runtime the selected Xcode's simulator SDK supports (the runner may hold
 # runtimes of other Xcode versions too).
@@ -67,8 +72,13 @@ notice "App tests" "$(xcrun xcresulttool get test-results summary --path "$out/t
 import json, sys
 s = json.load(sys.stdin)
 total, failed, skipped, result = (s.get(k) for k in ("totalTestCount", "failedTests", "skippedTests", "result"))
-configs = sorted({c.get("testPlanConfigurationName", "") for c in s.get("devicesAndConfigurations", []) if isinstance(c, dict)} - {""})
-print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + (", configurations " + ", ".join(configs) if configs else ""))
+runs = []
+for c in s.get("devicesAndConfigurations", []):
+    if isinstance(c, dict):
+        name = (c.get("testPlanConfiguration") or {}).get("configurationName", "?")
+        passed, failing = c.get("passedTests"), c.get("failedTests")
+        runs.append(f"{name}: {passed} passed, {failing} failed")
+print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}" + ("; " + "; ".join(runs) if runs else ""))
 ' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 [ "$tests_status" -eq 0 ] || exit "$tests_status"
 

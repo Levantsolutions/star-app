@@ -5,7 +5,13 @@
       "name" : "English",
       "options" : {
         "language" : "en",
-        "region" : "GB"
+        "region" : "GB",
+        "environmentVariableEntries" : [
+          {
+            "key" : "STAR_EXPECTED_LANGUAGE",
+            "value" : "en"
+          }
+        ]
       }
     },
     {
@@ -13,13 +19,17 @@
       "name" : "Arabic",
       "options" : {
         "language" : "ar",
-        "region" : "QA"
+        "region" : "QA",
+        "environmentVariableEntries" : [
+          {
+            "key" : "STAR_EXPECTED_LANGUAGE",
+            "value" : "ar"
+          }
+        ]
       }
     }
   ],
-  "defaultOptions" : {
-
-  },
+  "defaultOptions" : {},
   "testTargets" : [
     {
       "target" : {
