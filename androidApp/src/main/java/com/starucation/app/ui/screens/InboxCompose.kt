@@ -1,5 +1,11 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ComposeGates
+import com.starucation.core.state.ComposeModel
+import com.starucation.core.state.ComposeOffer
+import com.starucation.core.state.ComposeState
+import com.starucation.core.state.Load
+import com.starucation.core.state.NewDraft
 import com.starucation.app.ui.components.PrivateTextInput
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement

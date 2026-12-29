@@ -21,11 +21,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.ui.screens.FeeAccess
-import com.starucation.app.ui.screens.FeeReviewsModel
+import com.starucation.core.state.FeeReviewsModel
 import com.starucation.app.ui.screens.OfficeAccess
 import com.starucation.app.ui.screens.RealApprovalsContent
 import com.starucation.app.ui.screens.RealApprovalsView
-import com.starucation.app.ui.screens.StaffNoticesModel
+import com.starucation.core.state.StaffNoticesModel
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName

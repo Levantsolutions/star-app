@@ -29,7 +29,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.SigningFixtures
 import com.starucation.app.platform.SignPages
 import com.starucation.app.ui.screens.SigningContent
-import com.starucation.app.ui.screens.SigningModel
+import com.starucation.core.state.SigningModel
 import com.starucation.app.ui.screens.SigningView
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarLightColors

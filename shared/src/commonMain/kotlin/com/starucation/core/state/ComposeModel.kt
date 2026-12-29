@@ -1,4 +1,4 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult

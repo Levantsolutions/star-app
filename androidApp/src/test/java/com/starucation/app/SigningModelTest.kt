@@ -4,11 +4,11 @@ import com.starucation.app.SigningFixtures.Fake
 import com.starucation.app.SigningFixtures.ID
 import com.starucation.app.SigningFixtures.field
 import com.starucation.app.SigningFixtures.session
-import com.starucation.app.ui.screens.DocProblem
-import com.starucation.app.ui.screens.Load
-import com.starucation.app.ui.screens.SignNote
-import com.starucation.app.ui.screens.SigningDoc
-import com.starucation.app.ui.screens.SigningModel
+import com.starucation.core.state.DocProblem
+import com.starucation.core.state.Load
+import com.starucation.core.state.SignNote
+import com.starucation.core.state.SigningDoc
+import com.starucation.core.state.SigningModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.StepUpAnswer

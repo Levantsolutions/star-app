@@ -1,5 +1,11 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.FeeReviewsModel
+import com.starucation.core.state.LeaveModel
+import com.starucation.core.state.Load
+import com.starucation.core.state.SigningModel
+import com.starucation.core.state.StaffNoticesModel
+import com.starucation.core.state.keepsScreen
 import com.starucation.core.fees.CheckoutMemory
 import com.starucation.core.offline.OfflineSource
 import com.starucation.core.api.ApiError
@@ -25,24 +31,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-
-/** Loading state of one piece of a screen. Screens show skeletons, never spinners, while LOADING. */
-/**
- * A refresh failure that keeps what is on screen (STATE-7, approved in D-121): no network, the service unreachable
- * (a captive portal), a server error or "busy". In memory only; the offline copy (D-059) stays Offline-only.
- */
-fun keepsScreen(error: ApiError): Boolean =
-    error == ApiError.Offline || error == ApiError.ServiceUnreachable || error is ApiError.Server || error is ApiError.TooManyRequests
-
-sealed interface Load<out T> {
-    data object Loading : Load<Nothing>
-    /**
-     * [problem] is set when a refresh failed for a passing reason (no network, the service unreachable, busy or
-     * failing) and the data already shown was kept, in memory only (STATE-5, STATE-7; D-121): the screen says so.
-     */
-    data class Ready<T>(val value: T, val refreshedAtMillis: Long, val problem: ApiError? = null) : Load<T>
-    data class Failed(val error: ApiError) : Load<Nothing>
-}
 
 data class ShellState(
     val me: Me? = null,

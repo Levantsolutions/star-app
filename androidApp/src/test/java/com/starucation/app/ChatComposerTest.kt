@@ -1,7 +1,7 @@
 package com.starucation.app
 
 import com.starucation.app.ui.screens.ChatModel
-import com.starucation.app.ui.screens.Load
+import com.starucation.core.state.Load
 import com.starucation.app.ui.screens.SendNote
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult

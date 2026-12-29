@@ -3,7 +3,7 @@ package com.starucation.app
 import com.starucation.app.ui.screens.KeptForAccount
 import com.starucation.app.ui.screens.KeptHolder
 import com.starucation.app.ui.screens.KeptWork
-import com.starucation.app.ui.screens.NewDraft
+import com.starucation.core.state.NewDraft
 import com.starucation.app.ui.screens.ShellModel
 import com.starucation.app.ui.screens.WorkKeeping
 import com.starucation.app.ui.screens.keep
