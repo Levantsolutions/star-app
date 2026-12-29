@@ -193,9 +193,8 @@ class AppModelTransitionTest {
          *   screens offer them where they belong, and the model follows wherever it is asked;
          * - a sign-in is only taken on SignIn, a lock only on Signed, an unlock and "the key is gone" only on Locked, and a
          *   401 only on Signed (a late or second one ends nothing);
-         * - a flow's step asked for with no challenge open ends the challenge (ChallengeEnded); with no flow, nothing. A
-         *   sign-in leaves its flow, so a stray step on Signed after a sign-in ends it too: the screens send those steps
-         *   only from the two-step screens;
+         * - a two-step code, the set-up's key or code, and a new password are taken only on their own screen (I3j,
+         *   D-315): anywhere else, Signed after a sign-in too, nothing happens;
          * - a password change in Settings enters the new session (Signed again); its refusal, 401 or "update required"
          *   leaves as the shown session's would; an unlock whose key stayed closed signs in again, as the key gone;
          * - a refusal ends a shown session it matches; a start that opened on its lock knows no account, so the refusal
@@ -206,21 +205,60 @@ class AppModelTransitionTest {
             // Columns: EVENTS, in order.
             "Starting" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "Welcome" to row("SignIn", "=", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "=", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "SignIn" to row("=", "Welcome", "TwoStep", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "SignIn" to row("=", "Welcome", "TwoStep", "=", "=", "=", "=", "=", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "ChallengeEnded" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "ChallengeEnded", "=", "RecoveryCodes", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "RecoveryCodes" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "Signed", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "NewPassword" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Refused" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "=", "=", "RecoveryCodes", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "RecoveryCodes" to row("SignIn", "Welcome", "=", "=", "=", "=", "Signed", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "NewPassword" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Refused" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
-            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
-            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "SignIn", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
+            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "=", "=", "=", "SignIn", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "=", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
             "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn(again)", "SignIn(again)", "=", "=", "=", "=", "="),
             "UpdateRequired" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "=", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
         )
+    }
+}
+
+/** D-315: a two-step step sent from anywhere but its own screen is refused, and nothing is sent to the platform. */
+class TwoStepStepsOnlyOnTheirScreenTest {
+    private fun signedAfterSignIn(): Pair<AppModel, FakeServices> {
+        val fake = FakeServices()
+        val m = AppModel(fake, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined, testPlatform())
+        fake.transport.answer("/auth/native/sign-in", status(401, """{"error":"x","mfaRequired":true,"challenge":"c"}"""))
+        fake.transport.answer("/auth/native/second-step",
+            ok("""{"token":"T2","expiresAt":"2100-01-01T00:00:00Z","user":{"id":"u1","name":"Demo Person","role":"GUARDIAN","schoolName":"River School","schoolId":"river"}}"""))
+        m.chooseSignIn(); m.signIn("a", "b"); m.submitCode("123456")
+        assertEquals(true, m.screen.value is Screen.Signed)
+        return m to fake
+    }
+
+    private fun refused(step: (AppModel) -> Unit) {
+        val (m, fake) = signedAfterSignIn()
+        val before = m.screen.value
+        val sent = fake.transport.sent.size
+        step(m)
+        assertEquals(before, m.screen.value, "the signed-in screen stays")
+        assertEquals(sent, fake.transport.sent.size, "nothing is sent")
+    }
+
+    @Test fun aCodeOffTheTwoStepScreen() = refused { it.submitCode("123456") }
+    @Test fun aSetUpKeyOffTheSetUpScreen() = refused { it.setUpTwoStep(null) }
+    @Test fun aSetUpCodeOffTheSetUpScreen() = refused { it.setUpTwoStep("123456") }
+    @Test fun aNewPasswordOffItsScreen() = refused { it.submitNewPassword("long-enough-1") }
+
+    @Test
+    fun eachStepStillWorksOnItsOwnScreen() {
+        val fake = FakeServices()
+        val m = AppModel(fake, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined, testPlatform())
+        fake.transport.answer("/auth/native/sign-in", status(401, """{"error":"x","mfaRequired":true,"challenge":"c"}"""))
+        fake.transport.answer("/auth/native/second-step", status(401, """{"error":"bad code"}"""))
+        m.chooseSignIn(); m.signIn("a", "b")
+        m.submitCode("000000")
+        assertEquals(Screen.TwoStep(4, wrong = true), m.screen.value, "the code is sent and answered on its screen")
     }
 }
 

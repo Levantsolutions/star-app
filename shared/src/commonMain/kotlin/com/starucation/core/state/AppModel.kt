@@ -280,27 +280,32 @@ class AppModel(
         }
     }
 
+    /** The code typed on the two-step screen; refused on any other screen (I3j, D-315). */
     fun submitCode(code: String) {
         val f = flow ?: return
-        (screen.value as? Screen.TwoStep)?.let { _screen.value = it.copy(busy = true, problem = null) }
+        val shown = screen.value as? Screen.TwoStep ?: return
+        _screen.value = shown.copy(busy = true, problem = null)
         scope.launch {
             graph.signOutsSettled()
             render(f.submitCode(code))
         }
     }
 
-    /** Two-step set-up: a null [code] fetches (or replaces) the key; a code confirms it. */
+    /** Two-step set-up: a null [code] fetches (or replaces) the key; a code confirms it. Only on its screen (D-315). */
     fun setUpTwoStep(code: String?) {
         val f = flow ?: return
-        (screen.value as? Screen.SetUpTwoStep)?.let { _screen.value = it.copy(busy = true, problem = null) }
+        val shown = screen.value as? Screen.SetUpTwoStep ?: return
+        _screen.value = shown.copy(busy = true, problem = null)
         scope.launch { render(if (code == null) f.fetchSetupKey() else f.confirmSetup(code)) }
     }
 
     fun codesKept() { flow?.let { render(it.codesKept()) } }
 
+    /** The new password for a temporary one; refused on any other screen (D-315). */
     fun submitNewPassword(password: String) {
         val f = flow ?: return
-        (screen.value as? Screen.NewPassword)?.let { _screen.value = it.copy(busy = true, problem = null) }
+        val shown = screen.value as? Screen.NewPassword ?: return
+        _screen.value = shown.copy(busy = true, problem = null)
         scope.launch { render(f.submitNewPassword(password)) }
     }
 
