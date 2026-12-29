@@ -158,9 +158,30 @@ class OtherWorkflowsTest(unittest.TestCase):
             "non-ASCII": BASE.replace("group: x", "group: caf\u00e9"),
             "a no-break space": BASE.replace("      - run: echo\n", "      - run: |\n          \u00a0#|| echo\n"),
             "a tab": BASE.replace("    steps:", "\tsteps:"),
+            "a form feed": BASE.replace("    steps:", "\f    steps:"),
+            "mac os": BASE.replace("group: x", "group: mac os"),
+            "mac-os": BASE.replace("group: x", "group: Mac-OS"),
+            # Round 5: words split by an escaped line break in a double-quoted scalar, with an explicit key in a flow
+            # mapping, or with an alias as the key.
+            "a flow explicit key": BASE + '  b: {? "runs-\\\n    on" : "mac\\\n    os-15", steps: [{run: echo}]}\n',
+            "an alias key": BASE.replace("jobs:\n", 'env:\n  K: &k "runs\\\n    -on"\njobs:\n') + "  b:\n    *k : ubuntu-latest\n",
+            "every secret by aliases": BASE.replace("jobs:\n", 'env:\n  K: &k "u\\\n    ses"\n  S: &s "inh\\\n    erit"\njobs:\n')
+                                       + "  b:\n    *k : ./.github/workflows/r.yml\n    secrets: *s\n",
+            "a sequence explicit key": BASE + '      - ? "runs-\\\n        on"\n        : ubuntu-latest\n',
+            "a split key alone": BASE + '  b:\n    "runs-\\\n      on": ubuntu-latest\n',
+            "a capital RUNS-ON": BASE.replace("runs-on: ubuntu-latest", "RUNS-ON: ubuntu-latest"),
+            "a capital Uses": BASE + "      - Uses: actions/checkout@v4\n",
         }.items():
             with self.subTest(why=why):
                 fails(self, {OTHER: text}, "x.yml")
+
+    def test_split_uses_alone(self):
+        # Only the joined view reads this key: no anchor, explicit key or runs-on is involved.
+        fails(self, {OTHER: BASE + '      - "u\\\n        ses": actions/checkout@v4\n'}, "not one plain `uses:")
+        for line in ("    x: &a y", "    x: *a", "    - &a y", "    x: [&a y]"):
+            with self.subTest(line=line):
+                self.assertTrue(any("anchor or alias" in f for f in ci_gate.runner_rules(BASE + line + "\n")), line)
+        self.assertEqual([], ci_gate.runner_rules(BASE + '      - run: a && b 2>&1 && ls *.yml\n'))
 
     def test_shell_in_run_blocks_passes(self):
         text = BASE.replace("      - run: echo\n", '      - run: |\n          [ "$n" -eq 1 ] || { echo "a \\"b\\""; exit 1; }\n'
@@ -210,11 +231,15 @@ class IosFilesTest(unittest.TestCase):
             "a download": SCRIPT + "wget https://example.org/x\n",
             "a split download": SCRIPT + "c''url -o iosApp/x.sh URL\n",
             "an escaped download": SCRIPT + "c\\url URL\n",
+            "a quoted flag only": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") + "# 'CODE_SIGNING_ALLOWED=YES'\n",
             "a quoted xcodebuild": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "-quiet") .replace("xcodebuild test", "xcode''build test"),
         }.items():
             with self.subTest(why=why):
                 self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", text), why)
         self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\143url x";\n'))
+        self.assertTrue(ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "\\U0063url x";\n'))
+        # A quoted value is refused on the raw text (write it plainly): fail closed.
+        self.assertTrue(ci_gate.ios_file_rules("iosApp/ci.sh", SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED='NO'")))
         self.assertEqual([], ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", 'shellScript = "echo\\n";\n'))
 
     def test_through_main(self):

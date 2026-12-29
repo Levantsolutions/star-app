@@ -11,8 +11,8 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
 - be ASCII with no tab or lone carriage return, and on every line that holds the word `uses` be one plain
   `uses: owner/repo@<full commit SHA>` (D-104): no local action, Docker image or reusable workflow,
 - outside `.github/workflows/ios.yml`: on every line that holds `runs-on` be one plain `runs-on: ubuntu-<...>`, and
-  name no macOS, `inherit`, YAML tag, hex or Unicode escape or explicit key (D-303, D-304). The rules read words on
-  raw lines and parse no YAML, so no YAML form can hide a word from them (D-304, round 4).
+  name no macOS, `inherit`, YAML tag, hex or Unicode escape, explicit key, anchor or alias (D-303, D-304). The
+  rules read words on raw lines, and again with escaped line breaks joined, and parse no YAML (D-304, rounds 4 and 5).
 - ios.yml, the one job the owner approved (D-303), is MACOS_TEXT line for line (D-304), and is read again for
   D-303's conditions.
 - every tracked text file under iosApp/ names no word that signs, reads a secret, uploads a build or downloads code
@@ -126,7 +126,10 @@ NO_SIGN_OR_UPLOAD = re.compile(
 LINUX_RUNS_ON = re.compile(r" +runs-on: ubuntu-(?:latest|\d+(?:\.\d+)?)(?: +#.*)?")
 PINNED_USES = re.compile(r" *(?:- +)?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}(?: +#.*)?")
 WORKFLOW_WORDS = re.compile(r"mac[ \t_-]*os|\binherit\b|!!|\\[xuU][0-9A-Fa-f]", re.I)
-EXPLICIT_KEY = re.compile(r"[ \t]*(?:-[ \t]+)?\?(?:[ \t]|$)")
+# An explicit key (`? key`, also inside a flow collection) and an anchor or alias (`&a`, `*a`) can spell a key that no
+# line holds (D-304 round 5); the repository's workflows use neither.
+EXPLICIT_KEY = re.compile(r"(?:^|[ \t\[{,])\?(?:[ \t]|$)")
+ANCHOR_OR_ALIAS = re.compile(r"(?:^|[ \t:\[{,-])[&*][A-Za-z0-9_]")
 
 
 def code_lines(text: str) -> list[tuple[int, str]]:
@@ -148,7 +151,7 @@ def pin_rules(text: str) -> list[str]:
     action, Docker image or reusable workflow (whose jobs the gate cannot read)."""
     out = []
     for n, line in code_lines(text):
-        if not re.search(r"\buses\b", line):
+        if not re.search(r"\buses\b", line, re.I):
             continue
         if not PINNED_USES.fullmatch(line.rstrip(" ")):
             out.append(f"line {n}: a `uses` that is not one plain `uses: owner/repo@<full commit SHA>` line (D-104): '{line.strip()[:80]}'")
@@ -163,14 +166,32 @@ def runner_rules(text: str) -> list[str]:
     explicit key (D-303, D-304)."""
     out = []
     for n, line in code_lines(text):
-        if "runs-on" in line and not LINUX_RUNS_ON.fullmatch(line.rstrip(" ")):
+        if re.search(r"runs-on", line, re.I) and not LINUX_RUNS_ON.fullmatch(line.rstrip(" ")):
             out.append(f"line {n}: runs-on must be one plain `runs-on: ubuntu-latest` (or ubuntu-<n>) line; a macOS or "
                        f"iOS runner needs the owner's approval, and only {MACOS_WORKFLOW} has it (D-303)")
         for m in WORKFLOW_WORDS.finditer(line):
             out.append(f"line {n}: '{m.group(0)}' is refused in a workflow: it can reach macOS, pass every secret on or "
                        f"hide a word from this gate (D-303, D-304)")
-        if EXPLICIT_KEY.match(line):
+        if EXPLICIT_KEY.search(line):
             out.append(f"line {n}: an explicit YAML key (`? key`) hides a key from this gate (D-304)")
+        if ANCHOR_OR_ALIAS.search(line):
+            out.append(f"line {n}: a YAML anchor or alias can spell a key no line holds (D-304)")
+    return out
+
+
+def joined(text: str) -> str:
+    """[text] with each escaped line break (a `\\` ending a line, which a double-quoted YAML scalar joins to the next line
+    without a space) joined, so a word split over lines reads as one (D-304 round 5)."""
+    return re.sub(r"\\\r?\n[ \t]*", "", text)
+
+
+def word_rules(rules, text: str) -> list[str]:
+    """[rules] on [text] and on its joined view, each finding once."""
+    out = []
+    for view in (text, joined(text)):
+        for found in rules(view):
+            if found not in out:
+                out.append(found)
     return out
 
 
@@ -296,12 +317,12 @@ def main() -> None:
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
         problems.extend(f"{r}: {p}" for p in trigger_rules(code))
         problems.extend(f"{r}: {p}" for p in ascii_rules(text))
-        problems.extend(f"{r}: {p}" for p in pin_rules(text))
+        problems.extend(f"{r}: {p}" for p in word_rules(pin_rules, text))
         if r == MACOS_WORKFLOW:
             problems.extend(f"{r}: {p}" for p in macos_text_rules(text))
             problems.extend(f"{r}: {p}" for p in macos_rules(text))
         else:
-            problems.extend(f"{r}: {p}" for p in runner_rules(text))
+            problems.extend(f"{r}: {p}" for p in word_rules(runner_rules, text))
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:
             problems.append(f"{r}: needs top-level concurrency with cancel-in-progress: true")
         if "./gradlew" in code and "gradle/actions/setup-gradle" not in code:
