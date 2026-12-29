@@ -10,7 +10,7 @@ import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.app.ui.screens.ConcernView
 import com.starucation.app.ui.screens.Load
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.capability.Module

@@ -61,7 +61,7 @@ import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellMemory
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.keep
 import com.starucation.app.ui.screens.restore
 import com.starucation.app.ui.screens.SignInScreen

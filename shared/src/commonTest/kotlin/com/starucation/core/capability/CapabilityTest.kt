@@ -3,11 +3,13 @@ package com.starucation.core.capability
 import com.starucation.core.FakeTransport
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
+import com.starucation.core.api.DevicePlatform
 import com.starucation.core.api.MobileApi
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Role
 import com.starucation.core.nav.BottomItem
 import com.starucation.core.nav.RoleNavigation
+import com.starucation.core.update.AppVersion
 import com.starucation.core.ok
 import com.starucation.core.runSuspend
 import kotlin.test.Test
@@ -138,6 +140,22 @@ class CapabilityTest {
         val answer = MobileApi(t, ApiHost.production, "1.0.0", delay = {}).capabilities("tok")
         assertEquals(null, assertIs<ApiResult.Ok<CapabilityAnswer>>(answer).value.minAppVersionAndroid)
         assertEquals(null, CapabilityAnswer.parse("""{"contract":{"version":1},"features":{}}""").minAppVersionAndroid)
+    }
+
+    @Test
+    fun theIosAppIsHeldToTheIosMinimum() = runSuspend {
+        // The Android minimum is 1.0.0 and the iOS one 9.9.9 (minAnswer): each app reads only its own.
+        val ios = MobileApi(FakeTransport(minAnswer("1.0.0")), ApiHost.production, "2.0.0", delay = {}, platform = DevicePlatform.IOS)
+        assertEquals(ApiResult.Failed(ApiError.UpdateRequired), ios.capabilities("tok"))
+        val android = MobileApi(FakeTransport(minAnswer("1.0.0")), ApiHost.production, "2.0.0", delay = {})
+        assertIs<ApiResult.Ok<CapabilityAnswer>>(android.capabilities("tok"))
+        val parsed = CapabilityAnswer.parse("""{"contract":{"version":1},"minAppVersion":{"ios":"3.1.0"},"features":{}}""")
+        assertEquals(AppVersion.parse("3.1.0"), parsed.minAppVersionIos)
+        assertEquals(null, parsed.minAppVersionAndroid)
+        assertEquals(true, parsed.requiresUpdate("3.0.9", DevicePlatform.IOS))
+        assertEquals(false, parsed.requiresUpdate("3.0.9"))
+        assertEquals(false, parsed.requiresUpdate("3.0.9-dev.1", DevicePlatform.IOS))
+        assertEquals(null, CapabilityAnswer.parse("""{"contract":{"version":1},"minAppVersion":{"ios":"soon"},"features":{}}""").minAppVersionIos)
     }
 
     private fun minAnswer(min: String) = ok(

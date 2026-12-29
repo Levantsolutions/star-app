@@ -39,7 +39,7 @@ import com.starucation.app.ui.screens.Load
 import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme

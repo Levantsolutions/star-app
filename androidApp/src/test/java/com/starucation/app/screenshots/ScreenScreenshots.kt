@@ -88,7 +88,7 @@ import com.starucation.app.ui.screens.childPageParts
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.screens.Load
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.core.auth.RecoveryHint
 import com.starucation.app.ui.screens.WelcomeContent
 import com.starucation.app.ui.screens.roleName

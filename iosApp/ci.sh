@@ -4,6 +4,9 @@
 # The shared core's framework is linked for the simulator first; the app links it as a static framework.
 # Builds run on the simulator without code signing; nothing here leaves the runner but the job's own artifact.
 set -euo pipefail
+# Review reads this run through the API, which serves annotations but not logs or artifacts here (the liaison,
+# 29 Dec 2026), so what review needs is printed as `::notice::` lines too: test counts, versions, screenshot sizes.
+notice() { echo "::notice title=$1::$2"; }
 
 out="$1"
 mkdir -p "$out"
@@ -30,11 +33,33 @@ if udid is None:
 print(udid)
 ')
 echo "Simulator: $udid (simulator SDK $sdk)"
+notice "Toolchain" "$(xcodebuild -version | tr '\n' ' ')simulator SDK $sdk, device $(xcrun simctl list devices -j | UDID="$udid" python3 -c '
+import json, os, sys
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    for d in devices:
+        if d["udid"] == os.environ["UDID"]:
+            print(d["name"] + " on " + runtime.rsplit(".", 1)[1])
+')"
+# The shared core's tests, which ios.yml ran on the simulator before this script.
+notice "Shared core tests" "$(python3 -c '
+import glob, xml.etree.ElementTree as ET
+tests = failures = skipped = 0
+for f in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml"):
+    r = ET.parse(f).getroot()
+    tests += int(r.get("tests", 0)); failures += int(r.get("failures", 0)) + int(r.get("errors", 0)); skipped += int(r.get("skipped", 0))
+print(f"{tests} tests, {failures} failed, {skipped} skipped")
+')"
 
 xcodebuild build-for-testing -project "$project" -scheme StarApp -destination "id=$udid" \
   -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO | tee "$out/build.log"
 xcodebuild test-without-building -project "$project" -scheme StarApp -destination "id=$udid" \
   -derivedDataPath "$derived" -resultBundlePath "$out/tests.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$out/test.log"
+notice "App tests" "$(xcrun xcresulttool get test-results summary --path "$out/tests.xcresult" --compact 2>/dev/null | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+total, failed, skipped, result = (s.get(k) for k in ("totalTestCount", "failedTests", "skippedTests", "result"))
+print(f"{total} tests, {failed} failed, {skipped} skipped, result {result}")
+' 2>/dev/null || grep -E "Executed [0-9]+ tests?" "$out/test.log" | tail -1)"
 
 # Screenshots of the shell: light and dark, English and Arabic (HANDOFF "Pull requests").
 app="$derived/Build/Products/Debug-iphonesimulator/StarApp.app"
@@ -57,3 +82,6 @@ for look in light dark; do
   done
 done
 xcrun simctl shutdown "$udid" || true
+for shot in "$out"/shell_*.png; do
+  notice "Screenshot" "$(basename "$shot"), $(stat -f%z "$shot") bytes"
+done
