@@ -342,6 +342,7 @@ class AppModelOrderTest {
         fake.events.clear()
         m.locking.keyGone()
         assertEquals(Screen.SignIn(again = true), m.screen.value)
-        assertEquals(listOf("forgetLockedAccount"), fake.events.filter { it.startsWith("forget") })
+        // The lock's own account goes, then its token's end is told to the other windows (D-230 review H1 (b)).
+        assertEquals(listOf("forgetLockedAccount", "tell:ENDED"), fake.events.filter { it.startsWith("forget") || it.startsWith("tell") })
     }
 }
