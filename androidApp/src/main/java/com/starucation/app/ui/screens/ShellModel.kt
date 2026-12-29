@@ -177,6 +177,9 @@ class ShellModel(
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, memory.checkouts, now, { handle(it) }) { refreshFees(); refreshToday() }
 
+    /** [clock] behind the shared school clock (D-309); the parameter's type changes when this model moves to shared. */
+    private val schoolClock = com.starucation.core.platform.JavaTimeSchoolClock(clock)
+
     /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
     val instant: java.time.Instant get() = clock.instant()
 
@@ -186,8 +189,7 @@ class ShellModel(
      */
     val today: CalendarDate
         get() {
-            val zone = _state.value.schoolTimeZone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
-            return java.time.LocalDate.now(clock.withZone(zone)).let { CalendarDate(it.year, it.monthValue, it.dayOfMonth) }
+            return schoolClock.today(_state.value.schoolTimeZone)
         }
 
     init {
