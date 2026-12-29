@@ -1,5 +1,9 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.MailList
+import com.starucation.core.state.InboxState
+import com.starucation.core.state.ReplyDraft
+import com.starucation.core.state.InboxModel
 import com.starucation.core.state.ComposeGates
 import com.starucation.core.state.Load
 import com.starucation.app.ui.components.PrivateTextInput

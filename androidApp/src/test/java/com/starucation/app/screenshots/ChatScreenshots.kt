@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.ui.screens.ChatContent
-import com.starucation.app.ui.screens.ChatModel
+import com.starucation.core.state.ChatModel
 import com.starucation.app.ui.screens.ChatView
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme

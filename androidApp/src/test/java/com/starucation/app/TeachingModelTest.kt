@@ -1,8 +1,8 @@
 package com.starucation.app
 
 import com.starucation.core.state.Load
-import com.starucation.app.ui.screens.SaveProblem
-import com.starucation.app.ui.screens.TeachingModel
+import com.starucation.core.state.SaveProblem
+import com.starucation.core.state.TeachingModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.ClassRegister

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.starucation.app.ui.screens.ExpenseAccess
 import com.starucation.app.ui.screens.ExpensesContent
-import com.starucation.app.ui.screens.ExpensesModel
+import com.starucation.core.state.ExpensesModel
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName

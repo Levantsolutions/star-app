@@ -1,8 +1,8 @@
 package com.starucation.app
 
-import com.starucation.app.ui.screens.DraftProblem
+import com.starucation.core.state.DraftProblem
 import com.starucation.core.state.Load
-import com.starucation.app.ui.screens.NoticesModel
+import com.starucation.core.state.NoticesModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.data.AbsenceReason

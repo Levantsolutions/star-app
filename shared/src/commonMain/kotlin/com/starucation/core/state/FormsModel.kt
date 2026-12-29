@@ -1,4 +1,4 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.state.Load
 import com.starucation.core.state.keepsScreen
@@ -113,7 +113,7 @@ class FormsModel(
         it.copy(decisions = if (it.decisions[childId] == decision) it.decisions - childId else it.decisions + (childId to decision))
     }
 
-    fun typeName(name: String) = edit { it.copy(typedName = name.take(NAME_MAX)) }
+    fun typeName(name: String) = edit { it.copy(typedName = name.take(TYPED_NAME_MAX)) }
 
     /**
      * Types an answer, a number or a day (`yyyy-MM-dd`), or chooses the one option, for a question the app answers;
@@ -236,6 +236,6 @@ class FormsModel(
 
     companion object {
         /** A sanity bound on the typed field only; the contract sets no length. */
-        const val NAME_MAX = 200
+        const val TYPED_NAME_MAX = 200
     }
 }

@@ -16,7 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.starucation.app.screenshots.AsTheAppDoes
 import com.starucation.app.ui.screens.ChatContent
-import com.starucation.app.ui.screens.ChatModel
+import com.starucation.core.state.ChatModel
 import com.starucation.app.ui.screens.ChatView
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarTheme

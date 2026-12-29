@@ -1,7 +1,8 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.state.Load
 import com.starucation.core.api.ApiError
+import com.starucation.core.platform.parseIsoInstantMillis
 import com.starucation.core.api.ApiResult
 import com.starucation.core.approvals.StepUpFlow
 import com.starucation.core.data.ChatContact
@@ -10,7 +11,6 @@ import com.starucation.core.data.ChatList
 import com.starucation.core.data.ChatSent
 import com.starucation.core.data.ChatTarget
 import com.starucation.core.data.ChatText
-import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -277,7 +277,7 @@ class ChatComposer internal constructor(
         return messages.any { it.mine && it.body.trim() == a.body && (since == null || (instant(it.createdAt) ?: return@any false) > since) }
     }
 
-    private fun instant(iso: String): Long? = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
+    private fun instant(iso: String): Long? = parseIsoInstantMillis(iso)
 
     private fun matches(withId: String, childId: String?, to: ChatTarget): Boolean =
         to is ChatTarget.New && withId == to.withId && childId == to.childId
