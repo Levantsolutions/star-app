@@ -89,6 +89,7 @@ area, Android behaviour unchanged).
 - Coroutines: `Dispatchers.Main` and `Dispatchers.IO` exist on Kotlin/Native with coroutines 1.9.0 (D-004 version in
   `gradle/libs.versions.toml`); confirm on a device.
 - Binary size and start time of the framework: measure in I3.
+- Macro names: every public name of the shared core is written into the framework's Objective-C header, where a C, POSIX or Apple SDK macro of the same name breaks the module (I3e: `NAME_MAX`, D-310). Exported shared constants avoid those names (so `MAIL_PAGE_SIZE`, not `PAGE_SIZE`, D-311); the macOS job is the check, and it fails closed (no gate, D-300).
 
 ## 2. The SwiftUI app's structure
 

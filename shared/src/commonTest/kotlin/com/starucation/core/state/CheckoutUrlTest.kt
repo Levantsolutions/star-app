@@ -25,6 +25,9 @@ class CheckoutUrlTest {
     fun aKeyIsRandomAndWhatTheContractAccepts() {
         val keys = List(200) { PayModel.newPaymentKey() }
         assertTrue(keys.all { it.length == 32 && MobileApi.isIdempotencyKey(it) }, keys.first())
+        // The same alphabet as before (java.util.Base64's URL-safe encoder, no padding): letters, digits, '-' and '_'.
+        assertTrue(keys.all { k -> k.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' } })
+        assertTrue(keys.joinToString("").toSet().containsAll(listOf('-', '_')), "both URL-safe characters appear in 6,400")
         assertEquals(keys.size, keys.toSet().size, "every attempt gets its own key")
     }
 
@@ -38,7 +41,7 @@ class CheckoutUrlTest {
             "https://checkout.stripe.com/",
             "https://checkout.stripe.com/c/pay/cs_live_a1B2c3D4e5F6g7H8i9J0",
             "https://checkout.stripe.com/c/pay/cs_live_a1B2c3?locale=ar&x=1",
-            // Stripe's hosted pages carry one fragment; it stays accepted, as it was (pending the liaison's answer).
+            // Stripe's hosted pages carry one fragment; one, of the characters java.net.URI allows, stays accepted.
             "https://checkout.stripe.com/c/pay/cs_live_a1B2c3#fidkdWxOYHwnPyd1blpxYHZxWjA0TWZ%2BQ0lfXUY",
             "https://checkout.stripe.com/c/pay/cs_test_a1%2Fb2",
             "https://checkout.stripe.com/c/pay/a-b_c.d~e!f*g'h(i)j;k:l@m&n=o+p\$q,r",
@@ -77,8 +80,9 @@ class CheckoutUrlTest {
             "https://checkout.stripe.com/c%", "https://checkout.stripe.com/c%2", "https://checkout.stripe.com/c%zz",
             "https://checkout.stripe.com/c[0]", "https://checkout.stripe.com/c?a[0]=1", "https://checkout.stripe.com/c#a[0]",
             "https://checkout.stripe.com/c\u00e9",
-            // More than one fragment.
-            "https://checkout.stripe.com/c##", "https://checkout.stripe.com/c#a#b",
+            // A '#' in the host part, or more than one fragment.
+            "https://checkout.stripe#.com/c", "https://checkout.stripe.com#@evil.example/c", "https://checkout#.stripe.com/c",
+            "https://checkout.stripe.com/c##", "https://checkout.stripe.com/c#a#b", "https://checkout.stripe.com/#a/#",
             // Too long.
             "https://checkout.stripe.com/" + "a".repeat(2048),
         )
