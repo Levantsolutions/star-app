@@ -270,3 +270,11 @@ and Arabic, and report anything drawn wrongly.
 ### 6.5 Keystore on makers' phones (MASVS, D-142 risks)
 As recorded: "Keystore defects on some makers' phones (`UserNotAuthenticatedException`, slow TEE)". Run 1.3 on each
 maker's phone. Expected: a failure to open the key never unlocks; it offers to sign in again.
+
+### 6.6 Start-up profiles after the shared state machine (D-314, D-315)
+The app's state machine moved from `AppViewModel` to the shared `AppModel` in I3i (D-314), so the baseline and start-up
+profiles (`androidApp/src/main/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`) still name the
+earlier `AppViewModel` methods and nothing of `core/state/AppModel`. Make them again at the next device round: run the
+baselineprofile module's generation and commit the two files it writes. Or, if the owner chooses, a manual `profile.yml`
+run (D-124), which only the owner starts, makes them on its emulator and commits them. Expected: the profiles name
+`com/starucation/core/state/AppModel` and its start path; a cold start is no slower than before I3i.

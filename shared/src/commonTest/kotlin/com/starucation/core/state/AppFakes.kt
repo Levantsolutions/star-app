@@ -17,6 +17,8 @@ import com.starucation.core.offline.StoreThread
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.session.AccountRefusals
+import com.starucation.core.session.KeyWindows
+import com.starucation.core.session.SchoolLearning
 import com.starucation.core.session.AppServices
 import com.starucation.core.session.SessionEnd
 import com.starucation.core.session.LockedSession
@@ -68,6 +70,12 @@ internal class FakeLock(private val log: MutableList<String> = mutableListOf(), 
         onLog()
     }
     override fun prepareLock() = Unit
+    override val windows: KeyWindows = object : KeyWindows {
+        override fun opened(window: SessionLock.Window) { log += "windows:opened"; onLog() }
+        override fun closed(window: SessionLock.Window) { log += "windows:closed"; onLog() }
+        override fun keep(window: SessionLock.Window, on: Boolean): Boolean { log += "windows:keep"; onLog(); return on }
+        override fun recheck() { log += "windows:recheck"; onLog() }
+    }
 }
 
 /** The app graph, in memory (D-133): the saved session, the lock, the demo and the platform's answers. */
@@ -101,6 +109,7 @@ internal class FakeServices(saved: SchoolSession? = null, var updateRequired: Bo
     }
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
     override val sessionLock: SessionLock get() = lock
+    override val schoolLearning: SchoolLearning = SchoolLearning { _, _ -> events += "learn"; screens += screenNow() }
     override val accountRefusals: AccountRefusals = object : AccountRefusals {
         override fun drop(account: String?) { events += "drop"; screens += screenNow(); stored = null }
         override fun forgetChild(account: String) { events += "forgetChild"; screens += screenNow() }
