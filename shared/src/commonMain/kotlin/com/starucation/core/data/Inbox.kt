@@ -11,7 +11,7 @@ import com.starucation.core.expenses.ReceiptLimits
  * preview, name or reply text is never saved, logged or put in a notification.
  */
 interface InboxData {
-    /** Page [page] (from 1) of [folder], newest first, [MailFolder.PAGE_SIZE] at a time. */
+    /** Page [page] (from 1) of [folder], newest first, [MailFolder.MAIL_PAGE_SIZE] at a time. */
     suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage>
 
     /**
@@ -134,7 +134,7 @@ enum class MailFolder(val wire: String) {
 
     companion object {
         /** The contract's default page size. */
-        const val PAGE_SIZE = 25
+        const val MAIL_PAGE_SIZE = 25
     }
 }
 

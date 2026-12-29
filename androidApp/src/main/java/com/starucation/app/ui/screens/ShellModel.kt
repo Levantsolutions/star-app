@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.PayModel
 import com.starucation.core.state.ChatModel
 import com.starucation.core.state.EventsModel
 import com.starucation.core.state.ExpensesModel

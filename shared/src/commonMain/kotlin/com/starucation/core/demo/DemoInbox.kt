@@ -31,7 +31,7 @@ internal class DemoInbox(
     override suspend fun inbox(folder: MailFolder, page: Int): ApiResult<MailPage> {
         if (page < 1) return ApiResult.Failed(ApiError.Invalid(null))
         val all = if (folder == MailFolder.INBOX) messages() else emptyList()
-        val size = MailFolder.PAGE_SIZE
+        val size = MailFolder.MAIL_PAGE_SIZE
         val items = all.drop((page - 1) * size).take(size)
         return ApiResult.Ok(MailPage(items, all.size, messages().count { it.unread }, page, size))
     }
