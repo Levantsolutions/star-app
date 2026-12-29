@@ -22,9 +22,12 @@ import json, os, sys
 ver = lambda s: [int(p) for p in s.replace("-", ".").split(".")]
 sdk = ver(os.environ["SDK"])
 devices = json.load(sys.stdin)["devices"]
-runtimes = sorted((k for k in devices if ".iOS-" in k and ver(k.rsplit(".iOS-", 1)[1]) <= sdk),
+runtimes = sorted((k for k in devices if ".iOS-" in k and ver(k.rsplit(".iOS-", 1)[1])[:2] <= sdk[:2]),
                   key=lambda k: ver(k.rsplit(".iOS-", 1)[1]))
-print(next(d["udid"] for k in reversed(runtimes) for d in devices[k] if d["name"].startswith("iPhone")))
+udid = next((d["udid"] for k in reversed(runtimes) for d in devices[k] if d["name"].startswith("iPhone")), None)
+if udid is None:
+    sys.exit("no iPhone simulator for the iOS " + os.environ["SDK"] + " SDK on this runner")
+print(udid)
 ')
 echo "Simulator: $udid (simulator SDK $sdk)"
 
