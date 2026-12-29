@@ -65,7 +65,9 @@ def decode(items):
     return [base64.b64decode(x).decode("ascii").lower() for x in items]
 
 
-DEPENDENCY_FILES = ("Podfile", "Podfile.lock", "Package.swift", "Package.resolved", "gradle.properties")
+# D-316: the Xcode project (its package references) and Carthage's files too.
+DEPENDENCY_FILES = ("Podfile", "Podfile.lock", "Package.swift", "Package.resolved", "gradle.properties", "project.pbxproj",
+                    "Cartfile", "Cartfile.resolved")
 DEPENDENCY_SUFFIXES = (".toml", ".gradle", ".gradle.kts", ".lockfile")
 
 

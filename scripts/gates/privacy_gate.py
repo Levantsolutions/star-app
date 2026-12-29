@@ -20,6 +20,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
+from palette_gate import swift_comments_blanked
+from child_safety_gate import code_only
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
@@ -83,7 +85,26 @@ GROUP_KEY = re.compile(r'''\bgroup\s*[:=]\s*(["'])([^"']+)\1''')
 NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
-LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
+# D-316: an Apple static library and a framework (a folder, so any file in one) too.
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib|a)$|\.(xc)?framework(/|$)", re.I)
+# D-316: code no gate reads fails closed: Objective-C, C, C++, Metal, JavaScript anywhere, and Swift outside iosApp/.
+UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|h|hh|hpp|metal|js)$", re.I)
+# D-316: no logging in the iOS app's own Swift (iosApp/ but its tests), read with comments blanked: every name that
+# writes to the system log, the console or a standard stream, as a bare name, so a reference (`let say = print`) is
+# read as a call is. `Swift.print` is read as `print`.
+SWIFT_LOGGING = re.compile(r"\b(print|debugPrint|dump|NSLog|NSLogv|os_log|os_signpost|Logger|OSLog|fputs|fprintf|printf|"
+                           r"puts|perror|stderr|stdout|STDERR_FILENO|STDOUT_FILENO)\b")
+SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
+# D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
+# Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"})
+SWIFT_IMPORT = re.compile(r"\bimport\b")
+SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
+# The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
+# os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
+# blanked (child_safety's reading), so a comment's "puts" is no call.
+KOTLIN_LOGGING = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
+NATIVE_LOGGING = re.compile(r"\b(NSLogv?|os_log\w*|printf|fprintf|puts|perror|fputs|stderr|stdout)\b")
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -992,6 +1013,27 @@ def library_file_problems(paths: list) -> list:
             if LIBRARY_FILE.search(r) and r != WRAPPER]
 
 
+def swift_problems(r: str, source: str) -> list:
+    """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
+    the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
+    code = swift_comments_blanked(source)
+    out = []
+    for m in SWIFT_IMPORT.finditer(code):
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        before = code[line_start:m.start()]
+        plain = SWIFT_IMPORT_PLAIN.match(code, m.start())
+        lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
+        if not (lead_ok and plain and plain.group(1) in SWIFT_IMPORTS):
+            line = code.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
+                       f"in its plain form: a module waits for a decision (D-316)")
+    if not r.startswith(SWIFT_TESTS):
+        for m in SWIFT_LOGGING.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: logging in app code: {m.group(1)} (no logs, so no pupil data in logs; D-316)")
+    return out
+
+
 def deny_hit(token: str, low: str, build: bool) -> bool:
     """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
     anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
@@ -1130,6 +1172,9 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if UNREAD_CODE.search(r) or path.suffix == ".swift" and not r.startswith("iosApp/"):
+            problems.append(f"{r}: code no gate reads (Objective-C, C, C++, Metal, JavaScript, or Swift outside iosApp/); "
+                            f"it waits for a decision that gives it rules (D-316)")
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(code_roots) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
@@ -1139,8 +1184,10 @@ def main() -> None:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
-                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
+                if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(code_only(source)):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+            if path.suffix == ".swift":
+                problems += swift_problems(r, source)
             for d in NOT_YET:
                 checked = low
                 for allowed_ref in PUSH_REFERENCES:

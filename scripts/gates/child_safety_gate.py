@@ -55,7 +55,10 @@ KNOWN_MODULES = {"androidApp", "shared"}
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
-                     r"System\.(out|err)\b|Timber\.)")
+                     r"System\.(out|err)\b|Timber\.)|"
+                     # D-316: Kotlin/Native's in iosMain, by name (a reference too): NSLog, os_log, platform.posix's
+                     # C standard streams.
+                     r"\b(?:NSLogv?|os_log\w*|printf|fprintf|puts|perror|fputs|stderr|stdout)\b")
 
 LOGGING_OVER_LINES = re.compile(r"\b(?:android\s*\.\s*util\s*\.\s*Log\b|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|"
                                 r"Timber\s*\.\s*\w|System\s*\.\s*(?:out|err)\b|\.\s*printStackTrace\s*\()")
@@ -586,7 +589,8 @@ SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|creat
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
-STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.")
+STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.|"
+                        r"(?:^|\.)(?:NSLogv?|os_log\w*|printf|fprintf|puts|perror|fputs|stderr|stdout)$")  # D-316
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
 # `Path.of` and `Path.*` only as java.nio.file's, as the alias check reads `Path` (D-271, L2: Compose's
