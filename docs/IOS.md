@@ -218,7 +218,7 @@ built and tested in its step (section 8) and then added to those two files.
 - Until then the iOS app works without push, as PROMPT.md 15 already allows ("Devices still register, and the app
   still works" applies once registration is approved).
 
-## 6. The gates and Swift (later steps; no gate changes in this PR)
+## 6. The gates and Swift (I4a is D-316; I4b and I4c later)
 
 Already ready for `iosApp/`: the scope reader (`common.py:237`, `:270`) and the palette gate's Swift reading (D-202,
 D-213). Each item below is its own later PR, before or with the first Swift file it would read.
@@ -228,13 +228,13 @@ D-213). Each item below is its own later PR, before or with the first Swift file
 | `name_gate.py` | Already reads every tracked text file; add Xcode file kinds it may treat as binary or skip (`.pbxproj`, `.xcstrings`, `.xcprivacy`, `.entitlements`, `.xcconfig`) and confirm none is skipped. |
 | `palette_gate.py` | Done for `.swift` (D-213). Add asset catalogue colour sets (`Contents.json` under `*.colorset`) and generated token files. |
 | `strings_gate.py` | Hard-coded text in SwiftUI (`Text("...")`, `Label`, `.accessibilityLabel("...")`, `Button("...")`); the generated iOS catalogue matches the Android XML key for key, Arabic six plurals, glossary rules on the iOS files too. |
-| `privacy_gate.py` | Reads `.swift` for tracking names already (`:1133`), but its logging check is Kotlin only (`:1141`): add `print(`, `debugPrint(`, `NSLog(`, `os_log(`, `Logger(`; Swift package and Xcode dependencies against `config/approved-dependencies.txt`; `Info.plist` usage keys against an allow-list; the privacy manifest; `GoogleService-Info.plist` is already a refused secret file. |
-| `no_ai_gate.py` | Reads `Package.swift`, `Package.resolved`, `Podfile` and Swift imports already (`:68`); add the Xcode project's package references. |
+| `privacy_gate.py` | Done in I4a (D-316): no logging in the app's Swift (all of `iosApp/` but `iosApp/StarAppTests/`), a closed Swift import list, Kotlin/Native's `NSLog`, `os_log` and `platform.posix` streams, and Objective-C, C, C++, Metal, JavaScript and Swift outside `iosApp/` failing as code no gate reads; `.a` and frameworks are library files. Later: Swift package and Xcode dependencies against `config/approved-dependencies.txt`; `Info.plist` usage keys against an allow-list; the privacy manifest; `GoogleService-Info.plist` is already a refused secret file. |
+| `no_ai_gate.py` | Reads `Package.swift`, `Package.resolved`, `Podfile` and Swift imports already; `project.pbxproj`, `Cartfile` and `Cartfile.resolved` are dependency files too (I4a, D-316). |
 | `manifest_gate.py` | An iOS twin: `Info.plist` with ATS defaults and no exceptions, no custom URL scheme (`CFBundleURLTypes`) carrying data, entitlements limited to Associated Domains (and push once approved), no `UIFileSharingEnabled` or document browser, the cover view called by the app's scene. |
-| `child_safety_gate.py` | Reads Kotlin only (its header). Swift forms of its rules 1 to 6: logging, notification content (`UNMutableNotificationContent` title and body), file names (`URL(fileURLWithPath:)`, `appendingPathComponent`), URL builders (`URLComponents`, `URLQueryItem`), error messages, and `CustomStringConvertible` on types holding a name. |
+| `child_safety_gate.py` | Reads Kotlin only (its header); reads Kotlin/Native's log calls and their imports in `iosMain` (I4a, D-316). Swift forms of its rules 1 to 6: logging, notification content (`UNMutableNotificationContent` title and body), file names (`URL(fileURLWithPath:)`, `appendingPathComponent`), URL builders (`URLComponents`, `URLQueryItem`), error messages, and `CustomStringConvertible` on types holding a name. |
 | `demo_gate.py` | Titled names in iOS screenshot tests (its D-178 rule) once they exist. |
 | `ci_gate.py` | Refuses a macOS runner today (`:98`, D-037). In I2 it allows exactly the one manual-only macOS job D-303 approves, with D-303's conditions checked, and still refuses any other. |
-| `osv_gate.py` | Today it scans only `releaseRuntimeClasspath` and `androidReleaseRuntimeClasspath`; once the iOS targets are on, also the iOS (Kotlin/Native) configurations in `shared/gradle.lockfile`, so `ktor-client-darwin` and the Native artifacts are scanned. Swift package versions, if any library is approved. |
+| `osv_gate.py` | Scans the device framework's `iosArm64CompileKlibraries` and `iosArm64ReleaseFrameworkExport` too, so `ktor-client-darwin` and the Native artifacts are scanned, and fails when a shipped configuration is not locked (I4a, D-316). Later: Swift package versions, if any library is approved. |
 
 ## 7. Build and test route
 
@@ -273,7 +273,7 @@ Failed (HANDOFF "Report for each PR").
   for review; D-304 lists the limits.
 - **I3** (in parts; I3a is D-306: `Tab` and `ShellNav`, `minAppVersion.ios`, and `ci.sh`'s review notices; I3b is D-307: `Load`, `keepsScreen` and the five state holders with no platform call; I3c is D-308: the platform seams for secure random bytes, SHA-256 and ISO instants; I3d is D-309: the school clock seam; I3e is D-310: the ten state holders with no platform call; I3f is D-311: `PayModel`, with iOS's own second reading of the checkout URL and one shared table of addresses, reviewed on its own (T3); I3g is D-312: `ShellModel`; I3h is D-313: the session contracts (T3); I3i is D-314: `AppViewModel`'s state machine as the shared `AppModel` (T3); I3j is D-315: a two-step step only on its own screen (T3)) Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
-- **I4** Gates learn Swift (section 6), before the first screen.
+- **I4** Gates learn Swift (section 6), before the first screen: I4a is D-316 (Swift logging and imports, Kotlin/Native logging, unread code kinds, the device framework's lock); I4b pins the Xcode project; I4c comes with the first screen.
 - **I5** Platform layer: Keychain store, encrypted files, Darwin transport, CryptoKit verifier with Tink's vectors,
   cover view, app lock with LocalAuthentication.
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes).
