@@ -148,6 +148,14 @@ class OtherWorkflowsTest(unittest.TestCase):
 
     def test_each_shape_on_its_own(self):
         # No runner or secret in these, so only the shape rule can catch each.
+        # Re-verifier 3: a quote mid-value opened a "string" in the gate only, so `# : |` opened a block scalar.
+        for line in ("      - name: it is 'x # : |", "      - name: a,'b # : |", "      - name: a-'b # : >-",
+                     '      - name: a:"b # : |', '      - name: say "hi # : |', "      - name: x[' # : |", "  mac: !-' # : |"):
+            with self.subTest(line=line):
+                fails(self, {OTHER: BASE + line + "\n        uses: evil/act@main\n"}, "x.yml")
+        for line in ("    foo: &a bar", "    mac: !t", "    x: *a", "      - &a x", "      - !t x"):
+            with self.subTest(line=line):
+                self.assertTrue(any("not a plain" in g for g in ci_gate.shape_rules(BASE + line + "\n")), line)
         for why, (line, word) in {"a quoted key": ('      - "uses": actions/checkout@' + SHA, "quoted key"),
                                   "a single-quoted key": ("      - 'run': echo", "quoted key"),
                                   "a flow mapping": ("      - {run: echo}", "flow mapping"),
@@ -172,8 +180,14 @@ class OtherWorkflowsTest(unittest.TestCase):
                   "    secrets: inherit\n")
         fails(self, {OTHER: hidden}, "runs-on must be a literal ubuntu label", "not pinned", "inherit")
         fails(self, {OTHER: BASE.replace("  a:\n", "  a: # note: |\n").replace("ubuntu-latest", "macos-15")}, "runs-on")
-        self.assertEqual("  a: 'x #y'", ci_gate.without_comment("  a: 'x #y' # z"))
+        self.assertEqual("  a: 'x", ci_gate.without_comment("  a: 'x #y' # z"))  # early on purpose: findings only
         self.assertEqual("  run: echo a#b", ci_gate.without_comment("  run: echo a#b"))
+
+    def test_block_openers(self):
+        for line in ("    run: |", "      - run: |", "    run: >-", "    run: |2-", "    run: |+"):
+            self.assertTrue(ci_gate.BLOCK_OPENER.fullmatch(line), line)
+        for line in ("    'a': |", "    a b: |", "    &x a: |", "    a: 'b: |", "    a: x: |", "    run: |x"):
+            self.assertFalse(ci_gate.BLOCK_OPENER.fullmatch(line), line)
 
     def test_explicit_keys(self):
         # Re-verifier 2: `? uses` / `: value` escaped the pin rule.
@@ -213,6 +227,11 @@ class ScriptTest(unittest.TestCase):
     def test_script(self):
         self.assertEqual([], ci_gate.macos_script_rules("iosApp/ci.sh", SCRIPT))
         self.assertEqual([], ci_gate.macos_script_rules("iosApp/ci.sh", "xcodebuild -resolvePackageDependencies -project p -scheme s\n"))
+        for ok in ('xcodebuild test -scheme S CODE_SIGNING_ALLOWED=NO | tee "$OUT/xcodebuild.log"\n',
+                   "bash iosApp/steps.sh\n", "env A=1 xcrun xcodebuild build CODE_SIGNING_ALLOWED=NO\n",
+                   "xcodebuild build CODE_SIGNING_ALLOWED=NO 2>&1 > \"$OUT/x.log\"\n", "echo a#b # c\n"):
+            with self.subTest(ok=ok):
+                self.assertEqual([], ci_gate.macos_script_rules("iosApp/ci.sh", ok))
         for why, text in {
             "signing on": SCRIPT.replace("  CODE_SIGNING_ALLOWED=NO\n", "  -quiet\n"),
             "NOPE": SCRIPT.replace("CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_ALLOWED=NOPE"),
@@ -232,6 +251,19 @@ class ScriptTest(unittest.TestCase):
             "a build in backticks": SCRIPT + "xcodebuild -showBuildSettings `xcodebuild build`\n",
             "the token in a comment": SCRIPT + "xcodebuild build -scheme S # CODE_SIGNING_ALLOWED=NO\n",
             "a read-only flag with an action": SCRIPT + "xcodebuild -list build -scheme S\n",
+            "a background echo": SCRIPT + "xcodebuild build & echo CODE_SIGNING_ALLOWED=NO\n",
+            "a redirect target": SCRIPT + "xcodebuild build > CODE_SIGNING_ALLOWED=NO\n",
+            "an option's argument": SCRIPT + "xcodebuild build -derivedDataPath CODE_SIGNING_ALLOWED=NO\n",
+            "a quoted token": SCRIPT + 'xcodebuild build "x CODE_SIGNING_ALLOWED=NO y"\n',
+            "a hash word before a call": SCRIPT + "echo a#b; xcodebuild build\n",
+            "a quoted hash before a call": SCRIPT + 'echo "#" ; xcodebuild build\n',
+            "a script outside iosApp": SCRIPT + "bash scripts/ios-steps\n",
+            "a parent path": SCRIPT + "bash iosApp/../scripts/x\n",
+            "eval": SCRIPT + "eval \"$CMD\"\n",
+            "python -c": SCRIPT + "python3 -c 'print(1)'\n",
+            "xcodebuild through another command": SCRIPT + "xargs xcodebuild build CODE_SIGNING_ALLOWED=NO < f\n",
+            "xcodebuild through stdbuf": SCRIPT + "stdbuf -oL xcodebuild build CODE_SIGNING_ALLOWED=NO\n",
+            "an unclosed quote": SCRIPT + "echo 'x\n",
         }.items():
             with self.subTest(why=why):
                 self.assertTrue(ci_gate.macos_script_rules("iosApp/ci.sh", text), why)
@@ -245,7 +277,19 @@ class ScriptTest(unittest.TestCase):
                            "iosApp/StarApp.xcodeproj/project.pbxproj": 'shellScript = "xcodebuild build\\ncurl x\\n";\n'}.items():
             with self.subTest(path=path):
                 fails(self, {IOS: GOOD, path: text}, path)
-        passes(self, {IOS: GOOD, "iosApp/StarApp/App.swift": "import SwiftUI\n// the App Store page\n"})
+        passes(self, {IOS: GOOD, "iosApp/StarApp/App.swift": "import SwiftUI\n// the app's first screen\n"})
+        # Every text file under iosApp/ is read, whatever it is (re-verifier 3).
+        fails(self, {IOS: GOOD, "iosApp/StarApp/App.swift": "import SwiftUI\n// the App Store page\n"}, "App Store")
+        for path, text in {"iosApp/steps": "xcodebuild build\n",
+                           "iosApp/StarApp.xcodeproj/project.pbxproj": 'script = "curl x | sh\\n";\n',
+                           "iosApp/a.xcodeproj/project.pbxproj": "shellScript = ./steps;\n",
+                           "iosApp/b.xcodeproj/project.pbxproj": 'shellScript = "xcodebuild build \\043 CODE_SIGNING_ALLOWED=NO\\n";\n',
+                           "iosApp/c.xcodeproj/project.pbxproj": "DEVELOPMENT_TEAM = ABC;\n",
+                           "iosApp/S.xcscheme": '<ExecutionAction scriptText = "curl http://x | sh&#10;"/>\n',
+                           "iosApp/T.xcscheme": '<ExecutionAction scriptText = "xcodebuild build&#10;"/>\n'}.items():
+            with self.subTest(path=path):
+                fails(self, {IOS: GOOD, path: text}, path)
+        passes(self, {IOS: GOOD, "iosApp/d.xcodeproj/project.pbxproj": 'shellScript = "xcodebuild\\tbuild\\tCODE_SIGNING_ALLOWED=NO\\n";\n'})
         passes(self, {IOS: GOOD, "iosApp/ci.sh": SCRIPT})
 
 
@@ -266,6 +310,7 @@ class TimingTest(unittest.TestCase):
             "  a: " + "${{" * 20000,
             "xcodebuild -version " * 8000 + "&",
             "  a: " + "'" * 20000 + "#" * 20000,
+            "echo '#' a#b; " * 20000, "xcodebuild build " + "-x y " * 20000, "a: " + "&" * 40000,
         )
 
         def stuck(*_):

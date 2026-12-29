@@ -267,7 +267,9 @@ Failed (HANDOFF "Report for each PR").
   iOS targets, `iosMain`, the Darwin dependency, the lockfiles and `iosApp/` with `iosApp/ci.sh`, merged only after
   the liaison's run of the job on its branch is green.
   `ios.yml` and every script under `iosApp/` are read on their whole text, comments too (D-304): no comment there may
-  name a forbidden word (a secret, signing, an archive, a store upload, a download tool).
+  name a forbidden word (a secret, signing, an archive, a store upload, a download tool). Every text file under
+  `iosApp/` is read so, Swift included. An iosApp script runs other files only from `iosApp/`, and passes
+  `CODE_SIGNING_ALLOWED=NO` to each xcodebuild build or test as a word of its own (right after the action, or last).
 - **I3** Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
 - **I4** Gates learn Swift (section 6), before the first screen.

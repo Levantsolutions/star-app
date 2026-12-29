@@ -19,9 +19,12 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
   them but a read-only one builds with `CODE_SIGNING_ALLOWED=NO`.
 Plain text checks, standard library only.
 """
+import html
 import re
+import shlex
 
-from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files
+from common import ROOT, finish, read_bytes, read_text, rel, text_or_problem, tracked_files
+from name_gate import BINARY_SUFFIXES
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -106,10 +109,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 """
-BLOCK_OPENER = re.compile(r":[ \t]+[|>](?:[1-9][+-]?|[+-][1-9]?)?$")
+# A block scalar opens only on a plain `key: |` line (its comment cut at the first ` #`): no quote, flow form, anchor or
+# tag on it, so no crafted value can make the gate skip lines YAML reads as keys (D-304 re-verifiers 1 and 3).
+BLOCK_OPENER = re.compile(r"[ \t]*(?:-[ \t]+)?[A-Za-z0-9_][A-Za-z0-9_.-]*:[ \t]+[|>](?:[1-9][+-]?|[+-][1-9]?)?")
 # A structure line is a plain key (`key:` or `- key:`) or a plain sequence item; anything else, an explicit key
 # (`? key`), an alias, anchor or tag, a quoted or flow form, fails (D-304 re-verifier 2).
-PLAIN_LINE = re.compile(r"[ \t]*(?:-[ \t]+)?(?:[A-Za-z0-9_][A-Za-z0-9_.-]*:(?:[ \t]|$)|[A-Za-z0-9_$~./(][^\n]*)")
+# A key's value and a sequence item may not start with an anchor, tag, alias, block or directive indicator.
+PLAIN_LINE = re.compile(r"[ \t]*(?:-[ \t]+)?(?:[A-Za-z0-9_][A-Za-z0-9_.-]*:(?:[ \t]+(?![&!*|>?%@`])[^\n]*)?|"
+                        r"(?![&!*|>?%@`#\-])[^\s:](?:(?!:[ \t]|:$)[^\n])*)")
 MACOS_RUNS_ON = re.compile(r"    runs-on: macos-\d+")
 PIN_NOTE = re.compile(r"^([ \t]*(?:-[ \t]+)?uses: \S+@[0-9a-f]{40}) # v\d+(?:\.\d+)*$")
 # Anything that signs, reads a secret or token, uploads a build or downloads code (D-303), without regard to case.
@@ -122,13 +129,6 @@ NO_SIGN_OR_UPLOAD = re.compile(
     r"\bwget\b|github-script|cache-disabled|\binherit\b",
     re.I)
 PINNED_USE = re.compile(r"^[^\s@]+@[0-9a-f]{40}$")
-# Script lines that run the app's build: each must build without signing (D-303). Read-only calls are not builds.
-XCODEBUILD = re.compile(r"\bxcodebuild\b")
-XCODEBUILD_READ_ONLY = re.compile(r"[ \t]*xcodebuild[ \t]+-(?:version|list|showsdks|showdestinations|showBuildSettings|"
-                                  r"resolvePackageDependencies)\b")
-XCODEBUILD_ACTION = re.compile(r"(?:^|[ \t])(?:build|build-for-testing|test|test-without-building|archive|analyze|install|"
-                               r"installsrc|docbuild)(?=[ \t]|$)")
-NO_SIGNING = re.compile(r"(?:^|[ \t])CODE_SIGNING_ALLOWED=NO(?=[ \t]|$)")
 # Outside ios.yml a job runs on a literal Linux label only, so no input, variable or expression can pick macOS (D-303).
 LINUX_RUNS_ON = re.compile(r"[ \t]+runs-on: ubuntu-(?:latest|\d+(?:\.\d+)?)")
 
@@ -151,7 +151,7 @@ def structure_lines(text: str) -> list[tuple[int, str]]:
         out.append((n, line))
         # A block scalar opens only when the indicator is the whole value, its trailing comment cut first, so a
         # comment ending in `: |` opens nothing (D-304 re-verifier 1).
-        if BLOCK_OPENER.search(without_comment(line)):
+        if BLOCK_OPENER.fullmatch(without_comment(line)):
             block = indent
     return out
 
@@ -169,17 +169,9 @@ def without_expressions(line: str) -> str:
 
 
 def without_comment(line: str) -> str:
-    """[line] up to a YAML comment: a `#` at the start or after a blank, outside quotes."""
-    quote = None
-    for i, c in enumerate(line):
-        if quote:
-            if c == quote:
-                quote = None
-        elif c in "\"'" and (i == 0 or line[i - 1] in " \t:-[{,"):
-            quote = c
-        elif c == "#" and (i == 0 or line[i - 1] in " \t"):
-            return line[:i].rstrip(" \t")
-    return line.rstrip(" \t")
+    """[line] cut at its first `#` at the start or after a blank, quotes not read: a `#` inside a quoted value cuts too
+    early, which can only add findings (D-304 re-verifier 3: quote tracking opened quotes YAML does not)."""
+    return re.split(r"(?:^|[ \t])#", line, maxsplit=1)[0].rstrip(" \t")
 
 
 def pin_rules(text: str) -> list[str]:
@@ -206,7 +198,7 @@ def shape_rules(text: str) -> list[str]:
         out.append("a character outside ASCII: YAML and the shell read some as text where Python strips them (D-304)")
     for n, line in structure_lines(text):
         bare = without_expressions(line)
-        if not PLAIN_LINE.fullmatch(without_comment(line)):
+        if not PLAIN_LINE.fullmatch(without_comment(line)) and not BLOCK_OPENER.fullmatch(without_comment(line)):
             out.append(f"line {n}: not a plain `key:` or sequence item (an explicit key, alias, anchor, tag, quoted or "
                        f"flow form); write it plainly (D-304)")
         if re.match(r"^[ \t]*(?:-[ \t]*)?[\"']", line):
@@ -274,43 +266,128 @@ def macos_rules(text: str) -> list[str]:
     return out
 
 
-def ios_script_kind(path) -> str | None:
-    """What under iosApp/ the macOS job may run (D-304 re-verifier 4): a shell script (`.sh`, `.bash`, `.zsh`, or a
-    shebang naming a shell), another script (`.py`, `.rb`, `.pl`, `.swift` with a shebang, or any other shebang), an
-    Xcode project (its build phase scripts), or none."""
-    if path.name == "project.pbxproj":
-        return "project"
-    if path.suffix in (".sh", ".bash", ".zsh"):
-        return "shell"
-    if path.suffix in (".py", ".rb", ".pl"):
-        return "other"
-    try:
-        head = path.read_bytes()[:64]
-    except OSError:
-        return "other"  # fail closed: read it
-    if head.startswith(b"#!"):
-        return "shell" if re.match(rb"#![^\n]*\b(?:sh|bash|zsh)\b", head) else "other"
-    return None
+# Prefixes that run the next word as the command; and commands that run a file or text given to them, which under
+# iosApp/ may only name a file under iosApp/ (so every script the job runs is one this gate reads).
+COMMAND_PREFIXES = {"env", "time", "command", "nohup", "xcrun", "exec", "nice", "caffeinate"}
+RUNNERS = re.compile(r"(?:.*/)?(?:bash|sh|zsh|dash|ksh|source|\.|python\d*(?:\.\d+)?|ruby|perl|node|osascript|swift|eval|"
+                     r"xargs|sudo|timeout)")
+READ_ONLY = {"-version", "-list", "-showsdks", "-showdestinations", "-showBuildSettings", "-resolvePackageDependencies"}
+ACTIONS = {"build", "build-for-testing", "test", "test-without-building", "archive", "analyze", "install", "installsrc",
+           "docbuild", "clean"}
+SEPARATORS = {";", "&", "|", "&&", "||", "(", ")", "\n", ";;", "|&"}
+REDIRECTS = {">", "<", ">>", "<<", "<<<", ">&", "<&", "&>", ">|"}
+
+
+def shell_commands(text: str) -> list[list[str]]:
+    """[text]'s commands as shell words, read as bash would split them: continued lines joined, quotes kept on the
+    words (non-POSIX shlex, so `a#b` stays a word), a `#` starting an unquoted word ending the line, `;`, `&`, `|`,
+    `(`, `)` and line ends separating commands, and a redirect's target dropped from its command. Raises ValueError on an
+    unclosed quote."""
+    lexer = shlex.shlex(re.sub(r"\\\n", " ", text), posix=False, punctuation_chars="();<>|&\n")
+    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+    commands, current, comment, redirect = [], [], False, False
+    for word in lexer:
+        if word == "\n" or (word in SEPARATORS and not comment):
+            if current:
+                commands.append(current)
+            current, comment, redirect = [], False, False
+        elif comment:
+            continue
+        elif word.startswith("#"):
+            comment = True
+        elif word in REDIRECTS or re.fullmatch(r"\d*[<>][>&|]?", word):
+            redirect = True
+        elif redirect:
+            redirect = False
+        else:
+            current.append(word)
+    if current:
+        commands.append(current)
+    return commands
 
 
 def macos_script_rules(name: str, text: str) -> list[str]:
-    """iosApp/*.sh, which the macOS job runs: no signing, secret, upload or download, read on the whole text (comments
-    too), and every xcodebuild call but a read-only one builds with CODE_SIGNING_ALLOWED=NO (D-303)."""
+    """A script under iosApp/, which the macOS job may run: no signing, secret, upload or download word on its whole
+    text (comments too); every file it runs through a shell or interpreter is under iosApp/; and every xcodebuild call
+    but a read-only one passes CODE_SIGNING_ALLOWED=NO as a build setting of its own: a word by itself, not quoted, not
+    an option's argument, not a redirect's target, in the same command (D-303, D-304)."""
     out = [f"{name}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
            for m in NO_SIGN_OR_UPLOAD.finditer(text)]
-    joined = re.sub(r"\\\n", " ", text)  # a call continued over lines is one call
-    for line in joined.splitlines():
-        for call in re.split(r"(?:&&|\|\||;|\|)", line):
-            call = re.split(r"(?:^|[ \t])#", call, maxsplit=1)[0]  # the token in a shell comment counts for nothing
-            if not XCODEBUILD.search(call):
-                continue
-            if "$(" in call or "`" in call:
-                out.append(f"{name}: an xcodebuild call with a command substitution (D-303): '{call.strip()[:80]}'")
-            elif XCODEBUILD_READ_ONLY.match(call) and not XCODEBUILD_ACTION.search(call):
-                continue
-            elif not NO_SIGNING.search(call):
-                out.append(f"{name}: every xcodebuild call builds with CODE_SIGNING_ALLOWED=NO (D-303): '{call.strip()[:80]}'")
+    try:
+        commands = shell_commands(text)
+    except ValueError:
+        return out + [f"{name}: an unclosed quote; the gate cannot read its commands (D-304)"]
+    for words in commands:
+        at = 0
+        while at < len(words) and (re.match(r"[A-Za-z_][A-Za-z0-9_]*=", words[at]) or words[at] in COMMAND_PREFIXES):
+            at += 1
+        command, args = (words[at], words[at + 1:]) if at < len(words) else ("", [])
+        shown = " ".join(words)[:80]
+        if any("`" in w or "$(" in w for w in words) and any("xcodebuild" in w for w in words):
+            out.append(f"{name}: an xcodebuild call with a command substitution (D-303): '{shown}'")
+            continue
+        if RUNNERS.fullmatch(command):
+            target = args[0].strip("\"'") if args else ""
+            if command.endswith("eval") or not target.startswith("iosApp/") or ".." in target:
+                out.append(f"{name}: runs '{command}' on something outside iosApp/, which this gate does not read (D-304): '{shown}'")
+            continue
+        if not any(re.fullmatch(r"[\"']?(?:.*/)?xcodebuild[\"']?", w) for w in words):
+            continue
+        if not re.fullmatch(r"(?:.*/)?xcodebuild", command):
+            out.append(f"{name}: xcodebuild run through another command (D-304): '{shown}'")
+            continue
+        if args and args[0] in READ_ONLY and not ACTIONS.intersection(args):
+            continue
+        settings = [i for i, w in enumerate(args) if w == "CODE_SIGNING_ALLOWED=NO" and (i == 0 or not args[i - 1].startswith("-"))]
+        if not settings:
+            out.append(f"{name}: every xcodebuild call builds with CODE_SIGNING_ALLOWED=NO as a setting of its own, "
+                       f"not an option's argument (D-303): '{shown}'")
     return out
+
+
+def plist_scripts(text: str) -> tuple[list[str], list[str]]:
+    """The build phase and build rule scripts of a project.pbxproj (`shellScript` and `script`), decoded; and the
+    problems: an unquoted script, or an escape other than \\n, \\t, \\" and \\\\ (an octal one can hide a `#`)."""
+    scripts, problems = [], []
+    for m in re.finditer(r"\b(?:shellScript|script)[ \t]*=[ \t]*(\"(?:[^\"\\]|\\.)*\"|[^\s;]*)", text):
+        value = m.group(1)
+        if not value.startswith('"'):
+            problems.append(f"an unquoted script value '{value[:40]}' (D-304)")
+            continue
+        body = value[1:-1]
+        if re.search(r"\\[^nt\"\\]", body):
+            problems.append("a script with an escape other than \\n, \\t, \\\" or \\\\ (D-304)")
+        scripts.append(re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e.group(1), e.group(1)), body))
+    return scripts, problems
+
+
+def ios_file_rules(path, r: str, problems: list) -> list[str]:
+    """Every tracked text file under iosApp/ (D-304 re-verifier 3): the whole text against NO_SIGN_OR_UPLOAD (so no
+    file there may sign, upload or name a secret, whatever it is), and the shell rules on what the macOS job can run:
+    scripts by suffix or shebang, and any file without a suffix (fail closed); the Xcode project's build phase and rule
+    scripts; and scheme pre- and post-actions."""
+    if path.suffix.lower() in BINARY_SUFFIXES:
+        return []
+    text = text_or_problem(path, problems)
+    if path.name == "project.pbxproj":
+        scripts, found = plist_scripts(text)
+        out = [f"{r}: {p}" for p in found]
+        out += [f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
+                for m in NO_SIGN_OR_UPLOAD.finditer(text)]
+        for s in scripts:
+            out += macos_script_rules(f"{r} (build phase script)", s)
+        return out
+    if path.suffix == ".xcscheme":
+        out = [f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
+               for m in NO_SIGN_OR_UPLOAD.finditer(text)]
+        for m in re.finditer(r'scriptText\s*=\s*"([^"]*)"', text):
+            out += macos_script_rules(f"{r} (scheme action)", html.unescape(m.group(1)))
+        return out
+    head = (read_bytes(path) or b"")[:64]
+    if path.suffix in (".sh", ".bash", ".zsh", "") or re.match(rb"#![^\n]*\b(?:sh|bash|zsh)\b", head):
+        return macos_script_rules(r, text)
+    return [f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
+            for m in NO_SIGN_OR_UPLOAD.finditer(text)]
 
 
 ALLOWED_PUSH_LINES = {
@@ -394,16 +471,7 @@ def main() -> None:
     for path in tracked_files():
         r = rel(path)
         if r.startswith("iosApp/"):
-            kind = ios_script_kind(path)
-            if kind == "shell":
-                problems.extend(macos_script_rules(r, text_or_problem(path, problems)))
-            elif kind == "other":
-                problems.extend(f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)"
-                                for m in NO_SIGN_OR_UPLOAD.finditer(text_or_problem(path, problems)))
-            elif kind == "project":
-                for m in re.finditer(r'shellScript = "((?:[^"\\]|\\.)*)"', text_or_problem(path, problems)):
-                    script = m.group(1).replace("\\n", "\n").replace('\\"', '"')
-                    problems.extend(macos_script_rules(f"{r} (build phase script)", script))
+            problems.extend(ios_file_rules(path, r, problems))
     finish("CI gate", problems)
 
 
