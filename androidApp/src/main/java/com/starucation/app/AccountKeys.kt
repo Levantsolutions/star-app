@@ -2,6 +2,7 @@ package com.starucation.app
 
 import android.content.SharedPreferences
 import com.starucation.app.ui.displaySizeKey
+import com.starucation.core.session.AccountKeyHashes
 import com.starucation.core.session.AccountScope
 import com.starucation.core.session.SchoolSession
 import kotlin.concurrent.withLock
@@ -34,7 +35,7 @@ internal object AccountKeys {
      * A one-way key for the account of [person] ([AccountScope.person]): its display size's key, which its last child's
      * key extends. Held in memory to match a refusal to its account without keeping an id (D-208).
      */
-    fun account(person: String): String = displaySizeKey("user:$person")
+    fun account(person: String): String = AccountKeyHashes.account(person) // shared since I3h (D-313)
 
     /**
      * Every last-child entry goes: when nothing can tell whose they are (the lock's key gone, "Sign in again instead",
@@ -47,19 +48,14 @@ internal object AccountKeys {
     }
 
     /** The lock choice's owner (D-157): a one-way hash of the account, by school and id once the answer carries it. */
-    fun lockOwner(s: SchoolSession): String = ownerHash("lock:" + AccountScope.owner(s))
+    fun lockOwner(s: SchoolSession): String = AccountKeyHashes.lockOwner(s)
 
     /** The lock choice's owner before D-199: the same text as [lockOwner] while the answer had no school. */
-    fun earlierLockOwner(s: SchoolSession): String = ownerHash("lock:" + AccountScope.earlierOwner(s))
-
-    private fun ownerHash(text: String): String =
-        java.security.MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray())
-            .take(OWNER_BYTES).joinToString("") { "%02x".format(it) }
+    fun earlierLockOwner(s: SchoolSession): String = AccountKeyHashes.earlierLockOwner(s)
 
     private const val CHILD = ".child"
     /** [displaySizeKey]'s prefix. */
     private const val DISPLAY = "displaySize."
-    private const val OWNER_BYTES = 16
 }
 
 /**

@@ -38,7 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.starucation.app.R
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.components.BrandLockup
 import com.starucation.app.ui.components.FormScreen
 import com.starucation.app.ui.components.Notice

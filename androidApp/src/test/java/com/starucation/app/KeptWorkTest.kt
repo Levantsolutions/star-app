@@ -1,13 +1,13 @@
 package com.starucation.app
 
-import com.starucation.app.ui.screens.KeptForAccount
-import com.starucation.app.ui.screens.KeptHolder
-import com.starucation.app.ui.screens.KeptWork
+import com.starucation.core.state.KeptForAccount
+import com.starucation.core.state.KeptHolder
+import com.starucation.core.state.KeptWork
 import com.starucation.core.state.NewDraft
 import com.starucation.core.state.ShellModel
-import com.starucation.app.ui.screens.WorkKeeping
-import com.starucation.app.ui.screens.keep
-import com.starucation.app.ui.screens.restore
+import com.starucation.core.state.WorkKeeping
+import com.starucation.core.state.keep
+import com.starucation.core.state.restore
 import com.starucation.core.capability.KillSwitches
 import com.starucation.core.capability.Module
 import com.starucation.core.data.MailContact

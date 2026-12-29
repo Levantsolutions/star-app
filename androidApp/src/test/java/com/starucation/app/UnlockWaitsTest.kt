@@ -1,6 +1,6 @@
 package com.starucation.app
 
-import com.starucation.app.ui.UnlockWaits
+import com.starucation.core.state.UnlockWaits
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin

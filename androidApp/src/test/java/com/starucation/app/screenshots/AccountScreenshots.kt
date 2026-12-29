@@ -3,7 +3,7 @@ package com.starucation.app.screenshots
 import com.starucation.app.StarTestRunner
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.AccountActions
 import com.starucation.app.ui.screens.AccountContent
 import com.starucation.app.ui.screens.ChallengeEndedContent

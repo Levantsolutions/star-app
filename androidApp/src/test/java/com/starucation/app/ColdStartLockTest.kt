@@ -2,7 +2,7 @@ package com.starucation.app
 
 import android.app.Application
 import com.starucation.app.platform.SecureStore
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.core.data.SchoolDataSource
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me

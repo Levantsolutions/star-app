@@ -1,6 +1,6 @@
 package com.starucation.app
 
-import com.starucation.app.ui.Refusals
+import com.starucation.core.session.Refusals
 import com.starucation.core.host.ApiHost
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role

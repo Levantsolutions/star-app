@@ -15,7 +15,7 @@ import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.core.model.Me
 import com.starucation.core.model.Role
 import com.starucation.core.session.SchoolSession

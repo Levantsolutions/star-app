@@ -1,5 +1,7 @@
 package com.starucation.app
 
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.SessionEnd
 import android.app.Application
 import android.content.Context
 import android.os.Looper
@@ -11,8 +13,8 @@ import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Refusals
-import com.starucation.app.ui.Screen
+import com.starucation.core.session.Refusals
+import com.starucation.core.state.Screen
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.host.ApiHost

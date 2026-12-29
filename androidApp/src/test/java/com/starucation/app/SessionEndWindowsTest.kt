@@ -1,5 +1,7 @@
 package com.starucation.app
 
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.SessionEnd
 import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
@@ -11,10 +13,10 @@ import com.google.crypto.tink.aead.AeadConfig
 import com.starucation.app.platform.SecureStore
 import com.starucation.app.platform.SoftKeys
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Refusals
-import com.starucation.app.ui.Screen
+import com.starucation.core.session.Refusals
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.ConcernDraft
-import com.starucation.app.ui.screens.KeptWork
+import com.starucation.core.state.KeptWork
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.host.ApiHost
@@ -503,7 +505,7 @@ class SessionEndWindowsTest {
         g.saveSession(real(g, "token-1"))
         assertTrue(g.sessionLock.sealsSession(), "sealed, the key open")
         val hooked = Hooked(g)
-        hooked.duringRead = { g.sessionLock.closeLock(); g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1")) }
+        hooked.duringRead = { g.sessionLock.closeLock(); g.sessionLock.forgetLockedAccount(com.starucation.core.session.Refusals.tokenKey("token-1")) }
         val io = HeldIo()
         val m = AppViewModel(app, hooked, io)
         val seen = mutableListOf<Screen>()
@@ -551,7 +553,7 @@ class SessionEndWindowsTest {
         val g = graph()
         g.saveSession(real(g, "token-1"))
         val hooked = Hooked(g)
-        hooked.duringRead = { g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1")) }
+        hooked.duringRead = { g.sessionLock.forgetLockedAccount(com.starucation.core.session.Refusals.tokenKey("token-1")) }
         val io = HeldIo()
         val m = AppViewModel(app, hooked, io)
         val seen = mutableListOf<Screen>()
@@ -639,7 +641,7 @@ class SessionEndWindowsTest {
         graph().saveSession(real(graph(), "token-1"))
         val g = graph() // the next process: nothing counted yet
         val read = real(g, "token-1") // what the read decrypted
-        g.sessionLock.forgetLockedAccount(com.starucation.app.ui.Refusals.tokenKey("token-1"))
+        g.sessionLock.forgetLockedAccount(com.starucation.core.session.Refusals.tokenKey("token-1"))
         g.offlineStore(read).write("today", "made-up")
         assertNull(store("offline").read("owner"), "the offline copy is not claimed")
         g.checkoutMemory(read).save("made-up")

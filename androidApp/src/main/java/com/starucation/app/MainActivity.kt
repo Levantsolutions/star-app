@@ -44,7 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import com.starucation.app.ui.AppViewModel
 import com.starucation.app.ui.rememberDisplaySize
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.ChallengeEndedScreen
 import com.starucation.app.ui.screens.AppearanceChoice
 import com.starucation.core.state.ChildMemory
@@ -62,8 +62,8 @@ import com.starucation.core.state.ShellMemory
 import com.starucation.app.ui.components.SecureWindow
 import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
-import com.starucation.app.ui.screens.keep
-import com.starucation.app.ui.screens.restore
+import com.starucation.core.state.keep
+import com.starucation.core.state.restore
 import com.starucation.app.ui.screens.SignInScreen
 import com.starucation.app.ui.screens.TwoStepScreen
 import com.starucation.app.ui.screens.SetUpTwoStepScreen
@@ -83,7 +83,7 @@ import java.util.Locale
 import com.starucation.app.ui.AppLanguage
 import com.starucation.app.ui.InLanguage
 import com.starucation.app.ui.demoLanguage
-import com.starucation.app.ui.demoSchool
+import com.starucation.core.state.demoSchool
 import com.starucation.app.ui.screens.LanguageChoice
 
 /**

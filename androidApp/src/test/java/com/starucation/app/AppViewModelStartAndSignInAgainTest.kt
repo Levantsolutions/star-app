@@ -1,11 +1,14 @@
 package com.starucation.app
 
+import com.starucation.core.session.AccountRefusals
+import com.starucation.core.session.AppServices
+import com.starucation.core.session.SchoolLearning
 import android.app.Application
 import android.os.Looper
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Screen
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.ConcernDraft
-import com.starucation.app.ui.screens.KeptWork
+import com.starucation.core.state.KeptWork
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.capability.Module

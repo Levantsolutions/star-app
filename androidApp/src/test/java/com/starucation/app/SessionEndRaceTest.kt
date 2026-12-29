@@ -1,11 +1,13 @@
 package com.starucation.app
 
+import com.starucation.core.session.LockedSession
+import com.starucation.core.session.SessionEnd
 import android.app.Application
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Refusals
-import com.starucation.app.ui.Screen
+import com.starucation.core.session.Refusals
+import com.starucation.core.state.Screen
 import com.starucation.core.api.MobileApi
 import com.starucation.core.api.Refusal
 import com.starucation.core.host.ApiHost

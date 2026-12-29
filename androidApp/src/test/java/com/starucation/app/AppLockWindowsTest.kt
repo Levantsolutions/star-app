@@ -3,8 +3,8 @@ package com.starucation.app
 import android.app.Application
 import android.os.Looper
 import com.starucation.app.ui.AppViewModel
-import com.starucation.app.ui.Refusals
-import com.starucation.app.ui.Screen
+import com.starucation.core.session.Refusals
+import com.starucation.core.state.Screen
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.core.api.MobileApi
 import com.starucation.core.host.ApiHost
@@ -477,7 +477,7 @@ class AppLockWindowsTest {
 
     /** What the read itself held, so its drop is seen: kept work, the recovery hint and the concern (review TA-3). */
     private fun holdWork(m: AppViewModel) {
-        m.kept.keepFor(session, com.starucation.app.ui.screens.KeptWork(chatDraft = "made-up"))
+        m.kept.keepFor(session, com.starucation.core.state.KeptWork(chatDraft = "made-up"))
         m.recoveryHint.fewLeft()
         ConcernDraft.update("made-up")
     }

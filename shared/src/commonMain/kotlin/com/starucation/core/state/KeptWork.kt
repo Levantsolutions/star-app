@@ -1,10 +1,11 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.state.ShellModel
 import com.starucation.core.state.NewDraft
 import com.starucation.core.capability.Module
 import com.starucation.core.session.SchoolSession
 import com.starucation.core.session.stableHash
+import com.starucation.core.platform.systemNowMillis
 
 /**
  * What a person was doing when the platform asked them to sign in again (a 401, SEC-3, D-131): the screen they were
@@ -25,7 +26,7 @@ data class KeptWork(
 }
 
 /** The kept work and whose it is, by an opaque account key, with when it was kept. */
-internal class KeptForAccount(val owner: String, val work: KeptWork, val at: Long) {
+class KeptForAccount(val owner: String, val work: KeptWork, val at: Long) {
     override fun toString() = "KeptForAccount(at=$at, work=$work)"
 }
 
@@ -35,7 +36,7 @@ internal class KeptForAccount(val owner: String, val work: KeptWork, val at: Lon
  * [signedIn] while nothing is kept yet (both slots are empty in a new process), so nothing is shared across threads.
  * A password change right after a sign-in again, before the shell has taken the work, drops it: the safer side (D-134).
  */
-class KeptHolder(private val now: () -> Long = System::currentTimeMillis) {
+class KeptHolder(private val now: () -> Long = ::systemNowMillis) {
     private var kept: KeptForAccount? = null
     private var toGiveBack: Pair<String, KeptWork>? = null
 
@@ -60,7 +61,7 @@ class KeptHolder(private val now: () -> Long = System::currentTimeMillis) {
     override fun toString() = "KeptHolder(kept=${kept != null}, waiting=${toGiveBack != null})"
 }
 
-internal object WorkKeeping {
+object WorkKeeping {
     /** Kept work older than this is dropped at the next sign-in. */
     const val LIMIT_MS = 15 * 60 * 1000L
 
