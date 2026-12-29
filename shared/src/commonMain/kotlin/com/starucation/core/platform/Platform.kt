@@ -52,7 +52,9 @@ fun parseIsoInstantMillis(text: String): Long? {
     return minutes * MILLIS_PER_MINUTE + second * MILLIS_PER_SECOND + millis
 }
 
-private val ISO_INSTANT = Regex("""^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$""")
+// ASCII digits only ([0-9], not \d), so no engine can read other scripts' digits on one platform and not the other.
+private val ISO_INSTANT =
+    Regex("""^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(Z|([+-])([0-9]{2}):([0-9]{2}))$""")
 private const val MAX_HOUR = 23
 private const val MAX_MINUTE = 59
 private const val MAX_SECOND = 59
