@@ -41,6 +41,16 @@ expect fun systemNowMillis(): Long
 /** The school clock on the real time. */
 fun systemSchoolClock(): SchoolClock = schoolClockAt(::systemNowMillis)
 
+/**
+ * [millis] as `java.time.Instant.toString()` writes an instant of millisecond precision (D-314): whole seconds as
+ * `YYYY-MM-DDThh:mm:ssZ`, otherwise with `.SSS` before the `Z`.
+ */
+fun isoUtcMillisText(millis: Long): String {
+    val ms = millis.mod(MILLIS_PER_SECOND_L)
+    val whole = isoUtcSeconds(millis)
+    return if (ms == 0L) whole else whole.dropLast(1) + "." + ms.toString().padStart(3, '0') + "Z"
+}
+
 /** [millis] as `YYYY-MM-DDThh:mm:ssZ`, whole seconds, as `java.time.Instant` writes a whole-second instant. */
 fun isoUtcSeconds(millis: Long): String {
     val day = epochDayToDate(millis.floorDiv(MILLIS_PER_DAY))

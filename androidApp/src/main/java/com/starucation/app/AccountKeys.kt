@@ -137,5 +137,5 @@ internal object RefusedMark {
     private const val CHILD = ".child"
 
     /** The entry that asks the next start to wipe every account: no key is it (keys are hex after a dot). */
-    const val ALL = "*"
+    const val ALL = com.starucation.core.session.AccountRefusals.EVERY_ACCOUNT
 }
