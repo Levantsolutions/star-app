@@ -1,6 +1,5 @@
 package com.starucation.app
 
-import com.starucation.core.state.ChildMemory
 import android.content.SharedPreferences
 import com.starucation.app.ui.displaySizeKey
 import com.starucation.core.session.AccountScope
