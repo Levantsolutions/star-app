@@ -224,7 +224,8 @@ class AppModelTransitionTest {
          * - a sign-in is only taken on SignIn, a lock only on Signed, an unlock and "the key is gone" only on Locked, and a
          *   401 only on Signed (a late or second one ends nothing);
          * - a two-step code, the set-up's key or code, and a new password are taken only on their own screen (I3j,
-         *   D-315): anywhere else, Signed after a sign-in too, nothing happens;
+         *   D-315), and "codes kept" only on RecoveryCodes (I3k, D-317): anywhere else, Signed after a sign-in too, nothing
+ *   happens;
          * - a password change in Settings enters the new session (Signed again); its refusal, 401 or "update required"
          *   leaves as the shown session's would; an unlock whose key stayed closed signs in again, as the key gone;
          * - a refusal ends a shown session it matches; a start that opened on its lock knows no account, so the refusal
@@ -243,8 +244,8 @@ class AppModelTransitionTest {
             "NewPassword" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
             "Refused" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
             "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "~", "=", "~", "~", "~", "Refused", "SignIn(again)", "UpdateRequired", "=", "=", "~", "~", "=", "="),
-            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "=", "=", "=", "~", "=", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "~", "Refused", "SignIn(again)", "UpdateRequired", "=", "=", "~", "~", "=", "="),
-            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "=", "=", "=", "SignIn", "=", "SignIn", "=", "~", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "~", "Refused", "SignIn(again)", "UpdateRequired", "=", "=", "~", "~", "=", "="),
+            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "=", "=", "=", "=", "=", "SignIn", "=", "~", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
             "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
             "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "~", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
             "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn(again)", "SignIn(again)", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
@@ -270,15 +271,19 @@ class TwoStepStepsOnlyOnTheirScreenTest {
         val (m, fake) = signedAfterSignIn()
         val before = m.screen.value
         val sent = fake.transport.sent.size
+        val events = fake.events.toList()
         step(m)
         assertEquals(before, m.screen.value, "the signed-in screen stays")
         assertEquals(sent, fake.transport.sent.size, "nothing is sent")
+        assertEquals(events, fake.events, "nothing is saved, wiped or told (D-317)")
     }
 
     @Test fun aCodeOffTheTwoStepScreen() = refused { it.submitCode("123456") }
     @Test fun aSetUpKeyOffTheSetUpScreen() = refused { it.setUpTwoStep(null) }
     @Test fun aSetUpCodeOffTheSetUpScreen() = refused { it.setUpTwoStep("123456") }
     @Test fun aNewPasswordOffItsScreen() = refused { it.submitNewPassword("long-enough-1") }
+    // D-317: "codes kept" on Signed after a sign-in saved the session again and put up an equal new screen.
+    @Test fun codesKeptOffTheCodesScreen() = refused { it.codesKept() }
 
     @Test
     fun aNewPasswordOnTheRecoveryCodesScreenIsNotSent() {
