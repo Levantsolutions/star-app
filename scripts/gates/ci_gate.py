@@ -128,14 +128,24 @@ PINNED_USES = re.compile(r" *(?:- +)?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9
 WORKFLOW_WORDS = re.compile(r"mac[ \t_-]*os|\binherit\b|!!|\\[xuU][0-9A-Fa-f]", re.I)
 # An explicit key (`? key`, also inside a flow collection) and an anchor or alias (`&a`, `*a`) can spell a key that no
 # line holds (D-304 round 5); the repository's workflows use neither.
+QUOTE_THEN_FLOW = re.compile(r"[\"'][ \t]*[,:}\]]")
 EXPLICIT_KEY = re.compile(r"(?:^|[ \t\[{,])\?(?:[ \t]|$)")
 ANCHOR_OR_ALIAS = re.compile(r"(?:^|[ \t:\[{,-])[&*][A-Za-z0-9_]")
 
 
-def code_lines(text: str) -> list[tuple[int, str]]:
-    """[text]'s lines but blank ones and full-line comments, numbered from 1. A line whose first character but spaces
-    is `#` is never a YAML key: a comment, or text inside a block scalar."""
-    return [(n, line) for n, line in enumerate(text.splitlines(), 1) if line.strip(" ") and not line.lstrip(" ").startswith("#")]
+def code_lines(text: str, words: bool = False) -> list[tuple[int, str]]:
+    """[text]'s lines but blank ones and full-line comments, numbered from 1. For the word rules ([words]), a `#` line
+    that holds a quote followed by flow punctuation is read too (D-304 round 6): inside a multi-line quoted scalar it is
+    content, and after its closing quote a flow collection can carry keys. Any other `#` line is a comment, text in a
+    block scalar, or text in a quoted scalar that puts a `#` into it, which no key or value this gate reads can hold."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip(" "):
+            continue
+        if line.lstrip(" ").startswith("#") and not (words and QUOTE_THEN_FLOW.search(line)):
+            continue
+        out.append((n, line))
+    return out
 
 
 def ascii_rules(text: str) -> list[str]:
@@ -150,7 +160,7 @@ def pin_rules(text: str) -> list[str]:
     """Every line that holds the word `uses` is one `uses:` naming an action at a full commit SHA (D-104); no local
     action, Docker image or reusable workflow (whose jobs the gate cannot read)."""
     out = []
-    for n, line in code_lines(text):
+    for n, line in code_lines(text, words=True):
         if not re.search(r"\buses\b", line, re.I):
             continue
         if not PINNED_USES.fullmatch(line.rstrip(" ")):
@@ -165,7 +175,7 @@ def runner_rules(text: str) -> list[str]:
     every secret on, uses a YAML tag, a hex or Unicode escape or an
     explicit key (D-303, D-304)."""
     out = []
-    for n, line in code_lines(text):
+    for n, line in code_lines(text, words=True):
         if re.search(r"runs-on", line, re.I) and not LINUX_RUNS_ON.fullmatch(line.rstrip(" ")):
             out.append(f"line {n}: runs-on must be one plain `runs-on: ubuntu-latest` (or ubuntu-<n>) line; a macOS or "
                        f"iOS runner needs the owner's approval, and only {MACOS_WORKFLOW} has it (D-303)")
@@ -187,12 +197,7 @@ def joined(text: str) -> str:
 
 def word_rules(rules, text: str) -> list[str]:
     """[rules] on [text] and on its joined view, each finding once."""
-    out = []
-    for view in (text, joined(text)):
-        for found in rules(view):
-            if found not in out:
-                out.append(found)
-    return out
+    return list(dict.fromkeys(rules(text) + rules(joined(text))))
 
 
 def macos_text_rules(text: str) -> list[str]:

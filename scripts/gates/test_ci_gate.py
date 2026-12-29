@@ -171,6 +171,13 @@ class OtherWorkflowsTest(unittest.TestCase):
             "a split key alone": BASE + '  b:\n    "runs-\\\n      on": ubuntu-latest\n',
             "a capital RUNS-ON": BASE.replace("runs-on: ubuntu-latest", "RUNS-ON: ubuntu-latest"),
             "a capital Uses": BASE + "      - Uses: actions/checkout@v4\n",
+            # Round 6: a `#` line inside a multi-line quoted scalar is content; after the closing quote, a flow
+            # collection carries keys on that line.
+            "a hash line with a runner": BASE + '  b: {"name": "x\n#", "runs-on": windows-latest, "steps": [{"run": "true"}]}\n',
+            "a hash line with a split runner": BASE + '  b: {"name": "x\n#", "runs-on": "mac\\\n    os-14", "steps": [{"run": "true"}]}\n',
+            "a hash line, single quotes": BASE + "  b: {'name': 'x\n#', 'runs-on': windows-latest, 'steps': [{'run': 'true'}]}\n",
+            "a hash line with every secret": BASE + '  b: {"name": "x\n#", "uses": "o/r/.github/workflows/w.yml@main", "secrets": "inh\\\n   erit"}\n',
+            "a hash line with a local action": BASE.replace("      - run: echo\n", '      - {"name": "x\n#", "uses": "./local"}\n'),
         }.items():
             with self.subTest(why=why):
                 fails(self, {OTHER: text}, "x.yml")
@@ -268,6 +275,7 @@ class TimingTest(unittest.TestCase):
             GOOD + ("      " + " " * 2000 + "x\n") * 100,
             "  a: " + "${{" * 20000, "  a: " + "'" * 20000 + "#" * 20000, "a: " + "&" * 40000,
             "c''" * 50000 + "url", "xcodebuild " * 50000, "\\" * 100000,
+            "  runs-on: x\n" * 20000,  # round 6: word_rules removed duplicates on a list, quadratic
         )
 
         def stuck(*_):
@@ -281,6 +289,7 @@ class TimingTest(unittest.TestCase):
                     for rule in (ci_gate.macos_rules, ci_gate.macos_text_rules, ci_gate.pin_rules, ci_gate.ascii_rules,
                                  ci_gate.runner_rules):
                         rule(body)
+                    ci_gate.word_rules(ci_gate.runner_rules, body)
                     ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", body)
                     signal.alarm(0)
                     self.assertLess(time.perf_counter() - start, 2.0)
