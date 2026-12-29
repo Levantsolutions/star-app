@@ -179,7 +179,7 @@ Tests: `ConfigUpdaterTest.kt` (`orderingAcrossEpochs`, `weakKeysCannotBePinned`)
 - Bearer token in the `Authorization` header, `Cache-Control: no-store` on every call, no cookie store
   (`C/api/MobileApi.kt:308-317`, `C/net/ktor/KtorTransport.kt:36-46`).
 - The session has an expiry and is never printed (`C/session/Session.kt:22`).
-- A 401 ends the session at once (`A/ui/AppViewModel.kt:272-292`). Sign-out (`A/ui/AppViewModel.kt:300-309`) ends the sessions on the platform
+- A 401 ends the session at once (`C/state/AppModel.kt` `sessionEnded`). Sign-out (`C/state/AppModel.kt` `signOut`) ends the sessions on the platform
   and retries until confirmed (`A/AppGraph.kt:297-344`, decision D-030, D-121).
 - Two-step sign-in, recovery codes and password change follow the platform's flow; the set-up key and codes
   are shown once in secure windows and never stored (`C/auth/`, `A/ui/screens/AccountSetup.kt:46-110`).
@@ -421,7 +421,7 @@ Tests: `CT/push/PushAndPrivacyTest.kt`, `AT/update/ConfigPushServiceTest.kt`
 ### MASVS-PRIVACY-4: The app offers user control over their data. **Gap**
 
 - In place: sign-out wipes everything of the account on the phone (Child safety 9); the app lock can be
-  turned on or off; "Reset demo" clears demo progress (`A/ui/AppViewModel.kt:372`); notification settings
+  turned on or off; "Reset demo" clears demo progress (`C/state/AppModel.kt` `resetDemoProgress`); notification settings
   open the system page (`A/ui/screens/Settings.kt:113-119`).
 - Missing: no in-app route to ask for deletion or a copy of the account's data. Accounts are created by
   schools, so this may sit with the platform. See GAP-13.
@@ -658,9 +658,9 @@ below are updated; line numbers are those of 22 Dec.
 
 | Path | What it removes | What stays |
 |---|---|---|
-| `signOut` (`A/ui/AppViewModel.kt:300-309` → `A/AppGraph.kt:297-323`) | In memory: account flow, recovery hint, kept work, concern. On disk: session store, offline copy, checkouts, all of `cacheDir`, `noBackupFilesDir/downloads`, last-child key. Then the platform unregisters the device and ends the sessions. | The token, sealed in `pending`, until the platform confirms (retried at each start). |
-| `clearSession` on a 401 (`A/AppGraph.kt:285-288`, `A/ui/AppViewModel.kt:272-292`) | Session token, `cache/sign-view/`, the concern. | Offline copy and checkouts (sealed; wiped if another account signs in, and removed at a start with no session once too old: 7 days for the offline copy, 24 hours for checkouts, D-139); typed work in memory for the same person for 15 minutes (D-131). |
-| `dropRefusedSession` (`A/AppGraph.kt:335`), used for a pupil refusal and a refused password change (`A/ui/AppViewModel.kt:281, 334`) | Same wipe as sign-out, with no network call. | Nothing of the account. |
+| `signOut` (`C/state/AppModel.kt` `signOut` → `A/AppGraph.kt:297-323`) | In memory: account flow, recovery hint, kept work, concern. On disk: session store, offline copy, checkouts, all of `cacheDir`, `noBackupFilesDir/downloads`, last-child key. Then the platform unregisters the device and ends the sessions. | The token, sealed in `pending`, until the platform confirms (retried at each start). |
+| `clearSession` on a 401 (`A/AppGraph.kt:285-288`, `C/state/AppModel.kt` `sessionEnded`) | Session token, `cache/sign-view/`, the concern. | Offline copy and checkouts (sealed; wiped if another account signs in, and removed at a start with no session once too old: 7 days for the offline copy, 24 hours for checkouts, D-139); typed work in memory for the same person for 15 minutes (D-131). |
+| `dropRefusedSession` (`A/AppGraph.kt:335`), used for a pupil refusal and a refused password change (`C/state/AppModel.kt` `RefusalMatching` and the account's refusal) | Same wipe as sign-out, with no network call. | Nothing of the account. |
 | `wipeAccount` (`A/AppGraph.kt:315-323`) | The shared wipe above, under one lock with offline-copy writes. | |
 | Browser (Custom Tabs, `A/ui/screens/Onboarding.kt:215`) | Nothing: the app has no way to clear another app's data. | Browser history of notification web paths (`A/ui/screens/Shell.kt:491`) and the privacy and school pages, and any web sign-in cookie. GAP-19. |
 

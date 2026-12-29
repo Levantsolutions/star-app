@@ -64,6 +64,11 @@ interface AccountRefusals {
 
     /** Every account [mark] named and no wipe has settled yet, oldest first: each its keys, its own first (D-221). */
     fun marks(): List<List<String>> = emptyList()
+
+    companion object {
+        /** The mark that asks the next read of the session to wipe every account (D-221 review): no key is "*". */
+        const val EVERY_ACCOUNT = "*"
+    }
 }
 
 /**

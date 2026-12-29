@@ -1,4 +1,4 @@
-package com.starucation.app.ui
+package com.starucation.core.state
 
 import com.starucation.core.api.ApiError
 import com.starucation.core.auth.AccountFlow
@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * password change, an ended or refused session, or "update required", with the token the request was sent with, so a
  * late 401 for a token a password change replaced ends nothing (D-156).
  */
-class AccountModel internal constructor(
+class AccountModel(
     private val scope: CoroutineScope,
     private val newFlow: () -> AccountFlow,
     private val signedToken: () -> String?,

@@ -1,6 +1,6 @@
 package com.starucation.app
 
-import com.starucation.app.ui.AccountModel
+import com.starucation.core.state.AccountModel
 import com.starucation.core.api.AccountSecurityApi
 import com.starucation.core.api.MobileApi
 import com.starucation.core.auth.AccountFlow
