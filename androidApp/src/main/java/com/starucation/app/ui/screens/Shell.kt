@@ -125,6 +125,8 @@ import com.starucation.app.ui.theme.MinTouchTarget
 import com.starucation.app.ui.theme.StarColors
 import com.starucation.app.ui.theme.StarSpace
 import com.starucation.app.ui.theme.StarThemeName
+import com.starucation.core.nav.ShellNav
+import com.starucation.core.nav.Tab
 import com.starucation.core.capability.Module
 import com.starucation.core.capability.PlatformFeatures
 import com.starucation.core.format.stripBidiControls
@@ -136,14 +138,6 @@ import com.starucation.core.nav.RoleNavigation
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.StateFlow
 
-/** Where the shell is. Settings and Notifications open from the top bar; modules from the bars or More. */
-sealed interface Tab {
-    data class Feature(val module: Module) : Tab
-    data object More : Tab
-    data object Settings : Tab
-    /** More > Language. */
-    data object Language : Tab
-}
 
 @Composable
 fun Shell(

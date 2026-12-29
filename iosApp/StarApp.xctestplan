@@ -1,0 +1,43 @@
+{
+  "configurations" : [
+    {
+      "id" : "5A0E4A1C-0001-4E00-8000-000000000001",
+      "name" : "English",
+      "options" : {
+        "language" : "en",
+        "region" : "GB",
+        "environmentVariableEntries" : [
+          {
+            "key" : "STAR_EXPECTED_LANGUAGE",
+            "value" : "en"
+          }
+        ]
+      }
+    },
+    {
+      "id" : "5A0E4A1C-0002-4E00-8000-000000000002",
+      "name" : "Arabic",
+      "options" : {
+        "language" : "ar",
+        "region" : "QA",
+        "environmentVariableEntries" : [
+          {
+            "key" : "STAR_EXPECTED_LANGUAGE",
+            "value" : "ar"
+          }
+        ]
+      }
+    }
+  ],
+  "defaultOptions" : {},
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:StarApp.xcodeproj",
+        "identifier" : "5A0000000000000000000D02",
+        "name" : "StarAppTests"
+      }
+    }
+  ],
+  "version" : 1
+}

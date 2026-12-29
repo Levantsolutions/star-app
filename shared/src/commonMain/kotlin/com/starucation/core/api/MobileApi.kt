@@ -93,6 +93,8 @@ class MobileApi(
     private val appVersion: String,
     private val delay: suspend (millis: Long) -> Unit,
     private val maxRetries: Int = 2,
+    /** Which app this is, for the capability answer's minimum version (D-116; iOS from step I3a, D-306). */
+    internal val platform: DevicePlatform = DevicePlatform.ANDROID,
 ) {
     /** This build's version name, for the capability answer's minimum-version check (D-116). */
     internal val clientVersion: String get() = appVersion

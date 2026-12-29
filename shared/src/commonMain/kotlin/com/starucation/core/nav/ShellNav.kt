@@ -1,6 +1,15 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.nav
 
 import com.starucation.core.capability.Module
+
+/** Where the shell is. Settings and Notifications open from the top bar; modules from the bars or More. */
+sealed interface Tab {
+    data class Feature(val module: Module) : Tab
+    data object More : Tab
+    data object Settings : Tab
+    /** More > Language. */
+    data object Language : Tab
+}
 
 /**
  * The shell's back stack. It always starts with Today, so the system Back walks back to Today and leaves the app only
@@ -10,8 +19,10 @@ import com.starucation.core.capability.Module
  * - Anything else (a Today tile, a More row, the top bar) opens on top of the current screen. If that screen is
  *   already in the stack, the stack goes back to it, so More > Language > More never builds a loop.
  * - Today always clears the stack.
+ *
+ * Shared with iOS (step I3a, D-306): moved from the Android module unchanged but for its visibility.
  */
-internal data class ShellNav(val stack: List<Tab>) {
+data class ShellNav(val stack: List<Tab>) {
     init { require(stack.firstOrNull() == TODAY) { "The stack starts with Today" } }
 
     val current: Tab get() = stack.last()

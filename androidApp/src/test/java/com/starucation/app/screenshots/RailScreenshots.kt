@@ -10,7 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.starucation.app.R
 import com.starucation.app.ui.screens.NEW_CLAIM
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.core.capability.Module
 import com.starucation.core.model.Role
 import org.junit.Test

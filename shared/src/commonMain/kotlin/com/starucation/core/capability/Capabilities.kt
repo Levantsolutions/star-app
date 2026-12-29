@@ -3,6 +3,7 @@ package com.starucation.core.capability
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.ContractV1
+import com.starucation.core.api.DevicePlatform
 import com.starucation.core.api.MobileApi
 import com.starucation.core.json.JsonShapeException
 import com.starucation.core.json.intOrNull
@@ -81,14 +82,16 @@ data class CapabilityAnswer(
     val uploadTypes: List<String> = emptyList(),
     /** `minAppVersion.android`: an older app shows the update screen (D-116). Null when absent or not x.y.z. */
     val minAppVersionAndroid: AppVersion? = null,
+    /** `minAppVersion.ios`, read the same way, for the iOS app (step I3a, D-306). */
+    val minAppVersionIos: AppVersion? = null,
 ) {
     /**
-     * True when [appVersion] (this build's version name) is a release below [minAppVersionAndroid]. A test build (a
+     * True when [appVersion] (this build's version name) is a release below [platform]'s minimum. A test build (a
      * "-" label such as "-dev.N", or a version before 1.0.0) is never held to it: the platform's minimum counts from
      * the first release, 1.0.0, so it would lock out every build made before then (D-116).
      */
-    fun requiresUpdate(appVersion: String): Boolean {
-        val min = minAppVersionAndroid ?: return false
+    fun requiresUpdate(appVersion: String, platform: DevicePlatform = DevicePlatform.ANDROID): Boolean {
+        val min = (if (platform == DevicePlatform.IOS) minAppVersionIos else minAppVersionAndroid) ?: return false
         if ('-' in appVersion) return false
         val build = runCatching { AppVersion.parse(appVersion) }.getOrNull() ?: return false
         return build.major >= 1 && build < min
@@ -135,6 +138,8 @@ data class CapabilityAnswer(
                 uploadTypes = uploads?.arrOrEmpty("types")?.strings().orEmpty(),
                 minAppVersionAndroid = json.objOrNull("minAppVersion")?.strOrNull("android")
                     ?.let { runCatching { AppVersion.parse(it) }.getOrNull() },
+                minAppVersionIos = json.objOrNull("minAppVersion")?.strOrNull("ios")
+                    ?.let { runCatching { AppVersion.parse(it) }.getOrNull() },
             )
         }
     }
@@ -142,12 +147,12 @@ data class CapabilityAnswer(
 
 /**
  * `GET /api/v1/mobile/capabilities`: call after sign-in and on each app start. When this app is older than the
- * answer's `minAppVersion` it is [ApiError.UpdateRequired], so the update screen shows (D-116). The shared core ships
- * in the Android app only, so the Android minimum applies.
+ * answer's `minAppVersion` for this app's platform (`android` or `ios`) it is [ApiError.UpdateRequired], so the update
+ * screen shows (D-116).
  */
 suspend fun MobileApi.capabilities(token: String): ApiResult<CapabilityAnswer> =
     when (val answer = call(ContractV1.CAPABILITIES, token) { CapabilityAnswer.fromJson(it) }) {
-        is ApiResult.Ok -> if (answer.value.requiresUpdate(clientVersion)) ApiResult.Failed(ApiError.UpdateRequired) else answer
+        is ApiResult.Ok -> if (answer.value.requiresUpdate(clientVersion, platform)) ApiResult.Failed(ApiError.UpdateRequired) else answer
         else -> answer
     }
 

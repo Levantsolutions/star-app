@@ -3,7 +3,7 @@ package com.starucation.app.screenshots
 import com.starucation.app.StarTestRunner
 import android.app.Application
 import com.starucation.app.ui.screens.NEW_CLAIM
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.WelcomeContent
 import com.starucation.core.capability.Module
 import com.starucation.core.model.Role

@@ -21,7 +21,7 @@ import com.starucation.app.ui.screens.HOME_TILE_TAG
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
 import com.starucation.app.ui.screens.ShellModel
-import com.starucation.app.ui.screens.Tab
+import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.DisplaySize
 import com.starucation.app.ui.theme.StarTheme
