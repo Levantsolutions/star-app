@@ -1,5 +1,6 @@
 package com.starucation.app.ui.screens
 
+import com.starucation.core.state.ShellModel
 import com.starucation.core.state.NewDraft
 import com.starucation.core.capability.Module
 import com.starucation.core.session.SchoolSession

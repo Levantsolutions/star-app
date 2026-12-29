@@ -46,7 +46,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.sendConcern
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.app.ui.theme.StarTheme
 import com.starucation.app.ui.theme.StarThemeName
 import com.starucation.core.demo.DemoDataset

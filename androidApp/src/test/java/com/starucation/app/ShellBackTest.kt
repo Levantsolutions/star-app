@@ -26,7 +26,7 @@ import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.HOME_TILE_TAG
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.ShellNav
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.roleName

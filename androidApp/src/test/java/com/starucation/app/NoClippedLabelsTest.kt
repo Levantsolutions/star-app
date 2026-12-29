@@ -1,5 +1,6 @@
 package com.starucation.app
 
+import com.starucation.app.ui.screens.ShellModel
 import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
@@ -19,7 +20,7 @@ import com.starucation.app.ui.screens.AppearanceContent
 import com.starucation.app.ui.screens.DemoBar
 import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.roleName
 import com.starucation.app.ui.theme.DisplaySize

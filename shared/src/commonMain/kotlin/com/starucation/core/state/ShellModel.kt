@@ -1,4 +1,4 @@
-package com.starucation.app.ui.screens
+package com.starucation.core.state
 
 import com.starucation.core.state.PayModel
 import com.starucation.core.state.ChatModel
@@ -38,6 +38,9 @@ import com.starucation.core.data.SignRequest
 import com.starucation.core.data.TodaySnapshot
 import com.starucation.core.model.Me
 import com.starucation.core.model.NotificationItem
+import com.starucation.core.platform.SchoolClock
+import com.starucation.core.platform.systemNowMillis
+import com.starucation.core.platform.systemSchoolClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,13 +102,13 @@ class ShellModel(
     /** The session ended: null to sign in again, or the refusal that ended it for good (a pupil's `student_web_only`). */
     private val onSignInAgain: (Refusal?) -> Unit,
     private val onUpdateRequired: () -> Unit,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::systemNowMillis,
     /** Hour of the day on the phone, for the home greeting. */
-    val hourOfDay: () -> Int = { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) },
+    val hourOfDay: () -> Int = { systemSchoolClock().hourOfDay() },
     /** What this account keeps on the phone: the last child and the open card checkouts; nothing in the demo. */
     private val memory: ShellMemory = ShellMemory(),
-    /** The clock behind [today]; fixed in tests. */
-    private val clock: java.time.Clock = java.time.Clock.systemUTC(),
+    /** The clock behind [today] and [nowMillis] (D-309); fixed in tests. */
+    private val schoolClock: SchoolClock = systemSchoolClock(),
 ) {
     /** True once [start] read the person and the capability answer from the platform. */
     private var startedLive = false
@@ -178,11 +181,8 @@ class ShellModel(
     /** Paying a fee by card outside the app (wiring step 4b). The list and Today are read again after a payment. */
     val pay = PayModel(source, scope, PayModel::newPaymentKey, memory.checkouts, now, { handle(it) }) { refreshFees(); refreshToday() }
 
-    /** [clock] behind the shared school clock (D-309); the parameter's type changes when this model moves to shared. */
-    private val schoolClock = com.starucation.core.platform.JavaTimeSchoolClock(clock)
-
-    /** Now, from the same clock as [today], so whether an event has ended is the same in tests. */
-    val instant: java.time.Instant get() = clock.instant()
+    /** Now in milliseconds, from the same clock as [today], so whether an event has ended is the same in tests. */
+    val nowMillis: Long get() = schoolClock.nowMillis()
 
     /**
      * Today in the school's time zone, as the platform gives it, so "Today" and "Yesterday" on a claim mean the

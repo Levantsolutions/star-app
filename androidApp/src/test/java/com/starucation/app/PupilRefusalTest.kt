@@ -1,7 +1,7 @@
 package com.starucation.app
 
 import com.starucation.core.state.Load
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
 import com.starucation.core.api.Refusal

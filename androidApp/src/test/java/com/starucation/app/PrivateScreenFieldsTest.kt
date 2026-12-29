@@ -1,5 +1,6 @@
 package com.starucation.app
 
+import com.starucation.app.ui.screens.ShellModel
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -38,7 +39,7 @@ import com.starucation.app.ui.screens.LanguageChoice
 import com.starucation.core.state.Load
 import com.starucation.app.ui.screens.RaiseConcernScreen
 import com.starucation.app.ui.screens.Shell
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.app.ui.screens.noticeWriting
 import com.starucation.app.ui.theme.StarColors

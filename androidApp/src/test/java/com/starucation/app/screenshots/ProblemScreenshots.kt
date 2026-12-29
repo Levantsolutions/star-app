@@ -9,7 +9,7 @@ import com.starucation.app.R
 import com.starucation.app.ui.screens.ConcernDraft
 import com.starucation.app.ui.screens.ConcernView
 import com.starucation.core.state.Load
-import com.starucation.app.ui.screens.ShellModel
+import com.starucation.core.state.ShellModel
 import com.starucation.core.nav.Tab
 import com.starucation.core.api.ApiError
 import com.starucation.core.api.ApiResult
