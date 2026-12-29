@@ -51,7 +51,7 @@ internal class RoutedTransport : HttpTransport {
 }
 
 /** The app lock: sealed or not, and the key open or closed (D-142). Only what the state machine reads. */
-internal class FakeLock(private val log: MutableList<String> = mutableListOf()) : SessionLock {
+internal class FakeLock(private val log: MutableList<String> = mutableListOf(), private val onLog: () -> Unit = {}) : SessionLock {
     var sealed = false
     var keyOpen = true
     var session: SchoolSession? = null
@@ -59,12 +59,13 @@ internal class FakeLock(private val log: MutableList<String> = mutableListOf()) 
     override fun lockedSession(): LockedSession? =
         session?.takeIf { sealed && !keyOpen }?.let { LockedSession(it.me.role, it.expiresAtMillis, Refusals.tokenKey(it.token)) }
     override fun sealsSession() = sealed
-    override fun closeLock() { log += "closeLock"; keyOpen = false; closed++ }
+    override fun closeLock() { log += "closeLock"; onLog(); keyOpen = false; closed++ }
     override val closes: Int get() = closed
-    override fun forgetLockedSession(onlyFor: String?) { log += "forgetLockedSession"; sealed = false; session = null }
-    override fun forgetLockedAccount(onlyFor: String?) { log += "forgetLockedAccount"; sealed = false; session = null }
+    override fun forgetLockedSession(onlyFor: String?) { log += "forgetLockedSession"; onLog(); sealed = false; session = null }
+    override fun forgetLockedAccount(onlyFor: String?) { log += "forgetLockedAccount"; onLog(); sealed = false; session = null }
     override fun noteSessionEnd(tokenKey: String, cause: SessionEnd.Cause, refusal: Refusal?, account: String?) {
         log += "tell:$cause"
+        onLog()
     }
     override fun prepareLock() = Unit
 }
@@ -74,7 +75,10 @@ internal class FakeServices(saved: SchoolSession? = null, var updateRequired: Bo
     val transport = RoutedTransport()
     /** Every call that saves, clears, wipes or tells, in order: the sign-out and clearing order is pinned by it. */
     val events = mutableListOf<String>()
-    val lock = FakeLock(events)
+    /** The screen at each of [events]' calls, when a test sets [screenNow] (D-208: the screen moves before the wipe). */
+    val screens = mutableListOf<String>()
+    var screenNow: () -> String = { "" }
+    val lock = FakeLock(events) { screens += screenNow() }
     var stored: SchoolSession? = saved
     override val host = ApiHost.production
     override val demoProgress = DemoProgress(object : DemoProgressStore {
@@ -86,10 +90,10 @@ internal class FakeServices(saved: SchoolSession? = null, var updateRequired: Bo
     override fun updateRequiredByConfig() = updateRequired
     override fun demoDataset() = DemoDataset.parse(MINIMAL_DEMO)
     override fun savedSession(): SchoolSession? = if (lock.sealed && !lock.keyOpen) null else stored
-    override fun saveSession(s: SchoolSession) { events += "save"; stored = s; lock.session = s }
-    override fun clearSession(token: String) { events += "clear"; if (stored?.token == token) stored = null }
-    override fun signOut(s: SchoolSession) { events += "signOut"; stored = null; lock.session = null; lock.sealed = false }
-    override fun dropRefusedSession(person: String?) { events += "dropRefused"; stored = null }
+    override fun saveSession(s: SchoolSession) { events += "save"; screens += screenNow(); stored = s; lock.session = s }
+    override fun clearSession(token: String) { events += "clear"; screens += screenNow(); if (stored?.token == token) stored = null }
+    override fun signOut(s: SchoolSession) { events += "signOut"; screens += screenNow(); stored = null; lock.session = null; lock.sealed = false }
+    override fun dropRefusedSession(person: String?) { events += "dropRefused"; screens += screenNow(); stored = null }
     override fun offlineStore(s: SchoolSession): OfflineStore = object : OfflineStore {
         override fun read(name: String): String? = null
         override fun write(name: String, value: String) = Unit
@@ -98,9 +102,9 @@ internal class FakeServices(saved: SchoolSession? = null, var updateRequired: Bo
     override fun checkoutMemory(s: SchoolSession): CheckoutMemory = CheckoutMemory.None
     override val sessionLock: SessionLock get() = lock
     override val accountRefusals: AccountRefusals = object : AccountRefusals {
-        override fun drop(account: String?) { events += "drop"; stored = null }
-        override fun forgetChild(account: String) { events += "forgetChild" }
-        override fun mark(account: String, vararg others: String?) { events += "mark" }
+        override fun drop(account: String?) { events += "drop"; screens += screenNow(); stored = null }
+        override fun forgetChild(account: String) { events += "forgetChild"; screens += screenNow() }
+        override fun mark(account: String, vararg others: String?) { events += "mark"; screens += screenNow() }
     }
     override suspend fun awaitSignOutsSettled() = Unit
 }

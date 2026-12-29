@@ -34,9 +34,13 @@ class AppModelTransitionTest {
         answer("/two-step/confirm", *Array(3) { CODES })
         answer("/auth/native/password", *Array(3) { SIGNED_IN })
         answer("/auth/native/sign-out", *Array(3) { ok("{}") })
+        answer("/account/password", *Array(3) { accountAnswer })
     }
 
-    /** Each screen, reached the way the app reaches it. */
+    /** What Settings > Account's password change is answered with, for the account columns. */
+    private var accountAnswer = SIGNED_IN
+
+    /** Each screen, reached the way the app reaches it; a label's screen is the part before any "(". */
     private val states: Map<String, () -> App> = linkedMapOf(
         "Starting" to { app(FakeServices(demoSession()), holdStart = true) },
         "Welcome" to { app() },
@@ -67,6 +71,14 @@ class AppModelTransitionTest {
         },
         "Refused" to { app().also { it.fake.transport.answer("/auth/native/sign-in", REFUSED); it.model.chooseSignIn(); it.model.signIn("a", "b") } },
         "Signed" to { app(FakeServices(demoSession()).also { f -> f.lock.sealed = true; f.lock.session = f.stored }) },
+        "Signed(after sign-in)" to {
+            app().also {
+                it.fake.transport.answer("/auth/native/sign-in", MFA)
+                it.fake.transport.answer("/auth/native/second-step", SIGNED_IN)
+                it.model.chooseSignIn(); it.model.signIn("a", "b"); it.model.submitCode("123456")
+            }
+        },
+        "SignIn(again)" to { app(FakeServices(demoSession())).also { it.model.sessionEnded(null, token = "T") } },
         "DemoPicker" to { app().also { it.model.openDemo() } },
         "Demo" to { app().also { it.model.startDemo(PERSONA) } },
         "Locked" to {
@@ -97,17 +109,33 @@ class AppModelTransitionTest {
         "lockNow" to { it.model.locking.lockNow() },
         "unlocked" to { it.fake.lock.keyOpen = true; it.model.locking.unlocked() },
         "keyGone" to { it.model.locking.keyGone() },
+        "unlocked(key still closed)" to { it.model.locking.unlocked() },
+        "keepLock" to { it.model.locking.keepLock(true) },
+        "account:passwordChanged" to { a -> account(a, SIGNED_IN) },
+        "account:refused" to { a -> account(a, REFUSED) },
+        "account:401" to { a -> account(a, status(401)) },
+        "account:updateRequired" to { a -> account(a, status(426)) },
     )
+
+    /** Settings > Account: the password form opened and sent, answered with [answer]. */
+    private fun account(a: App, answer: com.starucation.core.net.HttpResponse) {
+        accountAnswer = answer
+        a.answerEverything()
+        a.model.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+        a.model.account.changePassword("old1pass", "new1pass")
+        accountAnswer = SIGNED_IN
+    }
 
     @Test
     fun everyStateAgainstEveryEvent() {
         val actual = states.mapValues { (name, make) ->
             events.mapValues { (_, event) ->
                 val a = make()
-                assertEquals(name, nameOf(a.model.screen.value), "set-up of $name")
+                val screen = name.substringBefore("(after")
+                assertEquals(screen, nameOf(a.model.screen.value), "set-up of $name")
                 a.answerEverything()
                 event(a)
-                nameOf(a.model.screen.value).let { if (it == name) "=" else it }
+                nameOf(a.model.screen.value).let { if (it == screen) "=" else it }
             }
         }
         val wrong = TABLE.flatMap { (state, row) ->
@@ -123,7 +151,7 @@ class AppModelTransitionTest {
 
     private fun nameOf(s: Screen): String = when (s) {
         Screen.Welcome -> "Welcome"
-        is Screen.SignIn -> "SignIn"
+        is Screen.SignIn -> if (s.again) "SignIn(again)" else "SignIn"
         is Screen.TwoStep -> "TwoStep"
         Screen.ChallengeEnded -> "ChallengeEnded"
         is Screen.SetUpTwoStep -> "SetUpTwoStep"
@@ -155,6 +183,8 @@ class AppModelTransitionTest {
             "chooseSignIn", "backToWelcome", "signIn", "submitCode", "setUpTwoStep(key)", "setUpTwoStep(code)", "codesKept",
             "submitNewPassword", "startAgain", "sessionEnded(401)", "sessionEnded(refusal)", "updateRequired", "signOut",
             "openDemo", "startDemo", "switchDemoRole", "endDemo", "lockNow", "unlocked", "keyGone",
+            "unlocked(key still closed)", "keepLock", "account:passwordChanged", "account:refused", "account:401",
+            "account:updateRequired",
         )
 
         /**
@@ -163,27 +193,33 @@ class AppModelTransitionTest {
          *   screens offer them where they belong, and the model follows wherever it is asked;
          * - a sign-in is only taken on SignIn, a lock only on Signed, an unlock and "the key is gone" only on Locked, and a
          *   401 only on Signed (a late or second one ends nothing);
-         * - a flow's step asked for with no challenge open ends the challenge (ChallengeEnded); with no flow, nothing;
+         * - a flow's step asked for with no challenge open ends the challenge (ChallengeEnded); with no flow, nothing. A
+         *   sign-in leaves its flow, so a stray step on Signed after a sign-in ends it too: the screens send those steps
+         *   only from the two-step screens;
+         * - a password change in Settings enters the new session (Signed again); its refusal, 401 or "update required"
+         *   leaves as the shown session's would; an unlock whose key stayed closed signs in again, as the key gone;
          * - a refusal ends a shown session it matches; a start that opened on its lock knows no account, so the refusal
          *   is only counted (D-208);
          * - Starting holds its reads back here, so a sign-out's wipe on the IO threads has not come back yet.
          */
         val TABLE: Map<String, Map<String, String>> = linkedMapOf(
             // Columns: EVENTS, in order.
-            "Starting" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "Welcome" to row("SignIn", "=", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "=", "=", "=", "="),
-            "SignIn" to row("=", "Welcome", "TwoStep", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "ChallengeEnded" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "ChallengeEnded", "=", "RecoveryCodes", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "RecoveryCodes" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "Signed", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "NewPassword" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "Refused" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
-            "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "=", "="),
-            "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "=", "="),
-            "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "=", "DemoPicker", "Welcome", "=", "=", "="),
-            "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn"),
-            "UpdateRequired" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "=", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "="),
+            "Starting" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Welcome" to row("SignIn", "=", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "=", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "SignIn" to row("=", "Welcome", "TwoStep", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "ChallengeEnded" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "ChallengeEnded", "=", "RecoveryCodes", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "RecoveryCodes" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "Signed", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "NewPassword" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Refused" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
+            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "=", "ChallengeEnded", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
+            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "ChallengeEnded", "ChallengeEnded", "ChallengeEnded", "SignIn", "ChallengeEnded", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "=", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn(again)", "SignIn(again)", "=", "=", "=", "=", "="),
+            "UpdateRequired" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "=", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
         )
     }
 }
@@ -197,7 +233,9 @@ class AppModelOrderTest {
         val fake = FakeServices(demoSession()).also { it.lock.sealed = true; it.lock.session = it.stored }
         val model = AppModel(fake, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined, testPlatform())
         assertEquals(true, model.screen.value is Screen.Signed)
+        fake.screenNow = { model.screen.value::class.simpleName.orEmpty() }
         fake.events.clear()
+        fake.screens.clear()
         return model to fake
     }
 
@@ -206,6 +244,7 @@ class AppModelOrderTest {
         val (m, fake) = signedApp()
         m.signOut((m.screen.value as Screen.Signed).session)
         assertEquals(listOf("signOut", "tell:SIGNED_OUT"), fake.events)
+        assertEquals(listOf("Signed", "Welcome"), fake.screens, "the wipe while still shown, Welcome before the tell")
         assertEquals(Screen.Welcome, m.screen.value)
     }
 
@@ -223,6 +262,7 @@ class AppModelOrderTest {
         val (m, fake) = signedApp()
         m.sessionEnded(null, Refusal.SCHOOL_CLOSED, "T")
         assertEquals(listOf("mark", "drop", "tell:REFUSED"), fake.events)
+        assertEquals(listOf("Signed", "Refused", "Refused"), fake.screens, "marked while shown; the screen moves before the drop (D-208)")
         assertEquals(Screen.Refused(Refusal.SCHOOL_CLOSED), m.screen.value)
     }
 
