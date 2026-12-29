@@ -1,0 +1,68 @@
+# iOS build and test (M8; owner approval D-303, docs/IOS.md). Compiles and tests the iOS app on a GitHub-hosted macOS
+# runner, which costs nothing while the repository is public. Remove this workflow before the repository goes private
+# (HANDOFF owner items). Manual only: Actions tab, "iOS build and test", Run workflow, on the branch to check; only the
+# liaison starts it.
+#
+# scripts/gates/ci_gate.py holds this file's exact text (D-304): any change to it is a change to the gate too, so it is
+# reviewed with the gate. The conditions it keeps are D-303's, listed there.
+#
+# iosApp/ci.sh (step I2b) builds the app for the simulator, runs its tests and takes the screenshots; it writes every
+# report and image into the folder it is given. Until I2b merges, the first step fails and says so.
+name: iOS build and test
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The iOS build must be on this branch (step I2b)
+        run: |
+          if [ ! -f iosApp/ci.sh ]; then
+            echo "::error::iosApp/ci.sh is missing: run this workflow on a branch that has the iOS build (docs/IOS.md, I2b)."
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: false
+      - name: Kotlin/Native toolchain cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'shared/gradle.lockfile') }}
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          sw_vers
+      - name: Shared core tests on the iOS simulator
+        run: ./gradlew --no-daemon :shared:iosSimulatorArm64Test
+      - name: iOS app build, tests and screenshots
+        run: bash iosApp/ci.sh "$RUNNER_TEMP/ios-out"
+      - name: Gather the reports
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-out/shared"
+          cp -R shared/build/reports shared/build/test-results "$RUNNER_TEMP/ios-out/shared/" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-reports
+          path: ${{ runner.temp }}/ios-out/
+          if-no-files-found: warn
+          retention-days: 1

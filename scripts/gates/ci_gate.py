@@ -8,12 +8,22 @@ GitHub Actions minutes are shared and paid. Every workflow under .github/workflo
 - set `concurrency` with `cancel-in-progress: true`,
 - cache what it installs: `gradle/actions/setup-gradle` for Gradle, `cache: npm` on `actions/setup-node`,
 - keep uploaded artifacts for at most 3 days (`retention-days` 1 to 3, always set),
-- have no macOS or iOS runner (that needs the owner's approval).
+- be ASCII with no tab or lone carriage return, and on every line that holds the word `uses` be one plain
+  `uses: owner/repo@<full commit SHA>` (D-104): no local action, Docker image or reusable workflow,
+- outside `.github/workflows/ios.yml`: on every line that holds `runs-on` be one plain `runs-on: ubuntu-<...>`, and
+  name no macOS, `inherit`, YAML tag, hex or Unicode escape, explicit key, anchor or alias (D-303, D-304). The
+  rules read words on raw lines, and again with escaped line breaks joined, and parse no YAML (D-304, rounds 4 and 5).
+- ios.yml, the one job the owner approved (D-303), is MACOS_TEXT line for line (D-304), and is read again for
+  D-303's conditions.
+- every tracked text file under iosApp/ names no word that signs, reads a secret, uploads a build or downloads code
+  (as written and with quotes and backslashes taken out), and one that names xcodebuild names
+  `CODE_SIGNING_ALLOWED=NO`. This is a guardrail: what a script does is left to review (D-304).
 Plain text checks, standard library only.
 """
 import re
 
 from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files
+from name_gate import BINARY_SUFFIXES
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -35,6 +45,222 @@ def signing_seed_rules(code: str) -> list[str]:
         out.append("reads TEST_SIGNING_SEED on a push to a branch other than main only")
     if not re.search(r"if:\s*always\(\)\s*\n\s+run:\s*\|\s*\n\s+rm -rf \"\$RUNNER_TEMP/test-signing\"", code):
         out.append("reads TEST_SIGNING_SEED but does not always delete $RUNNER_TEMP/test-signing at the end")
+    return out
+
+
+MACOS_WORKFLOW = ".github/workflows/ios.yml"
+# The approved workflow's text (D-304), line for line: full-line comments, blank lines and the ` # vX.Y.Z` after a pinned
+# action are not compared; `runs-on` may name any `macos-<n>` image. Any other change to ios.yml, a new trigger, job,
+# step, action, permission, expression or input, fails here, so it is a change to this gate and is reviewed with it.
+MACOS_TEXT = """\
+name: iOS build and test
+on:
+  workflow_dispatch:
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: The iOS build must be on this branch (step I2b)
+        run: |
+          if [ ! -f iosApp/ci.sh ]; then
+            echo "::error::iosApp/ci.sh is missing: run this workflow on a branch that has the iOS build (docs/IOS.md, I2b)."
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          cache-read-only: false
+      - name: Kotlin/Native toolchain cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'shared/gradle.lockfile') }}
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          sw_vers
+      - name: Shared core tests on the iOS simulator
+        run: ./gradlew --no-daemon :shared:iosSimulatorArm64Test
+      - name: iOS app build, tests and screenshots
+        run: bash iosApp/ci.sh "$RUNNER_TEMP/ios-out"
+      - name: Gather the reports
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-out/shared"
+          cp -R shared/build/reports shared/build/test-results "$RUNNER_TEMP/ios-out/shared/" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ios-reports
+          path: ${{ runner.temp }}/ios-out/
+          if-no-files-found: warn
+          retention-days: 1
+"""
+MACOS_RUNS_ON = re.compile(r"    runs-on: macos-\d+")
+PIN_NOTE = re.compile(r"^([ \t]*(?:-[ \t]+)?uses: \S+@[0-9a-f]{40}) # v\d+(?:\.\d+)*$")
+# Anything that signs, reads a secret or token, uploads a build or downloads code (D-303), without regard to case.
+NO_SIGN_OR_UPLOAD = re.compile(
+    r"\bsecrets\b|github[ \t]*(?:\.|\[[ \t]*['\"])[ \t]*token|GITHUB_TOKEN|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN|id-token|"
+    r"\baltool\b|notarytool|iTMSTransporter|exportArchive|-archivePath|\barchive\b|fastlane|testflight|app[ \t_-]*store|"
+    r"appstoreconnect|upload-app|\bpilot\b|security[ \t]+(?:import|create-keychain|unlock-keychain|set-key-partition-list)|"
+    r"\.p12\b|\.p8\b|\.mobileprovision|provisioning|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM|PROVISIONING_PROFILE|"
+    r"CODE_SIGNING_ALLOWED=(?!NO(?![\w=]))|CODE_SIGNING_REQUIRED=(?!NO(?![\w=]))|apple-actions/|\bcodesign\b|\bcurl\b|"
+    r"\bwget\b|github-script|cache-disabled|\binherit\b",
+    re.I)
+# Round 4 of the D-304 review (convergence): the gate does not parse YAML or shell. It holds ios.yml to its exact text, and
+# reads every other workflow by words on its raw lines, so no YAML form (a block or quoted scalar spanning lines, a
+# flow collection, an anchor, an explicit key) can hide a word from it: a line holding `runs-on` or `uses` must be a
+# plain line of the allowed form, and the words that could reach macOS or every secret fail anywhere.
+LINUX_RUNS_ON = re.compile(r" +runs-on: ubuntu-(?:latest|\d+(?:\.\d+)?)(?: +#.*)?")
+PINNED_USES = re.compile(r" *(?:- +)?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}(?: +#.*)?")
+WORKFLOW_WORDS = re.compile(r"mac[ \t_-]*os|\binherit\b|!!|\\[xuU][0-9A-Fa-f]", re.I)
+# An explicit key (`? key`, also inside a flow collection) and an anchor or alias (`&a`, `*a`) can spell a key that no
+# line holds (D-304 round 5); the repository's workflows use neither.
+QUOTE_THEN_FLOW = re.compile(r"[\"'][ \t]*[,:}\]]")
+EXPLICIT_KEY = re.compile(r"(?:^|[ \t\[{,])\?(?:[ \t]|$)")
+ANCHOR_OR_ALIAS = re.compile(r"(?:^|[ \t:\[{,-])[&*][A-Za-z0-9_]")
+
+
+def code_lines(text: str, words: bool = False) -> list[tuple[int, str]]:
+    """[text]'s lines but blank ones and full-line comments, numbered from 1. For the word rules ([words]), a `#` line
+    that holds a quote followed by flow punctuation is read too (D-304 round 6): inside a multi-line quoted scalar it is
+    content, and after its closing quote a flow collection can carry keys. Any other `#` line is a comment, text in a
+    block scalar, or text in a quoted scalar that puts a `#` into it, which no key or value this gate reads can hold."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip(" "):
+            continue
+        if line.lstrip(" ").startswith("#") and not (words and QUOTE_THEN_FLOW.search(line)):
+            continue
+        out.append((n, line))
+    return out
+
+
+def ascii_rules(text: str) -> list[str]:
+    """Every workflow is ASCII with no tab or lone carriage return: YAML and the shell read some other characters as
+    text where Python's line handling strips them (D-304 round 2)."""
+    if any(ord(c) > 127 or c in "\t\r\f\v" for c in text.replace("\r\n", "\n")):
+        return ["a tab, a lone carriage return or a character outside ASCII (D-304)"]
+    return []
+
+
+def pin_rules(text: str) -> list[str]:
+    """Every line that holds the word `uses` is one `uses:` naming an action at a full commit SHA (D-104); no local
+    action, Docker image or reusable workflow (whose jobs the gate cannot read)."""
+    out = []
+    for n, line in code_lines(text, words=True):
+        if not re.search(r"\buses\b", line, re.I):
+            continue
+        if not PINNED_USES.fullmatch(line.rstrip(" ")):
+            out.append(f"line {n}: a `uses` that is not one plain `uses: owner/repo@<full commit SHA>` line (D-104): '{line.strip()[:80]}'")
+        elif "/.github/workflows/" in line:
+            out.append(f"line {n}: a reusable workflow runs jobs this gate cannot read (D-303)")
+    return out
+
+
+def runner_rules(text: str) -> list[str]:
+    """Outside ios.yml: every line that holds `runs-on` is a plain literal ubuntu line, and no line names macOS, passes
+    every secret on, uses a YAML tag, a hex or Unicode escape or an
+    explicit key (D-303, D-304)."""
+    out = []
+    for n, line in code_lines(text, words=True):
+        if re.search(r"runs-on", line, re.I) and not LINUX_RUNS_ON.fullmatch(line.rstrip(" ")):
+            out.append(f"line {n}: runs-on must be one plain `runs-on: ubuntu-latest` (or ubuntu-<n>) line; a macOS or "
+                       f"iOS runner needs the owner's approval, and only {MACOS_WORKFLOW} has it (D-303)")
+        for m in WORKFLOW_WORDS.finditer(line):
+            out.append(f"line {n}: '{m.group(0)}' is refused in a workflow: it can reach macOS, pass every secret on or "
+                       f"hide a word from this gate (D-303, D-304)")
+        if EXPLICIT_KEY.search(line):
+            out.append(f"line {n}: an explicit YAML key (`? key`) hides a key from this gate (D-304)")
+        if ANCHOR_OR_ALIAS.search(line):
+            out.append(f"line {n}: a YAML anchor or alias can spell a key no line holds (D-304)")
+    return out
+
+
+def joined(text: str) -> str:
+    """[text] with each escaped line break (a `\\` ending a line, which a double-quoted YAML scalar joins to the next line
+    without a space) joined, so a word split over lines reads as one (D-304 round 5)."""
+    return re.sub(r"\\\r?\n[ \t]*", "", text)
+
+
+def word_rules(rules, text: str) -> list[str]:
+    """[rules] on [text] and on its joined view, each finding once."""
+    return list(dict.fromkeys(rules(text) + rules(joined(text))))
+
+
+def macos_text_rules(text: str) -> list[str]:
+    """ios.yml is the approved text, line for line (D-304)."""
+    if ascii_rules(text):
+        return ["a tab, a lone carriage return or a character outside ASCII: the approved text has none (D-304)"]
+    have = [PIN_NOTE.sub(r"\1", line.rstrip(" ")) for _, line in code_lines(text)]
+    want = MACOS_TEXT.splitlines()
+    for i in range(max(len(have), len(want))):
+        h = have[i] if i < len(have) else "(end of file)"
+        w = want[i] if i < len(want) else "(end of file)"
+        if h != w and not (MACOS_RUNS_ON.fullmatch(w) and MACOS_RUNS_ON.fullmatch(h)):
+            return [f"differs from the approved text at its {i + 1}. line: has '{h.strip()}', expects '{w.strip()}' "
+                    "(D-304: a change to this workflow is a change to ci_gate.py's MACOS_TEXT, reviewed with it)"]
+    return []
+
+
+def macos_rules(text: str) -> list[str]:
+    """The D-303 conditions, read again on ios.yml beside its exact text, so a change to MACOS_TEXT itself is held to
+    them too (and the messages say why)."""
+    out = []
+    flat = "\n".join(PIN_NOTE.sub(r"\1", line.rstrip(" ")) for _, line in code_lines(text))
+    if not re.search(r"^on:\n([ \t]+)workflow_dispatch:\n(?![ \t])", flat + "\nend:", re.M):
+        out.append("the macOS job must start by workflow_dispatch only, with no inputs and no other trigger (D-303)")
+    runs = re.findall(r"^[ \t]*runs-on[ \t]*:[ \t]*(.*)$", flat, re.M)
+    if len(runs) != 1 or len(re.findall(r"runs-on", flat)) != 1 or not re.fullmatch(r"macos-\d+", runs[0].strip()) \
+            or re.search(r"strategy|matrix", flat):
+        out.append("the macOS workflow must hold exactly one job, on a pinned macos-<n> image, with no matrix (D-303)")
+    if not re.search(r"^permissions:\n[ \t]+contents: read\n(?=\S)", flat + "\nend:", re.M) or \
+            len(re.findall(r"permissions", flat)) != 1 or re.search(r"\bwrite\b|write-all|read-all", flat):
+        out.append("the macOS workflow needs top-level permissions: contents: read and no other permission (D-303)")
+    if not re.search(r"uses: gradle/actions/setup-gradle@\S+\n[ \t]+with:\n[ \t]+cache-read-only: false$", flat, re.M) or \
+            not re.search(r"uses: actions/cache@\S+\n(?:[ \t]+[^ \t\n][^\n]*\n){0,8}?[ \t]+path: ~/\.konan$", flat, re.M):
+        out.append("the macOS workflow must cache Gradle (setup-gradle, written on any branch) and Kotlin/Native "
+                   "(actions/cache of ~/.konan) (D-303)")
+    retentions = re.findall(r"retention-days[ \t]*:[ \t]*(\S+)", flat)
+    if len(retentions) != len(re.findall(r"actions/upload-artifact@", flat)) or any(d != "1" for d in retentions):
+        out.append("the macOS workflow keeps every artifact for 1 day only (D-303)")
+    for m in NO_SIGN_OR_UPLOAD.finditer(text):  # the whole text, comments too
+        out.append(f"the macOS workflow may not sign, read a secret or upload a build: '{m.group(0)}' (D-303)")
+    return out
+
+
+def dequoted(text: str) -> str:
+    """[text] with quotes and backslashes taken out, so `c''url` and `xcode\\build` read as the words they make."""
+    return re.sub(r"[\"'\\`]", "", text)
+
+
+def ios_file_rules(r: str, text: str) -> list[str]:
+    """A tracked text file under iosApp/ (D-303, D-304; a guardrail, not a reading of what a script does): no word that
+    signs, reads a secret, uploads a build or downloads code, on its whole text as written and with quotes and
+    backslashes taken out; a file that names xcodebuild names `CODE_SIGNING_ALLOWED=NO` and no other value of it or of
+    `CODE_SIGNING_REQUIRED`; and the Xcode project holds no octal or Unicode escape, which could spell any word."""
+    out, seen = [], set()
+    for view in (text, dequoted(text)):
+        for m in NO_SIGN_OR_UPLOAD.finditer(view):
+            if m.group(0).lower() not in seen:
+                seen.add(m.group(0).lower())
+                out.append(f"{r}: may not sign, read a secret, upload a build or download code: '{m.group(0)}' (D-303)")
+    if re.search(r"xcodebuild", dequoted(text), re.I) and "CODE_SIGNING_ALLOWED=NO" not in dequoted(text):
+        out.append(f"{r}: names xcodebuild but never CODE_SIGNING_ALLOWED=NO (D-303)")
+    if r.endswith("project.pbxproj") and re.search(r"\\(?:[0-7]|U)", text):
+        out.append(f"{r}: an octal or Unicode escape in the Xcode project (D-304)")
     return out
 
 
@@ -95,8 +321,13 @@ def main() -> None:
         text = text_or_problem(wf, problems)  # not UTF-8: a finding, never read as empty (D-271, L6)
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
         problems.extend(f"{r}: {p}" for p in trigger_rules(code))
-        if re.search(r"runs-on:\s*\S*(macos|ios)", code, re.I):
-            problems.append(f"{r}: macOS or iOS runner needs the owner's approval")
+        problems.extend(f"{r}: {p}" for p in ascii_rules(text))
+        problems.extend(f"{r}: {p}" for p in word_rules(pin_rules, text))
+        if r == MACOS_WORKFLOW:
+            problems.extend(f"{r}: {p}" for p in macos_text_rules(text))
+            problems.extend(f"{r}: {p}" for p in macos_rules(text))
+        else:
+            problems.extend(f"{r}: {p}" for p in word_rules(runner_rules, text))
         if not re.search(r"^concurrency\s*:", code, re.M) or "cancel-in-progress: true" not in code:
             problems.append(f"{r}: needs top-level concurrency with cancel-in-progress: true")
         if "./gradlew" in code and "gradle/actions/setup-gradle" not in code:
@@ -111,6 +342,10 @@ def main() -> None:
             problems.append(f"{r}: an artifact upload has no retention-days")
         if any(d < 1 or d > 3 for d in retentions):
             problems.append(f"{r}: artifact retention over 3 days")
+    for path in tracked_files():
+        r = rel(path)
+        if r.startswith("iosApp/") and path.suffix.lower() not in BINARY_SUFFIXES:
+            problems.extend(ios_file_rules(r, text_or_problem(path, problems)))
     finish("CI gate", problems)
 
 
