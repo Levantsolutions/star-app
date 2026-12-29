@@ -35,6 +35,8 @@ class AppModelTransitionTest {
         answer("/auth/native/password", *Array(3) { SIGNED_IN })
         answer("/auth/native/sign-out", *Array(3) { ok("{}") })
         answer("/account/password", *Array(3) { accountAnswer })
+        answer("/account/recovery-codes", *Array(3) { ok("""{"recoveryCodes":["r1","r2"]}""") })
+        answer("/mobile/step-up", *Array(3) { ok("""{"ok":true,"method":"totp","until":"2100-01-01T00:00:00Z"}""") })
     }
 
     /** What Settings > Account's password change is answered with, for the account columns. */
@@ -115,6 +117,21 @@ class AppModelTransitionTest {
         "account:refused" to { a -> account(a, REFUSED) },
         "account:401" to { a -> account(a, status(401)) },
         "account:updateRequired" to { a -> account(a, status(426)) },
+        "learnSchool" to { a ->
+            val s = (a.model.screen.value as? Screen.Signed)?.session ?: demoSession()
+            a.model.learnSchool(s, s.me.copy(schoolId = "river"))
+        },
+        "resetDemoProgress" to { it.model.resetDemoProgress() },
+        "windowClosed" to { it.model.locking.windowClosed() },
+        "account:newRecoveryCodes" to {
+            it.model.account.open(com.starucation.core.auth.AccountFlow.Task.RECOVERY_CODES)
+            it.model.account.newRecoveryCodes("123456")
+        },
+        "account:confirmStepUp" to {
+            it.model.account.open(com.starucation.core.auth.AccountFlow.Task.PASSWORD)
+            it.model.account.confirmStepUp("123456")
+        },
+        "account:close" to { it.model.account.close() },
     )
 
     /** Settings > Account: the password form opened and sent, answered with [answer]. */
@@ -134,8 +151,18 @@ class AppModelTransitionTest {
                 val screen = name.substringBefore("(after")
                 assertEquals(screen, nameOf(a.model.screen.value), "set-up of $name")
                 a.answerEverything()
+                val shown = a.model.screen.value
+                val calls = a.fake.events.toList()
+                val sent = a.fake.transport.sent.size
                 event(a)
-                nameOf(a.model.screen.value).let { if (it == screen) "=" else it }
+                val after = a.model.screen.value
+                when {
+                    nameOf(after) != screen -> nameOf(after)
+                    // Refused: the very same screen (its session, its flags), no call to the app graph and nothing sent.
+                    after == shown && a.fake.events == calls && a.fake.transport.sent.size == sent -> "="
+                    // The same screen, but something happened: its details, a call or a request.
+                    else -> "~"
+                }
             }
         }
         val wrong = TABLE.flatMap { (state, row) ->
@@ -184,11 +211,14 @@ class AppModelTransitionTest {
             "submitNewPassword", "startAgain", "sessionEnded(401)", "sessionEnded(refusal)", "updateRequired", "signOut",
             "openDemo", "startDemo", "switchDemoRole", "endDemo", "lockNow", "unlocked", "keyGone",
             "unlocked(key still closed)", "keepLock", "account:passwordChanged", "account:refused", "account:401",
-            "account:updateRequired",
+            "account:updateRequired", "learnSchool", "resetDemoProgress", "windowClosed", "account:newRecoveryCodes",
+            "account:confirmStepUp", "account:close",
         )
 
         /**
-         * Each state's row, in [EVENTS] order. Read from the code Android ran before I3i and checked by hand against it:
+         * Each state's row, in [EVENTS] order: the next screen's name; "=" where the event is refused (the very same
+         * screen, its session and flags, with no call to the app graph and nothing sent); "~" where the screen stays but
+         * something happens (its details change, the graph is called, or a request goes out). Read from the code Android ran before I3i and checked by hand against it:
          * - no screen guards [chooseSignIn], [backToWelcome], [startAgain], [updateRequired], the demo or [signOut]: the
          *   screens offer them where they belong, and the model follows wherever it is asked;
          * - a sign-in is only taken on SignIn, a lock only on Signed, an unlock and "the key is gone" only on Locked, and a
@@ -203,22 +233,22 @@ class AppModelTransitionTest {
          */
         val TABLE: Map<String, Map<String, String>> = linkedMapOf(
             // Columns: EVENTS, in order.
-            "Starting" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Welcome" to row("SignIn", "=", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "=", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "SignIn" to row("=", "Welcome", "TwoStep", "=", "=", "=", "=", "=", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "ChallengeEnded" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "=", "=", "RecoveryCodes", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "RecoveryCodes" to row("SignIn", "Welcome", "=", "=", "=", "=", "Signed", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "NewPassword" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Refused" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
-            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "Refused", "SignIn(again)", "UpdateRequired"),
-            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "=", "=", "=", "SignIn", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "=", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
-            "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn(again)", "SignIn(again)", "=", "=", "=", "=", "="),
-            "UpdateRequired" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "=", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "=", "=", "=", "=", "="),
+            "Starting" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "=", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "=", "=", "=", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Welcome" to row("SignIn", "=", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "~", "DemoPicker", "Demo", "DemoPicker", "=", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "SignIn" to row("=", "Welcome", "TwoStep", "=", "=", "=", "=", "=", "=", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "TwoStep" to row("SignIn", "Welcome", "=", "Signed", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "ChallengeEnded" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "SetUpTwoStep" to row("SignIn", "Welcome", "=", "=", "~", "RecoveryCodes", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "RecoveryCodes" to row("SignIn", "Welcome", "=", "=", "=", "=", "Signed", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "NewPassword" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "Signed", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Refused" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Signed" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "SignIn(again)", "Refused", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "Locked", "~", "=", "~", "~", "~", "Refused", "SignIn(again)", "UpdateRequired", "=", "=", "~", "~", "=", "="),
+            "Signed(after sign-in)" to row("SignIn", "Welcome", "=", "=", "=", "=", "~", "=", "SignIn", "SignIn(again)", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "~", "Refused", "SignIn(again)", "UpdateRequired", "=", "=", "~", "~", "=", "="),
+            "SignIn(again)" to row("SignIn", "Welcome", "TwoStep", "=", "=", "=", "SignIn", "=", "SignIn", "=", "~", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "DemoPicker" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "=", "Demo", "=", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Demo" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "~", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "Locked" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "UpdateRequired", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "Signed", "SignIn(again)", "SignIn(again)", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
+            "UpdateRequired" to row("SignIn", "Welcome", "=", "=", "=", "=", "=", "=", "SignIn", "=", "=", "=", "Welcome", "DemoPicker", "Demo", "DemoPicker", "Welcome", "=", "~", "=", "~", "~", "=", "=", "=", "=", "=", "=", "~", "=", "=", "="),
         )
     }
 }
