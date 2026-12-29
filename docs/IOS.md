@@ -262,6 +262,10 @@ Failed (HANDOFF "Report for each PR").
   `shared/build.gradle.kts`, an `iosMain` dependency on `libs.ktor.client.darwin` (D-004, already in the catalogue) and the lockfiles, the iOS app project in
   `iosApp/` with a minimal SwiftUI shell on the shared core, the manual-only macOS workflow, and the `ci_gate.py`
   change that allows exactly that one job. No new library, permission or network call.
+  Split in two so nothing uncompiled reaches main: **I2a** (D-304) the workflow `.github/workflows/ios.yml` and the
+  `ci_gate.py` rules for it, merged first because GitHub dispatches only a workflow on the default branch; **I2b** the
+  iOS targets, `iosMain`, the Darwin dependency, the lockfiles and `iosApp/` with `iosApp/ci.sh`, merged only after
+  the liaison's run of the job on its branch is green.
 - **I3** Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
 - **I4** Gates learn Swift (section 6), before the first screen.

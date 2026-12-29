@@ -419,6 +419,7 @@ Each PR added its routes to `ContractV1`, lists every new route call in the PR b
 
 ## CI, screenshots, test builds
 - **CI** (`ci.yml`): manual only (Actions, Run workflow) and `v*` release tags; never by itself on pull requests or pushes (owner, 2026-12-22, "Approve manual only"; D-124). It runs the gates, then lint, detekt, the unit and screenshot-verify tests and a debug build. No macOS or iOS jobs.
+- **iOS job** (`ios.yml`, D-303, D-304): manual only, started by the liaison on a branch that has `iosApp/ci.sh` (from I2b); one macOS job, contents read, no secrets, no signing or upload, artifacts 1 day. Remove it before the repository goes private.
 - **Screenshots** (`screenshots.yml`): force-push the head to `record/<branch>`; the bot commits PNGs to `<branch>`.
   - Check that the bot commit holds only PNGs in androidApp/src/test/screenshots, and give the count.
   - CI is manual only (D-124); it does not run on the head by itself. Never approve or start workflow runs yourself.
