@@ -4350,7 +4350,15 @@ class D319AppNamesTest(unittest.TestCase):
                     "extension ShellView { func g() { _ = self.sample } }"):
             with self.subTest(use=use):
                 self.assertEqual([], self.problems(src + use + "\n", (names[0], names[1] | {"g"}, names[2])))
-        self.assertIn("outside the closed list: sample ", "\n".join(self.problems(src + "let loose = ShellView().sample\n", names)))
+        # The liaison's U1 plants: an app type's initialiser result passes, another call's result or a receiver
+        # that is an app member fails closed.
+        self.assertEqual([], self.problems(src + "let loose = ShellView().sample\n", names))
+        self.assertEqual([], self.problems(src + "let loose = ShellView().body\n", (names[0], names[1] | {"body"}, names[2])))
+        for use in ('let loose = Text("x").body', 'let loose = Text("x").sample', "let loose = f(ShellView()).sample",
+                    "let loose = ShellView().sample.sample", "let loose = .sample"):
+            with self.subTest(use=use):
+                found = self.problems(src + use + "\n", (names[0], names[1] | {"body"}, names[2] | {"f"}))
+                self.assertTrue(any(f"outside the closed list: {n} " in p + " " for p in found for n in ("body", "sample")), found)
         for use, name in (("x.loose", "loose"), ("x.ShellView", "ShellView"), ("SwiftUI.ShellView", "ShellView"),
                           ("UIKit.sample", "sample")):
             with self.subTest(use=use):
@@ -4420,7 +4428,12 @@ class D319SwiftMessageT1Test(unittest.TestCase):
                     'NSException(name: NSExceptionName("a \\(n)"), reason: nil, userInfo: nil)',
                     'NSError(domain: d, code: 1, userInfo: nil)', 'NSError(domain: "a \\(n)", code: 1)',
                     "NSError(domain: .x, code: 1)", 'NSException(name: .a + n, reason: nil, userInfo: nil)',
-                    'NSException(name: pupil.name, reason: nil, userInfo: nil)'):
+                    'NSException(name: pupil.name, reason: nil, userInfo: nil)',
+                    # V1: a constant is the system's own, on a closed list, not any member (an app's `static var leak`)
+                    'NSException(name: .leak, reason: nil, userInfo: nil)',
+                    'NSException(name: NSExceptionName.leak, reason: nil, userInfo: nil)',
+                    # V2: a trapping initialiser that prints its key
+                    'let d = Dictionary(uniqueKeysWithValues: pairs)', 'let d = [String: Int](uniqueKeysWithValues: p)'):
             with self.subTest(src=src):
                 self.assertTrue(self.found(src), src)
 

@@ -1219,7 +1219,8 @@ SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
 # own. A type the app declares starts with Star or Shell; a member or local starts with a lower-case letter, so it is
 # never a type's name; and after a `.` an app member passes only when its receiver is `self`, an app type or an app
-# local, never a call's result or an API name (`Text(...).userActivity` fails closed).
+# local, or the result of an app type's initialiser (`ShellView().body`); never another call's result or an API name
+# (`Text(...).userActivity` fails).
 SWIFT_APP_TYPE_NAME = re.compile(r"(?:Star|Shell)\w*")
 SWIFT_APP_VALUE_NAME = re.compile(r"[a-z_]\w*")
 # A declared name in Apple's own naming (UIDevice, NSString, CLLocation): the SDK's, so the app never declares one.
@@ -1420,6 +1421,16 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = True
         elif after_dot:
             receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
+            if not receiver and re.search(r"\)\s*\.$", before):  # a call's result: an app type's initialiser only
+                close = before.rstrip()[:-1].rstrip()
+                depth, j = 0, len(close) - 1
+                while j >= 0:
+                    depth += {")": 1, "(": -1}.get(close[j], 0)
+                    if depth == 0:
+                        break
+                    j -= 1
+                receiver = re.search(r"(?<![\w$.])`?([A-Za-z_]\w*)`?\s*$", close[:max(j, 0)])
+                receiver = receiver if receiver and receiver.group(1) in types else None
             ok = name in members and bool(receiver) and (receiver.group(1) == "self" or receiver.group(1) in types
                                                           or receiver.group(1) in locals_)
         else:

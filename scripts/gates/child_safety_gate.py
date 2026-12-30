@@ -3281,7 +3281,9 @@ SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    overrid
 SWIFT_MESSAGE_FIRST = ("fatalError", "preconditionFailure", "assertionFailure")
 SWIFT_MESSAGE_SECOND = ("precondition", "assert")
 SWIFT_MESSAGE_LABELS = {"NSException": ("name", "reason", "userInfo"), "NSError": ("domain", "userInfo"), "raise": ("format",)}
-SWIFT_MESSAGE_MEMBER_OK = ("name",)  # #257 delta review (T1): an exception's name may also be a named constant (.genericException)
+SWIFT_MESSAGE_MEMBER_OK = ("name",)  # #257 delta review (T1): an exception's name may also be a named constant
+# #257 delta review (V1): a closed list of the system's own constants, not any member (an app's `static var leak`)
+SWIFT_EXCEPTION_NAMES = ("genericException",)
 SWIFT_MESSAGE_NAME = re.compile(r"(?<![\w$])`?(" + "|".join(SWIFT_MESSAGE_FIRST + SWIFT_MESSAGE_SECOND + tuple(SWIFT_MESSAGE_LABELS)) + r")`?(?!\w)")
 SWIFT_FIXED_TEXT = re.compile(r"(#*)(\x22\x22\x22|\x22)\s*\2\1")  # a literal whose text the reader blanked: no \( left in it
 
@@ -3316,6 +3318,10 @@ def swift_message_problems(text: str) -> list:
     for m in re.finditer(r"(?<![\w$])try\s*!", code):
         out.append((line(m.start()), "try!", "try! prints the error's description when it fails, which a crash report "
                                              "shows; use try? or do and catch (#257 delta review T1, D-319)"))
+    for m in re.finditer(r"(?<![\w$])uniqueKeysWithValues(?!\w)", code):  # #257 delta review (V2)
+        out.append((line(m.start()), "uniqueKeysWithValues", "Dictionary(uniqueKeysWithValues:) traps on a duplicate "
+                                                             "key and prints it, which a crash report shows; build the "
+                                                             "dictionary another way (D-319)"))
     for m in SWIFT_MESSAGE_NAME.finditer(code):
         name = m.group(1)
         call = re.compile(r"\s*\(").match(code, m.end())
@@ -3346,7 +3352,8 @@ def swift_message_problems(text: str) -> list:
                 seen_format = lm.group(1) == "format"
         for a, b, member_ok in judged:
             value = code[a:b].strip()
-            if member_ok and re.fullmatch(r"(?:NSExceptionName\s*)?\.\s*[A-Za-z_]\w*", value):
+            constant = re.fullmatch(r"(?:NSExceptionName\s*)?\.\s*([A-Za-z_]\w*)", value)
+            if member_ok and constant and constant.group(1) in SWIFT_EXCEPTION_NAMES:
                 continue
             if not (SWIFT_FIXED_TEXT.fullmatch(value) or value == "nil"):
                 shown = " ".join(text[a:b].split())[:60]
