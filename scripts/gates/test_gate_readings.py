@@ -4087,7 +4087,9 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                     owners.setdefault(privacy_gate._swift_owner(spans, at), set()).add(name)
             for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s)):
                 sigil, tick, name = m.groups()
-                self.assertNotEqual("#", sigil)
+                if sigil == "#":  # D-341: the kit's `#available`, a directive on the closed list
+                    self.assertIn(f"#{name}", privacy_gate.SWIFT_DIRECTIVES)
+                    continue
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
                     (used if name not in privacy_gate.SWIFT_FILE_API.get(r, ()) else per_file.setdefault(r, set())).add(name)
         # #257 review (S1): the app's own names, pinned to the tree by where they are declared
@@ -4355,7 +4357,8 @@ class D319AppNamesTest(unittest.TestCase):
     def test_the_directives_on_the_list_pass(self):
         src = "import SwiftUI\n#if os(iOS)\n#elseif true\n#else\n#endif\nlet a = #line\n"
         found = self.problems(src, (frozenset(), frozenset(), frozenset({"a"})))
-        self.assertEqual(["os", "iOS"], [p.split(": ")[-1].split(" ")[0] for p in found])
+        # D-341: `iOS` is a listed name since the kit's `#available(iOS 18, *)`; `os` stays off the list.
+        self.assertEqual(["os"], [p.split(": ")[-1].split(" ")[0] for p in found])
 
 
     def test_a_name_on_the_list_under_another_kind_fails(self):
@@ -5293,6 +5296,16 @@ class D341ComponentsTest(unittest.TestCase):
                 self.assertIn("Selector", found)
         self.assertEqual([], [p for p in privacy_gate.swift_problems(privacy_gate.SWIFT_PRIVATE_MENU_FILE, head + form + "}\n")
                               if "Selector" in p or "selector" in p])
+
+    def test_the_private_field_has_no_drag_or_writing_tools(self):
+        # R2 P1: the field shuts an iPad's text drag and iOS 18's Writing Tools, and is the private subclass (P4)
+        kit = common.read_text(common.ROOT / palette_gate.SWIFT_KIT)
+        make = kit[kit.index("    func makeUIView(context: Context) -> UITextField {"):kit.index("    func updateUIView(")]
+        self.assertIn("let field = StarPrivateField()", make)
+        self.assertIn("field.textDragInteraction?.isEnabled = false", make)
+        self.assertIn("if #available(iOS 18, *) {\n            field.writingToolsBehavior = .none\n        }", make)
+        for name in ("textDragInteraction", "writingToolsBehavior"):
+            self.assertIn(name, privacy_gate.SWIFT_ALLOWED_API)
 
     def test_layout_is_by_leading_and_trailing_only(self):
         sides = ("left", "right", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftAnchor", "rightAnchor")

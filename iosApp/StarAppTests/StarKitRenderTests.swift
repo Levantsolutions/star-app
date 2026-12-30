@@ -47,11 +47,18 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertEqual(.leftToRight, StarDirection.resolved("3 questions"))
         XCTAssertEqual(.rightToLeft, StarDirection.resolved("3 أسئلة"))
         XCTAssertNil(StarDirection.resolved("2026-12-30"))
-        // R2 N4: Arabic-Indic digits are weak, so the first letter after them decides; a script above the first plane
-        // (Adlam) is right to left; Android's set of controls is stripped, and the marks, which reorder nothing, stay.
-        XCTAssertEqual(.leftToRight, StarDirection.resolved("\u{0663}\u{0664} Maths"))
-        XCTAssertNil(StarDirection.resolved("\u{0663}\u{0664}"))
+        // R2 P2: exactly Android's firstStrongDirection, the shared core's own vectors (FormatTest): Arabic-Indic digits
+        // are strong right to left, a letter above the first plane that is not right to left is none.
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("  ١٢ مرحبا hello"))
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("123 Hello مرحبا"))
+        XCTAssertNil(StarDirection.resolved("123 !?"))
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("Élève"))
+        XCTAssertEqual("abc", StarDirection.plain("a\u{202E}b\u{2066}c"))
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("\u{0663}\u{0664} Maths"))
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("\u{0663}\u{0664}"))
         XCTAssertEqual(.rightToLeft, StarDirection.resolved("\u{1E900}\u{1E901}"))
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("\u{10400} Maths"))  // Deseret, above the first plane: no strong letter
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("Ωmega"))
         let hidden = "\u{202B}Maths homework\u{202C}"
         XCTAssertEqual("Maths homework", StarDirection.plain(hidden))
         XCTAssertEqual(.leftToRight, StarDirection.resolved(StarDirection.plain(hidden)))
@@ -100,14 +107,50 @@ final class StarKitRenderTests: XCTestCase {
         field.text = kept
         window.rootViewController?.view.addSubview(field)
         XCTAssertTrue(field.becomeFirstResponder())
+        XCTAssertTrue(typing)  // R2 P5: the field says where the typing is
         field.isSecureTextEntry = false  // Show
         field.isSecureTextEntry = true  // Hide
         field.resignFirstResponder()
+        XCTAssertFalse(typing)
         XCTAssertTrue(field.becomeFirstResponder())
+        XCTAssertTrue(typing)
+        // Where the typing goes, just before it (R2's probe): the caret at the end of the kept text.
+        let picked = try XCTUnwrap(field.selectedTextRange)
+        XCTAssertEqual(6, field.offset(from: field.beginningOfDocument, to: picked.start))
+        XCTAssertEqual(6, field.offset(from: field.beginningOfDocument, to: picked.end))
         field.insertText("1")
         XCTAssertEqual("secret1", field.text)
         XCTAssertEqual("secret1", kept)
         field.resignFirstResponder()
+        window.isHidden = true
+    }
+
+    /// R2 P1 and P4: the field a StarTextField shows for private text is a StarPrivateField, with no text drag and,
+    /// from iOS 18, no Writing Tools, so its text has no way out.
+    func testTheFieldShownForPrivateTextIsThePrivateOne() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        for kind in [StarFieldKind.privateText, StarFieldKind.existingPassword] {
+            let host = UIHostingController(rootView: StarTextField(fieldName: "Note", entry: .constant("a note"), kind: kind))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.layoutIfNeeded()
+            var found: [UITextField] = []
+            var queue: [UIView] = [host.view]
+            while let next = queue.popLast() {
+                if let field = next as? UITextField {
+                    found.append(field)
+                }
+                queue += next.subviews
+            }
+            XCTAssertEqual(1, found.count, "\(kind)")
+            let field = try XCTUnwrap(found.first)
+            XCTAssertTrue(field is StarPrivateField, "\(kind)")
+            XCTAssertEqual(false, field.textDragInteraction?.isEnabled ?? false)
+            if #available(iOS 18, *) {
+                XCTAssertEqual(UIWritingToolsBehavior.none, field.writingToolsBehavior)
+            }
+        }
         window.isHidden = true
     }
 

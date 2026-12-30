@@ -73,22 +73,28 @@ enum StarDirection {
         })
     }
 
-    /// The direction of the first strong letter, or nil when there is none (digits and signs only). The ranges are
-    /// Android's, scripts above the first plane too (Adlam, Mende Kikakui, the historic ones); Arabic-Indic digits are
-    /// weak, as in Unicode's own reading, so a number never turns a line (R2 N4).
+    /// The direction of the first strong letter, or nil when there is none (signs and Latin digits only): exactly
+    /// Android's `firstStrongDirection` (R2 P2). U+0590 to U+08FF is strong right to left, Arabic-Indic digits too, as
+    /// are the presentation forms and the scripts above the first plane; Latin letters, and any other letter of the
+    /// first plane, are left to right; a letter above the first plane that is not right to left is no strong letter.
     static func resolved(_ words: String) -> LayoutDirection? {
         for scalar in words.unicodeScalars {
             let code = scalar.value
-            if (0x0660...0x0669).contains(code) || (0x066B...0x066C).contains(code) || (0x06F0...0x06F9).contains(code) {
-                continue
-            }
             if (0x0590...0x08FF).contains(code) || (0xFB1D...0xFDFF).contains(code) || (0xFE70...0xFEFF).contains(code)
                 || (0x10800...0x10FFF).contains(code) || (0x1E800...0x1EFFF).contains(code) {
                 return .rightToLeft
             }
+            if code < 0x41 {
+                continue
+            }
             if (0x41...0x5A).contains(code) || (0x61...0x7A).contains(code)
-                || (0xC0...0x24F).contains(code) && code != 0xD7 && code != 0xF7
-                || code > 0x24F && scalar.properties.isAlphabetic {
+                || (0xC0...0x24F).contains(code) && code != 0xD7 && code != 0xF7 {
+                return .leftToRight
+            }
+            // Kotlin's Char.isLetter: the five letter categories, in the first plane only.
+            let letters: [Unicode.GeneralCategory] = [.uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter,
+                                                      .otherLetter]
+            if code <= 0xFFFF && letters.contains(scalar.properties.generalCategory) {
                 return .leftToRight
             }
         }
@@ -304,6 +310,11 @@ struct StarSecretEntry: UIViewRepresentable {
         field.smartInsertDeleteType = .no
         field.adjustsFontForContentSizeCategory = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // R2 P1: the two other ways out of the field: an iPad's text drag, and Writing Tools from iOS 18.
+        field.textDragInteraction?.isEnabled = false
+        if #available(iOS 18, *) {
+            field.writingToolsBehavior = .none
+        }
         return field
     }
 
@@ -342,6 +353,8 @@ final class StarPrivateField: UITextField {
 final class StarSecretKeeper: NSObject, UITextFieldDelegate {
     var entry: Binding<String>
     var typing: Binding<Bool>
+    /// While the keeper puts the kept text back into a secure field that has just been focused (attempt 2 below).
+    var restoring = false
 
     init(entry: Binding<String>, typing: Binding<Bool>) {
         self.entry = entry
@@ -349,14 +362,24 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
     }
 
     func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        guard field.isSecureTextEntry, let picked = field.selectedTextRange else {
-            return true  // private text and a shown password: UIKit edits, and textFieldDidChangeSelection reads it
+        guard field.isSecureTextEntry, !restoring else {
+            return true  // private text, a shown password, and the restore below: UIKit edits
         }
-        // The range UIKit gives on the first keystroke after the field is focused again can cover the whole text, which
-        // is how a secure field clears itself; the field's own selection is where the person is typing.
-        let at = field.offset(from: field.beginningOfDocument, to: picked.start)
-        let span = field.offset(from: picked.start, to: picked.end)
-        let before = (field.text ?? "") as NSString
+        // The kept text is the binding's, not what the field shows: UIKit may already have cleared a secure field that
+        // is typed in again (run 52810636402: "1" where "secret1" was kept).
+        let before = entry.wrappedValue as NSString
+        let picked = field.selectedTextRange
+        var at = before.length
+        var span = 0
+        if let picked {
+            at = min(field.offset(from: field.beginningOfDocument, to: picked.start), before.length)
+            span = min(field.offset(from: picked.start, to: picked.end), before.length - at)
+        }
+        // AutoFill or a paste that replaces the whole text (R2's edge): UIKit's own range is the edit.
+        if range.location == 0 && range.length == before.length && (string as NSString).length > 1 {
+            at = 0
+            span = before.length
+        }
         let after = before.replacingCharacters(in: NSRange(location: at, length: span), with: string)
         field.text = after
         entry.wrappedValue = after
@@ -366,11 +389,23 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
         return false
     }
 
-    func textFieldDidChangeSelection(_ field: UITextField) {
-        let now = field.text ?? ""
-        if entry.wrappedValue != now {
-            entry.wrappedValue = now
+    /// Attempt 2 for run 52810636402 (hypothesis: a secure field that becomes first responder clears its whole text
+    /// on the next insertion, whatever the delegate does, unless the text came in through the keyboard input since it
+    /// was focused): the kept text is put back through insertText, which spends that clear, and the caret is at its end.
+    func textFieldDidBeginEditing(_ field: UITextField) {
+        typing.wrappedValue = true
+        let kept = entry.wrappedValue
+        if field.isSecureTextEntry && !kept.isEmpty {
+            restoring = true
+            field.text = ""
+            field.insertText(kept)
+            restoring = false
+            entry.wrappedValue = kept
         }
+    }
+
+    func textFieldDidChangeSelection(_ field: UITextField) {
+        sync(field)
     }
 
     /// The edit menu keeps the standard edit group alone (what canPerformAction allows of it: Paste, Select All), so
@@ -382,16 +417,22 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
         })
     }
 
-    func textFieldDidBeginEditing(_ field: UITextField) {
-        typing.wrappedValue = true
-    }
-
     func textFieldDidEndEditing(_ field: UITextField) {
+        sync(field)  // R2 P3: a forward delete may change no selection
         typing.wrappedValue = false
     }
 
     func textFieldShouldReturn(_ field: UITextField) -> Bool {
-        field.resignFirstResponder()
+        sync(field)
+        return field.resignFirstResponder()
+    }
+
+    /// The binding follows the field, unless the field is secure and was cleared by UIKit rather than by the person.
+    private func sync(_ field: UITextField) {
+        let now = field.text ?? ""
+        if entry.wrappedValue != now && !(field.isSecureTextEntry && now.isEmpty && restoring) {
+            entry.wrappedValue = now
+        }
     }
 }
 
