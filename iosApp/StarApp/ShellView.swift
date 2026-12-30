@@ -17,3 +17,14 @@ struct ShellView: View {
         .padding()
     }
 }
+
+/// The cover (I5a, D-321): the wordmark on the system background, filling the window, over whatever screen is open
+/// while the scene is not active. System colours and fonts only until the design system (I7).
+struct ShellCover: View {
+    var body: some View {
+        Text(verbatim: "STARUCATION")
+            .font(.largeTitle.bold())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background)
+    }
+}

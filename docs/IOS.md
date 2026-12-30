@@ -274,11 +274,15 @@ Failed (HANDOFF "Report for each PR").
 - **I3** (in parts; I3a is D-306: `Tab` and `ShellNav`, `minAppVersion.ios`, and `ci.sh`'s review notices; I3b is D-307: `Load`, `keepsScreen` and the five state holders with no platform call; I3c is D-308: the platform seams for secure random bytes, SHA-256 and ISO instants; I3d is D-309: the school clock seam; I3e is D-310: the ten state holders with no platform call; I3f is D-311: `PayModel`, with iOS's own second reading of the checkout URL and one shared table of addresses, reviewed on its own (T3); I3g is D-312: `ShellModel`; I3h is D-313: the session contracts (T3); I3i is D-314: `AppViewModel`'s state machine as the shared `AppModel` (T3); I3j is D-315: a two-step step only on its own screen (T3); I3k is D-317: "codes kept" only on the recovery codes screen (T3)) Core moves without behaviour change (Android tests unchanged): screen state holders, `ShellNav`, the start
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
 - **I4** Gates learn Swift (section 6), before the first screen: I4a is D-316 (Swift logging and imports, Kotlin/Native logging, unread code kinds, the device framework's lock); I4b is D-318 (the Xcode project, scheme, test plan and `iosApp/`'s files pinned by closed lists); I4c comes with the first screen.
-- **I5** Platform layer: Keychain store, encrypted files, Darwin transport, CryptoKit verifier with Tink's vectors,
-  cover view, app lock with LocalAuthentication.
+- **I5** Platform layer, one PR per part (the liaison's order): I5a the cover view (D-321); I5b the CryptoKit verifier
+  with Tink's vectors; I5c the Darwin transport; after the owner's answers, I5d the Keychain store, I5e encrypted
+  files and I5f the app lock with LocalAuthentication (Q6).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes).
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML.
 - **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker.
+  Before the first modal screen holding a pupil's data, the cover (D-321) must reach presentations too: a sheet,
+  full-screen cover, popover or alert sits above the root's overlay (#259 review Z3), so cover at the window level or
+  in each presented view.
 - **I9** Shell: Today, More, Notifications, Settings, Language, Appearance; demo shell.
 - **I10** to **I15**, one area each: Family and Calendar; Learning and Teaching; Messages; Forms and Fees (checkout in
   `SFSafariViewController`); Staff (approvals, expenses with photos, leave); Signing and Safeguarding.
