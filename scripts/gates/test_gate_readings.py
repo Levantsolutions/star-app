@@ -4891,11 +4891,90 @@ class D323DarwinSessionTest(unittest.TestCase):
         self.assertNotIn("Foundation.NSHTTPCookieAcceptPolicyNever", privacy_gate.IOS_PLATFORM_NAMES)
 
     def test_the_ios_test_reads_every_setting(self):
-        test = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/KeepNothingDarwinTest.kt")
+        test = child_safety_gate.code_only(common.read_text(
+            common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/KeepNothingDarwinTest.kt"))
         for read in ("assertNull(config.URLCache)", "config.requestCachePolicy", "assertNull(config.HTTPCookieStorage)",
                      "assertFalse(config.HTTPShouldSetCookies)",
                      "assertNull(config.URLCredentialStorage)"):
             self.assertIn(read, test)
+        # #263 review (L1, K8): the settings are applied before they are read, and (M1a) through the engine the factory
+        # makes, after a caller's block that sets cookies, its config's session block applied to a fresh configuration
+        flat = " ".join(test.split())
+        self.assertEqual(2, flat.count("assertKeepsNothing(config)"))
+        for step in ("val config = platform.Foundation.NSURLSessionConfiguration.defaultSessionConfiguration() "
+                     "KeepNothingDarwin.keepNothing(config) assertKeepsNothing(config)",
+                     "val engine = KeepNothingDarwin.create { configureSession { setHTTPShouldSetCookies(true) } } try { "
+                     "val config = platform.Foundation.NSURLSessionConfiguration.defaultSessionConfiguration() "
+                     "(engine.config as DarwinClientEngineConfig).sessionConfig(config) assertKeepsNothing(config) } "
+                     "finally { engine.close() }"):
+            self.assertEqual(1, flat.count(step), step)
+
+    def test_the_factory_is_pinned_as_written(self):
+        # #263 review (M1b): every change to KeepNothingDarwin's body fails; comments and layout do not count.
+        source = common.read_text(common.ROOT / self.BRIDGE)
+        self.assertEqual([], privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source))]))
+        relaid = source.replace("Darwin.create {\n        block()", "Darwin.create { /* the caller's */ block()")
+        self.assertNotEqual(source, relaid)
+        self.assertEqual([], privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(relaid))]))
+        for old, new in (("        block()\n        configureSession(keepNothing)\n", "        configureSession(keepNothing)\n        block()\n"),
+                         ("        configureSession(keepNothing)\n", ""),
+                         ("        block()\n", ""),
+                         ("setHTTPShouldSetCookies(false)", "setHTTPShouldSetCookies(true)"),
+                         ("        setURLCache(null)\n", ""),
+                         ("Darwin.create {\n", "Darwin.create {\n        usePreconfiguredSession(null)\n")):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(1, source.count(old))
+                problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
+                self.assertTrue(any("not exactly the pinned factory" in p for p in problems), problems)
+
+    def test_darwin_and_the_transport_stand_only_in_the_factory_and_transport(self):
+        # #263 review (M2): a second engine, client or transport in any Apple or native main set fails, in every form.
+        source = common.read_text(common.ROOT / self.BRIDGE)
+        tree = [(self.BRIDGE, self.plain(source))]
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/X.kt", "shared/src/appleMain/kotlin/X.kt",
+                  "shared/src/nativeMain/kotlin/X.kt", "shared/src/iosArm64Main/kotlin/X.kt"):
+            for body in ("import io.ktor.client.engine.darwin.Darwin\nval t = KtorTransport(Darwin)",
+                         "val e = io.ktor.client.engine.darwin.Darwin.create { }",
+                         "import io.ktor.client.engine.darwin.Darwin as D\nval e = D.create { }",
+                         "typealias D = io.ktor.client.engine.darwin.`Darwin`",
+                         "val c = io.ktor.client.HttpClient(KeepNothingDarwin)",
+                         "val c = HttpClient { }",
+                         "val t = com.starucation.core.net.ktor.KtorTransport(KeepNothingDarwin)",
+                         "val f = ::KtorTransport"):
+                with self.subTest(r=r, body=body):
+                    problems = privacy_gate.darwin_confinement_problems(tree + [(r, self.plain(f"package com.starucation.core\n{body}\n"))])
+                    self.assertTrue(problems and all(p.startswith(r) and "outside KeepNothingDarwin" in p for p in problems), problems)
+        for old, new in (("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)",
+                          "fun transport(): HttpTransport = KtorTransport(Darwin)"),
+                         ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
+                          "    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"
+                          "    fun other(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"),
+                         ("import io.ktor.client.engine.darwin.Darwin\n", "import io.ktor.client.engine.darwin.Darwin as Darwin\n")):
+            with self.subTest(old=old):
+                self.assertEqual(1, source.count(old))
+                problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
+                self.assertTrue(any("outside KeepNothingDarwin" in p for p in problems), problems)
+        # other names, comments and strings are no use of the engine; a test set is not a main set
+        kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
+        self.assertEqual([], privacy_gate.darwin_confinement_problems(tree + [("shared/src/iosMain/kotlin/Y.kt", self.plain(kept))]))
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonMain/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt"):
+            self.assertIsNone(privacy_gate.APPLE_MAIN_SET.match(r), r)
+        # and the gate reads it: a planted engine in a new set fails the run
+        code, out = run_main(privacy_gate, {self.BRIDGE: source, "shared/src/appleMain/kotlin/Z.kt":
+                                            "package com.starucation.core\nval e = io.ktor.client.engine.darwin.Darwin.create { }\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("shared/src/appleMain/kotlin/Z.kt:2: Darwin outside KeepNothingDarwin", out)
+
+    def test_the_tree_confines_darwin_and_the_transport(self):
+        # mutant run (a client in another iosMain file): the tests read every Apple or native main set too, not only the gate
+        files = [(common.rel(p), self.plain(common.read_text(p))) for p in common.tracked_files()
+                 if p.suffix == ".kt" and privacy_gate.APPLE_MAIN_SET.match(common.rel(p))]
+        self.assertIn(self.BRIDGE, [r for r, _ in files])
+        self.assertEqual([], privacy_gate.darwin_confinement_problems(files))
+
+    @staticmethod
+    def plain(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
 
 
 class D340TokensAndFontsTest(unittest.TestCase):

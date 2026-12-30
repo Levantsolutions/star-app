@@ -1102,6 +1102,52 @@ KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
 PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
 
 
+# D-323 (#263 review M1b, M2): the Darwin engine is reached only through the factory whose session keeps nothing, as
+# written here (comments blanked, whitespace collapsed), and the platform transport only through StarCoreBridge's
+# transport(). In every Apple or native main set of every module (iosMain, appleMain, nativeMain, iosArm64Main, ...:
+# any `<set>Main` but common, android and jvm), `Darwin`, `KtorTransport` and `HttpClient` as names (backticks
+# unwrapped; `DarwinClientEngineConfig` and `HttpClientEngine` are other names) stand only at these places: the bridge's
+# two imports, `Darwin.create` in the pinned factory, and `KtorTransport(` in transport(). An alias, a typealias, a
+# reference, a second engine or a client of its own fails. (The bridge itself is read from the tree by D323DarwinSessionTest,
+# so its loss fails there; the gate also runs on trees with no iOS code.)
+DARWIN_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+KEEP_NOTHING_DARWIN = (
+    "internal object KeepNothingDarwin : HttpClientEngineFactory<DarwinClientEngineConfig> { "
+    "override fun create(block: DarwinClientEngineConfig.() -> Unit): HttpClientEngine = Darwin.create { "
+    "block() configureSession(keepNothing) } "
+    "internal val keepNothing: platform.Foundation.NSURLSessionConfiguration.() -> Unit = { "
+    "setURLCache(null) setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData) "
+    "setHTTPCookieStorage(null) setHTTPShouldSetCookies(false) setURLCredentialStorage(null) } }")
+DARWIN_CREATE = "HttpClientEngine = Darwin.create {"
+DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)"
+DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
+DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
+APPLE_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:common|android|jvm)Main/)\w+Main/")
+
+
+def darwin_confinement_problems(files: list) -> list:
+    """[files]: (path, text with comments and strings blanked, backticks unwrapped) of every Apple or native main set."""
+    out = []
+    for r, plain in files:
+        allowed = set()
+        if r == DARWIN_FILE:
+            if " ".join(plain.split()).count(KEEP_NOTHING_DARWIN) != 1:
+                out.append(f"{r}: KeepNothingDarwin is not exactly the pinned factory, its session keeping nothing (D-323)")
+            for pin, name in ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport")):
+                if plain.count(pin) == 1:
+                    allowed.add(plain.index(pin) + pin.index(name))
+        for m in DARWIN_NAME.finditer(plain):
+            line_start = plain.rfind("\n", 0, m.start()) + 1
+            line_end = plain.find("\n", m.end())
+            line_text = plain[line_start:len(plain) if line_end < 0 else line_end].strip()
+            if m.start() in allowed or r == DARWIN_FILE and line_text in DARWIN_IMPORTS:
+                continue
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin and transport(): an engine or client that may keep "
+                       f"answers, cookies or credentials (D-323)")
+    return out
+
+
 # PR review (the liaison's closed lists): the suppressions the app's Kotlin may name, those the tree uses today. Any other
 # fails, so an INVISIBLE_* or *_ERROR suppression (which opens kotlin.native.internal) never compiles in quietly; each
 # argument must be one plain string from this list (a constant, a template or a join fails), and `Suppress` is only ever
@@ -1870,6 +1916,7 @@ def main() -> None:
     modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
     code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/", "gradle/")
     app_swift: list = []
+    darwin_files: list = []
     for path in tracked_files():
         r = rel(path)
         if SECRET_NAMES.search(r):
@@ -1914,6 +1961,8 @@ def main() -> None:
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
+                if APPLE_MAIN_SET.match(r):
+                    darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
                 if not r.startswith(SWIFT_TESTS):
@@ -1928,6 +1977,7 @@ def main() -> None:
 
     for r, src in app_swift:
         problems += swift_allowlist_problems(r, src)
+    problems += darwin_confinement_problems(darwin_files)
 
     # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
     # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services
