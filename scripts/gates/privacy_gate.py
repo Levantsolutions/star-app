@@ -1137,8 +1137,9 @@ CONFINED_PLACES = {
 # #263 re-check (P-L1): what may follow a pin that stands alone, an allowlist: the end of its object, or the start of the
 # next declaration as the bridge has them (an annotation only `@Throws(...)` before `fun`), so no block, labelled
 # (`x@{`) or annotated (`@Deprecated("x") {`), and no continuation can pass the transport its own `configure`.
-PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?![\w$])"
-                      r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?![\w$])")
+# P-L2: the modifiers are soft keywords, so Kotlin takes them as labels too (`private@{`); each must be followed by blank.
+PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?=\s)"
+                      r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?=\s)")
 DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
 CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
 

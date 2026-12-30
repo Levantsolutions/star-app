@@ -4974,6 +4974,13 @@ class D323DarwinSessionTest(unittest.TestCase):
                           "= KtorTransport(KeepNothingDarwin)\n        @Suppress(\"CyclomaticComplexMethod\") { followRedirects = true }\n"),
                          ("= KtorTransport(KeepNothingDarwin)\n",
                           "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) { followRedirects = true }\n"),
+                         # re-check (P-L2): a modifier is a soft keyword, so it can be a label
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        private@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        override@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        internal@ { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        fun@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) public@{ followRedirects = true }\n"),
                          ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
                           "    fun transport(): HttpTransport = run { KtorTransport(KeepNothingDarwin) }\n")):
             with self.subTest(old=old):
@@ -4982,7 +4989,8 @@ class D323DarwinSessionTest(unittest.TestCase):
                 self.assertTrue(any("outside KeepNothingDarwin" in p for p in problems), problems)
         # what the bridge has after transport() passes: the next declaration, annotated by @Throws, or the object's end
         for nxt in ("\n    @Throws(IllegalArgumentException::class)\n    fun f() = 1\n}\n", "\n}\n", "\n    val x = 1\n}\n",
-                    "\n    internal fun g() = 2\n}\n"):
+                    "\n    internal fun g() = 2\n}\n", "\n    private val y = 3\n}\n", "\n    override fun toString() = \"\"\n}\n",
+                    "\n    @Throws(IllegalArgumentException::class) public fun h() = 4\n}\n"):
             self.assertTrue(privacy_gate.PIN_NEXT.match(nxt.lstrip()), nxt)
         # other names, comments and strings are no use of the engine; a test set is not a main set
         kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
