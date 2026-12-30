@@ -14,6 +14,7 @@ import argparse
 import bisect
 import itertools
 import pathlib
+import json
 import re
 import tomllib
 import unicodedata
@@ -1205,30 +1206,30 @@ SWIFT_ALLOWED_API = frozenset({
     "App", "AttributeName", "Binding", "Button", "ButtonStyle", "Color", "ColorScheme", "Configuration", "Content",
     "Context", "Environment", "FocusState", "Font", "GeneralCategory", "HStack", "Identifier", "Image",
     "LayoutDirection", "Locale", "NSObject", "NSRange", "NSString", "Notification", "Rectangle", "RoundedRectangle",
-    "Scene", "State", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor",
-    "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate",
-    "UIViewRepresentable", "Unicode", "VStack", "View", "ViewModifier", "Weight", "WindowGroup",
-    "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel", "active",
-    "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement", "argument",
-    "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
-    "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
-    "children", "color", "colorScheme", "combine", "contains", "contentShape", "coordinator", "cornerRadius",
-    "custom", "dark", "defaultLow", "delegate", "descriptor", "destructive", "disabled", "end", "environment",
-    "filter", "final", "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame",
-    "from", "generalCategory", "green", "headline", "heavy", "horizontal", "iOS", "id", "ignoresSafeArea",
-    "infinity", "insertText", "isEnabled", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label",
-    "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineHeight", "lineSpacing", "lineWidth",
-    "locale", "location", "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth", "modifier",
-    "modifierLetter", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "offset",
-    "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password", "position", "post", "properties",
-    "radius", "rawValue", "red", "regular", "relativeTo", "replacingCharacters", "resignFirstResponder",
-    "rightToLeft", "role", "scaledFont", "scenePhase", "selectedTextRange", "semibold", "sentences",
-    "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType", "smartInsertDeleteType",
-    "smartQuotesType", "spacing", "spellCheckingType", "standardEdit", "start", "stroke", "subheadline",
-    "systemName", "task", "text", "textColor", "textContentType", "textDragInteraction",
-    "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to", "top", "tracking",
-    "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim", "vertical", "weight", "with",
-    "writingToolsBehavior",
+    "ScaledMetric", "Scene", "State", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont",
+    "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField",
+    "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View", "ViewModifier", "Weight",
+    "WindowGroup", "_scale", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden",
+    "accessibilityLabel", "active", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment",
+    "announcement", "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType",
+    "await", "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel",
+    "caption", "center", "children", "color", "colorScheme", "combine", "contains", "contentShape", "coordinator",
+    "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor", "destructive",
+    "disabled", "end", "environment", "filter", "final", "fixedSize", "focused", "font", "footnote", "forTextStyle",
+    "foregroundColor", "frame", "from", "generalCategory", "green", "headline", "heavy", "horizontal", "iOS", "id",
+    "ignoresSafeArea", "infinity", "insertText", "isEnabled", "isPresented", "isPressed", "isSecureTextEntry",
+    "isStaticText", "label", "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineHeight",
+    "lineSpacing", "lineWidth", "locale", "location", "lowercaseLetter", "maxHeight", "maxWidth", "medium",
+    "minHeight", "minWidth", "modifier", "modifierLetter", "multilineTextAlignment", "never", "newPassword", "no",
+    "none", "notification", "offset", "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password",
+    "position", "post", "properties", "radius", "rawValue", "red", "regular", "relativeTo", "removeAllActions",
+    "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont", "scenePhase",
+    "selectedTextRange", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "size",
+    "smartDashesType", "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "standardEdit",
+    "start", "stroke", "subheadline", "systemName", "task", "text", "textColor", "textContentType",
+    "textDragInteraction", "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to",
+    "top", "tracking", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
+    "vertical", "weight", "with", "writingToolsBehavior",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
@@ -1359,7 +1360,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
     "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "privateText",
                                 "signInCode",}),
-    "StarFonts": frozenset({"arabicName", "face", "familyName", "ready", "register", "uiName",}),
+    "StarFonts": frozenset({"arabicName", "face", "familyName", "lines", "naturalLine", "ready", "register",
+                            "uiName",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
@@ -1379,7 +1381,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
                            "tealTag", "violetTag",}),
-    "StarText": frozenset({"aligned", "body", "layout", "look", "ownDirection", "paint", "which", "words",}),
+    "StarText": frozenset({"aligned", "body", "layout", "look", "ownDirection", "paint", "scale", "which", "words",}),
     "StarTextField": frozenset({"body", "contentKind", "entry", "fieldName", "friendly", "hideWords", "inPlain",
                                 "kind", "region", "revealed", "scheme", "showWords", "typing",}),
     "StarTextRole": frozenset({"bodyLarge", "bodyMedium", "bodySmall", "headlineMedium", "headlineSmall",
@@ -1398,11 +1400,11 @@ SWIFT_APP_LOCALS = frozenset({
     "accent", "after", "amount", "arabic", "at", "axis", "before", "bytes", "caret", "code", "colors",
     "configuration", "content", "context", "curve", "darkSoft", "darkStrong", "described", "editMenuForCharactersIn",
     "entry", "extra", "face", "field", "file", "files", "friendly", "heading", "heft", "here", "hex", "ink",
-    "isDark", "keeper", "kept", "key", "kind", "letters", "look", "make", "marked", "message", "name", "now",
-    "offered", "onRetry", "onTap", "picked", "place", "points", "publicKey", "range", "reading", "replacementString",
-    "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature",
-    "soft", "solid", "span", "string", "strong", "style", "suggestedActions", "theme", "tone", "track", "typing",
-    "wght", "which", "wordmark", "words",
+    "isDark", "keeper", "kept", "key", "kind", "known", "letters", "line", "look", "make", "marked", "message",
+    "name", "now", "offered", "onRetry", "onTap", "ownDirection", "paint", "picked", "place", "points", "publicKey",
+    "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
+    "shouldChangeCharactersIn", "shown", "side", "signature", "soft", "solid", "span", "string", "strong", "style",
+    "suggestedActions", "theme", "tone", "track", "typing", "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1827,6 +1829,38 @@ def swift_problems(r: str, source: str) -> list:
     return out
 
 
+def xcstrings_link_problems(r: str, text: str) -> list:
+    """D-342: every value of the app's string catalogue (JSON, read strictly, so its escapes are decoded), read for a
+    link a tap opens, as the app's Swift strings and .strings files are (D-318). A catalogue the reader cannot read
+    fails, closed."""
+    def no_twice(pairs):
+        keys = [k for k, _ in pairs]
+        if len(keys) != len(set(keys)):
+            raise ValueError("a key twice")
+        return dict(pairs)
+    try:
+        doc = json.loads(text, object_pairs_hook=no_twice)
+    except ValueError:
+        return [f"{r}: not JSON, or a key twice, so the link check cannot read it (fail closed, D-342)"]
+    out, stack = [], [((), doc)]
+    # The I7c review's L1: a key with no value shows as itself, and a comment is text too, so both are read.
+    if isinstance(doc, dict) and isinstance(doc.get("strings"), dict):
+        for key in doc["strings"]:
+            for m in SWIFT_LINK_TEXT.finditer(key):
+                out.append(f"{r}: a link in a key of the wording catalogue, which shows as itself: {m.group(0)!r} (D-342)")
+    while stack:
+        where, value = stack.pop()
+        if isinstance(value, dict):
+            stack += [(where + (k,), v) for k, v in value.items()]
+        elif isinstance(value, list):
+            stack += [(where + (str(i),), v) for i, v in enumerate(value)]
+        elif isinstance(value, str) and where[-1:] in (("value",), ("comment",)):
+            for m in SWIFT_LINK_TEXT.finditer(value):
+                out.append(f"{r}: a link in the wording catalogue ({'/'.join(where[1:3])}), which a tap opens: "
+                           f"{m.group(0)!r} (D-342)")
+    return out
+
+
 def deny_hit(token: str, low: str, build: bool) -> bool:
     """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
     anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
@@ -1976,6 +2010,8 @@ def main() -> None:
                     continue
                 problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: an escape in the app's strings other than "
                                 f"\\\" \\\\ \\n \\t, which the link check does not decode (D-319)")
+        if r.startswith("iosApp/") and path.suffix == ".xcstrings":  # D-342: the wording catalogue carries no link either
+            problems += xcstrings_link_problems(r, text_of(path, problems, unreadable))
         if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
             problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
                             f"for a decision that gives it rules (D-318)")

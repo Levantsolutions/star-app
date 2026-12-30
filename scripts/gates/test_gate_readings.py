@@ -910,12 +910,15 @@ class ReVerifyRound10Test(unittest.TestCase):
     def test_l8_hard_coded_lines_in_linear_time(self):
         import time
 
+        # D-342 (R2's Q3): D-274's treatment, as it once failed under load: the sizes timed in turn, on this process's
+        # CPU clock, the best of three for each; the input and the ratio unchanged.
         def took(k: int) -> float:
-            start = time.monotonic()
+            start = time.process_time()
             strings_gate.hard_coded_lines('Text("Hello there")\n' * (6000 * k))  # every line a finding
-            return time.monotonic() - start
+            return time.process_time() - start
         took(1)  # warm
-        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
+        pairs = [(took(1), took(4)) for _ in range(3)]
+        small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
         self.assertLess(large / small, 8.0, (small, large))
 
 
@@ -4100,7 +4103,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API),
                          used - declared - privacy_gate.SWIFT_IMPORTS - privacy_gate.SWIFT_FONT_API)
         self.assertEqual(set(privacy_gate.SWIFT_FONT_API), font_api - declared - set(privacy_gate.SWIFT_ALLOWED_API)
-                         - privacy_gate.SWIFT_KEYWORDS - privacy_gate.SWIFT_IMPORTS)  # D-340: used there, all of them
+                         - privacy_gate.SWIFT_KEYWORDS - privacy_gate.SWIFT_IMPORTS
+                         - privacy_gate.SWIFT_ATTRIBUTES)  # D-340: used there, all of them (D-342: `@MainActor` is no API)
         # D-322: a file's own names are what that file uses, and no other file uses them
         self.assertEqual({r: set(n) for r, n in privacy_gate.SWIFT_FILE_API.items()}, per_file)
         for names in privacy_gate.SWIFT_FILE_API.values():
@@ -5304,7 +5308,10 @@ class D341ComponentsTest(unittest.TestCase):
         self.assertIn("let field = StarPrivateField()", make)
         self.assertIn("field.textDragInteraction?.isEnabled = false", make)
         self.assertIn("if #available(iOS 18, *) {\n            field.writingToolsBehavior = .none\n        }", make)
-        for name in ("textDragInteraction", "writingToolsBehavior"):
+        # R2's Q2: the restore leaves no undo step that holds the password
+        begin = kit[kit.index("    func textFieldDidBeginEditing("):kit.index("    func textFieldDidChangeSelection(")]
+        self.assertIn("field.insertText(kept)\n            field.undoManager?.removeAllActions()", begin)
+        for name in ("textDragInteraction", "writingToolsBehavior", "undoManager", "removeAllActions"):
             self.assertIn(name, privacy_gate.SWIFT_ALLOWED_API)
 
     def test_layout_is_by_leading_and_trailing_only(self):
@@ -5324,3 +5331,183 @@ class D341ComponentsTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.swift_allowlist_problems(palette_gate.SWIFT_KIT, kit))
         for name in ("UIPasteboard", "openURL", "Link", "UserDefaults", "URLSession"):
             self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+
+
+class D342WordingCatalogueTest(unittest.TestCase):
+    """D-342 (I7c): the iOS wording catalogue is generated from the Android XML, every key, all six Arabic plural forms
+    and the format arguments mapped in place; a disagreement fails; the catalogue carries no link and ships in the app."""
+
+    CATALOGUE = "iosApp/StarApp/Localizable.xcstrings"
+
+    @staticmethod
+    def generator():
+        if str(common.ROOT / "scripts/strings") not in sys.path:
+            sys.path.insert(0, str(common.ROOT / "scripts/strings"))
+        import generate_ios_strings
+        return generate_ios_strings
+
+    def catalogue(self) -> dict:
+        return json.loads(common.read_text(common.ROOT / self.CATALOGUE))["strings"]
+
+    def test_the_catalogue_is_the_generators_output(self):
+        gen = self.generator()
+        self.assertEqual(gen.render(), common.read_text(common.ROOT / self.CATALOGUE))
+        self.assertEqual([], strings_gate.ios_catalogue_problems())
+
+    def test_every_android_entry_is_there_in_every_language(self):
+        gen, cat = self.generator(), self.catalogue()
+        res = common.ROOT / "androidApp/src/main/res"
+        seen = set()
+        langs = {"en": "values", "ar": "values-ar", "fr": "values-fr", "de": "values-de"}  # the I7c review's M2
+        self.assertEqual(set(langs), set(gen.SOURCES))
+        for lang, folder in langs.items():
+            path = res / folder / "strings.xml"
+            gate = strings_gate.catalogue(path)  # the strings gate's own reader: which entries there are
+            for el in ET.fromstring(path.read_bytes()):
+                name, keep = el.get("name"), el.get("translatable") != "false"
+                if keep:
+                    self.assertIn(f"{el.tag}:{name}", gate)
+                with self.subTest(lang=lang, name=name):
+                    if el.tag == "string":
+                        seen.add(name)
+                        self.assertEqual(gen.ios_format(gen.aapt_text(el)), cat[name]["localizations"][lang]["stringUnit"]["value"])
+                    elif el.tag == "plurals":
+                        seen.add(name)
+                        forms = cat[name]["localizations"][lang]["variations"]["plural"]
+                        self.assertEqual({i.get("quantity") for i in el}, set(forms))
+                        if lang == "ar":
+                            self.assertEqual({"zero", "one", "two", "few", "many", "other"}, set(forms))
+                        for i in el:
+                            self.assertEqual(gen.ios_format(gen.aapt_text(i)), forms[i.get("quantity")]["stringUnit"]["value"])
+                    else:
+                        for n, item in enumerate(el):
+                            seen.add(f"{name}.{n}")
+                            self.assertEqual(gen.ios_format(gen.aapt_text(item)), cat[f"{name}.{n}"]["localizations"][lang]["stringUnit"]["value"])
+        self.assertEqual(set(cat), seen)
+        # The I7c review's M3: an entry not to translate holds English's value in every language, so none shows a key.
+        untranslated = {k for k, v in cat.items() if v.get("shouldTranslate") is False}
+        self.assertIn("two_parts", untranslated)
+        for key in untranslated:
+            self.assertEqual(set(langs), set(cat[key]["localizations"]))
+            self.assertEqual({cat[key]["localizations"]["en"]["stringUnit"]["value"]},
+                             {v["stringUnit"]["value"] for v in cat[key]["localizations"].values()})
+        self.assertEqual(11, sum(1 for v in cat.values() if "variations" in v["localizations"]["en"]))
+
+    def test_entries_read_as_aapt2_reads_them(self):
+        # The I7c review's H1: an unescaped quote opens a span and goes; outside quotes white space is one space and
+        # the ends are trimmed; escapes and quoted text are kept as they are.
+        gen = self.generator()
+        for xml, shown in (('", "', ", "), ('a  b\n   c', "a b c"), ("  edge  ", "edge"), ('"  kept  "', "  kept  "),
+                           ("it\\'s", "it's"), ('say \\"hi\\"', 'say "hi"'), ("line\\nnext", "line\nnext"),
+                           ("\\u0041", "A"), ("a <b>bold</b> word", "a bold word"), ("\\@home", "@home"),
+                           ('"a"b"c"', "abc"), ("tab\\tthen", "tab\tthen")):
+            with self.subTest(xml=xml):
+                el = ET.fromstring(f"<string name='x'>{xml}</string>")
+                self.assertEqual(shown, gen.aapt_text(el))
+        cat = self.catalogue()
+        self.assertEqual(", ", cat["family_list_separator"]["localizations"]["en"]["stringUnit"]["value"])
+        self.assertEqual("، ", cat["family_list_separator"]["localizations"]["ar"]["stringUnit"]["value"])
+
+    def test_the_check_reads_what_the_index_holds(self):
+        # The I7c review's M1: a catalogue staged out of step with the XML fails, whatever the working tree holds.
+        gen = self.generator()
+        real = common.read_bytes
+        stale = common.read_text(common.ROOT / self.CATALOGUE).replace("تسجيل الدخول", "دخول", 1).encode("utf-8")
+        def held(path):
+            return stale if pathlib.Path(path).name == "Localizable.xcstrings" else real(path)
+        with unittest.mock.patch.object(gen, "read_bytes", held), unittest.mock.patch("sys.argv", ["g", "--check"]):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(1, gen.main())
+        self.assertIn("Out of date", out.getvalue())
+        # The XML too: an Arabic file staged with a change the catalogue lacks fails, though the disk's copy matches it.
+        ar_changed = real(gen.SOURCES["ar"]).replace("تسجيل الدخول".encode("utf-8"), "دخول".encode("utf-8"), 1)
+        def held_xml(path):
+            return ar_changed if pathlib.Path(path) == gen.SOURCES["ar"] else real(path)
+        with unittest.mock.patch.object(gen, "read_bytes", held_xml), unittest.mock.patch("sys.argv", ["g", "--check"]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(1, gen.main())
+        with unittest.mock.patch("sys.argv", ["g", "--check"]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, gen.main())
+
+    def test_format_arguments_keep_their_place(self):
+        gen = self.generator()
+        for android, ios in (("%s", "%@"), ("%1$s", "%1$@"), ("%d", "%lld"), ("%2$d", "%2$lld"), ("%3$s and %1$d", "%3$@ and %1$lld"),
+                             ("%%", "%%"), ("%1$d%%", "%1$lld%%"), ("{d} {m} {y}", "{d} {m} {y}"), ("%f", "%f"), ("%%s", "%%s")):
+            with self.subTest(android=android):
+                self.assertEqual(ios, gen.ios_format(android))
+        for bad in ("100%", "50% off", "%x", "%1$x"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    gen.ios_format(bad)
+
+    def test_a_disagreement_fails(self):
+        gen = self.generator()
+        res = common.ROOT / "androidApp/src/main/res"
+        sources = {lang: gen.entries(path) for lang, path in gen.SOURCES.items()}
+        good = gen.render(sources)
+        changed = json.loads(json.dumps(sources))
+        changed = {lang: {k: tuple(v) for k, v in found.items()} for lang, found in changed.items()}
+        changed["ar"]["sign_in_button"] = ("string", "دخول", True)
+        self.assertNotEqual(good, gen.render(changed))
+        for why, edit in (
+                ("an Arabic plural with five forms", lambda c: c["ar"].__setitem__("two_step_wrong", (
+                    "plural", {q: t for q, t in c["ar"]["two_step_wrong"][1].items() if q != "many"}, True))),
+                ("a key in English only", lambda c: c["ar"].pop("sign_in_button")),
+                ("a key in Arabic only", lambda c: c["ar"].__setitem__("only_here", ("string", "x", True))),
+                ("a kind that differs", lambda c: c["ar"].__setitem__("sign_in_button", ("array", ["x"], True))),
+                ("a stray %", lambda c: c["en"].__setitem__("sign_in_button", ("string", "100% in", True))),
+                ("an array item and a string on one key", lambda c: (c["en"].__setitem__("months_short.0", ("string", "x", True)),
+                                                                      c["ar"].__setitem__("months_short.0", ("string", "س", True))))):
+            with self.subTest(why=why):
+                planted = {lang: dict(found) for lang, found in changed.items()}
+                edit(planted)
+                with self.assertRaises(ValueError):
+                    gen.render(planted)
+
+
+    def test_the_strings_gate_runs_the_catalogue_check(self):
+        with unittest.mock.patch.object(strings_gate, "ios_catalogue_problems", lambda: ["iOS wording catalogue: stale (D-342)"]):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                try:
+                    strings_gate.main()
+                except SystemExit:
+                    pass
+        self.assertIn("iOS wording catalogue: stale", out.getvalue())
+
+    def test_the_catalogue_carries_no_link(self):
+        r = self.CATALOGUE
+        self.assertEqual([], privacy_gate.xcstrings_link_problems(r, common.read_text(common.ROOT / r)))
+        def one(value):
+            return json.dumps({"sourceLanguage": "en", "strings": {"k": {"localizations": {"en": {"stringUnit": {
+                "state": "translated", "value": value}}}}}, "version": "1.0"})
+        for value in ("[here](https://x.example)", "see <https:x>", "[a]\u0028b)"):
+            with self.subTest(value=value):
+                self.assertTrue(privacy_gate.xcstrings_link_problems(r, one(value)))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, one("a").replace('"x"', '"x"') + "}"))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, '{"strings": {"k": 1, "k": 2}}'))
+        self.assertEqual([], privacy_gate.xcstrings_link_problems(r, one("Attendance %1$@%%")))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, json.dumps({"strings": {"k": [{"value": "[a](b)"}]}})))
+        # The I7c review's L1: a key, which shows as itself when it has no value, and a comment are read too.
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, json.dumps({"strings": {"[a](https://x)": {}}})))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, json.dumps({"strings": {"k": {"comment": "<https:x>"}}})))
+        code, out = run_main(privacy_gate, {r: one("[a](b)")})
+        self.assertIn("a link in the wording catalogue", out)
+
+    def test_the_catalogue_ships_in_the_app_only(self):
+        pbx = D340TokensAndFontsTest.PBX
+        self.assertEqual([], manifest_gate.xcode_project_problems(pbx))
+        build = "\t\t\t\t5A0000000000000000000B0B /* Localizable.xcstrings in Resources */,\n"
+        tests_res = ("\t\t5A0000000000000000000402 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n"
+                     "\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n")
+        self.assertIn(build, pbx)
+        moved = pbx.replace(build, "", 1).replace(tests_res, tests_res + build, 1)
+        self.assertIn("the tests target's PBXResourcesBuildPhase builds iosApp/StarApp/Localizable.xcstrings",
+                      "\n".join(manifest_gate.xcode_project_problems(moved)))
+        typed = pbx.replace("lastKnownFileType = text.json.xcstrings;", "lastKnownFileType = text;", 1)
+        self.assertTrue(manifest_gate.xcode_project_problems(typed))
+        for path in ("iosApp/StarApp/Other.xcstrings", "iosApp/StarAppTests/Localizable.xcstrings", "docs/Localizable.xcstrings"):
+            with self.subTest(path=path):
+                self.assertTrue(manifest_gate.ios_file_problems([path]))
+        self.assertEqual([], manifest_gate.ios_file_problems([self.CATALOGUE]))

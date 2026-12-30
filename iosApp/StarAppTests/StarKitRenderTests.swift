@@ -114,6 +114,7 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertFalse(typing)
         XCTAssertTrue(field.becomeFirstResponder())
         XCTAssertTrue(typing)
+        XCTAssertFalse(field.undoManager?.canUndo ?? false)  // R2's Q2: the restore leaves no undo step
         // Where the typing goes, just before it (R2's probe): the caret at the end of the kept text.
         let picked = try XCTUnwrap(field.selectedTextRange)
         XCTAssertEqual(6, field.offset(from: field.beginningOfDocument, to: picked.start))
@@ -146,7 +147,11 @@ final class StarKitRenderTests: XCTestCase {
             XCTAssertEqual(1, found.count, "\(kind)")
             let field = try XCTUnwrap(found.first)
             XCTAssertTrue(field is StarPrivateField, "\(kind)")
-            XCTAssertEqual(false, field.textDragInteraction?.isEnabled ?? false)
+            // R2's Q1: an iPhone has no text drag (nil), so this can only fail on an iPad; on an iPhone the Python test,
+            // which pins the line in makeUIView, is the guard.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                XCTAssertEqual(false, field.textDragInteraction?.isEnabled)
+            }
             if #available(iOS 18, *) {
                 XCTAssertEqual(UIWritingToolsBehavior.none, field.writingToolsBehavior)
             }
@@ -167,6 +172,15 @@ final class StarKitRenderTests: XCTestCase {
         field.text = "note"
         keeper.textFieldDidChangeSelection(field)
         XCTAssertEqual("note", kept)
+    }
+
+    /// I7c (D-342, R2 on #262): a face's own line height is read once and kept; the same face and size give the same
+    /// height, and the face's is a real one (the fonts are registered on first use).
+    func testAFacesLineHeightIsReadOnceAndKept() {
+        let first = StarFonts.naturalLine(StarFonts.familyName, points: 16)
+        XCTAssertGreaterThan(first, 16)
+        XCTAssertEqual(first, StarFonts.naturalLine(StarFonts.familyName, points: 16))
+        XCTAssertNotEqual(first, StarFonts.naturalLine(StarFonts.familyName, points: 24))
     }
 
     func testTextGrowsWithDynamicType() throws {
