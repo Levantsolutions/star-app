@@ -4014,3 +4014,31 @@ class D318ReviewM1M4Test(unittest.TestCase):
         for kept in ("model.send(.tap)", "s.recv(x)", "let sent = true", 'Text("[a] (b)")', "let a = xs[i](y)"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318ReviewN1N2Test(unittest.TestCase):
+    """D-318, the re-verify at 921e1f05 (N1, N2): every tappable link the liaison listed; the CF URL resource names;
+    links in every kind of string literal, read by the Swift reader's string view."""
+
+    APP = "iosApp/StarApp/X.swift"
+
+    def fails(self, body):
+        return privacy_gate.swift_problems(self.APP, f"import SwiftUI\nfunc f(s: String) {{\n{body}\n}}\n")
+
+    def test_the_tappable_links_fail(self):
+        for body in ("var a = AttributedString(s); a.link = u", "let c = AttributeContainer([.link: u])", "let k = LinkAttribute.self",
+                     "Text(LocalizedStringKey(s))", "Text(.init(s))", "Text(.init (s))", 'let a = AttributedString(localized: "x")',
+                     'Text("<https://example.org>")', 'Text("see <mailto:a@b.c>")', 'Text("[a](https://example.org)")',
+                     "CFURLWriteDataAndPropertiesToResource(u, d, nil, &e)", "CFURLCreatePropertyFromResource(nil, u, k, &e)"):
+            with self.subTest(body=body):
+                self.assertTrue(self.fails(body))
+        for kept in ("Text(s)", 'Text("plain text")', "Text(verbatim: s)", 'Text("a < b: c")', "let x = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], self.fails(kept))
+
+    def test_links_in_every_kind_of_literal_fail(self):
+        for body in ('let m = """\n[a](b)\n"""', 'let r = #"[a](b)"#', 'let e = "\\"[a](b)"', 'let i = "\\("](")"',
+                     'let m = """\n<https://x>\n"""', 'let r = ##"<https://x>"##'):
+            with self.subTest(body=body):
+                self.assertTrue(any("a link in a string's text" in p for p in self.fails(body)))
+        self.assertEqual([], self.fails('// "[a](b)" and "<https://x>" in a comment'))

@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
-from palette_gate import swift_comments_blanked
+from palette_gate import swift_comments_blanked, swift_string_text
 from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only, unwrap_names
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
@@ -141,7 +141,7 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"NSPredicate|NSSortDescriptor|NSProtocolFromString|execv|execve|execvp|execvP|execl|execlp|execle|fexecve|UIImageWriteToSavedPhotosAlbum|"
                       r"UIDocumentPickerViewController|UIDocumentInteractionController|UIPrintInteractionController|"
                       r"draggable|URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|CFSocket\w*|"
-                      r"CFHTTPMessage\w*)(?![\w$])|(?<![\w$.])(socket|connect|connectx|send|sendfile|recv|bind|listen|accept)(?![\w$])|\b(?:Darwin|Glibc|Foundation)\s*\.\s*(socket|connect|send|recv|bind|listen|accept|sendto|sendmsg|recvfrom|recvmsg|getaddrinfo|gethostbyname\w*|res_query)\b|(?<![\w$])(Link)\b|\b(AttributedString|NSAttributedString)\s*\(\s*(markdown)\b|(\x22[^\x22\n]*\]\([^\x22\n]*\x22)|\b(NSAttributedString|NSMutableAttributedString|AttributedString|NSData|Data)\s*\(\s*url\b|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
+                      r"CFHTTPMessage\w*)(?![\w$])|(?<![\w$.])(socket|connect|connectx|send|sendfile|recv|bind|listen|accept)(?![\w$])|\b(?:Darwin|Glibc|Foundation)\s*\.\s*(socket|connect|send|recv|bind|listen|accept|sendto|sendmsg|recvfrom|recvmsg|getaddrinfo|gethostbyname\w*|res_query)\b|(?<![\w$])(Link)\b|\b(AttributedString|NSAttributedString)\s*\(\s*(markdown)\b|\.\s*(link)\b|(?<![\w$])(LinkAttribute|LocalizedStringKey)(?![\w$])|\b(Text)\s*\(\s*\.\s*init\b|\b(AttributedString|NSAttributedString)\s*\(\s*(localized)|\b(NSAttributedString|NSMutableAttributedString|AttributedString|NSData|Data)\s*\(\s*url\b|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
                       # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
                       r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
                       r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
@@ -151,6 +151,7 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)(?![\w$])|"
                       r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
                       r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
+SWIFT_LINK_TEXT = re.compile(r"\]\(|<[A-Za-z][\w+.-]*:")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1207,6 +1208,13 @@ def swift_problems(r: str, source: str) -> list:
                     or name == "filePath" and code[:m.start()].endswith("#"):
                 continue
             out.append(f"{r}:{line}: file I/O, storage by key or a look-up by name in app code: {name}; it waits for I5's "
+                       f"decision (D-318)")
+        # D-318 (M3, N1): a link a tap opens, written in a string's text, read on the strings alone (multi-line, raw,
+        # escaped and interpolated strings too): a Markdown link `](` and an autolink `<scheme:`.
+        strings = swift_string_text(source)
+        for m in SWIFT_LINK_TEXT.finditer(strings):
+            line = strings.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "
                        f"decision (D-318)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
