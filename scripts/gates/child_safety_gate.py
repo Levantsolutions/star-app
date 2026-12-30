@@ -1,7 +1,8 @@
 """Child-safety gate (G1): no pupil's or person's data can leak through logs, notifications, file names, URLs,
 exception messages or a model's printed form.
 
-Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin). Fails when the code:
+Scans the app's own main source (androidApp/src/main, shared/src/*Main; Kotlin), and rule 5 in the app's Swift
+(iosApp/ but iosApp/StarAppTests/; D-319, swift_message_problems). Fails when the code:
   1. logs: android.util.Log, Log.x(, println(, print(, printStackTrace(, System.out / System.err, Timber;
   2. gives a notification's title, text, ticker, sub-text or channel name anything but a fixed string resource
      (getString(R.string.x)), a quantity string (getQuantityString(R.plurals.x, count[, count])) or a literal (also
@@ -47,7 +48,7 @@ import re
 import sys
 import unicodedata
 
-from common import ROOT, finish, read_text, rel, settings_modules, shipped_source, tracked_files
+from common import ROOT, finish, read_text, rel, settings_modules, shipped_source, swift_code_text, tracked_files
 
 # D-270: every source set of every module settings includes that is not a test set (src/release, src/debug, a
 # flavour, iosArm64Main, baselineprofile/src/main), read from settings; these two always.
@@ -3261,8 +3262,104 @@ SAFE = [
 ]
 
 PLANTED_MODEL = "data class Pupil(val id: String, val name: String)\n"
+PLANTED_SWIFT = ('fatalError("no \\(name)")\n', 'precondition(ok, "for " + name)\n', 'let v = try! f()\n',
+                 'let e = NSException(name: .genericException, reason: name, userInfo: nil)\n')
+SAFE_SWIFT = ('fatalError("unreachable")\n', 'precondition(ok, #"fixed"#)\n', 'assert(ok)\n')
 SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil(id=$id)"\n}\n'
               "data class Range(val from: Int, val to: Int)\n")
+
+
+# D-319 (I4c): rule 5 in the app's Swift (all of iosApp/ but iosApp/StarAppTests/). A message the app writes when it
+# stops or raises, which a crash report or the console shows, takes only fixed text: a string literal with no
+# interpolation, or none. By position: fatalError, preconditionFailure and assertionFailure's first argument,
+# precondition and assert's second; by label: NSException's name:, reason: and userInfo:, NSError's domain: and
+# userInfo:, and a raise's format: (and nothing after a format); a name: may also be a constant (`.genericException`).
+# `try!` fails: when it fails it prints the error's description (#257 delta review T1). Each name, written anywhere but as such a call (a reference, `let f =
+# fatalError`), is a finding of its own. Read with comments and strings' text blanked, so an interpolation's code shows.
+# The allowlist (privacy_gate, D-319) refuses the names until a decision adds them; this rule is what they meet then.
+# No allowance: a Swift finding is reworded.
+SWIFT_MESSAGE_FIRST = ("fatalError", "preconditionFailure", "assertionFailure")
+SWIFT_MESSAGE_SECOND = ("precondition", "assert")
+SWIFT_MESSAGE_LABELS = {"NSException": ("name", "reason", "userInfo"), "NSError": ("domain", "userInfo"), "raise": ("format",)}
+SWIFT_MESSAGE_MEMBER_OK = ("name",)  # #257 delta review (T1): an exception's name may also be a named constant
+# #257 delta review (V1): a closed list of the system's own constants, not any member (an app's `static var leak`)
+SWIFT_EXCEPTION_NAMES = ("genericException",)
+SWIFT_MESSAGE_NAME = re.compile(r"(?<![\w$])`?(" + "|".join(SWIFT_MESSAGE_FIRST + SWIFT_MESSAGE_SECOND + tuple(SWIFT_MESSAGE_LABELS)) + r")`?(?!\w)")
+SWIFT_FIXED_TEXT = re.compile(r"(#*)(\x22\x22\x22|\x22)\s*\2\1")  # a literal whose text the reader blanked: no \( left in it
+
+
+def swift_args(code: str, open_at: int) -> list | None:
+    """The top-level arguments of the call whose `(` is at [open_at] in [code] (strings blanked), as (start, end)
+    spans, or None if it is not closed."""
+    depth, start, out = 0, open_at + 1, []
+    for i in range(open_at, len(code)):
+        c = code[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                out.append((start, i))
+                return [a for a in out if code[a[0]:a[1]].strip()]
+        elif c == "," and depth == 1:
+            out.append((start, i))
+            start = i + 1
+    return None
+
+
+def swift_message_problems(text: str) -> list:
+    """Rule 5's findings in an app Swift file's [text], as (line, call, problem)."""
+    code = swift_code_text(text)
+    out = []
+
+    def line(at: int) -> int:
+        return code.count("\n", 0, at) + 1
+
+    for m in re.finditer(r"(?<![\w$])try\s*!", code):
+        out.append((line(m.start()), "try!", "try! prints the error's description when it fails, which a crash report "
+                                             "shows; use try? or do and catch (#257 delta review T1, D-319)"))
+    for m in re.finditer(r"(?<![\w$])uniqueKeysWithValues(?!\w)", code):  # #257 delta review (V2)
+        out.append((line(m.start()), "uniqueKeysWithValues", "Dictionary(uniqueKeysWithValues:) traps on a duplicate "
+                                                             "key and prints it, which a crash report shows; build the "
+                                                             "dictionary another way (D-319)"))
+    for m in SWIFT_MESSAGE_NAME.finditer(code):
+        name = m.group(1)
+        call = re.compile(r"\s*\(").match(code, m.end())
+        if name == "raise" and not re.search(r"\.\s*$", code[:m.start()]):
+            continue  # a raise is NSException's member (`.raise(` or `NSException.raise(`); a name of the app's own is not
+        if not call:
+            out.append((line(m.start()), name, f"{name} written but not called, so the rule 5 check cannot read its message; "
+                                                f"call it with fixed text (D-319)"))
+            continue
+        args = swift_args(code, call.end() - 1)
+        if args is None:
+            out.append((line(m.start()), name, f"{name}( is not closed, so its message cannot be read (D-319)"))
+            continue
+        judged = []
+        spans = [(a, b, code[a:b]) for a, b in args]
+        if name in SWIFT_MESSAGE_FIRST:
+            judged = [(a, b, False) for a, b, t in spans[:1] if not re.match(r"\s*\w+\s*:", t)]
+        elif name in SWIFT_MESSAGE_SECOND:
+            judged = [(a, b, False) for a, b, t in spans[1:2] if not re.match(r"\s*\w+\s*:", t)]
+        labels = SWIFT_MESSAGE_LABELS.get(name, ())
+        seen_format = False
+        for a, b, t in spans:
+            lm = re.match(r"\s*(\w+)\s*:(?!:)", t)
+            if seen_format:
+                judged.append((a, b, False))  # a format's arguments are the values it prints
+            elif lm and lm.group(1) in labels:
+                judged.append((a + lm.end(), b, lm.group(1) in SWIFT_MESSAGE_MEMBER_OK))
+                seen_format = lm.group(1) == "format"
+        for a, b, member_ok in judged:
+            value = code[a:b].strip()
+            constant = re.fullmatch(r"(?:NSExceptionName\s*)?\.\s*([A-Za-z_]\w*)", value)
+            if member_ok and constant and constant.group(1) in SWIFT_EXCEPTION_NAMES:
+                continue
+            if not (SWIFT_FIXED_TEXT.fullmatch(value) or value == "nil"):
+                shown = " ".join(text[a:b].split())[:60]
+                out.append((line(m.start()), name, f"a value in the message of {name}: {shown}; only fixed text may "
+                                                    f"stand there, so no pupil's data reaches a crash report (D-319)"))
+    return out
 
 
 def self_test() -> list:
@@ -3279,6 +3376,12 @@ def self_test() -> list:
         problems.append("self-test: the planted data class without its own toString was not caught")
     if data_class_problems(SAFE_MODEL):
         problems.append(f"self-test: a safe data class was refused: {data_class_problems(SAFE_MODEL)}")
+    for source in PLANTED_SWIFT:
+        if not swift_message_problems(source):
+            problems.append(f"self-test: the planted Swift message was not caught: {source.strip()}")
+    for source in SAFE_SWIFT:
+        if swift_message_problems(source):
+            problems.append(f"self-test: a safe Swift message was refused: {source.strip()}")
     return problems
 
 
@@ -3290,6 +3393,14 @@ def main() -> None:
     modules = settings_modules() | KNOWN_MODULES
     for path in tracked_files():
         r = rel(path)
+        if r.startswith("iosApp/") and not r.startswith("iosApp/StarAppTests/") and path.suffix == ".swift":
+            text = read_text(path)
+            if text is None and path.exists():
+                problems.append(f"{r}: {UNREADABLE}; save it as UTF-8 (fail closed)")
+                continue
+            for n, _, problem in swift_message_problems(text or ""):
+                problems.append(f"{r}:{n}: {problem}")
+            continue
         if not (shipped_source(r, modules) and path.suffix == ".kt"):
             continue
         text = read_text(path)

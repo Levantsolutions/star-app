@@ -21,6 +21,8 @@ import bisect
 
 from child_safety_gate import code_only, strings_blanked
 from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files, unreadable
+# D-319: the Swift reader lives in common, so child_safety_gate reads Swift standing alone; these names stay here too
+from common import _swift_read, swift_code_text, swift_comments_blanked, swift_string_text  # noqa: F401
 from name_gate import BINARY_SUFFIXES
 
 GENERATED = {
@@ -171,118 +173,6 @@ def colour_calls(code: str) -> list:
     out += fixed_text_to_color(code, plain)
     out += [m.start() for m in BARE_ARGB.finditer(code)]
     return out
-
-
-_SWIFT_OPEN = re.compile(r'(#*)("""|")')
-_SWIFT_REGEX_OPEN = re.compile(r"(#+)/")
-_SWIFT_HASHES = re.compile(r"#+")
-
-
-def swift_comments_blanked(text: str) -> str:
-    """[text] (Swift) with its comments blanked, newlines kept (D-213): line comments, nested block comments; strings,
-    multi-line strings, raw strings (`#"..."#`, any number of `#`), their interpolations `\\(...)` (code again, so a
-    comment or string inside one is read as such) and regex literals `#/.../#` are kept as written. A bare `/.../`
-    regex is read as code, so a `//` or `/*` in one blanks as a comment would: the line rule beside this still reads
-    such a line, as before."""
-    return "".join(_swift_read(text)[0])
-
-
-def swift_string_text(text: str, joined: bool = False) -> str:
-    """[text] (Swift) with only the text of its string literals kept, everything else blanked (newlines kept), read as
-    `swift_comments_blanked` reads it: multi-line and raw strings, escapes, and a string inside an interpolation are
-    string text; the delimiters, an interpolation's code and comments are not (D-318)."""
-    out, flags = _swift_read(text)
-    if joined:  # each line's string text with what is not string text taken out, so a literal split by an
-        # interpolation or a `+` on one line reads whole (newlines kept)
-        return "".join(chunk if keep else re.sub(r"[^\n]", "", chunk) for chunk, keep in zip(out, flags))
-    return "".join(chunk if keep else re.sub(r"[^\n]", " ", chunk) for chunk, keep in zip(out, flags))
-
-
-def _swift_read(text: str) -> tuple:
-    """[text] (Swift) with its comments blanked, newlines kept (D-213): line comments, nested block comments; strings,
-    multi-line strings, raw strings (`#"..."#`, any number of `#`), their interpolations `\\(...)` (code again, so a
-    comment or string inside one is read as such) and regex literals `#/.../#` are kept as written. A bare `/.../`
-    regex is read as code, so a `//` or `/*` in one blanks as a comment would: the line rule beside this still reads
-    such a line, as before."""
-    out, flags, i, n = [], [], 0, len(text)
-
-    def put(chunk: str, in_string: bool = False) -> None:
-        out.append(chunk)
-        flags.append(in_string)
-    # ["str", hashes, close, interp, escape] for text; ["interp", depth] for an interpolation's code; ["re", hashes, close].
-    # The closing, interpolation and escape texts are built once, when the string opens, so each character costs the same.
-    stack: list = []
-    while i < n:
-        top = stack[-1] if stack else None
-        c = text[i]
-        if top and top[0] in ("str", "re"):
-            hashes, close = top[1], top[2]
-            if top[0] == "str":
-                if text.startswith(top[3], i):
-                    k = 2 + hashes
-                    put(text[i:i + k])
-                    stack.append(["interp", 0])
-                    i += k
-                    continue
-                if text.startswith(top[4], i):
-                    # An escape: `\\x` in a string, `\\#x` in a `#` raw string (so `\\#"` never closes it).
-                    k = 1 + hashes + 1
-                    put(text[i:i + k], True)
-                    i += k
-                    continue
-            if text.startswith(close, i):
-                stack.pop()
-                put(close)
-                i += len(close)
-            else:
-                put(c, top[0] == "str")
-                i += 1
-            continue
-        # code, at the top or in an interpolation
-        m = _SWIFT_OPEN.match(text, i) if c in "#\"" else None
-        if m and (m.group(1) or c == '"'):
-            h = len(m.group(1))
-            stack.append(["str", h, m.group(2) + "#" * h, "\\" + "#" * h + "(", "\\" + "#" * h])
-            put(m.group(0))
-            i += len(m.group(0))
-        elif c == "#" and _SWIFT_REGEX_OPEN.match(text, i):
-            k = len(_SWIFT_REGEX_OPEN.match(text, i).group(1))
-            stack.append(["re", k, "/" + "#" * k])
-            put(text[i:i + k + 1])
-            i += k + 1
-        elif c == "#":
-            # A run of `#` that opens neither a raw string nor a regex: taken whole, so each `#` is looked at once.
-            k = len(_SWIFT_HASHES.match(text, i).group(0))
-            put(text[i:i + k])
-            i += k
-        elif text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            put(" " * (j - i))
-            i = j
-        elif text.startswith("/*", i):
-            j, depth = i + 2, 1
-            while j < n and depth:
-                if text.startswith("/*", j):
-                    depth, j = depth + 1, j + 2
-                elif text.startswith("*/", j):
-                    depth, j = depth - 1, j + 2
-                else:
-                    j += 1
-            put(re.sub(r"[^\n]", " ", text[i:j]))
-            i = j
-        else:
-            if top and top[0] == "interp":
-                if c == "(":
-                    top[1] += 1
-                elif c == ")":
-                    if top[1] == 0:
-                        stack.pop()
-                    else:
-                        top[1] -= 1
-            put(c)
-            i += 1
-    return out, flags
 
 
 XML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
