@@ -5670,13 +5670,22 @@ class D343CountsTest(unittest.TestCase):
                      'Text(NumberFormatter().string(for: n) ?? "")',
                      'Text(Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil))',
                      'Text(String.localizedStringWithFormat("%d", n))', 'Text(LocalizedStringKey("x"))',
-                     'Text(n, format: .number)', 'Text("").accessibilityLabel("\\(n) new")'):
+                     'Text(n, format: .number)', 'Text("").accessibilityLabel("\\(n) new")',
+                     # the I9a review's 1 to 3: a field's title, `.init`, a multi-line literal, an escaped quote
+                     'TextField("\\(n) left", text: .constant(""))', 'Text.init("\\(n) new")', 'Button . init("\\(n)") {}',
+                     'Text("""\n            \\(n) new\n            """)', 'Text(#"""\n            \\#(n) new\n            """#)',
+                     'Text("\\"x\\" \\(n)")'):
             with self.subTest(body=body):
                 found = "\n".join(privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n"))
                 self.assertIn("a count or plural formatted outside StarCounts", found)
         # Swift's own interpolation into a plain String keeps Western digits, so `verbatim:` passes this rule.
         self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + 'Text(verbatim: "\\(n)")\n    }\n}\n')
                           if "StarCounts" in p])
+        # The I9a review's 6 and 9: a word inside a string, a raw string's `\\(` and an escaped backslash are no count.
+        for body in ('Text(verbatim: "Wrong format")', 'Text(#"\\(x)"#)', 'Text("C:\\\\(x)")'):
+            with self.subTest(body=body):
+                self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n")
+                                  if "StarCounts" in p])
         # `format` and the language names are the counts' file's alone: on no other file's list.
         for name in ("format", "language", "languageCode"):
             self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
@@ -5692,9 +5701,18 @@ class D343CountsTest(unittest.TestCase):
             with self.subTest(new=new[-60:]):
                 self.assertIn(old, self.COUNTS)
                 self.assertTrue(self._found(r, self.COUNTS.replace(old, new, 1)))
+        # The review's 7: a second `format` in the helper's file, with the screen's locale's digits, fails.
+        second = self.COUNTS.replace("        return String(format: pattern, locale: digits, tally)",
+                                     "        _ = String(format: pattern, locale: place, tally)\n"
+                                     "        return String(format: pattern, locale: digits, tally)", 1)
+        self.assertNotEqual(second, self.COUNTS)
+        self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(r, second)))
         # In the helper's own file, only `format` is excused: another formatter there fails by this rule too.
         other = self.COUNTS.replace("String(format: pattern, locale: digits, tally)",
                                     "String.localizedStringWithFormat(pattern, tally)", 1)
         self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(r, other)))
         # The same exact text in another file is a look-up by name there.
         self.assertTrue(privacy_gate.swift_problems(self.SHELL, "let s = " + look + "\n"))
+        # And the helper's exact call in another file is a count formatted outside StarCounts.
+        self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(
+            self.SHELL, "let s = " + privacy_gate.SWIFT_COUNT_CALL + "\n")))

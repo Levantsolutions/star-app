@@ -1316,8 +1316,13 @@ SWIFT_COUNT_LOOKUP = "Bundle.main.localizedString(forKey: key.rawValue, value: n
 SWIFT_COUNT_FORMAT = re.compile(
     r"(?<![\w$])(format|localizedStringWithFormat|localizedString|NumberFormatter|formatted|FormatStyle|"
     r"IntegerFormatStyle|stringsdict|LocalizedStringKey|LocalizedStringResource|LocalizationValue)(?![\w$])|"
-    r"\b(Text|Button|Label|Toggle|Picker|Section|Menu|navigationTitle|accessibilityLabel|accessibilityValue|"
-    r"accessibilityHint|help|alert|confirmationDialog)\s*\(\s*#*\"[^\"\n]*\\#*\(")
+    # read on the code with the strings' text blanked (delimiters and interpolations kept), so a multi-line, raw or
+    # escaped literal reads the same, and a `\(` that is a raw string's text or an escaped backslash's is none
+    r"(?<![\w$])(Text|TextField|SecureField|Button|Label|Toggle|Picker|Section|Menu|navigationTitle|"
+    r"accessibilityLabel|accessibilityValue|accessibilityHint|help|alert|confirmationDialog)(?:\s*\.\s*init)?"
+    r"\s*\(\s*#*\"(?:\"\")?\s*\\#*\(")
+# The helper's own call, the one `format` its file may hold (the I9a review's 7).
+SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 
 
 def _blanked(text: str) -> str:
@@ -1855,10 +1860,11 @@ def swift_problems(r: str, source: str) -> list:
             out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "
                        f"decision (D-318)")
     if not r.startswith(SWIFT_TESTS):
-        for m in SWIFT_COUNT_FORMAT.finditer(code):
-            if r == SWIFT_COUNT_FILE and m.group(1) == "format":
-                continue  # the helper's own `String(format:locale:)`, its file's alone
-            line = code.count("\n", 0, m.start()) + 1
+        plain = swift_code_text(source)
+        for m in SWIFT_COUNT_FORMAT.finditer(plain):
+            if r == SWIFT_COUNT_FILE and source.find(SWIFT_COUNT_CALL) + 7 == m.start():
+                continue  # the helper's own `String(format:locale:)` (its `format`, at that one place), its file's alone
+            line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
                        f"one helper gives the language's plural form with Western digits (D-050, D-343)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read

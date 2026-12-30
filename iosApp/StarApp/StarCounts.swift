@@ -20,7 +20,9 @@ enum StarCountKey: String, CaseIterable {
 /// "Arabic"). This is the one place the app formats a count or reads a plural; the privacy gate refuses a format, a
 /// number formatter, a plural look-up and a count written into localized text anywhere else (D-343).
 enum StarCounts {
-    /// [place] is the screen's locale (`@Environment(\.locale)`); its language picks the plural form.
+    /// [place] is the screen's locale (`@Environment(\.locale)`); its language picks the plural form and is the
+    /// digits' language. The words come from the app's own language (the bundle's), so [place] must be that language:
+    /// a language choice in the app changes the app's language, never only a view's locale (D-343).
     static func words(_ key: StarCountKey, tally: Int, place: Locale) -> String {
         let pattern: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
         let digits: Locale = latin(place)
