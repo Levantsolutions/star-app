@@ -5746,6 +5746,16 @@ class D345AppModelTest(unittest.TestCase):
             with self.subTest(other=other):
                 self.assertTrue(privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", other)))
 
+    def test_an_object_id_twice_fails(self):
+        # The liaison's check on #266 and #267 (each added B0E and A0D): an id twice, as a merge of two parts that each
+        # took the next free id would leave it, is a key twice in the objects and fails closed (manifest_gate's reader).
+        self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX))
+        for oid, kind in (("5A0000000000000000000B1A", "build file"), ("5A0000000000000000000A3A", "file reference")):
+            with self.subTest(kind=kind):
+                line = next(l for l in self.PBX.split("\n") if l.startswith(f"\t\t{oid} "))
+                twice = self.PBX.replace(line, line + "\n" + line.replace("StarAppState", "StarOther"), 1)
+                self.assertIn(f"the key '{oid}' twice in one dictionary", "\n".join(manifest_gate.xcode_project_problems(twice)))
+
     def test_the_swift_version_is_the_projects(self):
         state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")
         swift = re.search(r'static let marketingVersion = "([\d.]+)"', state).group(1)
