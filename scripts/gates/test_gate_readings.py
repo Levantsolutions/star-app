@@ -4113,19 +4113,23 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
         self.assertEqual(2, len(app))
-        used, kinds = set(), {"type": set(), "member": set(), "local": set()}
+        used, kinds, owners = set(), {"type": set(), "member": set(), "local": set()}, {}
         for r, s in app:
             self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s), r)
-            for name, kind, _ in privacy_gate.swift_declarations(s):
+            spans = privacy_gate._swift_scopes(palette_gate.swift_code_text(s))
+            for name, kind, at in privacy_gate.swift_declarations(s):
                 kinds[kind].add(name)
+                if kind == "member":
+                    owners.setdefault(privacy_gate._swift_owner(spans, at), set()).add(name)
             for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s)):
                 sigil, tick, name = m.groups()
                 self.assertNotEqual("#", sigil)
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
                     used.add(name)
         # #257 review (S1): the app's own names, pinned to the tree by where they are declared
-        self.assertEqual((kinds["type"], kinds["member"], kinds["local"]),
-                         tuple(set(n) for n in privacy_gate.SWIFT_APP_NAMES))
+        self.assertEqual(kinds["type"], set(privacy_gate.SWIFT_APP_TYPES))
+        self.assertEqual(kinds["local"], set(privacy_gate.SWIFT_APP_LOCALS))
+        self.assertEqual(owners, {t: set(m) for t, m in privacy_gate.SWIFT_APP_MEMBERS.items()})  # W1: by type
         declared = kinds["type"] | kinds["member"] | kinds["local"]
         self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API), used - declared - privacy_gate.SWIFT_IMPORTS)
         for own in declared:
@@ -4346,10 +4350,11 @@ class D319AppNamesTest(unittest.TestCase):
         names = (frozenset({"ShellView"}), frozenset({"body", "sample"}), frozenset({"loose"}))
         src = "import SwiftUI\nstruct ShellView { let sample = 0 }\nlet loose = 1\n"
         # U1 (b): a member after `self`, an app type or an app local passes; after a call's result it fails closed.
-        for use in ("let loose = ShellView.sample", "let loose = loose.sample",
+        for use in ("let loose = ShellView.sample", "let item: ShellView = ShellView()\nlet loose = item.sample",
+                    "let item = ShellView()\nlet loose = item.sample",
                     "extension ShellView { func g() { _ = self.sample } }"):
             with self.subTest(use=use):
-                self.assertEqual([], self.problems(src + use + "\n", (names[0], names[1] | {"g"}, names[2])))
+                self.assertEqual([], self.problems(src + use + "\n", (names[0], names[1] | {"g"}, names[2] | {"item"})))
         # The liaison's U1 plants: an app type's initialiser result passes, another call's result or a receiver
         # that is an app member fails closed.
         self.assertEqual([], self.problems(src + "let loose = ShellView().sample\n", names))
@@ -4415,6 +4420,45 @@ class D319AppNamesTest(unittest.TestCase):
         self.assertIn("closed list does not hold: body (a local", found)
         found = "\n".join(self.problems("import SwiftUI\nstruct sample { }\n", names))
         self.assertIn("closed list does not hold: sample (a type", found)
+
+    def test_w1_members_are_their_own_types(self):
+        # #257 review (W1): a member listed for one type is no other type's, nor any untyped value's.
+        members = {"ShellView": frozenset({"body", "sample"}), "StarHome": frozenset({"body", "note"})}
+        names = (frozenset({"ShellView", "StarHome"}), members, frozenset({"t", "item", "v"}))
+        head = "import SwiftUI\nstruct ShellView: View { let sample = 0\n var body: some View { Text(verbatim: \"x\") } }\n"
+        head += "struct StarHome: View { let note = 0\n var body: some View { Text(verbatim: \"y\") } }\n"
+        for use, name in (('let t = Text(verbatim: "x")\nlet v = t.note', "note"),
+                          ("extension ShellView { func f() { _ = self.note } }", "note"),
+                          ("extension StarHome { func f() { _ = sample } }", "sample"),
+                          ("let item = StarHome()\nlet v = item.sample", "sample"),
+                          ("let item: StarHome = StarHome()\nlet v = item.sample", "sample"),
+                          ("let v = ShellView.note", "note"), ("let v = StarHome().sample", "sample")):
+            with self.subTest(use=use):
+                found = self.problems(head + use + "\n", (names[0], {t: m | {"f"} for t, m in members.items()}, names[2]))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
+        for use in ("extension StarHome { func f() { _ = self.note } }", "extension ShellView { func f() { _ = sample } }",
+                    "let item = StarHome()\nlet v = item.note", "let v = ShellView().sample"):
+            with self.subTest(use=use):
+                found = self.problems(head + use + "\n", (names[0], {t: m | {"f"} for t, m in members.items()}, names[2]))
+                self.assertEqual([], found)
+
+    def test_w1_a_member_named_like_a_swiftui_modifier_fails(self):
+        for name in ("userActivity", "onOpenURL", "handlesExternalEvents", "shareLink", "task", "onContinueUserActivity"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nstruct ShellView {{ var {name} = 0 }}\n"
+                found = "\n".join(self.problems(src, (frozenset({"ShellView"}), {"ShellView": frozenset({name})}, frozenset())))
+                self.assertIn(f"the app declares a member {name}, a SwiftUI view modifier's name", found)
+        self.assertEqual([], [p for p in self.problems(
+            "import SwiftUI\nstruct ShellView: View { var body: some View { Text(verbatim: \"x\") } }\n")
+            if "modifier" in p])  # body: the protocol's requirement
+
+    def test_w2_an_app_member_after_an_api_name_fails(self):
+        # #257 review (W2, Y4): an API name is no receiver for the app's members.
+        names = (frozenset({"ShellView"}), {"ShellView": frozenset({"sample"})}, frozenset({"v"}))
+        for use in ("let v = StarCoreBridge.sample", "let v = Text.sample", "let v = StarCoreBridge.shared.sample"):
+            with self.subTest(use=use):
+                found = self.problems("import SwiftUI\nstruct ShellView { let sample = 0 }\n" + use + "\n", names)
+                self.assertIn("outside the closed list: sample ", "\n".join(found) + " ")
 
 class D319SwiftMessageT1Test(unittest.TestCase):
     """#257 delta review (T1, medium): try!, an exception's name: and an error's domain: are read by rule 5 too."""
