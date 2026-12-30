@@ -53,7 +53,7 @@ fun <T> watch(flow: Flow<T>, onEach: (T) -> Unit): Watch {
  * I5c (D-323): the Darwin engine with a session that keeps nothing, as OkHttp keeps nothing on Android (KtorTransport:
  * no cookie storage, no HTTP cache). URLSession's default configuration would keep answers in the shared URL cache, on
  * disk, and credentials and cookies in the shared stores; here every request goes to the network, nothing is cached,
- * no cookie is sent or kept and no credential is stored. Redirects stay KtorTransport's: not followed.
+ * no cookie is sent or kept (with no cookie storage, there is none to accept one into) and no credential is stored. Redirects stay KtorTransport's: not followed.
  */
 internal object KeepNothingDarwin : HttpClientEngineFactory<DarwinClientEngineConfig> {
     override fun create(block: DarwinClientEngineConfig.() -> Unit): HttpClientEngine = Darwin.create {
@@ -67,7 +67,6 @@ internal object KeepNothingDarwin : HttpClientEngineFactory<DarwinClientEngineCo
         setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData)
         setHTTPCookieStorage(null)
         setHTTPShouldSetCookies(false)
-        setHTTPCookieAcceptPolicy(platform.Foundation.NSHTTPCookieAcceptPolicyNever)
         setURLCredentialStorage(null)
     }
 }

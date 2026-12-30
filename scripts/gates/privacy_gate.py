@@ -1094,7 +1094,6 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.timeZoneWithName",
     # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
     "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
-    "Foundation.NSHTTPCookieAcceptPolicyNever",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
 })
 # `package` is a hard keyword, so every one in code (comments and strings blanked) is the header, wherever it stands:

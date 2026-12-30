@@ -4877,16 +4877,23 @@ class D323DarwinSessionTest(unittest.TestCase):
         self.assertNotIn("KtorTransport(Darwin", code)
         for setting in ("setURLCache(null)", "setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData)",
                         "setHTTPCookieStorage(null)", "setHTTPShouldSetCookies(false)",
-                        "setHTTPCookieAcceptPolicy(platform.Foundation.NSHTTPCookieAcceptPolicyNever)", "setURLCredentialStorage(null)"):
+                        "setURLCredentialStorage(null)"):
             self.assertIn(setting, code)
         self.assertIn("configureSession(keepNothing)", code)
         # the session's settings come after the caller's, so a caller's own session settings cannot undo them
         self.assertLess(code.index("block()"), code.index("configureSession(keepNothing)"))
 
+    def test_no_cookie_accept_policy_names_a_guessed_constant(self):
+        # Fix attempt 1 for macOS run 52803103375 (G13): `NSHTTPCookieAcceptPolicyNever` did not resolve on Kotlin/Native.
+        # The accept policy governs a cookie storage, and the session has none, so the setting is gone, not guessed.
+        code = child_safety_gate.code_only(common.read_text(common.ROOT / self.BRIDGE))
+        self.assertNotIn("AcceptPolicy", code)
+        self.assertNotIn("Foundation.NSHTTPCookieAcceptPolicyNever", privacy_gate.IOS_PLATFORM_NAMES)
+
     def test_the_ios_test_reads_every_setting(self):
         test = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/KeepNothingDarwinTest.kt")
         for read in ("assertNull(config.URLCache)", "config.requestCachePolicy", "assertNull(config.HTTPCookieStorage)",
-                     "assertFalse(config.HTTPShouldSetCookies)", "config.HTTPCookieAcceptPolicy",
+                     "assertFalse(config.HTTPShouldSetCookies)",
                      "assertNull(config.URLCredentialStorage)"):
             self.assertIn(read, test)
 

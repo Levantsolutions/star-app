@@ -15,7 +15,6 @@ class KeepNothingDarwinTest {
         assertEquals(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData, config.requestCachePolicy)
         assertNull(config.HTTPCookieStorage)
         assertFalse(config.HTTPShouldSetCookies)
-        assertEquals(platform.Foundation.NSHTTPCookieAcceptPolicyNever, config.HTTPCookieAcceptPolicy)
         assertNull(config.URLCredentialStorage)
     }
 
