@@ -225,7 +225,7 @@ class AppModelTransitionTest {
          *   401 only on Signed (a late or second one ends nothing);
          * - a two-step code, the set-up's key or code, and a new password are taken only on their own screen (I3j,
          *   D-315), and "codes kept" only on RecoveryCodes (I3k, D-317): anywhere else, Signed after a sign-in too, nothing
- *   happens;
+         *   happens;
          * - a password change in Settings enters the new session (Signed again); its refusal, 401 or "update required"
          *   leaves as the shown session's would; an unlock whose key stayed closed signs in again, as the key gone;
          * - a refusal ends a shown session it matches; a start that opened on its lock knows no account, so the refusal
@@ -284,6 +284,36 @@ class TwoStepStepsOnlyOnTheirScreenTest {
     @Test fun aNewPasswordOffItsScreen() = refused { it.submitNewPassword("long-enough-1") }
     // D-317: "codes kept" on Signed after a sign-in saved the session again and put up an equal new screen.
     @Test fun codesKeptOffTheCodesScreen() = refused { it.codesKept() }
+
+    /**
+     * D-317 (review H1): after any sign-in the flow stays signed in, so on main a stray "codes kept" saved the session
+     * again and entered Signed from any screen: from Locked it skipped the unlock. Each screen a person can reach after a
+     * sign-in stays as it is, with no call to the app graph and nothing sent.
+     */
+    @Test
+    fun codesKeptAfterASignInChangesNoOtherScreen() {
+        val screens: Map<String, (AppModel, FakeServices) -> Unit> = linkedMapOf(
+            "Locked" to { m, f -> f.lock.sealed = true; f.lock.session = f.stored; m.locking.lockNow() },
+            "UpdateRequired" to { m, _ -> m.updateRequired() },
+            "DemoPicker" to { m, _ -> m.openDemo() },
+            "Demo" to { m, _ -> m.startDemo("river-principal") },
+            "Welcome" to { m, _ -> m.backToWelcome() },
+            "Refused" to { m, _ -> m.sessionEnded(null, Refusal.SCHOOL_CLOSED, "T2") },
+            "SignIn" to { m, _ -> m.chooseSignIn() },
+        )
+        for ((name, show) in screens) {
+            val (m, fake) = signedAfterSignIn()
+            show(m, fake)
+            val before = m.screen.value
+            assertEquals(name, before::class.simpleName, "the step put up $name")
+            val events = fake.events.toList()
+            val sent = fake.transport.sent.size
+            m.codesKept()
+            assertEquals(before, m.screen.value, "$name stays")
+            assertEquals(events, fake.events, "$name: nothing is saved, wiped or told")
+            assertEquals(sent, fake.transport.sent.size, "$name: nothing is sent")
+        }
+    }
 
     @Test
     fun aNewPasswordOnTheRecoveryCodesScreenIsNotSent() {
