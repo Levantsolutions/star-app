@@ -158,7 +158,12 @@ SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
-SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"})
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"})
+# I5b (D-322, the liaison's decision, reversible): CryptoKit in one file only, the signature check, and there only the
+# public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable, to reach its code.
+SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
+SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE})}
+SWIFT_TESTABLE = frozenset({"StarApp"})
 SWIFT_IMPORT = re.compile(r"\bimport\b")
 SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
@@ -1202,6 +1207,13 @@ SWIFT_ALLOWED_API = frozenset({
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
+# I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
+# no private key and no signing (the liaison's terms).
+SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
+    "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
+    # the class and its bytes: Kotlin's array read into Foundation's Data
+    "final", "NSObject", "SignatureVerifier", "KotlinByteArray", "Bool", "Data", "UInt8", "bitPattern", "map", "size",
+    "get", "index"})}
 SWIFT_ATTRIBUTES = frozenset({"main", "MainActor"})  # only as an attribute: @main, not Bundle.main or DispatchQueue.main
 # #257 review (S2): a `#name` is a compiler directive, a literal or a macro. These are the conditional-compilation
 # directives and the source-location literals; any other (#selector, #keyPath, #Preview, #dsohandle, a macro) fails.
@@ -1214,10 +1226,10 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # After a `.`, an app name passes only as a member; after a module's name (`UIKit.`), only an API name does. A name
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
-SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp", "ShellCover", "ShellRoot"})
+SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp", "ShellCover", "ShellRoot", "StarSignatureCheck"})
 SWIFT_APP_MEMBERS = {"ShellView": frozenset({"body", "sample"}), "StarApp": frozenset({"body"}), "ShellRoot": frozenset({"body", "phase"}),
-                     "ShellCover": frozenset({"body"})}  # by type (W1)
-SWIFT_APP_LOCALS = frozenset()
+                     "ShellCover": frozenset({"body"}), "StarSignatureCheck": frozenset({"verifyEd25519", "data"})}  # by type (W1)
+SWIFT_APP_LOCALS = frozenset({"publicKey", "message", "signature", "key", "bytes"})
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
 # own. A type the app declares starts with Star or Shell; a member or local starts with a lower-case letter, so it is
@@ -1469,6 +1481,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         owner = _swift_owner(spans, at) if kind == "member" else None
         held = {"type": types, "member": members.get(owner, frozenset()), "local": locals_}[kind]
         if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
+                or any(name in names_ for names_ in SWIFT_FILE_API.values())
                 or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
             report(at, f"the app declares {name}, a name of the SDK's or Swift's own, so its uses could not be told "
                        f"apart (#257 review S1, D-319)")
@@ -1497,8 +1510,8 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         elif name in SWIFT_KEYWORDS and not tick:
             ok = True
         elif module and module.group(1) in SWIFT_IMPORTS:
-            ok = name in SWIFT_ALLOWED_API  # a module-qualified name is the SDK's: never the app's own
-        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS:  # imports: their rule
+            ok = name in SWIFT_ALLOWED_API or name in SWIFT_FILE_API.get(r, ())  # a module-qualified name: the SDK's
+        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
         elif after_dot:
             receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
@@ -1542,7 +1555,10 @@ def swift_problems(r: str, source: str) -> list:
         plain = SWIFT_IMPORT_PLAIN.match(code, m.start())
         lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
         tests_only = plain and plain.group(1) == "XCTest" and not r.startswith(SWIFT_TESTS)  # PR review: tests only
-        if not (lead_ok and plain and plain.group(1) in SWIFT_IMPORTS) or tests_only:
+        one_file = plain and r not in SWIFT_IMPORT_FILES.get(plain.group(1), frozenset({r}))  # D-322
+        testable = (plain and plain.group(1) in SWIFT_TESTABLE and r.startswith(SWIFT_TESTS)
+                    and re.fullmatch(r"[ \t]*@testable[ \t]+", before))  # D-322: the app, in its tests, @testable only
+        if not (lead_ok and plain and (plain.group(1) in SWIFT_IMPORTS or testable)) or tests_only or one_file:
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
                        f"in its plain form: a module waits for a decision (D-316)")

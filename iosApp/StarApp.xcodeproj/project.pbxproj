@@ -10,6 +10,7 @@
 		5A0000000000000000000B01 /* StarApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A01 /* StarApp.swift */; };
 		5A0000000000000000000B02 /* ShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A02 /* ShellView.swift */; };
 		5A0000000000000000000B03 /* StarAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A03 /* StarAppTests.swift */; };
+		5A0000000000000000000B05 /* SignatureCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A04 /* SignatureCheck.swift */; };
 		5A0000000000000000000B04 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000701 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
@@ -26,6 +27,7 @@
 /* Begin PBXFileReference section */
 		5A0000000000000000000A01 /* StarApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarApp.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A02 /* ShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellView.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A04 /* SignatureCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureCheck.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A03 /* StarAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A21 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5A0000000000000000000A22 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 			children = (
 				5A0000000000000000000A01 /* StarApp.swift */,
 				5A0000000000000000000A02 /* ShellView.swift */,
+				5A0000000000000000000A04 /* SignatureCheck.swift */,
 				5A0000000000000000000701 /* InfoPlist.strings */,
 			);
 			path = StarApp;
@@ -191,6 +194,7 @@
 			files = (
 				5A0000000000000000000B01 /* StarApp.swift in Sources */,
 				5A0000000000000000000B02 /* ShellView.swift in Sources */,
+				5A0000000000000000000B05 /* SignatureCheck.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

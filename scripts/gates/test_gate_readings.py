@@ -2867,7 +2867,8 @@ class D316IosGatesTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
-        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"}, privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"}, privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}}, privacy_gate.SWIFT_IMPORT_FILES)  # D-322
 
     def test_code_no_gate_reads_fails_closed(self):
         for name in ("iosApp/StarApp/Bridge.m", "iosApp/StarApp/Bridge.mm", "iosApp/StarApp/Bridge.h", "shared/src/x.c",
@@ -3625,15 +3626,15 @@ class D318Round1Test(unittest.TestCase):
 
     def test_a_test_file_built_into_the_app_fails(self):
         paths = [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarAppTests/Store.swift"]
-        text = self.PBX.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n\t\t5A0000000000000000000B05 = "
-                                "{isa = PBXBuildFile; fileRef = 5A0000000000000000000A05; };\n", 1)
-        text = text.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n\t\t5A0000000000000000000A05 = "
+        text = self.PBX.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n\t\t5A0000000000000000000B06 = "
+                                "{isa = PBXBuildFile; fileRef = 5A0000000000000000000A06; };\n", 1)
+        text = text.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n\t\t5A0000000000000000000A06 = "
                             "{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = \"<group>\"; };\n", 1)
-        text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A05,", 1)
-        good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
-        bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
+        text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A06,", 1)
+        good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B06,", 1)
+        bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B06,", 1)
         for t in (text, good, bad):
-            self.assertIn("5A0000000000000000000A05,", t)
+            self.assertIn("5A0000000000000000000A06,", t)
         self.assertNotEqual(good, text)
         self.assertNotEqual(bad, text)
         self.assertEqual([], self.project(good, paths))  # in the tests' target, as its folder says
@@ -3701,7 +3702,8 @@ class D318Round1Test(unittest.TestCase):
         root = common.ROOT
         base = {name: common.read_text(root / name) for name in (
             manifest_gate.XCODE_PROJECT, manifest_gate.XCODE_SCHEME, manifest_gate.XCODE_TEST_PLAN,
-            "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarAppTests/StarAppTests.swift",
+            "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarApp/SignatureCheck.swift",
+            "iosApp/StarAppTests/StarAppTests.swift",
             "iosApp/StarApp/en.lproj/InfoPlist.strings", "iosApp/StarApp/ar.lproj/InfoPlist.strings",
             "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")}
         code, out = run_main(manifest_gate, base)
@@ -4066,8 +4068,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(2, len(app))
-        used, kinds, owners = set(), {"type": set(), "member": set(), "local": set()}, {}
+        self.assertEqual(3, len(app))  # StarApp, ShellView and, from D-322, SignatureCheck
+        used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         for r, s in app:
             self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s), r)
             spans = privacy_gate._swift_scopes(palette_gate.swift_code_text(s))
@@ -4079,13 +4081,17 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 sigil, tick, name = m.groups()
                 self.assertNotEqual("#", sigil)
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
-                    used.add(name)
+                    (used if name not in privacy_gate.SWIFT_FILE_API.get(r, ()) else per_file.setdefault(r, set())).add(name)
         # #257 review (S1): the app's own names, pinned to the tree by where they are declared
         self.assertEqual(kinds["type"], set(privacy_gate.SWIFT_APP_TYPES))
         self.assertEqual(kinds["local"], set(privacy_gate.SWIFT_APP_LOCALS))
         self.assertEqual(owners, {t: set(m) for t, m in privacy_gate.SWIFT_APP_MEMBERS.items()})  # W1: by type
         declared = kinds["type"] | kinds["member"] | kinds["local"]
         self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API), used - declared - privacy_gate.SWIFT_IMPORTS)
+        # D-322: a file's own names are what that file uses, and no other file uses them
+        self.assertEqual({r: set(n) for r, n in privacy_gate.SWIFT_FILE_API.items()}, per_file)
+        for names in privacy_gate.SWIFT_FILE_API.values():
+            self.assertFalse(names & set(privacy_gate.SWIFT_ALLOWED_API))
         for own in declared:
             self.assertNotIn(own, privacy_gate.SWIFT_ALLOWED_API | privacy_gate.SWIFT_KEYWORDS | privacy_gate.SWIFT_IMPORTS)
         # #257 review (S2): the directives, a closed list of its own
@@ -4740,3 +4746,71 @@ class D321CoverTest(unittest.TestCase):
         # Named in a string or a comment, or as another name's part, it is no declaration.
         files = dict(self.files(), **{"iosApp/StarApp/Other.swift": 'import SwiftUI\n// extension ShellRoot\nlet s = "typealias ShellCover"\nstruct ShellViewModel { }\n'})
         self.assertEqual([], manifest_gate.ios_cover_problems(files))
+
+
+class D322SignatureCheckTest(unittest.TestCase):
+    """D-322 (I5b, the liaison's decision): CryptoKit in the signature check alone, and there only Ed25519's public key
+    and its check; the tests may import the app, @testable."""
+
+    FILE = "iosApp/StarApp/SignatureCheck.swift"
+
+    def real(self):
+        return common.read_text(common.ROOT / self.FILE)
+
+    def test_cryptokit_is_imported_by_the_signature_check_alone(self):
+        self.assertEqual([], privacy_gate.swift_problems(self.FILE, self.real()))
+        for r in ("iosApp/StarApp/ShellView.swift", "iosApp/StarApp/Other.swift", "iosApp/StarAppTests/StarAppTests.swift"):
+            with self.subTest(r=r):
+                self.assertIn("Swift import outside the closed list", "\n".join(privacy_gate.swift_problems(r, "import CryptoKit\n")))
+
+    def test_only_the_public_key_and_its_check(self):
+        names = privacy_gate.SWIFT_APP_NAMES
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.FILE, self.real()))
+        for body, name in (("let k = Curve25519.Signing.PrivateKey()", "PrivateKey"),
+                           ("let s = try key.signature(for: d)", "signature"),
+                           ("let k = Curve25519.KeyAgreement.PublicKey(rawRepresentation: d)", "KeyAgreement"),
+                           ("let h = SHA256.hash(data: d)", "SHA256"), ("let b = AES.GCM.seal(d, using: k)", "AES"),
+                           ("let k = SymmetricKey(size: .bits256)", "SymmetricKey"), ("let h = HMAC<SHA256>.self", "HMAC"),
+                           ("let p = P256.Signing.PublicKey(rawRepresentation: d)", "P256")):
+            with self.subTest(body=body):
+                src = self.real().replace("        return key.isValidSignature(", f"        {body}\n        return key.isValidSignature(")
+                self.assertNotEqual(src, self.real())
+                found = "\n".join(privacy_gate.swift_allowlist_problems(self.FILE, src, names))
+                self.assertIn(f"outside the closed list: {name} ", found + " ")
+
+    def test_the_app_never_declares_a_files_own_name(self):
+        # A file's own API name declared by the app, listed for its type, could stand in for the SDK's.
+        for name in ("isValidSignature", "rawRepresentation", "bitPattern"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nstruct ShellView {{ var {name} = 0 }}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src,
+                                                              (frozenset({"ShellView"}), {"ShellView": frozenset({name})}, frozenset()))
+                self.assertIn(f"the app declares {name}, a name of the SDK's", "\n".join(found))
+
+    def test_the_names_are_the_files_alone(self):
+        for name in ("Curve25519", "isValidSignature", "KotlinByteArray", "Data"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nlet x = {name}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src,
+                                                              (frozenset(), {}, frozenset({"x"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+
+    def test_the_tests_may_import_the_app_testable_only(self):
+        tests = "iosApp/StarAppTests/StarAppTests.swift"
+        self.assertEqual([], privacy_gate.swift_problems(tests, "@testable import StarApp\nimport XCTest\n"))
+        for r, line in ((tests, "import StarApp"), ("iosApp/StarApp/ShellView.swift", "@testable import StarApp"),
+                        ("iosApp/StarApp/ShellView.swift", "import StarApp"), (tests, "@testable import StarAppX")):
+            with self.subTest(r=r, line=line):
+                self.assertIn("Swift import outside the closed list", "\n".join(privacy_gate.swift_problems(r, line + "\n")))
+
+    def test_the_swift_tests_hold_the_vectors(self):
+        tests = common.read_text(common.ROOT / "iosApp/StarAppTests/StarAppTests.swift")
+        for vector in ("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+                       "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+                       "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+                       "4c8c7872aa064e049dbb3013fbf29380d25bf5f0595bbe24655141438e7a101b"):
+            self.assertIn(vector, tests)
+        for name in ("testRfc8032VectorsVerify", "testAChangedSignatureMessageOrKeyFails", "testAWrongLengthFails",
+                     "testASignatureWithSAboveTheOrderFails"):
+            self.assertIn(f"func {name}()", tests)
+
