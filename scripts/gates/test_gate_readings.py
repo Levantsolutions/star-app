@@ -4007,6 +4007,7 @@ class D318ReviewM1M4Test(unittest.TestCase):
         for body in ("let mk = socket; let s = mk(AF_INET, SOCK_STREAM, 0)", "let dial = connect", "let tx = send", "let rx = recv",
                      "connectx(s, &e, 0, 0, nil, 0, nil, nil)", "sendfile(fd, s, 0, &n, nil, 0)",
                      "CFURLCreateDataAndPropertiesFromResource(nil, u, &d, nil, nil, nil)", 'Text("[a](https://example.org)")',
+                     'Text("[a](//example.org)")', 'Text("see [here](x)")', 'let s = "[a](b)"',
                      'try AttributedString(markdown: s)', "v.dataDetectorTypes = .link", "UIDocumentBrowserViewController(forOpening: [])"):
             with self.subTest(body=body):
                 self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
