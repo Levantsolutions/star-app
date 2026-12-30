@@ -122,7 +122,9 @@ SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
 # os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
 # blanked (child_safety's reading), so a comment's "puts" is no call.
-# Re-verify 5: blanks (and, on the unwrapped view, comments) at a dot or before the parenthesis, and `Log.wtf`.
+# As before, on the source as written (comments and strings too); and on the unwrapped view (comments blanked), with
+# blanks or comments at a dot or before the parenthesis, and `Log.wtf` (re-verify 5), so a comment's "println (" is none.
+KOTLIN_LOGGING_AS_WRITTEN = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
 KOTLIN_LOGGING = re.compile(r"\b(android\s*\.\s*util\s*\.\s*Log|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|println\s*\(|printStackTrace\s*\(|"
                             r"Timber\s*\.)")
 NATIVE_LOGGING = re.compile(NATIVE_LOG_FORM)  # child_safety's reading, the same list (round 2)
@@ -1247,7 +1249,7 @@ def main() -> None:
             if path.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in modules)):
                 unwrapped, plain = unwrap_names(code_only(source))  # backtick names read plain (re-verify N6)
                 if shipped_source(r, modules):  # every module's every set but tests (D-270)
-                    if KOTLIN_LOGGING.search(source) or KOTLIN_LOGGING.search(unwrapped) or NATIVE_LOGGING.search(unwrapped):
+                    if KOTLIN_LOGGING_AS_WRITTEN.search(source) or KOTLIN_LOGGING.search(unwrapped) or NATIVE_LOGGING.search(unwrapped):
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain)

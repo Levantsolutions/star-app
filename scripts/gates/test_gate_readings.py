@@ -3352,7 +3352,9 @@ class D316Reverify5Test(unittest.TestCase):
              ("import android.util .Log.d as dd\n", 'dd("t", name)'), ("import kotlin .io.println as p\n", "p(name)"),
              ("import kotlin.io./**/println as p\n", "p(name)"), ("import`kotlin`.`io`. println as p\n", "p(name)"),
              ("", "System .out.write(1)"), ("import timber.log .Timber\n", "Timber .d(name)"),
-             ("", 'android .util.Log .d("t", name)'), ("", 'n`to``Log`/**/.d("t",name)'), ("", '@Suppress("x")Log. d("t",name)'))
+             ("", 'android .util.Log .d("t", name)'), ("", 'n`to``Log`/**/.d("t",name)'), ("", '@Suppress("x")Log. d("t",name)'),
+             # the sixth re-verify: a typealias with a blank or comment at a dot
+             ("typealias F = java.io /**/.File\n", 'F("x")'), ("typealias S = java.lang. System\n", "S.out.println(name)"))
 
     def test_a_blank_or_comment_at_a_dot_fails_both_gates(self):
         import child_safety_gate
@@ -3369,6 +3371,12 @@ class D316Reverify5Test(unittest.TestCase):
             with self.subTest(privacy=body):
                 src = f"package com.starucation.app\nfun f(name: String) {{\n    {body}\n}}\n"
                 self.assertEqual(1, run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/X.kt": src})[0])
+
+    def test_a_comment_with_a_blank_is_no_log_call_for_privacy(self):
+        src = ('package com.starucation.app\n/** We never println (no logs); Timber . and Log .d( are named here only. */\n'
+               'val s = 1\n')  # text is still read, closed, as before
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/X.kt": src})
+        self.assertIn("Privacy gate: passed", out)
 
     def test_ordinary_spacing_still_passes(self):
         import child_safety_gate
