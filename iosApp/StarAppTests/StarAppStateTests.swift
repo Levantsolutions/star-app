@@ -14,9 +14,17 @@ final class StarAppStateTests: XCTestCase {
         }
     }
 
-    func testTheBundledDemoIsFoundAndRead() throws {
+    /// The liaison's packaging check: the built app's bundle holds the dataset and it parses (the dataset's own
+    /// validation), so a packaging slip fails this run rather than quietly hiding the demo.
+    func testTheBundledDemoIsFoundAndParses() throws {
         let text = try XCTUnwrap(DemoBundleKt.bundledDemoText(), "demo-v1.json is not in the app's bundle")
         XCTAssertTrue(text.contains("\"personas\""))
+        let app = IosApp(demoText: text, appVersion: StarAppState.marketingVersion, demoStore: MemoryDemoProgressStore())
+        defer { app.close() }
+        XCTAssertTrue(app.model.demoEnabled, "the bundled demo-v1.json does not parse")
+        let broken = IosApp(demoText: "{", appVersion: StarAppState.marketingVersion, demoStore: MemoryDemoProgressStore())
+        defer { broken.close() }
+        XCTAssertFalse(broken.model.demoEnabled)
     }
 
     func testAStartOpensOnWelcomeAndTheDemoRuns() {
