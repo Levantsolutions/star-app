@@ -2,19 +2,28 @@ import StarCore
 import SwiftUI
 
 /// The first iOS screen (step I2b): the wordmark and one amount formatted by the shared core, so a build shows that
-/// the app links the Kotlin framework and calls it. System colours and fonts only until the design system (I7).
+/// the app links the Kotlin framework and calls it. Since I7a (D-340) it draws in the app's own colours and fonts:
+/// the canvas and ink of the light or dark set, the wordmark in Plus Jakarta Sans.
 struct ShellView: View {
+    @Environment(\.colorScheme) private var scheme
     private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""
 
     var body: some View {
-        VStack(spacing: 16) {
+        let colors: StarColorSet = StarColorSet.of(isDark: scheme == .dark)
+        let wordmark: StarTextStyle = StarType.style(StarTextRole.headlineMedium, friendly: false, arabic: false)
+        let amount: StarTextStyle = StarType.style(StarTextRole.titleMedium, friendly: false, arabic: false)
+        VStack(spacing: StarSpace.lg) {
             Text(verbatim: "STARUCATION")
-                .font(.largeTitle.bold())
+                .font(wordmark.starFont)
+                .foregroundColor(colors.ink)
             Text(verbatim: sample)
-                .font(.title2)
+                .font(amount.starFont)
+                .foregroundColor(colors.textMuted)
                 .environment(\.layoutDirection, .leftToRight)
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colors.canvas.ignoresSafeArea())
     }
 }
 

@@ -538,8 +538,22 @@ XCODE_KEYS = {
     "XCBuildConfiguration": {"isa", "buildSettings", "name"},
     "XCConfigurationList": {"isa", "buildConfigurations", "defaultConfigurationIsVisible", "defaultConfigurationName"},
 }
-XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle"}
-XCODE_SOURCE_TREES = {"<group>", "BUILT_PRODUCTS_DIR"}
+XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle", "file", "text"}
+XCODE_SOURCE_TREES = {"<group>", "BUILT_PRODUCTS_DIR", "SOURCE_ROOT"}
+# D-340 (I7a): the app bundles the three fonts the Android app bundles, from the same files, with their licences, so
+# the repository holds one copy (the "Import fonts" workflow writes it). Each is a file reference from the project's
+# folder (SOURCE_ROOT, iosApp/) whose path is exactly "../" and one of these, built by the app's Resources phase only;
+# the app builds all seven, so a font never ships without its licence. No other path leaves iosApp/, and no other
+# file reference has the SOURCE_ROOT tree. A font is typed "file" and a licence "text", as Xcode types them.
+XCODE_SHARED_RESOURCES = (
+    "androidApp/src/main/assets/fonts/plus_jakarta_sans.ttf",
+    "androidApp/src/main/assets/fonts/nunito.ttf",
+    "androidApp/src/main/assets/fonts/noto_sans_arabic.ttf",
+    "androidApp/src/main/assets/licences/OFL-PlusJakartaSans.txt",
+    "androidApp/src/main/assets/licences/OFL-Nunito.txt",
+    "androidApp/src/main/assets/licences/OFL-NotoSansArabic.txt",
+    "androidApp/src/main/assets/licences/FONTS-SOURCE.txt",
+)
 # Round 1 (1, 6): every object that is not a file, a built file, or a phase's or group's list of them, pinned whole as
 # it is today: the project (its attributes, regions, targets), both targets (their phases, configuration lists,
 # dependencies, products), the configuration lists, the proxy and the dependency, the phases and the groups. A new
@@ -844,6 +858,16 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
             if c.get("sourceTree") not in XCODE_SOURCE_TREES or not (sub is None or isinstance(sub, str)):
                 out.append(f"{label}: {child} has a source tree or path outside the closed list")
                 continue
+            if c.get("sourceTree") == "SOURCE_ROOT":  # D-340: a shared font or licence, by its exact path
+                shared = sub[3:] if isinstance(sub, str) and sub.startswith("../") else None
+                if c.get("isa") != "PBXFileReference" or shared not in XCODE_SHARED_RESOURCES:
+                    out.append(f"{label}: {child} is from the project's folder but not one of the shared fonts or "
+                               f"licences: {sub} (D-340)")
+                    continue
+                if child in resolved:
+                    out.append(f"{label}: {child} is listed twice")
+                resolved[child] = shared
+                continue
             if isinstance(sub, str) and (sub.startswith(("/", "~")) or ".." in sub.split("/") or "$" in sub or "\\" in sub):
                 out.append(f"{label}: {child} names a path outside the project: {sub}")
                 continue
@@ -875,6 +899,7 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
         path_ = str(o.get("path", ""))
         want_type = ("sourcecode.swift" if path_.endswith(".swift") else "text.plist.strings" if path_.endswith(".strings")
                      else "wrapper.application" if path_.endswith(".app") else "wrapper.cfbundle" if path_.endswith(".xctest")
+                     else "file" if path_.endswith(".ttf") else "text" if path_.endswith(".txt")
                      else None)
         if types != [want_type]:
             out.append(f"{label}: {oid} ({path_}) has the type {types}, not its name's ({want_type})")
@@ -888,7 +913,8 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
             if oid not in products or o.get("sourceTree") != "BUILT_PRODUCTS_DIR":
                 out.append(f"{label}: {oid} is a built product no target makes")
         else:
-            if where not in tracked or not IOS_FILES.fullmatch(where):
+            shared = o.get("sourceTree") == "SOURCE_ROOT" and where in XCODE_SHARED_RESOURCES
+            if where not in tracked or not (IOS_FILES.fullmatch(where) or shared):
                 out.append(f"{label}: {oid} resolves to {where}, not a tracked file iosApp/ takes")
             if (types == ["sourcecode.swift"]) != where.endswith(".swift"):
                 out.append(f"{label}: {oid} ({where}) is typed {types}, which its name does not match")
@@ -907,6 +933,7 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
             files += [resolved.get(r) for r in refs]
         return files
 
+    shared_built = []
     for target, folder in ((APP_TARGET, "iosApp/StarApp/"), (TEST_TARGET, "iosApp/StarAppTests/")):
         for phase in (obj(target) or {}).get("buildPhases", []):
             kind_ = (obj(phase) or {}).get("isa")
@@ -914,9 +941,16 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
                 ok = isinstance(where, str) and where.startswith(folder) and (
                     kind_ == "PBXSourcesBuildPhase" and where.endswith(".swift")
                     or kind_ == "PBXResourcesBuildPhase" and where.endswith(".strings"))
+                if target == APP_TARGET and kind_ == "PBXResourcesBuildPhase" and where in XCODE_SHARED_RESOURCES:
+                    ok = True  # D-340: a shared font or licence, into the app's bundle only
+                    shared_built.append(where)
                 if not ok:
                     out.append(f"{label}: the {'app' if target == APP_TARGET else 'tests'} target's {kind_} builds {where}, "
                                f"outside {folder} or of the wrong kind")
+
+    if sorted(shared_built) != sorted(XCODE_SHARED_RESOURCES):
+        out.append(f"{label}: the app's resources hold the shared fonts and licences other than once each, all seven "
+                   f"(a font never ships without its licence, D-340)")
 
     settings = {oid: (o.get("name"), o.get("buildSettings")) for oid, o in objects.items() if o.get("isa") == "XCBuildConfiguration"}
     for oid in sorted(set(settings) | set(XCODE_BUILD_SETTINGS)):
