@@ -115,10 +115,17 @@ SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$]
 # D-318: Swift's open end (D-316), closed for files and run-time look-up: the app's Swift does no file I/O, keeps
 # nothing by key and finds nothing by name until a decision (I5) gives its platform I/O one reviewed file. A path
 # built at run time then reaches no API that writes it.
-SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|OutputStream|InputStream|fopen|fileURLWithPath|"
-                      r"contentsOfFile|toFile|atomically|createFile|objc_\w+|class_\w+|method_\w+|sel_\w+|"
-                      r"NSStringFromClass|Selector|unsafeBitCast|forKey|forKeyPath|setValue|UserDefaults)(?![\w$])|"
-                      r"(?<![\w.$])(open)\s*\(|(#selector)\b")
+# Round 1 (5): the writes and reads by URL, the app's folders, downloads, the other stores by key, archiving and the
+# pasteboard too; `open` by any module's name or as a value.
+SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper|OutputStream|InputStream|fopen|"
+                      r"fileURLWithPath|filePath|contentsOfFile|contentsOf|toFile|atomically|createFile|"
+                      r"documentsDirectory|cachesDirectory|temporaryDirectory|applicationSupportDirectory|"
+                      r"forResource|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
+                      r"unsafeBitCast|forKey|forKeys|forKeyPath|setValue|setValuesForKeys|UserDefaults|AppStorage|"
+                      r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
+                      r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard)(?![\w$])|"
+                      r"(?<![\w$])(write)\s*\(\s*to\s*:|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
+                      r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1090,6 +1097,7 @@ def kotlin_place_ok(r: str, modules) -> bool:
 
 def suppression_problems(r: str, code: str, plain: str) -> list:
     """[code]: comments blanked, backticks unwrapped, strings kept; [plain]: the same with strings blanked."""
+    code, plain = code.replace("\r\n", "\n").replace("\r", "\n"), plain.replace("\r\n", "\n").replace("\r", "\n")
     out = []
     for m in SUPPRESS.finditer(plain):
         line = plain.count("\n", 0, m.start()) + 1
@@ -1113,12 +1121,11 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
             if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
                 out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
     for m in EXTERNAL.finditer(plain):
-        # D-318 (G1): a modifier only where a declaration can start: at a line's start, after `{`, `}`, `;` or an
-        # annotation's `)`, after an annotation or another modifier; never after `=`, `(`, `.` or an operator, where
-        # `external` is a name and the declaration after it is the next line's.
-        before = plain[plain.rfind("\n", 0, m.start()) + 1:m.start()].rstrip()
-        if not (before == "" or before[-1] in "{};)" or re.search(r"@[\w.]+\s*$", before)
-                or re.search(r"(?<![\w.$])" + EXTERNAL_MODIFIERS + r"$", before)):
+        # D-318 (G1, closed by round 1): `external` is a name, not a modifier, only where an expression goes on: after
+        # `=`, `(`, `[`, `,`, `.`, an operator, or `return`, `in`, `is`, `as`, `else`, `throw`, read across lines. Anywhere
+        # else (a line's start, `{`, `}`, `;`, an annotation of any form, another modifier) it is a modifier and fails.
+        before = plain[:m.start()].rstrip()
+        if before and (before[-1] in "=([,.+-*/%<>!&|?:" or re.search(r"(?<![\w.$])(?:return|in|is|as|else|throw)$", before)):
             continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
