@@ -122,7 +122,9 @@ SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
 # os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
 # blanked (child_safety's reading), so a comment's "puts" is no call.
-KOTLIN_LOGGING = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
+# Re-verify 5: blanks (and, on the unwrapped view, comments) at a dot or before the parenthesis, and `Log.wtf`.
+KOTLIN_LOGGING = re.compile(r"\b(android\s*\.\s*util\s*\.\s*Log|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|println\s*\(|printStackTrace\s*\(|"
+                            r"Timber\s*\.)")
 NATIVE_LOGGING = re.compile(NATIVE_LOG_FORM)  # child_safety's reading, the same list (round 2)
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')

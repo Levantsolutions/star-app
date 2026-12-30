@@ -3341,3 +3341,37 @@ class D316Reverify3Test(unittest.TestCase):
         for kept in ("let h = FileHandle(forReadingAtPath: p)", "let performer = 1"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))
+
+
+class D316Reverify5Test(unittest.TestCase):
+    """D-316, the fifth re-verify (a reader high, on main too): a blank or a block comment at a dot on one line hid a
+    log call or an import alias from both gates; the whole-text readings now take any blank, not only a newline."""
+
+    FORMS = (("import android.util.*\n", 'Log .d("t", name)'), ("import android .util.Log\n", 'Log .d("t", name)'),
+             ("", 'Log/**/.d("t", name)'), ("", 'Log./* /* */ */d("t", name)'), ("", 'Log. d("t", name)'),
+             ("import android.util .Log.d as dd\n", 'dd("t", name)'), ("import kotlin .io.println as p\n", "p(name)"),
+             ("import kotlin.io./**/println as p\n", "p(name)"), ("import`kotlin`.`io`. println as p\n", "p(name)"),
+             ("", "System .out.write(1)"), ("import timber.log .Timber\n", "Timber .d(name)"),
+             ("", 'android .util.Log .d("t", name)'), ("", 'n`to``Log`/**/.d("t",name)'), ("", '@Suppress("x")Log. d("t",name)'))
+
+    def test_a_blank_or_comment_at_a_dot_fails_both_gates(self):
+        import child_safety_gate
+        for header, body in self.FORMS:
+            for r in ("androidApp/src/main/java/com/starucation/app/X.kt", "shared/src/androidMain/kotlin/X.kt",
+                      "shared/src/iosMain/kotlin/X.kt"):
+                with self.subTest(header=header, body=body, r=r):
+                    src = f"package com.starucation.app\n{header}\nfun f(name: String, n: String) {{\n    {body}\n}}\n"
+                    found = [p for _, _, p in child_safety_gate.check_source(src)]
+                    self.assertTrue(any("logging" in p or "log call" in p or "hides its calls" in p for p in found), found)
+                    code, out = run_main(child_safety_gate, {r: src})
+                    self.assertEqual(1, code, out)
+        for body in ('Log .d("t", name)', 'Log/**/.d("t", name)', "Log.wtf(\"t\", name)", 'android .util.Log .d("t", name)'):
+            with self.subTest(privacy=body):
+                src = f"package com.starucation.app\nfun f(name: String) {{\n    {body}\n}}\n"
+                self.assertEqual(1, run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/X.kt": src})[0])
+
+    def test_ordinary_spacing_still_passes(self):
+        import child_safety_gate
+        src = ("package com.starucation.app\nimport kotlin.math.max\nimport com.starucation.core .state.Load\n"
+               "fun f(a: Int, b: Int) = max(a, b) .let { it + 1 }\nval logs = listOf(1) .map { it }\n")
+        self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if "log" in p])

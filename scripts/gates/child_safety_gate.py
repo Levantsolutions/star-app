@@ -3094,8 +3094,10 @@ def check_source(text: str) -> list:
     # A log call cut at its dot over lines (`Log\n    .d(`, `Timber.\n    d(`): read on the whole blanked text, reported
     # where it begins (D-247 review, M4); one on a line is the line checks'.
     whole_plain = "\n".join(plain_lines)
+    # Re-verify 5: a blank or a block comment at a dot on one line (`Log .d(`, `Log/**/.d(`, `import kotlin .io.println`)
+    # is no line check's either, so the whole-text reading takes every match with any blank in it, not only a newline.
     for m in LOGGING_OVER_LINES.finditer(whole_plain):
-        if "\n" in m.group(0):
+        if any(ch.isspace() for ch in m.group(0)):
             n = whole_plain.count("\n", 0, m.start()) + 1
             out.append((n, shown(n), "logging (no logs, so no pupil data can reach one)"))
     out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts,
@@ -3109,7 +3111,7 @@ def check_source(text: str) -> list:
     out += [(n, shown(n), p) for n, p in d301_problems(code, plain_code, builders)]  # D-301: only adds findings
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
-            if "\n" in m.group(0):
+            if any(ch.isspace() for ch in m.group(0)):  # re-verify 5, as above
                 n = whole_plain.count("\n", 0, m.start()) + 1
                 found = read(m.group(0), pattern) if read else alias_problems(" ".join(m.group(0).split()))
                 out += [(n, shown(n), p) for p in found]
