@@ -4998,10 +4998,11 @@ class D323DarwinSessionTest(unittest.TestCase):
         # other names, comments and strings are no use of the engine; a test set is not a main set
         kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
         self.assertEqual([], privacy_gate.darwin_confinement_problems(tree + [("shared/src/iosMain/kotlin/Y.kt", self.plain(kept))]))
-        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt",
-                  "shared/src/jvmMain/kotlin/X.kt"):
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "shared/src/androidUnitTest/kotlin/X.kt",
+                  "androidApp/src/test/java/X.kt", "androidApp/src/androidTest/java/X.kt", "shared/src/jvmMain/kotlin/X.kt"):
             self.assertIsNone(privacy_gate.CONFINED_MAIN_SET.match(r), r)
-        self.assertTrue(privacy_gate.CONFINED_MAIN_SET.match("shared/src/commonMain/kotlin/X.kt"))
+        for r in ("shared/src/commonMain/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt", "androidApp/src/main/java/X.kt"):
+            self.assertTrue(privacy_gate.CONFINED_MAIN_SET.match(r), r)
         # and the gate reads it: a planted engine in a new set fails the run
         code, out = run_main(privacy_gate, {self.BRIDGE: source, "shared/src/appleMain/kotlin/Z.kt":
                                             "package com.starucation.core\nval e = io.ktor.client.engine.darwin.Darwin.create { }\n"})
@@ -5046,11 +5047,62 @@ class D323DarwinSessionTest(unittest.TestCase):
                  if p.suffix == ".kt" and privacy_gate.CONFINED_MAIN_SET.match(common.rel(p))]
         self.assertIn(self.BRIDGE, [r for r, _ in files])
         self.assertIn(self.KTOR, [r for r, _ in files])
+        self.assertIn(privacy_gate.ANDROID_GRAPH, [r for r, _ in files])
         self.assertEqual([], privacy_gate.darwin_confinement_problems(files))
 
     @staticmethod
     def plain(source: str) -> str:
         return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+
+
+class D324AndroidTransportTest(unittest.TestCase):
+    """D-324 (the liaison's G8 on #263's N-L1, Android side): AppGraph's transport is `KtorTransport(OkHttp)` as its whole
+    line, with no `configure` block, and no other transport or client stands in Android's main sets."""
+
+    GRAPH = privacy_gate.ANDROID_GRAPH
+    LINE = "    val transport = KtorTransport(OkHttp)\n"
+
+    @staticmethod
+    def plain(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+
+    def problems(self, source: str, *more) -> list:
+        return privacy_gate.darwin_confinement_problems([(self.GRAPH, self.plain(source)), *more])
+
+    def test_the_graph_passes_as_written(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        self.assertEqual(1, source.count(self.LINE))
+        self.assertEqual([], self.problems(source))
+
+    def test_a_configure_block_or_a_second_transport_fails(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        for new in (self.LINE.rstrip("\n") + " { followRedirects = true }\n",
+                    self.LINE + "        { followRedirects = true }\n",
+                    self.LINE + "        x@{ followRedirects = true }\n",
+                    self.LINE + "        private@{ followRedirects = true }\n",
+                    self.LINE + "        @Deprecated(\"x\") { followRedirects = true }\n",
+                    self.LINE.replace("KtorTransport(OkHttp)", "KtorTransport(OkHttp, configure = { followRedirects = true })"),
+                    self.LINE.replace("val transport = KtorTransport(OkHttp)", "val transport = run { KtorTransport(OkHttp) }"),
+                    self.LINE + "    val other = KtorTransport(OkHttp)\n"):
+            with self.subTest(new=new):
+                problems = self.problems(source.replace(self.LINE, new))
+                self.assertTrue(any(p.startswith(self.GRAPH) and "outside KeepNothingDarwin" in p for p in problems), problems)
+        aliased = source.replace("import com.starucation.core.net.ktor.KtorTransport\n",
+                                 "import com.starucation.core.net.ktor.KtorTransport as T\n")
+        self.assertTrue(any("outside KeepNothingDarwin" in p for p in self.problems(aliased)))
+
+    def test_any_other_android_main_file_builds_no_transport_or_client(self):
+        source = common.read_text(common.ROOT / self.GRAPH)
+        for r in ("androidApp/src/main/java/com/starucation/app/Other.kt", "shared/src/androidMain/kotlin/com/starucation/core/X.kt"):
+            for body in ("val t = com.starucation.core.net.ktor.KtorTransport(io.ktor.client.engine.okhttp.OkHttp) { followRedirects = true }",
+                         "val c = io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp)", "val c = io.ktor.client.HttpClient()"):
+                with self.subTest(r=r, body=body):
+                    problems = self.problems(source, (r, self.plain(f"package com.starucation.app\n{body}\n")))
+                    self.assertTrue(problems and all(p.startswith(r) for p in problems), problems)
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/Other.kt":
+                                            "package com.starucation.app\nval c = io.ktor.client.HttpClient()\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("androidApp/src/main/java/com/starucation/app/Other.kt:2: HttpClient outside KeepNothingDarwin", out)
 
 
 class D340TokensAndFontsTest(unittest.TestCase):

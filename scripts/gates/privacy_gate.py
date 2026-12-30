@@ -1165,7 +1165,9 @@ PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|
 # registry, with the default session) and no second `KtorTransport(` whose `configure` could turn redirects back on, in
 # common code. An alias, a typealias, a reference, a second engine or a client of its own fails. (The bridge and
 # KtorTransport.kt are read from the tree by D323DarwinSessionTest, so their loss fails there; the gate also runs on
-# trees with no iOS code.) Android's sets are not read here: AppGraph's `KtorTransport(OkHttp)` has no gate rule.
+# trees with no iOS code.) D-324 (the liaison's G8 on N-L1's Android side): Android's main sets too (a module's src/main
+# and androidMain): there `KtorTransport` stands only at AppGraph's import and its `val transport = KtorTransport(OkHttp)`,
+# as its whole line, so no `configure` turns redirects back on there either.
 DARWIN_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
 KTOR_FILE = "shared/src/commonMain/kotlin/com/starucation/core/net/ktor/KtorTransport.kt"
 KEEP_NOTHING_DARWIN = (
@@ -1180,10 +1182,13 @@ DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDa
 DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
 KTOR_CLASS = "class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientConfig<*>.() -> Unit = {}) : HttpTransport {"
 KTOR_CLIENT = "private val client = HttpClient(engine) {"
+ANDROID_GRAPH = "androidApp/src/main/java/com/starucation/app/AppGraph.kt"
+ANDROID_TRANSPORT = "val transport = KtorTransport(OkHttp)"
 # file: (the import lines it may hold, (pin, name) pairs: the one place each name may stand in that pin)
 CONFINED_PLACES = {
     DARWIN_FILE: (DARWIN_IMPORTS, ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport"))),
     KTOR_FILE: (frozenset({"import io.ktor.client.HttpClient"}), ((KTOR_CLASS, "KtorTransport"), (KTOR_CLIENT, "HttpClient"))),
+    ANDROID_GRAPH: (frozenset({"import com.starucation.core.net.ktor.KtorTransport"}), ((ANDROID_TRANSPORT, "KtorTransport"),)),
 }
 # #263 re-check (P-L1): what may follow a pin that stands alone, an allowlist: the end of its object, or the start of the
 # next declaration as the bridge has them (an annotation only `@Throws(...)` before `fun`), so no block, labelled
@@ -1192,7 +1197,7 @@ CONFINED_PLACES = {
 PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?=\s)"
                       r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?=\s)")
 DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
-CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
+CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?:main/|androidMain/|(?!(?:android|jvm)Main/)\w+Main/)")
 
 
 def darwin_confinement_problems(files: list) -> list:
@@ -1224,7 +1229,7 @@ def darwin_confinement_problems(files: list) -> list:
             if m.start() in allowed or line_text in imports:
                 continue
             line = plain.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport() and KtorTransport's own client: an "
+            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport(), AppGraph's transport and KtorTransport's own client: an "
                        f"engine or client that may keep answers, cookies or credentials, or follow redirects (D-323)")
     return out
 
