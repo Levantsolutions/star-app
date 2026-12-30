@@ -915,8 +915,19 @@ class ReVerifyRound10Test(unittest.TestCase):
             strings_gate.hard_coded_lines('Text("Hello there")\n' * (6000 * k))  # every line a finding
             return time.monotonic() - start
         took(1)  # warm
-        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
-        self.assertLess(large / small, 8.0, (small, large))
+        # #261 review (R3 L3): it flaked once under parallel load. As the helper does for bounds in seconds (D-320), up
+        # to five tries, spaced, the sizes timed in turn so a busy spell slows both; it passes on the first ratio under
+        # eight. Inputs and ratio unchanged; a quadratic reading (sixteen) fails every try.
+        ratios = []
+        for attempt in range(5):
+            if attempt:
+                time.sleep(0.25 * attempt)
+            pairs = [(took(1), took(4)) for _ in range(3)]
+            small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
+            ratios.append(large / small)
+            if ratios[-1] < 8.0:
+                break
+        self.assertLess(min(ratios), 8.0, ratios)
 
 
 class D270PluginIdTest(unittest.TestCase):
