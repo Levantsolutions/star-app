@@ -413,6 +413,7 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
             restoring = true
             field.text = ""
             field.insertText(kept)
+            field.undoManager?.removeAllActions()  // R2's Q2: no undo step holds the password
             restoring = false
             entry.wrappedValue = kept
         }

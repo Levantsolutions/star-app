@@ -910,12 +910,15 @@ class ReVerifyRound10Test(unittest.TestCase):
     def test_l8_hard_coded_lines_in_linear_time(self):
         import time
 
+        # D-342 (R2's Q3): D-274's treatment, as it once failed under load: the sizes timed in turn, on this process's
+        # CPU clock, the best of three for each; the input and the ratio unchanged.
         def took(k: int) -> float:
-            start = time.monotonic()
+            start = time.process_time()
             strings_gate.hard_coded_lines('Text("Hello there")\n' * (6000 * k))  # every line a finding
-            return time.monotonic() - start
+            return time.process_time() - start
         took(1)  # warm
-        small, large = min(took(1) for _ in range(3)), min(took(4) for _ in range(3))
+        pairs = [(took(1), took(4)) for _ in range(3)]
+        small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
         self.assertLess(large / small, 8.0, (small, large))
 
 
@@ -5305,7 +5308,10 @@ class D341ComponentsTest(unittest.TestCase):
         self.assertIn("let field = StarPrivateField()", make)
         self.assertIn("field.textDragInteraction?.isEnabled = false", make)
         self.assertIn("if #available(iOS 18, *) {\n            field.writingToolsBehavior = .none\n        }", make)
-        for name in ("textDragInteraction", "writingToolsBehavior"):
+        # R2's Q2: the restore leaves no undo step that holds the password
+        begin = kit[kit.index("    func textFieldDidBeginEditing("):kit.index("    func textFieldDidChangeSelection(")]
+        self.assertIn("field.insertText(kept)\n            field.undoManager?.removeAllActions()", begin)
+        for name in ("textDragInteraction", "writingToolsBehavior", "undoManager", "removeAllActions"):
             self.assertIn(name, privacy_gate.SWIFT_ALLOWED_API)
 
     def test_layout_is_by_leading_and_trailing_only(self):
