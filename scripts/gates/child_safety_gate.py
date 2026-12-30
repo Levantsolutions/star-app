@@ -66,7 +66,11 @@ NATIVE_LOG_NAMES = (
     r"fwrite", r"fdopen", r"perror", r"stderr", r"stdout", r"__stderrp", r"__stdoutp", r"STDERR_FILENO", r"STDOUT_FILENO",
     r"dlsym", r"dlopen", r"CFBundleGet(?:Function|Data)Pointer\w*",
     # re-verify: the other writers to a descriptor or stderr, and the handle class itself
-    r"NSFileHandle", r"psignal", r"psiginfo", r"herror", r"v?warnx?", r"v?errx", r"verr", r"pwritev", r"aio_write", r"syscall",
+    r"NSFileHandle", r"psignal", r"psiginfo", r"herror", r"v?warnx", r"vwarn", r"v?errx", r"verr", r"pwritev", r"aio_write", r"syscall",
+    # re-verify 2: a stream reopened or duplicated, a class or selector found by a string, and a file write reached
+    # through a listed class's members (`...data?.writeToFile(...)`), which no import shows
+    r"freopen", r"NSClassFromString", r"NSSelectorFromString", r"writeToFile", r"writeToURL", r"createFileAtPath",
+    r"fileHandleFor\w*",
 )
 # `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
 NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"

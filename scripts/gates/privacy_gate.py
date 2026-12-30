@@ -100,14 +100,14 @@ UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mj
 # `write`, `pwrite` or `writev` (any descriptor; a member call, `handle.write(d)`, is none) or Darwin's by its module; a
 # FileHandle made on a descriptor. A declaration named `write` fails too, closed.
 SWIFT_LOG_NAMES = (r"print", r"debugPrint", r"dump", r"NSLog", r"NSLogv", r"OSSignposter", r"Logger", r"OSLog",
-                   r"standardError", r"standardOutput") + NATIVE_LOG_NAMES
+                   r"standardError", r"standardOutput", r"dup2?") + NATIVE_LOG_NAMES  # dup: Android's ParcelFileDescriptor.dup is no stream
 # Re-verify: `write` by any module's name, or as a bare reference (`let w = write`); `err` and `warn` as calls (both
 # are common names otherwise); a handle made on a descriptor, `.init` too; a device path for a stream. Read with
 # backticks removed, so `` `write` `` is `write`.
 SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
                            r"((?<![\w.$])(?:write|pwrite|writev|pwritev)(?![\w$])|"
                            r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(?:write|pwrite|writev|pwritev)\b|"
-                           r"(?<![\w.$])(?:err|warn)\s*\(|\bFileHandle\s*(?:\.\s*init\s*)?\(\s*fileDescriptor\b|"
+                           r"(?<![\w.$])(?:err|warn)\s*\(|\bfileDescriptor\s*:|\bperform\s*\(|"
                            r"/dev/(?:fd/|tty|stderr|stdout|console))")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
@@ -1042,7 +1042,9 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.timeZoneWithName",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
 })
-KOTLIN_PACKAGE = re.compile(r"^[ \t]*package\s+([\w.\s]+?)\s*(?:;|$)", re.M)
+# `package` is a hard keyword, so every one in code (comments and strings blanked) is the header, wherever it stands:
+# after a file annotation on its line too (`@file:Suppress("x") package platform.posix`, re-verify 2, F1).
+KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
 PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
 
 
@@ -1050,11 +1052,11 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
     """The app's Kotlin file [r] ([plain]: comments and strings blanked, backticks removed): its package, and every
     platform name it uses against the closed list (D-316, re-verify N1)."""
     out = []
-    m = KOTLIN_PACKAGE.search(plain)
-    package = "".join(m.group(1).split()) if m else ""
-    # The default package reaches no platform API without an import, so it passes; any other package but the app's fails.
-    if package and package != APP_PACKAGE and not package.startswith(APP_PACKAGE + "."):
-        out.append(f"{r}: the app's Kotlin must be in the app's package ({APP_PACKAGE}), not {package} (D-316)")
+    # The default package reaches no platform API without writing its name, so it passes; any other package fails.
+    for m in KOTLIN_PACKAGE.finditer(plain):
+        package = "".join(m.group(1).split())
+        if package != APP_PACKAGE and not package.startswith(APP_PACKAGE + "."):
+            out.append(f"{r}: the app's Kotlin must be in the app's package ({APP_PACKAGE}), not {package} (D-316)")
     for m in PLATFORM_REF.finditer(plain):
         name = f"{m.group(1)}.{m.group(2)}"
         if name not in IOS_PLATFORM_NAMES:

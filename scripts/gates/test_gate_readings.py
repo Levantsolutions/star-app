@@ -3074,7 +3074,9 @@ class D316Round2Test(unittest.TestCase):
                "fwprintf", "vfwprintf", "puts", "putchar", "putc", "fputc", "fputs", "fputws", "putwchar", "putwc", "fputwc",
                "putchar_unlocked", "fwrite", "fdopen", "perror", "stderr", "stdout", "__stderrp", "__stdoutp",
                "STDERR_FILENO", "STDOUT_FILENO", "dlsym", "dlopen", "CFBundleGetFunctionPointerForName", "NSFileHandle",
-               "psignal", "psiginfo", "herror", "vwarnx", "errx", "verr", "pwritev", "aio_write", "syscall")
+               "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
+               "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
+               "fileHandleForWritingAtPath")
     IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
     APP = "iosApp/StarApp/X.swift"
 
@@ -3100,7 +3102,7 @@ class D316Round2Test(unittest.TestCase):
 
     def test_each_name_alone_fails_swift(self):
         for name in self.SAMPLES + ("print", "debugPrint", "dump", "NSLogv", "OSSignposter", "Logger", "OSLog",
-                                    "standardError", "standardOutput"):
+                                    "standardError", "standardOutput", "dup", "dup2"):
             with self.subTest(name=name):
                 problems = privacy_gate.swift_problems(self.APP, f"import Foundation\nlet x = {name}\n")
                 self.assertTrue(any(":2: logging in app code" in p for p in problems), problems)
@@ -3249,3 +3251,50 @@ class D316ReverifyTest(unittest.TestCase):
 def common_plain(src: str) -> str:
     import child_safety_gate
     return child_safety_gate.unwrap_names(child_safety_gate.code_only(src))[1]
+
+
+class D316Reverify2Test(unittest.TestCase):
+    """D-316, the second re-verify: a package header after a file annotation; a FileHandle on a descriptor in any form;
+    a class or selector by a string; `warn` is a name again."""
+
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/platform/Probe.ios.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_a_package_header_after_a_file_annotation_is_read(self):
+        for src in ('@file:Suppress("x") package platform.posix\nfun f(fd: Int) { write(fd, null, 0u) }\n',
+                    '@file:[Suppress("x")] package platform.darwin\n',
+                    '@file:Suppress(\n"x"\n) package platform.Foundation\n',
+                    '@file:JvmName("A")\n@file:Suppress("x") package platform.posix\n',
+                    "/* a */ package /* b */ platform . posix\n", "package `platform`.`posix`\n"):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn("the app's Kotlin must be in the app's package", out)
+        for src in ('@file:Suppress("x") package com.starucation.core.platform\n', 'val s = "package platform.posix"\n',
+                    "// package platform.posix\npackage com.starucation.core\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, common_plain(src)))
+
+    def test_a_handle_on_a_descriptor_and_a_lookup_by_string_fail_in_swift(self):
+        for body in ("let h: FileHandle = .init(fileDescriptor: 2)", "let h = FileHandle.self.init(fileDescriptor: 2)",
+                     'let c = NSClassFromString("OS" + "Log")', 'perform(NSSelectorFromString("x"))', "obj.perform(s)",
+                     "freopen(p, m, f)", "dup2(fd, 2)", "let d = dup(fd)"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {body} }}\n"))
+        for kept in ("func show(warn: Bool) {}", "let warn = 1", "let performer = 1", "let descriptor = 2"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))
+
+    def test_a_write_through_a_listed_class_member_fails_kotlin(self):
+        import child_safety_gate
+        for body in ('NSURLComponents().URL?.dataRepresentation?.writeToFile("p", false)',
+                     'NSTimeZone.timeZoneWithName("UTC")?.data?.writeToURL(u, false)', "m.createFileAtPath(p, d, null)",
+                     "val h = NSFileHandle.fileHandleForWritingAtPath(p)"):
+            with self.subTest(body=body):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {body}\n}}\n"
+                self.assertEqual(1, run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        for kept in ("val warn = 1", "return ParcelFileDescriptor.dup(fd)"):
+            with self.subTest(kept=kept):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {kept}\n}}\n"
+                self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
