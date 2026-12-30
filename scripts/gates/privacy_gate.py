@@ -159,11 +159,20 @@ SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
-SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"})
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"})
 # I5b (D-322, the liaison's decision, reversible): CryptoKit in one file only, the signature check, and there only the
 # public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable (D-340's import rule).
 SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
-SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE})}
+# I5d (D-324, the owner's approval of 2026-12-30): Security in the store alone, the one reviewed file for the Keychain.
+SWIFT_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
+SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE}), "Security": frozenset({SWIFT_STORE_FILE})}
+# The denylist's names (D-318) the store may use, there alone: the Keychain's item calls and keys, and the one file
+# it writes, the set-up marker in Application Support. Every other refusal holds there too.
+SWIFT_IO_ALLOWED = {SWIFT_STORE_FILE: frozenset({
+    "FileManager", "createFile", "applicationSupportDirectory", "setResourceValues", "SecItemAdd",
+    "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "kSecClass", "kSecClassGenericPassword",
+    "kSecAttrService", "kSecAttrAccount", "kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+    "kSecAttrSynchronizable", "kSecValueData", "kSecReturnData", "kSecMatchLimit", "kSecMatchLimitOne"})}
 SWIFT_IMPORT = re.compile(r"\bimport\b")
 SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
@@ -1378,7 +1387,18 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
     "index"}),  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
     # D-344 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
-    SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"})}
+    SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"}),
+    # I5d (D-324): the Keychain's generic-password items, one accessibility class (this device, while unlocked), never
+    # synchronised, no access group; and the set-up marker's file, excluded from backup
+    SWIFT_STORE_FILE: frozenset({
+        "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "kSecClass", "kSecClassGenericPassword",
+        "kSecAttrService", "kSecAttrAccount", "kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+        "kSecAttrSynchronizable", "kCFBooleanFalse", "kSecValueData", "kSecReturnData", "kSecMatchLimit",
+        "kSecMatchLimitOne", "errSecSuccess", "errSecItemNotFound", "errSecDuplicateItem", "OSStatus", "CFString",
+        "CFDictionary", "CFTypeRef", "Any", "Data", "utf8", "encoding", "CaseIterable",
+        "allCases", "discardableResult", "FileManager", "url", "applicationSupportDirectory",
+        "userDomainMask", "appropriateFor", "create", "URL", "appendingPathComponent", "fileExists", "atPath", "path",
+        "createFile", "contents", "URLResourceValues", "isExcludedFromBackup", "setResourceValues"})}  # `Bool`, `String`, `final`: every file's
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1499,6 +1519,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
     "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
     "StarWindowEnd",
+    "StarSecureStore", "StarStoreEntry", "StarStoreName",  # D-324
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1566,6 +1587,12 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
+    # D-324: Android's store files and entry names, no others; the store's own functions
+    "StarSecureStore": frozenset({"clear", "clearAll", "delete", "gone", "prepare", "put", "query", "read", "servicePrefix",
+                                  "store",}),
+    "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
+                                 "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey", "sessions",}),
+    "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
 }
 SWIFT_APP_LOCALS = frozenset({
     "accent", "after", "amount", "app", "arabic", "at", "axis", "before", "bytes", "caret", "closed", "closer",
@@ -1578,6 +1605,7 @@ SWIFT_APP_LOCALS = frozenset({
     "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star",
     "string", "strong", "style", "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray",
     "typing", "unit", "wght", "which", "wordmark", "words",
+    "base", "search", "found", "data", "item", "added", "change", "status", "folder", "marker", "values", "store",  # D-324
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1974,6 +2002,8 @@ def swift_problems(r: str, source: str) -> list:
         for m in SWIFT_IO.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             name = next(g for g in m.groups() if g)
+            if name in SWIFT_IO_ALLOWED.get(r, ()):  # D-324: the store's own, there alone
+                continue
             # Round 2 (N3): a collection's `append(contentsOf:)` and `insert(contentsOf:)` and the `#filePath` literal
             # are no file reads.
             if name == "contentsOf" and re.search(r"\b(?:append|insert)\s*\(\s*$", code[:m.start()]) \

@@ -1067,6 +1067,7 @@ def main() -> None:
         problems += check(text, paths) if check is xcode_project_problems else check(text)
     problems += ios_cover_problems({name: read_text(path) for name, path in files.items()
                                     if name.startswith("iosApp/StarApp/") and name.endswith(".swift")})
+    problems += ios_store_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1076,7 +1077,8 @@ def main() -> None:
 # pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
 IOS_APP = "iosApp/StarApp/StarApp.swift"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
-IOS_APP_SCENE = ("@main struct StarApp: App { var body: some Scene { WindowGroup { ShellRoot() } } } "
+IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare() } "
+                 "var body: some Scene { WindowGroup { ShellRoot() } } } "
                  "struct ShellRoot: View { @Environment(\\.scenePhase) private var phase var body: some View { "
                  "ShellView() .overlay { if phase != .active { ShellCover() } } } }")
 # #259 review (Z1): the pinned files hold no conditional compilation (an `#if false` branch could hold the pinned text
@@ -1085,6 +1087,39 @@ IOS_APP_SCENE = ("@main struct StarApp: App { var body: some Scene { WindowGroup
 IOS_PINNED_SWIFT_DIRECTIVE = re.compile(r"#\s*(?:if|elseif|else|endif|sourceLocation)\b")
 IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
              ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
+
+
+# I5d (D-324): the Keychain store, pinned where it holds the owner's terms: Android's seven store files and twelve
+# entry names, the fixed service prefix (no bundle look-up), the query that is never synchronised, and the wipe at
+# launch that clears every store after a reinstall before anything reads (the app's init calls it, above). No access
+# group anywhere in iosApp/, comments and strings too, and no keychain-access-groups entitlement.
+IOS_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
+IOS_STORE_PINS = (
+    "enum StarStoreName: String, CaseIterable { case session, demo, pending, pending2, offline, checkout, lock }",
+    "enum StarStoreEntry: String, CaseIterable { case sessions, sessionKey = \"session-key\", held, checkoutHeld = \"checkout:held\", lockInfo = \"lock-info\" case appLock, appLockOwner = \"appLock.owner\", appLockEarlierOwner = \"appLock.earlierOwner\", expiredTryAt, owner case demoProgress = \"demo-progress\", pendingSignOut = \"pending-sign-out\" }",
+    "static let servicePrefix = \"com.starucation.app.store.\"",
+    "private func query(_ entry: StarStoreEntry?) -> [CFString: Any] { var base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: StarSecureStore.servicePrefix + store.rawValue, kSecAttrSynchronizable: kCFBooleanFalse as Any] if let entry { base[kSecAttrAccount] = entry.rawValue } return base }",
+    "static func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)) { let files = FileManager.default guard var marker = folder?.appendingPathComponent(\"set-up\") else { StarSecureStore.clearAll() return } if files.fileExists(atPath: marker.path) { return } StarSecureStore.clearAll() if files.createFile(atPath: marker.path, contents: Data()) { var values = URLResourceValues() values.isExcludedFromBackup = true try? marker.setResourceValues(values) } }",
+    "private static func clearAll() { for name in StarStoreName.allCases { StarSecureStore(store: name).clear() } }",
+)
+IOS_STORE_NEVER = re.compile(r"kSecAttrAccessGroup|keychain-access-groups|kSecUseDataProtectionKeychain|kSecAttrSynchronizableAny|kCFBooleanTrue")
+
+
+def ios_store_problems(files: dict) -> list:
+    """The store holds the owner's terms as pinned, and no file of iosApp/ names an access group (D-324). [files]: path
+    to text for iosApp/'s files."""
+    out = []
+    for name, text in sorted(files.items()):
+        if text is not None and IOS_STORE_NEVER.search(text):
+            out.append(f"{name}: names {IOS_STORE_NEVER.search(text).group(0)}; the Keychain items have no access group "
+                       f"and are never synchronised (D-324)")
+    if IOS_APP not in files and IOS_STORE_FILE not in files:
+        return out
+    store = _swift_collapsed(files.get(IOS_STORE_FILE) or "")
+    for pin in IOS_STORE_PINS:
+        if store.count(pin) != 1:
+            out.append(f"{IOS_STORE_FILE}: must hold, once and as pinned: {pin[:70]}... (D-324)")
+    return out
 
 
 def _swift_collapsed(text: str) -> str:

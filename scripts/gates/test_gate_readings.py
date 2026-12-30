@@ -2883,8 +2883,9 @@ class D316IosGatesTest(unittest.TestCase):
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
-        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"}, privacy_gate.SWIFT_IMPORTS)
-        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}}, privacy_gate.SWIFT_IMPORT_FILES)  # D-322
+        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit", "Security"}, privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual({"CryptoKit": {privacy_gate.SWIFT_SIGNATURE_FILE}, "Security": {privacy_gate.SWIFT_STORE_FILE}},
+                         privacy_gate.SWIFT_IMPORT_FILES)  # D-322, D-324
 
     def test_code_no_gate_reads_fails_closed(self):
         for name in ("iosApp/StarApp/Bridge.m", "iosApp/StarApp/Bridge.mm", "iosApp/StarApp/Bridge.h", "shared/src/x.c",
@@ -4088,7 +4089,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(10, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state
+        self.assertEqual(11, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345; D-324: Platform/SecureStore: the app state
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5103,6 +5104,87 @@ class D324AndroidTransportTest(unittest.TestCase):
                                             "package com.starucation.app\nval c = io.ktor.client.HttpClient()\n"})
         self.assertEqual(1, code, out)
         self.assertIn("androidApp/src/main/java/com/starucation/app/Other.kt:2: HttpClient outside KeepNothingDarwin", out)
+
+
+class D324SecureStoreTest(unittest.TestCase):
+    """D-324 (I5d, the owner's approval of 2026-12-30): the Keychain store, one reviewed file, Android's stores and
+    entries only, this device only, never synchronised, no access group, cleared after a reinstall."""
+
+    STORE = "iosApp/StarApp/Platform/SecureStore.swift"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def changed(self, name, old, new):
+        files = self.files()
+        self.assertIn(old, files[name])
+        files[name] = files[name].replace(old, new)
+        return files
+
+    def test_the_real_store_passes(self):
+        self.assertEqual([], manifest_gate.ios_store_problems(self.files()))
+        self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
+        self.assertEqual([], privacy_gate.swift_problems(self.STORE, self.files()[self.STORE]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.STORE, self.files()[self.STORE]))
+
+    def test_a_change_to_the_owners_terms_fails(self):
+        for old, new in (('"com.starucation.app.store."', 'Bundle.main.bundleIdentifier! + "."'),
+                         ("case session, demo, pending, pending2, offline, checkout, lock", "case session, demo, pending, pending2, offline, checkout, lock, extra"),
+                         ('expiredTryAt, owner\n', 'expiredTryAt, owner, extra\n'),
+                         ("kSecAttrSynchronizable: kCFBooleanFalse as Any]", "]"),
+                         ("        StarSecureStore.clearAll()\n        if files.createFile", "        if files.createFile"),
+                         ("        if files.fileExists(atPath: marker.path) {\n            return\n        }\n", ""),
+                         ("            StarSecureStore(store: name).clear()", "            _ = name")):
+            with self.subTest(new=new):
+                found = manifest_gate.ios_store_problems(self.changed(self.STORE, old, new))
+                self.assertTrue(any("must hold, once and as pinned" in p for p in found), found)
+        files = self.changed("iosApp/StarApp/StarApp.swift", "        StarSecureStore.prepare()\n", "")
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))  # the scene pin holds the wipe
+
+    def test_no_access_group_anywhere(self):
+        for name, text in ((self.STORE, "kSecAttrAccessGroup"), ("iosApp/StarAppTests/StarAppTests.swift", "// kSecAttrAccessGroup"),
+                           ("iosApp/StarApp.xcodeproj/project.pbxproj", "keychain-access-groups"),
+                           (self.STORE, "kSecAttrSynchronizableAny"), (self.STORE, "kCFBooleanTrue"),
+                           ("iosApp/StarApp/ShellView.swift", "kSecUseDataProtectionKeychain")):
+            with self.subTest(name=name, text=text):
+                files = self.files()
+                files[name] = files[name] + "\n" + text + "\n"
+                self.assertIn("no access group", "\n".join(manifest_gate.ios_store_problems(files)))
+
+    def test_security_and_its_names_are_the_stores_alone(self):
+        for r in ("iosApp/StarApp/ShellView.swift", "iosApp/StarApp/SignatureCheck.swift", "iosApp/StarAppTests/StarAppTests.swift"):
+            with self.subTest(r=r):
+                self.assertIn("Swift import outside the closed list", "\n".join(privacy_gate.swift_problems(r, "import Security\n")))
+        for name in ("SecItemAdd", "FileManager", "kSecAttrAccessible", "createFile"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nlet x = {name}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src, (frozenset(), {}, frozenset({"x"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", src))  # the denylist too
+        # In the store, only the one accessibility class: another fails by the closed list.
+        for other in ("kSecAttrAccessibleAfterFirstUnlock", "kSecAttrAccessibleAlways", "kSecClassInternetPassword",
+                      "UserDefaults", "Bundle"):
+            with self.subTest(other=other):
+                src = self.files()[self.STORE].replace("kSecClass: kSecClassGenericPassword", f"kSecClass: {other}")
+                self.assertTrue(privacy_gate.swift_allowlist_problems(self.STORE, src) + privacy_gate.swift_problems(self.STORE, src))
+
+    def test_the_store_names_hold_one_accessibility_class(self):
+        names = privacy_gate.SWIFT_FILE_API[self.STORE]
+        self.assertEqual({"kSecAttrAccessible", "kSecAttrAccessibleWhenUnlockedThisDeviceOnly"},
+                         {n for n in names if n.startswith("kSecAttrAccessible")})
+        self.assertEqual({"kSecAttrSynchronizable"}, {n for n in names if "Synchroniz" in n})
+        self.assertFalse({n for n in names if "AccessGroup" in n or n.startswith("kSecClass") and n not in ("kSecClass", "kSecClassGenericPassword")})
+        self.assertNotIn("kCFBooleanTrue", names)
+        src = self.files()[self.STORE].replace("item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
+                                               "item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock")
+        self.assertIn("outside the closed list: kSecAttrAccessibleAfterFirstUnlock", "\n".join(privacy_gate.swift_allowlist_problems(self.STORE, src)))
+
+    def test_the_swift_tests_cover_it(self):
+        tests = self.files()["iosApp/StarAppTests/StarAppTests.swift"]
+        for name in ("testTheStoreWritesReadsOverwritesAndDeletes", "testAStoreReadsNoOtherStoresEntries",
+                     "testAnItemIsThisDeviceOnlyAndNeverSynchronised", "testAReinstallClearsTheKeychainBeforeAnythingReads"):
+            self.assertIn(f"func {name}()", tests)
+        self.assertIn("// Not executed: a read while the device is locked fails", tests)
 
 
 class D340TokensAndFontsTest(unittest.TestCase):
