@@ -14,6 +14,7 @@ import tomllib
 import unittest
 import xml.etree.ElementTree as ET
 
+import child_safety_gate
 import common
 import manifest_gate
 import name_gate
@@ -4187,3 +4188,69 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 with self.subTest(name=name, rule=rule.pattern[:30]):
                     self.assertIsNone(rule.search(f" {name}(x) "))
                     self.assertIsNone(rule.search(f" a.{name} "))
+
+
+class D319SwiftMessageTest(unittest.TestCase):
+    """D-319 (I4c): child-safety rule 5 in the app's Swift: a stop or raise message takes only fixed text."""
+
+    def found(self, src):
+        return [p for _, _, p in child_safety_gate.swift_message_problems(src + "\n")]
+
+    def test_a_value_in_a_message_fails(self):
+        for src in ('fatalError("no \\(name)")', 'fatalError(#"a \\#(b)"#)', 'fatalError("""\nabc \\(n)\n""")',
+                    'preconditionFailure(name)', 'assertionFailure("a" + b)', 'precondition(ok, "for \\(n)")',
+                    'assert(ok, msg)', 'fatalError(String(describing: e))', '`fatalError`(name)',
+                    'precondition(\n  ok,\n  "x \\(n)"\n)',
+                    'let e = NSException(name: .genericException, reason: name, userInfo: nil)',
+                    'NSException(name: .genericException, reason: "a", userInfo: ["k": n])',
+                    'NSError(domain: "d", code: 1, userInfo: [NSLocalizedDescriptionKey: n])',
+                    'x.raise(.genericException, format: "%@", arguments: v)'):
+            with self.subTest(src=src):
+                self.assertTrue(any("a value in the message of" in p for p in self.found(src)), self.found(src))
+
+    def test_a_reference_or_an_open_call_fails(self):
+        for src in ("let f = fatalError", "let p = precondition", "run(assertionFailure)", "fatalError(\"x\""):
+            with self.subTest(src=src):
+                self.assertTrue(self.found(src))
+
+    def test_fixed_text_passes(self):
+        for src in ('fatalError("unreachable")', "fatalError()", 'precondition(ok, #"fixed"#)', "assert(ok)",
+                    'precondition(ok, "x", file: f, line: l)', 'precondition(f(a, b), "fixed")', 'assertionFailure(\n"ok"\n)', 'fatalError("""\nfixed\n""")',
+                    'NSException(name: .genericException, reason: "fixed", userInfo: nil).raise()',
+                    'NSError(domain: "d", code: 1, userInfo: nil)', "func raise() { }\nraise()",
+                    '// fatalError(name)', 'let s = "fatalError(name)"'):
+            with self.subTest(src=src):
+                self.assertEqual([], self.found(src))
+
+    def run_gate(self, files):
+        # The repository's allow entries would be stale in a planted tree: an empty allow file of the tree's own.
+        saved = child_safety_gate.ALLOW_FILE
+        with tempfile.TemporaryDirectory() as d:
+            child_safety_gate.ALLOW_FILE = pathlib.Path(d) / "allow.txt"
+            child_safety_gate.ALLOW_FILE.write_text("", encoding="utf-8")
+            try:
+                return run_main(child_safety_gate, files)
+            finally:
+                child_safety_gate.ALLOW_FILE = saved
+
+    def test_the_main_reads_the_app_swift_only(self):
+        app = 'import SwiftUI\nfunc f(name: String) { fatalError("no \\(name)") }\n'
+        self.assertEqual((None, "Child-safety gate: passed\n"), self.run_gate({"iosApp/StarApp/X.swift": "import SwiftUI\n"}))
+        code, out = self.run_gate({"iosApp/StarApp/X.swift": app})
+        self.assertEqual(1, code, out)
+        self.assertIn("iosApp/StarApp/X.swift:2: a value in the message of fatalError", out)
+        self.assertIsNone(self.run_gate({"iosApp/StarAppTests/T.swift": app})[0])
+        code, out = self.run_gate({"iosApp/StarApp/X.swift": b"\xff\xfe"})
+        self.assertEqual(1, code, out)
+        self.assertIn("iosApp/StarApp/X.swift: ", out)
+
+    def test_the_self_test_plants_it(self):
+        self.assertEqual([], child_safety_gate.self_test())
+        saved = child_safety_gate.swift_message_problems
+        try:
+            child_safety_gate.swift_message_problems = lambda text: []
+            self.assertTrue(any("planted Swift message" in p for p in child_safety_gate.self_test()))
+            child_safety_gate.swift_message_problems = lambda text: [(1, "x", "x")]
+            self.assertTrue(any("safe Swift message" in p for p in child_safety_gate.self_test()))
+        finally:
+            child_safety_gate.swift_message_problems = saved
