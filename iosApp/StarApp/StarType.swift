@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The type scale, one place for every screen, with exactly the Android values (StarTheme.kt's typography): headings
 /// in Plus Jakarta Sans; body in Nunito on family and student screens (friendly, body 16), in Plus Jakarta Sans on staff
@@ -31,6 +32,13 @@ struct StarTextStyle {
     var starFont: Font {
         _ = StarFonts.ready  // the one way to a custom font, so it is never built before the fonts are registered
         return Font.custom(fontName, size: pointSize, relativeTo: scalesWith).weight(faceWeight)
+    }
+
+    /// The same face for a UIKit field (StarKit's secret field), at this role's weight, scaled with Dynamic Type.
+    var starUIFont: UIFont {
+        let heft: CGFloat = faceWeight == .heavy ? 800 : faceWeight == .bold ? 700 : faceWeight == .semibold ? 600
+            : faceWeight == .medium ? 500 : 400
+        return UIFontMetrics(forTextStyle: .callout).scaledFont(for: StarFonts.face(fontName, size: pointSize, wght: heft))
     }
 }
 

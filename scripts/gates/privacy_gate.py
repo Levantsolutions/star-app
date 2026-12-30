@@ -1198,23 +1198,28 @@ SWIFT_ALLOWED_API = frozenset({
     "Bool", "CGFloat", "Double", "Int", "String", "Task", "Void", "hasPrefix", "identifier", "isEmpty", "max",
     "nanoseconds", "sleep", "toggle", "wrappedValue",
     # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
-    "App", "Binding", "Button", "ButtonStyle", "Color", "ColorScheme", "Configuration", "Content", "Environment",
-    "FocusState", "Font", "HStack", "Image", "Locale", "Notification", "Rectangle", "RoundedRectangle", "Scene",
-    "SecureField", "State", "Text", "TextField", "TextStyle", "UIAccessibility", "UIFont", "UITextContentType",
-    "VStack", "View", "ViewModifier", "Weight", "WindowGroup", "ZStack", "accessibilityAddTraits",
-    "accessibilityElement", "accessibilityHidden", "accessibilityLabel", "active", "alert", "alignment",
-    "allowsHitTesting", "announcement", "argument", "async", "autocorrectionDisabled", "await", "background", "blue",
-    "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center", "children", "color", "colorScheme",
-    "combine", "contentShape", "cornerRadius", "custom", "dark", "destructive", "disabled", "environment",
-    "fixedSize", "focused", "font", "footnote", "foregroundColor", "frame", "green", "headline", "heavy",
-    "horizontal", "id", "ignoresSafeArea", "infinity", "isPresented", "isPressed", "isStaticText", "label",
-    "largeTitle", "layoutDirection", "leading", "leftToRight", "lineHeight", "lineSpacing", "lineWidth", "locale",
-    "maxHeight", "maxWidth", "medium", "message", "minHeight", "minWidth", "modifier", "multilineTextAlignment",
-    "name", "never", "newPassword", "notification", "oneTimeCode", "opacity", "overlay", "padding", "password",
-    "post", "radius", "red", "regular", "relativeTo", "role", "scenePhase", "semibold", "sentences", "shadow",
-    "size", "spacing", "stroke", "subheadline", "systemName", "task", "text", "textContentType",
-    "textInputAutocapitalization", "title2", "title3", "top", "tracking", "username", "verbatim", "vertical",
-    "weight", "x", "y",
+    "App", "AttributeName", "Binding", "Button", "ButtonStyle", "Color", "ColorScheme", "Configuration", "Content",
+    "Context", "Environment", "FocusState", "Font", "HStack", "Image", "LayoutDirection", "Locale", "NSObject",
+    "NSRange", "NSString", "Notification", "Rectangle", "RoundedRectangle", "Scene", "State", "Text", "TextField",
+    "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UITextContentType",
+    "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "VStack", "View", "ViewModifier", "Weight",
+    "WindowGroup", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel",
+    "active", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement",
+    "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await",
+    "background", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center", "children",
+    "color", "colorScheme", "combine", "contains", "contentShape", "coordinator", "cornerRadius", "custom", "dark",
+    "defaultLow", "delegate", "descriptor", "destructive", "disabled", "environment", "filter", "final", "fixedSize",
+    "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "green", "headline", "heavy",
+    "horizontal", "id", "ignoresSafeArea", "infinity", "isAlphabetic", "isPresented", "isPressed",
+    "isSecureTextEntry", "isStaticText", "label", "largeTitle", "layoutDirection", "leading", "leftToRight",
+    "lineHeight", "lineSpacing", "lineWidth", "locale", "maxHeight", "maxWidth", "medium", "message", "minHeight",
+    "minWidth", "modifier", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification",
+    "oneTimeCode", "opacity", "overlay", "padding", "password", "post", "properties", "radius", "rawValue", "red",
+    "regular", "relativeTo", "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont",
+    "scenePhase", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "smartDashesType",
+    "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "stroke", "subheadline",
+    "systemName", "task", "text", "textColor", "textContentType", "textInputAutocapitalization", "title2", "title3",
+    "top", "tracking", "unicodeScalars", "username", "value", "verbatim", "vertical", "weight", "with", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
@@ -1227,7 +1232,8 @@ SWIFT_ALLOWED_API = frozenset({
 SWIFT_FONT_FILE = "iosApp/StarApp/StarFonts.swift"
 SWIFT_FONT_RESOURCES = ("plus_jakarta_sans", "nunito", "noto_sans_arabic")
 SWIFT_FONT_URL = re.compile(r'Bundle\.main\.url\(forResource: "(\w+)", withExtension: "ttf"\)')
-SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process"})
+SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process",
+                            "kCTFontVariationAttribute"})  # D-341: a UIKit face at its weight on the axis
 
 
 # #259 review (M1, M2, L5): names one file alone may use. The token file alone builds a colour from numbers (the
@@ -1288,11 +1294,11 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarCardFrame",
-    "StarColorSet", "StarConfirm", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts", "StarListRow",
-    "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarQuietButton", "StarRadius",
-    "StarSecondaryButton", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
-    "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
-    "StarTouch", "StarType",
+    "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts",
+    "StarListRow", "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarQuietButton", "StarRadius",
+    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSpace", "StarTagColors", "StarTags",
+    "StarText", "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors", "StarThemeName",
+    "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1312,29 +1318,36 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "textMuted", "warning", "warningBorder", "warningSurface",}),
     "StarConfirm": frozenset({"actionWords", "body", "cancelWords", "detail", "onAction", "removes", "shown",
                               "title",}),
+    "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
-    "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "signInCode",}),
-    "StarFonts": frozenset({"arabicName", "familyName", "ready", "register", "uiName",}),
+    "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "privateText",
+                                "signInCode",}),
+    "StarFonts": frozenset({"arabicName", "face", "familyName", "ready", "register", "uiName",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
-    "StarNotice": frozenset({"body", "friendly", "region", "scheme", "shade", "symbol", "tone", "words",}),
+    "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
+                             "words",}),
     "StarPressStyle": frozenset({"makeBody",}),
     "StarPrimaryButton": frozenset({"body", "brand", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
     "StarQuietButton": frozenset({"body", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
     "StarRadius": frozenset({"lg", "md", "pill", "sm", "xl", "xxl", "xxxl",}),
     "StarSecondaryButton": frozenset({"body", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarSecretEntry": frozenset({"concealed", "entry", "face", "fieldName", "ink", "kind", "makeCoordinator",
+                                  "makeUIView", "typing", "updateUIView",}),
+    "StarSecretKeeper": frozenset({"entry", "textField", "textFieldDidBeginEditing", "textFieldDidEndEditing",
+                                   "textFieldShouldReturn", "typing",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
     "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
                            "tealTag", "violetTag",}),
-    "StarText": frozenset({"body", "look", "paint", "which", "words",}),
+    "StarText": frozenset({"aligned", "body", "layout", "look", "ownDirection", "paint", "which", "words",}),
     "StarTextField": frozenset({"body", "contentKind", "entry", "fieldName", "friendly", "hideWords", "inPlain",
-                                "inSecret", "kind", "region", "revealed", "scheme", "showWords",}),
+                                "kind", "region", "revealed", "scheme", "showWords", "typing",}),
     "StarTextRole": frozenset({"bodyLarge", "bodyMedium", "bodySmall", "headlineMedium", "headlineSmall",
                                "labelLarge", "labelMedium", "labelSmall", "titleLarge", "titleMedium", "titleSmall",}),
     "StarTextStyle": frozenset({"faceWeight", "fontName", "letterSpacing", "pointSize", "rowHeight", "scalesWith",
-                                "starFont",}),
+                                "starFont", "starUIFont",}),
     "StarThemeAccentColors": frozenset({"brand", "brandHover", "brandSoft", "forDark", "onDarkMuted",}),
     "StarThemeName": frozenset({"classic", "graphite", "ocean", "plum",}),
     "StarThemes": frozenset({"accents", "defaultTheme",}),
@@ -1344,10 +1357,12 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarType": frozenset({"style",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "amount", "arabic", "colors", "configuration", "content", "curve", "darkSoft", "darkStrong", "extra",
-    "face", "field", "file", "files", "friendly", "heading", "heft", "here", "ink", "isDark", "kind", "look", "make",
-    "onRetry", "onTap", "place", "points", "reading", "row", "rows", "scheme", "secret", "shade", "shown", "soft",
-    "solid", "strong", "style", "theme", "tone", "track", "typing", "value", "which", "wordmark",
+    "accent", "after", "amount", "arabic", "axis", "before", "colors", "configuration", "content", "context",
+    "curve", "darkSoft", "darkStrong", "described", "entry", "extra", "face", "field", "file", "files", "friendly",
+    "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "kind", "look", "make", "marked", "name",
+    "onRetry", "onTap", "place", "points", "range", "reading", "replacementString", "row", "rows", "scalar",
+    "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "size", "soft", "solid", "string",
+    "strong", "style", "theme", "tone", "track", "typing", "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1695,6 +1710,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = False  # #259 review: a name one file alone may use
         if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
             ok = False  # R2 L1: a colour is made in the token file alone
+        if ok and name == "Image" and SWIFT_COLOR_MADE.match(code, m.end()) and not re.compile(
+                r"`?\s*\(\s*systemName\s*:").match(code, m.end()):
+            ok = False  # R2 on #262 (L1): an image only from the system's symbols, never by name from the bundle
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")

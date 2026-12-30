@@ -38,16 +38,52 @@ struct StarText: View {
     let which: StarTextRole
     let paint: Color
     let look: StarLook
+    /// Text a person wrote (a title, a message, a name): it takes its own direction, not the screen's (R2 M2).
+    var ownDirection = false
+    @Environment(\.layoutDirection) var layout
+    @Environment(\.multilineTextAlignment) var aligned
 
     var body: some View {
         let here: StarLook = look
         let style: StarTextStyle = here.style(which)
-        Text(words)
+        let shown = ownDirection ? StarDirection.plain(words) : words
+        let side = ownDirection ? StarDirection.resolved(shown) ?? layout : layout
+        Text(shown)
             .font(style.starFont)
             .tracking(style.letterSpacing)
             .lineSpacing(max(0, style.rowHeight - (UIFont(name: style.fontName, size: style.pointSize)?.lineHeight ?? style.pointSize)))
             .foregroundColor(paint)
             .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(ownDirection ? .leading : aligned)  // a centred label stays centred
+            .frame(maxWidth: ownDirection ? .infinity : nil, alignment: .leading)
+            .environment(\.layoutDirection, side)
+    }
+}
+
+/// Text in its own direction, as Android's TextDirection.Content and standalone() (A11Y-4, D-127): the bidirectional
+/// controls a sender could hide in it are taken out, and its first strong letter sets its direction, so an English
+/// title starts at the left on an Arabic screen and an Arabic one at the right on an English screen.
+enum StarDirection {
+    /// The embeddings, overrides, isolates and marks: U+200E, U+200F, U+061C and U+202A to U+202E, U+2066 to U+2069.
+    static func plain(_ words: String) -> String {
+        String(words.unicodeScalars.filter { scalar in
+            !(scalar.value == 0x200E || scalar.value == 0x200F || scalar.value == 0x061C
+              || (0x202A...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value))
+        })
+    }
+
+    /// The direction of the first strong letter, or nil when there is none (digits and signs only).
+    static func resolved(_ words: String) -> LayoutDirection? {
+        for scalar in words.unicodeScalars {
+            if (0x0590...0x08FF).contains(scalar.value) || (0xFB1D...0xFDFF).contains(scalar.value)
+                || (0xFE70...0xFEFF).contains(scalar.value) {
+                return .rightToLeft
+            }
+            if scalar.properties.isAlphabetic {
+                return .leftToRight
+            }
+        }
+        return nil
     }
 }
 
@@ -152,10 +188,14 @@ enum StarFieldKind {
     case existingPassword
     case freshPassword
     case signInCode
+    /// A child's or a family's private words (a concern, a note): no autocorrection, capitals or spell checking, so
+    /// the keyboard learns nothing from them, as Android's PrivateTextInput (D-140).
+    case privateText
 }
 
-/// A labelled text field: the label above (VoiceOver reads it as the field's name), a hairline edge, 44 pt at least.
-/// Names, passwords and codes take no autocorrection or capitals. A password field is hidden until shown.
+/// A labelled text field: the label above, a hairline edge that marks the field being typed in, 44 pt at least.
+/// VoiceOver names the field itself by its label. Names, passwords, codes and private text take no autocorrection or
+/// capitals. A password is hidden until shown, in one field that keeps its text (StarSecretEntry).
 struct StarTextField: View {
     let fieldName: String
     let entry: Binding<String>
@@ -164,8 +204,8 @@ struct StarTextField: View {
     var showWords = ""
     var hideWords = ""
     @State var revealed = false
+    @State var typing = false
     @FocusState var inPlain: Bool
-    @FocusState var inSecret: Bool
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
 
@@ -175,50 +215,36 @@ struct StarTextField: View {
         let accent: StarThemeAccentColors = look.accent
         let field: StarTextStyle = look.style(StarTextRole.bodyLarge)
         let secret = kind == StarFieldKind.existingPassword || kind == StarFieldKind.freshPassword
+        let kept = secret || kind == StarFieldKind.privateText
+        let marked = inPlain || typing
         VStack(alignment: .leading, spacing: StarSpace.xs) {
             StarText(words: fieldName, which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
                 .accessibilityHidden(true)
             HStack(spacing: StarSpace.sm) {
-                // Both fields stay, over each other, on the one text, and Show or Hide only changes which one is seen
-                // and moves the focus across (Android keeps one field and changes how it is drawn): the text and the
-                // keyboard stay. Whether iOS clears a secure field's text when it is typed in again after Hide is
-                // Unverified until the simulator run.
-                ZStack {
+                if kept {
+                    StarSecretEntry(entry: entry, concealed: secret && !revealed, fieldName: fieldName, kind: kind,
+                                    face: field.starUIFont, ink: UIColor(colors.ink), typing: $typing)
+                        .frame(minHeight: StarTouch.minTarget)
+                } else {
                     TextField("", text: entry)
                         .focused($inPlain)
-                        .opacity(secret && !revealed ? 0 : 1)
-                        .allowsHitTesting(!secret || revealed)
-                        .accessibilityHidden(secret && !revealed)
-                    if secret {
-                        SecureField("", text: entry)
-                            .focused($inSecret)
-                            .opacity(revealed ? 0 : 1)
-                            .allowsHitTesting(!revealed)
-                            .accessibilityHidden(revealed)
-                    }
+                        .accessibilityLabel(fieldName)
+                        .font(field.starFont)
+                        .foregroundColor(colors.ink)
+                        .textContentType(StarTextField.contentKind(kind))
+                        .autocorrectionDisabled(kind != StarFieldKind.freeText)
+                        .textInputAutocapitalization(kind == StarFieldKind.freeText ? .sentences : .never)
+                        .frame(minHeight: StarTouch.minTarget)
                 }
-                .accessibilityLabel(fieldName)
-                .font(field.starFont)
-                .foregroundColor(colors.ink)
-                .textContentType(StarTextField.contentKind(kind))
-                .autocorrectionDisabled(kind != StarFieldKind.freeText)
-                .textInputAutocapitalization(kind == StarFieldKind.freeText ? .sentences : .never)
-                .frame(minHeight: StarTouch.minTarget)
                 if secret && !showWords.isEmpty {
-                    StarQuietButton(words: revealed ? hideWords : showWords, friendly: friendly) {
-                        let typing = inPlain || inSecret
-                        revealed.toggle()
-                        inPlain = typing && revealed
-                        inSecret = typing && !revealed
-                    }
+                    StarQuietButton(words: revealed ? hideWords : showWords, friendly: friendly) { revealed.toggle() }
                 }
             }
             .padding(.horizontal, StarSpace.md)
             .background(colors.surface)
             .cornerRadius(StarRadius.lg)
-            // The edge marks the field being typed in, as Android's outlined field does.
             .overlay(RoundedRectangle(cornerRadius: StarRadius.lg)
-                .stroke(inPlain || inSecret ? accent.brand : colors.textFaint, lineWidth: inPlain || inSecret ? 2 : 1))
+                .stroke(marked ? accent.brand : colors.textFaint, lineWidth: marked ? 2 : 1))
         }
     }
 
@@ -234,7 +260,91 @@ struct StarTextField: View {
             return UITextContentType.newPassword
         case StarFieldKind.signInCode:
             return UITextContentType.oneTimeCode
+        case StarFieldKind.privateText:
+            return nil
         }
+    }
+}
+
+/// One UIKit field for a password or private text (R2 M3, L2, L3). A secure SwiftUI field swapped for a plain one, or
+/// a secure UITextField typed in again, clears its whole text on the next keystroke; here every edit is made by the
+/// keeper, which returns false, so the field never clears the text it holds, and Show or Hide only changes how it is
+/// drawn, as Android changes the visual transformation. VoiceOver names the field itself by its label.
+struct StarSecretEntry: UIViewRepresentable {
+    let entry: Binding<String>
+    let concealed: Bool
+    let fieldName: String
+    let kind: StarFieldKind
+    let face: UIFont
+    let ink: UIColor
+    let typing: Binding<Bool>
+
+    func makeCoordinator() -> StarSecretKeeper {
+        StarSecretKeeper(entry: entry, typing: typing)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.spellCheckingType = .no
+        field.smartDashesType = .no
+        field.smartQuotesType = .no
+        field.smartInsertDeleteType = .no
+        field.adjustsFontForContentSizeCategory = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        let keeper: StarSecretKeeper = context.coordinator
+        keeper.entry = entry
+        keeper.typing = typing
+        field.accessibilityLabel = fieldName
+        field.font = face
+        field.textColor = ink
+        field.textContentType = kind == StarFieldKind.freshPassword ? UITextContentType.newPassword
+            : kind == StarFieldKind.existingPassword ? UITextContentType.password : nil
+        if field.isSecureTextEntry != concealed {
+            let shown = field.text
+            field.isSecureTextEntry = concealed
+            field.text = shown  // set again after the switch, so the text and the caret stay
+        }
+        if field.text != entry.wrappedValue {
+            field.text = entry.wrappedValue
+        }
+    }
+}
+
+/// Makes every edit of a StarSecretEntry itself and tells the field where the typing is.
+final class StarSecretKeeper: NSObject, UITextFieldDelegate {
+    var entry: Binding<String>
+    var typing: Binding<Bool>
+
+    init(entry: Binding<String>, typing: Binding<Bool>) {
+        self.entry = entry
+        self.typing = typing
+    }
+
+    func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        let before = (field.text ?? "") as NSString
+        let after = before.replacingCharacters(in: range, with: string)
+        field.text = after
+        entry.wrappedValue = after
+        return false  // the edit is made here, so a secure field never clears the text it keeps
+    }
+
+    func textFieldDidBeginEditing(_ field: UITextField) {
+        typing.wrappedValue = true
+    }
+
+    func textFieldDidEndEditing(_ field: UITextField) {
+        typing.wrappedValue = false
+    }
+
+    func textFieldShouldReturn(_ field: UITextField) -> Bool {
+        field.resignFirstResponder()
     }
 }
 
@@ -277,10 +387,10 @@ struct StarListRow: View {
                 if !eyebrow.isEmpty {
                     StarText(words: eyebrow, which: StarTextRole.labelSmall, paint: colors.emerald, look: look)
                 }
-                StarText(words: title, which: StarTextRole.titleSmall, paint: colors.ink, look: look)
-                    .frame(maxWidth: .infinity, alignment: .leading)  // a message in the other direction starts at its side
+                StarText(words: title, which: StarTextRole.titleSmall, paint: colors.ink, look: look, ownDirection: true)
                 if !detail.isEmpty {
-                    StarText(words: detail, which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
+                    StarText(words: detail, which: StarTextRole.bodySmall, paint: colors.textMuted, look: look,
+                             ownDirection: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -318,19 +428,20 @@ struct StarNotice: View {
     let words: String
     let tone: StarTone
     var friendly = false
+    /// A notice holding a person's words (a reason given, a message) takes their direction, as Android's ownDirection.
+    var ownDirection = false
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
 
     var body: some View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
         let colors: StarColorSet = look.colors
-        let accent: StarThemeAccentColors = look.accent
         let shade = StarNotice.shade(tone, look)
         HStack(alignment: .top, spacing: StarSpace.md) {
             Image(systemName: StarNotice.symbol(tone))
                 .foregroundColor(shade.0)
                 .accessibilityHidden(true)
-            StarText(words: words, which: StarTextRole.bodyMedium, paint: colors.ink, look: look)
+            StarText(words: words, which: StarTextRole.bodyMedium, paint: colors.ink, look: look, ownDirection: ownDirection)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, StarSpace.lg)

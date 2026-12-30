@@ -38,6 +38,55 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(size.height, StarTouch.minTarget)
     }
 
+    /// R2 on #262 (M2): a person's words take their own direction, whatever the screen's: an English title on an
+    /// Arabic screen reads left to right, an Arabic one on an English screen right to left, and a bidi control a
+    /// sender hid in front cannot turn it.
+    func testWordsTakeTheirOwnDirection() {
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("Maths homework"))
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("واجب الرياضيات"))
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("3 questions"))
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("3 أسئلة"))
+        XCTAssertNil(StarDirection.resolved("2026-12-30"))
+        let hidden = "\u{202B}\u{200F}Maths homework\u{202C}"
+        XCTAssertEqual("Maths homework", StarDirection.plain(hidden))
+        XCTAssertEqual(.leftToRight, StarDirection.resolved(StarDirection.plain(hidden)))
+        for control in ["\u{200E}", "\u{200F}", "\u{061C}", "\u{202A}", "\u{202E}", "\u{2066}", "\u{2069}"] {
+            XCTAssertEqual("ab", StarDirection.plain("a" + control + "b"), control)
+        }
+        // On a screen in either direction, a row of each title draws.
+        for screen in [LayoutDirection.leftToRight, LayoutDirection.rightToLeft] {
+            for title in ["Maths homework", "واجب الرياضيات"] {
+                let renderer = ImageRenderer(content: StarListRow(title: title).frame(width: 360)
+                    .environment(\.layoutDirection, screen))
+                XCTAssertNotNil(renderer.uiImage, title)
+            }
+        }
+    }
+
+    /// R2 on #262 (M3): typing in a secure field after Show and Hide keeps the text, because the keeper makes every
+    /// edit itself, and switching secure entry keeps it too.
+    func testAPasswordKeepsItsTextAfterShowAndHide() {
+        var kept = "secret"
+        var typing = false
+        let keeper = StarSecretKeeper(entry: Binding(get: { kept }, set: { kept = $0 }),
+                                      typing: Binding(get: { typing }, set: { typing = $0 }))
+        let field = UITextField()
+        field.text = kept
+        field.isSecureTextEntry = false  // Show
+        field.isSecureTextEntry = true  // Hide
+        field.text = kept
+        XCTAssertEqual("secret", field.text)
+        XCTAssertFalse(keeper.textField(field, shouldChangeCharactersIn: NSRange(location: 6, length: 0), replacementString: "1"))
+        XCTAssertEqual("secret1", field.text)
+        XCTAssertEqual("secret1", kept)
+        XCTAssertFalse(keeper.textField(field, shouldChangeCharactersIn: NSRange(location: 6, length: 1), replacementString: ""))
+        XCTAssertEqual("secret", kept)
+        keeper.textFieldDidBeginEditing(field)
+        XCTAssertTrue(typing)
+        keeper.textFieldDidEndEditing(field)
+        XCTAssertFalse(typing)
+    }
+
     func testTextGrowsWithDynamicType() throws {
         let row = StarListRow(title: "Maths homework", detail: "3 questions", onTap: {})
         XCTAssertGreaterThan(try height(row, size: .accessibility3), try height(row) + 20)
@@ -82,6 +131,8 @@ private struct StarKitGallery: View {
                           kind: .accountName)
             StarTextField(fieldName: pick("Password", "كلمة المرور"), entry: $password, kind: .existingPassword,
                           showWords: pick("Show", "إظهار"), hideWords: pick("Hide", "إخفاء"))
+            StarTextField(fieldName: pick("Your note", "ملاحظتك"), entry: .constant(pick("A private note", "ملاحظة خاصة")),
+                          kind: .privateText)
             StarPrimaryButton(words: pick("Sign in", "تسجيل الدخول")) {}
             StarSecondaryButton(words: pick("Try again", "إعادة المحاولة")) {}
             StarQuietButton(words: pick("Cancel", "إلغاء")) {}

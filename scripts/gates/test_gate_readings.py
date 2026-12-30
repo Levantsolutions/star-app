@@ -4938,7 +4938,7 @@ class D340ReviewTest(unittest.TestCase):
                                                               (own[0], own[1], frozenset({"f", "c"})))
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
         tokens = common.read_text(common.ROOT / "iosApp/StarApp/StarTokens.swift")
-        self.assertIn("fileprivate static func rgb(_ value: Int) -> Color", tokens)
+        self.assertIn("fileprivate static func rgb(_ hex: Int) -> Color", tokens)
         self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarTokens.swift", tokens))
 
     def test_the_dark_set_is_written_in_declaration_order(self):
@@ -5089,31 +5089,68 @@ class D340R2Test(unittest.TestCase):
 class D341ComponentsTest(unittest.TestCase):
     """D-341 (I7b): the components; one primary action per screen file; layout by leading and trailing only."""
 
+    @staticmethod
+    def screen(inside: str, after: str = "") -> str:
+        """A screen file: one top-level View whose body holds [inside]; [after] follows the struct."""
+        return ("import SwiftUI\nstruct ShellSignIn: View {\n    var body: some View {\n        VStack {\n"
+                + "".join("            " + line + "\n" for line in inside.splitlines()) + "        }\n    }\n}\n" + after)
+
     def test_a_screen_file_has_one_primary_action(self):
         r = "iosApp/StarApp/ShellSignIn.swift"
-        one = 'StarPrimaryButton(words: w) { go() }\n'
-        self.assertEqual([], palette_gate.primary_action_problems(r, one))
-        # The I7b review (M2): bound to a name, it could show twice from one call; any other mention fails too.
-        for bound in ('let row = StarPrimaryButton(words: w) { }\nVStack { row\n row }\n',
-                      'let row: StarPrimaryButton = .init(words: w) { }\n', "typealias ShellGo = StarPrimaryButton\n",
-                      'var go: StarPrimaryButton\n', 'let b = [StarPrimaryButton]()\n'):
-            with self.subTest(bound=bound):
-                self.assertTrue(palette_gate.primary_action_problems(r, bound), bound)
-        for two in (one + one, one + "StarPrimaryButton.init(words: w, onTap: go)\n",
-                    "if a {\n" + one + "} else {\n" + one + "}\n", one + "`StarPrimaryButton`(words: w) { }\n"):
-            with self.subTest(two=two):
-                self.assertTrue(palette_gate.primary_action_problems(r, two))
-        # Strings, comments, another name and the kit itself are no call; the tests are not screens.
-        for kept in (one + '// StarPrimaryButton(words: w)\nlet s = "StarPrimaryButton(x)"\n', one + "StarPrimaryButtonStyle()\n"):
+        one = 'StarPrimaryButton(words: w) { go() }'
+        self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(one)))
+        # Through the body's view-builder braces: a button's label, an if, a modifier's content.
+        for kept in ("HStack(spacing: 4) {\n" + one + "\n}", "if a {\n" + one + "\n}", "Group {\n" + one + "\n}\n.padding()"):
             with self.subTest(kept=kept):
-                self.assertEqual([], palette_gate.primary_action_problems(r, kept))
+                self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(kept)))
+        # The I7b review (M2): bound to a name, it could show twice from one call; any other mention fails too.
+        for bound in ('let row = StarPrimaryButton(words: w) { }\nrow\nrow', 'let row: StarPrimaryButton = .init(words: w) { }',
+                      "typealias ShellGo = StarPrimaryButton", 'var go: StarPrimaryButton', 'let b = [StarPrimaryButton]()'):
+            with self.subTest(bound=bound):
+                self.assertTrue(palette_gate.primary_action_problems(r, self.screen(bound)), bound)
+        for two in (one + "\n" + one, one + "\nStarPrimaryButton.init(words: w, onTap: go)",
+                    "if a {\n" + one + "\n} else {\n" + one + "\n}", one + "\n`StarPrimaryButton`(words: w) { }"):
+            with self.subTest(two=two):
+                self.assertTrue(palette_gate.primary_action_problems(r, self.screen(two)))
+        # R2 on #262 (M1): a helper func, a computed var, a wrapper View, a closure, a ForEach, outside the body, or
+        # a file with two Views: each could show it more than once.
+        for bad in (
+                self.screen("go()\ngo()").replace("    var body", "    func go() -> some View {\n        " + one + "\n    }\n    var body"),
+                self.screen("go\ngo").replace("    var body", "    var go: some View {\n        " + one + "\n    }\n    var body"),
+                self.screen("ShellGo()\nShellGo()", "struct ShellGo: View {\n    var body: some View {\n        " + one + "\n    }\n}\n"),
+                self.screen("let make = {\n" + one + "\n}\nmake()\nmake()"),
+                self.screen("ForEach(xs, id: \\.self) { x in\n" + one + "\n}"),
+                self.screen("ForEach(xs) {\n" + one + "\n}"),
+                self.screen("Rows { x in\n" + one + "\n}"),
+                self.screen("") + "struct ShellOther: View {\n    var body: some View {\n        " + one + "\n    }\n}\n",
+                self.screen(one) + "struct ShellOther: View {\n    var body: some View {\n        Text(\"a\")\n    }\n}\n",
+                "import SwiftUI\nlet top = " + one + "\n"):
+            with self.subTest(bad=bad):
+                self.assertTrue(palette_gate.primary_action_problems(r, bad), bad)
+        # Strings, comments, another name and the kit itself are no call; the tests are not screens.
+        for kept in (one + '\n// StarPrimaryButton(words: w)\nlet s = "StarPrimaryButton(x)"', one + "\nStarPrimaryButtonStyle()"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(kept)))
         self.assertEqual([], palette_gate.primary_action_problems(palette_gate.SWIFT_KIT, one + one))
         self.assertEqual([], palette_gate.primary_action_problems("iosApp/StarAppTests/T.swift", one + one))
-        code, out = run_main(palette_gate, {r: one + one, "design/tokens/star-tokens.json": "{}"})
+        code, out = run_main(palette_gate, {r: self.screen(one + "\n" + one), "design/tokens/star-tokens.json": "{}"})
         self.assertIn("2 primary actions", out)
         real = [(common.rel(p), common.read_text(p)) for p in common.tracked_files() if common.rel(p).startswith("iosApp/StarApp/")
                 and p.suffix == ".swift"]
         self.assertEqual([], [x for r_, t in real for x in palette_gate.primary_action_problems(r_, t)])
+
+    def test_an_image_comes_only_from_the_system_symbols(self):
+        # R2 on #262 (L1): `Image(systemName:)` alone, so no image is looked up by name in the bundle
+        names = (frozenset(), {}, frozenset({"f", "sample"}))
+        for body in ('Image("Brand")', "Image(sample)", 'Image("chevron")', "Image.init(sample)", '`Image`("x")',
+                     "(Image)(sample)", 'Image(uiImage: sample)', 'Image(decorative: "x")'):
+            with self.subTest(body=body):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
+                                                              f"import SwiftUI\nfunc f() {{ let v = {body} }}\n", names)
+                self.assertIn("outside the closed list: Image ", "\n".join(found) + " ", found)
+        kept = 'import SwiftUI\nfunc f() { let v = Image(systemName: "chevron.forward") }\n'
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift", kept, names)
+                          if ": Image " in p + " "])
 
     def test_layout_is_by_leading_and_trailing_only(self):
         sides = ("left", "right", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftAnchor", "rightAnchor")

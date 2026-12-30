@@ -237,6 +237,36 @@ PRIMARY_NAME = re.compile(r"(?<![\w$])`?StarPrimaryButton(?![\w$])")
 PRIMARY_CALL = re.compile(r"(?<![\w.$`])`?StarPrimaryButton`?\s*(?:\(|\{|\.\s*init\b)")
 
 
+_BUILDER_HEAD = re.compile(r"(?:if\b.*|else\b.*|[A-Z]\w*\s*(?:\(.*\))?|\.\w+\s*(?:\(.*\))?|\w+\s*:)", re.S)
+
+
+def _primary_misplaced(code: str, at: int) -> str | None:
+    """Why the primary call at [at] is not where it shows once (R2 M1), or None."""
+    stack, braces = [], []  # braces: (open, close, head, depth)
+    for i, c in enumerate(code):
+        if c == "{":
+            start = max(code.rfind(x, 0, i) for x in "{};\n") + 1
+            stack.append((i, code[start:i].strip()))
+        elif c == "}" and stack:
+            o, head = stack.pop()
+            braces.append((o, i, head, len(stack)))
+    braces += [(o, len(code), head, d) for d, (o, head) in enumerate(stack)]
+    tops = [b for b in braces if b[3] == 0 and re.fullmatch(r"struct\s+\w+\s*:\s*View\b.*", b[2], re.S)]
+    if len(tops) != 1:
+        return "is in a file with other than one top-level View"
+    top = tops[0]
+    around = sorted((b for b in braces if b[0] < at <= b[1]), key=lambda b: b[0])
+    if not around or around[0] != top:
+        return "is outside the file's View"
+    if len(around) < 2 or around[1][3] != 1 or not re.fullmatch(r"var\s+body\s*:\s*some\s+View", around[1][2]):
+        return "is outside `var body: some View`"
+    for o, _, head, _ in around[2:]:
+        params = re.match(r"\s*(?:\[[^\]]*\]\s*)?(?:\([^)]*\)|[\w\s,]+?)\s*in\b", code[o + 1:])
+        if not _BUILDER_HEAD.fullmatch(head) or re.search(r"\b(?:ForEach|List|func|struct|class|enum)\b|=", head) or params:
+            return f"is inside `{head or '{'}`, not a view-builder brace of the body"
+    return None
+
+
 def primary_action_problems(r: str, text: str) -> list[str]:
     """[r]'s findings for the one-primary rule (D-341): more than one StarPrimaryButton in an app Swift file."""
     if not r.startswith("iosApp/StarApp/") or not r.endswith(".swift") or r == SWIFT_KIT:
@@ -249,6 +279,14 @@ def primary_action_problems(r: str, text: str) -> list[str]:
                    f"quiet (D-341)")
     # The I7b review (M2): the button is only ever called where it shows. Bound to a name (`let row = ...`, a typealias,
     # a type annotation, a stored view), it could be shown twice from one call, so any other mention fails.
+    # R2 on #262 (M1): only where it shows once, straight inside `var body: some View {` of the file's one top-level
+    # View, through view-builder braces only (a stack, a button's label, an `if` or `else`); never in a func, a closure
+    # (stored, or with parameters), another computed var, a ForEach or List, or another or nested struct, any of which
+    # could show it twice. Reuse across files stays a review item.
+    for m in calls:
+        why = _primary_misplaced(code, m.start())
+        if why:
+            out.append(f"{r}: StarPrimaryButton {why}, so it could show more than once (D-341)")
     named = len(PRIMARY_NAME.findall(code))
     if named > len(calls) or re.search(r"[=:]\s*`?StarPrimaryButton\b", code):
         out.append(f"{r}: StarPrimaryButton named other than where it is called, so it could show more than once (D-341)")

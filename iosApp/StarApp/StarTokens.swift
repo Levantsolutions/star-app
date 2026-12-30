@@ -133,9 +133,9 @@ struct StarColorSet {
     }
 
     /// A colour from its 24-bit sRGB value, as the token file writes it; for this file's values only.
-    fileprivate static func rgb(_ value: Int) -> Color {
-        Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
-              blue: Double(value & 0xFF) / 255)
+    fileprivate static func rgb(_ hex: Int) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
     }
 }
 
