@@ -23,6 +23,8 @@
 		5A0000000000000000000B15 /* OFL-Nunito.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A35 /* OFL-Nunito.txt */; };
 		5A0000000000000000000B16 /* OFL-NotoSansArabic.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A36 /* OFL-NotoSansArabic.txt */; };
 		5A0000000000000000000B17 /* FONTS-SOURCE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A37 /* FONTS-SOURCE.txt */; };
+		5A0000000000000000000B09 /* StarKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A08 /* StarKit.swift */; };
+		5A0000000000000000000B0A /* StarKitRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A09 /* StarKitRenderTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,6 +57,8 @@
 		5A0000000000000000000A35 /* OFL-Nunito.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../androidApp/src/main/assets/licences/OFL-Nunito.txt; sourceTree = SOURCE_ROOT; };
 		5A0000000000000000000A36 /* OFL-NotoSansArabic.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../androidApp/src/main/assets/licences/OFL-NotoSansArabic.txt; sourceTree = SOURCE_ROOT; };
 		5A0000000000000000000A37 /* FONTS-SOURCE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../androidApp/src/main/assets/licences/FONTS-SOURCE.txt; sourceTree = SOURCE_ROOT; };
+		5A0000000000000000000A08 /* StarKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarKit.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A09 /* StarKitRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarKitRenderTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -93,6 +97,7 @@
 				5A0000000000000000000A04 /* StarTokens.swift */,
 				5A0000000000000000000A05 /* StarType.swift */,
 				5A0000000000000000000A06 /* StarFonts.swift */,
+				5A0000000000000000000A08 /* StarKit.swift */,
 				5A0000000000000000000701 /* InfoPlist.strings */,
 				5A0000000000000000000A31 /* plus_jakarta_sans.ttf */,
 				5A0000000000000000000A32 /* nunito.ttf */,
@@ -110,6 +115,7 @@
 			children = (
 				5A0000000000000000000A03 /* StarAppTests.swift */,
 				5A0000000000000000000A07 /* StarDesignRenderTests.swift */,
+				5A0000000000000000000A09 /* StarKitRenderTests.swift */,
 			);
 			path = StarAppTests;
 			sourceTree = "<group>";
@@ -238,6 +244,7 @@
 				5A0000000000000000000B05 /* StarTokens.swift in Sources */,
 				5A0000000000000000000B06 /* StarType.swift in Sources */,
 				5A0000000000000000000B07 /* StarFonts.swift in Sources */,
+				5A0000000000000000000B09 /* StarKit.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -247,6 +254,7 @@
 			files = (
 				5A0000000000000000000B03 /* StarAppTests.swift in Sources */,
 				5A0000000000000000000B08 /* StarDesignRenderTests.swift in Sources */,
+				5A0000000000000000000B0A /* StarKitRenderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

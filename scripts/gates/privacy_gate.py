@@ -1270,14 +1270,36 @@ SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
     "some",
     # the Swift standard library (D-340, D-341: the tokens' numbers, the components' values and the toast's wait)
-    "Bool", "CGFloat", "Double", "Int", "String",
+    "Bool", "CGFloat", "Double", "Int", "String", "Task", "Void", "hasPrefix", "identifier", "isEmpty", "max", "min",
+    "nanoseconds", "sleep", "toggle", "wrappedValue",
     # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
-    "App", "Color", "Environment", "Font", "Scene", "Text", "TextStyle", "VStack", "View", "Weight", "WindowGroup",
-    "active", "background", "blue", "bold", "callout", "caption", "colorScheme", "custom", "dark", "environment",
-    "font", "footnote", "foregroundColor", "frame", "green", "headline", "heavy", "ignoresSafeArea", "infinity",
-    "largeTitle", "layoutDirection", "leftToRight", "maxHeight", "maxWidth", "medium", "overlay", "padding", "red",
-    "regular", "relativeTo", "scenePhase", "semibold", "size", "spacing", "subheadline", "title2", "title3",
-    "verbatim", "weight",
+    "App", "AttributeName", "Binding", "Button", "ButtonStyle", "Color", "ColorScheme", "Configuration", "Content",
+    "Context", "Environment", "FocusState", "Font", "GeneralCategory", "HStack", "Identifier", "Image",
+    "LayoutDirection", "Locale", "NSObject", "NSRange", "NSString", "Notification", "Rectangle", "RoundedRectangle",
+    "Scene", "State", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor",
+    "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate",
+    "UIViewRepresentable", "Unicode", "VStack", "View", "ViewModifier", "Weight", "WindowGroup",
+    "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel", "active",
+    "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement", "argument",
+    "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
+    "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
+    "children", "color", "colorScheme", "combine", "contains", "contentShape", "coordinator", "cornerRadius",
+    "custom", "dark", "defaultLow", "delegate", "descriptor", "destructive", "disabled", "end", "environment",
+    "filter", "final", "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame",
+    "from", "generalCategory", "green", "headline", "heavy", "horizontal", "iOS", "id", "ignoresSafeArea",
+    "infinity", "insertText", "isEnabled", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label",
+    "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineHeight", "lineSpacing", "lineWidth",
+    "locale", "location", "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth", "modifier",
+    "modifierLetter", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "offset",
+    "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password", "position", "post", "properties",
+    "radius", "rawValue", "red", "regular", "relativeTo", "replacingCharacters", "resignFirstResponder",
+    "rightToLeft", "role", "scaledFont", "scenePhase", "selectedTextRange", "semibold", "sentences",
+    "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType", "smartInsertDeleteType",
+    "smartQuotesType", "spacing", "spellCheckingType", "standardEdit", "start", "stroke", "subheadline",
+    "systemName", "task", "text", "textColor", "textContentType", "textDragInteraction",
+    "textInputAutocapitalization", "textRange", "title2", "title3", "titlecaseLetter", "to", "top", "tracking",
+    "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim", "vertical", "weight", "with",
+    "writingToolsBehavior",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
@@ -1286,8 +1308,8 @@ SWIFT_ALLOWED_API = frozenset({
 SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
-    "final", "NSObject", "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
-    "index"})}  # `Bool` and `size`: every file's since D-340
+    "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
+    "index"})}  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1299,7 +1321,8 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
 SWIFT_FONT_FILE = "iosApp/StarApp/StarFonts.swift"
 SWIFT_FONT_RESOURCES = ("plus_jakarta_sans", "nunito", "noto_sans_arabic")
 SWIFT_FONT_URL = re.compile(r'Bundle\.main\.url\(forResource: "(\w+)", withExtension: "ttf"\)')
-SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process"})
+SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process",
+                            "kCTFontVariationAttribute"})  # D-341: a UIKit face at its weight on the axis
 
 
 # #259 review (M1, M2, L5): names one file alone may use. The token file alone builds a colour from numbers (the
@@ -1321,12 +1344,42 @@ SWIFT_COVER_FILE = "iosApp/StarApp/ShellView.swift"
 SWIFT_COVER_STYLE = frozenset({"largeTitle", "bold"})
 # R2 L1: a colour is made (`Color(...)`, `Color.init`, `Color.x`) in the token file alone, so no colour is looked up by
 # name in an asset catalogue (`Color("Brand")`) or built elsewhere; `Color` as a type stays allowed in every file.
-SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|\)\s*[(.])")  # R2 L5: `Color`(..., `Color`.init and (Color)(... too
+SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|(?:\)\s*)+[(.])")  # R2 L5, N1: `Color`(, `Color`.init, ((Color))( too
+
+
+def _swift_in_cover(code: str, at: int) -> bool:
+    """R2 N2: whether [at] is inside the body of `struct ShellCover`, the cover manifest_gate pins whole (IOS_COVER), so
+    its system large bold title is allowed there and nowhere else in ShellView.swift."""
+    head = re.search(r"(?<![\w.])struct\s+ShellCover\b[^{]*\{", code)
+    if not head:
+        return False
+    depth, j = 1, head.end()
+    while j < len(code) and depth:
+        depth += {"{": 1, "}": -1}.get(code[j], 0)
+        j += 1
+    return head.end() <= at < j
+
+
+# R2 on #262 (N1, children first): the private field allows only Paste and Select All, as Android's PrivateTextInput.
+# Its override names two actions by selector, which the denylist refuses everywhere (`Selector`, `#selector`): in
+# StarKit.swift alone, this exact override is blanked before every reading, once; any other form, a second copy, or
+# the same text in another file stays as written and fails.
+SWIFT_PRIVATE_MENU_FILE = "iosApp/StarApp/StarKit.swift"
+SWIFT_PRIVATE_MENU = ("    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {\n"
+                      "        action == #selector(paste(_:)) || action == #selector(selectAll(_:))\n"
+                      "    }\n")
+
+
+def _blanked(text: str) -> str:
+    return "".join("\n" if c == "\n" else " " for c in text)
 
 
 def swift_app_view(r: str, source: str) -> str:
     """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
-    blanked (its length kept, on its one line); every other file, and every other form, as written."""
+    blanked (its length kept, on its one line); in StarKit.swift the private field's one exact override (D-341, R2
+    N1); every other file, and every other form, as written."""
+    if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
+        return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
     if r != SWIFT_FONT_FILE:
         return source
     return SWIFT_FONT_URL.sub(lambda m: " " * len(m.group(0)) if m.group(1) in SWIFT_FONT_RESOURCES else m.group(0),
@@ -1346,10 +1399,13 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
-    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarColorSet",
-    "StarFonts", "StarRadius", "StarSpace", "StarTagColors", "StarTags", "StarTextRole", "StarTextStyle",
-    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarTouch", "StarType",
-    "StarSignatureCheck",  # D-322
+    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarCardFrame",
+    "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts",
+    "StarListRow", "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
+    "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper",
+    "StarSignatureCheck", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
+    "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
+    "StarTouch", "StarType",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1359,6 +1415,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
     "StarApp": frozenset({"body",}),
+    "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
                                "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
                                "coralSurface", "darkSet", "divider", "emerald", "emeraldBorder", "emeraldSurface",
@@ -1366,28 +1423,57 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "onActionText", "onDark", "onDarkMint", "onDarkSlate", "onSolid", "photoFlatten",
                                "rgb", "sun", "sunBorder", "sunSurface", "surface", "surfaceMuted", "textFaint",
                                "textMuted", "warning", "warningBorder", "warningSurface",}),
-    "StarFonts": frozenset({"arabicName", "familyName", "ready", "register", "uiName",}),
+    "StarConfirm": frozenset({"actionWords", "body", "cancelWords", "detail", "onAction", "removes", "shown",
+                              "title",}),
+    "StarDirection": frozenset({"plain", "resolved",}),
+    "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
+    "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
+    "StarFieldKind": frozenset({"accountName", "existingPassword", "freeText", "freshPassword", "privateText",
+                                "signInCode",}),
+    "StarFonts": frozenset({"arabicName", "face", "familyName", "ready", "register", "uiName",}),
+    "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
+    "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
+    "StarNotice": frozenset({"body", "friendly", "ownDirection", "region", "scheme", "shade", "symbol", "tone",
+                             "words",}),
+    "StarPressStyle": frozenset({"makeBody",}),
+    "StarPrimaryButton": frozenset({"body", "brand", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarQuietButton": frozenset({"body", "enabled", "friendly", "onTap", "region", "scheme", "words",}),
     "StarRadius": frozenset({"lg", "md", "pill", "sm", "xl", "xxl", "xxxl",}),
+    "StarSecondaryButton": frozenset({"body", "friendly", "onTap", "region", "scheme", "words",}),
+    "StarSecretEntry": frozenset({"concealed", "entry", "face", "fieldName", "ink", "kind", "makeCoordinator",
+                                  "makeUIView", "typing", "updateUIView",}),
+    "StarSecretKeeper": frozenset({"entry", "restoring", "sync", "textField", "textFieldDidBeginEditing",
+                                   "textFieldDidChangeSelection", "textFieldDidEndEditing", "textFieldShouldReturn",
+                                   "typing",}),
+    "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
-    "StarTagColors": frozenset({"soft", "text",}),
+    "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
                            "tealTag", "violetTag",}),
+    "StarText": frozenset({"aligned", "body", "layout", "look", "ownDirection", "paint", "which", "words",}),
+    "StarTextField": frozenset({"body", "contentKind", "entry", "fieldName", "friendly", "hideWords", "inPlain",
+                                "kind", "region", "revealed", "scheme", "showWords", "typing",}),
     "StarTextRole": frozenset({"bodyLarge", "bodyMedium", "bodySmall", "headlineMedium", "headlineSmall",
                                "labelLarge", "labelMedium", "labelSmall", "titleLarge", "titleMedium", "titleSmall",}),
-    "StarTextStyle": frozenset({"faceWeight", "fontName", "letterSpacing", "lineHeight", "pointSize", "scalesWith",
-                                "starFont",}),
-    "StarThemeAccentColors": frozenset({"brand", "brandHover", "brandSoft", "onDarkMuted",}),
+    "StarTextStyle": frozenset({"faceWeight", "fontName", "letterSpacing", "pointSize", "rowHeight", "scalesWith",
+                                "starFont", "starUIFont",}),
+    "StarThemeAccentColors": frozenset({"brand", "brandHover", "brandSoft", "forDark", "onDarkMuted",}),
     "StarThemeName": frozenset({"classic", "graphite", "ocean", "plum",}),
     "StarThemes": frozenset({"accents", "defaultTheme",}),
+    "StarToastHost": frozenset({"body", "region", "scheme", "words",}),
+    "StarTone": frozenset({"error", "info", "success", "warning",}),
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
-    "StarSignatureCheck": frozenset({"verifyEd25519", "data",}),  # D-322
 }
 SWIFT_APP_LOCALS = frozenset({
-    "amount", "arabic", "colors", "curve", "darkSoft", "darkStrong", "extra", "face", "file", "files", "friendly",
-    "heading", "heft", "isDark", "make", "points", "reading", "role", "rows", "soft", "solid", "strong", "text",
-    "theme", "track", "value", "wordmark",
-    "publicKey", "message", "signature", "key", "bytes",  # D-322
+    "accent", "after", "amount", "arabic", "at", "axis", "before", "bytes", "caret", "code", "colors",
+    "configuration", "content", "context", "curve", "darkSoft", "darkStrong", "described", "editMenuForCharactersIn",
+    "entry", "extra", "face", "field", "file", "files", "friendly", "heading", "heft", "here", "hex", "ink",
+    "isDark", "keeper", "kept", "key", "kind", "letters", "look", "make", "marked", "message", "name", "now",
+    "offered", "onRetry", "onTap", "picked", "place", "points", "publicKey", "range", "reading", "replacementString",
+    "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature",
+    "soft", "solid", "span", "string", "strong", "style", "suggestedActions", "theme", "tone", "track", "typing",
+    "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1732,19 +1818,23 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 # (a StarTextStyle with another face); other files take the values the type's own file makes
                 ok = callee in types and callee in declared_types and name in members.get(callee, frozenset())
         if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
-                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE):
+                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE and _swift_in_cover(code, m.start())):
             ok = False  # #259 review: a name one file alone may use
         if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
             ok = False  # R2 L1: a colour is made in the token file alone
+        if ok and name == "Image" and SWIFT_COLOR_MADE.match(code, m.end()) and not re.compile(
+                r"`?\s*\(\s*systemName\s*:").match(code, m.end()):
+            ok = False  # R2 on #262 (L1): an image only from the system's symbols, never by name from the bundle
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
-    # R2 L5: outside the token file, `.init(` with a string literal first (`.foregroundColor(.init("Brand"))`) makes a
-    # value by name, an asset look-up; it fails, closed, whatever type it infers to.
+    # R2 L5 and N1: outside the token file, an implicit `.init(` (no type written before the dot) fails whatever it
+    # holds: from a literal it is a look-up by name (`.foregroundColor(.init("Brand"))`, `.init(("Brand"))`), and from a
+    # value (`.init(sample)`) it is one made at run time; the type it infers to cannot be read here, so it is closed.
     if r != SWIFT_TOKEN_FILE:
-        for m in re.finditer(r"\.\s*init\s*\(\s*#*\x22", code):
-            report(m.start(), "an initialiser from a string literal (a look-up by name, such as a colour in an asset "
-                              "catalogue), outside the token file (R2 L5, D-340)")
+        for m in re.finditer(r"(?<![\w$)\]?!>`])\s*\.\s*init\s*\(", code):
+            report(m.start(), "an implicit initialiser (`.init(` with no type before it), outside the token file: it may "
+                              "look a value up by name, such as a colour in an asset catalogue (R2 L5, N1, D-340)")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
         report(m.start(), "Text with something other than a literal, verbatim: or a String value (D-319)")
     return out

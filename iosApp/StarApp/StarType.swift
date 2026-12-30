@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The type scale, one place for every screen, with exactly the Android values (StarTheme.kt's typography): headings
 /// in Plus Jakarta Sans; body in Nunito on family and student screens (friendly, body 16), in Plus Jakarta Sans on staff
@@ -22,7 +23,7 @@ enum StarTextRole {
 struct StarTextStyle {
     let fontName: String
     let pointSize: CGFloat
-    let lineHeight: CGFloat
+    let rowHeight: CGFloat
     let faceWeight: Font.Weight
     let letterSpacing: CGFloat
     let scalesWith: Font.TextStyle
@@ -32,11 +33,18 @@ struct StarTextStyle {
         _ = StarFonts.ready  // the one way to a custom font, so it is never built before the fonts are registered
         return Font.custom(fontName, size: pointSize, relativeTo: scalesWith).weight(faceWeight)
     }
+
+    /// The same face for a UIKit field (StarKit's secret field), at this role's weight, scaled with Dynamic Type.
+    var starUIFont: UIFont {
+        let heft: CGFloat = faceWeight == .heavy ? 800 : faceWeight == .bold ? 700 : faceWeight == .semibold ? 600
+            : faceWeight == .medium ? 500 : 400
+        return UIFontMetrics(forTextStyle: .callout).scaledFont(for: StarFonts.face(fontName, points: pointSize, wght: heft))
+    }
 }
 
 enum StarType {
     /// [friendly]: family and student screens (Nunito body); [arabic]: the app shows Arabic.
-    static func style(_ role: StarTextRole, friendly: Bool, arabic: Bool) -> StarTextStyle {
+    static func style(_ which: StarTextRole, friendly: Bool, arabic: Bool) -> StarTextStyle {
         _ = StarFonts.ready  // the fonts are registered before the first is built (D-340)
         let heading = arabic ? StarFonts.arabicName : StarFonts.uiName
         let reading = arabic ? StarFonts.arabicName : friendly ? StarFonts.familyName : StarFonts.uiName
@@ -44,11 +52,11 @@ enum StarType {
 
         func make(_ face: String, _ points: CGFloat, _ rows: CGFloat, _ heft: Font.Weight, _ track: CGFloat,
                   _ curve: Font.TextStyle) -> StarTextStyle {
-            StarTextStyle(fontName: face, pointSize: points, lineHeight: rows + extra, faceWeight: heft,
+            StarTextStyle(fontName: face, pointSize: points, rowHeight: rows + extra, faceWeight: heft,
                           letterSpacing: arabic ? 0 : track, scalesWith: curve)
         }
 
-        switch role {
+        switch which {
         case StarTextRole.headlineMedium:
             return friendly ? make(heading, 24, 30, .heavy, -0.3, .title2) : make(heading, 22, 28, .bold, -0.2, .title2)
         case StarTextRole.headlineSmall:

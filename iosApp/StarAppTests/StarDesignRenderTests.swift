@@ -30,8 +30,8 @@ final class StarDesignRenderTests: XCTestCase {
         assertColour(StarColorSet.darkSet.onActionText, 0x0B1220)
         assertColour(StarColorSet.of(isDark: true).ink, 0xF8FAFC)
         // In dark a tag's pair swaps, and an accent keeps its solid fill.
-        assertColour(StarTags.blueTag(isDark: false).text, 0x1E40AF)
-        assertColour(StarTags.blueTag(isDark: true).text, 0xDBEAFE)
+        assertColour(StarTags.blueTag(isDark: false).ink, 0x1E40AF)
+        assertColour(StarTags.blueTag(isDark: true).ink, 0xDBEAFE)
         assertColour(StarAccents.greenAccent(isDark: true).solid, 0x0F8546)
         assertColour(StarAccents.greenAccent(isDark: true).strong, 0xBBF7D0)
         assertColour(StarThemes.accents(StarThemes.defaultTheme).brand, 0x1E3A8A)
@@ -51,15 +51,15 @@ final class StarDesignRenderTests: XCTestCase {
 
     func testTheTypeScaleIsAndroids() {
         let greeting = StarType.style(.headlineMedium, friendly: true, arabic: false)
-        XCTAssertEqual([24, 30, -0.3], [greeting.pointSize, greeting.lineHeight, greeting.letterSpacing])
+        XCTAssertEqual([24, 30, -0.3], [greeting.pointSize, greeting.rowHeight, greeting.letterSpacing])
         XCTAssertEqual(StarFonts.uiName, greeting.fontName)
         let staffRow = StarType.style(.titleSmall, friendly: false, arabic: false)
-        XCTAssertEqual([15, 20], [staffRow.pointSize, staffRow.lineHeight])
+        XCTAssertEqual([15, 20], [staffRow.pointSize, staffRow.rowHeight])
         XCTAssertEqual(StarFonts.uiName, staffRow.fontName)
         XCTAssertEqual(StarFonts.familyName, StarType.style(.bodyLarge, friendly: true, arabic: false).fontName)
         // Arabic: Noto Sans Arabic throughout, lines 4 taller, no letter spacing.
         let badge = StarType.style(.labelSmall, friendly: true, arabic: true)
-        XCTAssertEqual([12, 20, 0], [badge.pointSize, badge.lineHeight, badge.letterSpacing])
+        XCTAssertEqual([12, 20, 0], [badge.pointSize, badge.rowHeight, badge.letterSpacing])
         XCTAssertEqual(StarFonts.arabicName, badge.fontName)
     }
 
@@ -138,7 +138,7 @@ private struct StarTokenSheet: View {
             heading(arabic ? "الوسوم والألوان" : "Tags and accents")
             HStack(spacing: StarSpace.xs) {
                 ForEach(Array(StarTags.all(isDark: isDark).enumerated()), id: \.offset) { _, tag in
-                    Text(verbatim: "Aa").font(.caption.bold()).foregroundColor(tag.text)
+                    Text(verbatim: "Aa").font(.caption.bold()).foregroundColor(tag.ink)
                         .padding(StarSpace.xs).background(tag.soft).cornerRadius(StarRadius.sm)
                 }
             }

@@ -1,5 +1,6 @@
 import CoreText
 import SwiftUI
+import UIKit
 
 /// The three OFL fonts the Android app bundles (Plus Jakarta Sans, Nunito, Noto Sans Arabic), from the same files:
 /// the Xcode project copies androidApp/src/main/assets/fonts and their licences into the app (D-340), so there is one
@@ -18,6 +19,16 @@ enum StarFonts {
         register()
         return true
     }()
+
+    /// One face for a UIKit field, at [wght] on the variable font's weight axis (`wght`), as Android names each
+    /// weight's position on the axis (StarTheme.kt). A face that is not registered falls back to the system font.
+    static func face(_ name: String, points: CGFloat, wght: CGFloat) -> UIFont {
+        _ = ready
+        let axis = [0x7767_6874: wght]
+        let described = UIFontDescriptor(name: name, size: points)
+            .addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axis])
+        return UIFont(descriptor: described, size: points)
+    }
 
     /// Registers the three fonts for this process. Registering one again does nothing.
     static func register() {

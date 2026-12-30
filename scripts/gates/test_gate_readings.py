@@ -3716,14 +3716,10 @@ class D318Round1Test(unittest.TestCase):
 
     def test_the_main_reads_the_project_scheme_and_plan(self):
         root = common.ROOT
-        base = {name: common.read_text(root / name) for name in (
-            manifest_gate.XCODE_PROJECT, manifest_gate.XCODE_SCHEME, manifest_gate.XCODE_TEST_PLAN,
-            "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarApp/SignatureCheck.swift",
-            "iosApp/StarAppTests/StarAppTests.swift",
-            "iosApp/StarApp/en.lproj/InfoPlist.strings", "iosApp/StarApp/ar.lproj/InfoPlist.strings",
-            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt",
-            "iosApp/StarApp/StarTokens.swift", "iosApp/StarApp/StarType.swift", "iosApp/StarApp/StarFonts.swift",
-            "iosApp/StarAppTests/StarDesignRenderTests.swift")}
+        # Every tracked file of iosApp/ (D-341: so a new source needs no edit here), and the Android files the gate reads.
+        ios = [common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")]
+        base = {name: common.read_text(root / name) for name in ios + [
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt"]}
         base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})  # D-340
         code, out = run_main(manifest_gate, base)
         self.assertNotIn(manifest_gate.XCODE_PROJECT, out)
@@ -4087,7 +4083,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(6, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck
+        self.assertEqual(7, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -4102,7 +4098,9 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                     owners.setdefault(privacy_gate._swift_owner(spans, at), set()).add(name)
             for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s)):
                 sigil, tick, name = m.groups()
-                self.assertNotEqual("#", sigil)
+                if sigil == "#":  # D-341: the kit's `#available`, a directive on the closed list
+                    self.assertIn(f"#{name}", privacy_gate.SWIFT_DIRECTIVES)
+                    continue
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
                     (used if name not in privacy_gate.SWIFT_FILE_API.get(r, ()) else per_file.setdefault(r, set())).add(name)
         # #257 review (S1): the app's own names, pinned to the tree by where they are declared
@@ -4131,7 +4129,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                            ("MainActor.run { }", "MainActor"),
                            ("let n = ProcessInfo.processInfo.environment", "ProcessInfo"), ("let d = Date()", "Date"),
                            ('Text("x").onTapGesture { }', "onTapGesture"), ("UNUserNotificationCenter.current()", "current"),
-                           ('Image(systemName: "x")', "Image"), ("let u = `URL`(string: s)", "URL"),
+                           ('Toggle(isOn: x) { }', "Toggle"), ("let u = `URL`(string: s)", "URL"),
                            ("@Environment(\\.openURL) var o", "openURL"),
                            # #257 (the denylist move): a directive or macro, a contextual keyword as a value, a
                            # backticked keyword, a projected value
@@ -4146,8 +4144,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ", found)
 
     def test_strings_comments_and_own_names_are_no_api(self):
-        self.assertEqual([], self.problems('import SwiftUI\nstruct ShellCard: View {\n    let label = "FileManager"\n'
-                                           '    var body: some View { Text(verbatim: label) } // URLSession\n}\n'
+        self.assertEqual([], self.problems('import SwiftUI\nstruct ShellCard: View {\n    let shownWords = "FileManager"\n'
+                                           '    var body: some View { Text(verbatim: shownWords) } // URLSession\n}\n'
                                            '/* Bundle.main.load() */\n'))
 
     def test_text_takes_only_a_literal_verbatim_or_a_string_value(self):
@@ -4280,8 +4278,10 @@ class D319AppNamesTest(unittest.TestCase):
 
     def test_the_reviewers_case_fails(self):
         found = "\n".join(self.problems(self.REVIEWER))
-        for name in ("M", "identifierForVendor", "current", "uuidString", "id"):
+        for name in ("M", "identifierForVendor", "current", "uuidString"):
             self.assertIn(f"closed list does not hold: {name} ", found)
+        # D-341: `id` is an SDK name the kit uses (`.task(id:)`), so declaring it fails as the SDK's
+        self.assertIn("the app declares id, a name of the SDK's", found)
         self.assertIn("the app declares UIDevice, a name of the SDK's", found)
         self.assertIn("X.swift:3: a Swift name outside the closed list: current ", found)
         # Listing every name it declares does not open it: UIDevice is the SDK's, and after UIKit. only an API name.
@@ -4368,7 +4368,8 @@ class D319AppNamesTest(unittest.TestCase):
     def test_the_directives_on_the_list_pass(self):
         src = "import SwiftUI\n#if os(iOS)\n#elseif true\n#else\n#endif\nlet a = #line\n"
         found = self.problems(src, (frozenset(), frozenset(), frozenset({"a"})))
-        self.assertEqual(["os", "iOS"], [p.split(": ")[-1].split(" ")[0] for p in found])
+        # D-341: `iOS` is a listed name since the kit's `#available(iOS 18, *)`; `os` stays off the list.
+        self.assertEqual(["os"], [p.split(": ")[-1].split(" ")[0] for p in found])
 
 
     def test_a_name_on_the_list_under_another_kind_fails(self):
@@ -4433,7 +4434,9 @@ class D319AppNamesTest(unittest.TestCase):
             with self.subTest(name=name):
                 src = f"import SwiftUI\nstruct ShellView {{ var {name} = 0 }}\n"
                 found = "\n".join(self.problems(src, (frozenset({"ShellView"}), {"ShellView": frozenset({name})}, frozenset())))
-                self.assertIn(f"the app declares a member {name}, a SwiftUI view modifier's name", found)
+                # D-341: `task` is now on the API list (the toast's wait), so it fails as the SDK's own name
+                self.assertTrue(f"the app declares a member {name}, a SwiftUI view modifier's name" in found
+                                or name in privacy_gate.SWIFT_ALLOWED_API and f"the app declares {name}, a name of the SDK's" in found, found)
         self.assertEqual([], [p for p in self.problems(
             "import SwiftUI\nstruct ShellView: View { var body: some View { Text(verbatim: \"x\") } }\n")
             if "modifier" in p])  # body: the protocol's requirement
@@ -4489,8 +4492,9 @@ class D319AppNamesTest(unittest.TestCase):
         found = "\n".join(self.problems("import SwiftUI\nstruct StarApp { let sample = 0 }\n", names))
         self.assertIn("closed list does not hold: sample (a member", found)
         # A keyword used as a parameter's label is no declaration (mut4 16).
-        names = (frozenset(), {}, frozenset({"g", "value"}))
-        self.assertEqual([], [p for p in self.problems("import SwiftUI\nfunc g(for value: Int) { }\n", names) if "declares" in p])
+        # (D-341: the local is `given`, as `value` is an SDK name since the kit reads `scalar.value`.)
+        names = (frozenset(), {}, frozenset({"g", "given"}))
+        self.assertEqual([], [p for p in self.problems("import SwiftUI\nfunc g(for given: Int) { }\n", names) if "declares" in p])
         # A nested type is a member, but keeps a type's name (mut6 3).
         names = (frozenset({"ShellView"}), {"ShellView": frozenset({"ShellInner"})}, frozenset())
         self.assertEqual([], [p for p in self.problems("import SwiftUI\nstruct ShellView { struct ShellInner { } }\n", names)
@@ -5224,7 +5228,7 @@ class D340ReviewTest(unittest.TestCase):
                                                               (own[0], own[1], frozenset({"f", "c"})))
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
         tokens = common.read_text(common.ROOT / "iosApp/StarApp/StarTokens.swift")
-        self.assertIn("fileprivate static func rgb(_ value: Int) -> Color", tokens)
+        self.assertIn("fileprivate static func rgb(_ hex: Int) -> Color", tokens)
         self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarTokens.swift", tokens))
 
     def test_the_dark_set_is_written_in_declaration_order(self):
@@ -5309,7 +5313,8 @@ class D340R2Test(unittest.TestCase):
         names = (frozenset(), {}, frozenset({"f", "c"}))
         for body, name in (('let c = Color("Brand")', "Color"), ("let c = Color.init(white: 1)", "Color"),
                            ('let c = `Color`("Brand")', "Color"), ('let c = `Color`.init("Brand")', "Color"),
-                           ('let c = (Color)("Brand")', "Color"),
+                           ('let c = (Color)("Brand")', "Color"), ('let c = ((Color))("Brand")', "Color"),
+                           ('let c = ( ( Color ) ).init("Brand")', "Color"),
                            ('Text("a").font(.headline)', "headline"), ('Text("a").font(.caption.bold())', "caption"),
                            ('Text("a").font(.caption.bold())', "bold"), ('Text("a").font(.headline.weight(.heavy))', "heavy"),
                            ("let c: Font = f", "Font")):
@@ -5318,17 +5323,31 @@ class D340R2Test(unittest.TestCase):
                                                               f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
         # R2 L5: a value made from a string literal by `.init(`, whatever its type, outside the token file
-        for body in ('Text("a").foregroundColor(.init("Brand"))', 'let c = f(.init(#"Brand"#))', 'Text("a").foregroundColor(. init ( "B"))'):
+        for body in ('Text("a").foregroundColor(.init("Brand"))', 'let c = f(.init(#"Brand"#))', 'Text("a").foregroundColor(. init ( "B"))',
+                     # R2 N1: a value made at run time or a nested literal, by any implicit initialiser
+                     'Text("a").foregroundColor(.init(c))', 'Text("a").foregroundColor(.init(("Brand")))'):
             with self.subTest(body=body):
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
                                                               f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
-                self.assertIn("an initialiser from a string literal", "\n".join(found))
+                self.assertIn("an implicit initialiser", "\n".join(found))
         self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(
-            "iosApp/StarApp/StarTokens.swift", 'import SwiftUI\nfunc f() { let c = Color.init("x") }\n', names)
-            if "string literal" in p])
+            "iosApp/StarApp/StarTokens.swift", 'import SwiftUI\nfunc f() { let c = f(.init("x")) }\n', names)
+            if "implicit initialiser" in p])
+        # An initialiser with its type written (`StarLook.init(`) is no implicit one.
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellScreen.swift", 'import SwiftUI\nfunc f() { let c = ShellView.init() }\n', names)
+            if "implicit initialiser" in p])
         # D-321's pinned cover keeps the system's large bold title in ShellView.swift, and nothing else there.
-        cover = 'import SwiftUI\nfunc f() { Text("a").font(.largeTitle.bold()) }\n'
-        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, names))
+        cover = 'import SwiftUI\nstruct ShellCover {\n    func f() { Text("a").font(.largeTitle.bold()) }\n}\n'
+        cover_names = (frozenset({"ShellCover"}), {"ShellCover": frozenset({"f"})}, frozenset())
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, cover_names))
+        # R2 N2: only inside the cover's body; elsewhere in ShellView.swift the two names fail as anywhere else
+        outside = cover + 'struct ShellView {\n    func g() { Text("a").font(.largeTitle.bold()) }\n}\n'
+        found = "\n".join(privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellView.swift", outside, (frozenset({"ShellCover", "ShellView"}),
+                                                        {"ShellCover": frozenset({"f"}), "ShellView": frozenset({"g"})}, frozenset())))
+        self.assertIn(":6: a Swift name outside the closed list: largeTitle ", found + " ")
+        self.assertNotIn(":3: a Swift name outside the closed list: largeTitle ", found + " ")
         self.assertTrue(privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarKit.swift", cover, names))
         self.assertTrue(privacy_gate.swift_allowlist_problems(
             "iosApp/StarApp/ShellView.swift", 'import SwiftUI\nfunc f() { Text("a").font(.headline) }\n', names))
@@ -5357,3 +5376,116 @@ class D340R2Test(unittest.TestCase):
             with self.subTest(r=r):
                 found = "\n".join(privacy_gate.swift_problems(r, fonts) + privacy_gate.swift_allowlist_problems(r, fonts))
                 self.assertIn("forResource", found)
+class D341ComponentsTest(unittest.TestCase):
+    """D-341 (I7b): the components; one primary action per screen file; layout by leading and trailing only."""
+
+    @staticmethod
+    def screen(inside: str, after: str = "") -> str:
+        """A screen file: one top-level View whose body holds [inside]; [after] follows the struct."""
+        return ("import SwiftUI\nstruct ShellSignIn: View {\n    var body: some View {\n        VStack {\n"
+                + "".join("            " + line + "\n" for line in inside.splitlines()) + "        }\n    }\n}\n" + after)
+
+    def test_a_screen_file_has_one_primary_action(self):
+        r = "iosApp/StarApp/ShellSignIn.swift"
+        one = 'StarPrimaryButton(words: w) { go() }'
+        self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(one)))
+        # Through the body's view-builder braces: a button's label, an if, a modifier's content, one case of a switch
+        # (R2 N5; a ternary's second branch reads as a binding and fails, closed: an if says the same).
+        for kept in ("HStack(spacing: 4) {\n" + one + "\n}", "if a {\n" + one + "\n}", "Group {\n" + one + "\n}\n.padding()",
+                     "switch step {\ncase .a:\n" + one + "\ndefault:\nText(\"b\")\n}"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(kept)))
+        # The I7b review (M2): bound to a name, it could show twice from one call; any other mention fails too.
+        for bound in ('let row = StarPrimaryButton(words: w) { }\nrow\nrow', 'let row: StarPrimaryButton = .init(words: w) { }',
+                      "typealias ShellGo = StarPrimaryButton", 'var go: StarPrimaryButton', 'let b = [StarPrimaryButton]()'):
+            with self.subTest(bound=bound):
+                self.assertTrue(palette_gate.primary_action_problems(r, self.screen(bound)), bound)
+        for two in (one + "\n" + one, one + "\nStarPrimaryButton.init(words: w, onTap: go)",
+                    "if a {\n" + one + "\n} else {\n" + one + "\n}", one + "\n`StarPrimaryButton`(words: w) { }"):
+            with self.subTest(two=two):
+                self.assertTrue(palette_gate.primary_action_problems(r, self.screen(two)))
+        # R2 on #262 (M1): a helper func, a computed var, a wrapper View, a closure, a ForEach, outside the body, or
+        # a file with two Views: each could show it more than once.
+        for bad in (
+                self.screen("go()\ngo()").replace("    var body", "    func go() -> some View {\n        " + one + "\n    }\n    var body"),
+                self.screen("go\ngo").replace("    var body", "    var go: some View {\n        " + one + "\n    }\n    var body"),
+                self.screen("ShellGo()\nShellGo()", "struct ShellGo: View {\n    var body: some View {\n        " + one + "\n    }\n}\n"),
+                self.screen("let make = {\n" + one + "\n}\nmake()\nmake()"),
+                self.screen("a ? Text(\"b\") : " + one),  # R2 N5: a ternary's branch fails, closed (write an if)
+                self.screen("ForEach(xs, id: \\.self) { x in\n" + one + "\n}"),
+                self.screen("ForEach(xs) {\n" + one + "\n}"),
+                self.screen("Rows { x in\n" + one + "\n}"),
+                self.screen("") + "struct ShellOther: View {\n    var body: some View {\n        " + one + "\n    }\n}\n",
+                self.screen(one) + "struct ShellOther: View {\n    var body: some View {\n        Text(\"a\")\n    }\n}\n",
+                "import SwiftUI\nlet top = " + one + "\n"):
+            with self.subTest(bad=bad):
+                self.assertTrue(palette_gate.primary_action_problems(r, bad), bad)
+        # Strings, comments, another name and the kit itself are no call; the tests are not screens.
+        for kept in (one + '\n// StarPrimaryButton(words: w)\nlet s = "StarPrimaryButton(x)"', one + "\nStarPrimaryButtonStyle()"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(kept)))
+        self.assertEqual([], palette_gate.primary_action_problems(palette_gate.SWIFT_KIT, one + one))
+        self.assertEqual([], palette_gate.primary_action_problems("iosApp/StarAppTests/T.swift", one + one))
+        code, out = run_main(palette_gate, {r: self.screen(one + "\n" + one), "design/tokens/star-tokens.json": "{}"})
+        self.assertIn("2 primary actions", out)
+        real = [(common.rel(p), common.read_text(p)) for p in common.tracked_files() if common.rel(p).startswith("iosApp/StarApp/")
+                and p.suffix == ".swift"]
+        self.assertEqual([], [x for r_, t in real for x in palette_gate.primary_action_problems(r_, t)])
+
+    def test_an_image_comes_only_from_the_system_symbols(self):
+        # R2 on #262 (L1): `Image(systemName:)` alone, so no image is looked up by name in the bundle
+        names = (frozenset(), {}, frozenset({"f", "sample"}))
+        for body in ('Image("Brand")', "Image(sample)", 'Image("chevron")', "Image.init(sample)", '`Image`("x")',
+                     "(Image)(sample)", 'Image(uiImage: sample)', 'Image(decorative: "x")'):
+            with self.subTest(body=body):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
+                                                              f"import SwiftUI\nfunc f() {{ let v = {body} }}\n", names)
+                self.assertIn("outside the closed list: Image ", "\n".join(found) + " ", found)
+        kept = 'import SwiftUI\nfunc f() { let v = Image(systemName: "chevron.forward") }\n'
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift", kept, names)
+                          if ": Image " in p + " "])
+
+    def test_the_private_fields_menu_form_alone_names_a_selector(self):
+        # R2 on #262 (N1): the exact override, in StarKit.swift, once; every other form or place still fails.
+        kit = common.read_text(common.ROOT / privacy_gate.SWIFT_PRIVATE_MENU_FILE)
+        self.assertEqual(1, kit.count(privacy_gate.SWIFT_PRIVATE_MENU))
+        self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_PRIVATE_MENU_FILE, kit))
+        form = privacy_gate.SWIFT_PRIVATE_MENU
+        head = "import UIKit\nfinal class StarPrivateField: UITextField {\n"
+        for r, body in (("iosApp/StarApp/ShellView.swift", form),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form.replace("selectAll(_:)", "copy(_:)")),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form.replace("paste(_:)) ||", "paste(_:)) || true ||")),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form + form)):
+            with self.subTest(r=r, body=body[-60:]):
+                found = "\n".join(privacy_gate.swift_problems(r, head + body + "}\n"))
+                self.assertIn("Selector", found)
+        self.assertEqual([], [p for p in privacy_gate.swift_problems(privacy_gate.SWIFT_PRIVATE_MENU_FILE, head + form + "}\n")
+                              if "Selector" in p or "selector" in p])
+
+    def test_the_private_field_has_no_drag_or_writing_tools(self):
+        # R2 P1: the field shuts an iPad's text drag and iOS 18's Writing Tools, and is the private subclass (P4)
+        kit = common.read_text(common.ROOT / palette_gate.SWIFT_KIT)
+        make = kit[kit.index("    func makeUIView(context: Context) -> UITextField {"):kit.index("    func updateUIView(")]
+        self.assertIn("let field = StarPrivateField()", make)
+        self.assertIn("field.textDragInteraction?.isEnabled = false", make)
+        self.assertIn("if #available(iOS 18, *) {\n            field.writingToolsBehavior = .none\n        }", make)
+        for name in ("textDragInteraction", "writingToolsBehavior"):
+            self.assertIn(name, privacy_gate.SWIFT_ALLOWED_API)
+
+    def test_layout_is_by_leading_and_trailing_only(self):
+        sides = ("left", "right", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftAnchor", "rightAnchor")
+        for name in sides:
+            with self.subTest(name=name):
+                self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+                found = privacy_gate.swift_allowlist_problems(
+                    "iosApp/StarApp/X.swift", f"import SwiftUI\nlet v = Text(\"a\").frame(alignment: .{name})\n",
+                    (frozenset(), {}, frozenset({"v"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+        self.assertIn("leading", privacy_gate.SWIFT_ALLOWED_API)
+
+    def test_the_kit_reaches_no_store_link_or_network(self):
+        kit = common.read_text(common.ROOT / palette_gate.SWIFT_KIT)
+        self.assertEqual([], privacy_gate.swift_problems(palette_gate.SWIFT_KIT, kit))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(palette_gate.SWIFT_KIT, kit))
+        for name in ("UIPasteboard", "openURL", "Link", "UserDefaults", "URLSession"):
+            self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
