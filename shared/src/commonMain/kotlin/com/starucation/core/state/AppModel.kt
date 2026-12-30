@@ -299,7 +299,12 @@ class AppModel(
         scope.launch { render(if (code == null) f.fetchSetupKey() else f.confirmSetup(code)) }
     }
 
-    fun codesKept() { flow?.let { render(it.codesKept()) } }
+    /** The recovery codes are kept; refused on any other screen (D-317). */
+    fun codesKept() {
+        val f = flow ?: return
+        if (screen.value !is Screen.RecoveryCodes) return
+        render(f.codesKept())
+    }
 
     /** The new password for a temporary one; refused on any other screen (D-315). */
     fun submitNewPassword(password: String) {
