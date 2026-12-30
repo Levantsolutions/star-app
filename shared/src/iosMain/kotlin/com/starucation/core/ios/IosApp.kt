@@ -1,11 +1,17 @@
 package com.starucation.core.ios
 
 import com.starucation.core.demo.DemoProgressStore
+import com.starucation.core.demo.DemoRoleRow
+import com.starucation.core.demo.DemoSchoolRow
+import com.starucation.core.demo.pickerRoles
+import com.starucation.core.demo.pickerSchool
+import com.starucation.core.demo.pickerSchools
 import com.starucation.core.offline.StoreThread
 import com.starucation.core.platform.parseIsoInstantMillis
 import com.starucation.core.platform.schoolClockAt
 import com.starucation.core.state.AppModel
 import com.starucation.core.state.AppPlatform
+import com.starucation.core.state.Screen
 import com.starucation.core.state.ScreenKind
 import com.starucation.core.state.kind
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +49,17 @@ class IosApp(
     )
 
     fun screenKind(): ScreenKind = model.screen.value.kind()
+
+    /** The demo picker's school when it is on a school's role step, else null (I9b1, D-346). */
+    fun pickerSchoolId(): String? = (model.screen.value as? Screen.DemoPicker)?.schoolId
+
+    /** The picker's rows, from the dataset; empty when this build offers no demo. */
+    fun demoSchools(): List<DemoSchoolRow> = if (model.demoEnabled) model.demoDataset().pickerSchools() else emptyList()
+
+    fun demoRoles(schoolId: String): List<DemoRoleRow> =
+        if (model.demoEnabled) model.demoDataset().pickerRoles(schoolId) else emptyList()
+
+    fun demoSchool(schoolId: String): DemoSchoolRow? = if (model.demoEnabled) model.demoDataset().pickerSchool(schoolId) else null
 
     /** Each screen the model moves to, on the main thread, until the returned [Watch] is cancelled. */
     fun watchScreen(onEach: (ScreenKind) -> Unit): Watch = watch(model.screen) { onEach(it.kind()) }

@@ -1,0 +1,144 @@
+import StarCore
+import SwiftUI
+
+/// "Explore a demo school" (I9b1, D-346): Android's `DemoPickerContent` (Demo.kt:62-90). The school list, or the role
+/// step of one school: every role with its demo persona, and Reset demo. The school list is in the app's language;
+/// the role step is in the school's (D-107, Android's `InLanguage`), laid out in that language's direction with its
+/// font. Demo data only: no email, password, profile or account screen (owner decision).
+struct StarDemoPicker: View {
+    let app: IosApp
+    /// The school whose role step shows, or nil for the school list.
+    let chosenSchool: String?
+    @State private var wasReset = false
+
+    /// Explicit, so the shell's file can build it (memberwise labels are this file's alone, D-341).
+    init(app: IosApp, chosenSchool: String?) {
+        self.app = app
+        self.chosenSchool = chosenSchool
+    }
+
+    var body: some View {
+        let core: IosApp = app
+        let shown: StarLanguage? = StarDemoPicker.shownLanguage(core, chosenSchool)
+        StarDemoPickerPage(app: core, chosenSchool: chosenSchool, shown: shown, wasReset: $wasReset)
+            .modifier(StarShownLanguage(shown: shown))
+    }
+
+    /// The role step's language: its school's, when the catalogue has it; the school list keeps the app's (nil).
+    static func shownLanguage(_ core: IosApp, _ school: String?) -> StarLanguage? {
+        guard let picked = school, let row = core.demoSchool(schoolId: picked) else { return nil }
+        return StarLanguage.school(row.languageTag)
+    }
+}
+
+/// The picker's page in its shown language (Android's FormScreen: Back, the title, then the content).
+struct StarDemoPickerPage: View {
+    let app: IosApp
+    let chosenSchool: String?
+    let shown: StarLanguage?
+    @Binding var wasReset: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var region
+
+    var body: some View {
+        let core: IosApp = app
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let colors: StarColorSet = look.colors
+        let words: StarLanguage? = shown
+        ScrollView {
+            VStack(alignment: .leading, spacing: StarSpace.lg) {
+                StarQuietButton(words: StarWords.phrase(StarWordKey.cdBack, shown: words)) {
+                    if chosenSchool == nil {
+                        core.model.endDemo()
+                    } else {
+                        core.model.openDemo(schoolId: nil)
+                    }
+                }
+                StarText(words: StarWords.phrase(chosenSchool == nil ? StarWordKey.demoChooseSchool : StarWordKey.demoChooseRole,
+                                                 shown: words),
+                         which: StarTextRole.headlineSmall, paint: colors.ink, look: look)
+                    .accessibilityAddTraits(.isHeader)
+                StarNotice(words: StarWords.phrase(StarWordKey.demoIntro, shown: words), tone: StarTone.info)
+                if let picked = chosenSchool {
+                    StarDemoRoleStep(app: core, chosenSchool: picked, shown: words, wasReset: $wasReset)
+                } else {
+                    ForEach(core.demoSchools(), id: \.id) { school in
+                        StarListRow(title: school.name, eyebrow: StarWords.phrase(StarWordKey.demoBadge, shown: words)) {
+                            core.model.openDemo(schoolId: school.id)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, StarSpace.lg)
+            .padding(.bottom, StarSpace.xl)
+        }
+        .background(colors.canvas.ignoresSafeArea())
+    }
+}
+
+/// One school's role step: its name, each role with its persona, and Reset demo (Demo.kt:80-88).
+struct StarDemoRoleStep: View {
+    let app: IosApp
+    let chosenSchool: String
+    let shown: StarLanguage?
+    @Binding var wasReset: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.locale) private var region
+
+    var body: some View {
+        let core: IosApp = app
+        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let colors: StarColorSet = look.colors
+        let words: StarLanguage? = shown
+        if let school = core.demoSchool(schoolId: chosenSchool) {
+            StarText(words: school.name, which: StarTextRole.titleMedium, paint: colors.ink, look: look, ownDirection: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+        ForEach(core.demoRoles(schoolId: chosenSchool), id: \.personaId) { row in
+            if let key = StarDemoRoleStep.roleKey(row.role) {
+                StarListRow(title: StarWords.phrase(key, shown: words), detail: row.name) {
+                    core.model.startDemo(personaId: row.personaId)
+                }
+            }
+        }
+        if wasReset {
+            StarNotice(words: StarWords.phrase(StarWordKey.demoResetDone, shown: words), tone: StarTone.success)
+        }
+        StarQuietButton(words: StarWords.phrase(StarWordKey.demoReset, shown: words)) {
+            core.model.resetDemoProgress()
+            wasReset = true
+        }
+    }
+
+    /// A role's name in the catalogue (Android's `roleName`, Demo.kt:160-170); a role the app does not know shows no row.
+    static func roleKey(_ who: Role) -> StarWordKey? {
+        switch who {
+        case Role.principal: return StarWordKey.rolePrincipal
+        case Role.vicePrincipal: return StarWordKey.roleVicePrincipal
+        case Role.board: return StarWordKey.roleBoard
+        case Role.staff: return StarWordKey.roleStaff
+        case Role.teacher: return StarWordKey.roleTeacher
+        case Role.guardian: return StarWordKey.roleGuardian
+        case Role.student: return StarWordKey.roleStudent
+        default: return nil
+        }
+    }
+}
+
+/// A part of the app shown in another language than the app's (Android's `InLanguage`, Language.kt:85-100): its
+/// locale, so the type scale takes that language's face (Arabic's, StarLook), and its direction (Arabic right to
+/// left). Nil leaves the app's own.
+struct StarShownLanguage: ViewModifier {
+    let shown: StarLanguage?
+
+    func body(content: Content) -> some View {
+        if let spoken = shown {
+            content
+                .environment(\.locale, Locale(identifier: spoken.rawValue))
+                .environment(\.layoutDirection, spoken == StarLanguage.arabic ? .rightToLeft : .leftToRight)
+        } else {
+            content
+        }
+    }
+}
