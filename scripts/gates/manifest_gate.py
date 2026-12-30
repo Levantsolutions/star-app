@@ -538,13 +538,15 @@ XCODE_KEYS = {
     "XCBuildConfiguration": {"isa", "buildSettings", "name"},
     "XCConfigurationList": {"isa", "buildConfigurations", "defaultConfigurationIsVisible", "defaultConfigurationName"},
 }
-XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle", "file", "text"}
+XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle", "file", "text",
+                    "text.json.xcstrings"}  # D-342: the wording catalogue
 XCODE_SOURCE_TREES = {"<group>", "BUILT_PRODUCTS_DIR", "SOURCE_ROOT"}
 # D-340 (I7a): the app bundles the three fonts the Android app bundles, from the same files, with their licences, so
 # the repository holds one copy (the "Import fonts" workflow writes it). Each is a file reference from the project's
 # folder (SOURCE_ROOT, iosApp/) whose path is exactly "../" and one of these, built by the app's Resources phase only;
 # the app builds all seven, so a font never ships without its licence. No other path leaves iosApp/, and no other
 # file reference has the SOURCE_ROOT tree. A font is typed "file" and a licence "text", as Xcode types them.
+IOS_CATALOGUE = "iosApp/StarApp/Localizable.xcstrings"  # D-342: the app's resources alone, never the tests'
 XCODE_SHARED_RESOURCES = (
     "androidApp/src/main/assets/fonts/plus_jakarta_sans.ttf",
     "androidApp/src/main/assets/fonts/nunito.ttf",
@@ -787,6 +789,7 @@ XCODE_TEST_PLAN_PINNED = {'configurations': [{'id': '5A0E4A1C-0001-4E00-8000-000
 # plan and ci.sh (D-304). Any other (a .plist, .entitlements, .xcconfig, .xcprivacy, a script, a workspace, a package
 # manifest) waits for a decision that gives it rules.
 IOS_FILES = re.compile(r"iosApp/StarApp(?:Tests)?/(?:[\w-]+/)*[\w-]+\.swift|iosApp/StarApp/(?:en|ar)\.lproj/InfoPlist\.strings|"
+                       r"iosApp/StarApp/Localizable\.xcstrings|"  # D-342: the wording catalogue, generated
                        r"iosApp/StarApp\.xcodeproj/project\.pbxproj|"
                        r"iosApp/StarApp\.xcodeproj/xcshareddata/xcschemes/StarApp\.xcscheme|iosApp/StarApp\.xctestplan|iosApp/ci\.sh")
 # Anywhere else in the repository: Apple's package, property-list, signing, project, scheme, test-plan and strings kinds.
@@ -900,6 +903,7 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
         want_type = ("sourcecode.swift" if path_.endswith(".swift") else "text.plist.strings" if path_.endswith(".strings")
                      else "wrapper.application" if path_.endswith(".app") else "wrapper.cfbundle" if path_.endswith(".xctest")
                      else "file" if path_.endswith(".ttf") else "text" if path_.endswith(".txt")
+                     else "text.json.xcstrings" if path_.endswith(".xcstrings")
                      else None)
         if types != [want_type]:
             out.append(f"{label}: {oid} ({path_}) has the type {types}, not its name's ({want_type})")
@@ -940,7 +944,8 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
             for where in built(phase):
                 ok = isinstance(where, str) and where.startswith(folder) and (
                     kind_ == "PBXSourcesBuildPhase" and where.endswith(".swift")
-                    or kind_ == "PBXResourcesBuildPhase" and where.endswith(".strings"))
+                    or kind_ == "PBXResourcesBuildPhase" and where.endswith(".strings")
+                    or target == APP_TARGET and kind_ == "PBXResourcesBuildPhase" and where == IOS_CATALOGUE)
                 if target == APP_TARGET and kind_ == "PBXResourcesBuildPhase" and where in XCODE_SHARED_RESOURCES:
                     ok = True  # D-340: a shared font or licence, into the app's bundle only
                     shared_built.append(where)

@@ -32,16 +32,30 @@ struct StarLook {
 }
 
 /// Text in one role of the type scale, with Android's letter spacing and line height (the gap the font's own line
-/// leaves to Android's line height is added between lines).
+/// leaves to Android's line height is added between lines, and grows with Dynamic Type).
 struct StarText: View {
     let words: String
     let which: StarTextRole
     let paint: Color
     let look: StarLook
     /// Text a person wrote (a title, a message, a name): it takes its own direction, not the screen's (R2 M2).
-    var ownDirection = false
+    let ownDirection: Bool
     @Environment(\.layoutDirection) var layout
     @Environment(\.multilineTextAlignment) var aligned
+    /// 1 at the default text size, growing with Dynamic Type along this role's own text style, so the gap between lines
+    /// grows as the text does (R2 on #262; the I7c review's L2).
+    @ScaledMetric var scale: CGFloat
+
+    init(words: String, which: StarTextRole, paint: Color, look: StarLook, ownDirection: Bool = false) {
+        self.words = words
+        self.which = which
+        self.paint = paint
+        self.look = look
+        self.ownDirection = ownDirection
+        let here: StarLook = look
+        let style: StarTextStyle = here.style(which)
+        _scale = ScaledMetric(wrappedValue: 1, relativeTo: style.scalesWith)
+    }
 
     var body: some View {
         let here: StarLook = look
@@ -51,7 +65,7 @@ struct StarText: View {
         Text(shown)
             .font(style.starFont)
             .tracking(style.letterSpacing)
-            .lineSpacing(max(0, style.rowHeight - (UIFont(name: style.fontName, size: style.pointSize)?.lineHeight ?? style.pointSize)))
+            .lineSpacing(max(0, style.rowHeight - StarFonts.naturalLine(style.fontName, points: style.pointSize)) * scale)
             .foregroundColor(paint)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(ownDirection ? .leading : aligned)  // a centred label stays centred
@@ -399,6 +413,7 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
             restoring = true
             field.text = ""
             field.insertText(kept)
+            field.undoManager?.removeAllActions()  // R2's Q2: no undo step holds the password
             restoring = false
             entry.wrappedValue = kept
         }

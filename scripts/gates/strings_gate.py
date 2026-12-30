@@ -16,6 +16,7 @@
 """
 import bisect
 import re
+import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
@@ -181,6 +182,20 @@ def hard_coded_lines(text: str) -> list[int]:
     return sorted(lines)
 
 
+IOS_CATALOGUE_GENERATOR = ROOT / "scripts/strings/generate_ios_strings.py"
+
+
+def ios_catalogue_problems() -> list[str]:
+    """D-342: the generator's --check, so the iOS catalogue and the Android XML never disagree (a stale catalogue, a
+    key in one only, an Arabic plural without its six forms or a stray % all fail)."""
+    import subprocess
+    run = subprocess.run([sys.executable, "-I", str(IOS_CATALOGUE_GENERATOR), "--check"], capture_output=True, text=True)
+    if run.returncode != 0:
+        why = run.stdout.strip() or (run.stderr.strip().splitlines() or ["the generator failed"])[-1]
+        return [f"iOS wording catalogue: {why} (D-342)"]
+    return []
+
+
 def main() -> None:
     problems: list[str] = []
     allowed_same = {}
@@ -243,6 +258,8 @@ def main() -> None:
             for word, why in forbidden_arabic(text if shown == text else text + "\n" + shown):
                 problems.append(f"{r}: contains {word} ({why})")
 
+    # D-342: the iOS wording catalogue is the generator's output from these XML files, byte for byte.
+    problems += ios_catalogue_problems()
     finish("Strings gate", problems)
 
 
