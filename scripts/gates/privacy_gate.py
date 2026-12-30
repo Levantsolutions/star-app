@@ -1213,7 +1213,7 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp"})
-SWIFT_APP_MEMBERS = frozenset({"body", "sample"})
+SWIFT_APP_MEMBERS = {"ShellView": frozenset({"body", "sample"}), "StarApp": frozenset({"body"})}  # by type (W1)
 SWIFT_APP_LOCALS = frozenset()
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1223,6 +1223,23 @@ SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # (`Text(...).userActivity` fails).
 SWIFT_APP_TYPE_NAME = re.compile(r"(?:Star|Shell)\w*")
 SWIFT_APP_VALUE_NAME = re.compile(r"[a-z_]\w*")
+# #257 review (W1): a member is its own type's, so `self.` and a typed local reach only that type's members; and the
+# app never declares a member named like a SwiftUI view modifier or one of the API types' members it could be confused
+# with (`userActivity`, Handoff), but for the protocol requirements it must declare.
+SWIFT_REQUIRED_MEMBERS = frozenset({"body"})
+SWIFT_UI_MEMBER_NAMES = frozenset("""
+    accessibilityAction accessibilityHidden accessibilityLabel accessibilityValue alert allowsHitTesting animation
+    background blur border buttonStyle clipShape clipped contextMenu cornerRadius disabled environment
+    environmentObject fileExporter fileImporter fileMover focused font foregroundColor foregroundStyle frame gesture
+    handlesExternalEvents help hidden id ignoresSafeArea keyboardShortcut labelStyle layoutPriority lineLimit
+    listStyle mask navigationTitle offset onAppear onChange onContinueUserActivity onDisappear onDrag onDrop
+    onHover onLongPressGesture onOpenURL onReceive onSubmit onTapGesture opacity overlay padding photosPicker
+    position preference privacySensitive redacted refreshable rotationEffect safeAreaInset scaleEffect searchable
+    sensoryFeedback shadow sheet shareLink submitLabel swipeActions tag task textContentType textSelection tint
+    toolbar transition userActivity widgetURL zIndex
+    dropDestination pasteDestination importsItemProviders exportsItemProviders onCopyCommand onCutCommand
+    onPasteCommand copyable cuttable draggable
+""".split())  # #258 review (X1): a declared member does not hide SwiftUI's own, so `self.dropDestination` reaches View's
 # A declared name in Apple's own naming (UIDevice, NSString, CLLocation): the SDK's, so the app never declares one.
 SWIFT_SDK_STYLE = re.compile(r"(?:UI|NS|CF|CG|CA|CI|AV|CL|MK|UN|WK|SK|SF|LA|PH|CN|EK|HK|GK|SC|XC|OS|MT|NW)[A-Z]\w*|os_\w*|dispatch_\w*")
 SWIFT_NAME = re.compile(r"(?<!\w)([@#$]?)(`?)([A-Za-z_]\w*)")
@@ -1232,13 +1249,14 @@ _SWIFT_WORD = re.compile(r"`?([A-Za-z_]\w*)`?")
 
 def _swift_scopes(code: str) -> list:
     """For each position of [code] (strings and comments blanked), whether its innermost brace is a type's body:
-    a list of (open, close, is_type) spans."""
+    a list of (open, close, type) spans, type the type's (or the extended type's) name, or "" for another brace."""
     spans, stack = [], []
     for i, c in enumerate(code):
         if c == "{":
             head_start = max(code.rfind(x, 0, i) for x in ";{}\n") + 1
             head = code[head_start:i]
-            is_type = bool(re.search(rf"\b(?:{_SWIFT_TYPE_WORDS})\b", head)) and not re.search(r"\b(?:func|init|var|let|subscript)\b|=", head)
+            named = re.search(rf"\b(?:{_SWIFT_TYPE_WORDS})\s+`?([A-Za-z_]\w*)", head)
+            is_type = named.group(1) if named and not re.search(r"\b(?:func|init|var|let|subscript)\b|=", head) else ""
             stack.append((i, is_type))
         elif c == "}" and stack:
             start, is_type = stack.pop()
@@ -1254,6 +1272,57 @@ def _swift_in_type(spans: list, at: int):
         if start < at <= end and (inner is None or start > inner[0]):
             inner = (start, is_type)
     return None if inner is None else inner[1]
+
+
+def _swift_owner(spans: list, at: int) -> str | None:
+    """The type whose body most closely encloses [at] (W1), or None."""
+    inner = None
+    for start, end, owner in spans:
+        if owner and start < at <= end and (inner is None or start > inner[0]):
+            inner = (start, owner)
+    return None if inner is None else inner[1]
+
+
+def _swift_local_type(code: str, spans: list, declarations: list, name: str, at: int) -> str | None:
+    """The app type a local [name] holds where it is used at [at] (#258 review X2): its nearest declaration before
+    [at] in a scope that encloses [at], read as `let|var name: T` or `let|var name = T(...)` ending the statement.
+    Any other form (a closure's or a function's parameter, `guard let`, a tuple, a ternary, `T(...).member`), or no
+    such declaration, is None: the reader cannot tell, so the member fails closed."""
+    def scope(pos: int):
+        inner = None
+        for start, end, _ in spans:
+            if start < pos <= end and (inner is None or start > inner[0]):
+                inner = (start, end)
+        return inner
+    best = None
+    for n, kind, pos in declarations:
+        if n != name or kind != "local" or pos >= at:
+            continue
+        where = scope(pos)
+        if where is not None and not (where[0] < at <= where[1]):
+            continue
+        if best is None or pos > best:
+            best = pos
+    if best is None:
+        return None
+    head = code[max(code.rfind("\n", 0, best), max(code.rfind(c, 0, best) for c in "{(;,")) + 1:best]
+    if not re.fullmatch(r"\s*(?:let|var)\s+`?", head):
+        return None  # a parameter, a pattern or a tuple: not a plain declaration
+    rest = code[best + len(name):].lstrip("`")
+    typed = re.match(r"\s*:\s*`?([A-Za-z_]\w*)`?\s*(?:=|[;\n}])", rest)
+    if typed:
+        return typed.group(1)
+    made = re.match(r"\s*=\s*`?([A-Za-z_]\w*)`?\s*\(", rest)
+    if not made:
+        return None
+    depth, j = 0, made.end() - 1
+    while j < len(rest):
+        depth += {"(": 1, ")": -1}.get(rest[j], 0)
+        if depth == 0:
+            break
+        j += 1
+    after = rest[j + 1:]
+    return made.group(1) if re.match(r"[ \t]*(?:[;\n}]|$)", after) else None
 
 
 def _swift_top_commas(code: str, start: int, stops: str) -> list:
@@ -1379,7 +1448,10 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
     a keyword; `$name` is the name. After a `.`, an app name passes only as a member; after a module, only an API
     name. Text takes only a literal, `verbatim:` or a name (a String value)."""
     types, members, locals_ = names
+    if not isinstance(members, dict):  # a set: the same members for every listed type (the tests' short form)
+        members = {t: frozenset(members) for t in types}
     code = swift_code_text(source)
+    spans = _swift_scopes(code)
     out = []
 
     def report(at: int, text: str) -> None:
@@ -1389,7 +1461,8 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
     declared_types = {code[m.start(1):m.end(1)] for m in re.finditer(
         r"(?<![\w.])(?:struct|class|enum|actor|protocol|typealias|associatedtype)\s+`?([A-Za-z_]\w*)", code)}
     for name, kind, at in declarations:
-        held = {"type": types, "member": members, "local": locals_}[kind]
+        owner = _swift_owner(spans, at) if kind == "member" else None
+        held = {"type": types, "member": members.get(owner, frozenset()), "local": locals_}[kind]
         if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
                 or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
             report(at, f"the app declares {name}, a name of the SDK's or Swift's own, so its uses could not be told "
@@ -1397,6 +1470,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         elif name not in held:
             report(at, f"a name the app declares that its closed list does not hold: {name} (a {kind}; a decision "
                        f"adds it to SWIFT_APP_NAMES, D-319)")
+        elif kind == "member" and name in SWIFT_UI_MEMBER_NAMES and name not in SWIFT_REQUIRED_MEMBERS:
+            report(at, f"the app declares a member {name}, a SwiftUI view modifier's name, so its uses could not be "
+                       f"told apart (#257 review W1, D-319)")
         elif kind != "type" and not SWIFT_APP_VALUE_NAME.fullmatch(name) and name not in declared_types:
             report(at, f"the app declares {name} as a {kind}; a member or local starts with a lower-case letter, so "
                        f"it is never an SDK type's name (#257 delta review U1, D-319)")
@@ -1431,10 +1507,17 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                     j -= 1
                 receiver = re.search(r"(?<![\w$.])`?([A-Za-z_]\w*)`?\s*$", close[:max(j, 0)])
                 receiver = receiver if receiver and receiver.group(1) in types else None
-            ok = name in members and bool(receiver) and (receiver.group(1) == "self" or receiver.group(1) in types
-                                                          or receiver.group(1) in locals_)
+            owner = None  # W1: the receiver's own type, whose members alone pass
+            if receiver and receiver.group(1) == "self":
+                owner = _swift_owner(spans, m.start())
+            elif receiver and receiver.group(1) in types:
+                owner = receiver.group(1)
+            elif receiver and receiver.group(1) in locals_:
+                owner = _swift_local_type(code, spans, declarations, receiver.group(1), m.start())
+            ok = bool(owner) and owner in types and name in members.get(owner, frozenset())
         else:
-            ok = name in types or name in members or name in locals_
+            here = _swift_owner(spans, m.start())
+            ok = name in types or name in locals_ or name in members.get(here, frozenset())
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")

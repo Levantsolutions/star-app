@@ -2,6 +2,7 @@
 import unittest
 
 import palette_gate as gate
+from timing import least_time  # D-320: the shared timing helper, its tries spaced
 
 
 def found(text: str, suffix: str = ".kt") -> list[int]:
@@ -123,11 +124,10 @@ class PaletteGateTest(unittest.TestCase):
         self.assertEqual([], found(src))
 
     def test_a_long_number_is_read_in_linear_time(self):
-        import time
-        start = time.time()
-        for _ in range(20):
-            found("val x = Color(" + "1" * 1990 + "x)\n")
-        self.assertLess(time.time() - start, 2.0, "one way to read each number: no backtracking (D-211 review)")
+        def run():
+            for _ in range(20):
+                found("val x = Color(" + "1" * 1990 + "x)\n")
+        self.assertLess(least_time(run, 2.0), 2.0, "one way to read each number: no backtracking (D-211 review)")
 
     def test_line_numbers_hold_after_a_block_comment(self):
         self.assertEqual([4], found("/*\n two\n three */\nval c = Color.Blue\n"))
@@ -157,12 +157,11 @@ class PaletteGateTest(unittest.TestCase):
                 self.assertEqual(lines, found(src, ".swift"))
 
     def test_the_swift_reading_is_linear_in_runs_of_hashes(self):
-        import time
-        start = time.time()
-        gate.swift_comments_blanked("#" * 40000 + "\n")
-        gate.swift_comments_blanked("#" * 150000 + '"' + "x" * 150000 + "\n")  # a raw string with many #: built once
-        gate.swift_comments_blanked("#" * 150000 + "/" + "x" * 150000 + "\n")  # and a regex literal
-        self.assertLess(time.time() - start, 1.0, "a run of # is taken whole (D-213 re-verifier)")
+        def run():
+            gate.swift_comments_blanked("#" * 40000 + "\n")
+            gate.swift_comments_blanked("#" * 150000 + '"' + "x" * 150000 + "\n")  # a raw string with many #: built once
+            gate.swift_comments_blanked("#" * 150000 + "/" + "x" * 150000 + "\n")  # and a regex literal
+        self.assertLess(least_time(run, 1.0), 1.0, "a run of # is taken whole (D-213 re-verifier)")
 
     def test_swift_comments_are_blanked_by_the_reading(self):
         src = "let a = 1 // Color.red\n/* x /* Color.red */ y */\nlet b = 2\n"

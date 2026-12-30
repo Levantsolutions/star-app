@@ -5,24 +5,12 @@ import pathlib
 import random
 import sys
 import tempfile
-import time
 import unittest
 
 import child_safety_gate as gate
 
 
-def least_time(run, bound: float = 1.5, tries: int = 5) -> float:
-    """The least of up to [tries] wall-clock timings of [run], stopping at the first under [bound]: the same verdict as
-    the best of them, as a busy machine can slow one timing (D-274, item 5); the inputs and bounds are unchanged.
-    D-275: five tries, as a slow spell of the host once outlasted three (main's code took as long)."""
-    best = float("inf")
-    for _ in range(tries):
-        began = time.monotonic()
-        run()
-        best = min(best, time.monotonic() - began)
-        if best < bound:
-            break
-    return best
+from timing import least_time  # D-274 (item 5), D-275; D-320: one helper for every timing, its tries spaced
 
 PLANTED_SOURCE = '''
 package com.starucation.app
@@ -443,9 +431,7 @@ class ChildSafetyGateTest(unittest.TestCase):
                     "import a.b.*\n", "import a.`fun`.B as `C`\n"):
             with self.subTest(src=src):
                 self.assertEqual([], gate.check_source(src))
-        start = time.monotonic()
-        gate.HEADER_LINE.fullmatch("import a" + " " * 64000 + "x")
-        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertLess(least_time(lambda: gate.HEADER_LINE.fullmatch("import a" + " " * 64000 + "x"), 1.0), 1.0)
         # B4: a space between a sink's name and its parenthesis hides no call.
         for src in ('Log.d ("roster", child.name)\n', 'print (child.name + "\\n")\n', "println (child.name)\n",
                     "val f = File (dir, child.name)\n", "val f = java.io.File (dir, child.name)\n",
@@ -1105,12 +1091,9 @@ class D247Test(unittest.TestCase):
         appended = "val u = " + " + ".join(f'"&k{i}=" + v{i}Id' for i in range(500)) + "\n"
         separate = "val u = " + " + ".join(f'"&k{i}=$v{i}Id"' for i in range(5000)) + "\n"
         for src, bound in ((appended, 1.0), (separate, 3.0)):  # main took about 21 s for the first
-            start = time.monotonic()
-            self.assertEqual([], gate.check_source(src))
-            self.assertLess(time.monotonic() - start, bound)
-        start = time.monotonic()
+            self.assertLess(least_time(lambda: self.assertEqual([], gate.check_source(src)), bound), bound)
+        self.assertLess(least_time(lambda: gate.check_source(appended.replace("v499Id", "child.name")), 1.0), 1.0)
         found = gate.check_source(appended.replace("v499Id", "child.name"))
-        self.assertLess(time.monotonic() - start, 1.0)
         self.assertEqual(1, len(found))
 
     def test_10_a_plus_with_no_blanks_splits_text(self):
@@ -1228,10 +1211,7 @@ class D247ReviewTest(unittest.TestCase):
 
     def test_l1_long_chains_and_unclosed_calls_read_in_time(self):
         for src in ("val x = " + "a . " * 8000 + "\n", "val f = File(dir,\n" * 2000, 'val x = "' + "\\${" * 8000 + '"\n'):
-            start = time.monotonic()
-            gate.check_source(src)
-            gate.exception_problems(src)
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: (gate.check_source(src), gate.exception_problems(src)), 2.0), 2.0)
         # A long qualifier is still read whole.
         self.assertEqual([1], self.lines("throw " + "a . " * 50 + 'IOException("x ${child.name}")\n'))
         self.assertEqual([], self.lines("throw " + "a . " * 50 + 'Problem . Error("x ${child.name}")\n'.replace("Problem . ", "Problem.")))
@@ -1557,9 +1537,8 @@ class D271Test(unittest.TestCase):
     def test_nested_cut_calls_are_bounded(self):
         for n in (1000, 3000):
             src = "val f = " + "File(\n" * n + "x" + ")" * n + "\n"
-            start = time.time()
+            self.assertLess(least_time(lambda: gate.check_source(src), 5), 5, n)
             found = gate.check_source(src)
-            self.assertLess(time.time() - start, 5, n)
             self.assertTrue(any("too long to read" in p for _, _, p in found))
         src = "val f = File(\n    dir, " + '"' + "a" * 1200 + '")\n'  # long but under the bound: read as before
         self.assertEqual([], self.lines(src), self.found(src))
@@ -1580,9 +1559,7 @@ class D271Test(unittest.TestCase):
                 self.assertEqual([], self.lines(src), self.found(src))
         self.assertIn(1, self.lines("val t = Files.\n    createTempFile(child.name, \".x\")\n"))
         # Linear: a long spaced chain before a sink is read once (a pattern with the qualifier in it took 44 s here).
-        start = time.time()
-        self.assertEqual([1], self.lines("val x = " + "a . " * 20000 + "File(dir, child.name)\n"))
-        self.assertLess(time.time() - start, 5)
+        self.assertLess(least_time(lambda: self.assertEqual([1], self.lines("val x = " + "a . " * 20000 + "File(dir, child.name)\n")), 5), 5)
 
     def test_review_round_1(self):
         # H1: a folder-named value is never a one-argument file's last part.
@@ -1605,9 +1582,7 @@ class D271Test(unittest.TestCase):
         for src in ("val x = " + "a." * 20000 + "Message(1)\n", "val x = " + "a\n." * 10000 + "Message(1)\n",
                     ('String.format("?a=%s",\n' * 174 + ")" * 174 + "\n") * 2):
             with self.subTest(n=len(src)):
-                start = time.time()
-                gate.check_source(src)
-                self.assertLess(time.time() - start, 5)
+                self.assertLess(least_time(lambda: gate.check_source(src), 5), 5)
 
     def test_reverify_round_1(self):
         for src in ('val f = File("/data/$base/")\n', 'val f = File("$base/")\n', 'val f = File("${base}/")\n',
@@ -1622,10 +1597,8 @@ class D271Test(unittest.TestCase):
         for src in ("val x = " + "s.addMessage(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + ")" * 20000 + "\n",
                     "val x = " + "MessagingStyle.Message(" * 20000 + ")" * 20000 + "\n", "val x = " + "File(" * 20000 + "\n"):
             with self.subTest(n=src[8:20]):
-                start = time.time()
-                found = gate.check_source(src)
-                self.assertLess(time.time() - start, 5)
-                self.assertTrue(found)
+                self.assertLess(least_time(lambda: gate.check_source(src), 5), 5)
+                self.assertTrue(gate.check_source(src))
         self.assertIn("too long to read", " ".join(p for _, _, p in gate.check_source(
             'val f = File(dir, "' + "a" * 1600 + '")\n')))
         self.assertEqual([], self.lines('val f = File(dir, "' + "a" * 1200 + '")\n'))
@@ -1776,9 +1749,7 @@ class D272Test(unittest.TestCase):
                 self.assertFalse(gate.key_at_end(text), text)
         # #220's list (pre-existing): 40k characters of `.format(c.id)` after URL text took 7 s; now linear.
         src = 'val u = "https://x/y?id=$a" + "' + ".format(c.id)" * 3000 + '"\n'
-        began = time.monotonic()
-        gate.check_source(src)
-        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertLess(least_time(lambda: gate.check_source(src), 1.5), 1.5)
 
     def test_the_deprecated_messaging_style_takes_text(self):
         # #220's list: `MessagingStyle(CharSequence)` takes the user's name as text.
@@ -1847,9 +1818,7 @@ class D272Test(unittest.TestCase):
         self.assertEqual(0, gate._outer_parens("((x)"))  # unbalanced: none taken off (a mutant survived without it)
         self.assertEqual(1, gate._outer_parens("(f(x))"))
         self.assertEqual(2, gate._outer_parens('(("a") + ("b"))'.join("()")))
-        began = time.monotonic()
-        gate.literal_text("(" * 20000 + '"."' + ")" * 20000)
-        self.assertLess(time.monotonic() - began, 1.0)
+        self.assertLess(least_time(lambda: gate.literal_text("(" * 20000 + '"."' + ")" * 20000), 1.0), 1.0)
 
     def test_reverify_1_children_and_names(self):
         head = "import java.nio.file.Paths\n"

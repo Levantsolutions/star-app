@@ -3,11 +3,11 @@
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
 import signal
-import time
 import unittest
 
 import ci_gate
 from common import ROOT
+from timing import least_time
 from test_gate_readings import _WorkflowsAt, run_main
 
 IOS = ".github/workflows/ios.yml"
@@ -284,15 +284,15 @@ class TimingTest(unittest.TestCase):
         try:
             for i, body in enumerate(bodies):
                 with self.subTest(i=i):
-                    signal.alarm(5)
-                    start = time.perf_counter()
-                    for rule in (ci_gate.macos_rules, ci_gate.macos_text_rules, ci_gate.pin_rules, ci_gate.ascii_rules,
-                                 ci_gate.runner_rules):
-                        rule(body)
-                    ci_gate.word_rules(ci_gate.runner_rules, body)
-                    ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", body)
-                    signal.alarm(0)
-                    self.assertLess(time.perf_counter() - start, 2.0)
+                    def run():
+                        signal.alarm(5)  # each try under its own 5 s alarm
+                        for rule in (ci_gate.macos_rules, ci_gate.macos_text_rules, ci_gate.pin_rules,
+                                     ci_gate.ascii_rules, ci_gate.runner_rules):
+                            rule(body)
+                        ci_gate.word_rules(ci_gate.runner_rules, body)
+                        ci_gate.ios_file_rules("iosApp/a.xcodeproj/project.pbxproj", body)
+                        signal.alarm(0)
+                    self.assertLess(least_time(run, 2.0), 2.0)  # D-320: the shared helper, its tries spaced
         finally:
             signal.alarm(0)
             signal.signal(signal.SIGALRM, saved)
