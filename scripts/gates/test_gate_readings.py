@@ -4719,3 +4719,24 @@ class D321CoverTest(unittest.TestCase):
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: moved}))))
         twice = app + "\nstruct ShellRoot2 { }\nstruct ShellRoot: View { var body: some View { ShellView() } }\n"
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: twice}))))
+
+    def test_z5_the_cover_cannot_be_shadowed_from_another_file(self):
+        # #259 review (Z5): an extension of ShellRoot, or the cover's types declared elsewhere, could make ShellCover()
+        # inside ShellRoot show the shell.
+        self.assertEqual({"body", "phase"}, set(privacy_gate.SWIFT_APP_MEMBERS["ShellRoot"]))
+        for extra in ("import SwiftUI\nextension ShellRoot { typealias ShellCover = ShellView }\n",
+                      "import SwiftUI\nextension ShellRoot {\n    struct ShellCover: View { var body: some View { ShellView() } }\n}\n",
+                      "import SwiftUI\ntypealias ShellCover = ShellView\n", "import SwiftUI\nstruct ShellRoot { }\n",
+                      "import SwiftUI\nenum StarX { struct ShellView { } }\n", "import SwiftUI\nextension ShellCover { }\n",
+                      "import SwiftUI\nextension StarApp.ShellRoot { }\n", "import SwiftUI\nclass `ShellCover` { }\n"):
+            with self.subTest(extra=extra):
+                files = dict(self.files(), **{"iosApp/StarApp/Other.swift": extra})
+                self.assertRegex("\n".join(manifest_gate.ios_cover_problems(files)), r"(declares Shell\w+ outside|extends Shell\w+)")
+        # ShellView or ShellCover in StarApp.swift, ShellRoot in ShellView.swift: outside their homes.
+        for name, extra in ((manifest_gate.IOS_APP, "\nstruct ShellCover { }\n"), (manifest_gate.IOS_COVER_FILE, "\nstruct ShellRoot { }\n")):
+            with self.subTest(name=name):
+                files = dict(self.files(), **{name: self.files()[name] + extra})
+                self.assertIn("outside", "\n".join(manifest_gate.ios_cover_problems(files)))
+        # Named in a string or a comment, or as another name's part, it is no declaration.
+        files = dict(self.files(), **{"iosApp/StarApp/Other.swift": 'import SwiftUI\n// extension ShellRoot\nlet s = "typealias ShellCover"\nstruct ShellViewModel { }\n'})
+        self.assertEqual([], manifest_gate.ios_cover_problems(files))
