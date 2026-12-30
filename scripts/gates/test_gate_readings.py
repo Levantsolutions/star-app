@@ -4541,24 +4541,24 @@ class D320TimingTest(unittest.TestCase):
     def test_a_slow_spell_passes_and_the_tries_are_spaced(self):
         import timing
         slept, times = [], iter([0.0, 3.0, 3.0, 6.0, 6.0, 6.1])  # two slow tries, then a fast one
-        saved = timing.time.sleep, timing.time.monotonic
-        timing.time.sleep, timing.time.monotonic = slept.append, lambda: next(times)
+        saved = timing.time.sleep, timing.time.process_time
+        timing.time.sleep, timing.time.process_time = slept.append, lambda: next(times)
         try:
             best = least_time(lambda: None, 1.0, pause=0.25)
         finally:
-            timing.time.sleep, timing.time.monotonic = saved
+            timing.time.sleep, timing.time.process_time = saved
         self.assertAlmostEqual(0.1, best)
         self.assertEqual([0.25, 0.5], slept)
 
     def test_slow_every_time_still_fails(self):
         import timing
         clock = iter(x for i in range(5) for x in (10.0 * i, 10.0 * i + 2.0))  # every try 2 s
-        saved = timing.time.sleep, timing.time.monotonic
-        timing.time.sleep, timing.time.monotonic = (lambda _: None), (lambda: next(clock))
+        saved = timing.time.sleep, timing.time.process_time
+        timing.time.sleep, timing.time.process_time = (lambda _: None), (lambda: next(clock))
         try:
             self.assertEqual(2.0, least_time(lambda: None, 1.0))
         finally:
-            timing.time.sleep, timing.time.monotonic = saved
+            timing.time.sleep, timing.time.process_time = saved
 
     def test_the_pause_is_outside_the_timed_span(self):
         # #258 review (X3, N7): the clock moves on during each pause, and no timing includes it.
@@ -4569,24 +4569,24 @@ class D320TimingTest(unittest.TestCase):
         tries = iter([3.0, 2.0, 2.0, 2.0, 2.0])  # #258 review (Y3): the first, unpaused, try is the slow one
         def run():
             now[0] += next(tries)  # every try over the bound, so all five run with their pauses between
-        saved = timing.time.sleep, timing.time.monotonic
-        timing.time.sleep, timing.time.monotonic = sleep, (lambda: now[0])
+        saved = timing.time.sleep, timing.time.process_time
+        timing.time.sleep, timing.time.process_time = sleep, (lambda: now[0])
         try:
             self.assertEqual(2.0, least_time(run, 1.0))
         finally:
-            timing.time.sleep, timing.time.monotonic = saved
+            timing.time.sleep, timing.time.process_time = saved
         self.assertEqual(3.0 + 4 * 2.0 + 0.25 + 0.5 + 0.75 + 1.0, now[0])  # the pauses were taken, and none was timed
 
     def test_it_returns_the_best_try_not_the_last(self):
         # #258 review (X3, N8): slow, faster, slow again: the best of them, not the last.
         import timing
         clock = iter([0.0, 3.0, 3.0, 5.0, 5.0, 7.5, 7.5, 10.4, 10.4, 13.0])  # tries of 3, 2, 2.5, 2.9, 2.6
-        saved = timing.time.sleep, timing.time.monotonic
-        timing.time.sleep, timing.time.monotonic = (lambda _: None), (lambda: next(clock))
+        saved = timing.time.sleep, timing.time.process_time
+        timing.time.sleep, timing.time.process_time = (lambda _: None), (lambda: next(clock))
         try:
             self.assertAlmostEqual(2.0, least_time(lambda: None, 1.0))
         finally:
-            timing.time.sleep, timing.time.monotonic = saved
+            timing.time.sleep, timing.time.process_time = saved
 
     def test_no_test_reads_a_clock_but_through_the_helper(self):
         # #258 review (X4): read as Python, every scripts/gates/test_*.py, new ones too. No test imports time, datetime or
@@ -4661,7 +4661,7 @@ class D320TimingTest(unittest.TestCase):
                          "import time\ntime.perf_counter_ns()", "import time\ntime.thread_time()",
                          "import datetime\ndatetime.datetime.now()", "import timeit\ntimeit.default_timer()",
                          "import time\ntime.monotonic ()", "import time as t\ngetattr(t, 'monotonic')()",
-                         "getattr(__import__('time'), 'monotonic')()", "import timing\ntiming.time.monotonic()",
+                         "getattr(__import__('time'), 'monotonic')()", "import timing\ntiming.time.process_time()",
                          "def f():\n    from datetime import datetime\n    datetime.now()",
                          "import sys\nsys.modules['time'].monotonic()", "import importlib\nimportlib.import_module('time').monotonic()",
                          "from timing import time\ntime.monotonic()", "from timing import time as clock\nclock.monotonic()",

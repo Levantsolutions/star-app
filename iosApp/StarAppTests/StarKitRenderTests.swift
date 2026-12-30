@@ -114,7 +114,9 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertFalse(typing)
         XCTAssertTrue(field.becomeFirstResponder())
         XCTAssertTrue(typing)
-        XCTAssertFalse(field.undoManager?.canUndo ?? false)  // R2's Q2: the restore leaves no undo step
+        // R2's Q2: the restore leaves no undo step; a field with no undo manager fails here rather than passing.
+        let undo = try XCTUnwrap(field.undoManager)
+        XCTAssertFalse(undo.canUndo)
         // Where the typing goes, just before it (R2's probe): the caret at the end of the kept text.
         let picked = try XCTUnwrap(field.selectedTextRange)
         XCTAssertEqual(6, field.offset(from: field.beginningOfDocument, to: picked.start))
