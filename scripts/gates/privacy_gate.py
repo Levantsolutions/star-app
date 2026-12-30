@@ -90,7 +90,8 @@ LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|ipa|dylib|a|o|tbd|swi
                           r"\.((xc)?framework|swiftmodule|bundle)(/|$)", re.I)
 # D-316: code no gate reads fails closed: Objective-C, C, C++, assembly, Metal, JavaScript and TypeScript anywhere, Swift
 # outside iosApp/, and Java in the app's own source (a test set's Java is no app code).
-UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mjs|cjs|ts)$", re.I)
+# PR review: a cinterop .def file (it can carry C after `---`) fails closed until a decision gives it rules.
+UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mjs|cjs|ts|def)$", re.I)
 # D-316: no logging in the iOS app's own Swift (iosApp/ but its tests), read with comments blanked: every name that
 # writes to the system log, the console or a standard stream, as a bare name, so a reference (`let say = print`) is
 # read as a call is. `Swift.print` is read as `print`.
@@ -1054,6 +1055,47 @@ KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
 PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
 
 
+# PR review (the liaison's closed lists): the suppressions the app's Kotlin may name, those the tree uses today. Any other
+# fails, so an INVISIBLE_* or *_ERROR suppression (which opens kotlin.native.internal) never compiles in quietly; each
+# argument must be one plain string from this list (a constant, a template or a join fails), and `Suppress` is only ever
+# an annotation's name with its arguments (an import or typealias of it fails). `external` declarations fail.
+ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "FunctionName", "LongParameterList",
+                                  "NestedBlockDepth", "ReturnCount", "TooGenericExceptionCaught", "UNCHECKED_CAST",
+                                  "UNUSED_VARIABLE"})
+SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
+EXTERNAL = re.compile(r"(?<![\w.$])external(?![\w$])")
+
+
+def suppression_problems(r: str, code: str, plain: str) -> list:
+    """[code]: comments blanked, backticks unwrapped, strings kept; [plain]: the same with strings blanked."""
+    out = []
+    for m in SUPPRESS.finditer(plain):
+        line = plain.count("\n", 0, m.start()) + 1
+        k = m.end()
+        while k < len(plain) and plain[k].isspace():
+            k += 1
+        if k >= len(plain) or plain[k] != "(":
+            out.append(f"{r}:{line}: Suppress named outside an annotation's arguments (D-316)")
+            continue
+        depth, end = 0, k
+        while end < len(plain):
+            depth += {"(": 1, ")": -1}.get(plain[end], 0)
+            if depth == 0:
+                break
+            end += 1
+        args = [a.strip() for a in code[k + 1:end].split(",")]
+        for a in args:
+            if not a:
+                continue
+            name = re.fullmatch(r'"(\w+)"', a)
+            if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
+                out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
+    for m in EXTERNAL.finditer(plain):
+        line = plain.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
+    return out
+
+
 def kotlin_platform_problems(r: str, plain: str) -> list:
     """The app's Kotlin file [r] ([plain]: comments and strings blanked, backticks removed): its package, and every
     platform name it uses against the closed list (D-316, re-verify N1)."""
@@ -1081,7 +1123,8 @@ def swift_problems(r: str, source: str) -> list:
         before = code[line_start:m.start()]
         plain = SWIFT_IMPORT_PLAIN.match(code, m.start())
         lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
-        if not (lead_ok and plain and plain.group(1) in SWIFT_IMPORTS):
+        tests_only = plain and plain.group(1) == "XCTest" and not r.startswith(SWIFT_TESTS)  # PR review: tests only
+        if not (lead_ok and plain and plain.group(1) in SWIFT_IMPORTS) or tests_only:
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
                        f"in its plain form: a module waits for a decision (D-316)")
@@ -1252,7 +1295,7 @@ def main() -> None:
                     if KOTLIN_LOGGING_AS_WRITTEN.search(source) or KOTLIN_LOGGING.search(unwrapped) or NATIVE_LOGGING.search(unwrapped):
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
-                problems += kotlin_platform_problems(r, plain)
+                problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
             for d in NOT_YET:

@@ -3077,7 +3077,7 @@ class D316Round2Test(unittest.TestCase):
                "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
                "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
                "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException",
-               "GCUnsafeCall", "SymbolName", "INVISIBLE_REFERENCE")
+               "GCUnsafeCall", "SymbolName", "CName", "INVISIBLE_REFERENCE")
     IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
     APP = "iosApp/StarApp/X.swift"
 
@@ -3401,3 +3401,81 @@ class D316PrReviewTest(unittest.TestCase):
                 self.assertEqual(1, code, out)
                 code, out = run_main(child_safety_gate, {"shared/src/iosMain/kotlin/X.kt": src})
                 self.assertEqual(1, code, out)
+
+
+class D316PrReviewClosedListsTest(unittest.TestCase):
+    """D-316, the PR review's closed lists: suppressions, `external`, cinterop .def files, XCTest in the tests only."""
+
+    KT = ("shared/src/iosMain/kotlin/X.kt", "shared/src/commonMain/kotlin/X.kt", "androidApp/src/main/java/X.kt",
+          "shared/src/commonTest/kotlin/X.kt")
+
+    def fails(self, r, src, message):
+        code, out = run_main(privacy_gate, {r: src})
+        self.assertEqual(1, code, out)
+        self.assertIn(message, out)
+
+    def test_the_reviewers_string_bound_forms_fail(self):
+        for src in (  # K44-K48 as the liaison describes them, in iosMain and commonMain
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER", "OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'
+                '@kotlin.native.internal.GCUnsafeCall("getpid") external fun pid(): Int\n',
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")\npackage com.starucation.core\n'
+                '@kotlin.native.internal.GCUnsafeCall("NS" + "Log") external fun say(f: Any)\n',
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")\npackage com.starucation.core\nconst val W = "wri" + "te"\n'
+                '@kotlin.native.internal.GCUnsafeCall(W) external fun w(fd: Int, p: Long, n: Long): Long\nfun f() = w(2, 0, 0)\n',
+                'package com.starucation.core\n@CName("star_export") fun exported() = 1\n'):
+            for r in self.KT[:2]:
+                with self.subTest(src=src, r=r):
+                    code, out = run_main(privacy_gate, {r: src})
+                    self.assertEqual(1, code, out)
+
+    def test_suppressions_are_a_closed_list(self):
+        for line in ('@file:Suppress("INVISIBLE_REFERENCE")', '@Suppress("INVISIBLE_MEMBER") fun f() = 1',
+                     '@Suppress("OPT_IN_USAGE_ERROR") fun f() = 1', '@Suppress("DEPRECATION", "NOTHING_TO_INLINE") fun f() = 1',
+                     '@Suppress(N) fun f() = 1', '@Suppress("INVISIBLE_" + "MEMBER") fun f() = 1', '@Suppress("$X") fun f() = 1',
+                     '@kotlin.Suppress("INVISIBLE_REFERENCE") fun f() = 1', '@file:[Suppress("INVISIBLE_REFERENCE")]',
+                     '@Suppress(\n    "UNCHECKED_CAST",\n    "INVISIBLE_MEMBER",\n) fun f() = 1',
+                     "import kotlin.Suppress as S", "typealias S = Suppress", '@`Suppress`("INVISIBLE_MEMBER") fun f() = 1'):
+            for r in self.KT:
+                with self.subTest(line=line, r=r):
+                    self.fails(r, f"package com.starucation.core\n{line}\n", "uppress")
+        for line in sorted(privacy_gate.ALLOWED_SUPPRESSIONS):
+            with self.subTest(allowed=line):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+                    f'package com.starucation.core\n@Suppress("{line}", "UNCHECKED_CAST",) fun f() = 1\n')))
+        self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+            'val s = "Suppress(\\"INVISIBLE_MEMBER\\")"\n// @Suppress("INVISIBLE_MEMBER")\n')))
+
+    def test_the_allowed_suppressions_are_what_the_tree_uses(self):
+        import child_safety_gate
+        used = set()
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if p.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in common.settings_modules() | {"androidApp", "shared"})):
+                code, plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))
+                self.assertEqual([], privacy_gate.suppression_problems(r, code, plain), r)
+                for m in privacy_gate.SUPPRESS.finditer(plain):
+                    used |= set(re.findall(r'"(\w+)"', code[m.end():code.index(")", m.end())]))
+        self.assertEqual(privacy_gate.ALLOWED_SUPPRESSIONS, used)
+
+    def test_external_and_cname_fail(self):
+        for line in ("external fun f(): Int", "private external fun f(): Int", "@kotlin.native.internal.GCUnsafeCall(\"x\")\nexternal fun f()",
+                     "external val x: Int", "class A { external fun f() }"):
+            for r in self.KT:
+                with self.subTest(line=line, r=r):
+                    self.fails(r, f"package com.starucation.core\n{line}\n", "external declaration")
+        self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+            "package com.starucation.core\nval externalId = 1\nval s = \"external fun\"\n// external fun\n")))
+
+    def test_a_cinterop_def_file_fails_closed(self):
+        for name in ("shared/src/nativeInterop/cinterop/log.def", "shared/X.DEF"):
+            with self.subTest(name=name):
+                self.fails(name, "headers = stdio.h\n---\nstatic void say(const char* s) { puts(s); }\n", "code no gate reads")
+
+    def test_xctest_only_in_the_tests(self):
+        self.assertTrue(any("closed list" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", "import XCTest\n")))
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import XCTest\n"))
+
+
+def child_safety_gate_views(src: str) -> tuple:
+    import child_safety_gate
+    return child_safety_gate.unwrap_names(child_safety_gate.code_only(src))

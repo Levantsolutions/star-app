@@ -75,7 +75,7 @@ NATIVE_LOG_NAMES = (
     r"processUnhandledException", r"terminateWithUnhandledException",
     # PR review (F1): Kotlin/Native's twin of Swift's @_silgen_name, a C symbol bound by a string, reached through
     # kotlin.native.internal with its visibility errors suppressed
-    r"GCUnsafeCall", r"SymbolName", r"INVISIBLE_\w+",
+    r"GCUnsafeCall", r"SymbolName", r"CName", r"INVISIBLE_\w+",
 )
 # `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
 NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"
