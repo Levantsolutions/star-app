@@ -3262,7 +3262,7 @@ SAFE = [
 ]
 
 PLANTED_MODEL = "data class Pupil(val id: String, val name: String)\n"
-PLANTED_SWIFT = ('fatalError("no \\(name)")\n', 'precondition(ok, "for " + name)\n',
+PLANTED_SWIFT = ('fatalError("no \\(name)")\n', 'precondition(ok, "for " + name)\n', 'let v = try! f()\n',
                  'let e = NSException(name: .genericException, reason: name, userInfo: nil)\n')
 SAFE_SWIFT = ('fatalError("unreachable")\n', 'precondition(ok, #"fixed"#)\n', 'assert(ok)\n')
 SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    override fun toString() = "Pupil(id=$id)"\n}\n'
@@ -3272,14 +3272,16 @@ SAFE_MODEL = ('data class Pupil(val id: String, val name: String) {\n    overrid
 # D-319 (I4c): rule 5 in the app's Swift (all of iosApp/ but iosApp/StarAppTests/). A message the app writes when it
 # stops or raises, which a crash report or the console shows, takes only fixed text: a string literal with no
 # interpolation, or none. By position: fatalError, preconditionFailure and assertionFailure's first argument,
-# precondition and assert's second; by label: NSException's reason: and userInfo:, NSError's userInfo: and a raise's
-# format: (and nothing after a format). Each name, written anywhere but as such a call (a reference, `let f =
+# precondition and assert's second; by label: NSException's name:, reason: and userInfo:, NSError's domain: and
+# userInfo:, and a raise's format: (and nothing after a format); a name: may also be a constant (`.genericException`).
+# `try!` fails: when it fails it prints the error's description (#257 delta review T1). Each name, written anywhere but as such a call (a reference, `let f =
 # fatalError`), is a finding of its own. Read with comments and strings' text blanked, so an interpolation's code shows.
 # The allowlist (privacy_gate, D-319) refuses the names until a decision adds them; this rule is what they meet then.
 # No allowance: a Swift finding is reworded.
 SWIFT_MESSAGE_FIRST = ("fatalError", "preconditionFailure", "assertionFailure")
 SWIFT_MESSAGE_SECOND = ("precondition", "assert")
-SWIFT_MESSAGE_LABELS = {"NSException": ("reason", "userInfo"), "NSError": ("userInfo",), "raise": ("format",)}
+SWIFT_MESSAGE_LABELS = {"NSException": ("name", "reason", "userInfo"), "NSError": ("domain", "userInfo"), "raise": ("format",)}
+SWIFT_MESSAGE_MEMBER_OK = ("name",)  # #257 delta review (T1): an exception's name may also be a named constant (.genericException)
 SWIFT_MESSAGE_NAME = re.compile(r"(?<![\w$])`?(" + "|".join(SWIFT_MESSAGE_FIRST + SWIFT_MESSAGE_SECOND + tuple(SWIFT_MESSAGE_LABELS)) + r")`?(?!\w)")
 SWIFT_FIXED_TEXT = re.compile(r"(#*)(\x22\x22\x22|\x22)\s*\2\1")  # a literal whose text the reader blanked: no \( left in it
 
@@ -3311,6 +3313,9 @@ def swift_message_problems(text: str) -> list:
     def line(at: int) -> int:
         return code.count("\n", 0, at) + 1
 
+    for m in re.finditer(r"(?<![\w$])try\s*!", code):
+        out.append((line(m.start()), "try!", "try! prints the error's description when it fails, which a crash report "
+                                             "shows; use try? or do and catch (#257 delta review T1, D-319)"))
     for m in SWIFT_MESSAGE_NAME.finditer(code):
         name = m.group(1)
         call = re.compile(r"\s*\(").match(code, m.end())
@@ -3327,20 +3332,23 @@ def swift_message_problems(text: str) -> list:
         judged = []
         spans = [(a, b, code[a:b]) for a, b in args]
         if name in SWIFT_MESSAGE_FIRST:
-            judged = [(a, b) for a, b, t in spans[:1] if not re.match(r"\s*\w+\s*:", t)]
+            judged = [(a, b, False) for a, b, t in spans[:1] if not re.match(r"\s*\w+\s*:", t)]
         elif name in SWIFT_MESSAGE_SECOND:
-            judged = [(a, b) for a, b, t in spans[1:2] if not re.match(r"\s*\w+\s*:", t)]
+            judged = [(a, b, False) for a, b, t in spans[1:2] if not re.match(r"\s*\w+\s*:", t)]
         labels = SWIFT_MESSAGE_LABELS.get(name, ())
         seen_format = False
         for a, b, t in spans:
             lm = re.match(r"\s*(\w+)\s*:(?!:)", t)
             if seen_format:
-                judged.append((a, b))  # a format's arguments are the values it prints
+                judged.append((a, b, False))  # a format's arguments are the values it prints
             elif lm and lm.group(1) in labels:
-                judged.append((a + lm.end(), b))
+                judged.append((a + lm.end(), b, lm.group(1) in SWIFT_MESSAGE_MEMBER_OK))
                 seen_format = lm.group(1) == "format"
-        for a, b in judged:
-            if not (SWIFT_FIXED_TEXT.fullmatch(code[a:b].strip()) or code[a:b].strip() == "nil"):
+        for a, b, member_ok in judged:
+            value = code[a:b].strip()
+            if member_ok and re.fullmatch(r"(?:NSExceptionName\s*)?\.\s*[A-Za-z_]\w*", value):
+                continue
+            if not (SWIFT_FIXED_TEXT.fullmatch(value) or value == "nil"):
                 shown = " ".join(text[a:b].split())[:60]
                 out.append((line(m.start()), name, f"a value in the message of {name}: {shown}; only fixed text may "
                                                     f"stand there, so no pupil's data reaches a crash report (D-319)"))

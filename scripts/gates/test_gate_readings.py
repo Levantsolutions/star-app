@@ -4365,3 +4365,31 @@ class D319AppNamesTest(unittest.TestCase):
         src = "import SwiftUI\n#if os(iOS)\n#elseif true\n#else\n#endif\nlet a = #line\n"
         found = self.problems(src, (frozenset(), frozenset(), frozenset({"a"})))
         self.assertEqual(["os", "iOS"], [p.split(": ")[-1].split(" ")[0] for p in found])
+
+
+class D319SwiftMessageT1Test(unittest.TestCase):
+    """#257 delta review (T1, medium): try!, an exception's name: and an error's domain: are read by rule 5 too."""
+
+    def found(self, src):
+        return [p for _, _, p in child_safety_gate.swift_message_problems(src + "\n")]
+
+    def test_the_t1_routes_fail(self):
+        for src in ('let a = try! StarCoreBridge.shared.formatMoney(minor: 1, currency: "QAR")', "let a = try!f()",
+                    "let a = try ! f()", "let a = try! await f()", "let a = try!\n  f()", 'NSException(name: NSExceptionName(n), reason: "x", userInfo: nil)',
+                    'NSException(name: NSExceptionName("a \\(n)"), reason: nil, userInfo: nil)',
+                    'NSError(domain: d, code: 1, userInfo: nil)', 'NSError(domain: "a \\(n)", code: 1)',
+                    "NSError(domain: .x, code: 1)", 'NSException(name: .a + n, reason: nil, userInfo: nil)',
+                    'NSException(name: pupil.name, reason: nil, userInfo: nil)'):
+            with self.subTest(src=src):
+                self.assertTrue(self.found(src), src)
+
+    def test_fixed_names_and_domains_pass(self):
+        for src in ("let a = try? f()", "try f()", 'NSException(name: .genericException, reason: "x", userInfo: nil)',
+                    'NSException(name: NSExceptionName.genericException, reason: nil, userInfo: nil)',
+                    'NSException(name: "fixed", reason: nil, userInfo: nil)', "let a = try await f()", 'NSError(domain: "app", code: 1, userInfo: nil)',
+                    "let s = \"try! x\"", "// try! x"):
+            with self.subTest(src=src):
+                self.assertEqual([], self.found(src))
+
+    def test_the_self_test_plants_try_bang(self):
+        self.assertIn("let v = try! f()\n", child_safety_gate.PLANTED_SWIFT)
