@@ -11,24 +11,47 @@ final class StarAppState: ObservableObject {
 
     let app: IosApp
     @Published private(set) var screen: ScreenKind
-    private var watching: Watch?
+    /// Ends the model when this state goes with its window (R2's M1 on #267): no window leaves its model running.
+    private let ending: StarWindowEnd
 
     init() {
         // The bundled demo (shared/demo/demo-v1.json), or none; its progress lives in memory until I5e.
         let made: IosApp = IosApp(demoText: DemoBundleKt.bundledDemoText(), appVersion: StarAppState.marketingVersion,
                                   demoStore: MemoryDemoProgressStore())
+        let closer: StarWindowEnd = StarWindowEnd(app: made)
         app = made
+        ending = closer
         screen = made.screenKind()
-        // Weakly, so a window's state can go with the window (the I8a review's L2); the watch runs on the main queue.
-        watching = made.watchScreen { [weak self] next in
+        // Weakly, so the state can go with its window; the watch runs on the main queue.
+        closer.watch = made.watchScreen { [weak self] next in
             self?.screen = next
         }
     }
 
-    /// The window is gone: the watch and everything the model started end.
+    /// Ends the watch and the model now, before the state goes (a test's own window).
     func stop() {
-        watching?.cancel()
-        watching = nil
+        let closer: StarWindowEnd = ending
+        closer.finish()
+    }
+}
+
+/// What a window's state ends when it goes: its watch and its model. A plain class, so its own deinit (not the main
+/// actor's state's) does the ending, on whatever thread releases it: both calls are safe from any thread (D-345).
+final class StarWindowEnd {
+    let app: IosApp
+    var watch: Watch?
+
+    init(app: IosApp) {
+        self.app = app
+    }
+
+    func finish() {
+        watch?.cancel()
+        watch = nil
         app.close()
+    }
+
+    deinit {
+        finish()
     }
 }

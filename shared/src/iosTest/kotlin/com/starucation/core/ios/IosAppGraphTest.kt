@@ -3,6 +3,7 @@ package com.starucation.core.ios
 import com.starucation.core.state.AppModel
 import com.starucation.core.state.AppPlatform
 import com.starucation.core.state.MINIMAL_DEMO
+import com.starucation.core.state.RoutedTransport
 import com.starucation.core.state.ScreenKind
 import com.starucation.core.state.kind
 import com.starucation.core.state.testPlatform
@@ -53,6 +54,17 @@ class IosAppGraphTest {
             m.openDemo()
             assertEquals(ScreenKind.WELCOME, m.screen.value.kind())
         }
+    }
+
+    @Test
+    fun oneTransportServesTheRun() {
+        // R2's L1 on #267: the graph keeps one transport, as Android's does, however often the model asks for the API.
+        var made = 0
+        val graph = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0", transport = { made++; RoutedTransport() })
+        assertEquals(0, made)
+        graph.api()
+        graph.api()
+        assertEquals(1, made)
     }
 
     @Test

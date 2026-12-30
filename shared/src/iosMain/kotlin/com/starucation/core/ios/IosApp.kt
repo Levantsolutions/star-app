@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -45,11 +47,26 @@ class IosApp(
     /** Each screen the model moves to, on the main thread, until the returned [Watch] is cancelled. */
     fun watchScreen(onEach: (ScreenKind) -> Unit): Watch = watch(model.screen) { onEach(it.kind()) }
 
-    /** Ends everything the model started; the window is gone. */
+    /** Read and written on the main thread only. */
+    private var windowEnded = false
+
+    /**
+     * Ends everything the model started; the window is gone (R2's M1 on #267). Safe from any thread, and more than once:
+     * the scope's cancel is thread-safe, and the window's close (D-249) runs once, on the main thread (at once when this
+     * is the main thread).
+     */
     fun close() {
-        model.locking.windowClosed()
         scope.cancel()
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            if (!windowEnded) {
+                windowEnded = true
+                model.locking.windowClosed()
+            }
+        }
     }
+
+    /** True once [close] has run: the model's work has ended. */
+    val isClosed: Boolean get() = !scope.isActive
 }
 
 /** The offline store's work off the main thread (PERF-6), as Android's IO threads. */

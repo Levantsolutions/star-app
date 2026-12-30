@@ -5735,7 +5735,7 @@ class D345AppModelTest(unittest.TestCase):
         state = common.read_text(common.ROOT / r)
         self.assertIn("[weak self] next in\n            self?.screen = next", state)
         self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state))
-        self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", "self?.watching = nil")))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", "_ = self?.app")))
         # In another type, a weak self reaches that type's members only: ShellView has no `screen`.
         shell = "iosApp/StarApp/ShellView.swift"
         view = common.read_text(common.ROOT / shell)

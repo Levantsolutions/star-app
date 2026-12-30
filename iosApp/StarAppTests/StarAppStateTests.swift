@@ -44,6 +44,21 @@ final class StarAppStateTests: XCTestCase {
         XCTAssertEqual(.welcome, state.screen)
     }
 
+    /// R2's M1 on #267: a window's state that goes takes its model with it, without stop(): nothing holds the state
+    /// (the watch holds it weakly), and its app is closed when it goes.
+    func testReleasingTheStateClosesItsModel() {
+        var state: StarAppState? = StarAppState()
+        weak var held = state
+        let app = state!.app
+        waitFor { state?.screen != .starting }
+        XCTAssertFalse(app.isClosed)
+        state = nil
+        XCTAssertNil(held, "something still holds the window's state")
+        XCTAssertTrue(app.isClosed, "the window's model is still running")
+        app.close()  // a second close does nothing
+        XCTAssertTrue(app.isClosed)
+    }
+
     func testTheVersionIsTheProjects() {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                        StarAppState.marketingVersion)

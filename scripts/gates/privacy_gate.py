@@ -1416,6 +1416,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSketch", "StarSpace",
     "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
     "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
+    "StarWindowEnd",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1425,7 +1426,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
     "StarApp": frozenset({"body",}),
-    "StarAppState": frozenset({"app", "marketingVersion", "screen", "stop", "watching",}),
+    "StarAppState": frozenset({"app", "ending", "marketingVersion", "screen", "stop",}),
     "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
                                "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
@@ -1482,18 +1483,19 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTone": frozenset({"error", "info", "success", "warning",}),
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
+    "StarWindowEnd": frozenset({"app", "finish", "watch",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "after", "amount", "arabic", "at", "axis", "before", "bytes", "caret", "closed", "code", "colors",
-    "configuration", "content", "context", "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong",
-    "described", "digits", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file", "files", "friendly",
-    "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "known", "letters", "lilac",
-    "line", "look", "made", "make", "marked", "message", "middle", "mint", "n", "name", "next", "now", "offered",
-    "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "picked", "place", "points", "publicKey",
-    "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
-    "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star", "string",
-    "strong", "style", "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing",
-    "unit", "wght", "which", "wordmark", "words",
+    "accent", "after", "amount", "app", "arabic", "at", "axis", "before", "bytes", "caret", "closed", "closer",
+    "code", "colors", "configuration", "content", "context", "corner", "corners", "curve", "cx", "cy", "darkSoft",
+    "darkStrong", "described", "digits", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file",
+    "files", "friendly", "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "known",
+    "letters", "lilac", "line", "look", "made", "make", "marked", "message", "middle", "mint", "n", "name", "next",
+    "now", "offered", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "picked", "place",
+    "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret",
+    "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star",
+    "string", "strong", "style", "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray",
+    "typing", "unit", "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
