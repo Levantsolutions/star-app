@@ -1102,15 +1102,20 @@ KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
 PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
 
 
-# D-323 (#263 review M1b, M2): the Darwin engine is reached only through the factory whose session keeps nothing, as
-# written here (comments blanked, whitespace collapsed), and the platform transport only through StarCoreBridge's
-# transport(). In every Apple or native main set of every module (iosMain, appleMain, nativeMain, iosArm64Main, ...:
-# any `<set>Main` but common, android and jvm), `Darwin`, `KtorTransport` and `HttpClient` as names (backticks
-# unwrapped; `DarwinClientEngineConfig` and `HttpClientEngine` are other names) stand only at these places: the bridge's
-# two imports, `Darwin.create` in the pinned factory, and `KtorTransport(` in transport(). An alias, a typealias, a
-# reference, a second engine or a client of its own fails. (The bridge itself is read from the tree by D323DarwinSessionTest,
-# so its loss fails there; the gate also runs on trees with no iOS code.)
+# D-323 (#263 review M1b, M2; re-check N-M1, N-L1): the Darwin engine is reached only through the factory whose session
+# keeps nothing, as written here (comments blanked, whitespace collapsed); the platform transport only through
+# StarCoreBridge's transport(); and a Ktor client only through KtorTransport's own. In commonMain and in every Apple or
+# native main set of every module (iosMain, appleMain, nativeMain, iosArm64Main, ...: any `<set>Main` but android and
+# jvm), `Darwin`, `KtorTransport` and `HttpClient` as names (backticks unwrapped; `DarwinClientEngineConfig`,
+# `HttpClientEngine` and `HttpClientConfig` are other names) stand only at these places: the bridge's two imports,
+# `Darwin.create` in the pinned factory and `KtorTransport(` in transport(); KtorTransport.kt's import of HttpClient, its
+# class header and its `HttpClient(engine)`. So no zero-argument `HttpClient()` (on iOS Ktor picks Darwin from its engine
+# registry, with the default session) and no second `KtorTransport(` whose `configure` could turn redirects back on, in
+# common code. An alias, a typealias, a reference, a second engine or a client of its own fails. (The bridge and
+# KtorTransport.kt are read from the tree by D323DarwinSessionTest, so their loss fails there; the gate also runs on
+# trees with no iOS code.) Android's sets are not read here: AppGraph's `KtorTransport(OkHttp)` has no gate rule.
 DARWIN_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+KTOR_FILE = "shared/src/commonMain/kotlin/com/starucation/core/net/ktor/KtorTransport.kt"
 KEEP_NOTHING_DARWIN = (
     "internal object KeepNothingDarwin : HttpClientEngineFactory<DarwinClientEngineConfig> { "
     "override fun create(block: DarwinClientEngineConfig.() -> Unit): HttpClientEngine = Darwin.create { "
@@ -1121,30 +1126,48 @@ KEEP_NOTHING_DARWIN = (
 DARWIN_CREATE = "HttpClientEngine = Darwin.create {"
 DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)"
 DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
+KTOR_CLASS = "class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientConfig<*>.() -> Unit = {}) : HttpTransport {"
+KTOR_CLIENT = "private val client = HttpClient(engine) {"
+# file: (the import lines it may hold, (pin, name) pairs: the one place each name may stand in that pin)
+CONFINED_PLACES = {
+    DARWIN_FILE: (DARWIN_IMPORTS, ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport"))),
+    KTOR_FILE: (frozenset({"import io.ktor.client.HttpClient"}), ((KTOR_CLASS, "KtorTransport"), (KTOR_CLIENT, "HttpClient"))),
+}
 DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
-APPLE_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:common|android|jvm)Main/)\w+Main/")
+CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
 
 
 def darwin_confinement_problems(files: list) -> list:
-    """[files]: (path, text with comments and strings blanked, backticks unwrapped) of every Apple or native main set."""
+    """[files]: (path, text with comments and strings blanked, backticks unwrapped) of commonMain and every Apple or
+    native main set."""
     out = []
     for r, plain in files:
         allowed = set()
-        if r == DARWIN_FILE:
-            if " ".join(plain.split()).count(KEEP_NOTHING_DARWIN) != 1:
-                out.append(f"{r}: KeepNothingDarwin is not exactly the pinned factory, its session keeping nothing (D-323)")
-            for pin, name in ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport")):
-                if plain.count(pin) == 1:
-                    allowed.add(plain.index(pin) + pin.index(name))
+        imports, pins = CONFINED_PLACES.get(r, (frozenset(), ()))
+        if r == DARWIN_FILE and " ".join(plain.split()).count(KEEP_NOTHING_DARWIN) != 1:
+            out.append(f"{r}: KeepNothingDarwin is not exactly the pinned factory, its session keeping nothing (D-323)")
+        for pin, name in pins:
+            if plain.count(pin) != 1:
+                continue
+            at = plain.index(pin)
+            # the pin is its whole line, and the next code neither continues the expression nor passes a block: so no
+            # `{ followRedirects = true }` after transport()'s KtorTransport(KeepNothingDarwin), on its line or the next
+            line_start = plain.rfind("\n", 0, at) + 1
+            line_end = plain.find("\n", at + len(pin))
+            rest = plain[at + len(pin):len(plain) if line_end < 0 else line_end].strip()
+            after = plain[at + len(pin):].lstrip()[:1]
+            if not pin.endswith("{") and (plain[line_start:at].strip() or rest or after and after in ".?:{"):
+                continue  # a pin that opens a block is part of a longer pinned body or the class's own; the others stand alone
+            allowed.add(at + pin.index(name))
         for m in DARWIN_NAME.finditer(plain):
             line_start = plain.rfind("\n", 0, m.start()) + 1
             line_end = plain.find("\n", m.end())
             line_text = plain[line_start:len(plain) if line_end < 0 else line_end].strip()
-            if m.start() in allowed or r == DARWIN_FILE and line_text in DARWIN_IMPORTS:
+            if m.start() in allowed or line_text in imports:
                 continue
             line = plain.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin and transport(): an engine or client that may keep "
-                       f"answers, cookies or credentials (D-323)")
+            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport() and KtorTransport's own client: an "
+                       f"engine or client that may keep answers, cookies or credentials, or follow redirects (D-323)")
     return out
 
 
@@ -1961,7 +1984,7 @@ def main() -> None:
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
-                if APPLE_MAIN_SET.match(r):
+                if CONFINED_MAIN_SET.match(r):
                     darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
