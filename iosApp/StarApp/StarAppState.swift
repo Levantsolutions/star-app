@@ -11,6 +11,8 @@ final class StarAppState: ObservableObject {
 
     let app: IosApp
     @Published private(set) var screen: ScreenKind
+    /// The demo picker's school while it shows a school's role step (the same screen kind as the list), else nil.
+    @Published private(set) var pickerSchool: String?
     /// Ends the model when this state goes with its window (R2's M1 on #267): no window leaves its model running.
     private let ending: StarWindowEnd
 
@@ -22,9 +24,11 @@ final class StarAppState: ObservableObject {
         app = made
         ending = closer
         screen = made.screenKind()
+        pickerSchool = made.pickerSchoolId()
         // Weakly, so the state can go with its window; the watch runs on the main queue.
-        closer.watch = made.watchScreen { [weak self] next in
+        closer.watch = made.watchScreen { [weak self] next, school in
             self?.screen = next
+            self?.pickerSchool = school
         }
     }
 

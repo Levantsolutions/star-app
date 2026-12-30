@@ -6,27 +6,50 @@ import SwiftUI
 /// the canvas and ink of the light or dark set, the wordmark in Plus Jakarta Sans.
 struct ShellView: View {
     @Environment(\.colorScheme) private var scheme
-    /// The shared core's app model (I8a, D-345), from the window's first frame: every screen shows the wordmark until its
-    /// own view comes (the welcome and sign-in screens in I8b, the shell in I9b).
+    /// The shared core's app model (I8a, D-345), from the window's first frame: the demo picker (I9b1, D-346), and the
+    /// wordmark for every other screen until its own view comes (the welcome and sign-in screens in I8b, the shell in I9b2).
     @StateObject private var state = StarAppState()
     private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""
 
     var body: some View {
+        let held: StarAppState = state
         let colors: StarColorSet = StarColorSet.of(isDark: scheme == .dark)
         let wordmark: StarTextStyle = StarType.style(StarTextRole.headlineMedium, friendly: false, arabic: false)
         let amount: StarTextStyle = StarType.style(StarTextRole.titleMedium, friendly: false, arabic: false)
+        if held.screen == ScreenKind.demoPicker {
+            // I9b1 (D-346): the demo picker; the demo itself and the other screens keep the wordmark until I9b2 and I8b.
+            // One picker per step: the reset notice is the step's own, as Android keys it to the school (Demo.kt:66).
+            StarDemoPicker(app: held.app, chosenSchool: held.pickerSchool)
+                .id(held.pickerSchool ?? "")
+        } else {
+            ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)
+        }
+    }
+}
+
+/// The wordmark and one amount formatted by the shared core (step I2b), for every screen whose own view has not come.
+struct ShellWordmark: View {
+    let colors: StarColorSet
+    let wordmark: StarTextStyle
+    let amount: StarTextStyle
+    let sample: String
+
+    var body: some View {
+        let paint: StarColorSet = colors
+        let mark: StarTextStyle = wordmark
+        let figure: StarTextStyle = amount
         VStack(spacing: StarSpace.lg) {
             Text(verbatim: "STARUCATION")
-                .font(wordmark.starFont)
-                .foregroundColor(colors.ink)
+                .font(mark.starFont)
+                .foregroundColor(paint.ink)
             Text(verbatim: sample)
-                .font(amount.starFont)
-                .foregroundColor(colors.textMuted)
+                .font(figure.starFont)
+                .foregroundColor(paint.textMuted)
                 .environment(\.layoutDirection, .leftToRight)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(colors.canvas.ignoresSafeArea())
+        .background(paint.canvas.ignoresSafeArea())
     }
 }
 

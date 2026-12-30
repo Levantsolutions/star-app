@@ -1100,7 +1100,7 @@ IOS_STORE_PINS = (
     "static let servicePrefix = \"com.starucation.app.store.\"",
     "private func query(_ entry: StarStoreEntry?) -> [CFString: Any] { var base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: StarSecureStore.servicePrefix + store.rawValue, kSecAttrSynchronizable: kCFBooleanFalse as Any] if let entry { base[kSecAttrAccount] = entry.rawValue } return base }",
     "static func prepare(folder: URL? = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)) { let files = FileManager.default guard var marker = folder?.appendingPathComponent(\"set-up\") else { StarSecureStore.clearAll() return } if files.fileExists(atPath: marker.path) { return } StarSecureStore.clearAll() if files.createFile(atPath: marker.path, contents: Data()) { var values = URLResourceValues() values.isExcludedFromBackup = true try? marker.setResourceValues(values) } }",
-    "private static func clearAll() { for name in StarStoreName.allCases { StarSecureStore(store: name).clear() } }",
+    "private static func clearAll() { for kind in StarStoreName.allCases { StarSecureStore(store: kind).clear() } }",
 )
 IOS_STORE_NEVER = re.compile(r"kSecAttrAccessGroup|keychain-access-groups|kSecUseDataProtectionKeychain|kSecAttrSynchronizableAny|kCFBooleanTrue")
 

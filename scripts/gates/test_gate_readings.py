@@ -4089,7 +4089,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(11, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345; D-324: Platform/SecureStore: the app state
+        self.assertEqual(13, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5134,7 +5134,7 @@ class D324SecureStoreTest(unittest.TestCase):
                          ("kSecAttrSynchronizable: kCFBooleanFalse as Any]", "]"),
                          ("        StarSecureStore.clearAll()\n        if files.createFile", "        if files.createFile"),
                          ("        if files.fileExists(atPath: marker.path) {\n            return\n        }\n", ""),
-                         ("            StarSecureStore(store: name).clear()", "            _ = name")):
+                         ("            StarSecureStore(store: kind).clear()", "            _ = kind")):
             with self.subTest(new=new):
                 found = manifest_gate.ios_store_problems(self.changed(self.STORE, old, new))
                 self.assertTrue(any("must hold, once and as pinned" in p for p in found), found)
@@ -6064,7 +6064,7 @@ class D345AppModelTest(unittest.TestCase):
     def test_a_weak_self_reaches_only_its_own_types_members(self):
         r = "iosApp/StarApp/StarAppState.swift"
         state = common.read_text(common.ROOT / r)
-        self.assertIn("[weak self] next in\n            self?.screen = next", state)
+        self.assertIn("[weak self] next, school in\n            self?.screen = next", state)
         self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state))
         self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", "_ = self?.app")))
         # In another type, a weak self reaches that type's members only: ShellView has no `screen`.
@@ -6151,12 +6151,12 @@ class D344CountsTest(unittest.TestCase):
                 self.assertIn("a count or plural formatted outside StarCounts", found)
         # Swift's own interpolation into a plain String keeps Western digits, so `verbatim:` passes this rule.
         self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + 'Text(verbatim: "\\(n)")\n    }\n}\n')
-                          if "StarCounts" in p])
+                          if "formatted outside StarCounts" in p])
         # The I9a review's 6 and 9: a word inside a string, a raw string's `\\(` and an escaped backslash are no count.
         for body in ('Text(verbatim: "Wrong format")', 'Text(#"\\(x)"#)', 'Text("C:\\\\(x)")'):
             with self.subTest(body=body):
                 self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n")
-                                  if "StarCounts" in p])
+                                  if "formatted outside StarCounts" in p])
         # `format` and the language names are the counts' file's alone: on no other file's list.
         for name in ("format", "language", "languageCode"):
             self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
@@ -6187,3 +6187,147 @@ class D344CountsTest(unittest.TestCase):
         # And the helper's exact call in another file is a count formatted outside StarCounts.
         self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(
             self.SHELL, "let s = " + privacy_gate.SWIFT_COUNT_CALL + "\n")))
+
+
+class D346ShellViewsTest(unittest.TestCase):
+    """D-346 (I9b): the shell's views on the app model; first, R2's L1 on #266 (a value interpolated into verbatim text)."""
+
+    SHELL = "iosApp/StarApp/ShellView.swift"
+
+    def _count_findings(self, body):
+        head = "import SwiftUI\nstruct ShellView: View {\n    let n: Int = 3\n    var body: some View {\n        "
+        return [p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n") if "verbatim text" in p]
+
+    def test_a_value_interpolated_into_verbatim_text_fails(self):
+        for body in ('Text(verbatim: "\\(n)")', 'Text(verbatim: "\\(n) new")', 'Text(verbatim: "New: \\(n)")',
+                     'Text(verbatim:"\\(n)")', 'Text(verbatim: #"\\#(n) new"#)',
+                     # the I9b1 review's M3: the interpolation later in the argument
+                     'Text(verbatim: "a" + "\\(n)")', 'Text(verbatim: true ? "\\(n)" : "")', 'Text(verbatim: ("\\(n)"))',
+                     'Text(verbatim: String("\\(n)"))', 'Text(verbatim: "x" as String + "\\(n)")',
+                     'Text(verbatim: """\n            \\(n) new\n            """)', 'Text(verbatim: "\\"x\\" \\(n)")'):
+            with self.subTest(body=body):
+                self.assertTrue(self._count_findings(body))
+        for body in ('Text(verbatim: "STARUCATION")', "Text(verbatim: sample)", 'Text(verbatim: #"\\(n)"#)',
+                     'Text(verbatim: "C:\\\\(n)")', 'Text(verbatim: "a") + Text(verbatim: "b")',
+                     'Text(verbatim: "a").accessibilityLabel(Text(verbatim: "b"))', 'Text(verbatim: sample, other: "\\(n)")'):
+            with self.subTest(body=body):
+                self.assertEqual([], self._count_findings(body))
+        # The app's own Swift passes as it stands.
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if r.startswith("iosApp/StarApp/") and r.endswith(".swift"):
+                self.assertFalse([x for x in privacy_gate.swift_problems(r, common.read_text(p)) if "verbatim text" in x], r)
+
+
+
+class D346WordsTest(unittest.TestCase):
+    """D-346 (the liaison's StarWords terms): the one catalogue reader, its exact look-ups in its file alone, a closed
+    language enum mapped by a switch, and its keys held to the catalogue and to a use in the app's Swift."""
+
+    WORDS = common.read_text(common.ROOT / "iosApp/StarApp/StarWords.swift")
+    CATALOGUE = json.loads(common.read_text(common.ROOT / "iosApp/StarApp/Localizable.xcstrings"))["strings"]
+
+    def _found(self, r, text):
+        return privacy_gate.swift_problems(r, text) + privacy_gate.swift_allowlist_problems(r, text)
+
+    def test_the_reader_passes_with_each_exact_form_once(self):
+        r = privacy_gate.SWIFT_WORDS_FILE
+        self.assertEqual([], self._found(r, self.WORDS))
+        for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
+            self.assertEqual(1, self.WORDS.count(form), form)
+        self.assertEqual(1, self.WORDS.count(privacy_gate.SWIFT_WORDS_BLOCK))
+
+    def test_another_look_up_or_a_second_copy_fails(self):
+        r = privacy_gate.SWIFT_WORDS_FILE
+        cases = {
+            "a second look-up": self.WORDS.replace("        return answer(found, key.rawValue)\n    }\n}\n",
+                                                   "        return answer(found, key.rawValue)\n    }\n}\n"
+                                                   "let more: String = " + privacy_gate.SWIFT_WORDS_LOOKUPS[2] + "\n", 1),
+            "a built language": self.WORDS.replace('path(forResource: tongue, ofType: "lproj")',
+                                                   'path(forResource: tongue + "x", ofType: "lproj")', 1),
+            "another kind": self.WORDS.replace('ofType: "lproj"', 'ofType: "json"', 1),
+            "another table": self.WORDS.replace("forKey: key.rawValue, value: nil, table: nil)\n        return answer(found, key.rawValue)\n    }\n\n",
+                                                'forKey: key.rawValue, value: nil, table: "Other")\n        return answer(found, key.rawValue)\n    }\n\n', 1),
+            "a key from text": self.WORDS.replace("Bundle.main.localizedString(forKey: key.rawValue,",
+                                                  'Bundle.main.localizedString(forKey: "x" + key.rawValue,', 1),
+            # the I9b1 review's L1: what feeds the forms changed around them
+            "a code from text": self.WORDS.replace("let tongue: String = pick.rawValue", 'let tongue: String = "../../tmp/x"', 1),
+            "a folder from text": self.WORDS.replace("        return answer(found, key.rawValue)\n    }\n\n",
+                                                     "        return answer(found, key.rawValue)\n    }\n\n", 1).replace(
+                "        let found: String? = folder.flatMap", "        let known: String? = folder\n        let found: String? = folder.flatMap", 1),
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(self.WORDS, text)
+                self.assertTrue(self._found(r, text))
+        # The same exact text in another file is a look-up by name there, one form or all three.
+        for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
+            with self.subTest(form=form):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", "let s = " + form + "\n"))
+        lookup = "a look-up by name in app code"
+        self.assertIn(lookup, "\n".join(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", self.WORDS)))
+        # A second copy in the reader's own file is no longer excused: the look-up itself is found.
+        second = cases["a second look-up"]
+        self.assertIn(lookup, "\n".join(privacy_gate.swift_problems(r, second)))
+        self.assertNotIn(lookup, "\n".join(privacy_gate.swift_problems(r, self.WORDS)))
+
+    def test_memberwise_labels_stay_their_files(self):
+        # The I9b1 review's M4: the row's explicit init takes labels no member is named, so another file still cannot
+        # build a kit type by its stored properties' names.
+        shell = "iosApp/StarApp/ShellView.swift"
+        view = common.read_text(common.ROOT / shell)
+        for body in ('StarEmptyState(title: "x", detail: "y")', 'StarListRow(title: "x")', 'StarListRow(heading: "x", eyebrow: "y")',
+                     'StarConfirm(title: "x", shown: .constant(false), cancelWords: "a", actionWords: "b", removes: false, onAction: {})'):
+            with self.subTest(body=body):
+                planted = view.replace("        let held: StarAppState = state\n",
+                                       "        let held: StarAppState = state\n        let probe = " + body + "\n", 1)
+                self.assertNotEqual(view, planted)
+                self.assertTrue([p for p in privacy_gate.swift_allowlist_problems(shell, planted) if "closed list" in p], body)
+        ok = view.replace("        let held: StarAppState = state\n",
+                          '        let held: StarAppState = state\n        let probe = StarListRow(heading: "x", note: "y", above: "z")\n', 1)
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(shell, ok) if "closed list" in p and "probe" not in p])
+
+    def test_every_roles_key_is_a_listed_word(self):
+        # R2's L3 on #268: the shared core's exhaustive role keys are each one of StarWordKey's, so no role shows no row.
+        kotlin = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/demo/DemoPickerRows.kt")
+        keys = re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin)
+        self.assertEqual(7, len(keys))
+        models = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/model/Models.kt")
+        body = models[models.index("enum class Role("):]
+        roles = re.findall(r"^    ([A-Z_]+)\(", body[:body.index("\n}")], re.M)
+        self.assertEqual(sorted(roles), sorted(re.findall(r"Role\.(\w+) -> \"role_", kotlin)))
+        listed = set(re.findall(r'^    case \w+ = "(\w+)"$', self.WORDS, re.M))
+        self.assertLessEqual(set(keys), listed)
+
+    def test_the_language_is_a_closed_enum_by_a_switch(self):
+        cases = re.findall(r'^    case (\w+) = "(\w+)"$', self.WORDS.split("enum StarWordKey")[0], re.M)
+        self.assertEqual({"en", "ar", "fr", "de"}, {code for _, code in cases})
+        switch = re.findall(r'case "(\w+)": return StarLanguage\.(\w+)', self.WORDS)
+        self.assertEqual(sorted((code, name) for name, code in cases), sorted(switch))
+        self.assertIn("default: return nil", self.WORDS)
+        self.assertNotIn("StarLanguage(rawValue:", self.WORDS)
+        self.assertEqual(1, self.WORDS.count("path(forResource:"))
+        self.assertIn("let tongue: String = pick.rawValue", self.WORDS)
+
+    def test_a_miss_is_never_the_keys_name(self):
+        self.assertEqual(2, self.WORDS.count("return answer(found, key.rawValue)"))
+        self.assertIn("return settle(found, own(key))", self.WORDS)
+        self.assertIn("found == asked ? nil : found", self.WORDS)
+        self.assertIn('shown ?? appWords ?? ""', self.WORDS)
+
+    def test_the_keys_are_the_catalogues_and_each_is_used(self):
+        keys = re.findall(r'^    case \w+ = "(\w+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M)
+        self.assertEqual(len(keys), len(set(keys)))
+        for k in keys:
+            with self.subTest(key=k):
+                self.assertIn(k, self.CATALOGUE)
+                self.assertNotIn("variations", json.dumps(self.CATALOGUE[k]))  # a plural is StarCounts' (D-344)
+        names = dict(re.findall(r'^    case (\w+) = "(\w+)"$', self.WORDS.split("enum StarWordKey")[1].split("enum StarWords")[0], re.M))
+        app = "".join(common.read_text(p) for p in common.tracked_files()
+                      if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift")
+                      and common.rel(p) != privacy_gate.SWIFT_WORDS_FILE)
+        # A role's key reaches the screen through the shared core's exhaustive `nameKey` (R2's L3 on #268).
+        kotlin = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/demo/DemoPickerRows.kt")
+        through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
+        unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
+        self.assertEqual([], unused)

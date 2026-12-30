@@ -95,8 +95,8 @@ final class StarSecureStore {
     }
 
     private static func clearAll() {
-        for name in StarStoreName.allCases {
-            StarSecureStore(store: name).clear()
+        for kind in StarStoreName.allCases {
+            StarSecureStore(store: kind).clear()
         }
     }
 }
