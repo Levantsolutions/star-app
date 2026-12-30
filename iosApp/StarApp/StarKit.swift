@@ -588,7 +588,8 @@ struct StarNotice: View {
     }
 }
 
-/// An empty state: centred, a plain title and an optional line of help, never louder than what it stands in for.
+/// An empty state: centred, a small drawn picture (Android's default, `NothingWaitingPicture`; #262 review L5), a plain
+/// title and an optional line of help, never louder than what it stands in for.
 struct StarEmptyState: View {
     let title: String
     var detail = ""
@@ -600,6 +601,7 @@ struct StarEmptyState: View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
         let colors: StarColorSet = look.colors
         VStack(spacing: StarSpace.md) {
+            StarNothingWaitingPicture()
             StarText(words: title, which: StarTextRole.titleMedium, paint: colors.ink, look: look)
             if !detail.isEmpty {
                 StarText(words: detail, which: StarTextRole.bodyMedium, paint: colors.textMuted, look: look)
