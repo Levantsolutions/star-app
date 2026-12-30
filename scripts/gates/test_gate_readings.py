@@ -3954,3 +3954,18 @@ class D318LiaisonK1K2Test(unittest.TestCase):
         code, out = run_main(privacy_gate, {"iosApp/StarApp/.gitattributes": "*.swift filter=x\n"})
         self.assertEqual(1, code, out)
         self.assertIn("changes what a checkout holds", out)
+
+
+class D318LiaisonFollowUpTest(unittest.TestCase):
+    """D-318, the liaison's follow-up: code loaded by name and the SwiftUI ways out of the app (an external link waits
+    for I5's iOS twin of Android's single openInBrowser)."""
+
+    def test_dl_calls_and_external_links_fail(self):
+        for body in ("let h = dlopen(p, 0)", "Darwin.dlopen(p, 0)", "dlsym(h, n)", "Darwin.dlsym(h, n)", "dlclose(h)", "dladdr(a, &i)",
+                     "dlerror()", "@Environment(\\.openURL) var openURL", "openURL(u)", 'Link("x", destination: u)',
+                     "UIApplication.shared.open(u)"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ('NavigationLink("x") { Text("y") }', "Text(s).onOpenURL { _ in }"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
