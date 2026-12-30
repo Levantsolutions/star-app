@@ -1133,6 +1133,11 @@ CONFINED_PLACES = {
     DARWIN_FILE: (DARWIN_IMPORTS, ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport"))),
     KTOR_FILE: (frozenset({"import io.ktor.client.HttpClient"}), ((KTOR_CLASS, "KtorTransport"), (KTOR_CLIENT, "HttpClient"))),
 }
+# #263 re-check (P-L1): what may follow a pin that stands alone, an allowlist: the end of its object, or the start of the
+# next declaration as the bridge has them (an annotation only `@Throws(...)` before `fun`), so no block, labelled
+# (`x@{`) or annotated (`@Deprecated("x") {`), and no continuation can pass the transport its own `configure`.
+PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?![\w$])"
+                      r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?![\w$])")
 DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
 CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
 
@@ -1155,8 +1160,8 @@ def darwin_confinement_problems(files: list) -> list:
             line_start = plain.rfind("\n", 0, at) + 1
             line_end = plain.find("\n", at + len(pin))
             rest = plain[at + len(pin):len(plain) if line_end < 0 else line_end].strip()
-            after = plain[at + len(pin):].lstrip()[:1]
-            if not pin.endswith("{") and (plain[line_start:at].strip() or rest or after and after in ".?:{"):
+            after = plain[at + len(pin):].lstrip()
+            if not pin.endswith("{") and (plain[line_start:at].strip() or rest or after and not PIN_NEXT.match(after)):
                 continue  # a pin that opens a block is part of a longer pinned body or the class's own; the others stand alone
             allowed.add(at + pin.index(name))
         for m in DARWIN_NAME.finditer(plain):

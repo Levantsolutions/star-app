@@ -4959,12 +4959,28 @@ class D323DarwinSessionTest(unittest.TestCase):
                          ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) { followRedirects = true }\n"),
                          ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        { followRedirects = true }\n"),
                          ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        .also { }\n"),
+                         # re-check (P-L1): a labelled or annotated block, on the same line or the next
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) x@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        x@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        lit@ { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin) @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Suppress(\"CyclomaticComplexMethod\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) { followRedirects = true }\n"),
                          ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
                           "    fun transport(): HttpTransport = run { KtorTransport(KeepNothingDarwin) }\n")):
             with self.subTest(old=old):
                 self.assertEqual(1, source.count(old))
                 problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
                 self.assertTrue(any("outside KeepNothingDarwin" in p for p in problems), problems)
+        # what the bridge has after transport() passes: the next declaration, annotated by @Throws, or the object's end
+        for nxt in ("\n    @Throws(IllegalArgumentException::class)\n    fun f() = 1\n}\n", "\n}\n", "\n    val x = 1\n}\n",
+                    "\n    internal fun g() = 2\n}\n"):
+            self.assertTrue(privacy_gate.PIN_NEXT.match(nxt.lstrip()), nxt)
         # other names, comments and strings are no use of the engine; a test set is not a main set
         kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
         self.assertEqual([], privacy_gate.darwin_confinement_problems(tree + [("shared/src/iosMain/kotlin/Y.kt", self.plain(kept))]))
