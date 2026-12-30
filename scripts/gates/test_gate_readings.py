@@ -4075,7 +4075,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(8, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures
+        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5631,3 +5631,88 @@ class D343ShellFirstPartTest(unittest.TestCase):
         kit = common.read_text(common.ROOT / "iosApp/StarApp/StarKit.swift")
         empty = kit[kit.index("struct StarEmptyState"):kit.index("struct StarErrorState")]
         self.assertIn("StarNothingWaitingPicture()", empty)
+
+
+class D344CountsTest(unittest.TestCase):
+    """D-344 (I9a, the liaison's latn count helper): one helper formats every count and plural, with the language's
+    plural form and Western digits; the privacy gate refuses count formatting anywhere else in the app's Swift."""
+
+    COUNTS = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")
+    XML = common.read_text(common.ROOT / "androidApp/src/main/res/values/strings.xml")
+    SHELL = "iosApp/StarApp/ShellView.swift"
+
+    def _found(self, r, text):
+        return privacy_gate.swift_problems(r, text) + privacy_gate.swift_allowlist_problems(r, text)
+
+    def test_the_keys_are_the_catalogues_plurals_both_ways(self):
+        keys = re.findall(r'^    case \w+ = "(\w+)"$', self.COUNTS, re.M)
+        plurals = re.findall(r'<plurals name="(\w+)">', self.XML)
+        self.assertEqual(11, len(plurals))
+        self.assertEqual(sorted(plurals), sorted(keys))
+        self.assertEqual(len(keys), len(set(keys)))
+        # Each takes exactly one count, so the helper's one argument fills every form.
+        for name, body in re.findall(r'<plurals name="(\w+)">(.*?)</plurals>', self.XML, re.S):
+            with self.subTest(name=name):
+                for item in re.findall(r"<item [^>]*>(.*?)</item>", body, re.S):
+                    self.assertLessEqual(set(re.findall(r"%(?:\d\$)?[a-z]", item)), {"%d"})
+
+    def test_the_helper_passes_and_uses_western_digits(self):
+        r = privacy_gate.SWIFT_COUNT_FILE
+        self.assertEqual([], self._found(r, self.COUNTS))
+        self.assertIn('tongue + "@numbers=latn"', self.COUNTS)
+        self.assertEqual(1, self.COUNTS.count(privacy_gate.SWIFT_COUNT_LOOKUP))
+        self.assertIn("String(format: pattern, locale: digits, tally)", self.COUNTS)
+
+    def test_count_formatting_elsewhere_fails(self):
+        head = "import SwiftUI\nstruct ShellView: View {\n    let n: Int = 3\n    var body: some View {\n        "
+        for body in ('Text(String(format: "%d", n))', 'Text("\\(n) messages")', 'Text(#"\\#(n) messages"#)',
+                     'Text("Unread: \\(n)")', 'Button("Open \\(n)") {}', 'Text(n.formatted())',
+                     'Text(NumberFormatter().string(for: n) ?? "")',
+                     'Text(Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil))',
+                     'Text(String.localizedStringWithFormat("%d", n))', 'Text(LocalizedStringKey("x"))',
+                     'Text(n, format: .number)', 'Text("").accessibilityLabel("\\(n) new")',
+                     # the I9a review's 1 to 3: a field's title, `.init`, a multi-line literal, an escaped quote
+                     'TextField("\\(n) left", text: .constant(""))', 'Text.init("\\(n) new")', 'Button . init("\\(n)") {}',
+                     'Text("""\n            \\(n) new\n            """)', 'Text(#"""\n            \\#(n) new\n            """#)',
+                     'Text("\\"x\\" \\(n)")'):
+            with self.subTest(body=body):
+                found = "\n".join(privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n"))
+                self.assertIn("a count or plural formatted outside StarCounts", found)
+        # Swift's own interpolation into a plain String keeps Western digits, so `verbatim:` passes this rule.
+        self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + 'Text(verbatim: "\\(n)")\n    }\n}\n')
+                          if "StarCounts" in p])
+        # The I9a review's 6 and 9: a word inside a string, a raw string's `\\(` and an escaped backslash are no count.
+        for body in ('Text(verbatim: "Wrong format")', 'Text(#"\\(x)"#)', 'Text("C:\\\\(x)")'):
+            with self.subTest(body=body):
+                self.assertFalse([p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n")
+                                  if "StarCounts" in p])
+        # `format` and the language names are the counts' file's alone: on no other file's list.
+        for name in ("format", "language", "languageCode"):
+            self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+
+    def test_the_helper_file_takes_only_its_one_exact_look_up(self):
+        r = privacy_gate.SWIFT_COUNT_FILE
+        look = privacy_gate.SWIFT_COUNT_LOOKUP
+        for old, new in ((look, look.replace("key.rawValue", '"two_step_wrong"')),
+                         (look, look.replace("table: nil", 'table: "Other"')),
+                         (look, look + "\n        _ = " + look),
+                         ("String(format: pattern, locale: digits, tally)",
+                          "String.localizedStringWithFormat(pattern, tally)")):
+            with self.subTest(new=new[-60:]):
+                self.assertIn(old, self.COUNTS)
+                self.assertTrue(self._found(r, self.COUNTS.replace(old, new, 1)))
+        # The review's 7: a second `format` in the helper's file, with the screen's locale's digits, fails.
+        second = self.COUNTS.replace("        return String(format: pattern, locale: digits, tally)",
+                                     "        _ = String(format: pattern, locale: place, tally)\n"
+                                     "        return String(format: pattern, locale: digits, tally)", 1)
+        self.assertNotEqual(second, self.COUNTS)
+        self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(r, second)))
+        # In the helper's own file, only `format` is excused: another formatter there fails by this rule too.
+        other = self.COUNTS.replace("String(format: pattern, locale: digits, tally)",
+                                    "String.localizedStringWithFormat(pattern, tally)", 1)
+        self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(r, other)))
+        # The same exact text in another file is a look-up by name there.
+        self.assertTrue(privacy_gate.swift_problems(self.SHELL, "let s = " + look + "\n"))
+        # And the helper's exact call in another file is a count formatted outside StarCounts.
+        self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(
+            self.SHELL, "let s = " + privacy_gate.SWIFT_COUNT_CALL + "\n")))
