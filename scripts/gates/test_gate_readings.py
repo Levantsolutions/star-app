@@ -3894,3 +3894,32 @@ class D318Reverify2Test(unittest.TestCase):
                      "Font.system(.body)", 'Image(systemName: "x")', "Text(s).truncationMode(.tail)"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))
+
+
+class D318PrReviewTest(unittest.TestCase):
+    """D-318, the #256 review: the Swift names it found, the app's own networking, `external` beside `||`, `&&` and `->`,
+    and a .gitattributes."""
+
+    def test_the_swift_names_and_networking_fail(self):
+        for body in ('copyfile(a, b, nil, 0)', 'clonefile(a, b, 0)', "openat(fd, p, 0)", "renameat(a, p, b, q)",
+                     "let d = try await URLSession.shared.data(from: u)", "NSFileCoordinator()", "try u.setResourceValues(v)",
+                     "Bundle(url: u)?.load()", 'NSPredicate(format: "FUNCTION(x, \'y\')")', 'NSSortDescriptor(key: "x", ascending: true)',
+                     'NSProtocolFromString("P")', "execv(p, a)", "UIImageWriteToSavedPhotosAlbum(i, nil, nil, nil)",
+                     "UIDocumentPickerViewController(forExporting: [u])", "UIDocumentInteractionController(url: u)",
+                     "UIPrintInteractionController.shared", "Text(s).draggable(s)", "URLSession.shared.dataTask(with: r).resume()",
+                     "var r = URLRequest(url: u)", "NWConnection(host: h, port: p, using: .tcp)"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+
+    def test_external_beside_or_and_arrow_is_a_name(self):
+        for src in ("val b = a || external\nfun f() = 1\n", "val b = external && a\n", "val x = when { external -> 1; else -> 2 }\n",
+                    "val f = { external: Int -> external }\n", "val g = listOf(1).map { external -> external }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+    def test_a_gitattributes_fails(self):
+        for name in (".gitattributes", "shared/.gitattributes", ".gitmodules"):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: "* text eol=crlf\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn("changes what a checkout holds", out)

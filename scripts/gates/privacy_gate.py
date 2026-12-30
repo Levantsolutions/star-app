@@ -127,7 +127,14 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"NSSearchPathForDirectoriesInDomains|downloadTask|UIDocument|fileExporter|fileImporter|"
                       r"NSExpression|creat|unlink|CFWriteStream\w*|CFReadStream\w*|mkstemp|tmpfile|ftruncate|"
                       r"mmap|symlink|classNamed|uploadTask|homeDirectory|fileSystemRepresentation|fileURLWithFileSystemRepresentation|"
-                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec[A-Z]\w*)(?![\w$])|"
+                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec[A-Z]\w*|"
+                      # #256 review (K1, K2): the other file calls and look-ups by name, the ways out of the app, and the
+                      # app's own networking (StarCore's transport is the app's only one)
+                      r"copyfile|clonefile|openat|renameat|unlinkat|mkdirat|NSFileCoordinator|setResourceValues|"
+                      r"NSPredicate|NSSortDescriptor|NSProtocolFromString|execv|execve|execvp|execvP|execl|execlp|execle|fexecve|UIImageWriteToSavedPhotosAlbum|"
+                      r"UIDocumentPickerViewController|UIDocumentInteractionController|UIPrintInteractionController|"
+                      r"draggable|URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|CFSocket\w*|"
+                      r"CFHTTPMessage\w*)(?![\w$])|\b(Bundle)\s*\(\s*url\b|"
                       # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
                       r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
                       r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
@@ -1138,9 +1145,9 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
         line_end = plain.find("\n", m.end())
         before = plain[line_start:m.start()].rstrip()
         after = plain[m.end():len(plain) if line_end < 0 else line_end].lstrip()
-        if before and (before[-1] == "=" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as|fun|val|var|class|object|"
+        if before and (before[-1] in "=|&" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as|fun|val|var|class|object|"
                                                      r"interface|typealias)$", before)) \
-                or after[:1] and after[0] in "()],.:=?!;}":
+                or after[:1] and after[0] in "()],.:=?!;}|&" or after.startswith("->"):  # #256 review (K3): `||`, `&&`, `->`
             continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
@@ -1338,6 +1345,9 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
+            problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
+                            f"for a decision that gives it rules (D-318)")
         if path.suffix.lower() in (".kt", ".kts") and not kotlin_place_ok(r, modules):
             problems.append(f"{r}: Kotlin outside a module's src/ and the build scripts, which no gate reads as app code; it "
                             f"compiles only if a build script adds the folder (D-318, G2)")
