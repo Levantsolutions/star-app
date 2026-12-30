@@ -107,7 +107,9 @@ SWIFT_LOG_NAMES = (r"print", r"debugPrint", r"dump", r"NSLog", r"NSLogv", r"OSSi
 SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
                            r"((?<![\w.$])(?:write|pwrite|writev|pwritev)(?![\w$])|"
                            r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(?:write|pwrite|writev|pwritev)\b|"
-                           r"(?<![\w.$])(?:err|warn)\s*\(|\bfileDescriptor\s*:|\bperform\s*\(|"
+                           r"(?<![\w.$])(?:err|warn)\s*\(|\bfileDescriptor\s*:|(?<![\w$])perform(?![\w$])|"
+                           # an unapplied FileHandle initializer (`let mk: (Int32) -> FileHandle = FileHandle.init`)
+                           r"\bFileHandle\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|"
                            r"/dev/(?:fd/|tty|stderr|stdout|console))")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
@@ -1068,7 +1070,7 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
 def swift_problems(r: str, source: str) -> list:
     """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
     the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
-    code = swift_comments_blanked(source).replace("`", "")  # a backtick name is the name (re-verify N2)
+    code = re.sub(r"(?<=[\w$])`(?=[\w$])", " ", swift_comments_blanked(source)).replace("`", "")  # a backtick name is the name (re-verify N2)
     out = []
     for m in SWIFT_IMPORT.finditer(code):
         line_start = code.rfind("\n", 0, m.start()) + 1
@@ -1243,7 +1245,7 @@ def main() -> None:
             if path.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in modules)):
                 unwrapped, plain = unwrap_names(code_only(source))  # backtick names read plain (re-verify N6)
                 if shipped_source(r, modules):  # every module's every set but tests (D-270)
-                    if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(unwrapped):
+                    if KOTLIN_LOGGING.search(source) or KOTLIN_LOGGING.search(unwrapped) or NATIVE_LOGGING.search(unwrapped):
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain)

@@ -3298,3 +3298,38 @@ class D316Reverify2Test(unittest.TestCase):
             with self.subTest(kept=kept):
                 src = f"package com.starucation.core\n\nfun f() {{\n    {kept}\n}}\n"
                 self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+
+
+class D316Reverify3Test(unittest.TestCase):
+    """D-316, the third re-verify: a backtick between two name characters ends a token, so a name written straight
+    after a keyword (`return`println`(x)`, `package`platform`.posix`) is still read; an unapplied FileHandle
+    initializer and `perform` as a reference fail."""
+
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_a_backtick_name_after_a_keyword_is_read_in_kotlin(self):
+        import child_safety_gate
+        for src, message in (
+                ("package`platform`.posix\nfun f(fd: Int) = write(fd, null, 0u)\n", "the app's Kotlin must be in the app's package"),
+                ('@file:kotlin.`Suppress`package platform.zlib\nfun f() = zlibVersion()\n', "the app's Kotlin must be in the app's package"),
+                ('package com.starucation.x\nfun f() { return`platform`.posix.open("/tmp/y", 0) }\n', "platform API outside the closed list"),
+                ("package com.starucation.y\nimport`platform`.posix.open as o\n", "platform API outside the closed list"),
+                ("import`platform`.posix.*\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(name: String) { return`println`(name) }\n", "logging in app code")):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(message, out)
+        src = "package com.starucation.core\nfun f(name: String) { return`println`(name) }\n"
+        self.assertIn(2, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        self.assertTrue(child_safety_gate.header_problems(child_safety_gate.unwrap_names("import`platform`.posix.write as w\n")[1]))
+
+    def test_a_backtick_name_after_a_keyword_is_read_in_swift(self):
+        for body in ("return`print`(n)", "return`write`(2, d, 1)", "_ = `NSLog`", "let mk: (Int32) -> FileHandle = FileHandle.init",
+                     "let mk = FileHandle.self.init", "let p: (Selector) -> Unmanaged<AnyObject>? = obj.perform"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f(n: String) {{ {body} }}\n"))
+        for kept in ("let h = FileHandle(forReadingAtPath: p)", "let performer = 1"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))

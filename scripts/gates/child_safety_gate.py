@@ -639,6 +639,10 @@ HARD_KEYWORDS = frozenset("as break class continue do else false for fun if in i
                           "return super this throw true try typealias typeof val var when while".split())
 
 
+def _word_char(c):
+    return c.isalnum() or c in "_$"
+
+
 def unwrap_names(code: str) -> tuple:
     """[code] (comments blanked) and its blanked view, with the backticks of every backtick name in code that is a plain
     name removed from both (newlines kept, so line numbers hold). Imports, calls, references and log calls written with
@@ -662,7 +666,16 @@ def unwrap_names(code: str) -> tuple:
         if "\n" not in inner and re.fullmatch(NAME, inner) and inner not in HARD_KEYWORDS:
             keep[a] = keep[b] = False
             shown[a + 1:b] = inner  # the blanked view had blanked the name
-    return ("".join(c for c, k in zip(code, keep) if k), "".join(c for c, k in zip(shown, keep) if k))
+    # A backtick between two name characters (`return`x``, ``A`package``) ends a token: it reads as a space.
+    def joined(chars):
+        out = []
+        for i, (c, k) in enumerate(zip(chars, keep)):
+            if k:
+                out.append(c)
+            elif i > 0 and i + 1 < len(chars) and _word_char(code[i - 1]) and _word_char(code[i + 1]):
+                out.append(" ")
+        return "".join(out)
+    return joined(code), joined(shown)
 
 
 def header_problems(plain: str, pattern=IMPORT) -> list:
