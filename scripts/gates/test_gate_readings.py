@@ -3980,10 +3980,15 @@ class D318ReviewL1L2Test(unittest.TestCase):
                      "getaddrinfo(h, p, &hints, &res)", "gethostbyname(h)", "bind(s, a, n)", "AsyncImage(url: u)",
                      "let b = CFBundleCreate(nil, u)", "CFBundleLoadExecutable(b)", 'try NSAttributedString(url: u, options: [:], documentAttributes: nil)',
                      "Text(s).onDrag { NSItemProvider(object: s as NSString) }", "UIDragInteraction(delegate: d)",
-                     "UIActivityItemsConfiguration(objects: [s])", "typealias L = Link<Text>", 'Link("x", destination: u)'):
+                     "UIActivityItemsConfiguration(objects: [s])", "typealias L = Link<Text>", 'Link("x", destination: u)',
+                     # the liaison's L1 additions
+                     "recv(s, b, n, 0)", "recvmsg(s, m, 0)", "res_query(n, 1, 1, b, l)", "DNSServiceQueryRecord(&r, 0, 0, n, 1, 1, cb, nil)",
+                     "gethostbyname2(h, AF_INET)", "Darwin.connect(s, a, n)", "Darwin.send(s, b, n, 0)", "Darwin.recv(s, b, n, 0)",
+                     "Darwin.getaddrinfo(h, p, &hi, &r)", "try AttributedString(url: u)", "let d = NSData(url: u)", "let d = try Data(contentsOf: u)"):
             with self.subTest(body=body):
                 self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
-        for kept in ("model.send(.tap)", "x.connect()", 'NavigationLink("x") { Text("y") }', 'Button("Send") { }'):
+        for kept in ("model.send(.tap)", "x.connect()", "s.recv(x)", "s.send(x)", 'NavigationLink("x") { Text("y") }', 'Button("Send") { }',
+                     "let a = AttributedString(s)", "let d = Data(bytes)"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
 
