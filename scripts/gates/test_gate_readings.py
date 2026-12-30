@@ -6044,3 +6044,30 @@ class D344CountsTest(unittest.TestCase):
         # And the helper's exact call in another file is a count formatted outside StarCounts.
         self.assertIn("a count or plural formatted outside StarCounts", "\n".join(privacy_gate.swift_problems(
             self.SHELL, "let s = " + privacy_gate.SWIFT_COUNT_CALL + "\n")))
+
+
+class D346ShellViewsTest(unittest.TestCase):
+    """D-346 (I9b): the shell's views on the app model; first, R2's L1 on #266 (a value interpolated into verbatim text)."""
+
+    SHELL = "iosApp/StarApp/ShellView.swift"
+
+    def _count_findings(self, body):
+        head = "import SwiftUI\nstruct ShellView: View {\n    let n: Int = 3\n    var body: some View {\n        "
+        return [p for p in privacy_gate.swift_problems(self.SHELL, head + body + "\n    }\n}\n") if "verbatim text" in p]
+
+    def test_a_value_interpolated_into_verbatim_text_fails(self):
+        for body in ('Text(verbatim: "\\(n)")', 'Text(verbatim: "\\(n) new")', 'Text(verbatim: "New: \\(n)")',
+                     'Text(verbatim:"\\(n)")', 'Text(verbatim: #"\\#(n) new"#)',
+                     'Text(verbatim: """\n            \\(n) new\n            """)', 'Text(verbatim: "\\"x\\" \\(n)")'):
+            with self.subTest(body=body):
+                self.assertTrue(self._count_findings(body))
+        for body in ('Text(verbatim: "STARUCATION")', "Text(verbatim: sample)", 'Text(verbatim: #"\\(n)"#)',
+                     'Text(verbatim: "C:\\\\(n)")', 'Text(verbatim: "a") + Text(verbatim: "b")'):
+            with self.subTest(body=body):
+                self.assertEqual([], self._count_findings(body))
+        # The app's own Swift passes as it stands.
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if r.startswith("iosApp/StarApp/") and r.endswith(".swift"):
+                self.assertFalse([x for x in privacy_gate.swift_problems(r, common.read_text(p)) if "verbatim text" in x], r)
+

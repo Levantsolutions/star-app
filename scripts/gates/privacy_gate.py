@@ -1452,6 +1452,11 @@ SWIFT_COUNT_FORMAT = re.compile(
     r"\s*\(\s*#*\"(?:\"\")?\s*\\#*\(")
 # The helper's own call, the one `format` its file may hold (the I9a review's 7).
 SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
+# R2's L1 on #266 (D-346): `Text(verbatim:)` keeps Western digits but skips the plural, so a value interpolated into a
+# verbatim literal fails, a count included (`Text(verbatim: "\(n) new")`); a count goes through StarCounts, words
+# through the catalogue, and `verbatim:` takes a literal's fixed text or a value whole. Read on the code with the
+# strings' text blanked, so any literal (multi-line, raw, escaped) reads the same.
+SWIFT_VERBATIM_VALUE = re.compile(r"(?<![\w$])verbatim\s*:\s*#*\"(?:\"\")?[^\"]*?\\#*\(")
 
 
 def _blanked(text: str) -> str:
@@ -2001,6 +2006,10 @@ def swift_problems(r: str, source: str) -> list:
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
                        f"one helper gives the language's plural form with Western digits (D-050, D-344)")
+        for m in SWIFT_VERBATIM_VALUE.finditer(plain):
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a value interpolated into verbatim text, which skips a count's plural form: a count "
+                       f"goes through StarCounts, words through the catalogue (D-344, D-346)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
