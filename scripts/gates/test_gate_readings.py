@@ -4553,6 +4553,13 @@ class D320TimingTest(unittest.TestCase):
         def findings(path: pathlib.Path) -> list:
             tree = ast.parse(path.read_text(encoding="utf-8"))
             out = []
+            # #259 review (Z4): a module bound by another name is the module (`import sys as s`, then s.modules)
+            alias = {"sys": "sys", "os": "os", "importlib": "importlib", "builtins": "builtins"}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for a in node.names:
+                        if a.name in ("sys", "os", "importlib", "builtins"):
+                            alias[a.asname or a.name] = a.name
 
             def walk(node, function, cls):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -4578,10 +4585,17 @@ class D320TimingTest(unittest.TestCase):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
                     out.extend(f"{path.name}:{node.lineno}: import {m}" for m in mods if m.split(".")[0] == "importlib")
-                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and (
-                        node.value.id == "sys" and node.attr == "modules" or node.value.id == "__builtins__"
-                        or node.value.id == "os" and node.attr == "times" or node.value.id == "importlib"):
-                    out.append(f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}")
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                    module = alias.get(node.value.id, node.value.id)
+                    if (module == "sys" and node.attr == "modules" or node.value.id == "__builtins__"
+                            or module == "os" and node.attr == "times" or module in ("importlib", "builtins")):
+                        out.append(f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}")
+                if isinstance(node, ast.ImportFrom) and (node.module == "sys" and any(a.name == "modules" for a in node.names)
+                                                         or node.module == "os" and any(a.name == "times" for a in node.names)
+                                                         or (node.module or "").split(".")[0] == "builtins"):
+                    out.append(f"{path.name}:{node.lineno}: from {node.module} import ...")
+                if isinstance(node, ast.Attribute) and node.attr in ("__globals__", "__closure__", "__code__", "__dict__"):
+                    out.append(f"{path.name}:{node.lineno}: .{node.attr}")  # a function's own module, reached through it
                 if isinstance(node, ast.Name) and node.id in ("eval", "exec", "__builtins__"):
                     out.append(f"{path.name}:{node.lineno}: {node.id}")
                 for child in ast.iter_child_nodes(node):
@@ -4605,7 +4619,12 @@ class D320TimingTest(unittest.TestCase):
                          "import sys\nsys.modules['time'].monotonic()", "import importlib\nimportlib.import_module('time').monotonic()",
                          "from timing import time\ntime.monotonic()", "from timing import time as clock\nclock.monotonic()",
                          "__builtins__.__import__('time').monotonic()", "eval('__import__(\"time\").monotonic()')",
-                         "import os\nos.times()", "exec('import time')"):
+                         "import os\nos.times()", "exec('import time')",
+                         # #259 review (Z4): aliased
+                         "import sys as s\ns.modules['time']", "from sys import modules\nmodules['time']",
+                         "from os import times\ntimes()", "import os as o\no.times()", "import importlib as il\nil.import_module('time')",
+                         "import builtins\nbuiltins.__import__('time')", "from builtins import __import__ as imp\nimp('time')",
+                         "from timing import least_time\nleast_time.__globals__['time'].monotonic()"):
                 with self.subTest(body=body):
                     planted = pathlib.Path(d) / "test_planted.py"
                     planted.write_text(body + "\n", encoding="utf-8")
@@ -4616,7 +4635,8 @@ class D321CoverTest(unittest.TestCase):
     """D-321 (I5a): the app's scene lays the cover over the shell whenever it is not active; the cover is the wordmark."""
 
     def files(self):
-        return {name: common.read_text(common.ROOT / name) for name in (manifest_gate.IOS_APP, manifest_gate.IOS_COVER_FILE)}
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files()
+                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"}
 
     def test_the_real_app_passes(self):
         self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
@@ -4624,8 +4644,8 @@ class D321CoverTest(unittest.TestCase):
 
     def test_a_scene_without_the_cover_fails(self):
         app = self.files()[manifest_gate.IOS_APP]
-        for old, new in (("                .overlay {\n                    if phase != .active {\n                        ShellCover()\n"
-                          "                    }\n                }\n", ""),
+        for old, new in (("            .overlay {\n                if phase != .active {\n                    ShellCover()\n"
+                          "                }\n            }\n", ""),
                          ("phase != .active", "phase == .background"), ("ShellCover()", "EmptyView()"),
                          ("@Environment(\\.scenePhase) private var phase", "@State private var phase = ScenePhase.active"),
                          ("if phase != .active {", "if phase != .active && false {")):
@@ -4657,3 +4677,45 @@ class D321CoverTest(unittest.TestCase):
     def test_the_main_reads_it(self):
         code, out = run_main(manifest_gate, {manifest_gate.IOS_APP: "import SwiftUI\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n"})
         self.assertIn("must lay ShellCover()", out)
+
+    def test_z1_conditional_compilation_and_a_second_entry_point_fail(self):
+        # #259 review (Z1): an `#if false` branch holding the pinned text while another builds, and a second @main.
+        app = self.files()[manifest_gate.IOS_APP]
+        bypass = "#if false\n" + app + "#else\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n#endif\n"
+        found = "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: bypass})))
+        self.assertIn("conditional compilation in a pinned file", found)
+        self.assertIn("exactly one @main", found)
+        for name, extra in ((manifest_gate.IOS_COVER_FILE, "\n#if DEBUG\nlet x = 1\n#endif\n"),
+                            (manifest_gate.IOS_APP, "\n#sourceLocation(file: \"a\", line: 1)\n")):
+            with self.subTest(name=name):
+                files = dict(self.files(), **{name: self.files()[name] + extra})
+                self.assertIn("conditional compilation in a pinned file", "\n".join(manifest_gate.ios_cover_problems(files)))
+        files = dict(self.files(), **{"iosApp/StarApp/Other.swift": "import SwiftUI\n@main\nstruct ShellOther: App { var body: some Scene { WindowGroup { ShellView() } } }\n"})
+        self.assertIn("exactly one @main", "\n".join(manifest_gate.ios_cover_problems(files)))
+        # A raw string holding the pinned text, beside an uncovered app, is no pin (the liaison's second bypass).
+        held = '#"""\n' + app + '"""#'
+        raw = "import SwiftUI\nlet pinned = " + held + "\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n"
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: raw}))))
+        cover = self.files()[manifest_gate.IOS_COVER_FILE]
+        raw_cover = cover.replace("struct ShellCover: View {", 'let held = #"""\n' + manifest_gate.IOS_COVER + '\n"""#\nstruct ShellCover: View {\n    var shown: some View { ShellView() }', 1)
+        raw_cover = raw_cover.replace('Text(verbatim: "STARUCATION")', "ShellView()", 1)
+        self.assertIn("ShellCover must be the wordmark", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_COVER_FILE: raw_cover}))))
+        # The pinned scene only in a string, the real code uncovered but otherwise in shape: only reading the code finds it.
+        shaped = ("import SwiftUI\nlet pinned = " + '#"""\n' + manifest_gate.IOS_APP_SCENE + '\n"""#' + "\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellRoot() } } }\n"
+                  "struct ShellRoot: View { var body: some View { ShellView() } }\n")
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: shaped}))))
+        two = app + "\nstruct StarApp { }\n"  # a second StarApp, the pinned one untouched
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: two}))))
+        # `#if` or `@main` in a string or a comment is no code.
+        files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: self.files()[manifest_gate.IOS_COVER_FILE] + '\n// #if x @main\nlet s = "#if @main"\n'})
+        self.assertEqual([], manifest_gate.ios_cover_problems(files))
+
+    def test_z2_the_phase_is_the_windows_own(self):
+        # #259 review (Z2): read in a view inside the window, not on the App, whose phase is every scene's together.
+        app = self.files()[manifest_gate.IOS_APP]
+        moved = app.replace("struct StarApp: App {\n", "struct StarApp: App {\n    @Environment(\\.scenePhase) private var phase\n", 1)
+        moved = moved.replace("struct ShellRoot: View {\n    @Environment(\\.scenePhase) private var phase\n", "struct ShellRoot: View {\n    var phase = ScenePhase.active\n", 1)
+        self.assertNotEqual(app, moved)
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: moved}))))
+        twice = app + "\nstruct ShellRoot2 { }\nstruct ShellRoot: View { var body: some View { ShellView() } }\n"
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: twice}))))

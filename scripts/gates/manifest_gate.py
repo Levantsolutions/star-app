@@ -28,7 +28,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish, read_text, rel, swift_comments_blanked, text_or_problem, tracked_files, unreadable
+from common import ROOT, finish, read_text, rel, swift_code_text, swift_comments_blanked, text_or_problem, tracked_files, unreadable
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -1015,7 +1015,8 @@ def main() -> None:
                         (XCODE_TEST_PLAN, xcode_test_plan_problems)):
         text = read_text(files[name]) if name in files else None
         problems += check(text, paths) if check is xcode_project_problems else check(text)
-    problems += ios_cover_problems({name: read_text(files[name]) for name in (IOS_APP, IOS_COVER_FILE) if name in files})
+    problems += ios_cover_problems({name: read_text(path) for name, path in files.items()
+                                    if name.startswith("iosApp/StarApp/") and name.endswith(".swift")})
     finish("Manifest gate", problems)
 
 
@@ -1025,8 +1026,13 @@ def main() -> None:
 # pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
 IOS_APP = "iosApp/StarApp/StarApp.swift"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
-IOS_APP_SCENE = ("@main struct StarApp: App { @Environment(\\.scenePhase) private var phase var body: some Scene { "
-                 "WindowGroup { ShellView() .overlay { if phase != .active { ShellCover() } } } } }")
+IOS_APP_SCENE = ("@main struct StarApp: App { var body: some Scene { WindowGroup { ShellRoot() } } } "
+                 "struct ShellRoot: View { @Environment(\\.scenePhase) private var phase var body: some View { "
+                 "ShellView() .overlay { if phase != .active { ShellCover() } } } }")
+# #259 review (Z1): the pinned files hold no conditional compilation (an `#if false` branch could hold the pinned text
+# while another branch builds), and the app has exactly one entry point, in StarApp.swift. Read on the code alone,
+# strings and comments blanked.
+IOS_PINNED_SWIFT_DIRECTIVE = re.compile(r"#\s*(?:if|elseif|else|endif|sourceLocation)\b")
 IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
              ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
 
@@ -1042,10 +1048,22 @@ def ios_cover_problems(files: dict) -> list:
     if app is None and cover is None:
         return []  # no iOS app in this tree
     out = []
-    if app is None or IOS_APP_SCENE not in _swift_collapsed(app):
+    for name, text in ((IOS_APP, app), (IOS_COVER_FILE, cover)):
+        if text is not None and IOS_PINNED_SWIFT_DIRECTIVE.search(swift_code_text(text)):
+            out.append(f"{name}: conditional compilation in a pinned file, so the pinned text may not be what is built "
+                       f"(#259 review Z1, D-321)")
+    mains = [(name, len(re.findall(r"(?<![\w$])@\s*main\b", swift_code_text(text))))
+             for name, text in files.items() if name.startswith("iosApp/StarApp/") and name.endswith(".swift") and text]
+    if app is not None and [(n, c) for n, c in mains if c] != [(IOS_APP, 1)]:
+        out.append(f"{IOS_APP}: the app must have exactly one @main, StarApp's (#259 review Z1, D-321)")
+    app_code = " ".join(swift_code_text(app).split()) if app is not None else ""
+    if (app is None or IOS_APP_SCENE not in app_code or app_code.count("struct ShellRoot") != 1
+            or app_code.count("struct StarApp") != 1):  # Z1: on the code alone, so a string holding the text is none
         out.append(f"{IOS_APP}: the app's scene must lay ShellCover() over the shell whenever its phase is not "
                    f"active, exactly as pinned, so the app switcher's snapshot shows no screen (I5a, D-321)")
-    if cover is None or _swift_collapsed(cover).count("struct ShellCover") != 1 or IOS_COVER not in _swift_collapsed(cover):
+    cover_code = " ".join(swift_code_text(cover).split()) if cover is not None else ""
+    if (cover is None or cover_code.count("struct ShellCover") != 1 or IOS_COVER not in _swift_collapsed(cover)
+            or IOS_COVER.replace('"STARUCATION"', '" "') not in cover_code):  # Z1: the pinned text is code
         out.append(f"{IOS_COVER_FILE}: ShellCover must be the wordmark on the system background, filling the window, "
                    f"exactly as pinned (I5a, D-321)")
     return out

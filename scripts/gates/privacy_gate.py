@@ -1214,8 +1214,8 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # After a `.`, an app name passes only as a member; after a module's name (`UIKit.`), only an API name does. A name
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
-SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp", "ShellCover"})
-SWIFT_APP_MEMBERS = {"ShellView": frozenset({"body", "sample"}), "StarApp": frozenset({"body", "phase"}),
+SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp", "ShellCover", "ShellRoot"})
+SWIFT_APP_MEMBERS = {"ShellView": frozenset({"body", "sample"}), "StarApp": frozenset({"body"}), "ShellRoot": frozenset({"body", "phase"}),
                      "ShellCover": frozenset({"body"})}  # by type (W1)
 SWIFT_APP_LOCALS = frozenset()
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
