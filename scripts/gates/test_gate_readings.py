@@ -5021,6 +5021,8 @@ class D340R2Test(unittest.TestCase):
     def test_colours_fonts_styles_and_weights_stay_in_their_files(self):
         names = (frozenset(), {}, frozenset({"f", "c"}))
         for body, name in (('let c = Color("Brand")', "Color"), ("let c = Color.init(white: 1)", "Color"),
+                           ('let c = `Color`("Brand")', "Color"), ('let c = `Color`.init("Brand")', "Color"),
+                           ('let c = (Color)("Brand")', "Color"),
                            ('Text("a").font(.headline)', "headline"), ('Text("a").font(.caption.bold())', "caption"),
                            ('Text("a").font(.caption.bold())', "bold"), ('Text("a").font(.headline.weight(.heavy))', "heavy"),
                            ("let c: Font = f", "Font")):
@@ -5028,6 +5030,15 @@ class D340R2Test(unittest.TestCase):
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
                                                               f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
+        # R2 L5: a value made from a string literal by `.init(`, whatever its type, outside the token file
+        for body in ('Text("a").foregroundColor(.init("Brand"))', 'let c = f(.init(#"Brand"#))', 'Text("a").foregroundColor(. init ( "B"))'):
+            with self.subTest(body=body):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
+                                                              f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
+                self.assertIn("an initialiser from a string literal", "\n".join(found))
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/StarTokens.swift", 'import SwiftUI\nfunc f() { let c = Color.init("x") }\n', names)
+            if "string literal" in p])
         # D-321's pinned cover keeps the system's large bold title in ShellView.swift, and nothing else there.
         cover = 'import SwiftUI\nfunc f() { Text("a").font(.largeTitle.bold()) }\n'
         self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, names))

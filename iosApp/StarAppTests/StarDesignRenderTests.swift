@@ -16,7 +16,8 @@ final class StarDesignRenderTests: XCTestCase {
         for name in [StarFonts.uiName, StarFonts.familyName, StarFonts.arabicName] {
             let font = try XCTUnwrap(UIFont(name: name, size: 16), "\(name) is not registered")
             let url = try XCTUnwrap(CTFontCopyAttribute(font as CTFont, kCTFontURLAttribute) as? URL, "\(name) has no file")
-            XCTAssertTrue(url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.standardizedFileURL.path),
+            // Both sides with links resolved: a device may give /private/var for one and /var for the other (R2 L3).
+            XCTAssertTrue(url.resolvingSymlinksInPath().path.hasPrefix(Bundle.main.bundleURL.resolvingSymlinksInPath().path),
                           "\(name) comes from \(url.path), not the app")
         }
     }

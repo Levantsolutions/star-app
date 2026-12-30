@@ -1237,7 +1237,7 @@ SWIFT_COVER_FILE = "iosApp/StarApp/ShellView.swift"
 SWIFT_COVER_STYLE = frozenset({"largeTitle", "bold"})
 # R2 L1: a colour is made (`Color(...)`, `Color.init`, `Color.x`) in the token file alone, so no colour is looked up by
 # name in an asset catalogue (`Color("Brand")`) or built elsewhere; `Color` as a type stays allowed in every file.
-SWIFT_COLOR_MADE = re.compile(r"\s*(?:\(|\.)")
+SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|\)\s*[(.])")  # R2 L5: `Color`(..., `Color`.init and (Color)(... too
 
 
 def swift_app_view(r: str, source: str) -> str:
@@ -1651,6 +1651,12 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
+    # R2 L5: outside the token file, `.init(` with a string literal first (`.foregroundColor(.init("Brand"))`) makes a
+    # value by name, an asset look-up; it fails, closed, whatever type it infers to.
+    if r != SWIFT_TOKEN_FILE:
+        for m in re.finditer(r"\.\s*init\s*\(\s*#*\x22", code):
+            report(m.start(), "an initialiser from a string literal (a look-up by name, such as a colour in an asset "
+                              "catalogue), outside the token file (R2 L5, D-340)")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
         report(m.start(), "Text with something other than a literal, verbatim: or a String value (D-319)")
     return out
