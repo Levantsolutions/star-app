@@ -4610,3 +4610,50 @@ class D320TimingTest(unittest.TestCase):
                     planted = pathlib.Path(d) / "test_planted.py"
                     planted.write_text(body + "\n", encoding="utf-8")
                     self.assertTrue(findings(planted), body)
+
+
+class D321CoverTest(unittest.TestCase):
+    """D-321 (I5a): the app's scene lays the cover over the shell whenever it is not active; the cover is the wordmark."""
+
+    def files(self):
+        return {name: common.read_text(common.ROOT / name) for name in (manifest_gate.IOS_APP, manifest_gate.IOS_COVER_FILE)}
+
+    def test_the_real_app_passes(self):
+        self.assertEqual([], manifest_gate.ios_cover_problems(self.files()))
+        self.assertEqual([], manifest_gate.ios_cover_problems({}))  # a tree with no iOS app
+
+    def test_a_scene_without_the_cover_fails(self):
+        app = self.files()[manifest_gate.IOS_APP]
+        for old, new in (("                .overlay {\n                    if phase != .active {\n                        ShellCover()\n"
+                          "                    }\n                }\n", ""),
+                         ("phase != .active", "phase == .background"), ("ShellCover()", "EmptyView()"),
+                         ("@Environment(\\.scenePhase) private var phase", "@State private var phase = ScenePhase.active"),
+                         ("if phase != .active {", "if phase != .active && false {")):
+            with self.subTest(new=new):
+                self.assertIn(old, app)
+                files = dict(self.files(), **{manifest_gate.IOS_APP: app.replace(old, new)})
+                self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))
+        files = self.files()
+        del files[manifest_gate.IOS_APP]
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))
+
+    def test_a_cover_that_shows_more_fails(self):
+        cover = self.files()[manifest_gate.IOS_COVER_FILE]
+        for old, new in ((".background(.background)", ".background(.clear)"), ('Text(verbatim: "STARUCATION")\n',
+                          'VStack { Text(verbatim: "STARUCATION"); ShellView() }\n'),
+                         (".frame(maxWidth: .infinity, maxHeight: .infinity)\n", ""),
+                         ("struct ShellCover: View {", "struct ShellCover: View {\n    var body2: some View { ShellView() }")):
+            with self.subTest(new=new):
+                self.assertIn(old, cover)
+                files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: cover.replace(old, new)})
+                self.assertIn("ShellCover must be the wordmark", "\n".join(manifest_gate.ios_cover_problems(files)))
+        twice = cover + "\nextension Never { }\nstruct ShellCover2 { }\n/* */\nstruct ShellCover: View { var body: some View { ShellView() } }\n"
+        files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: twice})
+        self.assertIn("ShellCover must be the wordmark", "\n".join(manifest_gate.ios_cover_problems(files)))
+        # A comment is no code: a pinned text inside one does not count.
+        files = dict(self.files(), **{manifest_gate.IOS_COVER_FILE: "/* " + manifest_gate.IOS_COVER + " */\n"})
+        self.assertTrue(manifest_gate.ios_cover_problems(files))
+
+    def test_the_main_reads_it(self):
+        code, out = run_main(manifest_gate, {manifest_gate.IOS_APP: "import SwiftUI\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { ShellView() } } }\n"})
+        self.assertIn("must lay ShellCover()", out)

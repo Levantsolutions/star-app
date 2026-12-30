@@ -28,7 +28,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files, unreadable
+from common import ROOT, finish, read_text, rel, swift_comments_blanked, text_or_problem, tracked_files, unreadable
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -1015,7 +1015,40 @@ def main() -> None:
                         (XCODE_TEST_PLAN, xcode_test_plan_problems)):
         text = read_text(files[name]) if name in files else None
         problems += check(text, paths) if check is xcode_project_problems else check(text)
+    problems += ios_cover_problems({name: read_text(files[name]) for name in (IOS_APP, IOS_COVER_FILE) if name in files})
     finish("Manifest gate", problems)
+
+
+# I5a (D-321): the cover view called by the app's scene (docs/IOS.md section 6). The app's entry point reads the
+# scene's phase and lays the cover over the shell whenever the phase is not active, so the app switcher's snapshot
+# shows the wordmark only; the cover itself is the wordmark on the system background, filling the window. Both are
+# pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
+IOS_APP = "iosApp/StarApp/StarApp.swift"
+IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
+IOS_APP_SCENE = ("@main struct StarApp: App { @Environment(\\.scenePhase) private var phase var body: some Scene { "
+                 "WindowGroup { ShellView() .overlay { if phase != .active { ShellCover() } } } } }")
+IOS_COVER = ('struct ShellCover: View { var body: some View { Text(verbatim: "STARUCATION") .font(.largeTitle.bold()) '
+             ".frame(maxWidth: .infinity, maxHeight: .infinity) .background(.background) } }")
+
+
+def _swift_collapsed(text: str) -> str:
+    return " ".join(swift_comments_blanked(text).split())
+
+
+def ios_cover_problems(files: dict) -> list:
+    """The app's scene lays the cover over the shell while it is not active, and the cover is the wordmark alone
+    (I5a, D-321). [files]: path to text, None when the file is missing or unreadable."""
+    app, cover = files.get(IOS_APP), files.get(IOS_COVER_FILE)
+    if app is None and cover is None:
+        return []  # no iOS app in this tree
+    out = []
+    if app is None or IOS_APP_SCENE not in _swift_collapsed(app):
+        out.append(f"{IOS_APP}: the app's scene must lay ShellCover() over the shell whenever its phase is not "
+                   f"active, exactly as pinned, so the app switcher's snapshot shows no screen (I5a, D-321)")
+    if cover is None or _swift_collapsed(cover).count("struct ShellCover") != 1 or IOS_COVER not in _swift_collapsed(cover):
+        out.append(f"{IOS_COVER_FILE}: ShellCover must be the wordmark on the system background, filling the window, "
+                   f"exactly as pinned (I5a, D-321)")
+    return out
 
 
 def parsed(check, label: str) -> list:
