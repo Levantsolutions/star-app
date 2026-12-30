@@ -198,6 +198,13 @@ def swift_string_text(text: str, joined: bool = False) -> str:
     return "".join(chunk if keep else re.sub(r"[^\n]", " ", chunk) for chunk, keep in zip(out, flags))
 
 
+def swift_code_text(text: str) -> str:
+    """[text] (Swift) with its comments and its strings' text blanked (newlines kept): the code alone, a string's
+    delimiters and an interpolation's code kept (D-319)."""
+    out, flags = _swift_read(text)
+    return "".join(re.sub(r"[^\n]", " ", chunk) if keep else chunk for chunk, keep in zip(out, flags))
+
+
 def _swift_read(text: str) -> tuple:
     """[text] (Swift) with its comments blanked, newlines kept (D-213): line comments, nested block comments; strings,
     multi-line strings, raw strings (`#"..."#`, any number of `#`), their interpolations `\\(...)` (code again, so a

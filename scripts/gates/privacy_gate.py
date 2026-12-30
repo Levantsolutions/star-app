@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
-from palette_gate import swift_comments_blanked, swift_string_text
+from palette_gate import swift_code_text, swift_comments_blanked, swift_string_text
 from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only, unwrap_names
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
@@ -1180,6 +1180,48 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
     return out
 
 
+# D-319 (I4c's first commit; the liaison's G8): the app's Swift (not its tests) names only what this closed list holds:
+# Swift's keywords and attributes, the SwiftUI, Foundation and StarCore names the app uses today, and the names the
+# app's own Swift declares. Any other name fails until a decision adds it with its review, so an API no denylist
+# names stays out. The denylists above stay beside it. A test pins the API list to what the app uses.
+SWIFT_KEYWORDS = frozenset("""
+    associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private
+    precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default
+    defer do else fallthrough for guard if in repeat return throw switch where while as false is nil self Self super
+    throws true try async await some any final lazy mutating nonmutating override required weak unowned convenience
+    dynamic get set willSet didSet
+""".split())
+SWIFT_ALLOWED_API = frozenset({
+    # SwiftUI
+    "App", "Scene", "WindowGroup", "View", "VStack", "Text", "verbatim", "font", "largeTitle", "bold", "title2",
+    "environment", "layoutDirection", "leftToRight", "padding", "spacing",
+    # StarCore (the shared core, gated as Kotlin)
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
+})
+SWIFT_ATTRIBUTES = frozenset({"main", "MainActor"})  # only as an attribute: @main, not Bundle.main or DispatchQueue.main
+SWIFT_DECLARED = re.compile(r"\b(?:struct|class|enum|protocol|actor|typealias|func|var|let|case)\s+(\w+)")
+SWIFT_NAME = re.compile(r"(?<![\w$#@])@?([A-Za-z_]\w*)")
+
+
+def swift_allowlist_problems(r: str, source: str, declared: set) -> list:
+    """The app's Swift file [r]: every name in its code outside the closed list (D-319). [declared]: the names the
+    app's own Swift declares. Text takes only a literal, `verbatim:` or a name (a String value)."""
+    code = swift_code_text(source).replace("`", "")
+    out = []
+    for m in SWIFT_NAME.finditer(code):
+        name = m.group(1)
+        if name in SWIFT_KEYWORDS or name in SWIFT_ALLOWED_API or name in declared or name in SWIFT_IMPORTS:  # imports: their rule
+            continue
+        if name in SWIFT_ATTRIBUTES and m.group(0).startswith("@"):
+            continue
+        line = code.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: a Swift name outside the closed list: {name} (a decision adds it, D-319)")
+    for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
+        line = code.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: Text with something other than a literal, verbatim: or a String value (D-319)")
+    return out
+
+
 def swift_problems(r: str, source: str) -> list:
     """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
     the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
@@ -1363,6 +1405,7 @@ def main() -> None:
     allowed = listed(PERMISSIONS)
     modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
     code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/", "gradle/")
+    app_swift: list = []
     for path in tracked_files():
         r = rel(path)
         if SECRET_NAMES.search(r):
@@ -1376,6 +1419,11 @@ def main() -> None:
             for m in SWIFT_LINK_TEXT.finditer(text):
                 problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: a link in the app's strings, which a tap "
                                 f"opens: {m.group(0)!r} (D-318)")
+            for m in re.finditer(r"\\(.?)", text, re.S):  # #256 re-verify (R1): an escape such as \U0028 or \( could hide a link
+                if m.group(1) and m.group(1) in '\\"nt':
+                    continue
+                problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: an escape in the app's strings other than "
+                                f"\\\" \\\\ \\n \\t, which the link check does not decode (D-319)")
         if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
             problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
                             f"for a decision that gives it rules (D-318)")
@@ -1404,6 +1452,8 @@ def main() -> None:
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
+                if not r.startswith(SWIFT_TESTS):
+                    app_swift.append((r, source))
             for d in NOT_YET:
                 checked = low
                 for allowed_ref in PUSH_REFERENCES:
@@ -1411,6 +1461,10 @@ def main() -> None:
                 # Groovy and TOML quote with ' too: id 'com.google.gms.google-services' (re-verifier, D-243).
                 if f'"{d}' in checked or f"'{d}" in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
+
+    declared = {m.group(1) for _, src in app_swift for m in SWIFT_DECLARED.finditer(swift_code_text(src))}
+    for r, src in app_swift:
+        problems += swift_allowlist_problems(r, src, declared)
 
     # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
     # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services

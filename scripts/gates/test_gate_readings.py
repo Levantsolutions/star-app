@@ -4089,3 +4089,81 @@ class D318ReviewQ1Test(unittest.TestCase):
         self.assertIn("a link in the app's strings", out)
         real = common.read_text(common.ROOT / "iosApp/StarApp/en.lproj/InfoPlist.strings")
         self.assertEqual([], list(privacy_gate.SWIFT_LINK_TEXT.finditer(real)))
+
+
+
+class D319SwiftAllowlistTest(unittest.TestCase):
+    """D-319 (I4c's first commit, the liaison's G8): the app's Swift names only a closed list; Text takes only a
+    literal, `verbatim:` or a String value; canOpenURL, registerForRemoteNotifications and a bundle's load stay out."""
+
+    APP = "iosApp/StarApp/X.swift"
+
+    def problems(self, src):
+        declared = {m.group(1) for m in privacy_gate.SWIFT_DECLARED.finditer(palette_gate.swift_code_text(src))}
+        return privacy_gate.swift_allowlist_problems(self.APP, src, declared)
+
+    def test_the_real_app_passes_and_the_list_is_what_it_uses(self):
+        app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
+               if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
+        self.assertEqual(2, len(app))
+        declared = {m.group(1) for _, s in app for m in privacy_gate.SWIFT_DECLARED.finditer(palette_gate.swift_code_text(s))}
+        used = set()
+        for r, s in app:
+            self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s, declared), r)
+            used |= {m.group(1) for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s).replace("`", ""))
+                     if not (m.group(1) in privacy_gate.SWIFT_ATTRIBUTES and m.group(0).startswith("@"))}
+        self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API),
+                         used - privacy_gate.SWIFT_KEYWORDS - declared - privacy_gate.SWIFT_IMPORTS)
+
+    def test_a_name_outside_the_list_fails(self):
+        for body, name in (("UIApplication.shared.canOpenURL(u)", "canOpenURL"),
+                           ("UIApplication.shared.registerForRemoteNotifications()", "registerForRemoteNotifications"),
+                           ("Bundle.main.load()", "load"), ("let b = Bundle.main", "Bundle"), ("let q = .main", "main"),
+                           ("MainActor.run { }", "MainActor"),
+                           ("let n = ProcessInfo.processInfo.environment", "ProcessInfo"), ("let d = Date()", "Date"),
+                           ('Text("x").onTapGesture { }', "onTapGesture"), ("UNUserNotificationCenter.current()", "current"),
+                           ('Image(systemName: "x")', "Image"), ("let u = `URL`(string: s)", "URL"),
+                           ("@Environment(\\.openURL) var o", "openURL")):
+            with self.subTest(body=body):
+                found = self.problems(f"import SwiftUI\nfunc f() {{ {body} }}\n")
+                self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ")
+
+    def test_strings_comments_and_own_names_are_no_api(self):
+        self.assertEqual([], self.problems('import SwiftUI\nstruct Card: View {\n    let label = "FileManager"\n'
+                                           '    var body: some View { Text(verbatim: label) } // URLSession\n}\n'
+                                           '/* Bundle.main.load() */\n'))
+
+    def test_text_takes_only_a_literal_verbatim_or_a_string_value(self):
+        head = 'import SwiftUI\nstruct V: View {\n    let s = ""\n    var body: some View { '
+        for kept in ('Text("x")', 'Text(#"x"#)', "Text(verbatim: s)", "Text(s)", 'Text("x", bundle: nil)'):
+            with self.subTest(kept=kept):
+                text = [p for p in self.problems(head + kept + " }\n}\n") if "Text with" in p]
+                self.assertEqual([], text)
+        for bad in ("Text(.init(s))", "Text(s + s)", "Text(self.s)", "Text(String(s))", "Text(\n.init(s))",
+                    "Text(`init`(s))"):
+            with self.subTest(bad=bad):
+                self.assertTrue(any("Text with" in p for p in self.problems(head + bad + " }\n}\n")), bad)
+
+    def test_the_main_reads_the_allowlist(self):
+        code, out = run_main(privacy_gate, {self.APP: 'import SwiftUI\nstruct V: View { var body: some View { Text("x").blur(radius: 2) } }\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("a Swift name outside the closed list: blur", out)
+        # Names one app file declares are the app's own in another.
+        code, out = run_main(privacy_gate, {self.APP: "import SwiftUI\n@main\nstruct A: App { var body: some Scene { WindowGroup { V() } } }\n",
+                                            "iosApp/StarApp/V.swift": 'import SwiftUI\nstruct V: View { var body: some View { Text("x") } }\n'})
+        self.assertNotIn("outside the closed list", out)
+        # The test target is not the app: its names are judged by the denylist alone.
+        code, out = run_main(privacy_gate, {"iosApp/StarAppTests/T.swift": "import XCTest\nfinal class T: XCTestCase { func testA() { XCTAssertTrue(true) } }\n"})
+        self.assertNotIn("outside the closed list", out)
+
+    def test_the_strings_files_take_only_the_plain_escapes(self):
+        # #256 re-verify (R1): the link check reads a strings file's raw text, so an escape it does not decode fails.
+        for value in (r"[a]\U0028https://x)", r"[a]\(https://x)", r"[a]\050https://x)", r"a\U005D(b", r"a\u0028b"):
+            with self.subTest(value=value):
+                code, out = run_main(privacy_gate, {"iosApp/StarApp/en.lproj/InfoPlist.strings": f'"K" = "{value}";\n'})
+                self.assertEqual(1, code, out)
+                self.assertIn("an escape in the app's strings", out)
+        for value in (r"a \"b\" c", r"a\\b", r"a\nb\tc", r"a\\(b"):
+            with self.subTest(value=value):
+                code, out = run_main(privacy_gate, {"iosApp/StarApp/en.lproj/InfoPlist.strings": f'"K" = "{value}";\n'})
+                self.assertNotIn("an escape in the app's strings", out)
