@@ -29,7 +29,8 @@ struct StarTextStyle {
 
     /// The font, scaled with Dynamic Type along its text style.
     var starFont: Font {
-        Font.custom(fontName, size: pointSize, relativeTo: scalesWith).weight(faceWeight)
+        _ = StarFonts.ready  // the one way to a custom font, so it is never built before the fonts are registered
+        return Font.custom(fontName, size: pointSize, relativeTo: scalesWith).weight(faceWeight)
     }
 }
 

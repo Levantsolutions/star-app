@@ -67,6 +67,7 @@ final class StarDesignRenderTests: XCTestCase {
     /// axis for each weight; here the weight is set on the font, so a heavier weight must draw wider text, or the
     /// whole app would draw at the file's default weight.
     func testAWeightMovesTheVariableFontsWeightAxis() throws {
+        XCTAssertTrue(StarFonts.ready)  // the fonts register on first use, as the app's type scale does
         for name in [StarFonts.uiName, StarFonts.familyName, StarFonts.arabicName] {
             let sample = name == StarFonts.arabicName ? "واجب الرياضيات" : "Maths homework"
             func width(_ weight: Font.Weight?) throws -> CGFloat {
