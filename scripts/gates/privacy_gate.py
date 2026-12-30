@@ -1289,11 +1289,14 @@ SWIFT_ALLOWED_API = frozenset({
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
+SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
 SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
     "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
-    "index"})}  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
+    "index"}),  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
+    # D-344 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
+    SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"})}
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1354,6 +1357,26 @@ SWIFT_PRIVATE_MENU = ("    override func canPerformAction(_ action: Selector, wi
                       "    }\n")
 
 
+# D-344 (I9a, the liaison's latn count helper): the one count helper reads a plural from the app's own catalogue by
+# its key, a look-up by name the denylist refuses everywhere (`forKey`, `Bundle`, `main`). In StarCounts.swift alone,
+# this exact call, its key a StarCountKey's raw value, is blanked before every reading, once; any other form, a second
+# copy, or the same text in another file stays as written and fails.
+SWIFT_COUNT_LOOKUP = "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)"
+# Formatting a count or reading a plural anywhere else (D-344): a format string, a number formatter or format style,
+# a plural look-up, and a value written into the text of a view or label that SwiftUI localizes (its digits would be
+# the locale's, Arabic-Indic in Arabic, and the key would not be the catalogue's).
+SWIFT_COUNT_FORMAT = re.compile(
+    r"(?<![\w$])(format|localizedStringWithFormat|localizedString|NumberFormatter|formatted|FormatStyle|"
+    r"IntegerFormatStyle|stringsdict|LocalizedStringKey|LocalizedStringResource|LocalizationValue)(?![\w$])|"
+    # read on the code with the strings' text blanked (delimiters and interpolations kept), so a multi-line, raw or
+    # escaped literal reads the same, and a `\(` that is a raw string's text or an escaped backslash's is none
+    r"(?<![\w$])(Text|TextField|SecureField|Button|Label|Toggle|Picker|Section|Menu|navigationTitle|"
+    r"accessibilityLabel|accessibilityValue|accessibilityHint|help|alert|confirmationDialog)(?:\s*\.\s*init)?"
+    r"\s*\(\s*#*\"(?:\"\")?\s*\\#*\(")
+# The helper's own call, the one `format` its file may hold (the I9a review's 7).
+SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
+
+
 def _blanked(text: str) -> str:
     return "".join("\n" if c == "\n" else " " for c in text)
 
@@ -1361,9 +1384,12 @@ def _blanked(text: str) -> str:
 def swift_app_view(r: str, source: str) -> str:
     """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
     blanked (its length kept, on its one line); in StarKit.swift the private field's one exact override (D-341, R2
-    N1); every other file, and every other form, as written."""
+    N1); in StarCounts.swift the count helper's one exact catalogue look-up (D-344); every other file, and every other
+    form, as written."""
     if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
         return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
+    if r == SWIFT_COUNT_FILE and source.count(SWIFT_COUNT_LOOKUP) == 1:
+        return source.replace(SWIFT_COUNT_LOOKUP, _blanked(SWIFT_COUNT_LOOKUP))
     if r != SWIFT_FONT_FILE:
         return source
     return SWIFT_FONT_URL.sub(lambda m: " " * len(m.group(0)) if m.group(1) in SWIFT_FONT_RESOURCES else m.group(0),
@@ -1384,9 +1410,9 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarAppState",
-    "StarCardFrame", "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState",
-    "StarFieldKind", "StarFonts", "StarListRow", "StarLook", "StarNothingWaitingPicture", "StarNotice",
-    "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
+    "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarDirection", "StarEmptyState",
+    "StarErrorState", "StarFieldKind", "StarFonts", "StarListRow", "StarLook", "StarNothingWaitingPicture",
+    "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
     "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSketch", "StarSpace",
     "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
     "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
@@ -1410,6 +1436,10 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "textMuted", "warning", "warningBorder", "warningSurface",}),
     "StarConfirm": frozenset({"actionWords", "body", "cancelWords", "detail", "onAction", "removes", "shown",
                               "title",}),
+    "StarCountKey": frozenset({"classesStudents", "inboxNewGroupCount", "inboxReplies", "inboxToCount", "leaveDays",
+                               "staffWaitSeconds", "todayApprovals", "todayUnreadMessages",
+                               "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
+    "StarCounts": frozenset({"latin", "words",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
@@ -1456,14 +1486,14 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
 SWIFT_APP_LOCALS = frozenset({
     "accent", "after", "amount", "arabic", "at", "axis", "before", "bytes", "caret", "closed", "code", "colors",
     "configuration", "content", "context", "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong",
-    "described", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file", "files", "friendly",
+    "described", "digits", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file", "files", "friendly",
     "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "known", "letters", "lilac",
     "line", "look", "made", "make", "marked", "message", "middle", "mint", "n", "name", "next", "now", "offered",
-    "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "picked", "place", "points", "publicKey", "r",
-    "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
+    "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "picked", "place", "points", "publicKey",
+    "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
     "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star", "string",
-    "strong", "style", "suggestedActions", "theme", "tick", "tone", "track", "tray", "typing", "unit", "wght",
-    "which", "wordmark", "words",
+    "strong", "style", "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing",
+    "unit", "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1884,6 +1914,14 @@ def swift_problems(r: str, source: str) -> list:
             line = strings.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "
                        f"decision (D-318)")
+    if not r.startswith(SWIFT_TESTS):
+        plain = swift_code_text(source)
+        for m in SWIFT_COUNT_FORMAT.finditer(plain):
+            if r == SWIFT_COUNT_FILE and source.find(SWIFT_COUNT_CALL) + 7 == m.start():
+                continue  # the helper's own `String(format:locale:)` (its `format`, at that one place), its file's alone
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
+                       f"one helper gives the language's plural form with Western digits (D-050, D-344)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")

@@ -31,6 +31,7 @@
 		5A0000000000000000000B0D /* StarPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0C /* StarPictures.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B19 /* StarAppStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A39 /* StarAppStateTests.swift */; };
+		5A0000000000000000000B0E /* StarCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0D /* StarCounts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +72,7 @@
 		5A0000000000000000000A0C /* StarPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarPictures.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A39 /* StarAppStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppStateTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A0D /* StarCounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarCounts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +114,7 @@
 				5A0000000000000000000A08 /* StarKit.swift */,
 				5A0000000000000000000A0C /* StarPictures.swift */,
 				5A0000000000000000000A3A /* StarAppState.swift */,
+				5A0000000000000000000A0D /* StarCounts.swift */,
 				5A0000000000000000000701 /* InfoPlist.strings */,
 				5A0000000000000000000A0A /* Localizable.xcstrings */,
 				5A0000000000000000000A31 /* plus_jakarta_sans.ttf */,
@@ -267,6 +270,7 @@
 				5A0000000000000000000B09 /* StarKit.swift in Sources */,
 				5A0000000000000000000B0D /* StarPictures.swift in Sources */,
 				5A0000000000000000000B1A /* StarAppState.swift in Sources */,
+				5A0000000000000000000B0E /* StarCounts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
