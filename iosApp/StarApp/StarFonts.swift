@@ -22,23 +22,23 @@ enum StarFonts {
 
     /// One face for a UIKit field, at [wght] on the variable font's weight axis (`wght`), as Android names each
     /// weight's position on the axis (StarTheme.kt). A face that is not registered falls back to the system font.
-    static func face(_ name: String, points: CGFloat, wght: CGFloat) -> UIFont {
+    static func face(_ family: String, points: CGFloat, wght: CGFloat) -> UIFont {
         _ = ready
         let axis = [0x7767_6874: wght]
-        let described = UIFontDescriptor(name: name, size: points)
+        let described = UIFontDescriptor(name: family, size: points)
             .addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axis])
         return UIFont(descriptor: described, size: points)
     }
 
     /// A face's own line height at [points], read once per face and size (R2 on #262): a body pass reads the cache.
     @MainActor
-    static func naturalLine(_ name: String, points: CGFloat) -> CGFloat {
-        let key = name + "@" + String(describing: points)
+    static func naturalLine(_ family: String, points: CGFloat) -> CGFloat {
+        let key = family + "@" + String(describing: points)
         if let known = lines[key] {
             return known
         }
         _ = ready
-        let line = UIFont(name: name, size: points)?.lineHeight ?? points
+        let line = UIFont(name: family, size: points)?.lineHeight ?? points
         lines[key] = line
         return line
     }

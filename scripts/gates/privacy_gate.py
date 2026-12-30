@@ -1332,10 +1332,10 @@ SWIFT_ALLOWED_API = frozenset({
     "nanoseconds", "sleep", "toggle", "wrappedValue",
     # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
     "App", "AttributeName", "Binding", "Button", "ButtonStyle", "CGPoint", "CGRect", "Canvas", "Color",
-    "ColorScheme", "Configuration", "Content", "Context", "Environment", "FocusState", "Font", "GeneralCategory",
-    "GraphicsContext", "HStack", "Identifier", "Image", "LayoutDirection", "Locale", "NSObject", "NSRange",
-    "NSString", "Notification", "ObservableObject", "Path", "Published", "Rectangle", "RoundedRectangle",
-    "ScaledMetric", "Scene", "State", "StateObject", "StrokeStyle", "Text", "TextField", "TextStyle",
+    "ColorScheme", "Configuration", "Content", "Context", "Environment", "FocusState", "Font", "ForEach",
+    "GeneralCategory", "GraphicsContext", "HStack", "Identifier", "Image", "LayoutDirection", "Locale", "NSObject",
+    "NSRange", "NSString", "Notification", "ObservableObject", "Path", "Published", "Rectangle", "RoundedRectangle",
+    "ScaledMetric", "Scene", "ScrollView", "State", "StateObject", "StrokeStyle", "Text", "TextField", "TextStyle",
     "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement",
     "UITextContentType", "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View",
     "ViewModifier", "Weight", "WindowGroup", "_scale", "accessibilityAddTraits", "accessibilityElement",
@@ -1347,14 +1347,14 @@ SWIFT_ALLOWED_API = frozenset({
     "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor",
     "destructive", "disabled", "ellipseIn", "end", "enumerated", "environment", "fill", "filter", "final",
     "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "from",
-    "generalCategory", "green", "headline", "heavy", "height", "horizontal", "iOS", "id", "ignoresSafeArea",
-    "infinity", "insertText", "isEnabled", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label",
+    "generalCategory", "green", "headline", "heavy", "height", "horizontal", "iOS", "ignoresSafeArea", "infinity",
+    "insertText", "isEnabled", "isHeader", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText", "label",
     "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineCap", "lineHeight", "lineSpacing",
     "lineWidth", "locale", "location", "lowercaseLetter", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth",
     "modifier", "modifierLetter", "move", "multilineTextAlignment", "never", "newPassword", "no", "none",
     "notification", "offset", "oneTimeCode", "opacity", "otherLetter", "overlay", "padding", "password", "position",
     "post", "properties", "radius", "rawValue", "red", "regular", "relativeTo", "removeAllActions",
-    "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "round", "scaledFont", "scenePhase",
+    "replacingCharacters", "resignFirstResponder", "rightToLeft", "round", "scaledFont", "scenePhase",
     "selectedTextRange", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "size",
     "smartDashesType", "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "standardEdit",
     "start", "stroke", "subheadline", "systemName", "task", "text", "textColor", "textContentType",
@@ -1362,18 +1362,21 @@ SWIFT_ALLOWED_API = frozenset({
     "top", "tracking", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
     "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
 SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
+SWIFT_WORDS_FILE = "iosApp/StarApp/StarWords.swift"  # D-346: the one catalogue reader
 SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
     "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
     "index"}),  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
     # D-344 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
-    SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"})}
+    SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"}),
+    # D-346: the catalogue reader's closed enums and its optional look-up
+    SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"})}
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1452,6 +1455,62 @@ SWIFT_COUNT_FORMAT = re.compile(
     r"\s*\(\s*#*\"(?:\"\")?\s*\\#*\(")
 # The helper's own call, the one `format` its file may hold (the I9a review's 7).
 SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
+# R2's L1 on #266 (D-346): `Text(verbatim:)` keeps Western digits but skips the plural, so a value interpolated into a
+# verbatim literal fails, a count included (`Text(verbatim: "\(n) new")`); a count goes through StarCounts, words
+# through the catalogue, and `verbatim:` takes a literal's fixed text or a value whole. Read on the code with the
+# strings' text blanked, so any literal (multi-line, raw, escaped) reads the same.
+SWIFT_VERBATIM_LABEL = re.compile(r"(?<![\w$])verbatim\s*:")
+SWIFT_INTERPOLATION = re.compile(r"\\#*\(")
+
+
+def swift_verbatim_values(plain: str) -> list:
+    """The positions of each `verbatim:` argument (in [plain]: strings' text blanked, delimiters and interpolations
+    kept) that holds an interpolation anywhere in it, to its own top-level `,` or the call's `)` (the I9b1 review's
+    M3: `"a" + "\\(n)"`, a ternary, parentheses, `String("\\(n)")` and a cast all hold one)."""
+    out = []
+    for m in SWIFT_VERBATIM_LABEL.finditer(plain):
+        depth, j = 0, m.end()
+        while j < len(plain):
+            c = plain[j]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == "," and depth == 0:
+                break
+            j += 1
+        if SWIFT_INTERPOLATION.search(plain, m.end(), j):
+            out.append(m.start())
+    return out
+
+
+# D-346 (I9b1, the liaison's G8 terms): the app's one reader of the wording catalogue, StarWords.swift, reads a key's
+# words from the app's bundle: the language's compiled table by that language's code (a closed enum's raw value), that
+# table's look-up, and the app's own. In that file alone these exact forms, each once, are blanked before every
+# reading; a second copy, another form, or the same text in another file stays as written and fails.
+SWIFT_WORDS_LOOKUPS = (
+    "folder.flatMap { place in Bundle(path: place) }?.localizedString(forKey: key.rawValue, value: nil, table: nil)",
+    'Bundle.main.path(forResource: tongue, ofType: "lproj")',
+    "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)",
+)
+# The I9b1 review's L1: the forms are excused only inside these two functions, exactly as written, so what feeds them
+# (the language's code from the closed enum, the table's folder from the one look-up) cannot be changed around them.
+SWIFT_WORDS_BLOCK = (
+    "    static func inLanguage(_ key: StarWordKey, _ pick: StarLanguage) -> String? {\n"
+    "        let tongue: String = pick.rawValue\n"
+    f"        let folder: String? = {SWIFT_WORDS_LOOKUPS[1]}\n"
+    f"        let found: String? = {SWIFT_WORDS_LOOKUPS[0]}\n"
+    "        return answer(found, key.rawValue)\n"
+    "    }\n"
+    "\n"
+    "    /// The words in the app's own language, or nil.\n"
+    "    static func own(_ key: StarWordKey) -> String? {\n"
+    f"        let found: String = {SWIFT_WORDS_LOOKUPS[2]}\n"
+    "        return answer(found, key.rawValue)\n"
+    "    }\n"
+)
 
 
 def _blanked(text: str) -> str:
@@ -1465,6 +1524,12 @@ def swift_app_view(r: str, source: str) -> str:
     form, as written."""
     if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
         return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
+    if r == SWIFT_WORDS_FILE and source.count(SWIFT_WORDS_BLOCK) == 1 and all(
+            source.count(form) == 1 for form in SWIFT_WORDS_LOOKUPS):
+        block = SWIFT_WORDS_BLOCK
+        for form in SWIFT_WORDS_LOOKUPS:
+            block = block.replace(form, _blanked(form))
+        return source.replace(SWIFT_WORDS_BLOCK, block)
     if r == SWIFT_COUNT_FILE and source.count(SWIFT_COUNT_LOOKUP) == 1:
         return source.replace(SWIFT_COUNT_LOOKUP, _blanked(SWIFT_COUNT_LOOKUP))
     if r != SWIFT_FONT_FILE:
@@ -1486,24 +1551,26 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
-    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarAppState",
-    "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarDirection", "StarEmptyState",
-    "StarErrorState", "StarFieldKind", "StarFonts", "StarListRow", "StarLook", "StarNothingWaitingPicture",
-    "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
-    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSketch", "StarSpace",
-    "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
-    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
-    "StarWindowEnd",
+    "ShellCover", "ShellRoot", "ShellView", "ShellWordmark", "StarAccentColors", "StarAccents", "StarApp",
+    "StarAppState", "StarCardFrame", "StarColorSet", "StarConfirm", "StarCountKey", "StarCounts", "StarDemoPicker",
+    "StarDemoPickerPage", "StarDemoRoleStep", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind",
+    "StarFonts", "StarLanguage", "StarListRow", "StarLook", "StarNothingWaitingPicture", "StarNotice",
+    "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
+    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarShownLanguage", "StarSignatureCheck",
+    "StarSketch", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
+    "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
+    "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
     "ShellRoot": frozenset({"body", "phase",}),
     "ShellView": frozenset({"body", "sample", "scheme", "state",}),
+    "ShellWordmark": frozenset({"amount", "body", "colors", "sample", "wordmark",}),
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
     "StarApp": frozenset({"body",}),
-    "StarAppState": frozenset({"app", "ending", "marketingVersion", "screen", "stop",}),
+    "StarAppState": frozenset({"app", "ending", "marketingVersion", "pickerSchool", "screen", "stop",}),
     "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
                                "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
@@ -1518,6 +1585,10 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "staffWaitSeconds", "todayApprovals", "todayUnreadMessages",
                                "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
+    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
+    "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
+                                     "shown", "wasReset",}),
+    "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
     "StarErrorState": frozenset({"body", "friendly", "onRetry", "refusal", "retryWords", "trying", "words",}),
@@ -1525,6 +1596,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                 "signInCode",}),
     "StarFonts": frozenset({"arabicName", "face", "familyName", "lines", "naturalLine", "ready", "register",
                             "uiName",}),
+    "StarLanguage": frozenset({"arabic", "english", "french", "german", "school",}),
     "StarListRow": frozenset({"body", "detail", "eyebrow", "friendly", "onTap", "region", "scheme", "title",}),
     "StarLook": frozenset({"accent", "arabic", "colors", "friendly", "of", "reading", "style",}),
     "StarNothingWaitingPicture": frozenset({"across", "body",}),
@@ -1540,6 +1612,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarSecretKeeper": frozenset({"entry", "restoring", "sync", "textField", "textFieldDidBeginEditing",
                                    "textFieldDidChangeSelection", "textFieldDidEndEditing", "textFieldShouldReturn",
                                    "typing",}),
+    "StarShownLanguage": frozenset({"body", "shown",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSketch": frozenset({"disc", "nothingWaiting", "outline", "sparkle",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
@@ -1561,18 +1634,24 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarTouch": frozenset({"minTarget",}),
     "StarType": frozenset({"style",}),
     "StarWindowEnd": frozenset({"app", "finish", "watch",}),
+    "StarWordKey": frozenset({"cdBack", "demoBadge", "demoChooseRole", "demoChooseSchool", "demoIntro", "demoReset",
+                              "demoResetDone", "roleBoard", "roleGuardian", "rolePrincipal", "roleStaff",
+                              "roleStudent", "roleTeacher", "roleVicePrincipal",}),
+    "StarWords": frozenset({"answer", "inLanguage", "own", "phrase", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "after", "amount", "app", "arabic", "at", "axis", "before", "bytes", "caret", "closed", "closer",
-    "code", "colors", "configuration", "content", "context", "corner", "corners", "curve", "cx", "cy", "darkSoft",
-    "darkStrong", "described", "digits", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file",
-    "files", "friendly", "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "known",
-    "letters", "lilac", "line", "look", "made", "make", "marked", "message", "middle", "mint", "n", "name", "next",
-    "now", "offered", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "picked", "place",
-    "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret",
-    "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star",
-    "string", "strong", "style", "suggestedActions", "tally", "theme", "tick", "tone", "tongue", "track", "tray",
-    "typing", "unit", "wght", "which", "wordmark", "words",
+    "above", "accent", "after", "amount", "app", "appWords", "arabic", "asked", "at", "axis", "before", "bytes",
+    "caret", "chosen", "chosenSchool", "closed", "closer", "code", "colors", "configuration", "content", "context",
+    "core", "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong", "described", "digits",
+    "editMenuForCharactersIn", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder",
+    "found", "friendly", "heading", "heft", "held", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind",
+    "known", "letters", "lilac", "line", "look", "made", "make", "mark", "marked", "message", "middle", "mint", "n",
+    "next", "note", "now", "offered", "onDrawn", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper",
+    "pattern", "pick", "picked", "place", "points", "publicKey", "r", "range", "reading", "replacementString", "row",
+    "rows", "scalar", "scheme", "school", "secret", "shade", "shouldChangeCharactersIn", "shown", "side",
+    "signature", "sky", "soft", "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions",
+    "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "wordmark",
+    "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2001,6 +2080,10 @@ def swift_problems(r: str, source: str) -> list:
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
                        f"one helper gives the language's plural form with Western digits (D-050, D-344)")
+        for at in swift_verbatim_values(plain):
+            line = plain.count("\n", 0, at) + 1
+            out.append(f"{r}:{line}: a value interpolated into verbatim text, which skips a count's plural form: a count "
+                       f"goes through StarCounts, words through the catalogue (D-344, D-346)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")

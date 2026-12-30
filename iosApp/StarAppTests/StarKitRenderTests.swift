@@ -23,7 +23,7 @@ final class StarKitRenderTests: XCTestCase {
             ("secondary", AnyView(StarSecondaryButton(words: "OK") {})),
             ("quiet", AnyView(StarQuietButton(words: "OK") {})),
             ("field", AnyView(StarTextField(fieldName: "Name", entry: .constant("")))),
-            ("row", AnyView(StarListRow(title: "Row", onTap: {}))),
+            ("row", AnyView(StarListRow(heading: "Row", onTap: {}))),
         ]
         for (name, view) in controls {
             XCTAssertGreaterThanOrEqual(try height(view), StarTouch.minTarget, name)
@@ -71,7 +71,7 @@ final class StarKitRenderTests: XCTestCase {
         // On a screen in either direction, a row of each title draws.
         for screen in [LayoutDirection.leftToRight, LayoutDirection.rightToLeft] {
             for title in ["Maths homework", "واجب الرياضيات"] {
-                let renderer = ImageRenderer(content: StarListRow(title: title).frame(width: 360)
+                let renderer = ImageRenderer(content: StarListRow(heading: title).frame(width: 360)
                     .environment(\.layoutDirection, screen))
                 XCTAssertNotNil(renderer.uiImage, title)
             }
@@ -186,7 +186,7 @@ final class StarKitRenderTests: XCTestCase {
     }
 
     func testTextGrowsWithDynamicType() throws {
-        let row = StarListRow(title: "Maths homework", detail: "3 questions", onTap: {})
+        let row = StarListRow(heading: "Maths homework", note: "3 questions", onTap: {})
         XCTAssertGreaterThan(try height(row, size: .accessibility3), try height(row) + 20)
         let button = StarPrimaryButton(words: "Sign in") {}
         XCTAssertGreaterThan(try height(button, size: .accessibility3), try height(button))
@@ -272,9 +272,9 @@ private struct StarKitGallery: View {
             StarPrimaryButton(words: pick("Sign in", "تسجيل الدخول")) {}
             StarSecondaryButton(words: pick("Try again", "إعادة المحاولة")) {}
             StarQuietButton(words: pick("Cancel", "إلغاء")) {}
-            StarListRow(title: pick("Maths homework", "واجب الرياضيات"), detail: pick("3 questions", "3 أسئلة"),
-                        eyebrow: pick("New", "جديد"), friendly: true, onTap: {})
-            StarListRow(title: pick("Timetable", "الجدول الدراسي"))
+            StarListRow(heading: pick("Maths homework", "واجب الرياضيات"), note: pick("3 questions", "3 أسئلة"),
+                        above: pick("New", "جديد"), friendly: true, onTap: {})
+            StarListRow(heading: pick("Timetable", "الجدول الدراسي"))
             StarNotice(words: pick("Signed", "تم التوقيع"), tone: .success)
             StarNotice(words: pick("The school service is busy. Try again in a minute.",
                                    "خدمة المدرسة مشغولة. حاول مرة أخرى بعد دقيقة."), tone: .warning)

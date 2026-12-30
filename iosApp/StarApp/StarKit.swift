@@ -479,6 +479,16 @@ struct StarListRow: View {
     var eyebrow = ""
     var friendly = false
     var onTap: (() -> Void)? = nil
+
+    /// Explicit, so the screens' files can build a row; its labels are no member's name, so the memberwise labels stay
+    /// the kit file's alone (D-341, the I9b1 review's M4).
+    init(heading: String, note: String = "", above: String = "", friendly: Bool = false, onTap: (() -> Void)? = nil) {
+        self.title = heading
+        self.detail = note
+        self.eyebrow = above
+        self.friendly = friendly
+        self.onTap = onTap
+    }
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
 
