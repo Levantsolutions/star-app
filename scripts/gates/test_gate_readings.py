@@ -4057,3 +4057,17 @@ class D318ReviewP1Test(unittest.TestCase):
         for kept in ('Text("[a] (b)")', 'Text("a \\u{2014} b")', "let x = xs[i](y)"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318LiaisonP1Test(unittest.TestCase):
+    """D-318, the liaison's P1 list: an escape the reader cannot decode fails; B1 to B5 planted together."""
+
+    def test_b1_to_b5_and_an_undecodable_escape(self):
+        for body in ('Text("""\n[a](https://x)\n""")', 'let s = """\n[a](https://x)\n"""; Text(.init(s))',
+                     'let m = """\n[a]\\\n(https://x)\n"""', 'Text("[a]\\u{28}https://x)")',
+                     'let s = "[a]" + "(" + u + ")"', 'Text(LocalizedStringKey("[a]" + "(" + u + ")"))',
+                     'let s = "[a]\\("(")https://x)"', "var a = AttributedString(s); a.link = URL(string: u)",
+                     'Text("a \\u{zz} b")', 'Text("a \\u{} b")', 'Text("a \\u28 b")'):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f(u: String, s: String) {{\n{body}\n}}\n"))
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", 'import SwiftUI\nfunc f() { Text("caf\\u{E9}") }\n'))

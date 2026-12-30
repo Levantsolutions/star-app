@@ -1219,6 +1219,10 @@ def swift_problems(r: str, source: str) -> list:
         # A multi-line literal's backslash-newline joins its lines (`[a]\` then `(url)`): read joined, the newline moved
         # to the line's end so the lines after keep their numbers.
         strings = re.sub(r"\\[ \t]*\n([^\n]*)", lambda c: c.group(1) + "\n", strings)
+        # An escape the reader cannot decode fails, closed (a `\u{` that is not 1 to 8 hex digits and `}`).
+        for m in re.finditer(r"\\u(?!\{[0-9A-Fa-f]{1,8}\})", strings):
+            line = strings.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a string escape the gate cannot read, so it cannot see past it (D-318)")
         for m in SWIFT_LINK_TEXT.finditer(strings):
             line = strings.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "
