@@ -31,6 +31,7 @@ enum StarFonts {
     }
 
     /// A face's own line height at [points], read once per face and size (R2 on #262): a body pass reads the cache.
+    @MainActor
     static func naturalLine(_ name: String, points: CGFloat) -> CGFloat {
         let key = name + "@" + String(describing: points)
         if let known = lines[key] {
@@ -42,7 +43,7 @@ enum StarFonts {
         return line
     }
 
-    private static var lines: [String: CGFloat] = [:]
+    @MainActor private static var lines: [String: CGFloat] = [:]  // read and written on the main thread alone
 
     /// Registers the three fonts for this process. Registering one again does nothing.
     static func register() {

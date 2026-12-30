@@ -1209,11 +1209,11 @@ SWIFT_ALLOWED_API = frozenset({
     "ScaledMetric", "Scene", "State", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont",
     "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField",
     "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View", "ViewModifier", "Weight",
-    "WindowGroup", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel",
-    "active", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement",
-    "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await",
-    "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption",
-    "center", "children", "color", "colorScheme", "combine", "contains", "contentShape", "coordinator",
+    "WindowGroup", "_scale", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden",
+    "accessibilityLabel", "active", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment",
+    "announcement", "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType",
+    "await", "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel",
+    "caption", "center", "children", "color", "colorScheme", "combine", "contains", "contentShape", "coordinator",
     "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor", "destructive",
     "disabled", "end", "environment", "filter", "final", "fixedSize", "focused", "font", "footnote", "forTextStyle",
     "foregroundColor", "frame", "from", "generalCategory", "green", "headline", "heavy", "horizontal", "iOS", "id",
@@ -1401,10 +1401,10 @@ SWIFT_APP_LOCALS = frozenset({
     "configuration", "content", "context", "curve", "darkSoft", "darkStrong", "described", "editMenuForCharactersIn",
     "entry", "extra", "face", "field", "file", "files", "friendly", "heading", "heft", "here", "hex", "ink",
     "isDark", "keeper", "kept", "key", "kind", "known", "letters", "line", "look", "make", "marked", "message",
-    "name", "now", "offered", "onRetry", "onTap", "picked", "place", "points", "publicKey", "range", "reading",
-    "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown",
-    "side", "signature", "soft", "solid", "span", "string", "strong", "style", "suggestedActions", "theme", "tone",
-    "track", "typing", "wght", "which", "wordmark", "words",
+    "name", "now", "offered", "onRetry", "onTap", "ownDirection", "paint", "picked", "place", "points", "publicKey",
+    "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
+    "shouldChangeCharactersIn", "shown", "side", "signature", "soft", "solid", "span", "string", "strong", "style",
+    "suggestedActions", "theme", "tone", "track", "typing", "wght", "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1843,13 +1843,18 @@ def xcstrings_link_problems(r: str, text: str) -> list:
     except ValueError:
         return [f"{r}: not JSON, or a key twice, so the link check cannot read it (fail closed, D-342)"]
     out, stack = [], [((), doc)]
+    # The I7c review's L1: a key with no value shows as itself, and a comment is text too, so both are read.
+    if isinstance(doc, dict) and isinstance(doc.get("strings"), dict):
+        for key in doc["strings"]:
+            for m in SWIFT_LINK_TEXT.finditer(key):
+                out.append(f"{r}: a link in a key of the wording catalogue, which shows as itself: {m.group(0)!r} (D-342)")
     while stack:
         where, value = stack.pop()
         if isinstance(value, dict):
             stack += [(where + (k,), v) for k, v in value.items()]
         elif isinstance(value, list):
             stack += [(where + (str(i),), v) for i, v in enumerate(value)]
-        elif isinstance(value, str) and where[-1:] == ("value",):
+        elif isinstance(value, str) and where[-1:] in (("value",), ("comment",)):
             for m in SWIFT_LINK_TEXT.finditer(value):
                 out.append(f"{r}: a link in the wording catalogue ({'/'.join(where[1:3])}), which a tap opens: "
                            f"{m.group(0)!r} (D-342)")

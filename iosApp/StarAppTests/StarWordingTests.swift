@@ -25,7 +25,10 @@ final class StarWordingTests: XCTestCase {
     func testEveryPluralFormResolves() {
         let wrong = word("two_step_wrong")
         let counts = [0, 1, 2, 3, 11, 100]
-        let shown = counts.map { String.localizedStringWithFormat(wrong, $0) }
+        // Western digits in Arabic too (HANDOFF "Arabic", D-050): the plural rule is the language's, the digits Latin, as
+        // Android's u-nu-latn; a screen formats a count the same way (I8 on).
+        let digits = Locale(identifier: arabic ? "ar@numbers=latn" : "en")
+        let shown = counts.map { String(format: wrong, locale: digits, $0) }
         if arabic {
             XCTAssertEqual([
                 "لم يُقبل هذا الرمز، ولم تتبقَّ محاولات.",

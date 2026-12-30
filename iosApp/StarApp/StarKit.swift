@@ -39,11 +39,23 @@ struct StarText: View {
     let paint: Color
     let look: StarLook
     /// Text a person wrote (a title, a message, a name): it takes its own direction, not the screen's (R2 M2).
-    var ownDirection = false
+    let ownDirection: Bool
     @Environment(\.layoutDirection) var layout
     @Environment(\.multilineTextAlignment) var aligned
-    /// 1 at the default text size, growing with Dynamic Type, so the gap between lines grows with the text (R2 on #262).
-    @ScaledMetric var scale: CGFloat = 1
+    /// 1 at the default text size, growing with Dynamic Type along this role's own text style, so the gap between lines
+    /// grows as the text does (R2 on #262; the I7c review's L2).
+    @ScaledMetric var scale: CGFloat
+
+    init(words: String, which: StarTextRole, paint: Color, look: StarLook, ownDirection: Bool = false) {
+        self.words = words
+        self.which = which
+        self.paint = paint
+        self.look = look
+        self.ownDirection = ownDirection
+        let here: StarLook = look
+        let style: StarTextStyle = here.style(which)
+        _scale = ScaledMetric(wrappedValue: 1, relativeTo: style.scalesWith)
+    }
 
     var body: some View {
         let here: StarLook = look
