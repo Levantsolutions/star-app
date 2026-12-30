@@ -57,7 +57,8 @@ final class StarDemoPickerRenderTests: XCTestCase {
                 .environment(\.layoutDirection, context == "ar" ? .rightToLeft : .leftToRight)
             _ = ImageRenderer(content: probe).uiImage
             XCTAssertEqual(direction, seen.direction, "\(shown.rawValue) in a \(context) app")
-            XCTAssertEqual(shown.rawValue, seen.place)
+            // The shown language with Western digits (Android's withLatinDigits): "ar@numbers=latn".
+            XCTAssertEqual(shown.rawValue + "@numbers=latn", seen.place)
             XCTAssertEqual(shown == .arabic, seen.arabicFace, "\(shown.rawValue)'s face in a \(context) app")
         }
         // Nil leaves the app's own.
