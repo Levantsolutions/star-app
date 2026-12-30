@@ -1,0 +1,35 @@
+import SwiftUI
+
+/// The catalogue's plurals, all of them and nothing else: each takes one count (Android's `<plurals>`, one `%d`).
+enum StarCountKey: String, CaseIterable {
+    case twoStepWrong = "two_step_wrong"
+    case todayUnreadMessages = "today_unread_messages"
+    case todayUnreadNotifications = "today_unread_notifications"
+    case todayApprovals = "today_approvals"
+    case classesStudents = "classes_students"
+    case unreadBadge = "cd_unread_badge"
+    case inboxToCount = "inbox_to_count"
+    case inboxReplies = "inbox_replies"
+    case inboxNewGroupCount = "inbox_new_group_count"
+    case leaveDays = "leave_days"
+    case staffWaitSeconds = "staff_wait_seconds"
+}
+
+/// A count in the catalogue's words, as Android's `pluralStringResource` with `u-nu-latn` (D-050): the plural form
+/// is the screen's language's (all six in Arabic), the digits are Western in every language, Arabic too (HANDOFF
+/// "Arabic"). This is the one place the app formats a count or reads a plural; the privacy gate refuses a format, a
+/// number formatter, a plural look-up and a count written into localized text anywhere else (D-343).
+enum StarCounts {
+    /// [place] is the screen's locale (`@Environment(\.locale)`); its language picks the plural form.
+    static func words(_ key: StarCountKey, tally: Int, place: Locale) -> String {
+        let pattern: String = Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
+        let digits: Locale = latin(place)
+        return String(format: pattern, locale: digits, tally)
+    }
+
+    /// [place]'s language with Western digits: `ar` becomes `ar@numbers=latn`.
+    static func latin(_ place: Locale) -> Locale {
+        let tongue: String = place.language.languageCode?.identifier ?? "en"
+        return Locale(identifier: tongue + "@numbers=latn")
+    }
+}

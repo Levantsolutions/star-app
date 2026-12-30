@@ -42,4 +42,30 @@ final class StarWordingTests: XCTestCase {
             XCTAssertEqual(counts.map { "That code did not work. You can try \($0) more time\($0 == 1 ? "" : "s")." }, shown)
         }
     }
+    /// D-343 (I9a): the app's one count helper gives the language's plural form with Western digits, Arabic too: the
+    /// same words as the catalogue's at u-nu-latn, and never an Arabic-Indic or Eastern Arabic-Indic digit.
+    func testTheCountHelperUsesThePluralFormAndWesternDigits() {
+        let place = Locale(identifier: arabic ? "ar" : "en")
+        let digits = StarCounts.latin(place).identifier
+        XCTAssertTrue(digits.hasPrefix(arabic ? "ar" : "en") && digits.contains("numbers=latn"), digits)
+        let counts = [0, 1, 2, 3, 11, 100, 1250]
+        for key in StarCountKey.allCases {
+            XCTAssertNotEqual(key.rawValue, word(key.rawValue), "\(key.rawValue) is not in the catalogue")
+            for count in counts {
+                let shown = StarCounts.words(key, tally: count, place: place)
+                XCTAssertFalse(shown.unicodeScalars.contains { (0x0660...0x0669).contains($0.value)
+                    || (0x06F0...0x06F9).contains($0.value) }, "\(key.rawValue) \(count): \(shown)")
+                XCTAssertFalse(shown.contains("%"), "\(key.rawValue) \(count): \(shown)")
+            }
+        }
+        let wrong = { StarCounts.words(.twoStepWrong, tally: $0, place: place) }
+        if arabic {
+            XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى محاولتان.", wrong(2))
+            XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى 3 محاولات.", wrong(3))
+            XCTAssertEqual("لم يُقبل هذا الرمز. تتبقى 11 محاولةً.", wrong(11))
+        } else {
+            XCTAssertEqual("That code did not work. You can try 1 more time.", wrong(1))
+            XCTAssertEqual("That code did not work. You can try 3 more times.", wrong(3))
+        }
+    }
 }
