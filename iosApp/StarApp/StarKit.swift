@@ -137,7 +137,7 @@ struct StarQuietButton: View {
             StarText(words: words, which: StarTextRole.labelMedium, paint: enabled ? accent.brand : colors.textMuted,
                      look: look)
                 .padding(.horizontal, StarSpace.md)
-                .frame(minHeight: StarTouch.minTarget)
+                .frame(minWidth: StarTouch.minTarget, minHeight: StarTouch.minTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(StarPressStyle())
@@ -164,25 +164,40 @@ struct StarTextField: View {
     var showWords = ""
     var hideWords = ""
     @State var revealed = false
+    @FocusState var inPlain: Bool
+    @FocusState var inSecret: Bool
     @Environment(\.colorScheme) var scheme
     @Environment(\.locale) var region
 
     var body: some View {
         let look: StarLook = StarLook.reading(scheme, region, friendly: friendly)
         let colors: StarColorSet = look.colors
+        let accent: StarThemeAccentColors = look.accent
         let field: StarTextStyle = look.style(StarTextRole.bodyLarge)
         let secret = kind == StarFieldKind.existingPassword || kind == StarFieldKind.freshPassword
         VStack(alignment: .leading, spacing: StarSpace.xs) {
             StarText(words: fieldName, which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
                 .accessibilityHidden(true)
             HStack(spacing: StarSpace.sm) {
-                Group {
-                    if secret && !revealed {
-                        SecureField(fieldName, text: entry)
-                    } else {
-                        TextField(fieldName, text: entry)
+                // Both fields stay, over each other, on the one text, and Show or Hide only changes which one is seen
+                // and moves the focus across (Android keeps one field and changes how it is drawn): the text and the
+                // keyboard stay. Whether iOS clears a secure field's text when it is typed in again after Hide is
+                // Unverified until the simulator run.
+                ZStack {
+                    TextField("", text: entry)
+                        .focused($inPlain)
+                        .opacity(secret && !revealed ? 0 : 1)
+                        .allowsHitTesting(!secret || revealed)
+                        .accessibilityHidden(secret && !revealed)
+                    if secret {
+                        SecureField("", text: entry)
+                            .focused($inSecret)
+                            .opacity(revealed ? 0 : 1)
+                            .allowsHitTesting(!revealed)
+                            .accessibilityHidden(revealed)
                     }
                 }
+                .accessibilityLabel(fieldName)
                 .font(field.starFont)
                 .foregroundColor(colors.ink)
                 .textContentType(StarTextField.contentKind(kind))
@@ -190,13 +205,20 @@ struct StarTextField: View {
                 .textInputAutocapitalization(kind == StarFieldKind.freeText ? .sentences : .never)
                 .frame(minHeight: StarTouch.minTarget)
                 if secret && !showWords.isEmpty {
-                    StarQuietButton(words: revealed ? hideWords : showWords, friendly: friendly) { revealed.toggle() }
+                    StarQuietButton(words: revealed ? hideWords : showWords, friendly: friendly) {
+                        let typing = inPlain || inSecret
+                        revealed.toggle()
+                        inPlain = typing && revealed
+                        inSecret = typing && !revealed
+                    }
                 }
             }
             .padding(.horizontal, StarSpace.md)
             .background(colors.surface)
             .cornerRadius(StarRadius.lg)
-            .overlay(RoundedRectangle(cornerRadius: StarRadius.lg).stroke(colors.textFaint, lineWidth: 1))
+            // The edge marks the field being typed in, as Android's outlined field does.
+            .overlay(RoundedRectangle(cornerRadius: StarRadius.lg)
+                .stroke(inPlain || inSecret ? accent.brand : colors.textFaint, lineWidth: inPlain || inSecret ? 2 : 1))
         }
     }
 
@@ -256,6 +278,7 @@ struct StarListRow: View {
                     StarText(words: eyebrow, which: StarTextRole.labelSmall, paint: colors.emerald, look: look)
                 }
                 StarText(words: title, which: StarTextRole.titleSmall, paint: colors.ink, look: look)
+                    .frame(maxWidth: .infinity, alignment: .leading)  // a message in the other direction starts at its side
                 if !detail.isEmpty {
                     StarText(words: detail, which: StarTextRole.bodySmall, paint: colors.textMuted, look: look)
                 }
@@ -267,7 +290,7 @@ struct StarListRow: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(minHeight: (friendly ? 76 : 60) - 2 * StarSpace.md)
+        .frame(minHeight: friendly ? 76 - 2 * 14 : 60 - 2 * StarSpace.md)  // the card's own padding taken off
         .modifier(StarCardFrame(friendly: friendly))
         if let onTap {
             Button {
@@ -276,7 +299,6 @@ struct StarListRow: View {
                 row.contentShape(Rectangle())
             }
             .buttonStyle(StarPressStyle())
-            .accessibilityElement(children: .combine)
         } else {
             row.accessibilityElement(children: .combine)
         }
@@ -317,7 +339,8 @@ struct StarNotice: View {
         .cornerRadius(StarRadius.xl)
         .overlay(RoundedRectangle(cornerRadius: StarRadius.xl).stroke(shade.2.opacity(0.35), lineWidth: 1))
         .accessibilityElement(children: .combine)
-        .onAppear { UIAccessibility.post(notification: UIAccessibility.Notification.announcement, argument: words) }
+        // Announced when it appears and again when its words change in place, as Android's polite live region.
+        .task(id: words) { UIAccessibility.post(notification: UIAccessibility.Notification.announcement, argument: words) }
     }
 
     /// The tone's writing, fill and edge colours, as Android's noticeLook.
@@ -382,19 +405,29 @@ struct StarErrorState: View {
     var refusal = false
     var retryWords = ""
     var friendly = false
-    var onRetry: (() -> Void)? = nil
+    /// Only when trying again can help (no network, a busy service); a screen passes nil for any other problem.
+    var onRetry: (() async -> Void)? = nil
+    @State var trying = false
 
     var body: some View {
         VStack(spacing: StarSpace.md) {
             StarNotice(words: words, tone: refusal ? StarTone.info : StarTone.error, friendly: friendly)
             if let onRetry, !refusal, !retryWords.isEmpty {
-                StarSecondaryButton(words: retryWords, friendly: friendly, onTap: onRetry)
+                // One try at a time, as Android's LoadProblem: a second tap while one runs does nothing.
+                StarSecondaryButton(words: retryWords, friendly: friendly) {
+                    guard !trying else { return }
+                    trying = true
+                    Task { @MainActor in
+                        await onRetry()
+                        trying = false
+                    }
+                }
             }
         }
     }
 }
 
-/// A short message that rises at the bottom and goes after four seconds; VoiceOver announces it. Shown while
+/// A short message that rises at the bottom and goes after 3.5 seconds, as Android's long toast; VoiceOver announces it. Shown while
 /// [words] is not empty; the host clears it.
 struct StarToastHost: ViewModifier {
     let words: Binding<String>
@@ -416,8 +449,11 @@ struct StarToastHost: ViewModifier {
                     .accessibilityAddTraits(.isStaticText)
                     .task(id: words.wrappedValue) {
                         UIAccessibility.post(notification: UIAccessibility.Notification.announcement, argument: words.wrappedValue)
-                        try? await Task.sleep(nanoseconds: 4_000_000_000)
-                        words.wrappedValue = ""
+                        // Android's long toast, 3.5 s. A newer message cancels this wait, and then this one clears nothing.
+                        do {
+                            try await Task.sleep(nanoseconds: 3_500_000_000)
+                            words.wrappedValue = ""
+                        } catch {}
                     }
             }
         }
@@ -440,7 +476,9 @@ struct StarConfirm: ViewModifier {
             Button(cancelWords, role: .cancel) {}
             Button(actionWords, role: removes ? .destructive : nil) { onAction() }
         } message: {
-            Text(detail)
+            if !detail.isEmpty {
+                Text(detail)
+            }
         }
     }
 }

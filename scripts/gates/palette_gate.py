@@ -233,6 +233,7 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
 # StarPrimaryButton at most once, read with strings and comments blanked; the kit itself declares it. Two branches that
 # each show one (`if a { StarPrimaryButton(...) } else { ... }`) count as two: the screen passes its words instead.
 SWIFT_KIT = "iosApp/StarApp/StarKit.swift"
+PRIMARY_NAME = re.compile(r"(?<![\w$])`?StarPrimaryButton(?![\w$])")
 PRIMARY_CALL = re.compile(r"(?<![\w.$`])`?StarPrimaryButton`?\s*(?:\(|\{|\.\s*init\b)")
 
 
@@ -240,10 +241,18 @@ def primary_action_problems(r: str, text: str) -> list[str]:
     """[r]'s findings for the one-primary rule (D-341): more than one StarPrimaryButton in an app Swift file."""
     if not r.startswith("iosApp/StarApp/") or not r.endswith(".swift") or r == SWIFT_KIT:
         return []
-    calls = list(PRIMARY_CALL.finditer(swift_code_text(text)))
-    if len(calls) <= 1:
-        return []
-    return [f"{r}: {len(calls)} primary actions; a screen has one StarPrimaryButton, the others are secondary or quiet (D-341)"]
+    code = swift_code_text(text)
+    calls = list(PRIMARY_CALL.finditer(code))
+    out = []
+    if len(calls) > 1:
+        out.append(f"{r}: {len(calls)} primary actions; a screen has one StarPrimaryButton, the others are secondary or "
+                   f"quiet (D-341)")
+    # The I7b review (M2): the button is only ever called where it shows. Bound to a name (`let row = ...`, a typealias,
+    # a type annotation, a stored view), it could be shown twice from one call, so any other mention fails.
+    named = len(PRIMARY_NAME.findall(code))
+    if named > len(calls) or re.search(r"[=:]\s*`?StarPrimaryButton\b", code):
+        out.append(f"{r}: StarPrimaryButton named other than where it is called, so it could show more than once (D-341)")
+    return out
 
 
 def main() -> None:

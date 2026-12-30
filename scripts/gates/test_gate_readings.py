@@ -5078,6 +5078,12 @@ class D341ComponentsTest(unittest.TestCase):
         r = "iosApp/StarApp/ShellSignIn.swift"
         one = 'StarPrimaryButton(words: w) { go() }\n'
         self.assertEqual([], palette_gate.primary_action_problems(r, one))
+        # The I7b review (M2): bound to a name, it could show twice from one call; any other mention fails too.
+        for bound in ('let row = StarPrimaryButton(words: w) { }\nVStack { row\n row }\n',
+                      'let row: StarPrimaryButton = .init(words: w) { }\n', "typealias ShellGo = StarPrimaryButton\n",
+                      'var go: StarPrimaryButton\n', 'let b = [StarPrimaryButton]()\n'):
+            with self.subTest(bound=bound):
+                self.assertTrue(palette_gate.primary_action_problems(r, bound), bound)
         for two in (one + one, one + "StarPrimaryButton.init(words: w, onTap: go)\n",
                     "if a {\n" + one + "} else {\n" + one + "}\n", one + "`StarPrimaryButton`(words: w) { }\n"):
             with self.subTest(two=two):

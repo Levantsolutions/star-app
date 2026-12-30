@@ -30,6 +30,14 @@ final class StarKitRenderTests: XCTestCase {
         }
     }
 
+    /// A short quiet action ("OK") is still a 44 pt target across, not only tall (the I7b review's L3).
+    func testAShortQuietActionIsATouchTargetWide() throws {
+        let renderer = ImageRenderer(content: StarQuietButton(words: "OK") {}.fixedSize())
+        let size = try XCTUnwrap(renderer.uiImage, "the button did not draw").size
+        XCTAssertGreaterThanOrEqual(size.width, StarTouch.minTarget)
+        XCTAssertGreaterThanOrEqual(size.height, StarTouch.minTarget)
+    }
+
     func testTextGrowsWithDynamicType() throws {
         let row = StarListRow(title: "Maths homework", detail: "3 questions", onTap: {})
         XCTAssertGreaterThan(try height(row, size: .accessibility3), try height(row) + 20)
