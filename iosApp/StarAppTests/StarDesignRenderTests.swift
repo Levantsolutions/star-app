@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 import UIKit
 import XCTest
@@ -9,10 +10,14 @@ import XCTest
 /// results (tests.xcresult, which the macOS job keeps), named tokens_<light|dark>_<en|ar>.
 @MainActor
 final class StarDesignRenderTests: XCTestCase {
-    func testTheThreeFontsAreRegisteredOnFirstUse() {
+    /// Registered on first use from the app's own bundle (R2 L3): a system font of the same PostScript name would not do.
+    func testTheThreeFontsAreRegisteredOnFirstUseFromTheApp() throws {
         XCTAssertTrue(StarFonts.ready)
         for name in [StarFonts.uiName, StarFonts.familyName, StarFonts.arabicName] {
-            XCTAssertNotNil(UIFont(name: name, size: 16), "\(name) is not registered")
+            let font = try XCTUnwrap(UIFont(name: name, size: 16), "\(name) is not registered")
+            let url = try XCTUnwrap(CTFontCopyAttribute(font as CTFont, kCTFontURLAttribute) as? URL, "\(name) has no file")
+            XCTAssertTrue(url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.standardizedFileURL.path),
+                          "\(name) comes from \(url.path), not the app")
         }
     }
 
@@ -63,14 +68,21 @@ final class StarDesignRenderTests: XCTestCase {
     func testAWeightMovesTheVariableFontsWeightAxis() throws {
         for name in [StarFonts.uiName, StarFonts.familyName, StarFonts.arabicName] {
             let sample = name == StarFonts.arabicName ? "واجب الرياضيات" : "Maths homework"
-            func width(_ weight: Font.Weight) throws -> CGFloat {
+            func width(_ weight: Font.Weight?) throws -> CGFloat {
+                let font = Font.custom(name, size: 40)
                 let renderer = ImageRenderer(content: Text(verbatim: sample)
-                    .font(Font.custom(name, size: 40).weight(weight)).fixedSize())
+                    .font(weight.map { font.weight($0) } ?? font).fixedSize())
                 return try XCTUnwrap(renderer.uiImage, name).size.width
             }
-            let light = try width(.regular)
+            let regular = try width(.regular)
             let heavy = try width(.heavy)
-            XCTAssertGreaterThan(heavy, light + 4, "\(name): \(light) at regular, \(heavy) at heavy")
+            XCTAssertGreaterThan(heavy, regular + 4, "\(name): \(regular) at regular, \(heavy) at heavy")
+            // R2 M2: Nunito's file draws ExtraLight (wght 200) by default, so regular (400) must draw wider than no
+            // weight at all, or family body text would stay ExtraLight.
+            if name == StarFonts.familyName {
+                let unweighted = try width(nil)
+                XCTAssertGreaterThan(regular, unweighted + 2, "\(name): \(unweighted) unweighted, \(regular) at regular")
+            }
         }
     }
 

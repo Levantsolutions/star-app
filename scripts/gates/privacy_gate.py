@@ -1223,8 +1223,21 @@ SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFU
 # other file; the type scale alone names a font by name (`Font.custom`), so a face outside StarFonts' three fails.
 SWIFT_FILE_ONLY = {
     "iosApp/StarApp/StarTokens.swift": frozenset({"red", "green", "blue", "rgb"}),
-    "iosApp/StarApp/StarType.swift": frozenset({"custom"}),
+    # R2 L1: a font, a system text style or a weight is named in the type scale alone, so no screen draws `.headline`
+    # or `.caption.bold()` beside it
+    "iosApp/StarApp/StarType.swift": frozenset({"custom", "Font", "TextStyle", "Weight", "title2", "title3", "callout",
+                                                "headline", "subheadline", "footnote", "caption", "regular", "medium",
+                                                "semibold", "bold", "heavy", "largeTitle", "caption2",
+                                                "light", "thin", "ultraLight", "black"}),
 }
+SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
+# D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
+# bold title, so those two names stay allowed there too; any other system style or weight stays the type scale's.
+SWIFT_COVER_FILE = "iosApp/StarApp/ShellView.swift"
+SWIFT_COVER_STYLE = frozenset({"largeTitle", "bold"})
+# R2 L1: a colour is made (`Color(...)`, `Color.init`, `Color.x`) in the token file alone, so no colour is looked up by
+# name in an asset catalogue (`Color("Brand")`) or built elsewhere; `Color` as a type stays allowed in every file.
+SWIFT_COLOR_MADE = re.compile(r"\s*(?:\(|\.)")
 
 
 def swift_app_view(r: str, source: str) -> str:
@@ -1627,9 +1640,14 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = name in types or name in locals_ or name in members.get(here, frozenset())
             if not ok:  # D-340: a memberwise initialiser's label is its type's member
                 callee = _swift_init_callee(code, m.start(), m.end())
-                ok = callee in types and name in members.get(callee, frozenset())
-        if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()):
+                # R2 M1: only in the file that declares the type, so no other file builds one with values of its own
+                # (a StarTextStyle with another face); other files take the values the type's own file makes
+                ok = callee in types and callee in declared_types and name in members.get(callee, frozenset())
+        if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
+                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE):
             ok = False  # #259 review: a name one file alone may use
+        if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
+            ok = False  # R2 L1: a colour is made in the token file alone
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
@@ -1651,7 +1669,7 @@ def swift_problems(r: str, source: str) -> list:
         lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
         tests_only = plain and plain.group(1) == "XCTest" and not r.startswith(SWIFT_TESTS)  # PR review: tests only
         # D-340: CoreText in the font file alone; the app's own module, `@testable`, in the tests alone (render tests)
-        listed = plain and (plain.group(1) in SWIFT_IMPORTS or plain.group(1) == "CoreText" and r == SWIFT_FONT_FILE
+        listed = plain and (plain.group(1) in SWIFT_IMPORTS or plain.group(1) == "CoreText" and not before.strip() and (r == SWIFT_FONT_FILE or r.startswith(SWIFT_TESTS))
                             or plain.group(1) == "StarApp" and r.startswith(SWIFT_TESTS) and before.strip() == "@testable")
         if not (lead_ok and listed) or tests_only:
             line = code.count("\n", 0, m.start()) + 1

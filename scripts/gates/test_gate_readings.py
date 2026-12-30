@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import pathlib
 import re
+import sys
 import inspect
 import io
 import json
@@ -4743,11 +4744,11 @@ class D340TokensAndFontsTest(unittest.TestCase):
 
     @staticmethod
     def generator():
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("generate_tokens", common.ROOT / "scripts/tokens/generate_tokens.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        """The token generator, imported from scripts/tokens (a plain import: D-321's timing rule refuses importlib)."""
+        if str(common.ROOT / "scripts/tokens") not in sys.path:
+            sys.path.insert(0, str(common.ROOT / "scripts/tokens"))
+        import generate_tokens
+        return generate_tokens
 
     def test_the_swift_tokens_are_the_generators_and_hold_androids_values(self):
         gen = self.generator()
@@ -4957,3 +4958,104 @@ class D340ReviewTest(unittest.TestCase):
         paths = [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarApp/nunito.ttf"]
         self.assertTrue(manifest_gate.xcode_project_problems(text, paths))
         self.assertTrue(manifest_gate.ios_file_problems(["iosApp/StarApp/nunito.ttf"]))
+
+
+class D340R2Test(unittest.TestCase):
+    """D-340, R2's review of #260: the type scale is StarTheme.kt's, read from both files (M3); a memberwise label only
+    in its type's own file (M1); a colour, a font, a text style or a weight made in its own file only (L1); the shared
+    font in the tests' resources, and the font file's text at another path, fail (L2); the tests may import CoreText."""
+
+    KT_WEIGHT = {"Normal": "regular", "Medium": "medium", "SemiBold": "semibold", "Bold": "bold", "ExtraBold": "heavy"}
+
+    @staticmethod
+    def kotlin_scale() -> dict:
+        kt = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/theme/StarTheme.kt")
+        body = kt[kt.index("return Typography("):]
+        body = body[:body.index("\n    )\n")]
+        call = r"style\((heading|body), (\d+), (\d+), FontWeight\.(\w+)(?:, (-?[\d.]+))?\)"
+        out = {}
+        for m in re.finditer(r"(\w+) = (?:pick\(" + call + ", " + call + r"\)|" + call + ")", body):
+            g = m.groups()
+            def one(face, size, line, weight, track):
+                return ("heading" if face == "heading" else "reading", int(size), int(line),
+                        D340R2Test.KT_WEIGHT[weight], float(track or 0))
+            out[g[0]] = (one(*g[1:6]), one(*g[6:11])) if g[1] else (one(*g[11:16]),)
+        return out
+
+    @staticmethod
+    def swift_scale() -> dict:
+        sw = common.read_text(common.ROOT / "iosApp/StarApp/StarType.swift")
+        make = r"make\((heading|reading), (\d+), (\d+), \.(\w+), (-?[\d.]+), \.\w+\)"
+        out = {}
+        for m in re.finditer(r"case StarTextRole\.(\w+):\s*return (?:friendly \? " + make + " : " + make + "|" + make + ")", sw):
+            g = m.groups()
+            def one(face, size, line, weight, track):
+                return (face, int(size), int(line), weight, float(track))
+            out[g[0]] = (one(*g[1:6]), one(*g[6:11])) if g[1] else (one(*g[11:16]),)
+        return out
+
+    def test_the_type_scale_is_star_themes(self):
+        kotlin, swift = self.kotlin_scale(), self.swift_scale()
+        self.assertEqual(11, len(kotlin))
+        self.assertEqual(19, sum(len(v) for v in kotlin.values()))
+        self.assertEqual(kotlin, swift)
+        # The comparison itself fails on a drift, either side.
+        sw = common.read_text(common.ROOT / "iosApp/StarApp/StarType.swift")
+        self.assertIn("make(reading, 15, 22, .regular, 0, .callout)", sw)
+
+    def test_a_memberwise_label_only_in_the_types_own_file(self):
+        names = (frozenset({"ShellView", "StarTextStyle"}),
+                 {"ShellView": frozenset({"body"}), "StarTextStyle": frozenset({"fontName", "pointSize"})},
+                 frozenset({"amount", "sample"}))
+        for value in ('"Papyrus"', "sample"):
+            with self.subTest(value=value):
+                src = (f"import SwiftUI\nstruct ShellView {{\n    var body: Int {{\n        let amount: StarTextStyle = "
+                       f"StarTextStyle(fontName: {value}, pointSize: 40)\n        return 1\n    }}\n}}\n")
+                found = "\n".join(privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src, names)) + " "
+                self.assertIn("outside the closed list: fontName ", found)
+        own = ("import SwiftUI\nstruct StarTextStyle {\n    let fontName: String\n    let pointSize: Int\n    static let a = "
+               "StarTextStyle(fontName: \"x\", pointSize: 1)\n}\n")
+        own_names = (frozenset({"StarTextStyle"}), {"StarTextStyle": frozenset({"fontName", "pointSize", "a"})}, frozenset())
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarType.swift", own, own_names))
+
+    def test_colours_fonts_styles_and_weights_stay_in_their_files(self):
+        names = (frozenset(), {}, frozenset({"f", "c"}))
+        for body, name in (('let c = Color("Brand")', "Color"), ("let c = Color.init(white: 1)", "Color"),
+                           ('Text("a").font(.headline)', "headline"), ('Text("a").font(.caption.bold())', "caption"),
+                           ('Text("a").font(.caption.bold())', "bold"), ('Text("a").font(.headline.weight(.heavy))', "heavy"),
+                           ("let c: Font = f", "Font")):
+            with self.subTest(body=body, name=name):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
+                                                              f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
+        # D-321's pinned cover keeps the system's large bold title in ShellView.swift, and nothing else there.
+        cover = 'import SwiftUI\nfunc f() { Text("a").font(.largeTitle.bold()) }\n'
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, names))
+        self.assertTrue(privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarKit.swift", cover, names))
+        self.assertTrue(privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellView.swift", 'import SwiftUI\nfunc f() { Text("a").font(.headline) }\n', names))
+        # Colour as a type stays allowed everywhere.
+        self.assertEqual([], [p for p in privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellView.swift", "import SwiftUI\nfunc f(c: Color) { }\n", (frozenset(), {}, frozenset({"f", "c"})))
+            if "Color" in p])
+
+    def test_the_tests_may_import_coretext_the_app_may_not(self):
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import CoreText\n"))
+        self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", "import CoreText\n"))
+
+    def test_r2_l2_planted(self):
+        pbx = D340TokensAndFontsTest.PBX
+        # nunito.ttf moved from the app's Resources to the tests' Resources phase
+        build = "\t\t\t\t5A0000000000000000000B12 /* nunito.ttf in Resources */,\n"
+        self.assertIn(build, pbx)
+        tests_res = "\t\t5A0000000000000000000402 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n"
+        self.assertIn(tests_res, pbx)
+        moved = pbx.replace(build, "", 1).replace(tests_res, tests_res + build, 1)
+        found = "\n".join(manifest_gate.xcode_project_problems(moved))
+        self.assertIn("the tests target's PBXResourcesBuildPhase builds androidApp/src/main/assets/fonts/nunito.ttf", found)
+        # the font file's text at another path is read as written: its look-ups fail there
+        fonts = common.read_text(common.ROOT / privacy_gate.SWIFT_FONT_FILE)
+        for r in ("iosApp/StarApp/Other/StarFonts.swift", "iosApp/StarApp/XStarFonts.swift"):
+            with self.subTest(r=r):
+                found = "\n".join(privacy_gate.swift_problems(r, fonts) + privacy_gate.swift_allowlist_problems(r, fonts))
+                self.assertIn("forResource", found)
