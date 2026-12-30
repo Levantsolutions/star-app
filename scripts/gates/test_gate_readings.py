@@ -3076,7 +3076,7 @@ class D316Round2Test(unittest.TestCase):
                "STDERR_FILENO", "STDOUT_FILENO", "dlsym", "dlopen", "CFBundleGetFunctionPointerForName", "NSFileHandle",
                "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
                "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
-               "fileHandleForWritingAtPath")
+               "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException")
     IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
     APP = "iosApp/StarApp/X.swift"
 
@@ -3316,7 +3316,15 @@ class D316Reverify3Test(unittest.TestCase):
                 ('package com.starucation.x\nfun f() { return`platform`.posix.open("/tmp/y", 0) }\n', "platform API outside the closed list"),
                 ("package com.starucation.y\nimport`platform`.posix.open as o\n", "platform API outside the closed list"),
                 ("import`platform`.posix.*\n", "platform API outside the closed list"),
-                ("package com.starucation.core\nfun f(name: String) { return`println`(name) }\n", "logging in app code")):
+                ("package com.starucation.core\nfun f(name: String) { return`println`(name) }\n", "logging in app code"),
+                # re-verify 4: two backtick names back to back
+                ("package com.starucation.core\nfun f(name: String): Any = name`to``println`(name)\n", "logging in app code"),
+                ("package com.starucation.core\nfun f(n: Int): Any = n`to``platform`.posix.getpid()\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(fd: Int): Any = fd`to``platform`.posix.write(fd, b, 1u)\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(name: String) = @`A``println`(name)\n", "logging in app code"),
+                ('package com.starucation.core\nfun f(n: String) = "${n`to``println`(n)}"\n', "logging in app code"),
+                ("package com.starucation.core\nfun f(n: String) = n `foo``platform`.posix.open(n, 0)\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(e: Throwable) = kotlin.native.processUnhandledException(e)\n", "logging in app code")):
             with self.subTest(src=src):
                 code, out = run_main(privacy_gate, {self.IOS_KT: src})
                 self.assertEqual(1, code, out)
@@ -3326,7 +3334,7 @@ class D316Reverify3Test(unittest.TestCase):
         self.assertTrue(child_safety_gate.header_problems(child_safety_gate.unwrap_names("import`platform`.posix.write as w\n")[1]))
 
     def test_a_backtick_name_after_a_keyword_is_read_in_swift(self):
-        for body in ("return`print`(n)", "return`write`(2, d, 1)", "_ = `NSLog`", "let mk: (Int32) -> FileHandle = FileHandle.init",
+        for body in ("return`print`(n)", "return`write`(2, d, 1)", "n`to``print`(n)", "_ = `NSLog`", "let mk: (Int32) -> FileHandle = FileHandle.init",
                      "let mk = FileHandle.self.init", "let p: (Selector) -> Unmanaged<AnyObject>? = obj.perform"):
             with self.subTest(body=body):
                 self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f(n: String) {{ {body} }}\n"))

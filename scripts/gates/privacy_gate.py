@@ -1070,7 +1070,7 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
 def swift_problems(r: str, source: str) -> list:
     """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
     the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
-    code = re.sub(r"(?<=[\w$])`(?=[\w$])", " ", swift_comments_blanked(source)).replace("`", "")  # a backtick name is the name (re-verify N2)
+    code = re.sub(r"(?<=[\w$])`+(?=[\w$])", " ", swift_comments_blanked(source)).replace("`", "")  # a backtick name is the name (re-verify N2)
     out = []
     for m in SWIFT_IMPORT.finditer(code):
         line_start = code.rfind("\n", 0, m.start()) + 1

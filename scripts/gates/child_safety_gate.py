@@ -71,6 +71,8 @@ NATIVE_LOG_NAMES = (
     # through a listed class's members (`...data?.writeToFile(...)`), which no import shows
     r"freopen", r"NSClassFromString", r"NSSelectorFromString", r"writeToFile", r"writeToURL", r"createFileAtPath",
     r"fileHandleFor\w*",
+    # re-verify 4: Kotlin/Native's own unhandled-exception printers, which write the throwable to stderr
+    r"processUnhandledException", r"terminateWithUnhandledException",
 )
 # `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
 NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"
@@ -666,15 +668,19 @@ def unwrap_names(code: str) -> tuple:
         if "\n" not in inner and re.fullmatch(NAME, inner) and inner not in HARD_KEYWORDS:
             keep[a] = keep[b] = False
             shown[a + 1:b] = inner  # the blanked view had blanked the name
-    # A backtick between two name characters (`return`x``, ``A`package``) ends a token: it reads as a space.
+    # A run of removed backticks between two name characters (``return`x` ``, ``A`package``, ``n`to``println` ``, two
+    # names back to back) ends a token: it reads as one space. Decided on [code] alone, so both views stay in step.
+    space_before, last, run = set(), "", False
+    for i, (c, k) in enumerate(zip(code, keep)):
+        if not k:
+            run = True
+            continue
+        if run and _word_char(last) and _word_char(c):
+            space_before.add(i)
+        run, last = False, c
+
     def joined(chars):
-        out = []
-        for i, (c, k) in enumerate(zip(chars, keep)):
-            if k:
-                out.append(c)
-            elif i > 0 and i + 1 < len(chars) and _word_char(code[i - 1]) and _word_char(code[i + 1]):
-                out.append(" ")
-        return "".join(out)
+        return "".join((" " if i in space_before else "") + c for i, (c, k) in enumerate(zip(chars, keep)) if k)
     return joined(code), joined(shown)
 
 
