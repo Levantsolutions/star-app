@@ -3174,7 +3174,7 @@ class D316ReverifyTest(unittest.TestCase):
                 plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))[1]
                 self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
                 used |= {f"{m.group(1)}.{m.group(2)}" for m in privacy_gate.PLATFORM_REF.finditer(plain)}
-        # D-344: the demo file's own names are its alone, so neither list holds a name that nothing uses
+        # D-345: the demo file's own names are its alone, so neither list holds a name that nothing uses
         own = set().union(*privacy_gate.IOS_PLATFORM_FILE_NAMES.values())
         self.assertEqual(privacy_gate.IOS_PLATFORM_NAMES | own, used)
         self.assertFalse(privacy_gate.IOS_PLATFORM_NAMES & own)
@@ -4078,7 +4078,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the app state
+        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-345: the app state
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -4937,7 +4937,7 @@ class D340TokensAndFontsTest(unittest.TestCase):
         self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX))
         for shared in manifest_gate.XCODE_SHARED_RESOURCES:
             self.assertIn(f"path = ../{shared}; sourceTree = SOURCE_ROOT;", self.PBX)
-        self.assertEqual(8, len(set(manifest_gate.XCODE_SHARED_RESOURCES)))  # D-344: the demo dataset too
+        self.assertEqual(8, len(set(manifest_gate.XCODE_SHARED_RESOURCES)))  # D-345: the demo dataset too
 
     def test_a_changed_shared_reference_fails(self):
         font = "path = ../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = SOURCE_ROOT;"
@@ -5636,8 +5636,8 @@ class D343ShellFirstPartTest(unittest.TestCase):
         self.assertIn("StarNothingWaitingPicture()", empty)
 
 
-class D344AppModelTest(unittest.TestCase):
-    """D-344 (I8a): the bundled demo dataset read by its one fixed name in one Kotlin file, the dataset copied into the
+class D345AppModelTest(unittest.TestCase):
+    """D-345 (I8a): the bundled demo dataset read by its one fixed name in one Kotlin file, the dataset copied into the
     app once, the Swift version pinned to the project's, and the Swift-facing screen kinds covering every screen."""
 
     DEMO = common.read_text(common.ROOT / privacy_gate.IOS_DEMO_FILE)
@@ -5670,6 +5670,14 @@ class D344AppModelTest(unittest.TestCase):
             "a bundle by path": self.DEMO.replace("NSBundle.mainBundle", "NSBundle.bundleWithPath(\"/\")!!", 1),
             "the file's data": self.DEMO.replace("    return " + read, "    NSData.dataWithContentsOfFile(path)\n    return " + read, 1),
             "the bundle's folder": self.DEMO.replace("    return " + read, "    NSBundle.mainBundle.resourcePath\n    return " + read, 1),
+            # the I8a review's M1 and M2: the path changed after the look-up, a shadowing path, a typealias out
+            "the path changed": self.DEMO.replace("    val path = " + look + " ?: return null\n",
+                                                  "    var path = " + look + " ?: return null\n"
+                                                  "    path = path.replace(\"demo-v1.json\", \"embedded.mobileprovision\")\n", 1),
+            "a shadowing path": self.DEMO.replace("    return " + read, "    run {\n        val path = \"/etc/x\"\n"
+                                                  "        return " + read + "\n    }", 1),
+            "a typealias": self.DEMO + "typealias AppBundle = NSBundle\n",
+            "a second function": self.DEMO + "fun other(): String? = null\n",
         }
         for name, text in cases.items():
             with self.subTest(name=name):
@@ -5679,12 +5687,26 @@ class D344AppModelTest(unittest.TestCase):
         other = "shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt"
         self.assertTrue(self._found(other, self.DEMO))
         self.assertEqual([], privacy_gate.kotlin_demo_read_problems(other, ""))
+        # The review's M2: a bundle or file name in another iOS or native file fails even with no platform import (an
+        # alias from elsewhere), in main and test sets alike; a common file is the other gates' (no platform there).
+        for where in (other, "shared/src/iosTest/kotlin/com/starucation/core/ios/OtherTest.kt",
+                      "shared/src/iosArm64Main/kotlin/com/starucation/X.kt", "shared/src/appleMain/kotlin/com/starucation/X.kt"):
+            for body in ("fun p(): String? = AppBundle.mainBundle.bundlePath", "val t = bundledDemoText()",
+                         "fun f(p: String) = NSString.stringWithContentsOfFile(p, encoding = 4u, error = null)"):
+                with self.subTest(where=where, body=body):
+                    self.assertTrue(privacy_gate.kotlin_demo_read_problems(where, "package com.starucation.core.ios\n" + body + "\n"))
+        self.assertEqual([], privacy_gate.kotlin_demo_read_problems(
+            "shared/src/commonMain/kotlin/com/starucation/X.kt", "val resourcePath = 1\n"))
 
     def test_the_gate_reads_the_demo_file_when_it_runs(self):
         settings = common.read_text(common.ROOT / "settings.gradle.kts")
         bad = self.DEMO.replace('"demo-v1"', '"other"', 1)
         code, out = run_main(privacy_gate, {"settings.gradle.kts": settings, privacy_gate.IOS_DEMO_FILE: bad})
         self.assertIn("the demo dataset is read only as", out)
+        code, out = run_main(privacy_gate, {"settings.gradle.kts": settings, privacy_gate.IOS_DEMO_FILE: self.DEMO,
+                                            "shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt":
+                                                "package com.starucation.core.ios\nval p = AppBundle.mainBundle\n"})
+        self.assertIn("the app's bundle or a file read outside DemoBundle.kt", out)
         code, out = run_main(privacy_gate, {"settings.gradle.kts": settings, privacy_gate.IOS_DEMO_FILE: self.DEMO})
         self.assertNotIn("the demo dataset is read only as", out)
 
@@ -5701,6 +5723,28 @@ class D344AppModelTest(unittest.TestCase):
         typed = self.PBX.replace("lastKnownFileType = text.json; path = ../shared/demo/demo-v1.json",
                                  "lastKnownFileType = text; path = ../shared/demo/demo-v1.json", 1)
         self.assertTrue(manifest_gate.xcode_project_problems(typed))
+        # The review's L6: `text.json` is that file's type alone; a JSON file of the app's own folder is no file it takes.
+        own = self.PBX.replace('path = StarKit.swift; sourceTree = "<group>";', 'path = Other.json; sourceTree = "<group>";', 1)
+        own = own.replace("lastKnownFileType = sourcecode.swift; path = Other.json", "lastKnownFileType = text.json; path = Other.json", 1)
+        self.assertIn("lastKnownFileType = text.json; path = Other.json", own)
+        found = "\n".join(manifest_gate.xcode_project_problems(own, [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarApp/Other.json"]))
+        self.assertIn("(Other.json) has the type ['text.json'], not its name's (None)", found)
+
+    def test_a_weak_self_reaches_only_its_own_types_members(self):
+        r = "iosApp/StarApp/StarAppState.swift"
+        state = common.read_text(common.ROOT / r)
+        self.assertIn("[weak self] next in\n            self?.screen = next", state)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", "self?.watching = nil")))
+        # In another type, a weak self reaches that type's members only: ShellView has no `screen`.
+        shell = "iosApp/StarApp/ShellView.swift"
+        view = common.read_text(common.ROOT / shell)
+        planted = view.replace("    var body: some View {\n", "    func held() { let f = { [weak self] in self?.screen = nil }; f() }\n\n    var body: some View {\n", 1)
+        self.assertNotEqual(view, planted)
+        self.assertIn("closed list: screen", "\n".join(privacy_gate.swift_allowlist_problems(shell, planted)))
+        for other in ("self?.body = nil", "self?.sample = nil", "self??.sample = nil"):
+            with self.subTest(other=other):
+                self.assertTrue(privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", other)))
 
     def test_the_swift_version_is_the_projects(self):
         state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")

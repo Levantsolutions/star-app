@@ -15,7 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 /**
- * The app's state on iOS (I8a, D-344): one [AppModel] on the main thread, as Android's `AppViewModel` holds one, with
+ * The app's state on iOS (I8a, D-345): one [AppModel] on the main thread, as Android's `AppViewModel` holds one, with
  * the iOS graph ([IosAppGraph]). Swift holds this for as long as its window lives and calls [close] at the end; it
  * reads the screen as a [ScreenKind] ([screenKind], [watchScreen]) and drives the model through [model].
  */

@@ -8,7 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** I8a (D-344): the one mapping Swift reads the screen through, one kind for each screen. */
+/** I8a (D-345): the one mapping Swift reads the screen through, one kind for each screen. */
 class ScreenKindTest {
     @Test
     fun eachScreenHasItsOwnKind() {
@@ -26,7 +26,8 @@ class ScreenKindTest {
             Screen.UpdateRequired to ScreenKind.UPDATE_REQUIRED,
         )
         for ((screen, kind) in screens) assertEquals(kind, screen.kind(), screen.toString())
-        // The rest (recovery codes, signed in, the demo) are reached through the model below and in the sign-in tests.
+        // The other three (recovery codes, signed in, the demo): the demo through the model below; all three by the
+        // gate test that every Screen maps to its own kind (D345AppModelTest).
         assertEquals(ScreenKind.entries.size, screens.map { it.second }.toSet().size + 3)
     }
 

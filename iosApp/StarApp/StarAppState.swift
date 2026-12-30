@@ -1,7 +1,7 @@
 import StarCore
 import SwiftUI
 
-/// The app's state on iOS (I8a, D-344): the shared core's app model ([IosApp], Android's AppViewModel), held for as
+/// The app's state on iOS (I8a, D-345): the shared core's app model ([IosApp], Android's AppViewModel), held for as
 /// long as the window lives, and the screen it is on, published for SwiftUI. The model runs on the main thread and
 /// tells each new screen through one watch; nothing of a session or a person is read here, only which screen.
 @MainActor
@@ -19,9 +19,9 @@ final class StarAppState: ObservableObject {
                                   demoStore: MemoryDemoProgressStore())
         app = made
         screen = made.screenKind()
-        // The watch holds this state until stop() cancels it; the state lives as long as the window's root view.
-        watching = made.watchScreen { next in
-            self.screen = next
+        // Weakly, so a window's state can go with the window (the I8a review's L2); the watch runs on the main queue.
+        watching = made.watchScreen { [weak self] next in
+            self?.screen = next
         }
     }
 

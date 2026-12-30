@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** I8a (D-344): the iOS graph opens on Welcome with nothing saved, runs the demo, and keeps nothing on the phone. */
+/** I8a (D-345): the iOS graph opens on Welcome with nothing saved, runs the demo, and keeps nothing on the phone. */
 class IosAppGraphTest {
     private fun model(graph: IosAppGraph) = AppModel(
         graph, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined,
@@ -42,6 +42,26 @@ class IosAppGraphTest {
         val m = model(graph)
         m.openDemo()
         assertEquals(ScreenKind.WELCOME, m.screen.value.kind())
+    }
+
+    @Test
+    fun aDatasetThatDoesNotParseIsNoDemo() {
+        for (text in listOf("", "{", "[]", "{\"schema\":1}")) {
+            val graph = IosAppGraph(text, MemoryDemoProgressStore(), "0.1.0")
+            assertFalse(graph.offersDemo, text)
+            val m = model(graph)
+            m.openDemo()
+            assertEquals(ScreenKind.WELCOME, m.screen.value.kind())
+        }
+    }
+
+    @Test
+    fun theKeychainSeamKeepsNothingUntilI5d() {
+        val store = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0").secureStore("session")
+        assertFalse(store.put("sessions", "x"))
+        assertNull(store.read("sessions"))
+        assertFalse(store.delete("sessions"))
+        assertFalse(store.clear())
     }
 
     @Test

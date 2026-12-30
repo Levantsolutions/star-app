@@ -1,7 +1,7 @@
 package com.starucation.core.state
 
 /**
- * Which [Screen] the app is on, as a plain enum for Swift (docs/IOS.md 2.2, I8a, D-344): a sealed interface reaches
+ * Which [Screen] the app is on, as a plain enum for Swift (docs/IOS.md 2.2, I8a, D-345): a sealed interface reaches
  * Swift as a class tree that Swift checks with `as?` and no compiler check that every case is handled, so this `when`
  * is the one exhaustive mapping, tested here. It carries no state of the screen, nothing of a session or a person.
  */

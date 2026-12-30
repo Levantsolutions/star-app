@@ -2,7 +2,7 @@
 import StarCore
 import XCTest
 
-/// I8a (D-344): the shared core's app model runs in the app on iOS. With nothing saved a start opens on Welcome, the
+/// I8a (D-345): the shared core's app model runs in the app on iOS. With nothing saved a start opens on Welcome, the
 /// bundled demo dataset is found and read, and the demo path moves through its screens, each told through the watch.
 @MainActor
 final class StarAppStateTests: XCTestCase {

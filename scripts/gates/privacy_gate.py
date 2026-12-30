@@ -1095,7 +1095,7 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.timeZoneWithName",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
 })
-# D-344 (I8a): names one Kotlin file alone may use. The bundled demo dataset is read from the app's own bundle in
+# D-345 (I8a): names one Kotlin file alone may use. The bundled demo dataset is read from the app's own bundle in
 # DemoBundle.kt, by its one fixed name: these Foundation names pass there and nowhere else, and that file's look-up
 # must be exactly IOS_DEMO_LOOKUP, once, with exactly one read (IOS_DEMO_READ) of the path it gives.
 IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.kt"
@@ -1105,19 +1105,44 @@ IOS_DEMO_LOOKUP = 'NSBundle.mainBundle.pathForResource("demo-v1", ofType = "json
 IOS_DEMO_READ = "NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)"
 
 
+def _kotlin_flat(code: str) -> str:
+    return re.sub(r"\s+", " ", code).strip()
+
+
+# The I8a review (M1, M2): DemoBundle.kt's code, comments blanked and spaces folded, is exactly this, so the path read
+# is the look-up's and nothing else is declared there (no typealias carries a Foundation type to another file).
+IOS_DEMO_CODE = _kotlin_flat(f"""
+package com.starucation.core.ios
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSBundle
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.stringWithContentsOfFile
+@OptIn(ExperimentalForeignApi::class)
+fun bundledDemoText(): String? {{
+    val path = {IOS_DEMO_LOOKUP} ?: return null
+    return {IOS_DEMO_READ}
+}}
+""")
+# In every other iOS or native Kotlin file of the app, the bundle and the file reads are not named at all.
+IOS_BUNDLE_NAMES = re.compile(
+    r"(?<![\w$])(NSBundle|CFBundle\w*|mainBundle|pathForResource|URLForResource|pathsForResources\w*|URLsForResources\w*|"
+    r"resourcePath|resourceURL|bundlePath|bundleURL|bundleWithPath|bundleWithURL|bundleWithIdentifier|allBundles|"
+    r"allFrameworks|\w*[Cc]ontentsOf\w*|NSFileManager|NSFileHandle|NSInputStream|fopen|bundledDemoText)(?![\w$])")
+
+
 def kotlin_demo_read_problems(r: str, code: str) -> list:
-    """D-344: in DemoBundle.kt ([code]: comments blanked, strings kept), the bundle is read by its one fixed name: the
-    exact look-up and the exact read, once each, and no other bundle, file or resource name. Elsewhere, nothing."""
-    if r != IOS_DEMO_FILE:
+    """D-345: DemoBundle.kt ([code]: comments blanked, strings kept) is exactly IOS_DEMO_CODE, so the bundle is read by
+    its one fixed name and that path only; every other iOS or native Kotlin file of the app names no bundle and reads no
+    file (`bundledDemoText` is called from Swift alone)."""
+    if r == IOS_DEMO_FILE:
+        if _kotlin_flat(code) != IOS_DEMO_CODE:
+            return [f"{r}: the demo dataset is read only as {IOS_DEMO_LOOKUP} and {IOS_DEMO_READ}, in the file's one fixed "
+                    f"text (D-345)"]
         return []
-    others = re.findall(r"(?<![\w$])(pathForResource|URLForResource|pathsForResources\w*|URLsForResources\w*|resourcePath|"
-                        r"resourceURL|bundlePath|bundleURL|bundleWithPath|bundleWithURL|bundleWithIdentifier|allBundles|"
-                        r"allFrameworks|\w*[Cc]ontentsOf\w*|NSFileManager|NSData|NSFileHandle|fopen|readText|readBytes|"
-                        r"NSInputStream|mainBundle)(?![\w$])", code)
-    want = sorted(["pathForResource", "mainBundle", "stringWithContentsOfFile", "stringWithContentsOfFile"])
-    if code.count(IOS_DEMO_LOOKUP) != 1 or code.count(IOS_DEMO_READ) != 1 or sorted(others) != want:
-        return [f"{r}: the demo dataset is read only as {IOS_DEMO_LOOKUP} and {IOS_DEMO_READ}, once each, and nothing "
-                f"else of the bundle or the files (D-344)"]
+    if re.search(r"/src/(?:ios|apple|native|darwin|macos|watchos|tvos)\w*/", r):
+        return [f"{r}:{code.count(chr(10), 0, m.start()) + 1}: the app's bundle or a file read outside DemoBundle.kt: "
+                f"{m.group(1)} (D-345)" for m in IOS_BUNDLE_NAMES.finditer(code)]
     return []
 
 
@@ -1224,7 +1249,7 @@ SWIFT_KEYWORDS = frozenset("""
 # name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
 SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
-    "some", "set",
+    "some", "set", "weak",
     # the Swift standard library (D-340, D-341: the tokens' numbers, the components' values and the toast's wait)
     "Bool", "CGFloat", "Double", "Int", "String", "Task", "Void", "hasPrefix", "identifier", "isEmpty", "max", "min",
     "nanoseconds", "sleep", "toggle", "wrappedValue",
@@ -1767,7 +1792,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 receiver = re.search(r"(?<![\w$.])`?([A-Za-z_]\w*)`?\s*$", close[:max(j, 0)])
                 receiver = receiver if receiver and receiver.group(1) in types else None
             owner = None  # W1: the receiver's own type, whose members alone pass
-            if receiver and receiver.group(1) == "self":
+            if not receiver and re.search(r"(?<![\w$])self\s*\?\s*\.$", before):
+                owner = _swift_owner(spans, m.start())  # D-345: a weak `self?.` is the same type's self
+            elif receiver and receiver.group(1) == "self":
                 owner = _swift_owner(spans, m.start())
             elif receiver and receiver.group(1) in types:
                 owner = receiver.group(1)
