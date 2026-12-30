@@ -1322,6 +1322,8 @@ def _swift_local_type(code: str, spans: list, declarations: list, name: str, at:
             break
         j += 1
     after = rest[j + 1:]
+    if re.match(r"\s*\.", after):  # #258 review (Y1): a `.member` on the next line continues the expression
+        return None
     return made.group(1) if re.match(r"[ \t]*(?:[;\n}]|$)", after) else None
 
 

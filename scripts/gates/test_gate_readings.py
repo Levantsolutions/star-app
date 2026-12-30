@@ -4430,7 +4430,9 @@ class D319AppNamesTest(unittest.TestCase):
                     "let f = { t in t.sample }",                                       # an untyped closure parameter
                     "let t = 1, k = ShellView()\nlet v = k.sample",                    # a comma list
                     "func g() { let t = ShellView() }\nlet v = t.sample",              # out of its scope
-                    "let v = t.sample\nlet t = ShellView()"):                          # before its declaration
+                    "let v = t.sample\nlet t = ShellView()",                           # before its declaration
+                    "let t = ShellView()\n    .sample\nlet v = t.sample",                # Y1: the next line continues it
+                    "let t = ShellView() \n\n  .body\nlet v = t.sample"):
             with self.subTest(use=use):
                 found = self.problems(head + use + "\n", names)
                 self.assertIn("outside the closed list: sample ", "\n".join(found) + " ", found)
@@ -4517,15 +4519,16 @@ class D320TimingTest(unittest.TestCase):
         now = [0.0]
         def sleep(seconds):
             now[0] += seconds
+        tries = iter([3.0, 2.0, 2.0, 2.0, 2.0])  # #258 review (Y3): the first, unpaused, try is the slow one
         def run():
-            now[0] += 2.0  # every try 2 s: over the bound, so all five run with their pauses between
+            now[0] += next(tries)  # every try over the bound, so all five run with their pauses between
         saved = timing.time.sleep, timing.time.monotonic
         timing.time.sleep, timing.time.monotonic = sleep, (lambda: now[0])
         try:
             self.assertEqual(2.0, least_time(run, 1.0))
         finally:
             timing.time.sleep, timing.time.monotonic = saved
-        self.assertEqual(5 * 2.0 + 0.25 + 0.5 + 0.75 + 1.0, now[0])  # the pauses were taken, and none was timed
+        self.assertEqual(3.0 + 4 * 2.0 + 0.25 + 0.5 + 0.75 + 1.0, now[0])  # the pauses were taken, and none was timed
 
     def test_it_returns_the_best_try_not_the_last(self):
         # #258 review (X3, N8): slow, faster, slow again: the best of them, not the last.
@@ -4567,6 +4570,20 @@ class D320TimingTest(unittest.TestCase):
                     out.append(f"{path.name}:{node.lineno}: {node.func.id}({ast.unparse(node.args[0])}, ...)")
                 if isinstance(node, ast.Attribute) and node.attr == "time" and not free:
                     out.append(f"{path.name}:{node.lineno}: .time reached")  # timing.time, the helper's clock
+                # #258 review (Y2): the other ways to a clock: the helper's other names, the module table, a dynamic
+                # import, the builtins, eval and exec, and os.times
+                if isinstance(node, ast.ImportFrom) and node.module == "timing" and not free:
+                    out.extend(f"{path.name}:{node.lineno}: from timing import {a.name}" for a in node.names
+                               if a.name not in ("least_time", "PAUSE"))
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+                    out.extend(f"{path.name}:{node.lineno}: import {m}" for m in mods if m.split(".")[0] == "importlib")
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and (
+                        node.value.id == "sys" and node.attr == "modules" or node.value.id == "__builtins__"
+                        or node.value.id == "os" and node.attr == "times" or node.value.id == "importlib"):
+                    out.append(f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}")
+                if isinstance(node, ast.Name) and node.id in ("eval", "exec", "__builtins__"):
+                    out.append(f"{path.name}:{node.lineno}: {node.id}")
                 for child in ast.iter_child_nodes(node):
                     walk(child, function, cls)
             walk(tree, None, None)
@@ -4584,7 +4601,11 @@ class D320TimingTest(unittest.TestCase):
                          "import datetime\ndatetime.datetime.now()", "import timeit\ntimeit.default_timer()",
                          "import time\ntime.monotonic ()", "import time as t\ngetattr(t, 'monotonic')()",
                          "getattr(__import__('time'), 'monotonic')()", "import timing\ntiming.time.monotonic()",
-                         "def f():\n    from datetime import datetime\n    datetime.now()"):
+                         "def f():\n    from datetime import datetime\n    datetime.now()",
+                         "import sys\nsys.modules['time'].monotonic()", "import importlib\nimportlib.import_module('time').monotonic()",
+                         "from timing import time\ntime.monotonic()", "from timing import time as clock\nclock.monotonic()",
+                         "__builtins__.__import__('time').monotonic()", "eval('__import__(\"time\").monotonic()')",
+                         "import os\nos.times()", "exec('import time')"):
                 with self.subTest(body=body):
                     planted = pathlib.Path(d) / "test_planted.py"
                     planted.write_text(body + "\n", encoding="utf-8")
