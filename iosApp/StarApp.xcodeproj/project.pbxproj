@@ -11,6 +11,7 @@
 		5A0000000000000000000B02 /* ShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A02 /* ShellView.swift */; };
 		5A0000000000000000000B03 /* StarAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A03 /* StarAppTests.swift */; };
 		5A0000000000000000000B04 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000701 /* InfoPlist.strings */; };
+		5A0000000000000000000B41 /* SignatureCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A41 /* SignatureCheck.swift */; };
 		5A0000000000000000000B05 /* StarTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A04 /* StarTokens.swift */; };
 		5A0000000000000000000B06 /* StarType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A05 /* StarType.swift */; };
 		5A0000000000000000000B07 /* StarFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A06 /* StarFonts.swift */; };
@@ -42,6 +43,7 @@
 		5A0000000000000000000A22 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5A0000000000000000000A11 /* StarApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StarApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000A12 /* StarAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StarAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0000000000000000000A41 /* SignatureCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureCheck.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A04 /* StarTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarTokens.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A05 /* StarType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarType.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A06 /* StarFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarFonts.swift; sourceTree = "<group>"; };
@@ -87,6 +89,7 @@
 			children = (
 				5A0000000000000000000A01 /* StarApp.swift */,
 				5A0000000000000000000A02 /* ShellView.swift */,
+				5A0000000000000000000A41 /* SignatureCheck.swift */,
 				5A0000000000000000000A04 /* StarTokens.swift */,
 				5A0000000000000000000A05 /* StarType.swift */,
 				5A0000000000000000000A06 /* StarFonts.swift */,
@@ -231,6 +234,7 @@
 			files = (
 				5A0000000000000000000B01 /* StarApp.swift in Sources */,
 				5A0000000000000000000B02 /* ShellView.swift in Sources */,
+				5A0000000000000000000B41 /* SignatureCheck.swift in Sources */,
 				5A0000000000000000000B05 /* StarTokens.swift in Sources */,
 				5A0000000000000000000B06 /* StarType.swift in Sources */,
 				5A0000000000000000000B07 /* StarFonts.swift in Sources */,
