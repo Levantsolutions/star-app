@@ -22,6 +22,7 @@ import no_ai_gate
 import osv_gate
 import palette_gate
 import privacy_gate
+from timing import least_time  # D-320: every timing through one helper, its tries spaced
 import strings_gate
 
 
@@ -1671,9 +1672,7 @@ class D270SignedShellTest(unittest.TestCase):
                    self.shell("        if (x) {\n" * 3000 + "        SecureWindow()\n" + "        }\n" * 3000),
                    "fun SignedShell(" + "(" * 5000)
         for source in sources:
-            start = time.monotonic()
-            manifest_gate.signed_shell_problems(source)
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(source), 2.0), 2.0)
 
 
 class D270ReviewTest(unittest.TestCase):
@@ -1729,9 +1728,7 @@ class D270ReviewTest(unittest.TestCase):
 
     def test_markdown_is_linear(self):  # M5
         import time
-        start = time.monotonic()
-        self.assertEqual("", common.markdown_read("<!--x" * 20000))
-        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertLess(least_time(lambda: self.assertEqual("", common.markdown_read("<!--x" * 20000)), 1.0), 1.0)
 
     def test_a_module_that_exits_fails(self):  # L7
         import subprocess, shutil, sys
@@ -1750,10 +1747,8 @@ class D270ReVerifyTest(unittest.TestCase):
         import time
         for text in ("dependencies.x(" * 5000, "dependencies {" * 5000, "dependencies { a(b) }\n" * 3000,
                      "dependencies { " * 3000 + "}" * 3000, "dependencies.x(" * 3000 + ")" * 3000):
-            start = time.monotonic()
-            privacy_gate.dependency_problems(text, set())
-            privacy_gate.script_plugins(text, {})
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: (privacy_gate.dependency_problems(text, set()),
+                                                privacy_gate.script_plugins(text, {})), 2.0), 2.0)
         self.assertIn("not closed", " ".join(privacy_gate.dependency_problems("dependencies { implementation(x)", set())[0]))
         self.assertIn("not closed", " ".join(privacy_gate.dependency_problems('dependencies.add("i", x', set())[0]))
 
@@ -1819,9 +1814,7 @@ class D270ReVerify2Test(unittest.TestCase):
         import time
         for body in ("run {\n" * 2500 + "SecureWindow()\n" * 2500, "try {\n" * 1000 + "SecureWindow()\n" * 1000,
                      "run {\n" * 2500 + "throw x\n" * 2500, "for (i in x) {\n" * 2500 + "break\n" * 2500):
-            start = time.monotonic()
-            manifest_gate.signed_shell_problems(self.shell(body))
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(self.shell(body)), 2.0), 2.0)
 
     def test_privacy(self):  # 1, 5, 7, 10
         keys = {"ok", "\0libs"}
@@ -1840,9 +1833,7 @@ class D270ReVerify2Test(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(privacy_gate.script_plugins(text, {})[1])
         import time
-        start = time.monotonic()
-        privacy_gate.script_plugins("plugins { " * 5000 + "}" * 5000, {})
-        self.assertLess(time.monotonic() - start, 2.0)
+        self.assertLess(least_time(lambda: privacy_gate.script_plugins("plugins { " * 5000 + "}" * 5000, {}), 2.0), 2.0)
 
 
 class D270ReVerify3Test(unittest.TestCase):
@@ -1862,9 +1853,7 @@ class D270ReVerify3Test(unittest.TestCase):
         import time
         for body in ("run {\n" * 2500 + "for (i in x) {\n" + "break\n" * 2500,  # 2
                      "run {\n" * 5000 + "fun f() {\n" + "return\n" * 5000, "for (i in x) {\n" * 5000 + "break\n" * 5000):
-            start = time.monotonic()
-            manifest_gate.signed_shell_problems(self.shell(body))
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(self.shell(body)), 2.0), 2.0)
         raw = 'val s = """a"b"""; '  # 3: a raw string with an odd count of quotes hides no code
         for text in (raw + 'with(dependencies) { implementation(v) }; val t = "z"', raw + 'val d = dependencies; val t = "z"'):
             with self.subTest(text=text):
@@ -1934,9 +1923,7 @@ class D270ReVerify6Test(unittest.TestCase):
         self.assertEqual([], manifest_gate.signed_shell_problems(self.shell(far)))  # a closed paren list is none
         import time
         for body in ('        val s = "${SecureWindow()}"\n' * 5000, "        foo(\n" * 5000 + '"${SecureWindow()}"'):
-            start = time.monotonic()
-            manifest_gate.signed_shell_problems(self.shell(body))
-            self.assertLess(time.monotonic() - start, 2.0)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(self.shell(body)), 2.0), 2.0)
 
 
 class D270ReVerify7Test(unittest.TestCase):
@@ -1978,9 +1965,8 @@ class D270ReVerify8Test(unittest.TestCase):
                 self.assertTrue(manifest_gate.signed_shell_problems(self.shell(body)))
         self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        foo(a(b(c(d()))))\n        SecureWindow()")))
         import time
-        start = time.monotonic()
-        manifest_gate.signed_shell_problems(self.shell("        foo(a(b()))\n        SecureWindow()\n" * 5000))
-        self.assertLess(time.monotonic() - start, 2.0)
+        self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(
+            self.shell("        foo(a(b()))\n        SecureWindow()\n" * 5000)), 2.0), 2.0)
 
 
 class D270MergedManifestTest(unittest.TestCase):
@@ -2515,15 +2501,12 @@ class D272ReadingsTest(unittest.TestCase):
                 self.assertEqual([], manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()")))
         # A long comment after `check(` (blanked to spaces) backtracked: 32k blanks took 38 s.
         for lead in ("check(", "require(", "check(value = ", "checkNotNull(", "x = ("):
-            began = time.monotonic()
-            manifest_gate.signed_shell_problems(self.shell("        " + lead + "/*" + " " * 32000 + "*/ x)\n        SecureWindow()"))
-            self.assertLess(time.monotonic() - began, 1.5, lead)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(
+                self.shell("        " + lead + "/*" + " " * 32000 + "*/ x)\n        SecureWindow()")), 1.5), 1.5, lead)
 
     def test_reverify_2_remote_script_is_linear(self):
         for text in ('from("src/a")\n' * 4000, 'apply { from("a.gradle") }\n' * 4000, "apply(\n" * 4000, "apply {" * 4000 + "}" * 4000):
-            began = time.monotonic()
-            privacy_gate.remote_script(privacy_gate.script_code(text))
-            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+            self.assertLess(least_time(lambda: privacy_gate.remote_script(privacy_gate.script_code(text)), 1.5), 1.5, text[:20])
         self.assertTrue(privacy_gate.remote_script("apply {" * 50 + 'from(u)' + "}" * 50))
 
     def test_reverify_3(self):
@@ -2536,17 +2519,14 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.remote_script('val t = "${a.map { it }}"\napply(from = "gradle/x.gradle")\n'))
         self.assertTrue(privacy_gate.script_plugins("val a = Action<ObjectConfigurationAction> { from(uri(u)) }\napply(a)\n", {})[1])
         for text in ("apply from: u,\n" * 8000, "apply x,\n" * 8000, 'from("a" (' * 8000):
-            began = time.monotonic()
-            privacy_gate.remote_script(privacy_gate.script_code(text))
-            self.assertLess(time.monotonic() - began, 1.5, text[:20])
+            self.assertLess(least_time(lambda: privacy_gate.remote_script(privacy_gate.script_code(text)), 1.5), 1.5, text[:20])
         for body in ("checkNotNull(null as List<String>?)", "(null as Map<String, Int>?)!!", "checkNotNull(null as? String)"):
             with self.subTest(body=body):
                 self.assertIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
         for lead in ("val y = null as /*" + " " * 32000 + "*/ String?", "val y = null as" + "\n" * 32000 + " String?"):
-            began = time.monotonic()
-            manifest_gate.signed_shell_problems(self.shell("        " + lead + "\n        SecureWindow()"))
-            self.assertLess(time.monotonic() - began, 1.5)
+            self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(
+                self.shell("        " + lead + "\n        SecureWindow()")), 1.5), 1.5)
 
     def test_reverify_4(self):
         for text in ('apply plugin: "java",\n\n  from: "https://e.com/x"\n', 'apply plugin: "java",\n// c\n  from: "https://e.com/x"\n',
@@ -2559,9 +2539,7 @@ class D272ReadingsTest(unittest.TestCase):
                      "apply plugin: 'java'\n\nfrom: 'https://x'\n"):
             with self.subTest(text=text[:40]):
                 self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
-        began = time.monotonic()
-        privacy_gate.remote_script(privacy_gate.script_code('apply from: "a.gradle"\n' * 16000))
-        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertLess(least_time(lambda: privacy_gate.remote_script(privacy_gate.script_code('apply from: "a.gradle"\n' * 16000)), 1.5), 1.5)
         self.assertIn("must call SecureWindow()", " ".join(manifest_gate.signed_shell_problems(
             self.shell("        checkNotNull(null as?String)\n        SecureWindow()"))))
 
@@ -2613,9 +2591,7 @@ class D272ReadingsTest(unittest.TestCase):
                 self.assertEqual([], privacy_gate.remote_script(privacy_gate.script_code(text)))
         # F5: nested `from(` is read in one pass.
         for text in ('tasks.register<Copy>("c") { ' + 'from(' * 40000 + '"a"' + ')' * 40000 + ' }\n', 'from(' * 40000):
-            began = time.monotonic()
-            privacy_gate.remote_script(privacy_gate.script_code(text))
-            self.assertLess(time.monotonic() - began, 1.5)
+            self.assertLess(least_time(lambda: privacy_gate.remote_script(privacy_gate.script_code(text)), 1.5), 1.5)
         # F7, F9: `null` cast in any spelling, then `!!` or a not-null check, leaves before SecureWindow().
         for body in ("(null as?T)!!", "(null as? T)!!", "null as (String?)!!", "checkNotNull(null as (String?))",
                      "checkNotNull(null as?(String))", "checkNotNull(null as?`String`)", "(null as `T`)!!",
@@ -2658,14 +2634,8 @@ class D272ReadingsTest(unittest.TestCase):
         self.assertEqual('"${"  "}"', privacy_gate.strings_blank('"${"//"}"'))
         self.assertEqual('x  \ny', privacy_gate.script_code('x//\ny'))
         for text in ('from "a" + ' * 20000, "from '" * 40000, "apply<" * 40000, '"""' * 60000, "apply a: 1, " * 20000, "apply a: 1,\n" * 20000, "apply a: 1 " * 20000, "apply a: 1, (k): 1, " * 15000, '"${' * 50000):
-            best = float("inf")
-            for _ in range(5):  # D-275: the best of five timings (a slow host once passed 1.5 s), inputs and bound unchanged
-                began = time.monotonic()
-                privacy_gate.remote_script(privacy_gate.script_code(text))
-                best = min(best, time.monotonic() - began)
-                if best < 1.5:
-                    break
-            self.assertLess(best, 1.5, text[:12])
+            # D-275: the best of five timings, inputs and bound unchanged; D-320: the shared helper, its tries spaced
+            self.assertLess(least_time(lambda: privacy_gate.remote_script(privacy_gate.script_code(text)), 1.5), 1.5, text[:12])
         # A null cast to any type, a typed not-null check; a hex literal read one way.
         for body in ("checkNotNull(null as (() -> Unit)?)", "(null as (() -> Unit)?)!!", "checkNotNull(null as Map<String, (Int) -> Unit>?)",
                      "checkNotNull(null as String? as Any?)", "(null as String? as Any?)!!", "checkNotNull<String>(null)",
@@ -2678,9 +2648,8 @@ class D272ReadingsTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
-        began = time.monotonic()
-        manifest_gate.signed_shell_problems(self.shell("        check(" + "0x1f + " * 26 + "y == 1)\n        SecureWindow()"))
-        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertLess(least_time(lambda: manifest_gate.signed_shell_problems(
+            self.shell("        check(" + "0x1f + " * 26 + "y == 1)\n        SecureWindow()")), 1.5), 1.5)
 
     def test_reverify_6(self):
         # A backtick name is code, whatever quotes it holds; a Groovy apply's arguments only by plain names.
@@ -2781,14 +2750,8 @@ class D273ReadingsTest(unittest.TestCase):
             for read in (privacy_gate.slashy_strings, self.remote, lambda t: privacy_gate.script_plugins(t, {}, "groovy"),
                          lambda t: privacy_gate.dependency_problems(t, {"\0libs"}, "groovy")):
                 with self.subTest(text=text[:12], read=read):
-                    best = float("inf")
-                    for _ in range(5):  # D-274 (item 5), D-275: the best of five timings, the inputs and bound unchanged
-                        began = time.monotonic()
-                        read(text)
-                        best = min(best, time.monotonic() - began)
-                        if best < 1.5:
-                            break
-                    self.assertLess(best, 1.5, text[:12])
+                    # D-274 (item 5), D-275, D-320: the best of five spaced timings, the inputs and bound unchanged
+                    self.assertLess(least_time(lambda: read(text), 1.5), 1.5, text[:12])
 
     def test_reverify_4_a_member_named_false_is_no_exit(self):
         # Re-verifier 4 (survivor at cd91ffc): `false` after a dot is a member, not the literal.
@@ -4491,3 +4454,43 @@ class D319SwiftMessageT1Test(unittest.TestCase):
 
     def test_the_self_test_plants_try_bang(self):
         self.assertIn("let v = try! f()\n", child_safety_gate.PLANTED_SWIFT)
+
+
+class D320TimingTest(unittest.TestCase):
+    """D-320: one timing helper for every linear-time test; its tries spaced, its verdict the best try's."""
+
+    def test_it_stops_at_the_first_try_under_the_bound(self):
+        calls = []
+        self.assertLess(least_time(lambda: calls.append(1), 1.0), 1.0)
+        self.assertEqual(1, len(calls))
+
+    def test_a_slow_spell_passes_and_the_tries_are_spaced(self):
+        import timing
+        slept, times = [], iter([0.0, 3.0, 3.0, 6.0, 6.0, 6.1])  # two slow tries, then a fast one
+        saved = timing.time.sleep, timing.time.monotonic
+        timing.time.sleep, timing.time.monotonic = slept.append, lambda: next(times)
+        try:
+            best = least_time(lambda: None, 1.0, pause=0.25)
+        finally:
+            timing.time.sleep, timing.time.monotonic = saved
+        self.assertAlmostEqual(0.1, best)
+        self.assertEqual([0.25, 0.5], slept)
+
+    def test_slow_every_time_still_fails(self):
+        import timing
+        clock = iter(x for i in range(5) for x in (10.0 * i, 10.0 * i + 2.0))  # every try 2 s
+        saved = timing.time.sleep, timing.time.monotonic
+        timing.time.sleep, timing.time.monotonic = (lambda _: None), (lambda: next(clock))
+        try:
+            self.assertEqual(2.0, least_time(lambda: None, 1.0))
+        finally:
+            timing.time.sleep, timing.time.monotonic = saved
+
+    def test_no_test_times_itself_but_through_the_helper(self):
+        # Every bound in seconds goes through least_time; besides the helper, only the two growth tests read a clock
+        # (card numbers and hard-coded lines: four times the input in under eight times the time, no bound in seconds).
+        for name in ("test_child_safety_gate.py", "test_gate_readings.py", "test_palette_gate.py", "test_ci_gate.py",
+                     "test_strings_gate.py", "test_osv_gate.py"):
+            text = (common.ROOT / "scripts/gates" / name).read_text(encoding="utf-8")
+            reads = len(re.findall(r"time\.(?:monotonic|perf_counter|time|process_time)\(\)", text))
+            self.assertEqual(4 if name == "test_gate_readings.py" else 0, reads, name)
