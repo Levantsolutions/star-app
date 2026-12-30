@@ -69,7 +69,7 @@ internal class FakeLock(private val log: MutableList<String> = mutableListOf(), 
         log += "tell:$cause"
         onLog()
     }
-    override fun prepareLock() = Unit
+    override fun prepareLock() { log += "prepareLock"; onLog() }
     override val windows: KeyWindows = object : KeyWindows {
         override fun opened(window: SessionLock.Window) { log += "windows:opened"; onLog() }
         override fun closed(window: SessionLock.Window) { log += "windows:closed"; onLog() }
