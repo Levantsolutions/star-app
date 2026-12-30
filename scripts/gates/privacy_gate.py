@@ -1238,10 +1238,12 @@ def main() -> None:
                 if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
-            if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
+            if path.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in modules)):
                 unwrapped, plain = unwrap_names(code_only(source))  # backtick names read plain (re-verify N6)
-                if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(unwrapped):
-                    problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+                if shipped_source(r, modules):  # every module's every set but tests (D-270)
+                    if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(unwrapped):
+                        problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+                # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain)
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)

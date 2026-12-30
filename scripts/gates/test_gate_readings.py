@@ -3170,6 +3170,13 @@ class D316ReverifyTest(unittest.TestCase):
             with self.subTest(package=package):
                 self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, f"package {package}\n"))
         self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, "fun f() = 1\n"))  # the default package
+        # Every set, tests too (the liaison's condition 2).
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "androidApp/src/test/java/X.kt",
+                  "shared/src/androidMain/kotlin/X.kt", "shared/src/commonMain/kotlin/X.kt", "baselineprofile/src/main/java/X.kt"):
+            for src, message in (("package platform.posix\n", "the app's Kotlin must be in the app's package"),
+                                 ("package com.starucation.x\nimport platform.posix.write\n", "platform API outside the closed list")):
+                with self.subTest(r=r, src=src):
+                    self.privacy_fails({r: src, "settings.gradle.kts": 'include(":androidApp", ":shared", ":baselineprofile")\n'}, message)
 
     def test_a_platform_name_outside_the_closed_list_fails_in_every_form(self):
         for line in ("import platform.posix.write", "import platform.posix.write as w", "import platform.posix.*",
@@ -3196,7 +3203,7 @@ class D316ReverifyTest(unittest.TestCase):
         used = set()
         for p in common.tracked_files():
             r = common.rel(p)
-            if p.suffix == ".kt" and common.shipped_source(r):
+            if p.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in common.settings_modules() | {"androidApp", "shared"})):
                 plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))[1]
                 self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
                 used |= {f"{m.group(1)}.{m.group(2)}" for m in privacy_gate.PLATFORM_REF.finditer(plain)}
