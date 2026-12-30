@@ -5,7 +5,6 @@ import pathlib
 import random
 import sys
 import tempfile
-import time
 import unittest
 
 import child_safety_gate as gate

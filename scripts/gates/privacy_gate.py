@@ -1237,7 +1237,9 @@ SWIFT_UI_MEMBER_NAMES = frozenset("""
     position preference privacySensitive redacted refreshable rotationEffect safeAreaInset scaleEffect searchable
     sensoryFeedback shadow sheet shareLink submitLabel swipeActions tag task textContentType textSelection tint
     toolbar transition userActivity widgetURL zIndex
-""".split())
+    dropDestination pasteDestination importsItemProviders exportsItemProviders onCopyCommand onCutCommand
+    onPasteCommand copyable cuttable draggable
+""".split())  # #258 review (X1): a declared member does not hide SwiftUI's own, so `self.dropDestination` reaches View's
 # A declared name in Apple's own naming (UIDevice, NSString, CLLocation): the SDK's, so the app never declares one.
 SWIFT_SDK_STYLE = re.compile(r"(?:UI|NS|CF|CG|CA|CI|AV|CL|MK|UN|WK|SK|SF|LA|PH|CN|EK|HK|GK|SC|XC|OS|MT|NW)[A-Z]\w*|os_\w*|dispatch_\w*")
 SWIFT_NAME = re.compile(r"(?<!\w)([@#$]?)(`?)([A-Za-z_]\w*)")
@@ -1279,6 +1281,48 @@ def _swift_owner(spans: list, at: int) -> str | None:
         if owner and start < at <= end and (inner is None or start > inner[0]):
             inner = (start, owner)
     return None if inner is None else inner[1]
+
+
+def _swift_local_type(code: str, spans: list, declarations: list, name: str, at: int) -> str | None:
+    """The app type a local [name] holds where it is used at [at] (#258 review X2): its nearest declaration before
+    [at] in a scope that encloses [at], read as `let|var name: T` or `let|var name = T(...)` ending the statement.
+    Any other form (a closure's or a function's parameter, `guard let`, a tuple, a ternary, `T(...).member`), or no
+    such declaration, is None: the reader cannot tell, so the member fails closed."""
+    def scope(pos: int):
+        inner = None
+        for start, end, _ in spans:
+            if start < pos <= end and (inner is None or start > inner[0]):
+                inner = (start, end)
+        return inner
+    best = None
+    for n, kind, pos in declarations:
+        if n != name or kind != "local" or pos >= at:
+            continue
+        where = scope(pos)
+        if where is not None and not (where[0] < at <= where[1]):
+            continue
+        if best is None or pos > best:
+            best = pos
+    if best is None:
+        return None
+    head = code[max(code.rfind("\n", 0, best), max(code.rfind(c, 0, best) for c in "{(;,")) + 1:best]
+    if not re.fullmatch(r"\s*(?:let|var)\s+`?", head):
+        return None  # a parameter, a pattern or a tuple: not a plain declaration
+    rest = code[best + len(name):].lstrip("`")
+    typed = re.match(r"\s*:\s*`?([A-Za-z_]\w*)`?\s*(?:=|[;\n}])", rest)
+    if typed:
+        return typed.group(1)
+    made = re.match(r"\s*=\s*`?([A-Za-z_]\w*)`?\s*\(", rest)
+    if not made:
+        return None
+    depth, j = 0, made.end() - 1
+    while j < len(rest):
+        depth += {"(": 1, ")": -1}.get(rest[j], 0)
+        if depth == 0:
+            break
+        j += 1
+    after = rest[j + 1:]
+    return made.group(1) if re.match(r"[ \t]*(?:[;\n}]|$)", after) else None
 
 
 def _swift_top_commas(code: str, start: int, stops: str) -> list:
@@ -1469,8 +1513,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             elif receiver and receiver.group(1) in types:
                 owner = receiver.group(1)
             elif receiver and receiver.group(1) in locals_:
-                typed = re.search(rf"(?<![\w.])(?:let|var)\s+`?{re.escape(receiver.group(1))}`?\s*(?::\s*`?([A-Za-z_]\w*)`?\s*[=\n;]|=\s*`?([A-Za-z_]\w*)`?\s*\()", code)
-                owner = typed and (typed.group(1) or typed.group(2))
+                owner = _swift_local_type(code, spans, declarations, receiver.group(1), m.start())
             ok = bool(owner) and owner in types and name in members.get(owner, frozenset())
         else:
             here = _swift_owner(spans, m.start())

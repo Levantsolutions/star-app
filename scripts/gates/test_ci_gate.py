@@ -3,7 +3,6 @@
 runs, full-SHA action pins (D-104), the YAML forms the gate refuses, and Linux-only runners elsewhere. Each rule has a
 passing case and the forms that must fail, including every bypass the D-304 review found. Standard library only."""
 import signal
-import time
 import unittest
 
 import ci_gate
