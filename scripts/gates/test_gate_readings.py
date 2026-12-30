@@ -4042,3 +4042,18 @@ class D318ReviewN1N2Test(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertTrue(any("a link in a string's text" in p for p in self.fails(body)))
         self.assertEqual([], self.fails('// "[a](b)" and "<https://x>" in a comment'))
+
+
+class D318ReviewP1Test(unittest.TestCase):
+    """D-318, the re-verify at 5c2c0a82 (P1): a link written across an interpolation, a `+` or an escape."""
+
+    def test_a_link_split_or_escaped_fails(self):
+        for body in ('Text("[a]\\u{28}https://x)")', 'Text("[a]\\("(")https://x)")', 'let s = "[a]" + "(" + u + ")"',
+                     'Text("\\u{5B}a\\u{5D}(https://x)")', 'Text("\\u{3C}https://x>")',
+                     'let m = """\n[a]\\\n(https://x)\n"""'):
+            with self.subTest(body=body):
+                self.assertTrue(any("a link in a string's text" in p for p in
+                                    privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f(u: String) {{\n{body}\n}}\n")))
+        for kept in ('Text("[a] (b)")', 'Text("a \\u{2014} b")', "let x = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))

@@ -152,6 +152,7 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
                       r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
 SWIFT_LINK_TEXT = re.compile(r"\]\(|<[A-Za-z][\w+.-]*:")
+SWIFT_ESCAPE = re.compile(r"\\u\{0*([0-9A-Fa-f]{1,6})\}")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1211,7 +1212,13 @@ def swift_problems(r: str, source: str) -> list:
                        f"decision (D-318)")
         # D-318 (M3, N1): a link a tap opens, written in a string's text, read on the strings alone (multi-line, raw,
         # escaped and interpolated strings too): a Markdown link `](` and an autolink `<scheme:`.
-        strings = swift_string_text(source)
+        # Read joined (a `(` brought in by an interpolation or a `+` on the line) and with `\u{...}` escapes of the
+        # link's characters decoded (the re-verify at 5c2c0a82).
+        strings = SWIFT_ESCAPE.sub(lambda e: chr(int(e.group(1), 16)) if int(e.group(1), 16) in (0x28, 0x29, 0x3A, 0x3C, 0x5B, 0x5D)
+                                   else e.group(0), swift_string_text(source, joined=True))
+        # A multi-line literal's backslash-newline joins its lines (`[a]\` then `(url)`): read joined, the newline moved
+        # to the line's end so the lines after keep their numbers.
+        strings = re.sub(r"\\[ \t]*\n([^\n]*)", lambda c: c.group(1) + "\n", strings)
         for m in SWIFT_LINK_TEXT.finditer(strings):
             line = strings.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "

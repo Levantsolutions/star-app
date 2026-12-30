@@ -187,11 +187,14 @@ def swift_comments_blanked(text: str) -> str:
     return "".join(_swift_read(text)[0])
 
 
-def swift_string_text(text: str) -> str:
+def swift_string_text(text: str, joined: bool = False) -> str:
     """[text] (Swift) with only the text of its string literals kept, everything else blanked (newlines kept), read as
     `swift_comments_blanked` reads it: multi-line and raw strings, escapes, and a string inside an interpolation are
     string text; the delimiters, an interpolation's code and comments are not (D-318)."""
     out, flags = _swift_read(text)
+    if joined:  # each line's string text with what is not string text taken out, so a literal split by an
+        # interpolation or a `+` on one line reads whole (newlines kept)
+        return "".join(chunk if keep else re.sub(r"[^\n]", "", chunk) for chunk, keep in zip(out, flags))
     return "".join(chunk if keep else re.sub(r"[^\n]", " ", chunk) for chunk, keep in zip(out, flags))
 
 
