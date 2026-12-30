@@ -4156,7 +4156,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ", found)
 
     def test_strings_comments_and_own_names_are_no_api(self):
-        self.assertEqual([], self.problems('import SwiftUI\nstruct Card: View {\n    let label = "FileManager"\n'
+        self.assertEqual([], self.problems('import SwiftUI\nstruct ShellCard: View {\n    let label = "FileManager"\n'
                                            '    var body: some View { Text(verbatim: label) } // URLSession\n}\n'
                                            '/* Bundle.main.load() */\n'))
 
@@ -4345,7 +4345,12 @@ class D319AppNamesTest(unittest.TestCase):
     def test_after_a_dot_an_app_name_is_a_member_and_after_a_module_an_api_name(self):
         names = (frozenset({"ShellView"}), frozenset({"body", "sample"}), frozenset({"loose"}))
         src = "import SwiftUI\nstruct ShellView { let sample = 0 }\nlet loose = 1\n"
-        self.assertEqual([], self.problems(src + "let x = ShellView().sample\n".replace("let x", "let loose"), names))
+        # U1 (b): a member after `self`, an app type or an app local passes; after a call's result it fails closed.
+        for use in ("let loose = ShellView.sample", "let loose = loose.sample",
+                    "extension ShellView { func g() { _ = self.sample } }"):
+            with self.subTest(use=use):
+                self.assertEqual([], self.problems(src + use + "\n", (names[0], names[1] | {"g"}, names[2])))
+        self.assertIn("outside the closed list: sample ", "\n".join(self.problems(src + "let loose = ShellView().sample\n", names)))
         for use, name in (("x.loose", "loose"), ("x.ShellView", "ShellView"), ("SwiftUI.ShellView", "ShellView"),
                           ("UIKit.sample", "sample")):
             with self.subTest(use=use):
@@ -4366,6 +4371,42 @@ class D319AppNamesTest(unittest.TestCase):
         found = self.problems(src, (frozenset(), frozenset(), frozenset({"a"})))
         self.assertEqual(["os", "iOS"], [p.split(": ")[-1].split(" ")[0] for p in found])
 
+
+    def test_a_name_on_the_list_under_another_kind_fails(self):
+        # #257 delta review (U2): the list is kept by kind; a name held as one kind does not pass as another.
+        for src, names, name in (
+                ("var current = 0", (frozenset(), frozenset({"current"}), frozenset()), "current"),
+                ("struct S { var current = 0 }", (frozenset({"S"}), frozenset(), frozenset({"current"})), "current"),
+                ("struct S { }", (frozenset(), frozenset({"S"}), frozenset({"S"})), "S"),
+                ("struct S { struct T { } }", (frozenset({"S", "T"}), frozenset(), frozenset()), "T")):
+            with self.subTest(src=src):
+                found = "\n".join(self.problems(f"import SwiftUI\n{src}\n", names))
+                self.assertIn(f"closed list does not hold: {name} ", found)
+
+    def test_the_u1_routes_fail_with_their_names_listed(self):
+        # #257 delta review (U1): an SDK name without Apple's prefix put on the app's lists still fails.
+        for src, names, why in (
+                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
+                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "starts with a lower-case letter"),
+                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
+                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "a type M; an app type's name starts with Star or Shell"),
+                ("struct Calendar { }\nlet c = Calendar.current\n",
+                 (frozenset({"Calendar"}), frozenset({"current"}), frozenset({"c"})), "a type Calendar; an app type's name starts"),
+                ("struct ShellView { var userActivity = 0 }\nlet v = Text(verbatim: \"x\").userActivity(\"a\") { act in }\n",
+                 (frozenset({"ShellView"}), frozenset({"userActivity"}), frozenset({"v", "act"})), "outside the closed list: userActivity "),
+                ("struct ShellView { struct Calendar { } }\n",
+                 (frozenset({"ShellView"}), frozenset({"Calendar"}), frozenset()), "a type Calendar; an app type's name starts"),
+                ("func f() { let Calendar = 0 }\n",
+                 (frozenset(), frozenset(), frozenset({"f", "Calendar"})), "starts with a lower-case letter")):
+            with self.subTest(src=src, why=why):
+                self.assertIn(why, "\n".join(self.problems(f"import SwiftUI\n{src}", names)))
+
+    def test_u2_a_local_named_body_and_a_type_named_like_a_member_fail(self):
+        names = (frozenset({"ShellView"}), frozenset({"body", "sample"}), frozenset({"f"}))
+        found = "\n".join(self.problems("import SwiftUI\nfunc f() { let body = 1 }\n", names))
+        self.assertIn("closed list does not hold: body (a local", found)
+        found = "\n".join(self.problems("import SwiftUI\nstruct sample { }\n", names))
+        self.assertIn("closed list does not hold: sample (a type", found)
 
 class D319SwiftMessageT1Test(unittest.TestCase):
     """#257 delta review (T1, medium): try!, an exception's name: and an error's domain: are read by rule 5 too."""

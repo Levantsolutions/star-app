@@ -1188,7 +1188,7 @@ SWIFT_KEYWORDS = frozenset("""
     associatedtype class deinit enum extension fileprivate func import init inout internal let operator private
     precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default
     defer do else fallthrough for guard if in repeat return throw switch where while as false is nil self Self super
-    throws true try
+    throws true try _
 """.split())  # #257 (the denylist move): Swift's reserved words only; a contextual one (`open`, `get`, `some`, ...) can
 # name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
 SWIFT_ALLOWED_API = frozenset({
@@ -1216,6 +1216,12 @@ SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp"})
 SWIFT_APP_MEMBERS = frozenset({"body", "sample"})
 SWIFT_APP_LOCALS = frozenset()
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
+# #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
+# own. A type the app declares starts with Star or Shell; a member or local starts with a lower-case letter, so it is
+# never a type's name; and after a `.` an app member passes only when its receiver is `self`, an app type or an app
+# local, never a call's result or an API name (`Text(...).userActivity` fails closed).
+SWIFT_APP_TYPE_NAME = re.compile(r"(?:Star|Shell)\w*")
+SWIFT_APP_VALUE_NAME = re.compile(r"[a-z_]\w*")
 # A declared name in Apple's own naming (UIDevice, NSString, CLLocation): the SDK's, so the app never declares one.
 SWIFT_SDK_STYLE = re.compile(r"(?:UI|NS|CF|CG|CA|CI|AV|CL|MK|UN|WK|SK|SF|LA|PH|CN|EK|HK|GK|SC|XC|OS|MT|NW)[A-Z]\w*|os_\w*|dispatch_\w*")
 SWIFT_NAME = re.compile(r"(?<!\w)([@#$]?)(`?)([A-Za-z_]\w*)")
@@ -1378,7 +1384,10 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
     def report(at: int, text: str) -> None:
         out.append(f"{r}:{code.count(chr(10), 0, at) + 1}: {text}")
 
-    for name, kind, at in swift_declarations(source):
+    declarations = swift_declarations(source)
+    declared_types = {code[m.start(1):m.end(1)] for m in re.finditer(
+        r"(?<![\w.])(?:struct|class|enum|actor|protocol|typealias|associatedtype)\s+`?([A-Za-z_]\w*)", code)}
+    for name, kind, at in declarations:
         held = {"type": types, "member": members, "local": locals_}[kind]
         if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
                 or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
@@ -1387,6 +1396,13 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         elif name not in held:
             report(at, f"a name the app declares that its closed list does not hold: {name} (a {kind}; a decision "
                        f"adds it to SWIFT_APP_NAMES, D-319)")
+        elif kind != "type" and not SWIFT_APP_VALUE_NAME.fullmatch(name) and name not in declared_types:
+            report(at, f"the app declares {name} as a {kind}; a member or local starts with a lower-case letter, so "
+                       f"it is never an SDK type's name (#257 delta review U1, D-319)")
+    for m in re.finditer(r"(?<![\w.])(?:struct|class|enum|actor|protocol|typealias|associatedtype)\s+`?([A-Za-z_]\w*)", code):
+        if not SWIFT_APP_TYPE_NAME.fullmatch(m.group(1)):
+            report(m.start(1), f"the app declares a type {m.group(1)}; an app type's name starts with Star or Shell, so "
+                               f"it is never an SDK type's (#257 delta review U1, D-319)")
     for m in SWIFT_NAME.finditer(code):
         sigil, tick, name = m.groups()
         before = code[:m.start()].rstrip()
@@ -1403,7 +1419,9 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS:  # imports: their rule
             ok = True
         elif after_dot:
-            ok = name in members
+            receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
+            ok = name in members and bool(receiver) and (receiver.group(1) == "self" or receiver.group(1) in types
+                                                          or receiver.group(1) in locals_)
         else:
             ok = name in types or name in members or name in locals_
         if not ok:
