@@ -54,13 +54,25 @@ from common import ROOT, finish, read_text, rel, settings_modules, shipped_sourc
 KNOWN_MODULES = {"androidApp", "shared"}
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
+# D-316: Kotlin/Native's log and standard-stream calls, by name (a reference too), read in all of the app's Kotlin:
+# Foundation's NSLog and NSFileHandle's standard handles; os_log and its kin, the C macros' entry points too
+# (`_os_log_impl`); the system log; platform.posix's C stream and descriptor calls, the wide and `_unlocked` ones too;
+# and dlsym and dlopen, which reach any of them by a string. One list, privacy_gate reads it too.
+NATIVE_LOG_NAMES = (
+    r"NSLogv?", r"fileHandleWithStandard\w*", r"initWithFileDescriptor", r"CFShow\w*",
+    r"_*os_log\w*", r"_*os_signpost\w*", r"_*os_activity\w*", r"_*os_trace\w*", r"asl_\w*", r"syslog", r"vsyslog",
+    r"printf", r"vprintf", r"fprintf", r"vfprintf", r"dprintf", r"vdprintf", r"wprintf", r"vwprintf", r"fwprintf", r"vfwprintf",
+    r"puts", r"putchar", r"putc", r"fputc", r"fputs", r"fputws", r"putwchar", r"putwc", r"fputwc", r"\w*(?:put|write)\w*_unlocked",
+    r"fwrite", r"fdopen", r"perror", r"stderr", r"stdout", r"__stderrp", r"__stdoutp", r"STDERR_FILENO", r"STDOUT_FILENO",
+    r"dlsym", r"dlopen",
+)
+NATIVE_LOG_FORM = (r"(?<![\w$])(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|"
+                   # a descriptor write: platform.posix's or platform.darwin's by its package, or to 1 or 2 by number;
+                   # by a bare name it needs an import, which header_problems refuses (STATIC_LOG)
+                   r"\bplatform\s*\.\s*(?:posix|darwin)\s*(?:\.|::)\s*(?:write|pwrite|writev|\*)|\bwrite\s*\(\s*[12]\s*,|"
+                   r"\bNSFileHandle\s*\(\s*fileDescriptor\b")
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
-                     r"System\.(out|err)\b|Timber\.)|"
-                     # D-316: Kotlin/Native's in iosMain, by name (a reference too): NSLog, os_log, platform.posix's
-                     # C standard streams.
-                     r"\b(?:NSLogv?|os_log\w*|syslog|vsyslog|printf|vprintf|fprintf|vfprintf|puts|putchar|putc|fputc|fputs|"
-                     r"fwrite|fdopen|perror|stderr|stdout|__stderrp|__stdoutp|fileHandleWithStandard\w*)\b|"
-                     r"\bwrite\s*\(\s*[12]\s*,")
+                     r"System\.(out|err)\b|Timber\.)|" + NATIVE_LOG_FORM)
 
 LOGGING_OVER_LINES = re.compile(r"\b(?:android\s*\.\s*util\s*\.\s*Log\b|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|"
                                 r"Timber\s*\.\s*\w|System\s*\.\s*(?:out|err)\b|\.\s*printStackTrace\s*\()")
@@ -592,8 +604,10 @@ IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
 STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.|"
-                        r"(?:^|\.)(?:NSLogv?|os_log\w*|syslog|vsyslog|printf|vprintf|fprintf|vfprintf|puts|putchar|putc|"
-                        r"fputc|fputs|fwrite|fdopen|perror|stderr|stdout|__stderrp|__stdoutp|fileHandleWithStandard\w*)$")  # D-316
+                        # D-316: Kotlin/Native's by name, a descriptor write, and platform.posix's or platform.darwin's
+                        # whole package (which would bring `write` in by its bare name)
+                        r"(?:^|\.)(?:" + "|".join(NATIVE_LOG_NAMES) + r")$|^platform\.\w+\.(?:write|pwrite|writev)$|"
+                        r"^platform\.(?:posix|darwin)\.\*$")
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
 # `Path.of` and `Path.*` only as java.nio.file's, as the alias check reads `Path` (D-271, L2: Compose's

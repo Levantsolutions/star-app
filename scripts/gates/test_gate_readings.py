@@ -3061,3 +3061,88 @@ class D316IosGatesTest(unittest.TestCase):
                 self.assertEqual(1, code, out)
         pbx = common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj"
         self.assertEqual([], no_ai_gate.file_problems(common.rel(pbx), pbx.name, common.read_text(pbx)))
+
+
+class D316Round2Test(unittest.TestCase):
+    """D-316 round 2: each name of the one Kotlin/Native and Swift list planted alone, in both gates and as an import;
+    a descriptor write in every form; a bound C symbol."""
+
+    # One concrete name per entry of child_safety_gate.NATIVE_LOG_NAMES, in its order.
+    SAMPLES = ("NSLog", "fileHandleWithStandardError", "initWithFileDescriptor", "CFShowStr", "_os_log_internal",
+               "_os_signpost_emit_with_name_impl", "os_activity_create", "_os_trace_with_buffer", "asl_log", "syslog",
+               "vsyslog", "printf", "vprintf", "fprintf", "vfprintf", "dprintf", "vdprintf", "wprintf", "vwprintf",
+               "fwprintf", "vfwprintf", "puts", "putchar", "putc", "fputc", "fputs", "fputws", "putwchar", "putwc", "fputwc",
+               "putchar_unlocked", "fwrite", "fdopen", "perror", "stderr", "stdout", "__stderrp", "__stdoutp",
+               "STDERR_FILENO", "STDOUT_FILENO", "dlsym", "dlopen")
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_every_name_has_its_sample(self):
+        import child_safety_gate
+        names = child_safety_gate.NATIVE_LOG_NAMES
+        self.assertEqual(len(names), len(self.SAMPLES))
+        for fragment, sample in zip(names, self.SAMPLES):
+            with self.subTest(fragment=fragment):
+                self.assertRegex(sample, "^(?:" + fragment + ")$")
+
+    def test_each_name_alone_fails_kotlin_in_both_gates_and_as_an_import(self):
+        import child_safety_gate
+        for name in self.SAMPLES:
+            with self.subTest(name=name):
+                src = f"package com.starucation.core\n\nfun f() {{\n    val x = {name}\n}}\n"
+                self.assertTrue(privacy_gate.NATIVE_LOGGING.search(child_safety_gate.code_only(src)))
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+                for alias in ("", " as say"):
+                    self.assertTrue(child_safety_gate.header_problems(f"import platform.posix.{name}{alias}\n"))
+
+    def test_each_name_alone_fails_swift(self):
+        for name in self.SAMPLES + ("print", "debugPrint", "dump", "NSLogv", "OSSignposter", "Logger", "OSLog",
+                                    "standardError", "standardOutput"):
+            with self.subTest(name=name):
+                problems = privacy_gate.swift_problems(self.APP, f"import Foundation\nlet x = {name}\n")
+                self.assertTrue(any(":2: logging in app code" in p for p in problems), problems)
+
+    def test_a_descriptor_write_fails_in_every_form(self):
+        import child_safety_gate
+        for body in ("write(2, p, n)", "write(0x2, p, n)", "write(Int32(2), p, n)", "write(fd, p, n)", "pwrite(fd, p, n, 0)",
+                     "writev(fd, v, 1)", "Darwin.write(fd, p, n)", "FileHandle(fileDescriptor: 2).write(d)", "_ = write (fd, p, n)"):
+            with self.subTest(swift=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {body} }}\n"))
+        for body in ("platform.posix.write(fd, p, n)", "platform.posix.pwrite(fd, p, n, 0)", "platform.darwin.writev(fd, v, 1)",
+                     "write(2, p, n)", "NSFileHandle(fileDescriptor = 2).writeData(d)", "val w = platform.posix::write"):
+            with self.subTest(kotlin=body):
+                src = f"package c\nfun f() {{\n    {body}\n}}\n"
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(3, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        # By a bare name, Kotlin needs an import: of it, aliased or not, or of the whole package; each is refused.
+        for line in ("import platform.posix.write", "import platform.posix.write as w", "import platform.posix.pwrite",
+                     "import platform.darwin.writev", "import platform.posix.*", "import platform.darwin.*"):
+            with self.subTest(line=line):
+                self.assertTrue(child_safety_gate.header_problems(line + "\n"))
+                code, out = run_main(privacy_gate, {self.IOS_KT: f"package c\n{line}\n"})
+                self.assertEqual(1, code, out)
+        # The app's own `write` (a store's, a member) is no descriptor write.
+        for kept in ("store.write(name, value)", "write(name, value)", "fun write(name: String, value: String) = Unit"):
+            with self.subTest(kept=kept):
+                src = f"package c\nfun f() {{\n    {kept}\n}}\n"
+                self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        self.assertEqual([], child_safety_gate.header_problems("import platform.Foundation.NSDate\nimport java.nio.file.Files.write\n"))
+        self.assertEqual([], privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: FileHandle) { h.write(d); self.write(x) }\n"))
+
+    def test_a_c_symbol_bound_by_name_fails(self):
+        for line in ('@_silgen_name("NSLog") func say(_ f: String)', '@_cdecl("x") func x() {}', "@_extern(c) func x()"):
+            for r in (self.APP, "iosApp/StarAppTests/X.swift"):
+                with self.subTest(line=line, r=r):
+                    self.assertTrue(any("a C symbol bound by name" in p
+                                        for p in privacy_gate.swift_problems(r, "import Foundation\n" + line + "\n")))
+
+    def test_more_library_kinds_and_java_in_any_case(self):
+        for name in ("iosApp/X.ipa", "iosApp/X.swiftinterface"):
+            with self.subTest(name=name):
+                self.assertTrue(privacy_gate.LIBRARY_FILE.search(name))
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/A.JAVA": "class A {}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("code no gate reads", out)

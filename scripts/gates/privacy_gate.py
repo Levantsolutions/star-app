@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
 from palette_gate import swift_comments_blanked
-from child_safety_gate import code_only
+from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
@@ -86,7 +86,8 @@ NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
 # D-316: an Apple static library and a framework (a folder, so any file in one) too.
-LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib|a|o|tbd)$|\.((xc)?framework|swiftmodule|bundle)(/|$)", re.I)
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|ipa|dylib|a|o|tbd|swiftinterface)$|"
+                          r"\.((xc)?framework|swiftmodule|bundle)(/|$)", re.I)
 # D-316: code no gate reads fails closed: Objective-C, C, C++, assembly, Metal, JavaScript and TypeScript anywhere, Swift
 # outside iosApp/, and Java in the app's own source (a test set's Java is no app code).
 UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mjs|cjs|ts)$", re.I)
@@ -95,10 +96,16 @@ UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mj
 # read as a call is. `Swift.print` is read as `print`.
 # Foundation brings Darwin's C calls with it, so the streams' and the system log's names are read too, and a write to
 # descriptor 1 or 2 (round 1).
-SWIFT_LOGGING = re.compile(r"\b(print|debugPrint|dump|NSLog|NSLogv|os_log|os_signpost|OSSignposter|Logger|OSLog|asl_log|"
-                           r"syslog|vsyslog|CFShow|fputs|fprintf|vfprintf|printf|vprintf|puts|putchar|putc|fputc|fwrite|"
-                           r"fdopen|perror|stderr|stdout|__stderrp|__stdoutp|standardError|standardOutput|STDERR_FILENO|"
-                           r"STDOUT_FILENO)\b|\b(write)\s*\(\s*[12]\s*,")
+# Round 2: the C names are Kotlin/Native's list (child_safety_gate.NATIVE_LOG_NAMES), the same in Swift; a free call of
+# `write`, `pwrite` or `writev` (any descriptor; a member call, `handle.write(d)`, is none) or Darwin's by its module; a
+# FileHandle made on a descriptor. A declaration named `write` fails too, closed.
+SWIFT_LOG_NAMES = (r"print", r"debugPrint", r"dump", r"NSLog", r"NSLogv", r"OSSignposter", r"Logger", r"OSLog",
+                   r"standardError", r"standardOutput") + NATIVE_LOG_NAMES
+SWIFT_LOGGING = re.compile(r"(?<![\w$])(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
+                           r"((?<![\w.$])(?:write|pwrite|writev)\s*\(|\b(?:Darwin|Glibc)\s*\.\s*(?:write|pwrite|writev)\b|"
+                           r"\bFileHandle\s*\(\s*fileDescriptor\b)")
+# Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
+SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
@@ -109,9 +116,7 @@ SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
 # blanked (child_safety's reading), so a comment's "puts" is no call.
 KOTLIN_LOGGING = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
-NATIVE_NAMES = (r"NSLogv?|os_log\w*|syslog|vsyslog|printf|vprintf|fprintf|vfprintf|puts|putchar|putc|fputc|fputs|fwrite|"
-                r"fdopen|perror|stderr|stdout|__stderrp|__stdoutp|fileHandleWithStandard\w*")
-NATIVE_LOGGING = re.compile(r"\b(?:" + NATIVE_NAMES + r")\b|\bwrite\s*\(\s*[12]\s*,")
+NATIVE_LOGGING = re.compile(NATIVE_LOG_FORM)  # child_safety's reading, the same list (round 2)
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -1037,7 +1042,10 @@ def swift_problems(r: str, source: str) -> list:
     if not r.startswith(SWIFT_TESTS):
         for m in SWIFT_LOGGING.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: logging in app code: {m.group(1) or m.group(2)} (no logs, so no pupil data in logs; D-316)")
+            out.append(f"{r}:{line}: logging in app code: {(m.group(1) or m.group(2)).strip()} (no logs, so no pupil data in logs; D-316)")
+    for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
+        line = code.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
     return out
 
 
