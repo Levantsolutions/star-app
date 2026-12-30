@@ -4075,7 +4075,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures and the counts
+        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5633,8 +5633,8 @@ class D343ShellFirstPartTest(unittest.TestCase):
         self.assertIn("StarNothingWaitingPicture()", empty)
 
 
-class D343CountsTest(unittest.TestCase):
-    """D-343 (I9a, the liaison's latn count helper): one helper formats every count and plural, with the language's
+class D344CountsTest(unittest.TestCase):
+    """D-344 (I9a, the liaison's latn count helper): one helper formats every count and plural, with the language's
     plural form and Western digits; the privacy gate refuses count formatting anywhere else in the app's Swift."""
 
     COUNTS = common.read_text(common.ROOT / "iosApp/StarApp/StarCounts.swift")

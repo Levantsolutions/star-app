@@ -42,7 +42,7 @@ final class StarWordingTests: XCTestCase {
             XCTAssertEqual(counts.map { "That code did not work. You can try \($0) more time\($0 == 1 ? "" : "s")." }, shown)
         }
     }
-    /// D-343 (I9a): the app's one count helper gives the language's plural form with Western digits, Arabic too: the
+    /// D-344 (I9a): the app's one count helper gives the language's plural form with Western digits, Arabic too: the
     /// same words as the catalogue's at u-nu-latn, and never an Arabic-Indic or Eastern Arabic-Indic digit.
     func testTheCountHelperUsesThePluralFormAndWesternDigits() {
         let place = Locale(identifier: arabic ? "ar" : "en")

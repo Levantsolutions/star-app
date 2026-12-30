@@ -1237,13 +1237,13 @@ SWIFT_ALLOWED_API = frozenset({
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
-SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-343: the one count helper
+SWIFT_COUNT_FILE = "iosApp/StarApp/StarCounts.swift"  # D-344: the one count helper
 SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
     "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
     "index"}),  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
-    # D-343 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
+    # D-344 (I9a): the counts' one file formats a plural with a count, in the screen's language with Western digits
     SWIFT_COUNT_FILE: frozenset({"format", "language", "languageCode", "CaseIterable"})}
 
 
@@ -1305,12 +1305,12 @@ SWIFT_PRIVATE_MENU = ("    override func canPerformAction(_ action: Selector, wi
                       "    }\n")
 
 
-# D-343 (I9a, the liaison's latn count helper): the one count helper reads a plural from the app's own catalogue by
+# D-344 (I9a, the liaison's latn count helper): the one count helper reads a plural from the app's own catalogue by
 # its key, a look-up by name the denylist refuses everywhere (`forKey`, `Bundle`, `main`). In StarCounts.swift alone,
 # this exact call, its key a StarCountKey's raw value, is blanked before every reading, once; any other form, a second
 # copy, or the same text in another file stays as written and fails.
 SWIFT_COUNT_LOOKUP = "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)"
-# Formatting a count or reading a plural anywhere else (D-343): a format string, a number formatter or format style,
+# Formatting a count or reading a plural anywhere else (D-344): a format string, a number formatter or format style,
 # a plural look-up, and a value written into the text of a view or label that SwiftUI localizes (its digits would be
 # the locale's, Arabic-Indic in Arabic, and the key would not be the catalogue's).
 SWIFT_COUNT_FORMAT = re.compile(
@@ -1332,7 +1332,7 @@ def _blanked(text: str) -> str:
 def swift_app_view(r: str, source: str) -> str:
     """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
     blanked (its length kept, on its one line); in StarKit.swift the private field's one exact override (D-341, R2
-    N1); in StarCounts.swift the count helper's one exact catalogue look-up (D-343); every other file, and every other
+    N1); in StarCounts.swift the count helper's one exact catalogue look-up (D-344); every other file, and every other
     form, as written."""
     if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
         return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
@@ -1866,7 +1866,7 @@ def swift_problems(r: str, source: str) -> list:
                 continue  # the helper's own `String(format:locale:)` (its `format`, at that one place), its file's alone
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
-                       f"one helper gives the language's plural form with Western digits (D-050, D-343)")
+                       f"one helper gives the language's plural form with Western digits (D-050, D-344)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
