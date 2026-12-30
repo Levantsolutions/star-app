@@ -4918,3 +4918,42 @@ class D340TokensAndFontsTest(unittest.TestCase):
             with self.subTest(body=body):
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + body + " }\n}\n", names)
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
+
+
+class D340ReviewTest(unittest.TestCase):
+    """D-340, the I7a review: names one file alone may use (the colour labels and `rgb` in the token file, `custom` in
+    the type scale), the dark set in declaration order, and a font file inside iosApp/ refused."""
+
+    def test_colours_by_number_and_named_faces_stay_in_their_file(self):
+        own = (frozenset({"StarColorSet"}), {"StarColorSet": frozenset({"rgb", "ink"})}, frozenset())
+        for body, name in (('Text("a").foregroundColor(.red)', "red"), ('Text("a").foregroundColor(.blue)', "blue"),
+                           ("let c = Color(red: 1, green: 0, blue: 0)", "green"),
+                           ("let c = StarColorSet.rgb(0xFF0000)", "rgb"),
+                           ('let f = Font.custom("Comic", size: 3)', "custom")):
+            with self.subTest(body=body):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift",
+                                                              f"import SwiftUI\nfunc f() {{ {body} }}\n",
+                                                              (own[0], own[1], frozenset({"f", "c"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
+        tokens = common.read_text(common.ROOT / "iosApp/StarApp/StarTokens.swift")
+        self.assertIn("fileprivate static func rgb(_ value: Int) -> Color", tokens)
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarTokens.swift", tokens))
+
+    def test_the_dark_set_is_written_in_declaration_order(self):
+        gen = D340TokensAndFontsTest.generator()
+        tokens = json.loads((common.ROOT / "design/tokens/star-tokens.json").read_text(encoding="utf-8"))
+        shuffled = json.loads(json.dumps(tokens))
+        shuffled["darkColor"] = dict(reversed(list(tokens["darkColor"].items())))
+        self.assertEqual(gen.render_swift(tokens), gen.render_swift(shuffled))
+        missing = json.loads(json.dumps(tokens))
+        del missing["darkColor"]["canvas"]
+        with self.assertRaises(SystemExit):
+            gen.render_swift(missing)
+
+    def test_a_font_inside_iosapp_is_refused(self):
+        pbx = D340TokensAndFontsTest.PBX
+        font = "path = ../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = SOURCE_ROOT;"
+        text = pbx.replace(font, 'path = nunito.ttf; sourceTree = "<group>";', 1)
+        paths = [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarApp/nunito.ttf"]
+        self.assertTrue(manifest_gate.xcode_project_problems(text, paths))
+        self.assertTrue(manifest_gate.ios_file_problems(["iosApp/StarApp/nunito.ttf"]))

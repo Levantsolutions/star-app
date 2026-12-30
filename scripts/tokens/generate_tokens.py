@@ -151,9 +151,12 @@ def render_swift(tokens: dict) -> str:
     for name in tokens["color"]:
         sw.append(f"    let {name}: Color")
     sw.append("")
+    if set(tokens["color"]) != set(tokens["darkColor"]):
+        raise SystemExit("color and darkColor must name the same colours")
     for set_name, key in (("lightSet", "color"), ("darkSet", "darkColor")):
         sw.append(f"    static let {set_name} = StarColorSet(")
-        items = list(tokens[key].items())
+        # A memberwise initialiser takes its arguments in declaration order: color's order, for both sets.
+        items = [(name, tokens[key][name]) for name in tokens["color"]]
         for i, (name, value) in enumerate(items):
             sw.append(f"        {name}: rgb({rgb(value)})" + ("," if i < len(items) - 1 else ""))
         sw.append("    )")
@@ -164,8 +167,8 @@ def render_swift(tokens: dict) -> str:
         "        isDark ? darkSet : lightSet",
         "    }",
         "",
-        "    /// A colour from its 24-bit sRGB value, as the token file writes it.",
-        "    static func rgb(_ value: Int) -> Color {",
+        "    /// A colour from its 24-bit sRGB value, as the token file writes it; for this file's values only.",
+        "    fileprivate static func rgb(_ value: Int) -> Color {",
         "        Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,",
         "              blue: Double(value & 0xFF) / 255)",
         "    }",

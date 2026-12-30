@@ -1218,6 +1218,15 @@ SWIFT_FONT_URL = re.compile(r'Bundle\.main\.url\(forResource: "(\w+)", withExten
 SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process"})
 
 
+# #259 review (M1, M2, L5): names one file alone may use. The token file alone builds a colour from numbers (the
+# `Color(red:green:blue:)` labels and its `rgb` helper, fileprivate there), so `.red` or `rgb(0xFF0000)` fails in any
+# other file; the type scale alone names a font by name (`Font.custom`), so a face outside StarFonts' three fails.
+SWIFT_FILE_ONLY = {
+    "iosApp/StarApp/StarTokens.swift": frozenset({"red", "green", "blue", "rgb"}),
+    "iosApp/StarApp/StarType.swift": frozenset({"custom"}),
+}
+
+
 def swift_app_view(r: str, source: str) -> str:
     """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
     blanked (its length kept, on its one line); every other file, and every other form, as written."""
@@ -1619,6 +1628,8 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             if not ok:  # D-340: a memberwise initialiser's label is its type's member
                 callee = _swift_init_callee(code, m.start(), m.end())
                 ok = callee in types and name in members.get(callee, frozenset())
+        if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()):
+            ok = False  # #259 review: a name one file alone may use
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")

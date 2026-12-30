@@ -57,6 +57,23 @@ final class StarDesignRenderTests: XCTestCase {
         XCTAssertEqual(StarFonts.arabicName, badge.fontName)
     }
 
+    /// Each face is a variable font whose default instance is light (Nunito's is ExtraLight). Android names the weight
+    /// axis for each weight; here the weight is set on the font, so a heavier weight must draw wider text, or the
+    /// whole app would draw at the file's default weight.
+    func testAWeightMovesTheVariableFontsWeightAxis() throws {
+        for name in [StarFonts.uiName, StarFonts.familyName, StarFonts.arabicName] {
+            let sample = name == StarFonts.arabicName ? "واجب الرياضيات" : "Maths homework"
+            func width(_ weight: Font.Weight) throws -> CGFloat {
+                let renderer = ImageRenderer(content: Text(verbatim: sample)
+                    .font(Font.custom(name, size: 40).weight(weight)).fixedSize())
+                return try XCTUnwrap(renderer.uiImage, name).size.width
+            }
+            let light = try width(.regular)
+            let heavy = try width(.heavy)
+            XCTAssertGreaterThan(heavy, light + 4, "\(name): \(light) at regular, \(heavy) at heavy")
+        }
+    }
+
     func testDrawTheTokenSheets() throws {
         let language = ProcessInfo.processInfo.environment["STAR_EXPECTED_LANGUAGE"] ?? "en"
         for isDark in [false, true] {
