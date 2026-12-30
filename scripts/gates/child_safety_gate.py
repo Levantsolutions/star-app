@@ -64,13 +64,16 @@ NATIVE_LOG_NAMES = (
     r"printf", r"vprintf", r"fprintf", r"vfprintf", r"dprintf", r"vdprintf", r"wprintf", r"vwprintf", r"fwprintf", r"vfwprintf",
     r"puts", r"putchar", r"putc", r"fputc", r"fputs", r"fputws", r"putwchar", r"putwc", r"fputwc", r"\w*(?:put|write)\w*_unlocked",
     r"fwrite", r"fdopen", r"perror", r"stderr", r"stdout", r"__stderrp", r"__stdoutp", r"STDERR_FILENO", r"STDOUT_FILENO",
-    r"dlsym", r"dlopen",
+    r"dlsym", r"dlopen", r"CFBundleGet(?:Function|Data)Pointer\w*",
+    # re-verify: the other writers to a descriptor or stderr, and the handle class itself
+    r"NSFileHandle", r"psignal", r"psiginfo", r"herror", r"v?warnx?", r"v?errx", r"verr", r"pwritev", r"aio_write", r"syscall",
 )
-NATIVE_LOG_FORM = (r"(?<![\w$])(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|"
+# `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
+NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"
                    # a descriptor write: platform.posix's or platform.darwin's by its package, or to 1 or 2 by number;
                    # by a bare name it needs an import, which header_problems refuses (STATIC_LOG)
                    r"\bplatform\s*\.\s*(?:posix|darwin)\s*(?:\.|::)\s*(?:write|pwrite|writev|\*)|\bwrite\s*\(\s*[12]\s*,|"
-                   r"\bNSFileHandle\s*\(\s*fileDescriptor\b")
+                   r"\bNSFileHandle\b")
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
                      r"System\.(out|err)\b|Timber\.)|" + NATIVE_LOG_FORM)
 

@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
 from palette_gate import swift_comments_blanked
-from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only
+from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only, unwrap_names
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
@@ -101,9 +101,14 @@ UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mj
 # FileHandle made on a descriptor. A declaration named `write` fails too, closed.
 SWIFT_LOG_NAMES = (r"print", r"debugPrint", r"dump", r"NSLog", r"NSLogv", r"OSSignposter", r"Logger", r"OSLog",
                    r"standardError", r"standardOutput") + NATIVE_LOG_NAMES
-SWIFT_LOGGING = re.compile(r"(?<![\w$])(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
-                           r"((?<![\w.$])(?:write|pwrite|writev)\s*\(|\b(?:Darwin|Glibc)\s*\.\s*(?:write|pwrite|writev)\b|"
-                           r"\bFileHandle\s*\(\s*fileDescriptor\b)")
+# Re-verify: `write` by any module's name, or as a bare reference (`let w = write`); `err` and `warn` as calls (both
+# are common names otherwise); a handle made on a descriptor, `.init` too; a device path for a stream. Read with
+# backticks removed, so `` `write` `` is `write`.
+SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
+                           r"((?<![\w.$])(?:write|pwrite|writev|pwritev)(?![\w$])|"
+                           r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(?:write|pwrite|writev|pwritev)\b|"
+                           r"(?<![\w.$])(?:err|warn)\s*\(|\bFileHandle\s*(?:\.\s*init\s*)?\(\s*fileDescriptor\b|"
+                           r"/dev/(?:fd/|tty|stderr|stdout|console))")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1025,10 +1030,43 @@ def library_file_problems(paths: list) -> list:
             if LIBRARY_FILE.search(r) and r != WRAPPER]
 
 
+# Re-verify (N1): the app's Kotlin reaches a platform API only by a closed list. A Kotlin file in a `platform.*` package
+# calls that package's functions with no import, so the app's own Kotlin must be in the app's package; and every
+# `platform.<module>.<name>` it names (an import, aliased or not, a qualified call, a reference) must be one of these,
+# the names iosMain uses today. A wildcard is never one. A name added here is a gate change, reviewed (D-316).
+APP_PACKAGE = "com.starucation"
+IOS_PLATFORM_NAMES = frozenset({
+    "CoreCrypto.CC_SHA256", "CoreCrypto.CC_SHA256_DIGEST_LENGTH",
+    "Foundation.NSDate", "Foundation.NSRecursiveLock", "Foundation.NSTimeZone", "Foundation.NSURLComponents",
+    "Foundation.dateWithTimeIntervalSince1970", "Foundation.localTimeZone", "Foundation.timeIntervalSince1970",
+    "Foundation.timeZoneWithName",
+    "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
+})
+KOTLIN_PACKAGE = re.compile(r"^[ \t]*package\s+([\w.\s]+?)\s*(?:;|$)", re.M)
+PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
+
+
+def kotlin_platform_problems(r: str, plain: str) -> list:
+    """The app's Kotlin file [r] ([plain]: comments and strings blanked, backticks removed): its package, and every
+    platform name it uses against the closed list (D-316, re-verify N1)."""
+    out = []
+    m = KOTLIN_PACKAGE.search(plain)
+    package = "".join(m.group(1).split()) if m else ""
+    # The default package reaches no platform API without an import, so it passes; any other package but the app's fails.
+    if package and package != APP_PACKAGE and not package.startswith(APP_PACKAGE + "."):
+        out.append(f"{r}: the app's Kotlin must be in the app's package ({APP_PACKAGE}), not {package} (D-316)")
+    for m in PLATFORM_REF.finditer(plain):
+        name = f"{m.group(1)}.{m.group(2)}"
+        if name not in IOS_PLATFORM_NAMES:
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: platform API outside the closed list: platform.{name} (D-316)")
+    return out
+
+
 def swift_problems(r: str, source: str) -> list:
     """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
     the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
-    code = swift_comments_blanked(source)
+    code = swift_comments_blanked(source).replace("`", "")  # a backtick name is the name (re-verify N2)
     out = []
     for m in SWIFT_IMPORT.finditer(code):
         line_start = code.rfind("\n", 0, m.start()) + 1
@@ -1201,8 +1239,10 @@ def main() -> None:
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
             if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
-                if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(code_only(source)):
+                unwrapped, plain = unwrap_names(code_only(source))  # backtick names read plain (re-verify N6)
+                if KOTLIN_LOGGING.search(source) or NATIVE_LOGGING.search(unwrapped):
                     problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+                problems += kotlin_platform_problems(r, plain)
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
             for d in NOT_YET:
