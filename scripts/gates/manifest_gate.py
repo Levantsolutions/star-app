@@ -23,11 +23,12 @@ The gate checks its own rules on every run against changed copies of the files (
 catching its regression fails too. Standard library only.
 """
 import argparse
+import json
 import re
 import xml.etree.ElementTree as ET
 
 from child_safety_gate import code_only, strings_blanked
-from common import ROOT, finish, read_text, text_or_problem, unreadable
+from common import ROOT, finish, read_text, rel, text_or_problem, tracked_files, unreadable
 
 MAIN = ROOT / "androidApp/src/main/AndroidManifest.xml"
 XML_DIR = ROOT / "androidApp/src/main/res/xml"
@@ -408,6 +409,588 @@ def self_test(manifest: str, read_xml, source: str) -> list:
     return [f"self-test: the gate no longer catches: {name}" for name, ok in cases.items() if not ok]
 
 
+# D-318 (I4b): the Xcode project and its files, pinned by closed lists. The project is read as Xcode writes it (an
+# OpenStep property list); a file the reader cannot read fails closed.
+XCODE_PROJECT = "iosApp/StarApp.xcodeproj/project.pbxproj"
+XCODE_SCHEME = "iosApp/StarApp.xcodeproj/xcshareddata/xcschemes/StarApp.xcscheme"
+XCODE_TEST_PLAN = "iosApp/StarApp.xctestplan"
+APP_TARGET, TEST_TARGET = "5A0000000000000000000D01", "5A0000000000000000000D02"
+
+
+class PbxError(ValueError):
+    pass
+
+_BARE = re.compile(r"[A-Za-z0-9_$/:.\-+]+")
+
+def parse_pbx(text: str):
+    """An Xcode project file (OpenStep plist) read as dicts, lists and strings; anything else raises PbxError."""
+    i, n = 0, len(text)
+    def skip():
+        nonlocal i
+        while i < n:
+            if text[i].isspace():
+                i += 1
+            elif text.startswith("/*", i):
+                j = text.find("*/", i + 2)
+                if j < 0:
+                    raise PbxError("an unclosed comment")
+                i = j + 2
+            elif text.startswith("//", i):
+                j = text.find("\n", i)
+                i = n if j < 0 else j + 1
+            else:
+                return
+    def value():
+        nonlocal i
+        skip()
+        if i >= n:
+            raise PbxError("the file ends inside a value")
+        c = text[i]
+        if c == "{":
+            i += 1
+            out = {}
+            while True:
+                skip()
+                if i < n and text[i] == "}":
+                    i += 1
+                    return out
+                k = scalar()
+                skip()
+                if i >= n or text[i] != "=":
+                    raise PbxError(f"no '=' after the key {k!r}")
+                i += 1
+                v = value()
+                skip()
+                if i >= n or text[i] != ";":
+                    raise PbxError(f"no ';' after the key {k!r}")
+                i += 1
+                if k in out:
+                    raise PbxError(f"the key {k!r} twice in one dictionary")
+                out[k] = v
+        if c == "(":
+            i += 1
+            out = []
+            while True:
+                skip()
+                if i < n and text[i] == ")":
+                    i += 1
+                    return out
+                out.append(value())
+                skip()
+                if i < n and text[i] == ",":
+                    i += 1
+                elif i < n and text[i] == ")":
+                    continue
+                else:
+                    raise PbxError("no ',' or ')' in a list")
+        return scalar()
+    def scalar():
+        nonlocal i
+        skip()
+        if i < n and text[i] == '"':
+            i += 1
+            out = []
+            while i < n and text[i] != '"':
+                if text[i] == "\\":
+                    if i + 1 >= n:
+                        raise PbxError("an escape at the end")
+                    e = text[i + 1]
+                    if e not in 'nt"\\':  # round 1 (8): an octal or \U escape would hide a path's dots or slash
+                        raise PbxError(f"an escape the gate does not read (\\{e})")
+                    out.append({"n": "\n", "t": "\t", '"': '"', "\\": "\\"}[e])
+                    i += 2
+                else:
+                    out.append(text[i])
+                    i += 1
+            if i >= n:
+                raise PbxError("an unclosed string")
+            i += 1
+            return "".join(out)
+        m = _BARE.match(text, i)
+        if not m:
+            raise PbxError(f"an unreadable value at {text[i:i + 20]!r}")
+        i = m.end()
+        return m.group(0)
+    root = value()
+    skip()
+    if i != n:
+        raise PbxError("text after the project's dictionary")
+    return root
+
+
+# Each kind of object the project may hold, and the keys each may have: a Run Script phase, a package reference or
+# product, a build rule, a synchronised folder, a copy-files phase or an aggregate target is no kind here, so it fails.
+XCODE_KEYS = {
+    "PBXBuildFile": {"isa", "fileRef"},
+    "PBXContainerItemProxy": {"isa", "containerPortal", "proxyType", "remoteGlobalIDString", "remoteInfo"},
+    "PBXFileReference": {"isa", "explicitFileType", "includeInIndex", "lastKnownFileType", "name", "path", "sourceTree"},
+    "PBXFrameworksBuildPhase": {"isa", "buildActionMask", "files", "runOnlyForDeploymentPostprocessing"},
+    "PBXGroup": {"isa", "children", "name", "path", "sourceTree"},
+    "PBXNativeTarget": {"isa", "buildConfigurationList", "buildPhases", "buildRules", "dependencies", "name", "productName",
+                        "productReference", "productType"},
+    "PBXProject": {"isa", "attributes", "buildConfigurationList", "compatibilityVersion", "developmentRegion",
+                   "hasScannedForEncodings", "knownRegions", "mainGroup", "productRefGroup", "projectDirPath", "projectRoot",
+                   "targets"},
+    "PBXResourcesBuildPhase": {"isa", "buildActionMask", "files", "runOnlyForDeploymentPostprocessing"},
+    "PBXSourcesBuildPhase": {"isa", "buildActionMask", "files", "runOnlyForDeploymentPostprocessing"},
+    "PBXTargetDependency": {"isa", "target", "targetProxy"},
+    "PBXVariantGroup": {"isa", "children", "name", "sourceTree"},
+    "XCBuildConfiguration": {"isa", "buildSettings", "name"},
+    "XCConfigurationList": {"isa", "buildConfigurations", "defaultConfigurationIsVisible", "defaultConfigurationName"},
+}
+XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle"}
+XCODE_SOURCE_TREES = {"<group>", "BUILT_PRODUCTS_DIR"}
+# Round 1 (1, 6): every object that is not a file, a built file, or a phase's or group's list of them, pinned whole as
+# it is today: the project (its attributes, regions, targets), both targets (their phases, configuration lists,
+# dependencies, products), the configuration lists, the proxy and the dependency, the phases and the groups. A new
+# target, phase, group or list, or one changed, fails. Files are added only to the lists, under the rules below.
+XCODE_PINNED_OBJECTS = {'5A0000000000000000000100': {'isa': 'PBXGroup', 'sourceTree': '<group>'},
+ '5A0000000000000000000101': {'isa': 'PBXGroup', 'path': 'StarApp', 'sourceTree': '<group>'},
+ '5A0000000000000000000102': {'isa': 'PBXGroup', 'path': 'StarAppTests', 'sourceTree': '<group>'},
+ '5A0000000000000000000103': {'isa': 'PBXGroup', 'name': 'Products', 'sourceTree': '<group>'},
+ '5A0000000000000000000300': {'buildConfigurations': ['5A0000000000000000000201', '5A0000000000000000000202'],
+                              'defaultConfigurationIsVisible': '0',
+                              'defaultConfigurationName': 'Release',
+                              'isa': 'XCConfigurationList'},
+ '5A0000000000000000000301': {'buildConfigurations': ['5A0000000000000000000203', '5A0000000000000000000204'],
+                              'defaultConfigurationIsVisible': '0',
+                              'defaultConfigurationName': 'Release',
+                              'isa': 'XCConfigurationList'},
+ '5A0000000000000000000302': {'buildConfigurations': ['5A0000000000000000000205', '5A0000000000000000000206'],
+                              'defaultConfigurationIsVisible': '0',
+                              'defaultConfigurationName': 'Release',
+                              'isa': 'XCConfigurationList'},
+ '5A0000000000000000000401': {'buildActionMask': '2147483647',
+                              'isa': 'PBXResourcesBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'},
+ '5A0000000000000000000402': {'buildActionMask': '2147483647',
+                              'isa': 'PBXResourcesBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'},
+ '5A0000000000000000000501': {'buildActionMask': '2147483647',
+                              'isa': 'PBXSourcesBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'},
+ '5A0000000000000000000502': {'buildActionMask': '2147483647',
+                              'isa': 'PBXSourcesBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'},
+ '5A0000000000000000000601': {'isa': 'PBXTargetDependency',
+                              'target': '5A0000000000000000000D01',
+                              'targetProxy': '5A0000000000000000000C01'},
+ '5A0000000000000000000701': {'isa': 'PBXVariantGroup', 'name': 'InfoPlist.strings', 'sourceTree': '<group>'},
+ '5A0000000000000000000C01': {'containerPortal': '5A0000000000000000000E00',
+                              'isa': 'PBXContainerItemProxy',
+                              'proxyType': '1',
+                              'remoteGlobalIDString': '5A0000000000000000000D01',
+                              'remoteInfo': 'StarApp'},
+ '5A0000000000000000000D01': {'buildConfigurationList': '5A0000000000000000000301',
+                              'buildPhases': ['5A0000000000000000000501',
+                                              '5A0000000000000000000F01',
+                                              '5A0000000000000000000401'],
+                              'buildRules': [],
+                              'dependencies': [],
+                              'isa': 'PBXNativeTarget',
+                              'name': 'StarApp',
+                              'productName': 'StarApp',
+                              'productReference': '5A0000000000000000000A11',
+                              'productType': 'com.apple.product-type.application'},
+ '5A0000000000000000000D02': {'buildConfigurationList': '5A0000000000000000000302',
+                              'buildPhases': ['5A0000000000000000000502',
+                                              '5A0000000000000000000F02',
+                                              '5A0000000000000000000402'],
+                              'buildRules': [],
+                              'dependencies': ['5A0000000000000000000601'],
+                              'isa': 'PBXNativeTarget',
+                              'name': 'StarAppTests',
+                              'productName': 'StarAppTests',
+                              'productReference': '5A0000000000000000000A12',
+                              'productType': 'com.apple.product-type.bundle.unit-test'},
+ '5A0000000000000000000E00': {'attributes': {'BuildIndependentTargetsInParallel': '1',
+                                             'LastSwiftUpdateCheck': '1500',
+                                             'LastUpgradeCheck': '1500',
+                                             'TargetAttributes': {'5A0000000000000000000D01': {'CreatedOnToolsVersion': '15.0'},
+                                                                  '5A0000000000000000000D02': {'CreatedOnToolsVersion': '15.0',
+                                                                                               'TestTargetID': '5A0000000000000000000D01'}}},
+                              'buildConfigurationList': '5A0000000000000000000300',
+                              'compatibilityVersion': 'Xcode 14.0',
+                              'developmentRegion': 'en',
+                              'hasScannedForEncodings': '0',
+                              'isa': 'PBXProject',
+                              'knownRegions': ['en', 'ar', 'fr', 'de', 'Base'],
+                              'mainGroup': '5A0000000000000000000100',
+                              'productRefGroup': '5A0000000000000000000103',
+                              'projectDirPath': '',
+                              'projectRoot': '',
+                              'targets': ['5A0000000000000000000D01', '5A0000000000000000000D02']},
+ '5A0000000000000000000F01': {'buildActionMask': '2147483647',
+                              'isa': 'PBXFrameworksBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'},
+ '5A0000000000000000000F02': {'buildActionMask': '2147483647',
+                              'isa': 'PBXFrameworksBuildPhase',
+                              'runOnlyForDeploymentPostprocessing': '0'}}
+# Every build setting of every configuration, as it is today: one more, one fewer or one changed fails (no Info.plist
+# file or preprocessing, no entitlements, no .xcconfig base, no Swift or linker flags, Swift 5 mode, so no bare-slash
+# regex), until a decision changes this table with its review.
+XCODE_BUILD_SETTINGS = {'5A0000000000000000000201': ('Debug',
+                              {'ALWAYS_SEARCH_USER_PATHS': 'NO',
+                               'CLANG_ENABLE_MODULES': 'YES',
+                               'DEBUG_INFORMATION_FORMAT': 'dwarf',
+                               'ENABLE_TESTABILITY': 'YES',
+                               'IPHONEOS_DEPLOYMENT_TARGET': '16.0',
+                               'ONLY_ACTIVE_ARCH': 'YES',
+                               'SDKROOT': 'iphoneos',
+                               'SWIFT_ACTIVE_COMPILATION_CONDITIONS': 'DEBUG',
+                               'SWIFT_OPTIMIZATION_LEVEL': '-Onone',
+                               'SWIFT_VERSION': '5.0'}),
+ '5A0000000000000000000202': ('Release',
+                              {'ALWAYS_SEARCH_USER_PATHS': 'NO',
+                               'CLANG_ENABLE_MODULES': 'YES',
+                               'DEBUG_INFORMATION_FORMAT': 'dwarf-with-dsym',
+                               'IPHONEOS_DEPLOYMENT_TARGET': '16.0',
+                               'SDKROOT': 'iphoneos',
+                               'SWIFT_COMPILATION_MODE': 'wholemodule',
+                               'SWIFT_OPTIMIZATION_LEVEL': '-O',
+                               'SWIFT_VERSION': '5.0',
+                               'VALIDATE_PRODUCT': 'YES'}),
+ '5A0000000000000000000203': ('Debug',
+                              {'CURRENT_PROJECT_VERSION': '1',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]': '$(SRCROOT)/../shared/build/bin/iosArm64/debugFramework',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]': '$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework',
+                               'GENERATE_INFOPLIST_FILE': 'YES',
+                               'INFOPLIST_KEY_CFBundleDisplayName': 'STARUCATION',
+                               'INFOPLIST_KEY_UIApplicationSceneManifest_Generation': 'YES',
+                               'INFOPLIST_KEY_UILaunchScreen_Generation': 'YES',
+                               'INFOPLIST_KEY_UISupportedInterfaceOrientations': 'UIInterfaceOrientationPortrait '
+                                                                                 'UIInterfaceOrientationLandscapeLeft '
+                                                                                 'UIInterfaceOrientationLandscapeRight',
+                               'INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad': 'UIInterfaceOrientationPortrait '
+                                                                                      'UIInterfaceOrientationPortraitUpsideDown '
+                                                                                      'UIInterfaceOrientationLandscapeLeft '
+                                                                                      'UIInterfaceOrientationLandscapeRight',
+                               'LD_RUNPATH_SEARCH_PATHS': ['$(inherited)', '@executable_path/Frameworks'],
+                               'MARKETING_VERSION': '0.1.0',
+                               'OTHER_LDFLAGS': ['$(inherited)', '-framework', 'StarCore'],
+                               'PRODUCT_BUNDLE_IDENTIFIER': 'com.starucation.ios.preview',
+                               'PRODUCT_NAME': '$(TARGET_NAME)',
+                               'SWIFT_EMIT_LOC_STRINGS': 'YES',
+                               'TARGETED_DEVICE_FAMILY': '1,2'}),
+ '5A0000000000000000000204': ('Release',
+                              {'CURRENT_PROJECT_VERSION': '1',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]': '$(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]': '$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/releaseFramework',
+                               'GENERATE_INFOPLIST_FILE': 'YES',
+                               'INFOPLIST_KEY_CFBundleDisplayName': 'STARUCATION',
+                               'INFOPLIST_KEY_UIApplicationSceneManifest_Generation': 'YES',
+                               'INFOPLIST_KEY_UILaunchScreen_Generation': 'YES',
+                               'INFOPLIST_KEY_UISupportedInterfaceOrientations': 'UIInterfaceOrientationPortrait '
+                                                                                 'UIInterfaceOrientationLandscapeLeft '
+                                                                                 'UIInterfaceOrientationLandscapeRight',
+                               'INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad': 'UIInterfaceOrientationPortrait '
+                                                                                      'UIInterfaceOrientationPortraitUpsideDown '
+                                                                                      'UIInterfaceOrientationLandscapeLeft '
+                                                                                      'UIInterfaceOrientationLandscapeRight',
+                               'LD_RUNPATH_SEARCH_PATHS': ['$(inherited)', '@executable_path/Frameworks'],
+                               'MARKETING_VERSION': '0.1.0',
+                               'OTHER_LDFLAGS': ['$(inherited)', '-framework', 'StarCore'],
+                               'PRODUCT_BUNDLE_IDENTIFIER': 'com.starucation.ios.preview',
+                               'PRODUCT_NAME': '$(TARGET_NAME)',
+                               'SWIFT_EMIT_LOC_STRINGS': 'YES',
+                               'TARGETED_DEVICE_FAMILY': '1,2'}),
+ '5A0000000000000000000205': ('Debug',
+                              {'BUNDLE_LOADER': '$(TEST_HOST)',
+                               'CURRENT_PROJECT_VERSION': '1',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]': '$(SRCROOT)/../shared/build/bin/iosArm64/debugFramework',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]': '$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework',
+                               'GENERATE_INFOPLIST_FILE': 'YES',
+                               'MARKETING_VERSION': '0.1.0',
+                               'PRODUCT_BUNDLE_IDENTIFIER': 'com.starucation.ios.preview.tests',
+                               'PRODUCT_NAME': '$(TARGET_NAME)',
+                               'TARGETED_DEVICE_FAMILY': '1,2',
+                               'TEST_HOST': '$(BUILT_PRODUCTS_DIR)/StarApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarApp'}),
+ '5A0000000000000000000206': ('Release',
+                              {'BUNDLE_LOADER': '$(TEST_HOST)',
+                               'CURRENT_PROJECT_VERSION': '1',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]': '$(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework',
+                               'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]': '$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/releaseFramework',
+                               'GENERATE_INFOPLIST_FILE': 'YES',
+                               'MARKETING_VERSION': '0.1.0',
+                               'PRODUCT_BUNDLE_IDENTIFIER': 'com.starucation.ios.preview.tests',
+                               'PRODUCT_NAME': '$(TARGET_NAME)',
+                               'TARGETED_DEVICE_FAMILY': '1,2',
+                               'TEST_HOST': '$(BUILT_PRODUCTS_DIR)/StarApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/StarApp'})}
+# Round 1 (3, 4): the scheme and the test plan pinned whole: every element with all its attributes, in order (the
+# test plan it names, the containers, the configurations, a custom LLDB file or working folder), and the test plan's
+# whole JSON value (its targets, configurations, languages and the one environment variable).
+XCODE_SCHEME_PINNED = [('Scheme', {'LastUpgradeVersion': '1500', 'version': '1.7'}),
+ ('BuildAction', {'buildImplicitDependencies': 'YES', 'parallelizeBuildables': 'YES'}),
+ ('BuildActionEntries', {}),
+ ('BuildActionEntry',
+  {'buildForAnalyzing': 'YES', 'buildForProfiling': 'YES', 'buildForRunning': 'YES', 'buildForTesting': 'YES'}),
+ ('BuildableReference',
+  {'BlueprintIdentifier': '5A0000000000000000000D01',
+   'BlueprintName': 'StarApp',
+   'BuildableIdentifier': 'primary',
+   'BuildableName': 'StarApp.app',
+   'ReferencedContainer': 'container:StarApp.xcodeproj'}),
+ ('TestAction',
+  {'buildConfiguration': 'Debug',
+   'selectedDebuggerIdentifier': 'Xcode.DebuggerFoundation.Debugger.LLDB',
+   'selectedLauncherIdentifier': 'Xcode.DebuggerFoundation.Launcher.LLDB',
+   'shouldUseLaunchSchemeArgsEnv': 'YES'}),
+ ('TestPlans', {}),
+ ('TestPlanReference', {'default': 'YES', 'reference': 'container:StarApp.xctestplan'}),
+ ('LaunchAction',
+  {'allowLocationSimulation': 'YES',
+   'buildConfiguration': 'Debug',
+   'debugDocumentVersioning': 'YES',
+   'debugServiceExtension': 'internal',
+   'ignoresPersistentStateOnLaunch': 'NO',
+   'launchStyle': '0',
+   'selectedDebuggerIdentifier': 'Xcode.DebuggerFoundation.Debugger.LLDB',
+   'selectedLauncherIdentifier': 'Xcode.DebuggerFoundation.Launcher.LLDB',
+   'useCustomWorkingDirectory': 'NO'}),
+ ('BuildableProductRunnable', {'runnableDebuggingMode': '0'}),
+ ('BuildableReference',
+  {'BlueprintIdentifier': '5A0000000000000000000D01',
+   'BlueprintName': 'StarApp',
+   'BuildableIdentifier': 'primary',
+   'BuildableName': 'StarApp.app',
+   'ReferencedContainer': 'container:StarApp.xcodeproj'})]
+XCODE_TEST_PLAN_PINNED = {'configurations': [{'id': '5A0E4A1C-0001-4E00-8000-000000000001',
+                     'name': 'English',
+                     'options': {'environmentVariableEntries': [{'key': 'STAR_EXPECTED_LANGUAGE', 'value': 'en'}],
+                                 'language': 'en',
+                                 'region': 'GB'}},
+                    {'id': '5A0E4A1C-0002-4E00-8000-000000000002',
+                     'name': 'Arabic',
+                     'options': {'environmentVariableEntries': [{'key': 'STAR_EXPECTED_LANGUAGE', 'value': 'ar'}],
+                                 'language': 'ar',
+                                 'region': 'QA'}}],
+ 'defaultOptions': {},
+ 'testTargets': [{'target': {'containerPath': 'container:StarApp.xcodeproj',
+                             'identifier': '5A0000000000000000000D02',
+                             'name': 'StarAppTests'}}],
+ 'version': 1}
+# The files iosApp/ may hold: the app's and the tests' Swift, the two InfoPlist.strings, the project, its scheme, the test
+# plan and ci.sh (D-304). Any other (a .plist, .entitlements, .xcconfig, .xcprivacy, a script, a workspace, a package
+# manifest) waits for a decision that gives it rules.
+IOS_FILES = re.compile(r"iosApp/StarApp(?:Tests)?/(?:[\w-]+/)*[\w-]+\.swift|iosApp/StarApp/(?:en|ar)\.lproj/InfoPlist\.strings|"
+                       r"iosApp/StarApp\.xcodeproj/project\.pbxproj|"
+                       r"iosApp/StarApp\.xcodeproj/xcshareddata/xcschemes/StarApp\.xcscheme|iosApp/StarApp\.xctestplan|iosApp/ci\.sh")
+# Anywhere else in the repository: Apple's package, property-list, signing, project, scheme, test-plan and strings kinds.
+APPLE_KINDS = re.compile(r"(?:^|/)(?:Package\.swift|Package\.resolved|Podfile|Podfile\.lock|Cartfile|Cartfile\.resolved)$|"
+                         r"\.(?:plist|entitlements|xcconfig|xcprivacy|xcworkspacedata|mobileprovision|xcfilelist|xctestplan|"
+                         r"xcscheme|xcstrings|strings|stringsdict|pbxproj)$|"
+                         r"\.(?:xcodeproj|xcworkspace|playground|xcassets|lproj)(?:/|$)", re.I)
+
+
+def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
+    """The Xcode project's findings against its closed lists (D-318). [paths]: the tracked paths (the index's)."""
+    label = XCODE_PROJECT
+    if text is None:
+        return [f"{label}: missing or not UTF-8 text, so the gate cannot check it (fail closed)"]
+    if paths is None:
+        paths = [rel(p) for p in tracked_files()]
+    tracked = set(paths)
+    try:
+        root = parse_pbx(text)
+    except PbxError as e:
+        return [f"{label}: {e}, so the gate cannot read it (fail closed)"]
+    objects = root.get("objects") if isinstance(root, dict) else None
+    if not isinstance(objects, dict) or set(root) != {"archiveVersion", "classes", "objectVersion", "objects", "rootObject"} \
+            or root.get("classes") != {} or root.get("archiveVersion") != "1" or root.get("objectVersion") != "56" \
+            or root.get("rootObject") != "5A0000000000000000000E00" or not all(isinstance(o, dict) for o in objects.values()):
+        return [f"{label}: not the shape Xcode writes, or not this project (fail closed)"]
+    out = []
+
+    def obj(oid):
+        return objects.get(oid) if isinstance(oid, str) else None
+
+    for oid, o in objects.items():
+        isa = o.get("isa")
+        if isa not in XCODE_KEYS:
+            out.append(f"{label}: {oid} is a {isa}, a kind outside the closed list (a script phase, a package or a build "
+                       f"rule waits for a decision)")
+            continue
+        extra = set(o) - XCODE_KEYS[isa]
+        if extra:
+            out.append(f"{label}: {oid} ({isa}) has keys outside the closed list: {', '.join(sorted(extra))}")
+        if isa in ("PBXFileReference", "PBXBuildFile", "XCBuildConfiguration"):
+            continue
+        want = XCODE_PINNED_OBJECTS.get(oid)
+        got = {k: v for k, v in o.items() if not (k == "files" and isa.endswith("BuildPhase")
+                                                  or k == "children" and isa in ("PBXGroup", "PBXVariantGroup"))}
+        if want is None:
+            out.append(f"{label}: {oid} ({isa}) is an object the pinned project does not have (a decision adds it)")
+        elif got != want:
+            changed = sorted(k for k in set(got) | set(want) if got.get(k) != want.get(k))
+            out.append(f"{label}: {oid} ({isa}) differs from the pinned project in {', '.join(changed)}")
+    for oid in sorted(set(XCODE_PINNED_OBJECTS) - set(objects)):
+        out.append(f"{label}: the pinned object {oid} is gone")
+
+    # Files: each reached once from the main group, its path resolved through the groups, a tracked file iosApp/ takes.
+    resolved, seen = {}, set()
+
+    def walk(gid, base):
+        g = obj(gid)
+        if not g or gid in seen:
+            out.append(f"{label}: {gid} is reached twice, or is no object")
+            return
+        seen.add(gid)
+        for child in g.get("children", []) if isinstance(g.get("children"), list) else [None]:
+            c = obj(child)
+            if not c:
+                out.append(f"{label}: {gid} lists {child}, which is no object")
+                continue
+            sub = c.get("path")
+            if c.get("sourceTree") not in XCODE_SOURCE_TREES or not (sub is None or isinstance(sub, str)):
+                out.append(f"{label}: {child} has a source tree or path outside the closed list")
+                continue
+            if isinstance(sub, str) and (sub.startswith(("/", "~")) or ".." in sub.split("/") or "$" in sub or "\\" in sub):
+                out.append(f"{label}: {child} names a path outside the project: {sub}")
+                continue
+            here = base + "/" + sub if sub else base
+            if c.get("isa") in ("PBXGroup", "PBXVariantGroup"):
+                walk(child, here)
+            elif c.get("isa") == "PBXFileReference":
+                if child in resolved:
+                    out.append(f"{label}: {child} is listed twice")
+                resolved[child] = here if c.get("sourceTree") == "<group>" else None
+            else:
+                out.append(f"{label}: {gid} lists a {c.get('isa')}")
+
+    walk("5A0000000000000000000100", "iosApp")
+    # Round 2 (N6): the products group holds the two products only.
+    if sorted(objects.get("5A0000000000000000000103", {}).get("children", [])) != sorted(
+            [objects[t].get("productReference") for t in (APP_TARGET, TEST_TARGET) if t in objects]):
+        out.append(f"{label}: the products group holds something other than the two products")
+    products = {t.get("productReference") for t in objects.values() if t.get("isa") == "PBXNativeTarget"}
+    for oid, o in objects.items():
+        if o.get("isa") != "PBXFileReference":
+            continue
+        types = [o[k] for k in ("lastKnownFileType", "explicitFileType") if k in o]
+        where = resolved.get(oid)
+        if len(types) != 1 or types[0] not in XCODE_FILE_TYPES:
+            out.append(f"{label}: {oid} has the file type {types}, outside the closed list")
+        # Round 2 (N6): the type goes with the name both ways, a product's type with a product only; a file's `name` is
+        # absent, or, for a localised strings file, its region (the path's .lproj).
+        path_ = str(o.get("path", ""))
+        want_type = ("sourcecode.swift" if path_.endswith(".swift") else "text.plist.strings" if path_.endswith(".strings")
+                     else "wrapper.application" if path_.endswith(".app") else "wrapper.cfbundle" if path_.endswith(".xctest")
+                     else None)
+        if types != [want_type]:
+            out.append(f"{label}: {oid} ({path_}) has the type {types}, not its name's ({want_type})")
+        if (want_type in ("wrapper.application", "wrapper.cfbundle")) != (o.get("sourceTree") == "BUILT_PRODUCTS_DIR"):
+            out.append(f"{label}: {oid} is a product kind outside the products, or the reverse")
+        if "name" in o and not (want_type == "text.plist.strings" and path_ == f"{o['name']}.lproj/InfoPlist.strings"):
+            out.append(f"{label}: {oid} has a name ({o['name']}) other than its strings file's region")
+        if oid not in resolved:
+            out.append(f"{label}: {oid} is a file no group lists")
+        elif where is None:
+            if oid not in products or o.get("sourceTree") != "BUILT_PRODUCTS_DIR":
+                out.append(f"{label}: {oid} is a built product no target makes")
+        else:
+            if where not in tracked or not IOS_FILES.fullmatch(where):
+                out.append(f"{label}: {oid} resolves to {where}, not a tracked file iosApp/ takes")
+            if (types == ["sourcecode.swift"]) != where.endswith(".swift"):
+                out.append(f"{label}: {oid} ({where}) is typed {types}, which its name does not match")
+
+    # Round 1 (1): what each target builds, by where the file is: the app's Swift and strings in the app, the tests'
+    # Swift in the tests, so a file under iosApp/StarAppTests/ (read as test code) never ships in the app.
+    def built(phase_id):
+        files = []
+        for bid in (obj(phase_id) or {}).get("files", []):
+            b = obj(bid)
+            ref = obj(b.get("fileRef")) if b and b.get("isa") == "PBXBuildFile" else None
+            if not ref or ref.get("isa") not in ("PBXFileReference", "PBXVariantGroup"):
+                out.append(f"{label}: {phase_id} builds {bid}, which is not a file of the project")
+                continue
+            refs = [b["fileRef"]] if ref["isa"] == "PBXFileReference" else list(ref.get("children", []))
+            files += [resolved.get(r) for r in refs]
+        return files
+
+    for target, folder in ((APP_TARGET, "iosApp/StarApp/"), (TEST_TARGET, "iosApp/StarAppTests/")):
+        for phase in (obj(target) or {}).get("buildPhases", []):
+            kind_ = (obj(phase) or {}).get("isa")
+            for where in built(phase):
+                ok = isinstance(where, str) and where.startswith(folder) and (
+                    kind_ == "PBXSourcesBuildPhase" and where.endswith(".swift")
+                    or kind_ == "PBXResourcesBuildPhase" and where.endswith(".strings"))
+                if not ok:
+                    out.append(f"{label}: the {'app' if target == APP_TARGET else 'tests'} target's {kind_} builds {where}, "
+                               f"outside {folder} or of the wrong kind")
+
+    settings = {oid: (o.get("name"), o.get("buildSettings")) for oid, o in objects.items() if o.get("isa") == "XCBuildConfiguration"}
+    for oid in sorted(set(settings) | set(XCODE_BUILD_SETTINGS)):
+        if oid not in XCODE_BUILD_SETTINGS:
+            out.append(f"{label}: {oid} is a build configuration the pinned table does not have")
+            continue
+        if oid not in settings:
+            out.append(f"{label}: the pinned build configuration {oid} is gone")
+            continue
+        name, got = settings[oid]
+        want_name, want = XCODE_BUILD_SETTINGS[oid]
+        if name != want_name:
+            out.append(f"{label}: {oid} is named {name}, pinned as {want_name}")
+        got = got if isinstance(got, dict) else {}
+        for key in sorted(set(got) | set(want)):
+            if got.get(key) != want.get(key):
+                out.append(f"{label}: {oid} ({want_name}) build setting {key} is {got.get(key)!r}, pinned as "
+                           f"{want.get(key)!r} (a change waits for a decision)")
+    return out
+
+
+def xcode_scheme_problems(text: str | None) -> list:
+    label = XCODE_SCHEME
+    if text is None:
+        return [f"{label}: missing or not UTF-8 text, so the gate cannot check it (fail closed)"]
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as e:
+        return [f"{label}: not well-formed XML ({e}), so the gate cannot check it (fail closed)"]
+    got = [(el.tag, dict(el.attrib)) for el in root.iter()]
+    if got != XCODE_SCHEME_PINNED:
+        return [f"{label}: differs from the pinned scheme (an element or attribute added, removed or changed: a pre- or "
+                f"post-action, another test plan or container, a custom LLDB file, environment or arguments wait for a "
+                f"decision)"]
+    return []
+
+
+def xcode_test_plan_problems(text: str | None) -> list:
+    label = XCODE_TEST_PLAN
+    if text is None:
+        return [f"{label}: missing or not UTF-8 text, so the gate cannot check it (fail closed)"]
+    def no_twice(pairs):  # round 2 (N4): a key twice is a plan two readers may read apart
+        keys = [k for k, _ in pairs]
+        if len(keys) != len(set(keys)):
+            raise ValueError("a key twice")
+        return dict(pairs)
+    try:
+        plan = json.loads(text, object_pairs_hook=no_twice)
+    except ValueError:
+        return [f"{label}: not JSON, or a key twice, so the gate cannot check it (fail closed)"]
+    # Compared as written, kinds too: `1.0` or `true` is not the pinned `1`.
+    if json.dumps(plan, sort_keys=True) != json.dumps(XCODE_TEST_PLAN_PINNED, sort_keys=True):
+        return [f"{label}: differs from the pinned test plan (its targets, configurations, options and environment are a "
+                f"closed value)"]
+    return []
+
+
+def ios_file_problems(paths: list) -> list:
+    """Every tracked path against the iOS app's closed file list and Apple's kinds (D-318)."""
+    out = []
+    lowered = {}
+    for r in paths:
+        lowered.setdefault(r.lower(), []).append(r)
+        if r.lower().startswith("iosapp/") and not r.startswith("iosApp/"):
+            out.append(f"{r}: iosApp/ in another case, which a case-insensitive checkout reads as iosApp/ (D-318)")
+        elif r.startswith("iosApp/") and not IOS_FILES.fullmatch(r):
+            out.append(f"{r}: a file iosApp/ does not take (its kind waits for a decision that gives it rules, D-318)")
+        elif not r.startswith("iosApp/") and APPLE_KINDS.search(r):
+            out.append(f"{r}: an Apple package, property-list, signing or project file outside the pinned project (D-318)")
+    for same in lowered.values():
+        if len(same) > 1:
+            out.append(f"{', '.join(sorted(same))}: paths that differ only in case, one file on a case-insensitive checkout (D-318)")
+    return out
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged-manifest", action="append", default=[])
@@ -424,6 +1007,14 @@ def main() -> None:
         problems += self_test(manifest, lambda app, attr, out: xml_ref(app, attr, "AndroidManifest.xml", out), source)
     for merged in args.merged_manifest:
         problems += merged_file_problems(merged)
+    # D-318: the Xcode project, its scheme and test plan, and the files iosApp/ may hold, from the index (D-270).
+    files = {rel(p): p for p in tracked_files()}
+    paths = list(files)
+    problems += ios_file_problems(paths)
+    for name, check in ((XCODE_PROJECT, xcode_project_problems), (XCODE_SCHEME, xcode_scheme_problems),
+                        (XCODE_TEST_PLAN, xcode_test_plan_problems)):
+        text = read_text(files[name]) if name in files else None
+        problems += check(text, paths) if check is xcode_project_problems else check(text)
     finish("Manifest gate", problems)
 
 

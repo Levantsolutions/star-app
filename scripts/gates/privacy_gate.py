@@ -20,7 +20,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
-from palette_gate import swift_comments_blanked
+from palette_gate import swift_comments_blanked, swift_string_text
 from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only, unwrap_names
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
@@ -112,6 +112,47 @@ SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$]
                            # an unapplied FileHandle initializer (`let mk: (Int32) -> FileHandle = FileHandle.init`)
                            r"\bFileHandle\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|"
                            r"/dev/(?:fd/|tty|stderr|stdout|console))")
+# D-318: Swift's open end (D-316), closed for files and run-time look-up: the app's Swift does no file I/O, keeps
+# nothing by key and finds nothing by name until a decision (I5) gives its platform I/O one reviewed file. A path
+# built at run time then reaches no API that writes it.
+# Round 1 (5): the writes and reads by URL, the app's folders, downloads, the other stores by key, archiving and the
+# pasteboard too; `open` by any module's name or as a value.
+SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper|OutputStream|InputStream|fopen|"
+                      r"fileURLWithPath|filePath|contentsOfFile|contentsOf|toFile|atomically|createFile|"
+                      r"documentsDirectory|cachesDirectory|temporaryDirectory|applicationSupportDirectory|"
+                      r"forResource|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
+                      r"unsafeBitCast|forKey|forKeys|forKeyPath|setValue|setValuesForKeys|UserDefaults|AppStorage|"
+                      r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
+                      r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
+                      r"NSSearchPathForDirectoriesInDomains|downloadTask|UIDocument\w*|fileExporter|fileImporter|"
+                      r"NSExpression|creat|unlink|CFWriteStream\w*|CFReadStream\w*|mkstemp|tmpfile|ftruncate|"
+                      r"mmap|symlink|classNamed|uploadTask|homeDirectory|fileSystemRepresentation|fileURLWithFileSystemRepresentation|"
+                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec[A-Z]\w*|"
+                      # #256 review (K1, K2): the other file calls and look-ups by name, the ways out of the app, and the
+                      # app's own networking (StarCore's transport is the app's only one)
+                      r"copyfile|clonefile|openat|renameat|renameatx_np|unlinkat|mkdirat|linkat|symlinkat|fchmodat|"
+                      r"fchownat|faccessat|fstatat|readlinkat|mkfifoat|utimensat|NSFileCoordinator|setResourceValues|"
+                      r"loadAndReturnError|NSUserActivity|keyPath|WKWebView|SFSafariViewController|dlopen|dlsym|dlclose|"
+                      r"dladdr|dlerror|openURL|getaddrinfo|gethostbyname\w*|gethostbyaddr|getnameinfo|sendto|sendmsg|"
+                      r"recvfrom|recvmsg|CFURLCreateDataAndPropertiesFromResource|CFURLWriteDataAndPropertiesToResource|"
+                      r"CFURLCreate\w*FromResource\w*|dataDetectorTypes|res_query|res_search|DNSServiceQueryRecord|DNSService\w*|AsyncImage|CFBundleCreate\w*|CFBundleLoadExecutable\w*|NSItemProvider|onDrag|"
+                      r"UIDragInteraction|UIActivityItemsConfiguration|"
+                      r"ASWebAuthenticationSession|CFStreamCreatePairWith\w*|CFNetwork\w*|"
+                      r"NSPredicate|NSSortDescriptor|NSProtocolFromString|execv|execve|execvp|execvP|execl|execlp|execle|fexecve|UIImageWriteToSavedPhotosAlbum|"
+                      r"UIDocumentPickerViewController|UIDocumentInteractionController|UIPrintInteractionController|"
+                      r"draggable|URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|CFSocket\w*|"
+                      r"CFHTTPMessage\w*)(?![\w$])|(?<![\w$.])(socket|connect|connectx|send|sendfile|recv|bind|listen|accept)(?![\w$])|\b(?:Darwin|Glibc|Foundation)\s*\.\s*(socket|connect|send|recv|bind|listen|accept|sendto|sendmsg|recvfrom|recvmsg|getaddrinfo|gethostbyname\w*|res_query)\b|(?<![\w$])(Link)\b|\b(AttributedString|NSAttributedString)\s*\(\s*(markdown)\b|\.\s*(link)\b|(?<![\w$])(LinkAttribute|LocalizedStringKey|LocalizedStringResource|tableName)(?![\w$])|\b(Text)\s*\(\s*\.\s*init\b|\b(AttributedString|NSAttributedString)\s*\(\s*(localized)|\b(NSAttributedString|NSMutableAttributedString|AttributedString|NSData|Data)\s*\(\s*url\b|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
+                      # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
+                      r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
+                      r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
+                      r"chmod|remove|rename|unlink|creat)\b|\b(Bundle)\s*\(\s*path\b|"
+                      # round 2: `write` in any place (a member reference, `let w = d.write`, too); the free remove and rename
+                      # (`xs.remove(at:)` is a member and stays); an unapplied Data initializer
+                      r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)(?![\w$])|"
+                      r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
+                      r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
+SWIFT_LINK_TEXT = re.compile(r"\]\(|<[A-Za-z][\w+.-]*:")
+SWIFT_ESCAPE = re.compile(r"\\#*u\{0*([0-9A-Fa-f]{1,6})\}")  # a raw string's `\#u{...}` too (re-verify at 696ae5fd)
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1063,14 +1104,24 @@ ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "Fun
                                   "NestedBlockDepth", "ReturnCount", "TooGenericExceptionCaught", "UNCHECKED_CAST",
                                   "UNUSED_VARIABLE"})
 SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
-# `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
-EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:(?:private|internal|public|protected|inline|override|suspend|actual|"
-                      r"expect|final|open|abstract|operator|infix|tailrec|data|inner|value|annotation|enum|sealed)\s+)*"
-                      r"(?:fun|val|var|class|interface|object|constructor|get|set)\b")
+# `external`, a soft keyword: every one in code, read against the closed list of places it may be a name (D-318).
+EXTERNAL_WORD = re.compile(r"(?<![\w.$])external(?![\w$])")
+
+
+# D-318 (G2): where tracked Kotlin may stand: a module's src/, a build script at the root or a module's root, and the two
+# local test-runner files (scripts/local-core, docs/RUNBOOK.md), which never ship. Anywhere else fails closed.
+KOTLIN_TOOLING = frozenset({"scripts/local-core/TestRunner.kt", "scripts/local-core/kotlin-test-shim.kt"})
+
+
+def kotlin_place_ok(r: str, modules) -> bool:
+    if r in KOTLIN_TOOLING or r.endswith(".gradle.kts"):  # a build script, read by the build-file rules
+        return True
+    return any(r.startswith(m + "/src/") and r.endswith(".kt") or r == m + "/build.gradle.kts" for m in modules)
 
 
 def suppression_problems(r: str, code: str, plain: str) -> list:
     """[code]: comments blanked, backticks unwrapped, strings kept; [plain]: the same with strings blanked."""
+    code, plain = code.replace("\r\n", "\n").replace("\r", "\n"), plain.replace("\r\n", "\n").replace("\r", "\n")
     out = []
     for m in SUPPRESS.finditer(plain):
         line = plain.count("\n", 0, m.start()) + 1
@@ -1093,7 +1144,20 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
             name = re.fullmatch(r'"(\w+)"', a)
             if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
                 out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
-    for m in EXTERNAL.finditer(plain):
+    for m in EXTERNAL_WORD.finditer(plain):
+        # D-318 (G1, by the stopping rule a closed list after the re-verify of round 2): every `external` in code fails,
+        # whatever follows it, but where it can only be a name, read on its own line: after `=`, `return`, `throw`, `in`,
+        # `is` or `as` (only an expression stands there), after a declaration's keyword (its name), or followed on the
+        # line by `(`, `)`, `]`, `,`, `.`, `:`, `=`, `?`, `!`, `;` or `}` (no modifier is). A bare `return` at a line's
+        # end lets a declaration follow on the next line, so each line is read alone. The tree has no `external` name.
+        line_start = plain.rfind("\n", 0, m.start()) + 1
+        line_end = plain.find("\n", m.end())
+        before = plain[line_start:m.start()].rstrip()
+        after = plain[m.end():len(plain) if line_end < 0 else line_end].lstrip()
+        if before and (before[-1] in "=|&" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as|fun|val|var|class|object|"
+                                                     r"interface|typealias)$", before)) \
+                or after[:1] and after[0] in "()],.:=?!;}|&" or after.startswith("->"):  # #256 review (K3): `||`, `&&`, `->`
+            continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
     return out
@@ -1135,6 +1199,34 @@ def swift_problems(r: str, source: str) -> list:
         for m in SWIFT_LOGGING.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: logging in app code: {(m.group(1) or m.group(2)).strip()} (no logs, so no pupil data in logs; D-316)")
+    if not r.startswith(SWIFT_TESTS):
+        for m in SWIFT_IO.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            name = next(g for g in m.groups() if g)
+            # Round 2 (N3): a collection's `append(contentsOf:)` and `insert(contentsOf:)` and the `#filePath` literal
+            # are no file reads.
+            if name == "contentsOf" and re.search(r"\b(?:append|insert)\s*\(\s*$", code[:m.start()]) \
+                    or name == "filePath" and code[:m.start()].endswith("#"):
+                continue
+            out.append(f"{r}:{line}: file I/O, storage by key or a look-up by name in app code: {name}; it waits for I5's "
+                       f"decision (D-318)")
+        # D-318 (M3, N1): a link a tap opens, written in a string's text, read on the strings alone (multi-line, raw,
+        # escaped and interpolated strings too): a Markdown link `](` and an autolink `<scheme:`.
+        # Read joined (a `(` brought in by an interpolation or a `+` on the line) and with `\u{...}` escapes of the
+        # link's characters decoded (the re-verify at 5c2c0a82).
+        strings = SWIFT_ESCAPE.sub(lambda e: chr(int(e.group(1), 16)) if int(e.group(1), 16) in (0x28, 0x29, 0x3A, 0x3C, 0x5B, 0x5D)
+                                   else e.group(0), swift_string_text(source, joined=True))
+        # A multi-line literal's backslash-newline joins its lines (`[a]\` then `(url)`), a raw one's `\#` too.
+        # Every continuation is taken out, so any number in a row joins; a line after one is reported a line or so early.
+        strings = re.sub(r"\\#*[ \t]*\n", "", strings)
+        # An escape the reader cannot decode fails, closed (a `\u{` that is not 1 to 8 hex digits and `}`).
+        for m in re.finditer(r"\\#*u(?!\{[0-9A-Fa-f]{1,8}\})", strings):
+            line = strings.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a string escape the gate cannot read, so it cannot see past it (D-318)")
+        for m in SWIFT_LINK_TEXT.finditer(strings):
+            line = strings.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a link in a string's text, which a tap opens: {m.group(0)!r}; it waits for I5's "
+                       f"decision (D-318)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
@@ -1279,6 +1371,17 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if r.startswith("iosApp/") and path.suffix == ".strings":  # D-318: the app's strings files carry no link either
+            text = text_of(path, problems, unreadable)
+            for m in SWIFT_LINK_TEXT.finditer(text):
+                problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: a link in the app's strings, which a tap "
+                                f"opens: {m.group(0)!r} (D-318)")
+        if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
+            problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
+                            f"for a decision that gives it rules (D-318)")
+        if path.suffix.lower() in (".kt", ".kts") and not kotlin_place_ok(r, modules):
+            problems.append(f"{r}: Kotlin outside a module's src/ and the build scripts, which no gate reads as app code; it "
+                            f"compiles only if a build script adds the folder (D-318, G2)")
         if UNREAD_CODE.search(r) or path.suffix.lower() == ".swift" and (path.suffix != ".swift" or not r.startswith("iosApp/")) \
                 or path.suffix.lower() == ".java" and shipped_source(r, modules):
             problems.append(f"{r}: code no gate reads (Objective-C, C, C++, assembly, Metal, JavaScript, TypeScript, Swift "

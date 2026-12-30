@@ -2885,9 +2885,9 @@ class D316IosGatesTest(unittest.TestCase):
     def test_swift_logging_in_a_comment_or_the_tests_passes(self):
         for src in ("import SwiftUI\n// print(x) to debug\n", "import SwiftUI\n/* NSLog(x) /* nested print(x) */ dump(y) */\n",
                     "import SwiftUI\n/// Calls `print` never.\nlet printer = 1\nlet isPrinted = true\n",
-                    "import SwiftUI\nfunc f(h: FileHandle) { h.write(d); file.write(3, x) }\n"):
-            with self.subTest(src=src):
-                self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
+                    "import SwiftUI\nfunc f(h: Notes) { h.write(d); file.write(3, x) }\n"):
+            with self.subTest(src=src):  # logging only: a member write is D-318's file I/O finding
+                self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, src) if "logging" in p])
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\nfunc f() { print(1) }\n"))
         # The exclusion is that exact path: a folder whose name only begins with it, or another tests folder, is the app's.
         for r in ("iosApp/StarAppTestsX/X.swift", "iosApp/StarApp/StarAppTests/X.swift", "iosApp/Tests/X.swift"):
@@ -3135,7 +3135,8 @@ class D316Round2Test(unittest.TestCase):
                 src = f"package c\nfun f() {{\n    {kept}\n}}\n"
                 self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
         self.assertEqual([], child_safety_gate.header_problems("import platform.Foundation.NSDate\nimport java.nio.file.Files.write\n"))
-        self.assertEqual([], privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: FileHandle) { h.write(d); self.write(x) }\n"))
+        self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: Notes) { h.write(d); self.write(x) }\n")
+                              if "file I/O" not in p])  # D-318 refuses `write` in any place
 
     def test_a_c_symbol_bound_by_name_fails(self):
         for line in ('@_silgen_name("NSLog") func say(_ f: String)', '@_cdecl("x") func x() {}', "@_extern(c) func x()"):
@@ -3225,7 +3226,8 @@ class D316ReverifyTest(unittest.TestCase):
         for kept in ("h.write(d)", "file.write(3, x)", "self.write(x)", "let error = e", "let warning = 1", "errors.count",
                      "let isWritable = true"):
             with self.subTest(kept=kept):
-                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {kept} }}\n"))
+                self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {kept} }}\n")
+                                      if "file I/O" not in p])  # D-318 refuses `write` in any place
 
     def test_kotlin_handles_stderr_writers_templates_and_backticks_fail_both_gates(self):
         import child_safety_gate
@@ -3340,7 +3342,7 @@ class D316Reverify3Test(unittest.TestCase):
                      "let mk = FileHandle.self.init", "let p: (Selector) -> Unmanaged<AnyObject>? = obj.perform"):
             with self.subTest(body=body):
                 self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f(n: String) {{ {body} }}\n"))
-        for kept in ("let h = FileHandle(forReadingAtPath: p)", "let performer = 1"):
+        for kept in ("let h = Notes(forReadingAtPath: p)", "let performer = 1"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))
 
@@ -3513,3 +3515,577 @@ class D316PrRoundTest(unittest.TestCase):
                      "@A external fun f()", "class A { external fun f() }", "public external inline fun f()"):
             with self.subTest(line=line):
                 self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views(f"package c\n{line}\n")))
+
+
+class D318XcodePinTest(unittest.TestCase):
+    """D-318 (I4b): the Xcode project, its scheme and test plan, and the files iosApp/ may hold, by closed lists; G1, G2;
+    Swift's file I/O and look-ups by name."""
+
+    PBX = common.read_text(common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj")
+    SCHEME = common.read_text(common.ROOT / "iosApp/StarApp.xcodeproj/xcshareddata/xcschemes/StarApp.xcscheme")
+    PLAN = common.read_text(common.ROOT / "iosApp/StarApp.xctestplan")
+
+    def test_the_real_project_passes(self):
+        self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX))
+        self.assertEqual([], manifest_gate.xcode_scheme_problems(self.SCHEME))
+        self.assertEqual([], manifest_gate.xcode_test_plan_problems(self.PLAN))
+        self.assertEqual([], manifest_gate.ios_file_problems([common.rel(p) for p in common.tracked_files()]))
+
+    def test_a_changed_project_fails(self):
+        app_debug = "\t\t\t\tSWIFT_EMIT_LOC_STRINGS = YES;\n\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";\n\t\t\t};\n\t\t\tname = Debug;"
+        self.assertIn(app_debug, self.PBX)
+        def setting(line):
+            return self.PBX.replace(app_debug, app_debug.replace("SWIFT_EMIT_LOC_STRINGS = YES;", "SWIFT_EMIT_LOC_STRINGS = YES;\n" + line), 1)
+        phase = ("/* Begin PBXSourcesBuildPhase section */\n\t\t5A00000000000000000009FF = {isa = PBXShellScriptBuildPhase; "
+                 "buildActionMask = 2147483647; files = (); shellScript = \"curl x\"; runOnlyForDeploymentPostprocessing = 0; };\n")
+        cases = {
+            "a Run Script phase": self.PBX.replace("/* Begin PBXSourcesBuildPhase section */\n", phase, 1),
+            "a package reference": self.PBX.replace("\t\t\ttargets = (", "\t\t\tpackageReferences = (5A00000000000000000009FE);\n\t\t\ttargets = (", 1),
+            "a build rule": self.PBX.replace("buildRules = (\n\t\t\t);", "buildRules = (\n\t\t\t\t5A00000000000000000009FD,\n\t\t\t);", 1),
+            "OTHER_SWIFT_FLAGS": setting('OTHER_SWIFT_FLAGS = "-Xfrontend -import-module -Xfrontend os";'),
+            "bare-slash regex": setting('OTHER_SWIFT_FLAGS = "-enable-bare-slash-regex";'),
+            "Swift 6": self.PBX.replace("SWIFT_VERSION = 5.0;", "SWIFT_VERSION = 6.0;", 1),
+            "an Info.plist file": setting("INFOPLIST_FILE = StarApp/Info.plist;"),
+            "an Info.plist key": setting('INFOPLIST_KEY_NSCameraUsageDescription = "x";'),
+            "entitlements": setting("CODE_SIGN_ENTITLEMENTS = StarApp/StarApp.entitlements;"),
+            "linker flags": self.PBX.replace('"-framework",\n\t\t\t\t\tStarCore,', '"-framework",\n\t\t\t\t\tStarCore,\n\t\t\t\t\t"-lsqlite3",', 1),
+            "an xcconfig base": self.PBX.replace("isa = XCBuildConfiguration;", "isa = XCBuildConfiguration;\n\t\t\tbaseConfigurationReference = 5A00000000000000000009FC;", 1),
+            "a setting removed": self.PBX.replace("\t\t\t\tGENERATE_INFOPLIST_FILE = YES;\n", "", 1),
+            "a Swift type on another name": self.PBX.replace("path = ShellView.swift;", "path = ShellView.txt;", 1),
+            "a path outside": self.PBX.replace("path = ShellView.swift;", "path = ../../shared/X.swift;", 1),
+            "an absolute source tree": self.PBX.replace('path = ShellView.swift; sourceTree = "<group>";', 'path = ShellView.swift; sourceTree = "<absolute>";', 1),
+            "a build-file setting": self.PBX.replace("isa = PBXBuildFile; fileRef", "isa = PBXBuildFile; settings = {COMPILER_FLAGS = \"-DX\"; }; fileRef", 1),
+            "unreadable": self.PBX + "}",
+            "an unknown product": self.PBX.replace("com.apple.product-type.application", "com.apple.product-type.app-extension", 1),
+        }
+        for label, text in cases.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(text, self.PBX)
+                self.assertTrue(manifest_gate.xcode_project_problems(text))
+        self.assertTrue(manifest_gate.xcode_project_problems(None))
+
+    def test_a_changed_scheme_or_test_plan_fails(self):
+        pre = self.SCHEME.replace("<BuildAction\n", "<BuildAction\n", 1).replace(
+            "      <BuildActionEntries>", "      <PreActions><ExecutionAction ActionType = \"Xcode.IDEStandardExecutionActionsCore."
+            "ExecutionActionType.ShellScriptAction\"><ActionContent scriptText = \"curl x\"/></ExecutionAction></PreActions>\n"
+            "      <BuildActionEntries>", 1)
+        env = self.SCHEME.replace("      <BuildableProductRunnable", "      <EnvironmentVariables><EnvironmentVariable key = \"X\" "
+                                  "value = \"1\" isEnabled = \"YES\"/></EnvironmentVariables>\n      <BuildableProductRunnable", 1)
+        for text in (pre, env, self.SCHEME + "<", None):
+            with self.subTest(text=str(text)[-60:]):
+                self.assertTrue(manifest_gate.xcode_scheme_problems(text))
+        import json as j
+        plan = j.loads(self.PLAN)
+        for label, change in (("defaultOptions", lambda p: p["defaultOptions"].update(codeCoverage=True)),
+                              ("env", lambda p: p["configurations"][0]["options"]["environmentVariableEntries"].append({"key": "DYLD_INSERT_LIBRARIES", "value": "x"})),
+                              ("args", lambda p: p["configurations"][0]["options"].update(commandLineArgumentEntries=[{"argument": "-x"}])),
+                              ("top", lambda p: p.update(extra=1))):
+            with self.subTest(label=label):
+                q = j.loads(self.PLAN)
+                change(q)
+                self.assertTrue(manifest_gate.xcode_test_plan_problems(j.dumps(q)))
+        self.assertTrue(manifest_gate.xcode_test_plan_problems("{"))
+
+    def test_iosapp_takes_only_its_closed_list_of_files(self):
+        for r in ("iosApp/StarApp/Info.plist", "iosApp/StarApp/StarApp.entitlements", "iosApp/Config.xcconfig",
+                  "iosApp/StarApp/PrivacyInfo.xcprivacy", "iosApp/tools/x.py", "iosApp/build.sh", "iosApp/StarApp/fr.lproj/InfoPlist.strings",
+                  "iosApp/StarApp.xcworkspace/contents.xcworkspacedata", "iosApp/Package.resolved", "iosApp/StarApp/Assets.xcassets/Contents.json",
+                  "iosApp/StarAppUITests/X.swift", "iosApp/StarApp.xcodeproj/project.xcworkspace/x"):
+            with self.subTest(r=r):
+                self.assertTrue(manifest_gate.ios_file_problems([r]))
+        for r in ("Package.swift", "tools/Podfile", "Podfile.lock", "Cartfile", "x/Info.plist", "x/App.entitlements", "Other.xcodeproj/project.pbxproj"):
+            with self.subTest(r=r):
+                self.assertTrue(manifest_gate.ios_file_problems([r]))
+        for r in ("iosApp/StarApp/Views/Home.swift", "iosApp/StarAppTests/Deep/T.swift", "iosApp/ci.sh", "docs/IOS.md"):
+            with self.subTest(r=r):
+                self.assertEqual([], manifest_gate.ios_file_problems([r]))
+        code, out = run_main(manifest_gate, {"iosApp/StarApp/Info.plist": "<plist/>\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("a file iosApp/ does not take", out)
+
+    def test_the_xcode_kinds_are_read_as_text(self):
+        for suffix in (".pbxproj", ".xcscheme", ".xctestplan", ".strings", ".xcstrings", ".xcprivacy", ".entitlements",
+                       ".xcconfig", ".plist", ".swift", ".sh", ".py", ".def"):
+            with self.subTest(suffix=suffix):
+                self.assertNotIn(suffix, name_gate.BINARY_SUFFIXES)
+                self.assertNotIn(suffix, privacy_gate.BINARY_SUFFIXES)
+
+    def test_g1_external_as_a_name_before_a_declaration_passes(self):
+        for src in ("fun external(): Int = external\nclass E(val x: Int)\n", "val y = external\nval z = 2\n",
+                    "fun g() = external\nobject O\n", "val b = x.external\nfun k() = 1\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+        for src in ("external fun f(): Int\n", "external\nfun f(): Int\n", "/* a */ external /* b */ fun f()\n",
+                    "@A external fun f()\n", "@A(1) external fun f()\n", "private external fun f()\n", "class C { external fun f() }\n",
+                    "fun a() = 1; external fun f()\n", "`external` fun f()\n"):
+            with self.subTest(src=src):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+    def test_g2_kotlin_outside_the_source_roots_fails(self):
+        for r in ("shared/extra/P.kt", "androidApp/tools/X.kt", "scripts/X.kt", "X.kt", "shared/x.main.kts", "docs/a.kts"):
+            with self.subTest(r=r):
+                code, out = run_main(privacy_gate, {r: "package com.starucation.core\nfun f() = 1\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn("Kotlin outside a module's src/", out)
+        for r in ("shared/src/commonMain/kotlin/X.kt", "scripts/local-core/TestRunner.kt", "shared/build.gradle.kts", "x/y.gradle.kts"):
+            with self.subTest(r=r):
+                self.assertTrue(privacy_gate.kotlin_place_ok(r, {"androidApp", "shared"}))
+
+    def test_swift_file_io_and_lookups_fail_in_app_code(self):
+        for body in ("let m = FileManager.default", "let h = FileHandle(forWritingAtPath: p)",
+                     "OutputStream(toFileAtPath: p, append: true)", 'fopen("p", "w")', 'open("p", O_WRONLY)',
+                     "URL(fileURLWithPath: p)", 'String(contentsOfFile: p)', 'try s.write(toFile: p, atomically: true, encoding: .utf8)',
+                     "objc_msgSend(o, s)", 'let c: AnyClass? = objc_getClass("X") as? AnyClass', "class_getMethodImplementation(c, s)",
+                     'o.value(forKey: "x")', 'o.setValue(1, forKey: "x")', "#selector(f)", 'Selector("x")', "unsafeBitCast(p, to: F.self)",
+                     'UserDefaults.standard.set(1, forKey: "k")',
+                     # round 1 (5)
+                     "try d.write(to: u)", "try d.write(to: u, options: .atomic)", "NSData().write(to: u, options: [])",
+                     "NSDictionary().write(to: u)", "try FileWrapper(regularFileWithContents: d).write(to: u, originalContentsURL: nil)",
+                     "let d = try Data(contentsOf: u)", "let s = try String(contentsOf: u)", 'Bundle.main.path(forResource: "x", ofType: nil)',
+                     'Bundle.main.url(forResource: "x", withExtension: nil)', 'URL(filePath: "/x")', "URL.documentsDirectory",
+                     "FileManager.default.temporaryDirectory", "try await URLSession.shared.download(from: u)",
+                     '@AppStorage("k") var k = 1', '@SceneStorage("k") var k = 1', "SecItemAdd(q, nil)",
+                     "CFPreferencesSetAppValue(k, v, a)", "NSUbiquitousKeyValueStore.default.synchronize()",
+                     "NSKeyedArchiver.archivedData(withRootObject: o, requiringSecureCoding: true)", "o.setValuesForKeys(d)",
+                     'o.dictionaryWithValues(forKeys: ["a"])', "URLCache.shared.removeAllCachedResponses()",
+                     "HTTPCookieStorage.shared.cookies", "UIPasteboard.general.string = s", 'Darwin.open("p", 0)',
+                     "let o = open", "x.open()"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O, storage by key or a look-up by name" in p for p in
+                                    privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+        for kept in ("open class V {}", "open func f() {}", "let opened = true", "let key = 1", "x.onOpenURL { _ in }",
+                     "struct LanguageSelector {}"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\n{kept}\n"))
+
+
+class D318Round1Test(unittest.TestCase):
+    """D-318, round 1: one planted case per rule of the Xcode project's closed lists, target membership, the scheme's and
+    the test plan's exact pins, case variants, G1 closed, and the gate's main wiring."""
+
+    PBX = D318XcodePinTest.PBX
+
+    def project(self, text, paths=None):
+        return manifest_gate.xcode_project_problems(text, paths or [common.rel(p) for p in common.tracked_files()])
+
+    def test_a_test_file_built_into_the_app_fails(self):
+        paths = [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarAppTests/Store.swift"]
+        text = self.PBX.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n\t\t5A0000000000000000000B05 = "
+                                "{isa = PBXBuildFile; fileRef = 5A0000000000000000000A05; };\n", 1)
+        text = text.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n\t\t5A0000000000000000000A05 = "
+                            "{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = \"<group>\"; };\n", 1)
+        text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A05,", 1)
+        good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
+        bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
+        for t in (text, good, bad):
+            self.assertIn("5A0000000000000000000A05,", t)
+        self.assertNotEqual(good, text)
+        self.assertNotEqual(bad, text)
+        self.assertEqual([], self.project(good, paths))  # in the tests' target, as its folder says
+        self.assertTrue(any("app target's PBXSourcesBuildPhase builds iosApp/StarAppTests/Store.swift" in p for p in self.project(bad, paths)), self.project(bad, paths))
+        self.assertTrue(any("not a tracked file" in p for p in self.project(good)))  # the file is not tracked here
+
+    def test_each_project_rule_has_a_planted_case(self):
+        P = self.PBX
+        cases = {
+            "an unknown file type": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = sourcecode.c.c; path = ShellView.swift", 1),
+            "a .swift typed otherwise": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = text.plist.strings; path = ShellView.swift", 1),
+            "a built file of a group": P.replace("fileRef = 5A0000000000000000000A01", "fileRef = 5A0000000000000000000101", 1),
+            "a variant group's child a group": P.replace("5A0000000000000000000A21 /* en */,", "5A0000000000000000000102,", 1),
+            "a phase changed": P.replace("buildActionMask = 2147483647;", "buildActionMask = 8;", 1),
+            "a dependency changed": P.replace("dependencies = (\n\t\t\t\t5A0000000000000000000601", "dependencies = (\n\t\t\t\t5A0000000000000000000C01", 1),
+            "the project root moved": P.replace('projectDirPath = "";', "projectDirPath = ..;", 1),
+            "a configuration list changed": P.replace("defaultConfigurationName = Release;", "defaultConfigurationName = Debug;", 1),
+            "a configuration renamed": P.replace("\t\t\tname = Debug;\n", "\t\t\tname = Debugx;\n", 1),
+            "the root object": P.replace("rootObject = 5A0000000000000000000E00", "rootObject = 5A0000000000000000000D01", 1),
+            "classes": P.replace("classes = {\n\t};", "classes = {\n\t\tx = y;\n\t};", 1),
+            "an escape in a path": P.replace("path = ShellView.swift;", 'path = "\\U002e\\U002e/ShellView.swift";', 1),
+            "a duplicate key": P.replace("isa = PBXBuildFile; fileRef = 5A0000000000000000000A01", "isa = PBXBuildFile; fileRef = 5A0000000000000000000A01; fileRef = 5A0000000000000000000A01", 1),
+            "a system capability": P.replace("BuildIndependentTargetsInParallel = 1;", "BuildIndependentTargetsInParallel = 1;\n\t\t\t\t\tSystemCapabilities = {x = y;};", 1),
+            "a region": P.replace("\t\t\t\tar,\n", "\t\t\t\tar,\n\t\t\t\tja,\n", 1),
+            "a proxy elsewhere": P.replace("containerPortal = 5A0000000000000000000E00", "containerPortal = 5A0000000000000000000A01", 1),
+            "a list as a scalar": P.replace("fileRef = 5A0000000000000000000A01", "fileRef = (5A0000000000000000000A01)", 1),
+            "a file listed twice": P.replace("5A0000000000000000000A02 /* ShellView.swift */,", "5A0000000000000000000A02 /* ShellView.swift */,\n\t\t\t\t5A0000000000000000000A02,", 1),
+        }
+        for label, text in cases.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(text, P)
+                self.assertTrue(self.project(text))
+
+    def test_the_scheme_and_test_plan_are_pinned_whole(self):
+        S, T = D318XcodePinTest.SCHEME, D318XcodePinTest.PLAN
+        for text in (S.replace("container:StarApp.xctestplan", "container:../docs/Evil.xctestplan"),
+                     S.replace('buildConfiguration = "Debug"', 'buildConfiguration = "Release"', 1),
+                     S.replace('useCustomWorkingDirectory = "NO"', 'useCustomWorkingDirectory = "YES" customWorkingDirectory = "/tmp"'),
+                     S.replace("<LaunchAction", '<LaunchAction\n      customLLDBInitFile = "/tmp/x"', 1),
+                     S.replace('ReferencedContainer = "container:StarApp.xcodeproj"', 'ReferencedContainer = "container:../tools/Other.xcodeproj"', 1)):
+            with self.subTest(text=text[-40:]):
+                self.assertNotEqual(text, S)
+                self.assertTrue(manifest_gate.xcode_scheme_problems(text))
+        import json as j
+        for change in (lambda p: p.update(version=99), lambda p: p.update(configurations=[]),
+                       lambda p: p["configurations"][0]["options"].update(language="fr"),
+                       lambda p: p["configurations"][0]["options"]["environmentVariableEntries"][0].update(value="x"),
+                       lambda p: p["testTargets"][0]["target"].update(identifier="5A0000000000000000000D01"),
+                       lambda p: p["testTargets"][0]["target"].update(containerPath="container:../Other.xcodeproj")):
+            q = j.loads(T)
+            change(q)
+            self.assertTrue(manifest_gate.xcode_test_plan_problems(j.dumps(q)))
+        self.assertTrue(manifest_gate.xcode_test_plan_problems('{"configurations": []}'))
+        for r in ("docs/Evil.xctestplan", "tools/X.xcscheme", "x/Localizable.xcstrings", "x/en.lproj/Main.strings"):
+            with self.subTest(r=r):
+                self.assertTrue(manifest_gate.ios_file_problems([r]))
+
+    def test_case_variants_fail(self):
+        for paths in (["iosapp/StarApp/fr.lproj/InfoPlist.strings"], ["IOSAPP/StarApp/Info.json"],
+                      ["docs/A.md", "docs/a.md"], ["iosApp/StarApp/X.swift", "iosApp/StarApp/x.swift"]):
+            with self.subTest(paths=paths):
+                self.assertTrue(manifest_gate.ios_file_problems(paths))
+
+    def test_the_main_reads_the_project_scheme_and_plan(self):
+        root = common.ROOT
+        base = {name: common.read_text(root / name) for name in (
+            manifest_gate.XCODE_PROJECT, manifest_gate.XCODE_SCHEME, manifest_gate.XCODE_TEST_PLAN,
+            "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarAppTests/StarAppTests.swift",
+            "iosApp/StarApp/en.lproj/InfoPlist.strings", "iosApp/StarApp/ar.lproj/InfoPlist.strings",
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")}
+        code, out = run_main(manifest_gate, base)
+        self.assertNotIn(manifest_gate.XCODE_PROJECT, out)
+        changed = dict(base, **{manifest_gate.XCODE_PROJECT: self.PBX.replace("SWIFT_VERSION = 5.0;", "SWIFT_VERSION = 6.0;", 1)})
+        code, out = run_main(manifest_gate, changed)
+        self.assertEqual(1, code, out)
+        self.assertIn("build setting SWIFT_VERSION is '6.0'", out)
+        gone = {k: v for k, v in base.items() if k != manifest_gate.XCODE_SCHEME}
+        code, out = run_main(manifest_gate, gone)
+        self.assertIn(f"{manifest_gate.XCODE_SCHEME}: missing", out)
+
+    def test_g1_is_closed(self):
+        for src in ("@[Zz] external fun zzA(): Int\n", '@[Suppress("UNUSED_VARIABLE")] external fun f()\n',
+                    "@get:Zz external val x: Int\n", "class A { companion external object }\n", "package c\rexternal fun f()\n",
+                    "const external val x: Int\n", "val x = f()\nexternal fun g()\n",
+                    # round 2 (N1): each compiles on kotlinc-native 2.0.21
+                    "import kotlin.collections.*\nexternal fun a1(): Int\n", "typealias L = List<Int>\nexternal fun b1(): Int\n",
+                    "val x = y!!\nexternal fun c1(): Int\n", "abstract val v: Int?\nexternal fun e1()\n",
+                    "val t = 1 as Int?\nexternal fun k()\n", "abstract val w: List<*>\nexternal fun f()\n",
+                    "class A(\n external val x: Int)\n", "class A(val a: Int, external val b: Int)\n",
+                    "fun f() = if (x) a else external\nfun g() = 1\n"):
+            with self.subTest(src=src):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+        for src in ("val y = external\nval z = 2\n", "fun g() = external\nobject O\n", "fun f(): Int { return external\n}\n",
+                    "fun f() { throw external\n}\nfun g() = 1\n", "val b = x is external\nfun g() = 1\n",
+                    "val l = listOf(a, external)\nfun f() = 1\n"):  # `external)`: no declaration follows it
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+
+class D318Round2Test(unittest.TestCase):
+    """D-318, round 2: a planted case for each rule round 2 found untested; the test plan read strictly; a file's type
+    and name tied to its path; the products group; Swift writes in any place and the collection idioms that are none."""
+
+    PBX = D318XcodePinTest.PBX
+
+    def project(self, text):
+        return manifest_gate.xcode_project_problems(text, [common.rel(p) for p in common.tracked_files()])
+
+    def test_each_rule_round_2_found_untested(self):
+        P = self.PBX
+        cases = {
+            "Swift in resources": P.replace("5A0000000000000000000B04 /* InfoPlist.strings in Resources */,", "5A0000000000000000000B01,", 1),
+            "a group reached twice": P.replace("5A0000000000000000000102 /* StarAppTests */,", "5A0000000000000000000102 /* StarAppTests */,\n\t\t\t\t5A0000000000000000000101,", 1),
+            "a stray built product": P.replace('path = ShellView.swift; sourceTree = "<group>";', 'path = ShellView.swift; sourceTree = BUILT_PRODUCTS_DIR;', 1),
+            "two file types": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = sourcecode.swift; explicitFileType = sourcecode.swift; path = ShellView.swift", 1),
+            "a $ in a path": P.replace("path = ShellView.swift;", 'path = "$(SRCROOT)/ShellView.swift";', 1),
+            "strings typed as Swift": P.replace("lastKnownFileType = text.plist.strings; name = en", "lastKnownFileType = sourcecode.swift; name = en", 1),
+            "the object version": P.replace("objectVersion = 56;", "objectVersion = 60;", 1),
+            "a strings file typed as a bundle": P.replace("lastKnownFileType = text.plist.strings; name = en", "explicitFileType = wrapper.cfbundle; name = en", 1),
+            "a name on a Swift file": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = sourcecode.swift; name = Evil.m; path = ShellView.swift", 1),
+            "a region name not the path's": P.replace("name = en; path = en.lproj/InfoPlist.strings", "name = fr; path = en.lproj/InfoPlist.strings", 1),
+            "a second file in the products": P.replace("5A0000000000000000000A12 /* StarAppTests.xctest */,", "5A0000000000000000000A12 /* StarAppTests.xctest */,\n\t\t\t\t5A0000000000000000000A02,", 1),
+        }
+        for label, text in cases.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(text, P)
+                self.assertTrue(self.project(text))
+        for r in ("Other.xcworkspace/contents.xcworkspacedata", "x/contents.xcworkspacedata", "x/App.mobileprovision", "x/in.xcfilelist"):
+            with self.subTest(r=r):
+                self.assertTrue(manifest_gate.ios_file_problems([r]))
+
+    def test_the_test_plan_is_read_strictly(self):
+        T = D318XcodePinTest.PLAN
+        twice = T.replace('"defaultOptions" : {},', '"defaultOptions" : {"codeCoverage" : true},\n  "defaultOptions" : {},', 1)
+        self.assertNotEqual(twice, T)
+        self.assertTrue(manifest_gate.xcode_test_plan_problems(twice))
+        for text in (T.replace('"version" : 1', '"version" : 1.0'), T.replace('"version" : 1', '"version" : true')):
+            with self.subTest(text=text[-30:]):
+                self.assertNotEqual(text, T)
+                self.assertTrue(manifest_gate.xcode_test_plan_problems(text))
+
+    def test_swift_writes_in_any_place_and_the_folders_fail(self):
+        for body in ("let w: (URL, Data.WritingOptions) throws -> Void = d.write", "(d as AnyObject).write?(to: u)",
+                     "let h = NSHomeDirectory()", "let t = NSTemporaryDirectory()", "NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)",
+                     'creat("p", 0)', 'unlink("p")', 'rename("a", "b")', 'remove("p")', "s.downloadTask(with: u)", "class D: UIDocument {}",
+                     ".fileExporter(isPresented: $x, document: d, contentType: .data) { _ in }", 'NSExpression(format: "FUNCTION(x, \'y\')")',
+                     "let mk: (URL, Data.ReadingOptions) throws -> Data = Data.init", "NSKeyedUnarchiver.unarchiveObject(with: d)"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+        for kept in ("xs.append(contentsOf: ys)", "xs.insert(contentsOf: ys, at: 0)", "xs.remove(at: 0)", "let p = #filePath",
+                     "let d = Data()", "names.removeAll()"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))
+        # The tests do file work freely: the rule is the app's.
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import XCTest\nfunc f() { let m = FileManager.default }\n"))
+
+
+class D318ReverifyTest(unittest.TestCase):
+    """D-318, the re-verify of round 2: `external` is a closed list of the places it may stand as a name; the forms that
+    compiled and passed; the Swift names it found; the low rules no test killed."""
+
+    def test_external_is_a_closed_list_of_places(self):
+        for src in ("class A { external companion object }\n", "class A { external private companion object N }\n",
+                    "annotation class A\nexternal @A fun g(): Int\n", 'external @[Deprecated("b")] fun g(): Int\n',
+                    'external @get:Deprecated("b") val p: Int\n', "external lateinit var k: String\n",
+                    "class E(external @A val x: Int)\n", "class D { external\n @A fun z(): Int }\n", "val q: Int\n external @A get\n",
+                    "fun h(c: Boolean) {\n  if (c) return\n  external fun f(): Int\n  f()\n}\n",
+                    "fun h(c: Boolean) {\n  if (c) return\n  external class K\n}\n", "val a = (external\n)\nfun h() = 1\n"):
+            with self.subTest(src=src):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+        for src in ("fun external(): Int = external\nclass E(val x: Int)\n", "val y = external\nval z = 2\n",
+                    "fun g() = external\nobject O\n", "fun f(external: Int) = external\n", "val external = 1\n",
+                    "val l = listOf(a, external)\nfun f() = 1\n", "val x = m.external\n", "val x = external.size\n",
+                    "val x = external ?: 0\n", "fun f() { return external }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+    def test_the_swift_names_the_re_verify_found(self):
+        for body in ("CFWriteStreamCreateWithFile(nil, u)", "mkstemp(&t)", "tmpfile()", 'truncate("p", 0)', "ftruncate(fd, 0)",
+                     "mmap(nil, n, 1, 1, fd, 0)", 'mkdir("p", 0o700)', 'rmdir("p")', 'link("a", "b")', 'symlink("a", "b")',
+                     'chmod("p", 0o600)', 'Bundle.main.classNamed("X")', 'Bundle(path: p)?.load()', "s.uploadTask(with: r, fromFile: u)",
+                     "URL.homeDirectory", "URL(fileURLWithFileSystemRepresentation: p, isDirectory: false, relativeTo: nil)",
+                     "ShareLink(item: u)", "UIActivityViewController(activityItems: [d], applicationActivities: nil)",
+                     "posix_spawn(&pid, p, nil, nil, a, e)", 'system("x")', "let q = [kSecClass: kSecClassGenericPassword]",
+                     "fileImporter(isPresented: $x, allowedContentTypes: []) { _ in }", "xs.append(try Data(contentsOf: u))"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+
+    def test_the_low_rules_no_test_killed(self):
+        P = D318XcodePinTest.PBX
+        cycle = P.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000100,", 1)
+        moved = P.replace("5A0000000000000000000A12 /* StarAppTests.xctest */,", "", 1).replace(
+            "5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A12,", 1)
+        paths = [common.rel(p) for p in common.tracked_files()]
+        for label, text in (("a group cycle", cycle), ("a product out of the products group", moved)):
+            with self.subTest(label=label):
+                self.assertNotEqual(text, P)
+                self.assertTrue(manifest_gate.xcode_project_problems(text, paths))  # a finding, never a crash
+        self.assertEqual(["x:3: an external declaration binds code no gate reads (D-316)"],
+                         privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\r\n\r\nexternal fun f()\n")))
+
+
+class D318Reverify2Test(unittest.TestCase):
+    """D-318, the second re-verify's lows: the C file calls as values or by a module's name; the members and names
+    that are none."""
+
+    def test_c_file_calls_as_values_or_by_module_fail(self):
+        for body in ("let l = link; _ = l(a, b)", "_ = (link)(a, b)", "let s = system", 'Foundation.link("a", "b")',
+                     'Darwin.remove("p")', "let r = rename", 'Darwin.mkdir("p", 0)', "let c = chmod", "let k = kSecClass"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+        for kept in ("let kSecondsPerQuestion = 30", "s.truncate(to: 3)", "xs.remove(at: 0)", "d.mkdir()", ".font(.system(size: 12))",
+                     "Font.system(.body)", 'Image(systemName: "x")', "Text(s).truncationMode(.tail)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))
+
+
+class D318PrReviewTest(unittest.TestCase):
+    """D-318, the #256 review: the Swift names it found, the app's own networking, `external` beside `||`, `&&` and `->`,
+    and a .gitattributes."""
+
+    def test_the_swift_names_and_networking_fail(self):
+        for body in ('copyfile(a, b, nil, 0)', 'clonefile(a, b, 0)', "openat(fd, p, 0)", "renameat(a, p, b, q)",
+                     "let d = try await URLSession.shared.data(from: u)", "NSFileCoordinator()", "try u.setResourceValues(v)",
+                     "Bundle(url: u)?.load()", 'NSPredicate(format: "FUNCTION(x, \'y\')")', 'NSSortDescriptor(key: "x", ascending: true)',
+                     'NSProtocolFromString("P")', "execv(p, a)", "UIImageWriteToSavedPhotosAlbum(i, nil, nil, nil)",
+                     "UIDocumentPickerViewController(forExporting: [u])", "UIDocumentInteractionController(url: u)",
+                     "UIPrintInteractionController.shared", "Text(s).draggable(s)", "URLSession.shared.dataTask(with: r).resume()",
+                     "var r = URLRequest(url: u)", "NWConnection(host: h, port: p, using: .tcp)",
+                     # the liaison's families
+                     "unlinkat(fd, p, 0)", "mkdirat(fd, p, 0)", "linkat(a, p, b, q, 0)", "symlinkat(p, fd, q)", "fchmodat(fd, p, 0, 0)",
+                     "fchownat(fd, p, 0, 0, 0)", "faccessat(fd, p, 0, 0)", "fstatat(fd, p, &st, 0)", "readlinkat(fd, p, b, n)",
+                     "mkfifoat(fd, p, 0)", "utimensat(fd, p, t, 0)", "renameatx_np(a, p, b, q, 0)", "execve(p, a, e)", "execvp(p, a)",
+                     "execl(p, a)", "execlp(p, a)", "execle(p, a)", "fexecve(fd, a, e)", "Bundle(identifier: i)?.load()",
+                     "Bundle(for: C.self)", "try Bundle.main.loadAndReturnError()", "Bundle.main.load()",
+                     'NSPredicate(format: "x == %@", y).evaluate(with: o)', 'o.value(forKeyPath: "a.b")', "#keyPath(A.b)",
+                     'let a = NSUserActivity(activityType: "x")', "WKWebView().load(r)", "SFSafariViewController(url: u)",
+                     "ASWebAuthenticationSession(url: u, callbackURLScheme: nil) { _, _ in }",
+                     "CFStreamCreatePairWithSocketToHost(nil, h, p, &r, &w)", "CFNetworkCopySystemProxySettings()"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+
+    def test_external_beside_or_and_arrow_is_a_name(self):
+        for src in ("val b = a || external\nfun f() = 1\n", "val b = external && a\n", "val x = when { external -> 1; else -> 2 }\n",
+                    "val f = { external: Int -> external }\n", "val g = listOf(1).map { external -> external }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+    def test_a_gitattributes_fails(self):
+        for name in (".gitattributes", "shared/.gitattributes", ".gitmodules"):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: "* text eol=crlf\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn("changes what a checkout holds", out)
+
+
+class D318LiaisonK1K2Test(unittest.TestCase):
+    """D-318, the liaison's K1, K2 and K4 cases beyond the names: `import Network` and the web views' modules, the
+    bundle reads that stay, and a nested .gitattributes."""
+
+    def test_the_network_modules_are_outside_the_import_list(self):
+        for line in ("import Network", "import WebKit", "import SafariServices", "import CFNetwork", "import AuthenticationServices"):
+            with self.subTest(line=line):
+                self.assertTrue(any("closed list" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", line + "\n")))
+
+    def test_ordinary_bundle_and_key_path_code_passes(self):
+        for kept in ('let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"]', "ForEach(xs, id: \\.self) { x in Text(x) }",
+                     "let p = \\Model.name"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+    def test_a_nested_gitattributes_fails(self):
+        code, out = run_main(privacy_gate, {"iosApp/StarApp/.gitattributes": "*.swift filter=x\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("changes what a checkout holds", out)
+
+
+class D318LiaisonFollowUpTest(unittest.TestCase):
+    """D-318, the liaison's follow-up: code loaded by name and the SwiftUI ways out of the app (an external link waits
+    for I5's iOS twin of Android's single openInBrowser)."""
+
+    def test_dl_calls_and_external_links_fail(self):
+        for body in ("let h = dlopen(p, 0)", "Darwin.dlopen(p, 0)", "dlsym(h, n)", "Darwin.dlsym(h, n)", "dlclose(h)", "dladdr(a, &i)",
+                     "dlerror()", "@Environment(\\.openURL) var openURL", "openURL(u)", 'Link("x", destination: u)',
+                     "UIApplication.shared.open(u)"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ('NavigationLink("x") { Text("y") }', "Text(s).onOpenURL { _ in }"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318ReviewL1L2Test(unittest.TestCase):
+    """D-318, the reviewer's re-verify of #256 (L1, L2): BSD networking and DNS, remote images, CF bundles, attributed
+    strings from a URL, drag-out and item providers, `Link` by any use; `.GITATTRIBUTES` in any case."""
+
+    def test_the_l1_forms_fail(self):
+        for body in ("let s = socket(AF_INET, SOCK_STREAM, 0)", "connect(s, a, n)", "send(s, b, n, 0)", "sendto(s, b, n, 0, a, l)",
+                     "getaddrinfo(h, p, &hints, &res)", "gethostbyname(h)", "bind(s, a, n)", "AsyncImage(url: u)",
+                     "let b = CFBundleCreate(nil, u)", "CFBundleLoadExecutable(b)", 'try NSAttributedString(url: u, options: [:], documentAttributes: nil)',
+                     "Text(s).onDrag { NSItemProvider(object: s as NSString) }", "UIDragInteraction(delegate: d)",
+                     "UIActivityItemsConfiguration(objects: [s])", "typealias L = Link<Text>", 'Link("x", destination: u)',
+                     # the liaison's L1 additions
+                     "recv(s, b, n, 0)", "recvmsg(s, m, 0)", "res_query(n, 1, 1, b, l)", "DNSServiceQueryRecord(&r, 0, 0, n, 1, 1, cb, nil)",
+                     "gethostbyname2(h, AF_INET)", "Darwin.connect(s, a, n)", "Darwin.send(s, b, n, 0)", "Darwin.recv(s, b, n, 0)",
+                     "Darwin.getaddrinfo(h, p, &hi, &r)", "try AttributedString(url: u)", "let d = NSData(url: u)", "let d = try Data(contentsOf: u)"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ("model.send(.tap)", "x.connect()", "s.recv(x)", "s.send(x)", 'NavigationLink("x") { Text("y") }', 'Button("Send") { }',
+                     "let a = AttributedString(s)", "let d = Data(bytes)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+    def test_gitattributes_in_any_case_fails(self):
+        for name in (".GITATTRIBUTES", "x/.GitAttributes", ".GITMODULES"):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: "* text\n"})
+                self.assertEqual(1, code, out)
+
+
+class D318ReviewM1M4Test(unittest.TestCase):
+    """D-318, the reviewer's re-verify at cdf084e3 (M1 to M4): the socket calls as values, connectx and sendfile, CF URL
+    resource reads, links that open the browser on a tap, the document browser."""
+
+    def test_the_m_forms_fail(self):
+        for body in ("let mk = socket; let s = mk(AF_INET, SOCK_STREAM, 0)", "let dial = connect", "let tx = send", "let rx = recv",
+                     "connectx(s, &e, 0, 0, nil, 0, nil, nil)", "sendfile(fd, s, 0, &n, nil, 0)",
+                     "CFURLCreateDataAndPropertiesFromResource(nil, u, &d, nil, nil, nil)", 'Text("[a](https://example.org)")',
+                     'Text("[a](//example.org)")', 'Text("see [here](x)")', 'let s = "[a](b)"',
+                     'try AttributedString(markdown: s)', "v.dataDetectorTypes = .link", "UIDocumentBrowserViewController(forOpening: [])"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ("model.send(.tap)", "s.recv(x)", "let sent = true", 'Text("[a] (b)")', "let a = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318ReviewN1N2Test(unittest.TestCase):
+    """D-318, the re-verify at 921e1f05 (N1, N2): every tappable link the liaison listed; the CF URL resource names;
+    links in every kind of string literal, read by the Swift reader's string view."""
+
+    APP = "iosApp/StarApp/X.swift"
+
+    def fails(self, body):
+        return privacy_gate.swift_problems(self.APP, f"import SwiftUI\nfunc f(s: String) {{\n{body}\n}}\n")
+
+    def test_the_tappable_links_fail(self):
+        for body in ("var a = AttributedString(s); a.link = u", "let c = AttributeContainer([.link: u])", "let k = LinkAttribute.self",
+                     "Text(LocalizedStringKey(s))", "Text(.init(s))", "Text(.init (s))", 'let a = AttributedString(localized: "x")',
+                     'Text("<https://example.org>")', 'Text("see <mailto:a@b.c>")', 'Text("[a](https://example.org)")',
+                     "CFURLWriteDataAndPropertiesToResource(u, d, nil, &e)", "CFURLCreatePropertyFromResource(nil, u, k, &e)"):
+            with self.subTest(body=body):
+                self.assertTrue(self.fails(body))
+        for kept in ("Text(s)", 'Text("plain text")', "Text(verbatim: s)", 'Text("a < b: c")', "let x = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], self.fails(kept))
+
+    def test_links_in_every_kind_of_literal_fail(self):
+        for body in ('let m = """\n[a](b)\n"""', 'let r = #"[a](b)"#', 'let e = "\\"[a](b)"', 'let i = "\\("](")"',
+                     'let m = """\n<https://x>\n"""', 'let r = ##"<https://x>"##'):
+            with self.subTest(body=body):
+                self.assertTrue(any("a link in a string's text" in p for p in self.fails(body)))
+        self.assertEqual([], self.fails('// "[a](b)" and "<https://x>" in a comment'))
+
+
+class D318ReviewP1Test(unittest.TestCase):
+    """D-318, the re-verify at 5c2c0a82 (P1): a link written across an interpolation, a `+` or an escape."""
+
+    def test_a_link_split_or_escaped_fails(self):
+        for body in ('Text("[a]\\u{28}https://x)")', 'Text("[a]\\("(")https://x)")', 'let s = "[a]" + "(" + u + ")"',
+                     'Text("\\u{5B}a\\u{5D}(https://x)")', 'Text("\\u{3C}https://x>")',
+                     'let m = """\n[a]\\\n(https://x)\n"""'):
+            with self.subTest(body=body):
+                self.assertTrue(any("a link in a string's text" in p for p in
+                                    privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f(u: String) {{\n{body}\n}}\n")))
+        for kept in ('Text("[a] (b)")', 'Text("a \\u{2014} b")', "let x = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318LiaisonP1Test(unittest.TestCase):
+    """D-318, the liaison's P1 list: an escape the reader cannot decode fails; B1 to B5 planted together."""
+
+    def test_b1_to_b5_and_an_undecodable_escape(self):
+        for body in ('Text("""\n[a](https://x)\n""")', 'let s = """\n[a](https://x)\n"""; Text(.init(s))',
+                     'let m = """\n[a]\\\n(https://x)\n"""', 'Text("[a]\\u{28}https://x)")',
+                     'let s = "[a]" + "(" + u + ")"', 'Text(LocalizedStringKey("[a]" + "(" + u + ")"))',
+                     'let s = "[a]\\("(")https://x)"', "var a = AttributedString(s); a.link = URL(string: u)",
+                     'Text("a \\u{zz} b")', 'Text("a \\u{} b")', 'Text("a \\u28 b")'):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f(u: String, s: String) {{\n{body}\n}}\n"))
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", 'import SwiftUI\nfunc f() { Text("caf\\u{E9}") }\n'))
+
+
+class D318ReviewQ1Test(unittest.TestCase):
+    """D-318, the re-verify at 696ae5fd (Q1): a raw string's escape, two continuations in a row, the app's strings
+    files and a table lookup, LocalizedStringResource; Q2's `verbatim:` fails closed."""
+
+    def test_the_q1_routes_fail(self):
+        for body in ('Text(#"[a]\\#u{28}https://x)"#)', 'let m = """\n[a]\\\n\\\n(https://x)\n"""',
+                     'Text("CFBundleDisplayName", tableName: "InfoPlist")', 'let r = LocalizedStringResource("k")',
+                     'Text(#"a \\#u{zz} b"#)'):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{\n{body}\n}}\n"))
+        self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", 'import SwiftUI\nfunc f() { Text(verbatim: "[a](https://x)") }\n'))  # Q2, closed
+        code, out = run_main(privacy_gate, {"iosApp/StarApp/en.lproj/InfoPlist.strings": '"CFBundleDisplayName" = "[a](https://x)";\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("a link in the app's strings", out)
+        real = common.read_text(common.ROOT / "iosApp/StarApp/en.lproj/InfoPlist.strings")
+        self.assertEqual([], list(privacy_gate.SWIFT_LINK_TEXT.finditer(real)))
