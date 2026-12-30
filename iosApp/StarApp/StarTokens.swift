@@ -139,9 +139,9 @@ struct StarColorSet {
     }
 }
 
-/// A tag's pair: in dark the pair swaps, so the soft colour writes and the deep one fills.
+/// A tag's pair (Android's text and soft): in dark the pair swaps, so the soft colour writes and the deep one fills.
 struct StarTagColors {
-    let text: Color
+    let ink: Color
     let soft: Color
 }
 
@@ -168,9 +168,9 @@ enum StarTags {
         ]
     }
 
-    private static func pair(_ text: Int, _ soft: Int, _ isDark: Bool) -> StarTagColors {
-        isDark ? StarTagColors(text: StarColorSet.rgb(soft), soft: StarColorSet.rgb(text))
-            : StarTagColors(text: StarColorSet.rgb(text), soft: StarColorSet.rgb(soft))
+    private static func pair(_ ink: Int, _ soft: Int, _ isDark: Bool) -> StarTagColors {
+        isDark ? StarTagColors(ink: StarColorSet.rgb(soft), soft: StarColorSet.rgb(ink))
+            : StarTagColors(ink: StarColorSet.rgb(ink), soft: StarColorSet.rgb(soft))
     }
 }
 
@@ -221,6 +221,12 @@ struct StarThemeAccentColors {
     let brandHover: Color
     let brandSoft: Color
     let onDarkMuted: Color
+
+    /// In dark an accent swaps its pair, as Android's forDark: the light member writes and marks the selection,
+    /// the brand colour fills.
+    func forDark() -> StarThemeAccentColors {
+        StarThemeAccentColors(brand: onDarkMuted, brandHover: brandSoft, brandSoft: brand, onDarkMuted: onDarkMuted)
+    }
 }
 
 enum StarThemeName {

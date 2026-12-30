@@ -3702,13 +3702,10 @@ class D318Round1Test(unittest.TestCase):
 
     def test_the_main_reads_the_project_scheme_and_plan(self):
         root = common.ROOT
-        base = {name: common.read_text(root / name) for name in (
-            manifest_gate.XCODE_PROJECT, manifest_gate.XCODE_SCHEME, manifest_gate.XCODE_TEST_PLAN,
-            "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarAppTests/StarAppTests.swift",
-            "iosApp/StarApp/en.lproj/InfoPlist.strings", "iosApp/StarApp/ar.lproj/InfoPlist.strings",
-            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt",
-            "iosApp/StarApp/StarTokens.swift", "iosApp/StarApp/StarType.swift", "iosApp/StarApp/StarFonts.swift",
-            "iosApp/StarAppTests/StarDesignRenderTests.swift")}
+        # Every tracked file of iosApp/ (D-341: so a new source needs no edit here), and the Android files the gate reads.
+        ios = [common.rel(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")]
+        base = {name: common.read_text(root / name) for name in ios + [
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt"]}
         base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})  # D-340
         code, out = run_main(manifest_gate, base)
         self.assertNotIn(manifest_gate.XCODE_PROJECT, out)
@@ -4072,7 +4069,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(5, len(app))  # D-340: the tokens, the type scale and the fonts
+        self.assertEqual(6, len(app))  # D-340: the tokens, the type scale and the fonts; D-341: the kit
         used, kinds, owners = set(), {"type": set(), "member": set(), "local": set()}, {}
         font_api = set()
         for r, s in app:
@@ -4112,7 +4109,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                            ("MainActor.run { }", "MainActor"),
                            ("let n = ProcessInfo.processInfo.environment", "ProcessInfo"), ("let d = Date()", "Date"),
                            ('Text("x").onTapGesture { }', "onTapGesture"), ("UNUserNotificationCenter.current()", "current"),
-                           ('Image(systemName: "x")', "Image"), ("let u = `URL`(string: s)", "URL"),
+                           ('Toggle(isOn: x) { }', "Toggle"), ("let u = `URL`(string: s)", "URL"),
                            ("@Environment(\\.openURL) var o", "openURL"),
                            # #257 (the denylist move): a directive or macro, a contextual keyword as a value, a
                            # backticked keyword, a projected value
@@ -4127,8 +4124,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                 self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ", found)
 
     def test_strings_comments_and_own_names_are_no_api(self):
-        self.assertEqual([], self.problems('import SwiftUI\nstruct ShellCard: View {\n    let label = "FileManager"\n'
-                                           '    var body: some View { Text(verbatim: label) } // URLSession\n}\n'
+        self.assertEqual([], self.problems('import SwiftUI\nstruct ShellCard: View {\n    let shownWords = "FileManager"\n'
+                                           '    var body: some View { Text(verbatim: shownWords) } // URLSession\n}\n'
                                            '/* Bundle.main.load() */\n'))
 
     def test_text_takes_only_a_literal_verbatim_or_a_string_value(self):
@@ -4261,8 +4258,10 @@ class D319AppNamesTest(unittest.TestCase):
 
     def test_the_reviewers_case_fails(self):
         found = "\n".join(self.problems(self.REVIEWER))
-        for name in ("M", "identifierForVendor", "current", "uuidString", "id"):
+        for name in ("M", "identifierForVendor", "current", "uuidString"):
             self.assertIn(f"closed list does not hold: {name} ", found)
+        # D-341: `id` is an SDK name the kit uses (`.task(id:)`), so declaring it fails as the SDK's
+        self.assertIn("the app declares id, a name of the SDK's", found)
         self.assertIn("the app declares UIDevice, a name of the SDK's", found)
         self.assertIn("X.swift:3: a Swift name outside the closed list: current ", found)
         # Listing every name it declares does not open it: UIDevice is the SDK's, and after UIKit. only an API name.
@@ -4414,7 +4413,9 @@ class D319AppNamesTest(unittest.TestCase):
             with self.subTest(name=name):
                 src = f"import SwiftUI\nstruct ShellView {{ var {name} = 0 }}\n"
                 found = "\n".join(self.problems(src, (frozenset({"ShellView"}), {"ShellView": frozenset({name})}, frozenset())))
-                self.assertIn(f"the app declares a member {name}, a SwiftUI view modifier's name", found)
+                # D-341: `task` is now on the API list (the toast's wait), so it fails as the SDK's own name
+                self.assertTrue(f"the app declares a member {name}, a SwiftUI view modifier's name" in found
+                                or name in privacy_gate.SWIFT_ALLOWED_API and f"the app declares {name}, a name of the SDK's" in found, found)
         self.assertEqual([], [p for p in self.problems(
             "import SwiftUI\nstruct ShellView: View { var body: some View { Text(verbatim: \"x\") } }\n")
             if "modifier" in p])  # body: the protocol's requirement
@@ -5070,3 +5071,43 @@ class D340R2Test(unittest.TestCase):
             with self.subTest(r=r):
                 found = "\n".join(privacy_gate.swift_problems(r, fonts) + privacy_gate.swift_allowlist_problems(r, fonts))
                 self.assertIn("forResource", found)
+class D341ComponentsTest(unittest.TestCase):
+    """D-341 (I7b): the components; one primary action per screen file; layout by leading and trailing only."""
+
+    def test_a_screen_file_has_one_primary_action(self):
+        r = "iosApp/StarApp/ShellSignIn.swift"
+        one = 'StarPrimaryButton(words: w) { go() }\n'
+        self.assertEqual([], palette_gate.primary_action_problems(r, one))
+        for two in (one + one, one + "StarPrimaryButton.init(words: w, onTap: go)\n",
+                    "if a {\n" + one + "} else {\n" + one + "}\n", one + "`StarPrimaryButton`(words: w) { }\n"):
+            with self.subTest(two=two):
+                self.assertTrue(palette_gate.primary_action_problems(r, two))
+        # Strings, comments, another name and the kit itself are no call; the tests are not screens.
+        for kept in (one + '// StarPrimaryButton(words: w)\nlet s = "StarPrimaryButton(x)"\n', one + "StarPrimaryButtonStyle()\n"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], palette_gate.primary_action_problems(r, kept))
+        self.assertEqual([], palette_gate.primary_action_problems(palette_gate.SWIFT_KIT, one + one))
+        self.assertEqual([], palette_gate.primary_action_problems("iosApp/StarAppTests/T.swift", one + one))
+        code, out = run_main(palette_gate, {r: one + one, "design/tokens/star-tokens.json": "{}"})
+        self.assertIn("2 primary actions", out)
+        real = [(common.rel(p), common.read_text(p)) for p in common.tracked_files() if common.rel(p).startswith("iosApp/StarApp/")
+                and p.suffix == ".swift"]
+        self.assertEqual([], [x for r_, t in real for x in palette_gate.primary_action_problems(r_, t)])
+
+    def test_layout_is_by_leading_and_trailing_only(self):
+        sides = ("left", "right", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftAnchor", "rightAnchor")
+        for name in sides:
+            with self.subTest(name=name):
+                self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+                found = privacy_gate.swift_allowlist_problems(
+                    "iosApp/StarApp/X.swift", f"import SwiftUI\nlet v = Text(\"a\").frame(alignment: .{name})\n",
+                    (frozenset(), {}, frozenset({"v"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+        self.assertIn("leading", privacy_gate.SWIFT_ALLOWED_API)
+
+    def test_the_kit_reaches_no_store_link_or_network(self):
+        kit = common.read_text(common.ROOT / palette_gate.SWIFT_KIT)
+        self.assertEqual([], privacy_gate.swift_problems(palette_gate.SWIFT_KIT, kit))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(palette_gate.SWIFT_KIT, kit))
+        for name in ("UIPasteboard", "openURL", "Link", "UserDefaults", "URLSession"):
+            self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)

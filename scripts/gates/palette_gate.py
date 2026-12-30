@@ -229,6 +229,23 @@ def literal_problems(r: str, suffix: str, text: str) -> list[str]:
     return problems
 
 
+# D-341 (I7b): one primary action per screen (docs/PROMPT.md's component library). A screen's Swift file calls the kit's
+# StarPrimaryButton at most once, read with strings and comments blanked; the kit itself declares it. Two branches that
+# each show one (`if a { StarPrimaryButton(...) } else { ... }`) count as two: the screen passes its words instead.
+SWIFT_KIT = "iosApp/StarApp/StarKit.swift"
+PRIMARY_CALL = re.compile(r"(?<![\w.$`])`?StarPrimaryButton`?\s*(?:\(|\{|\.\s*init\b)")
+
+
+def primary_action_problems(r: str, text: str) -> list[str]:
+    """[r]'s findings for the one-primary rule (D-341): more than one StarPrimaryButton in an app Swift file."""
+    if not r.startswith("iosApp/StarApp/") or not r.endswith(".swift") or r == SWIFT_KIT:
+        return []
+    calls = list(PRIMARY_CALL.finditer(swift_code_text(text)))
+    if len(calls) <= 1:
+        return []
+    return [f"{r}: {len(calls)} primary actions; a screen has one StarPrimaryButton, the others are secondary or quiet (D-341)"]
+
+
 def main() -> None:
     problems: list[str] = []
     check = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/tokens/generate_tokens.py"), "--check"],
@@ -263,6 +280,7 @@ def main() -> None:
                 problems.append(f"{r}: the gate cannot read it as UTF-8 text; save it as UTF-8 (fail closed)")
             continue
         problems += literal_problems(r, path.suffix, text)
+        problems += primary_action_problems(r, text)
 
     finish("Palette gate", problems)
 
