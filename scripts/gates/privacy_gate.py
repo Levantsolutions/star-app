@@ -158,7 +158,11 @@ SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
-SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"})
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"})
+# I5b (D-322, the liaison's decision, reversible): CryptoKit in one file only, the signature check, and there only the
+# public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable (D-340's import rule).
+SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
+SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE})}
 SWIFT_IMPORT = re.compile(r"\bimport\b")
 SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
@@ -1212,17 +1216,26 @@ SWIFT_ALLOWED_API = frozenset({
     "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "green", "headline", "heavy",
     "horizontal", "id", "ignoresSafeArea", "infinity", "isAlphabetic", "isPresented", "isPressed",
     "isSecureTextEntry", "isStaticText", "label", "largeTitle", "layoutDirection", "leading", "leftToRight",
-    "lineHeight", "lineSpacing", "lineWidth", "locale", "maxHeight", "maxWidth", "medium", "message", "minHeight",
-    "minWidth", "modifier", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification",
-    "oneTimeCode", "opacity", "overlay", "padding", "password", "post", "properties", "radius", "rawValue", "red",
-    "regular", "relativeTo", "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont",
-    "scenePhase", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "smartDashesType",
+    "lineHeight", "lineSpacing", "lineWidth", "locale", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth",
+    "modifier", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "oneTimeCode",
+    "opacity", "overlay", "padding", "password", "post", "properties", "radius", "rawValue", "red", "regular",
+    "relativeTo", "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont", "scenePhase",
+    "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType",
     "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "stroke", "subheadline",
     "systemName", "task", "text", "textColor", "textContentType", "textInputAutocapitalization", "title2", "title3",
-    "top", "tracking", "unicodeScalars", "username", "value", "verbatim", "vertical", "weight", "with", "x", "y",
+    "top", "tracking", "unicodeScalars", "username", "value", "verbatim", "vertical", "weight", "with",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
+# I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
+# no private key and no signing (the liaison's terms).
+SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
+    "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
+    # the class and its bytes: Kotlin's array read into Foundation's Data
+    "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
+    "index"})}  # `Bool` and `size`: every file's since D-340; `final` and `NSObject` since D-341 (the field keeper)
+
+
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
 # copies from androidApp/src/main/assets/fonts (manifest_gate's XCODE_SHARED_RESOURCES), each by the one exact form
 # `Bundle.main.url(forResource: "<file>", withExtension: "ttf")` with <file> one of the three, and CoreText's
@@ -1296,9 +1309,9 @@ SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarCardFrame",
     "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts",
     "StarListRow", "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarQuietButton", "StarRadius",
-    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSpace", "StarTagColors", "StarTags",
-    "StarText", "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors", "StarThemeName",
-    "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
+    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSpace", "StarTagColors",
+    "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors",
+    "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1337,6 +1350,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                   "makeUIView", "typing", "updateUIView",}),
     "StarSecretKeeper": frozenset({"entry", "textField", "textFieldDidBeginEditing", "textFieldDidEndEditing",
                                    "textFieldShouldReturn", "typing",}),
+    "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
     "StarTagColors": frozenset({"ink", "soft",}),
     "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
@@ -1357,12 +1371,13 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarType": frozenset({"style",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "after", "amount", "arabic", "axis", "before", "colors", "configuration", "content", "context",
-    "curve", "darkSoft", "darkStrong", "described", "entry", "extra", "face", "field", "file", "files", "friendly",
-    "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "kind", "look", "make", "marked", "name",
-    "onRetry", "onTap", "place", "points", "range", "reading", "replacementString", "row", "rows", "scalar",
-    "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "size", "soft", "solid", "string",
-    "strong", "style", "theme", "tone", "track", "typing", "wght", "which", "wordmark", "words",
+    "accent", "after", "amount", "arabic", "axis", "before", "bytes", "colors", "configuration", "content",
+    "context", "curve", "darkSoft", "darkStrong", "described", "entry", "extra", "face", "field", "file", "files",
+    "friendly", "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "look", "make",
+    "marked", "message", "name", "onRetry", "onTap", "place", "points", "publicKey", "range", "reading",
+    "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown",
+    "side", "signature", "soft", "solid", "string", "strong", "style", "theme", "tone", "track", "typing", "wght",
+    "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -1646,7 +1661,8 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         owner = _swift_owner(spans, at) if kind == "member" else None
         held = {"type": types, "member": members.get(owner, frozenset()), "local": locals_}[kind]
         if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
-                or name in SWIFT_FONT_API or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
+                or name in SWIFT_FONT_API or any(name in names_ for names_ in SWIFT_FILE_API.values())
+                or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
             report(at, f"the app declares {name}, a name of the SDK's or Swift's own, so its uses could not be told "
                        f"apart (#257 review S1, D-319)")
         elif name not in held:
@@ -1674,8 +1690,8 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         elif name in SWIFT_KEYWORDS and not tick:
             ok = True
         elif module and module.group(1) in SWIFT_IMPORTS:
-            ok = name in SWIFT_ALLOWED_API  # a module-qualified name is the SDK's: never the app's own
-        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api:  # imports: their rule
+            ok = name in SWIFT_ALLOWED_API or name in SWIFT_FILE_API.get(r, ())  # a module-qualified name: the SDK's
+        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
         elif after_dot:
             receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
@@ -1743,7 +1759,8 @@ def swift_problems(r: str, source: str) -> list:
         # D-340: CoreText in the font file alone; the app's own module, `@testable`, in the tests alone (render tests)
         listed = plain and (plain.group(1) in SWIFT_IMPORTS or plain.group(1) == "CoreText" and not before.strip() and (r == SWIFT_FONT_FILE or r.startswith(SWIFT_TESTS))
                             or plain.group(1) == "StarApp" and r.startswith(SWIFT_TESTS) and before.strip() == "@testable")
-        if not (lead_ok and listed) or tests_only:
+        one_file = plain and r not in SWIFT_IMPORT_FILES.get(plain.group(1), frozenset({r}))  # D-322: CryptoKit's one file
+        if not (lead_ok and listed) or tests_only or one_file:
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
                        f"in its plain form: a module waits for a decision (D-316)")

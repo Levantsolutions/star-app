@@ -38,7 +38,7 @@ struct StarTextStyle {
     var starUIFont: UIFont {
         let heft: CGFloat = faceWeight == .heavy ? 800 : faceWeight == .bold ? 700 : faceWeight == .semibold ? 600
             : faceWeight == .medium ? 500 : 400
-        return UIFontMetrics(forTextStyle: .callout).scaledFont(for: StarFonts.face(fontName, size: pointSize, wght: heft))
+        return UIFontMetrics(forTextStyle: .callout).scaledFont(for: StarFonts.face(fontName, points: pointSize, wght: heft))
     }
 }
 

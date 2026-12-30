@@ -1090,6 +1090,20 @@ def ios_cover_problems(files: dict) -> list:
              for name, text in files.items() if name.startswith("iosApp/StarApp/") and name.endswith(".swift") and text]
     if app is not None and [(n, c) for n, c in mains if c] != [(IOS_APP, 1)]:
         out.append(f"{IOS_APP}: the app must have exactly one @main, StarApp's (#259 review Z1, D-321)")
+    # #259 review (Z5): the cover's three types are declared in their pinned files alone, once, and ShellRoot and
+    # ShellCover are never extended, so no other file can shadow ShellCover inside ShellRoot (a typealias or a nested
+    # type in an extension). Read on the code alone, every app file.
+    homes = {"ShellRoot": IOS_APP, "ShellCover": IOS_COVER_FILE, "ShellView": IOS_COVER_FILE}
+    for name, text in sorted(files.items()):
+        if not (name.startswith("iosApp/StarApp/") and name.endswith(".swift") and text):
+            continue
+        code = swift_code_text(text).replace("`", "")
+        for m in re.finditer(r"(?<![\w.])(struct|class|enum|actor|protocol|typealias|associatedtype)\s+(ShellRoot|ShellCover|ShellView)\b", code):
+            if name != homes[m.group(2)]:
+                out.append(f"{name}: declares {m.group(2)} outside {homes[m.group(2)]}, so it could stand in for the cover's "
+                           f"own (#259 review Z5, D-322)")
+        for m in re.finditer(r"(?<![\w.])extension\s+(?:[\w.]+\.)?(ShellRoot|ShellCover)\b", code):
+            out.append(f"{name}: extends {m.group(1)}, which could shadow the cover inside the root (#259 review Z5, D-322)")
     app_code = " ".join(swift_code_text(app).split()) if app is not None else ""
     if (app is None or IOS_APP_SCENE not in app_code or app_code.count("struct ShellRoot") != 1
             or app_code.count("struct StarApp") != 1):  # Z1: on the code alone, so a string holding the text is none

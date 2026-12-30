@@ -364,7 +364,7 @@ struct StarCardFrame: ViewModifier {
             .background(colors.surface)
             .cornerRadius(StarRadius.xxl)
             .overlay(RoundedRectangle(cornerRadius: StarRadius.xxl).stroke(colors.line, lineWidth: 1))
-            .shadow(color: colors.ink.opacity(0.08), radius: 3, x: 0, y: 1)
+            .shadow(color: colors.ink.opacity(0.08), radius: 3)
     }
 }
 
