@@ -3612,7 +3612,7 @@ class D318XcodePinTest(unittest.TestCase):
 
     def test_g1_external_as_a_name_before_a_declaration_passes(self):
         for src in ("fun external(): Int = external\nclass E(val x: Int)\n", "val y = external\nval z = 2\n",
-                    "fun g() = external\nobject O\n", "val a = (external\n)\nfun h() = 1\n", "val b = x.external\nfun k() = 1\n"):
+                    "fun g() = external\nobject O\n", "val b = x.external\nfun k() = 1\n"):
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
         for src in ("external fun f(): Int\n", "external\nfun f(): Int\n", "/* a */ external /* b */ fun f()\n",
@@ -3834,3 +3834,48 @@ class D318Round2Test(unittest.TestCase):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))
         # The tests do file work freely: the rule is the app's.
         self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import XCTest\nfunc f() { let m = FileManager.default }\n"))
+
+
+class D318ReverifyTest(unittest.TestCase):
+    """D-318, the re-verify of round 2: `external` is a closed list of the places it may stand as a name; the forms that
+    compiled and passed; the Swift names it found; the low rules no test killed."""
+
+    def test_external_is_a_closed_list_of_places(self):
+        for src in ("class A { external companion object }\n", "class A { external private companion object N }\n",
+                    "annotation class A\nexternal @A fun g(): Int\n", 'external @[Deprecated("b")] fun g(): Int\n',
+                    'external @get:Deprecated("b") val p: Int\n', "external lateinit var k: String\n",
+                    "class E(external @A val x: Int)\n", "class D { external\n @A fun z(): Int }\n", "val q: Int\n external @A get\n",
+                    "fun h(c: Boolean) {\n  if (c) return\n  external fun f(): Int\n  f()\n}\n",
+                    "fun h(c: Boolean) {\n  if (c) return\n  external class K\n}\n", "val a = (external\n)\nfun h() = 1\n"):
+            with self.subTest(src=src):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+        for src in ("fun external(): Int = external\nclass E(val x: Int)\n", "val y = external\nval z = 2\n",
+                    "fun g() = external\nobject O\n", "fun f(external: Int) = external\n", "val external = 1\n",
+                    "val l = listOf(a, external)\nfun f() = 1\n", "val x = m.external\n", "val x = external.size\n",
+                    "val x = external ?: 0\n", "fun f() { return external }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+    def test_the_swift_names_the_re_verify_found(self):
+        for body in ("CFWriteStreamCreateWithFile(nil, u)", "mkstemp(&t)", "tmpfile()", 'truncate("p", 0)', "ftruncate(fd, 0)",
+                     "mmap(nil, n, 1, 1, fd, 0)", 'mkdir("p", 0o700)', 'rmdir("p")', 'link("a", "b")', 'symlink("a", "b")',
+                     'chmod("p", 0o600)', 'Bundle.main.classNamed("X")', 'Bundle(path: p)?.load()', "s.uploadTask(with: r, fromFile: u)",
+                     "URL.homeDirectory", "URL(fileURLWithFileSystemRepresentation: p, isDirectory: false, relativeTo: nil)",
+                     "ShareLink(item: u)", "UIActivityViewController(activityItems: [d], applicationActivities: nil)",
+                     "posix_spawn(&pid, p, nil, nil, a, e)", 'system("x")', "let q = [kSecClass: kSecClassGenericPassword]",
+                     "fileImporter(isPresented: $x, allowedContentTypes: []) { _ in }", "xs.append(try Data(contentsOf: u))"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+
+    def test_the_low_rules_no_test_killed(self):
+        P = D318XcodePinTest.PBX
+        cycle = P.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000100,", 1)
+        moved = P.replace("5A0000000000000000000A12 /* StarAppTests.xctest */,", "", 1).replace(
+            "5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A12,", 1)
+        paths = [common.rel(p) for p in common.tracked_files()]
+        for label, text in (("a group cycle", cycle), ("a product out of the products group", moved)):
+            with self.subTest(label=label):
+                self.assertNotEqual(text, P)
+                self.assertTrue(manifest_gate.xcode_project_problems(text, paths))  # a finding, never a crash
+        self.assertEqual(["x:3: an external declaration binds code no gate reads (D-316)"],
+                         privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\r\n\r\nexternal fun f()\n")))

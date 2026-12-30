@@ -125,7 +125,10 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
                       r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
                       r"NSSearchPathForDirectoriesInDomains|downloadTask|UIDocument|fileExporter|fileImporter|"
-                      r"NSExpression|creat|unlink)(?![\w$])|"
+                      r"NSExpression|creat|unlink|CFWriteStream\w*|CFReadStream\w*|mkstemp|tmpfile|truncate|ftruncate|"
+                      r"mmap|mkdir|rmdir|symlink|chmod|classNamed|uploadTask|homeDirectory|fileSystemRepresentation|fileURLWithFileSystemRepresentation|"
+                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec\w*)(?![\w$])|"
+                      r"(?<![\w.$])(link|system)\s*\(|\b(Bundle)\s*\(\s*path\b|"
                       # round 2: `write` in any place (a member reference, `let w = d.write`, too); the free remove and rename
                       # (`xs.remove(at:)` is a member and stays); an unapplied Data initializer
                       r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)\s*\(|"
@@ -1083,6 +1086,7 @@ ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "Fun
                                   "UNUSED_VARIABLE"})
 SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
 # `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
+EXTERNAL_WORD = re.compile(r"(?<![\w.$])external(?![\w$])")
 EXTERNAL_MODIFIERS = (r"(?:private|internal|public|protected|inline|override|suspend|actual|expect|final|open|abstract|"
                       r"operator|infix|tailrec|data|inner|value|annotation|enum|sealed)")
 EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:" + EXTERNAL_MODIFIERS + r"\s+)*"
@@ -1125,14 +1129,19 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
             name = re.fullmatch(r'"(\w+)"', a)
             if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
                 out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
-    for m in EXTERNAL.finditer(plain):
-        # D-318 (G1, closed by rounds 1 and 2): `external` is a name, not a modifier, only where nothing but an
-        # expression can follow: after `=` (not `==`'s kin, which also end in `=`, and are expressions too), `return`,
-        # `throw`, `in`, `is` or `as`, read across lines. Anywhere else, a constructor's `(` and `,` included (a
-        # property there may be `external`), and after `*`, `>`, `!`, `?` (a type's or an import's end), it is a
-        # modifier and fails, closed.
-        before = plain[:m.start()].rstrip()
-        if before and (before[-1] == "=" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as)$", before)):
+    for m in EXTERNAL_WORD.finditer(plain):
+        # D-318 (G1, by the stopping rule a closed list after the re-verify of round 2): every `external` in code fails,
+        # whatever follows it, but where it can only be a name, read on its own line: after `=`, `return`, `throw`, `in`,
+        # `is` or `as` (only an expression stands there), after a declaration's keyword (its name), or followed on the
+        # line by `(`, `)`, `]`, `,`, `.`, `:`, `=`, `?`, `!`, `;` or `}` (no modifier is). A bare `return` at a line's
+        # end lets a declaration follow on the next line, so each line is read alone. The tree has no `external` name.
+        line_start = plain.rfind("\n", 0, m.start()) + 1
+        line_end = plain.find("\n", m.end())
+        before = plain[line_start:m.start()].rstrip()
+        after = plain[m.end():len(plain) if line_end < 0 else line_end].lstrip()
+        if before and (before[-1] == "=" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as|fun|val|var|class|object|"
+                                                     r"interface|typealias)$", before)) \
+                or after[:1] and after[0] in "()],.:=?!;}":
             continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
