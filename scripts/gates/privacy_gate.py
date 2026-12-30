@@ -1201,32 +1201,216 @@ SWIFT_ALLOWED_API = frozenset({
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
 SWIFT_ATTRIBUTES = frozenset({"main", "MainActor"})  # only as an attribute: @main, not Bundle.main or DispatchQueue.main
-SWIFT_DIRECTIVES = frozenset()  # `#name`: a compiler directive, literal or macro (#selector, #if, #Preview); none yet
-SWIFT_DECLARED = re.compile(r"\b(?:struct|class|enum|protocol|actor|typealias|func|var|let|case)\s+`?(\w+)")
+# #257 review (S2): a `#name` is a compiler directive, a literal or a macro. These are the conditional-compilation
+# directives and the source-location literals; any other (#selector, #keyPath, #Preview, #dsohandle, a macro) fails.
+SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available", "#unavailable", "#fileID",
+                              "#filePath", "#line", "#column", "#function"})
+# #257 review (S1, high): the names the app's own Swift declares, as a closed list by where they are declared, pinned
+# to the tree by a test, so a new declaration is a reviewed change. A type is one declared at the top level; a member
+# is anything declared directly in a type's body (a nested type and an enum case too); a local is anything else: a
+# global, a local, a parameter or its label, a generic parameter, a closure's parameter, a tuple's or a loop's name.
+# After a `.`, an app name passes only as a member; after a module's name (`UIKit.`), only an API name does. A name
+# on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
+# NSString) is never the app's own.
+SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp"})
+SWIFT_APP_MEMBERS = frozenset({"body", "sample"})
+SWIFT_APP_LOCALS = frozenset()
+SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
+# A declared name in Apple's own naming (UIDevice, NSString, CLLocation): the SDK's, so the app never declares one.
+SWIFT_SDK_STYLE = re.compile(r"(?:UI|NS|CF|CG|CA|CI|AV|CL|MK|UN|WK|SK|SF|LA|PH|CN|EK|HK|GK|SC|XC|OS|MT|NW)[A-Z]\w*|os_\w*|dispatch_\w*")
 SWIFT_NAME = re.compile(r"(?<!\w)([@#$]?)(`?)([A-Za-z_]\w*)")
+_SWIFT_TYPE_WORDS = r"struct|class|enum|actor|extension|protocol"
+_SWIFT_WORD = re.compile(r"`?([A-Za-z_]\w*)`?")
 
 
-def swift_allowlist_problems(r: str, source: str, declared: set) -> list:
-    """The app's Swift file [r]: every name in its code outside the closed list (D-319). [declared]: the names the
-    app's own Swift declares. A `#name` is judged whole; a backtick name is a name, never a keyword; `$name` is the
+def _swift_scopes(code: str) -> list:
+    """For each position of [code] (strings and comments blanked), whether its innermost brace is a type's body:
+    a list of (open, close, is_type) spans."""
+    spans, stack = [], []
+    for i, c in enumerate(code):
+        if c == "{":
+            head_start = max(code.rfind(x, 0, i) for x in ";{}\n") + 1
+            head = code[head_start:i]
+            is_type = bool(re.search(rf"\b(?:{_SWIFT_TYPE_WORDS})\b", head)) and not re.search(r"\b(?:func|init|var|let|subscript)\b|=", head)
+            stack.append((i, is_type))
+        elif c == "}" and stack:
+            start, is_type = stack.pop()
+            spans.append((start, i, is_type))
+    spans += [(start, len(code), is_type) for start, is_type in stack]
+    return spans
+
+
+def _swift_in_type(spans: list, at: int):
+    """True if [at]'s innermost brace is a type's body, False if another brace's, None at the top level."""
+    inner = None
+    for start, end, is_type in spans:
+        if start < at <= end and (inner is None or start > inner[0]):
+            inner = (start, is_type)
+    return None if inner is None else inner[1]
+
+
+def _swift_top_commas(code: str, start: int, stops: str) -> list:
+    """The positions just after each top-level `,` from [start] to the statement's end (a top-level newline, `;`,
+    `{`, `}` or one of [stops])."""
+    out, depth = [], 0
+    for i in range(start, len(code)):
+        c = code[i]
+        if c in "([" or c == "<" and code[i - 1] != "-":
+            depth += 1
+        elif c in ")]" or c == ">" and code[i - 1] != "-":
+            depth = max(depth - 1, 0)
+        elif depth == 0 and (c in "\n;{}" or c in stops):
+            break
+        elif depth == 0 and c == ",":
+            out.append(i + 1)
+    return out
+
+
+def _swift_paren_names(code: str, open_at: int) -> list:
+    """The (name, position) pairs of a parameter list or tuple pattern whose `(` is at [open_at]: in each top-level
+    item, every word before its first top-level `:` (a label and a name), or the item's words for a tuple."""
+    out, depth, item_start, i = [], 0, open_at + 1, open_at
+    items = []
+    while i < len(code):
+        c = code[i]
+        if c in "([" or c == "<" and code[i - 1] != "-":
+            depth += 1
+        elif c in ")]" or c == ">" and code[i - 1] != "-":
+            depth -= 1
+            if depth == 0:
+                items.append((item_start, i))
+                break
+        elif c == "," and depth == 1:
+            items.append((item_start, i))
+            item_start = i + 1
+        i += 1
+    for a, b in items:
+        part = code[a:b]
+        head = part.split(":", 1)[0] if ":" in part else part
+        head = head.split("=", 1)[0]
+        for m in _SWIFT_WORD.finditer(head):
+            if m.group(1) not in SWIFT_KEYWORDS:
+                out.append((m.group(1), a + m.start(1)))
+    return out
+
+
+def swift_declarations(source: str) -> list:
+    """The names [source]'s Swift declares, as (name, kind, position): kind is "type", "member" or "local" (D-319,
+    #257 review S1). It over-reads rather than under-reads: a word it takes for a declaration must be on the list."""
+    code = swift_code_text(source)
+    spans = _swift_scopes(code)
+    out = []
+
+    def add(name: str, at: int, kind: str | None = None) -> None:
+        if name in SWIFT_KEYWORDS or name == "_" or any(at == seen for _, _, seen in out):
+            return
+        if kind is None:
+            where = _swift_in_type(spans, at)
+            kind = "member" if where else "local"
+        out.append((name, kind, at))
+
+    for m in re.finditer(r"(?<![\w.])(struct|class|enum|actor|protocol|typealias|associatedtype)\s+`?([A-Za-z_]\w*)", code):
+        where = _swift_in_type(spans, m.start())
+        add(m.group(2), m.start(2), "type" if where is None else "member" if where else "local")
+        generic = re.compile(r"\s*<").match(code, m.end())
+        if generic:
+            add_names = _swift_paren_names(code, generic.end() - 1)
+            for name, at in add_names:
+                add(name, at, "local")
+    for m in re.finditer(r"(?<![\w.])(func|init|subscript)\b\s*\??\s*`?([A-Za-z_]\w*)?`?", code):
+        if m.group(2) and m.group(1) == "func":
+            add(m.group(2), m.start(2))
+        rest = re.compile(r"\s*(<)?").match(code, m.end())
+        at = rest.end()
+        if rest.group(1):
+            for name, pos in _swift_paren_names(code, at - 1):
+                add(name, pos, "local")
+            depth, j = 0, at - 1
+            while j < len(code):
+                depth += {"<": 1, ">": -1}.get(code[j], 0)
+                j += 1
+                if depth == 0:
+                    break
+            at = j
+        paren = re.compile(r"\s*\(").match(code, at)
+        if paren:
+            for name, pos in _swift_paren_names(code, paren.end() - 1):
+                add(name, pos, "local")
+    for m in re.finditer(r"(?<![\w.])(let|var|case)\s+(\(|`?[A-Za-z_]\w*)", code):
+        if m.group(2) == "(":
+            for name, pos in _swift_paren_names(code, m.start(2)):
+                add(name, pos, "local")
+            continue
+        add(m.group(2).lstrip("`"), m.start(2))
+        for after in _swift_top_commas(code, m.end(), ":" if m.group(1) == "case" else ""):
+            nxt = re.compile(r"\s*(?:(?:let|var)\s+)?(\(|`?[A-Za-z_]\w*)").match(code, after)
+            if nxt and nxt.group(1) == "(":
+                for name, pos in _swift_paren_names(code, nxt.start(1)):
+                    add(name, pos, "local")
+            elif nxt:
+                add(nxt.group(1).lstrip("`"), nxt.start(1))
+    for m in re.finditer(r"(?<![\w.])for\s+(?:case\s+)?(\(|`?[A-Za-z_]\w*)", code):
+        if m.group(1) == "(":
+            for name, pos in _swift_paren_names(code, m.start(1)):
+                add(name, pos, "local")
+        else:
+            add(m.group(1).lstrip("`"), m.start(1), "local")
+    for m in re.finditer(r"\{\s*(?:\[[^\]]*\]\s*)?(\([^(){}]*\)|[\w\s,`]+?)\s*(?:throws\s*)?(?:->\s*[\w.?!]+\s*)?\bin\b", code):
+        group = m.group(1)
+        if group.startswith("("):
+            for name, pos in _swift_paren_names(code, m.start(1)):
+                add(name, pos, "local")
+        else:
+            for w in _SWIFT_WORD.finditer(group):
+                add(w.group(1), m.start(1) + w.start(1), "local")
+    return out
+
+
+def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES) -> list:
+    """The app's Swift file [r]: every name in its code outside the closed list (D-319), and every name it declares
+    that [names] (types, members, locals) does not hold. A `#name` is judged whole; a backtick name is a name, never
+    a keyword; `$name` is the name. After a `.`, an app name passes only as a member; after a module, only an API
     name. Text takes only a literal, `verbatim:` or a name (a String value)."""
+    types, members, locals_ = names
     code = swift_code_text(source)
     out = []
+
+    def report(at: int, text: str) -> None:
+        out.append(f"{r}:{code.count(chr(10), 0, at) + 1}: {text}")
+
+    for name, kind, at in swift_declarations(source):
+        held = {"type": types, "member": members, "local": locals_}[kind]
+        if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
+                or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
+            report(at, f"the app declares {name}, a name of the SDK's or Swift's own, so its uses could not be told "
+                       f"apart (#257 review S1, D-319)")
+        elif name not in held:
+            report(at, f"a name the app declares that its closed list does not hold: {name} (a {kind}; a decision "
+                       f"adds it to SWIFT_APP_NAMES, D-319)")
     for m in SWIFT_NAME.finditer(code):
         sigil, tick, name = m.groups()
+        before = code[:m.start()].rstrip()
+        after_dot = before.endswith(".") and not before.endswith("..")
+        module = re.search(r"(?<![\w.])(\w+)\s*\.$", before) if after_dot else None
         if sigil == "#":
             ok = f"#{name}" in SWIFT_DIRECTIVES
         elif sigil == "@" and name in SWIFT_ATTRIBUTES:
             ok = True
+        elif name in SWIFT_KEYWORDS and not tick:
+            ok = True
+        elif module and module.group(1) in SWIFT_IMPORTS:
+            ok = name in SWIFT_ALLOWED_API  # a module-qualified name is the SDK's: never the app's own
+        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS:  # imports: their rule
+            ok = True
+        elif after_dot:
+            ok = name in members
         else:
-            ok = (name in SWIFT_KEYWORDS and not tick) or name in SWIFT_ALLOWED_API or name in declared or name in SWIFT_IMPORTS  # imports: their rule
+            ok = name in types or name in members or name in locals_
         if not ok:
-            line = code.count("\n", 0, m.start()) + 1
-            out.append(f"{r}:{line}: a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
+            report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
-        line = code.count("\n", 0, m.start()) + 1
-        out.append(f"{r}:{line}: Text with something other than a literal, verbatim: or a String value (D-319)")
+        report(m.start(), "Text with something other than a literal, verbatim: or a String value (D-319)")
     return out
 
 
@@ -1470,9 +1654,8 @@ def main() -> None:
                 if f'"{d}' in checked or f"'{d}" in checked or f"id(\"{d}" in checked or f"import {d}" in checked:
                     problems.append(f"{r}: push, Firebase or Google project reference waits for the owner's approval (D-061; only firebase-messaging is approved, D-102): {d}")
 
-    declared = {m.group(1) for _, src in app_swift for m in SWIFT_DECLARED.finditer(swift_code_text(src))}
     for r, src in app_swift:
-        problems += swift_allowlist_problems(r, src, declared)
+        problems += swift_allowlist_problems(r, src)
 
     # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
     # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services

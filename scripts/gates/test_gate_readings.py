@@ -4099,25 +4099,40 @@ class D319SwiftAllowlistTest(unittest.TestCase):
 
     APP = "iosApp/StarApp/X.swift"
 
-    def problems(self, src):
-        declared = {m.group(1) for m in privacy_gate.SWIFT_DECLARED.finditer(palette_gate.swift_code_text(src))}
-        return privacy_gate.swift_allowlist_problems(self.APP, src, declared)
+    def problems(self, src, names=None):
+        """[src]'s findings, with the names it declares held by the list unless [names] is given: the rules on the
+        SDK's names are tested apart from the list of the app's own."""
+        if names is None:
+            kinds = {"type": set(), "member": set(), "local": set()}
+            for name, kind, _ in privacy_gate.swift_declarations(src):
+                kinds[kind].add(name)
+            names = (kinds["type"], kinds["member"], kinds["local"])
+        return privacy_gate.swift_allowlist_problems(self.APP, src, names)
 
-    def test_the_real_app_passes_and_the_list_is_what_it_uses(self):
+    def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
         self.assertEqual(2, len(app))
-        declared = {m.group(1) for _, s in app for m in privacy_gate.SWIFT_DECLARED.finditer(palette_gate.swift_code_text(s))}
-        used = set()
+        used, kinds = set(), {"type": set(), "member": set(), "local": set()}
         for r, s in app:
-            self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s, declared), r)
+            self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s), r)
+            for name, kind, _ in privacy_gate.swift_declarations(s):
+                kinds[kind].add(name)
             for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s)):
                 sigil, tick, name = m.groups()
                 self.assertNotEqual("#", sigil)
                 if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
                     used.add(name)
+        # #257 review (S1): the app's own names, pinned to the tree by where they are declared
+        self.assertEqual((kinds["type"], kinds["member"], kinds["local"]),
+                         tuple(set(n) for n in privacy_gate.SWIFT_APP_NAMES))
+        declared = kinds["type"] | kinds["member"] | kinds["local"]
         self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API), used - declared - privacy_gate.SWIFT_IMPORTS)
-        self.assertEqual(frozenset(), privacy_gate.SWIFT_DIRECTIVES)
+        for own in declared:
+            self.assertNotIn(own, privacy_gate.SWIFT_ALLOWED_API | privacy_gate.SWIFT_KEYWORDS | privacy_gate.SWIFT_IMPORTS)
+        # #257 review (S2): the directives, a closed list of its own
+        self.assertEqual({"#if", "#elseif", "#else", "#endif", "#available", "#unavailable", "#fileID", "#filePath",
+                          "#line", "#column", "#function"}, set(privacy_gate.SWIFT_DIRECTIVES))
 
     def test_a_name_outside_the_list_fails(self):
         for body, name in (("UIApplication.shared.canOpenURL(u)", "canOpenURL"),
@@ -4131,7 +4146,8 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                            # #257 (the denylist move): a directive or macro, a contextual keyword as a value, a
                            # backticked keyword, a projected value
                            ("let s = #selector(f)", "#selector"), ("let k = #keyPath(a.b)", "#keyPath"),
-                           ("#Preview { }", "#Preview"), ("#if DEBUG\nlet a = 1\n#endif", "#if"),
+                           ("#Preview { }", "#Preview"), ("#if DEBUG\nlet a = 1\n#endif", "DEBUG"),
+                           ("let h = #dsohandle", "#dsohandle"), ("#externalMacro(module: m)", "#externalMacro"),
                            ("let o = open", "open"), ("let g = get", "get"), ("x.`default`", "default"),
                            ("let p = $FileManager", "$FileManager"), ("@objc func g() { }", "@objc"),
                            ("@_silgen_name(\"x\") func g()", "@_silgen_name")):
@@ -4159,10 +4175,12 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         code, out = run_main(privacy_gate, {self.APP: 'import SwiftUI\nstruct V: View { var body: some View { Text("x").blur(radius: 2) } }\n'})
         self.assertEqual(1, code, out)
         self.assertIn("a Swift name outside the closed list: blur", out)
-        # Names one app file declares are the app's own in another.
-        code, out = run_main(privacy_gate, {self.APP: "import SwiftUI\n@main\nstruct A: App { var body: some Scene { WindowGroup { V() } } }\n",
+        # #257 review (S1): a name the app declares is on the list, or the main fails it, in every file.
+        code, out = run_main(privacy_gate, {self.APP: "import SwiftUI\n@main\nstruct StarApp: App { var body: some Scene { WindowGroup { V() } } }\n",
                                             "iosApp/StarApp/V.swift": 'import SwiftUI\nstruct V: View { var body: some View { Text("x") } }\n'})
-        self.assertNotIn("outside the closed list", out)
+        self.assertEqual(1, code, out)
+        self.assertIn("iosApp/StarApp/V.swift:2: a name the app declares that its closed list does not hold: V (a type", out)
+        self.assertNotIn(f"{self.APP}:2: a name the app declares", out)
         # The test target is not the app: its names are judged by the denylist alone.
         code, out = run_main(privacy_gate, {"iosApp/StarAppTests/T.swift": "import XCTest\nfinal class T: XCTestCase { func testA() { XCTAssertTrue(true) } }\n"})
         self.assertNotIn("outside the closed list", out)
@@ -4254,3 +4272,96 @@ class D319SwiftMessageTest(unittest.TestCase):
             self.assertTrue(any("safe Swift message" in p for p in child_safety_gate.self_test()))
         finally:
             child_safety_gate.swift_message_problems = saved
+
+
+class D319AppNamesTest(unittest.TestCase):
+    """#257 review (S1, high; S2, S3): the names the app declares are a closed list by where they are declared; after
+    a `.` an app name passes only as a member, after a module only an API name; the SDK's names are never the app's."""
+
+    APP = "iosApp/StarApp/X.swift"
+    REVIEWER = ("import UIKit\nstruct M { func identifierForVendor() {} ; var UIDevice = 0; var current = 0; var uuidString = 0 }\n"
+                "let id = UIKit.UIDevice.current.identifierForVendor?.uuidString\n")
+
+    def problems(self, src, names=privacy_gate.SWIFT_APP_NAMES):
+        return privacy_gate.swift_allowlist_problems(self.APP, src, names)
+
+    def declared(self, src):
+        return sorted((name, kind) for name, kind, _ in privacy_gate.swift_declarations(src))
+
+    def test_the_reviewers_case_fails(self):
+        found = "\n".join(self.problems(self.REVIEWER))
+        for name in ("M", "identifierForVendor", "current", "uuidString", "id"):
+            self.assertIn(f"closed list does not hold: {name} ", found)
+        self.assertIn("the app declares UIDevice, a name of the SDK's", found)
+        self.assertIn("X.swift:3: a Swift name outside the closed list: current ", found)
+        # Listing every name it declares does not open it: UIDevice is the SDK's, and after UIKit. only an API name.
+        listed = (frozenset({"M"}), frozenset({"identifierForVendor", "UIDevice", "current", "uuidString"}), frozenset({"id"}))
+        found = "\n".join(self.problems(self.REVIEWER, listed))
+        self.assertIn("the app declares UIDevice, a name of the SDK's or Swift's own", found)
+        self.assertIn("X.swift:3: a Swift name outside the closed list: UIDevice ", found)
+
+    def test_every_form_of_declaration_is_read(self):
+        for src, want in (
+                ("struct ShellView { var current = 0 }", [("ShellView", "type"), ("current", "member")]),
+                ("var current = 0", [("current", "local")]),
+                ("extension ShellView { var current: Int { 0 } }", [("current", "member")]),
+                ("struct ShellView { struct Current { } }", [("Current", "member"), ("ShellView", "type")]),
+                ("func f(current c: Int, _ d: Int) { }", [("c", "local"), ("current", "local"), ("d", "local"), ("f", "local")]),
+                ("func g() { let current = 1 }", [("current", "local"), ("g", "local")]),
+                ("enum E { case A, B(Int), C }", [("A", "member"), ("B", "member"), ("C", "member"), ("E", "type")]),
+                ("let a = 1, b = 2", [("a", "local"), ("b", "local")]),
+                ("var (a, b) = (1, 2)", [("a", "local"), ("b", "local")]),
+                ("for (k, v) in x { }", [("k", "local"), ("v", "local")]),
+                ("for item in x { }", [("item", "local")]),
+                ("let f = { a, b in a }", [("a", "local"), ("b", "local"), ("f", "local")]),
+                ("let g = { (x: Int) -> Int in x }", [("g", "local"), ("x", "local")]),
+                ("struct P<T: Equatable> { }", [("P", "type"), ("T", "local")]),
+                ("func h<T>(t: T) { }", [("T", "local"), ("h", "local"), ("t", "local")]),
+                ("if let a = b, let c = d { }", [("a", "local"), ("c", "local")]),
+                ("struct `Q` { let `r` = 0 }", [("Q", "type"), ("r", "member")]),
+                ("class K { init(name n: Int) { } ; subscript(i: Int) -> Int { 0 } }",
+                 [("K", "type"), ("i", "local"), ("n", "local"), ("name", "local")])):
+            with self.subTest(src=src):
+                self.assertEqual(sorted(want), self.declared(f"import SwiftUI\n{src}\n"))
+
+    def test_a_declared_name_not_on_the_list_fails_in_every_form(self):
+        for src, name in (("struct ShellView { var current = 0 }", "current"), ("var current = 0", "current"),
+                          ("extension ShellView { var current: Int { 0 } }", "current"),
+                          ("struct ShellView { struct current { } }", "current"),
+                          ("func f(current c: Int) { }", "current"), ("func g() { let current = 1 }", "current"),
+                          ("enum E { case A, current }", "current"), ("let a = 1, current = 2", "current"),
+                          ("var (a, current) = (1, 2)", "current"), ("for (k, current) in x { }", "current")):
+            with self.subTest(src=src):
+                self.assertIn(f"closed list does not hold: {name} ", "\n".join(self.problems(f"import SwiftUI\n{src}\n")))
+
+    def test_the_sdks_names_are_never_the_apps(self):
+        for name in ("UIDevice", "NSString", "CLLocationManager", "FileManager", "print", "shared", "Text", "font",
+                     "SwiftUI", "main"):
+            with self.subTest(name=name):
+                src = f"import SwiftUI\nstruct ShellView {{ var {name} = 0 }}\n"
+                names = (frozenset({"ShellView"}), frozenset({name}), frozenset())
+                self.assertIn(f"the app declares {name}, a name of the SDK's", "\n".join(self.problems(src, names)))
+
+    def test_after_a_dot_an_app_name_is_a_member_and_after_a_module_an_api_name(self):
+        names = (frozenset({"ShellView"}), frozenset({"body", "sample"}), frozenset({"loose"}))
+        src = "import SwiftUI\nstruct ShellView { let sample = 0 }\nlet loose = 1\n"
+        self.assertEqual([], self.problems(src + "let x = ShellView().sample\n".replace("let x", "let loose"), names))
+        for use, name in (("x.loose", "loose"), ("x.ShellView", "ShellView"), ("SwiftUI.ShellView", "ShellView"),
+                          ("UIKit.sample", "sample")):
+            with self.subTest(use=use):
+                found = self.problems(src + f"func f() {{ {use} }}\n", (names[0], names[1], names[2] | {"f", "x"}))
+                self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ")
+        self.assertEqual([], [p for p in self.problems(src + "func f() { SwiftUI.Text(\"a\") }\n", (names[0], names[1], names[2] | {"f"}))])
+
+    def test_keyword_members_still_need_an_allowed_receiver(self):
+        # S3: `.init`, `.self` and `.default` pass as keywords, so the receiver is what the list judges.
+        for use, name in (("UIDevice.init()", "UIDevice"), ("let t = ProcessInfo.self", "ProcessInfo"),
+                          ("FileManager.default", "FileManager")):
+            with self.subTest(use=use):
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(self.problems(f"import SwiftUI\n{use}\n", (frozenset(), frozenset(), frozenset({"t"})))))
+        self.assertEqual([], self.problems("import SwiftUI\nlet v = VStack.init { }\n", (frozenset(), frozenset(), frozenset({"v"}))))
+
+    def test_the_directives_on_the_list_pass(self):
+        src = "import SwiftUI\n#if os(iOS)\n#elseif true\n#else\n#endif\nlet a = #line\n"
+        found = self.problems(src, (frozenset(), frozenset(), frozenset({"a"})))
+        self.assertEqual(["os", "iOS"], [p.split(": ")[-1].split(" ")[0] for p in found])
