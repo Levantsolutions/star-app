@@ -6,6 +6,9 @@ import SwiftUI
 /// the canvas and ink of the light or dark set, the wordmark in Plus Jakarta Sans.
 struct ShellView: View {
     @Environment(\.colorScheme) private var scheme
+    /// The shared core's app model (I8a, D-345), from the window's first frame: every screen shows the wordmark until its
+    /// own view comes (the welcome and sign-in screens in I8b, the shell in I9b).
+    @StateObject private var state = StarAppState()
     private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""
 
     var body: some View {
