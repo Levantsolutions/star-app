@@ -237,7 +237,7 @@ PRIMARY_NAME = re.compile(r"(?<![\w$])`?StarPrimaryButton(?![\w$])")
 PRIMARY_CALL = re.compile(r"(?<![\w.$`])`?StarPrimaryButton`?\s*(?:\(|\{|\.\s*init\b)")
 
 
-_BUILDER_HEAD = re.compile(r"(?:if\b.*|else\b.*|[A-Z]\w*\s*(?:\(.*\))?|\.\w+\s*(?:\(.*\))?|\w+\s*:)", re.S)
+_BUILDER_HEAD = re.compile(r"(?:if\b.*|else\b.*|switch\b.*|[A-Z]\w*\s*(?:\(.*\))?|\.\w+\s*(?:\(.*\))?|\w+\s*:)", re.S)
 
 
 def _primary_misplaced(code: str, at: int) -> str | None:
@@ -288,7 +288,8 @@ def primary_action_problems(r: str, text: str) -> list[str]:
         if why:
             out.append(f"{r}: StarPrimaryButton {why}, so it could show more than once (D-341)")
     named = len(PRIMARY_NAME.findall(code))
-    if named > len(calls) or re.search(r"[=:]\s*`?StarPrimaryButton\b", code):
+    # Bound by `=` (on any line) or typed by `:` on its line; a switch case's `case .a:` before a line break is no binding.
+    if named > len(calls) or re.search(r"=\s*`?StarPrimaryButton\b|:[ \t]*`?StarPrimaryButton\b", code):
         out.append(f"{r}: StarPrimaryButton named other than where it is called, so it could show more than once (D-341)")
     return out
 

@@ -47,11 +47,19 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertEqual(.leftToRight, StarDirection.resolved("3 questions"))
         XCTAssertEqual(.rightToLeft, StarDirection.resolved("3 أسئلة"))
         XCTAssertNil(StarDirection.resolved("2026-12-30"))
-        let hidden = "\u{202B}\u{200F}Maths homework\u{202C}"
+        // R2 N4: Arabic-Indic digits are weak, so the first letter after them decides; a script above the first plane
+        // (Adlam) is right to left; Android's set of controls is stripped, and the marks, which reorder nothing, stay.
+        XCTAssertEqual(.leftToRight, StarDirection.resolved("\u{0663}\u{0664} Maths"))
+        XCTAssertNil(StarDirection.resolved("\u{0663}\u{0664}"))
+        XCTAssertEqual(.rightToLeft, StarDirection.resolved("\u{1E900}\u{1E901}"))
+        let hidden = "\u{202B}Maths homework\u{202C}"
         XCTAssertEqual("Maths homework", StarDirection.plain(hidden))
         XCTAssertEqual(.leftToRight, StarDirection.resolved(StarDirection.plain(hidden)))
-        for control in ["\u{200E}", "\u{200F}", "\u{061C}", "\u{202A}", "\u{202E}", "\u{2066}", "\u{2069}"] {
+        for control in ["\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"] {
             XCTAssertEqual("ab", StarDirection.plain("a" + control + "b"), control)
+        }
+        for mark in ["\u{200E}", "\u{200F}", "\u{061C}"] {
+            XCTAssertEqual("a" + mark + "b", StarDirection.plain("a" + mark + "b"), "a mark stays, as on Android")
         }
         // On a screen in either direction, a row of each title draws.
         for screen in [LayoutDirection.leftToRight, LayoutDirection.rightToLeft] {
@@ -63,28 +71,59 @@ final class StarKitRenderTests: XCTestCase {
         }
     }
 
-    /// R2 on #262 (M3): typing in a secure field after Show and Hide keeps the text, because the keeper makes every
-    /// edit itself, and switching secure entry keeps it too.
-    func testAPasswordKeepsItsTextAfterShowAndHide() {
+    /// R2 on #262 (N1): the private field offers Paste and Select All only; Copy, Cut and Share are refused.
+    func testThePrivateFieldNeverLetsItsTextOut() {
+        let field = StarPrivateField()
+        field.text = "a private note"
+        XCTAssertTrue(field.canPerformAction(#selector(UIResponderStandardEditActions.paste(_:)), withSender: nil))
+        XCTAssertTrue(field.canPerformAction(#selector(UIResponderStandardEditActions.selectAll(_:)), withSender: nil))
+        for refused in [#selector(UIResponderStandardEditActions.copy(_:)), #selector(UIResponderStandardEditActions.cut(_:)),
+                        Selector(("_share:")), Selector(("_define:")), Selector(("_translate:")), Selector(("_lookup:"))] {
+            XCTAssertFalse(field.canPerformAction(refused, withSender: nil), "\(refused)")
+        }
+    }
+
+    /// R2 on #262 (N2): in a real window, a hidden password keeps its text when the field is focused again and typed
+    /// in, after Show and Hide; the keeper is the field's delegate, as in the app.
+    func testAHiddenPasswordTypedInAgainKeepsItsText() throws {
         var kept = "secret"
         var typing = false
         let keeper = StarSecretKeeper(entry: Binding(get: { kept }, set: { kept = $0 }),
                                       typing: Binding(get: { typing }, set: { typing = $0 }))
-        let field = UITextField()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        let field = StarPrivateField(frame: CGRect(x: 0, y: 0, width: 200, height: 44))
+        field.delegate = keeper
+        field.isSecureTextEntry = true
         field.text = kept
+        window.rootViewController?.view.addSubview(field)
+        XCTAssertTrue(field.becomeFirstResponder())
         field.isSecureTextEntry = false  // Show
         field.isSecureTextEntry = true  // Hide
-        field.text = kept
-        XCTAssertEqual("secret", field.text)
-        XCTAssertFalse(keeper.textField(field, shouldChangeCharactersIn: NSRange(location: 6, length: 0), replacementString: "1"))
+        field.resignFirstResponder()
+        XCTAssertTrue(field.becomeFirstResponder())
+        field.insertText("1")
         XCTAssertEqual("secret1", field.text)
         XCTAssertEqual("secret1", kept)
-        XCTAssertFalse(keeper.textField(field, shouldChangeCharactersIn: NSRange(location: 6, length: 1), replacementString: ""))
-        XCTAssertEqual("secret", kept)
-        keeper.textFieldDidBeginEditing(field)
-        XCTAssertTrue(typing)
-        keeper.textFieldDidEndEditing(field)
-        XCTAssertFalse(typing)
+        field.resignFirstResponder()
+        window.isHidden = true
+    }
+
+    /// R2 on #262 (N3): private text, and a shown password, are edited by UIKit itself (caret, undo, dictation),
+    /// and the binding follows.
+    func testPrivateTextIsEditedByUIKit() {
+        var kept = ""
+        var typing = false
+        let keeper = StarSecretKeeper(entry: Binding(get: { kept }, set: { kept = $0 }),
+                                      typing: Binding(get: { typing }, set: { typing = $0 }))
+        let field = StarPrivateField()
+        field.isSecureTextEntry = false
+        XCTAssertTrue(keeper.textField(field, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: "n"))
+        field.text = "note"
+        keeper.textFieldDidChangeSelection(field)
+        XCTAssertEqual("note", kept)
     }
 
     func testTextGrowsWithDynamicType() throws {

@@ -60,26 +60,35 @@ struct StarText: View {
     }
 }
 
-/// Text in its own direction, as Android's TextDirection.Content and standalone() (A11Y-4, D-127): the bidirectional
-/// controls a sender could hide in it are taken out, and its first strong letter sets its direction, so an English
-/// title starts at the left on an Arabic screen and an Arabic one at the right on an English screen.
+/// Text in its own direction, as Android's (shared core `format/TextDirection.kt`, A11Y-4, D-127): the bidirectional
+/// embeddings, overrides and isolates a sender could hide in it are taken out, as `stripBidiControls` does, and its
+/// first strong letter sets its direction, as `firstStrongDirection` does, so an English title starts at the left on
+/// an Arabic screen and an Arabic one at the right on an English screen.
 enum StarDirection {
-    /// The embeddings, overrides, isolates and marks: U+200E, U+200F, U+061C and U+202A to U+202E, U+2066 to U+2069.
+    /// U+202A to U+202E and U+2066 to U+2069, exactly Android's `stripBidiControls` (R2 N4); the marks LRM, RLM and ALM,
+    /// which reorder nothing, stay.
     static func plain(_ words: String) -> String {
         String(words.unicodeScalars.filter { scalar in
-            !(scalar.value == 0x200E || scalar.value == 0x200F || scalar.value == 0x061C
-              || (0x202A...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value))
+            !((0x202A...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value))
         })
     }
 
-    /// The direction of the first strong letter, or nil when there is none (digits and signs only).
+    /// The direction of the first strong letter, or nil when there is none (digits and signs only). The ranges are
+    /// Android's, scripts above the first plane too (Adlam, Mende Kikakui, the historic ones); Arabic-Indic digits are
+    /// weak, as in Unicode's own reading, so a number never turns a line (R2 N4).
     static func resolved(_ words: String) -> LayoutDirection? {
         for scalar in words.unicodeScalars {
-            if (0x0590...0x08FF).contains(scalar.value) || (0xFB1D...0xFDFF).contains(scalar.value)
-                || (0xFE70...0xFEFF).contains(scalar.value) {
+            let code = scalar.value
+            if (0x0660...0x0669).contains(code) || (0x066B...0x066C).contains(code) || (0x06F0...0x06F9).contains(code) {
+                continue
+            }
+            if (0x0590...0x08FF).contains(code) || (0xFB1D...0xFDFF).contains(code) || (0xFE70...0xFEFF).contains(code)
+                || (0x10800...0x10FFF).contains(code) || (0x1E800...0x1EFFF).contains(code) {
                 return .rightToLeft
             }
-            if scalar.properties.isAlphabetic {
+            if (0x41...0x5A).contains(code) || (0x61...0x7A).contains(code)
+                || (0xC0...0x24F).contains(code) && code != 0xD7 && code != 0xF7
+                || code > 0x24F && scalar.properties.isAlphabetic {
                 return .leftToRight
             }
         }
@@ -267,9 +276,10 @@ struct StarTextField: View {
 }
 
 /// One UIKit field for a password or private text (R2 M3, L2, L3). A secure SwiftUI field swapped for a plain one, or
-/// a secure UITextField typed in again, clears its whole text on the next keystroke; here every edit is made by the
-/// keeper, which returns false, so the field never clears the text it holds, and Show or Hide only changes how it is
-/// drawn, as Android changes the visual transformation. VoiceOver names the field itself by its label.
+/// a secure UITextField typed in again, clears its whole text on the next keystroke; here, while the password is
+/// hidden, the keeper makes each edit at the field's own selection, so the field never clears the text it holds, and
+/// Show or Hide only changes how it is drawn, as Android changes the visual transformation. The field is a
+/// StarPrivateField, so its text is never copied out. VoiceOver names the field itself by its label.
 struct StarSecretEntry: UIViewRepresentable {
     let entry: Binding<String>
     let concealed: Bool
@@ -284,7 +294,7 @@ struct StarSecretEntry: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+        let field = StarPrivateField()
         field.delegate = context.coordinator
         field.autocorrectionType = .no
         field.autocapitalizationType = .none
@@ -317,7 +327,18 @@ struct StarSecretEntry: UIViewRepresentable {
     }
 }
 
-/// Makes every edit of a StarSecretEntry itself and tells the field where the typing is.
+/// A field whose text never leaves it (R2 N1, children first): only Paste and Select All are offered, as Android's
+/// PrivateTextInput, so Copy, Cut, Share, Look Up and Translate cannot carry a child's words to the pasteboard, to
+/// another device's clipboard or to another app. The keyboard's Copy and Cut keys meet the same refusal.
+final class StarPrivateField: UITextField {
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(paste(_:)) || action == #selector(selectAll(_:))
+    }
+}
+
+/// The delegate of a StarSecretEntry: it keeps the binding and tells the field where the typing is. For private text
+/// UIKit makes the edit, so the caret, undo, marked text and dictation work (R2 N3); for a password while it is hidden,
+/// the keeper makes it, at the field's own selection, so a secure field typed in again never clears its text (R2 N2).
 final class StarSecretKeeper: NSObject, UITextFieldDelegate {
     var entry: Binding<String>
     var typing: Binding<Bool>
@@ -328,11 +349,37 @@ final class StarSecretKeeper: NSObject, UITextFieldDelegate {
     }
 
     func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        guard field.isSecureTextEntry, let picked = field.selectedTextRange else {
+            return true  // private text and a shown password: UIKit edits, and textFieldDidChangeSelection reads it
+        }
+        // The range UIKit gives on the first keystroke after the field is focused again can cover the whole text, which
+        // is how a secure field clears itself; the field's own selection is where the person is typing.
+        let at = field.offset(from: field.beginningOfDocument, to: picked.start)
+        let span = field.offset(from: picked.start, to: picked.end)
         let before = (field.text ?? "") as NSString
-        let after = before.replacingCharacters(in: range, with: string)
+        let after = before.replacingCharacters(in: NSRange(location: at, length: span), with: string)
         field.text = after
         entry.wrappedValue = after
-        return false  // the edit is made here, so a secure field never clears the text it keeps
+        if let caret = field.position(from: field.beginningOfDocument, offset: at + (string as NSString).length) {
+            field.selectedTextRange = field.textRange(from: caret, to: caret)  // the caret stays after what was typed
+        }
+        return false
+    }
+
+    func textFieldDidChangeSelection(_ field: UITextField) {
+        let now = field.text ?? ""
+        if entry.wrappedValue != now {
+            entry.wrappedValue = now
+        }
+    }
+
+    /// The edit menu keeps the standard edit group alone (what canPerformAction allows of it: Paste, Select All), so
+    /// Share, Look Up and Translate are not offered (R2 N1).
+    func textField(_ field: UITextField, editMenuForCharactersIn range: NSRange,
+                   suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: suggestedActions.filter { offered in
+            (offered as? UIMenu)?.identifier == UIMenu.Identifier.standardEdit
+        })
     }
 
     func textFieldDidBeginEditing(_ field: UITextField) {

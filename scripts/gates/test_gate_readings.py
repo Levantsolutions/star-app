@@ -5221,8 +5221,10 @@ class D341ComponentsTest(unittest.TestCase):
         r = "iosApp/StarApp/ShellSignIn.swift"
         one = 'StarPrimaryButton(words: w) { go() }'
         self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(one)))
-        # Through the body's view-builder braces: a button's label, an if, a modifier's content.
-        for kept in ("HStack(spacing: 4) {\n" + one + "\n}", "if a {\n" + one + "\n}", "Group {\n" + one + "\n}\n.padding()"):
+        # Through the body's view-builder braces: a button's label, an if, a modifier's content, one case of a switch
+        # (R2 N5; a ternary's second branch reads as a binding and fails, closed: an if says the same).
+        for kept in ("HStack(spacing: 4) {\n" + one + "\n}", "if a {\n" + one + "\n}", "Group {\n" + one + "\n}\n.padding()",
+                     "switch step {\ncase .a:\n" + one + "\ndefault:\nText(\"b\")\n}"):
             with self.subTest(kept=kept):
                 self.assertEqual([], palette_gate.primary_action_problems(r, self.screen(kept)))
         # The I7b review (M2): bound to a name, it could show twice from one call; any other mention fails too.
@@ -5241,6 +5243,7 @@ class D341ComponentsTest(unittest.TestCase):
                 self.screen("go\ngo").replace("    var body", "    var go: some View {\n        " + one + "\n    }\n    var body"),
                 self.screen("ShellGo()\nShellGo()", "struct ShellGo: View {\n    var body: some View {\n        " + one + "\n    }\n}\n"),
                 self.screen("let make = {\n" + one + "\n}\nmake()\nmake()"),
+                self.screen("a ? Text(\"b\") : " + one),  # R2 N5: a ternary's branch fails, closed (write an if)
                 self.screen("ForEach(xs, id: \\.self) { x in\n" + one + "\n}"),
                 self.screen("ForEach(xs) {\n" + one + "\n}"),
                 self.screen("Rows { x in\n" + one + "\n}"),
@@ -5273,6 +5276,23 @@ class D341ComponentsTest(unittest.TestCase):
         kept = 'import SwiftUI\nfunc f() { let v = Image(systemName: "chevron.forward") }\n'
         self.assertFalse([p for p in privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift", kept, names)
                           if ": Image " in p + " "])
+
+    def test_the_private_fields_menu_form_alone_names_a_selector(self):
+        # R2 on #262 (N1): the exact override, in StarKit.swift, once; every other form or place still fails.
+        kit = common.read_text(common.ROOT / privacy_gate.SWIFT_PRIVATE_MENU_FILE)
+        self.assertEqual(1, kit.count(privacy_gate.SWIFT_PRIVATE_MENU))
+        self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_PRIVATE_MENU_FILE, kit))
+        form = privacy_gate.SWIFT_PRIVATE_MENU
+        head = "import UIKit\nfinal class StarPrivateField: UITextField {\n"
+        for r, body in (("iosApp/StarApp/ShellView.swift", form),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form.replace("selectAll(_:)", "copy(_:)")),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form.replace("paste(_:)) ||", "paste(_:)) || true ||")),
+                        (privacy_gate.SWIFT_PRIVATE_MENU_FILE, form + form)):
+            with self.subTest(r=r, body=body[-60:]):
+                found = "\n".join(privacy_gate.swift_problems(r, head + body + "}\n"))
+                self.assertIn("Selector", found)
+        self.assertEqual([], [p for p in privacy_gate.swift_problems(privacy_gate.SWIFT_PRIVATE_MENU_FILE, head + form + "}\n")
+                              if "Selector" in p or "selector" in p])
 
     def test_layout_is_by_leading_and_trailing_only(self):
         sides = ("left", "right", "topLeft", "topRight", "bottomLeft", "bottomRight", "leftAnchor", "rightAnchor")

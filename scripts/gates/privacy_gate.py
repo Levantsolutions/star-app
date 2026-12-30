@@ -1203,27 +1203,29 @@ SWIFT_ALLOWED_API = frozenset({
     "nanoseconds", "sleep", "toggle", "wrappedValue",
     # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
     "App", "AttributeName", "Binding", "Button", "ButtonStyle", "Color", "ColorScheme", "Configuration", "Content",
-    "Context", "Environment", "FocusState", "Font", "HStack", "Image", "LayoutDirection", "Locale", "NSObject",
-    "NSRange", "NSString", "Notification", "Rectangle", "RoundedRectangle", "Scene", "State", "Text", "TextField",
-    "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UITextContentType",
-    "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "VStack", "View", "ViewModifier", "Weight",
-    "WindowGroup", "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel",
-    "active", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement",
-    "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await",
-    "background", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center", "children",
-    "color", "colorScheme", "combine", "contains", "contentShape", "coordinator", "cornerRadius", "custom", "dark",
-    "defaultLow", "delegate", "descriptor", "destructive", "disabled", "environment", "filter", "final", "fixedSize",
-    "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "green", "headline", "heavy",
-    "horizontal", "id", "ignoresSafeArea", "infinity", "isAlphabetic", "isPresented", "isPressed",
-    "isSecureTextEntry", "isStaticText", "label", "largeTitle", "layoutDirection", "leading", "leftToRight",
-    "lineHeight", "lineSpacing", "lineWidth", "locale", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth",
-    "modifier", "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "oneTimeCode",
-    "opacity", "overlay", "padding", "password", "post", "properties", "radius", "rawValue", "red", "regular",
-    "relativeTo", "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont", "scenePhase",
-    "semibold", "sentences", "setContentCompressionResistancePriority", "shadow", "size", "smartDashesType",
-    "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType", "stroke", "subheadline",
-    "systemName", "task", "text", "textColor", "textContentType", "textInputAutocapitalization", "title2", "title3",
-    "top", "tracking", "unicodeScalars", "username", "value", "verbatim", "vertical", "weight", "with",
+    "Context", "Environment", "FocusState", "Font", "HStack", "Identifier", "Image", "LayoutDirection", "Locale",
+    "NSObject", "NSRange", "NSString", "Notification", "Rectangle", "RoundedRectangle", "Scene", "State", "Text",
+    "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UIMenu",
+    "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "VStack",
+    "View", "ViewModifier", "Weight", "WindowGroup", "accessibilityAddTraits", "accessibilityElement",
+    "accessibilityHidden", "accessibilityLabel", "active", "addingAttributes", "adjustsFontForContentSizeCategory",
+    "alert", "alignment", "announcement", "argument", "async", "autocapitalizationType", "autocorrectionDisabled",
+    "autocorrectionType", "await", "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle",
+    "callout", "cancel", "caption", "center", "children", "color", "colorScheme", "combine", "contains",
+    "contentShape", "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "descriptor",
+    "destructive", "disabled", "end", "environment", "filter", "final", "fixedSize", "focused", "font", "footnote",
+    "forTextStyle", "foregroundColor", "frame", "from", "green", "headline", "heavy", "horizontal", "id",
+    "ignoresSafeArea", "infinity", "isAlphabetic", "isPresented", "isPressed", "isSecureTextEntry", "isStaticText",
+    "label", "largeTitle", "layoutDirection", "leading", "leftToRight", "length", "lineHeight", "lineSpacing",
+    "lineWidth", "locale", "location", "maxHeight", "maxWidth", "medium", "minHeight", "minWidth", "modifier",
+    "multilineTextAlignment", "never", "newPassword", "no", "none", "notification", "offset", "oneTimeCode",
+    "opacity", "overlay", "padding", "password", "position", "post", "properties", "radius", "rawValue", "red",
+    "regular", "relativeTo", "replacingCharacters", "resignFirstResponder", "rightToLeft", "role", "scaledFont",
+    "scenePhase", "selectedTextRange", "semibold", "sentences", "setContentCompressionResistancePriority", "shadow",
+    "size", "smartDashesType", "smartInsertDeleteType", "smartQuotesType", "spacing", "spellCheckingType",
+    "standardEdit", "start", "stroke", "subheadline", "systemName", "task", "text", "textColor", "textContentType",
+    "textInputAutocapitalization", "textRange", "title2", "title3", "to", "top", "tracking", "unicodeScalars",
+    "username", "value", "verbatim", "vertical", "weight", "with",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
@@ -1284,9 +1286,26 @@ def _swift_in_cover(code: str, at: int) -> bool:
     return head.end() <= at < j
 
 
+# R2 on #262 (N1, children first): the private field allows only Paste and Select All, as Android's PrivateTextInput.
+# Its override names two actions by selector, which the denylist refuses everywhere (`Selector`, `#selector`): in
+# StarKit.swift alone, this exact override is blanked before every reading, once; any other form, a second copy, or
+# the same text in another file stays as written and fails.
+SWIFT_PRIVATE_MENU_FILE = "iosApp/StarApp/StarKit.swift"
+SWIFT_PRIVATE_MENU = ("    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {\n"
+                      "        action == #selector(paste(_:)) || action == #selector(selectAll(_:))\n"
+                      "    }\n")
+
+
+def _blanked(text: str) -> str:
+    return "".join("\n" if c == "\n" else " " for c in text)
+
+
 def swift_app_view(r: str, source: str) -> str:
     """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
-    blanked (its length kept, on its one line); every other file, and every other form, as written."""
+    blanked (its length kept, on its one line); in StarKit.swift the private field's one exact override (D-341, R2
+    N1); every other file, and every other form, as written."""
+    if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
+        return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
     if r != SWIFT_FONT_FILE:
         return source
     return SWIFT_FONT_URL.sub(lambda m: " " * len(m.group(0)) if m.group(1) in SWIFT_FONT_RESOURCES else m.group(0),
@@ -1308,10 +1327,11 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 SWIFT_APP_TYPES = frozenset({
     "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarCardFrame",
     "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts",
-    "StarListRow", "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarQuietButton", "StarRadius",
-    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSpace", "StarTagColors",
-    "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors",
-    "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
+    "StarListRow", "StarLook", "StarNotice", "StarPressStyle", "StarPrimaryButton", "StarPrivateField",
+    "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper",
+    "StarSignatureCheck", "StarSpace", "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole",
+    "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
+    "StarTouch", "StarType",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1348,8 +1368,8 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarSecondaryButton": frozenset({"body", "friendly", "onTap", "region", "scheme", "words",}),
     "StarSecretEntry": frozenset({"concealed", "entry", "face", "fieldName", "ink", "kind", "makeCoordinator",
                                   "makeUIView", "typing", "updateUIView",}),
-    "StarSecretKeeper": frozenset({"entry", "textField", "textFieldDidBeginEditing", "textFieldDidEndEditing",
-                                   "textFieldShouldReturn", "typing",}),
+    "StarSecretKeeper": frozenset({"entry", "textField", "textFieldDidBeginEditing", "textFieldDidChangeSelection",
+                                   "textFieldDidEndEditing", "textFieldShouldReturn", "typing",}),
     "StarSignatureCheck": frozenset({"data", "verifyEd25519",}),
     "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
     "StarTagColors": frozenset({"ink", "soft",}),
@@ -1371,12 +1391,13 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarType": frozenset({"style",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "after", "amount", "arabic", "axis", "before", "bytes", "colors", "configuration", "content",
-    "context", "curve", "darkSoft", "darkStrong", "described", "entry", "extra", "face", "field", "file", "files",
-    "friendly", "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "look", "make",
-    "marked", "message", "name", "onRetry", "onTap", "place", "points", "publicKey", "range", "reading",
-    "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown",
-    "side", "signature", "soft", "solid", "string", "strong", "style", "theme", "tone", "track", "typing", "wght",
+    "accent", "after", "amount", "arabic", "at", "axis", "before", "bytes", "caret", "code", "colors",
+    "configuration", "content", "context", "curve", "darkSoft", "darkStrong", "described", "editMenuForCharactersIn",
+    "entry", "extra", "face", "field", "file", "files", "friendly", "heading", "heft", "here", "hex", "ink",
+    "isDark", "keeper", "kept", "key", "kind", "look", "make", "marked", "message", "name", "now", "offered",
+    "onRetry", "onTap", "picked", "place", "points", "publicKey", "range", "reading", "replacementString", "row",
+    "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "soft",
+    "solid", "span", "string", "strong", "style", "suggestedActions", "theme", "tone", "track", "typing", "wght",
     "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
