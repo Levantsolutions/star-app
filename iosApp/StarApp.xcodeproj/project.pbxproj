@@ -29,6 +29,7 @@
 		5A0000000000000000000B0A /* StarKitRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A09 /* StarKitRenderTests.swift */; };
 		5A0000000000000000000B0B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0A /* Localizable.xcstrings */; };
 		5A0000000000000000000B0C /* StarWordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0B /* StarWordingTests.swift */; };
+		5A0000000000000000000B51 /* StarSecureStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A51 /* StarSecureStoreTests.swift */; };
 		5A0000000000000000000B0D /* StarPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0C /* StarPictures.swift */; };
 		5A0000000000000000000B1A /* StarAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A3A /* StarAppState.swift */; };
 		5A0000000000000000000B19 /* StarAppStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A39 /* StarAppStateTests.swift */; };
@@ -71,6 +72,7 @@
 		5A0000000000000000000A09 /* StarKitRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarKitRenderTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A0A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		5A0000000000000000000A0B /* StarWordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWordingTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A51 /* StarSecureStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarSecureStoreTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A0C /* StarPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarPictures.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A3A /* StarAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppState.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A39 /* StarAppStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarAppStateTests.swift; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 				5A0000000000000000000A39 /* StarAppStateTests.swift */,
 				5A0000000000000000000A09 /* StarKitRenderTests.swift */,
 				5A0000000000000000000A0B /* StarWordingTests.swift */,
+				5A0000000000000000000A51 /* StarSecureStoreTests.swift */,
 			);
 			path = StarAppTests;
 			sourceTree = "<group>";
@@ -287,6 +290,7 @@
 				5A0000000000000000000B0A /* StarKitRenderTests.swift in Sources */,
 				5A0000000000000000000B19 /* StarAppStateTests.swift in Sources */,
 				5A0000000000000000000B0C /* StarWordingTests.swift in Sources */,
+				5A0000000000000000000B51 /* StarSecureStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

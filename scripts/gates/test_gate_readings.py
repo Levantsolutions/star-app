@@ -5142,7 +5142,7 @@ class D324SecureStoreTest(unittest.TestCase):
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))  # the scene pin holds the wipe
 
     def test_no_access_group_anywhere(self):
-        for name, text in ((self.STORE, "kSecAttrAccessGroup"), ("iosApp/StarAppTests/StarAppTests.swift", "// kSecAttrAccessGroup"),
+        for name, text in ((self.STORE, "kSecAttrAccessGroup"), ("iosApp/StarAppTests/StarSecureStoreTests.swift", "// kSecAttrAccessGroup"),
                            ("iosApp/StarApp.xcodeproj/project.pbxproj", "keychain-access-groups"),
                            (self.STORE, "kSecAttrSynchronizableAny"), (self.STORE, "kCFBooleanTrue"),
                            ("iosApp/StarApp/ShellView.swift", "kSecUseDataProtectionKeychain")):
@@ -5180,11 +5180,20 @@ class D324SecureStoreTest(unittest.TestCase):
         self.assertIn("outside the closed list: kSecAttrAccessibleAfterFirstUnlock", "\n".join(privacy_gate.swift_allowlist_problems(self.STORE, src)))
 
     def test_the_swift_tests_cover_it(self):
-        tests = self.files()["iosApp/StarAppTests/StarAppTests.swift"]
+        tests = self.files()["iosApp/StarAppTests/StarSecureStoreTests.swift"]
         for name in ("testTheStoreWritesReadsOverwritesAndDeletes", "testAStoreReadsNoOtherStoresEntries",
                      "testAnItemIsThisDeviceOnlyAndNeverSynchronised", "testAReinstallClearsTheKeychainBeforeAnythingReads"):
             self.assertIn(f"func {name}()", tests)
         self.assertIn("// Not executed: a read while the device is locked fails", tests)
+        # #269 fix 1: the Keychain tests are their own class, so a Keychain that refuses the app hides no other test;
+        # each starts with every store cleared, and a clear that fails fails the test (no error code skipped)
+        self.assertEqual(1, tests.count("final class StarSecureStoreTests: XCTestCase {"))
+        self.assertIn("StarStoreName.allCases.forEach { XCTAssertTrue(StarSecureStore(store: $0).clear()) }", tests)
+        for soft in ("XCTSkip", "throw XCTSkip", "-34018", "errSecMissingEntitlement", "XCTExpectFailure"):
+            self.assertNotIn(soft, tests)
+        others = "".join(t for r, t in self.files().items() if r.startswith("iosApp/StarAppTests/") and not r.endswith("StarSecureStoreTests.swift"))
+        self.assertNotIn("StarSecureStore", others)
+
 
 
 class D340TokensAndFontsTest(unittest.TestCase):
