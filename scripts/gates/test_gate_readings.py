@@ -4456,6 +4456,23 @@ class D319AppNamesTest(unittest.TestCase):
                 self.assertRegex(found, rf"the app declares (?:a member )?{name}, a (?:SwiftUI view modifier's name|name of the SDK's)")
         self.assertIn("draggable", privacy_gate.SWIFT_UI_MEMBER_NAMES)  # denylisted too, so its finding is that one's
 
+    def test_gaps_found_by_the_proper_mutant_rerun(self):
+        # D-322: survivors of mutants rerun on full copies of the repository (earlier runs read no tree).
+        # A member is its own type's when declared: `sample` listed for ShellView is not StarApp's (mut8 5).
+        names = (frozenset({"ShellView", "StarApp"}), {"ShellView": frozenset({"sample"}), "StarApp": frozenset()}, frozenset())
+        found = "\n".join(self.problems("import SwiftUI\nstruct StarApp { let sample = 0 }\n", names))
+        self.assertIn("closed list does not hold: sample (a member", found)
+        # A keyword used as a parameter's label is no declaration (mut4 16).
+        names = (frozenset(), {}, frozenset({"g", "value"}))
+        self.assertEqual([], [p for p in self.problems("import SwiftUI\nfunc g(for value: Int) { }\n", names) if "declares" in p])
+        # A nested type is a member, but keeps a type's name (mut6 3).
+        names = (frozenset({"ShellView"}), {"ShellView": frozenset({"ShellInner"})}, frozenset())
+        self.assertEqual([], [p for p in self.problems("import SwiftUI\nstruct ShellView { struct ShellInner { } }\n", names)
+                              if "lower-case" in p])
+        # `Text (` with a space is the same call (mut319 4).
+        head = 'import SwiftUI\nstruct ShellView: View {\n    let s = ""\n    var body: some View { '
+        self.assertTrue(any("Text with" in p for p in self.problems(head + "Text (.init(s)) }\n}\n")))
+
 class D319SwiftMessageT1Test(unittest.TestCase):
     """#257 delta review (T1, medium): try!, an exception's name: and an error's domain: are read by rule 5 too."""
 
@@ -4487,6 +4504,7 @@ class D319SwiftMessageT1Test(unittest.TestCase):
 
     def test_the_self_test_plants_try_bang(self):
         self.assertIn("let v = try! f()\n", child_safety_gate.PLANTED_SWIFT)
+
 
 
 class D320TimingTest(unittest.TestCase):
