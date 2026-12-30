@@ -3077,7 +3077,8 @@ class D316Round2Test(unittest.TestCase):
                "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
                "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
                "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException",
-               "GCUnsafeCall", "SymbolName", "CName", "INVISIBLE_REFERENCE")
+               "GCUnsafeCall", "SymbolName", "CName", "CCall", "ObjCMethod", "ObjCFactory", "ObjCConstructor",
+               "ExternalObjCClass", "InteropStubs", "INVISIBLE_REFERENCE", "OPT_IN_USAGE_ERROR")
     IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
     APP = "iosApp/StarApp/X.swift"
 
@@ -3479,3 +3480,36 @@ class D316PrReviewClosedListsTest(unittest.TestCase):
 def child_safety_gate_views(src: str) -> tuple:
     import child_safety_gate
     return child_safety_gate.unwrap_names(child_safety_gate.code_only(src))
+
+
+class D316PrRoundTest(unittest.TestCase):
+    """D-316, the round on the PR fixes: kotlinx.cinterop.internal's bindings and the opt-in suppression fail both gates;
+    a constant named like an allowed suppression fails; `external` as a name passes."""
+
+    def test_cinterop_internal_bindings_fail_both_gates(self):
+        import child_safety_gate
+        src = ('@file:Suppress("OPT_IN_USAGE_ERROR")\npackage com.starucation.core\nimport kotlinx.cinterop.internal.CCall\n'
+               '@CCall("wri" + "te") external fun w(fd: Int, p: Long, n: Long): Long\nfun f() = w(2, 0, 0)\n')
+        for module in (privacy_gate, child_safety_gate):
+            with self.subTest(module=module.__name__):
+                self.assertEqual(1, run_main(module, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+        for src in ('package com.starucation.core\n@kotlinx.cinterop.internal.CCall("x") fun g() = 1\n',
+                    "package com.starucation.core\nimport kotlinx.cinterop.internal.*\n",
+                    '@file:Suppress("OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'):
+            with self.subTest(src=src):
+                self.assertEqual(1, run_main(child_safety_gate, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+
+    def test_a_constant_named_like_an_allowed_suppression_fails(self):
+        src = 'package com.starucation.core\nconst val DEPRECATION = "INVISIBLE_MEMBER"\n@Suppress(DEPRECATION) fun f() = 1\n'
+        code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+        self.assertEqual(1, code, out)
+        self.assertIn("a suppression outside the closed list: DEPRECATION", out)
+
+    def test_external_as_a_name_passes_and_as_a_modifier_fails(self):
+        for kept in ("fun f(external: Int) = external", "val external = 1", "val x = this.external"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(f"package c\n{kept}\n")))
+        for line in ("external fun f(): Int", "private external fun f()", "external\nfun f()", "internal external val x: Int",
+                     "@A external fun f()", "class A { external fun f() }", "public external inline fun f()"):
+            with self.subTest(line=line):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views(f"package c\n{line}\n")))

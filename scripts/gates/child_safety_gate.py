@@ -73,16 +73,18 @@ NATIVE_LOG_NAMES = (
     r"fileHandleFor\w*",
     # re-verify 4: Kotlin/Native's own unhandled-exception printers, which write the throwable to stderr
     r"processUnhandledException", r"terminateWithUnhandledException",
-    # PR review (F1): Kotlin/Native's twin of Swift's @_silgen_name, a C symbol bound by a string, reached through
-    # kotlin.native.internal with its visibility errors suppressed
-    r"GCUnsafeCall", r"SymbolName", r"CName", r"INVISIBLE_\w+",
+    # PR review (F1): Kotlin/Native's twin of Swift's @_silgen_name, a C or Objective-C symbol bound by a string
+    # (kotlin.native.internal's and kotlinx.cinterop.internal's, behind InternalForKotlinNative), which needs only its
+    # opt-in error suppressed; and the suppressions that open them
+    r"GCUnsafeCall", r"SymbolName", r"CName", r"CCall", r"ObjCMethod", r"ObjCFactory", r"ObjCConstructor",
+    r"ExternalObjCClass", r"InteropStubs", r"INVISIBLE_\w+", r"OPT_IN_USAGE_ERROR",
 )
 # `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
 NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"
                    # a descriptor write: platform.posix's or platform.darwin's by its package, or to 1 or 2 by number;
                    # by a bare name it needs an import, which header_problems refuses (STATIC_LOG)
                    r"\bplatform\s*\.\s*(?:posix|darwin)\s*(?:\.|::)\s*(?:write|pwrite|writev|\*)|\bwrite\s*\(\s*[12]\s*,|"
-                   r"\bNSFileHandle\b|\bkotlin\s*\.\s*native\s*\.\s*internal\b")
+                   r"\bNSFileHandle\b|\bkotlinx?\s*\.\s*(?:native|cinterop)\s*\.\s*internal\b")
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
                      r"System\.(out|err)\b|Timber\.)|" + NATIVE_LOG_FORM)
 
@@ -619,7 +621,7 @@ STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|
                         # D-316: Kotlin/Native's by name, a descriptor write, and platform.posix's or platform.darwin's
                         # whole package (which would bring `write` in by its bare name)
                         r"(?:^|\.)(?:" + "|".join(NATIVE_LOG_NAMES) + r")$|^platform\.\w+\.(?:write|pwrite|writev)$|"
-                        r"^platform\.(?:posix|darwin)\.\*$|^kotlin\.native\.internal\.")
+                        r"^platform\.(?:posix|darwin)\.\*$|^kotlinx?\.(?:native|cinterop)\.internal\.")
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
 # `Path.of` and `Path.*` only as java.nio.file's, as the alias check reads `Path` (D-271, L2: Compose's

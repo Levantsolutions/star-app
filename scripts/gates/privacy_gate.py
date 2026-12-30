@@ -1063,7 +1063,10 @@ ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "Fun
                                   "NestedBlockDepth", "ReturnCount", "TooGenericExceptionCaught", "UNCHECKED_CAST",
                                   "UNUSED_VARIABLE"})
 SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
-EXTERNAL = re.compile(r"(?<![\w.$])external(?![\w$])")
+# `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
+EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:(?:private|internal|public|protected|inline|override|suspend|actual|"
+                      r"expect|final|open|abstract|operator|infix|tailrec|data|inner|value|annotation|enum|sealed)\s+)*"
+                      r"(?:fun|val|var|class|interface|object|constructor|get|set)\b")
 
 
 def suppression_problems(r: str, code: str, plain: str) -> list:
