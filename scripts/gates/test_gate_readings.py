@@ -7,10 +7,12 @@ import pathlib
 import re
 import inspect
 import io
+import json
 import os
 import tempfile
 import tomllib
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 
 import child_safety_gate
@@ -3625,15 +3627,15 @@ class D318Round1Test(unittest.TestCase):
 
     def test_a_test_file_built_into_the_app_fails(self):
         paths = [common.rel(p) for p in common.tracked_files()] + ["iosApp/StarAppTests/Store.swift"]
-        text = self.PBX.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n\t\t5A0000000000000000000B05 = "
-                                "{isa = PBXBuildFile; fileRef = 5A0000000000000000000A05; };\n", 1)
-        text = text.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n\t\t5A0000000000000000000A05 = "
+        text = self.PBX.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n\t\t5A0000000000000000000B0F = "
+                                "{isa = PBXBuildFile; fileRef = 5A0000000000000000000A0F; };\n", 1)
+        text = text.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n\t\t5A0000000000000000000A0F = "
                             "{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = \"<group>\"; };\n", 1)
-        text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A05,", 1)
-        good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
-        bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B05,", 1)
+        text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A0F,", 1)
+        good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B0F,", 1)
+        bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B0F,", 1)
         for t in (text, good, bad):
-            self.assertIn("5A0000000000000000000A05,", t)
+            self.assertIn("5A0000000000000000000A0F,", t)
         self.assertNotEqual(good, text)
         self.assertNotEqual(bad, text)
         self.assertEqual([], self.project(good, paths))  # in the tests' target, as its folder says
@@ -3703,7 +3705,10 @@ class D318Round1Test(unittest.TestCase):
             manifest_gate.XCODE_PROJECT, manifest_gate.XCODE_SCHEME, manifest_gate.XCODE_TEST_PLAN,
             "iosApp/StarApp/StarApp.swift", "iosApp/StarApp/ShellView.swift", "iosApp/StarAppTests/StarAppTests.swift",
             "iosApp/StarApp/en.lproj/InfoPlist.strings", "iosApp/StarApp/ar.lproj/InfoPlist.strings",
-            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt")}
+            "androidApp/src/main/AndroidManifest.xml", "androidApp/src/main/java/com/starucation/app/MainActivity.kt",
+            "iosApp/StarApp/StarTokens.swift", "iosApp/StarApp/StarType.swift", "iosApp/StarApp/StarFonts.swift",
+            "iosApp/StarAppTests/StarDesignRenderTests.swift")}
+        base.update({name: (root / name).read_bytes() for name in manifest_gate.XCODE_SHARED_RESOURCES})  # D-340
         code, out = run_main(manifest_gate, base)
         self.assertNotIn(manifest_gate.XCODE_PROJECT, out)
         changed = dict(base, **{manifest_gate.XCODE_PROJECT: self.PBX.replace("SWIFT_VERSION = 5.0;", "SWIFT_VERSION = 6.0;", 1)})
@@ -4066,10 +4071,14 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(2, len(app))
+        self.assertEqual(5, len(app))  # D-340: the tokens, the type scale and the fonts
         used, kinds, owners = set(), {"type": set(), "member": set(), "local": set()}, {}
+        font_api = set()
         for r, s in app:
             self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s), r)
+            s = privacy_gate.swift_app_view(r, s)  # D-340: the font file's exact look-ups, blanked as the gate reads them
+            if r == privacy_gate.SWIFT_FONT_FILE:
+                font_api = {m.group(3) for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s))}
             spans = privacy_gate._swift_scopes(palette_gate.swift_code_text(s))
             for name, kind, at in privacy_gate.swift_declarations(s):
                 kinds[kind].add(name)
@@ -4085,7 +4094,10 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         self.assertEqual(kinds["local"], set(privacy_gate.SWIFT_APP_LOCALS))
         self.assertEqual(owners, {t: set(m) for t, m in privacy_gate.SWIFT_APP_MEMBERS.items()})  # W1: by type
         declared = kinds["type"] | kinds["member"] | kinds["local"]
-        self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API), used - declared - privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API),
+                         used - declared - privacy_gate.SWIFT_IMPORTS - privacy_gate.SWIFT_FONT_API)
+        self.assertEqual(set(privacy_gate.SWIFT_FONT_API), font_api - declared - set(privacy_gate.SWIFT_ALLOWED_API)
+                         - privacy_gate.SWIFT_KEYWORDS - privacy_gate.SWIFT_IMPORTS)  # D-340: used there, all of them
         for own in declared:
             self.assertNotIn(own, privacy_gate.SWIFT_ALLOWED_API | privacy_gate.SWIFT_KEYWORDS | privacy_gate.SWIFT_IMPORTS)
         # #257 review (S2): the directives, a closed list of its own
@@ -4719,3 +4731,190 @@ class D321CoverTest(unittest.TestCase):
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: moved}))))
         twice = app + "\nstruct ShellRoot2 { }\nstruct ShellRoot: View { var body: some View { ShellView() } }\n"
         self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(dict(self.files(), **{manifest_gate.IOS_APP: twice}))))
+class D340TokensAndFontsTest(unittest.TestCase):
+    """D-340 (I7a): the iOS tokens come from the same generator and token file as Android's and are checked with them;
+    the app bundles the Android app's three fonts and their licences from the one copy, by exact paths; the font file
+    alone looks up its three fonts by one exact form and registers them with CoreText; a `case` pattern's type is no
+    declaration; a memberwise initialiser's label is its type's member; the tests may import the app, `@testable`."""
+
+    PBX = common.read_text(common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj")
+    FONTS = common.read_text(common.ROOT / privacy_gate.SWIFT_FONT_FILE)
+    TESTS = "iosApp/StarAppTests/X.swift"
+
+    @staticmethod
+    def generator():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("generate_tokens", common.ROOT / "scripts/tokens/generate_tokens.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_swift_tokens_are_the_generators_and_hold_androids_values(self):
+        gen = self.generator()
+        tokens = json.loads((common.ROOT / "design/tokens/star-tokens.json").read_text(encoding="utf-8"))
+        swift = gen.render_swift(tokens)
+        self.assertEqual(swift, common.read_text(common.ROOT / "iosApp/StarApp/StarTokens.swift"))
+        self.assertIn("iosApp/StarApp/StarTokens.swift", palette_gate.GENERATED)
+        kt, _ = gen.render(tokens)
+        # Every light and dark colour, tag pair, accent, theme, space and radius Android has, with the same value.
+        for name, value in tokens["color"].items():
+            self.assertIn(f"Color(0xFF{value[1:].upper()})", kt)
+            self.assertIn(f"        {name}: rgb(0x{value[1:].upper()})", swift)
+        for name, value in tokens["darkColor"].items():
+            self.assertIn(f"        {name}: rgb(0x{value[1:].upper()})", swift.split("static let darkSet")[1])
+        for name, pair in tokens["tags"].items():
+            self.assertIn(f"{name}Tag(isDark: Bool) -> StarTagColors {{ pair(0x{pair['text'][1:].upper()}, "
+                          f"0x{pair['soft'][1:].upper()}, isDark) }}", swift)
+        for name, a in tokens["accents"].items():
+            self.assertIn(f"{name}Accent(isDark: Bool) -> StarAccentColors {{ pick("
+                          + ", ".join(f"0x{a[k][1:].upper()}" for k in ("solid", "strong", "soft", "darkStrong", "darkSoft"))
+                          + ", isDark) }", swift)
+        for name, v in tokens["space"].items():
+            self.assertIn(f"static let {name}: CGFloat = {v}\n", swift.split("enum StarSpace")[1].split("}")[0] + "\n")
+        for name, v in tokens["radius"].items():
+            self.assertIn(f"static let {name}: CGFloat = {v}\n", swift.split("enum StarRadius")[1].split("}")[0] + "\n")
+        self.assertIn(f"static let minTarget: CGFloat = {tokens['touch']['minPt']}", swift)
+
+    def test_a_stale_swift_token_file_fails_the_palette_check(self):
+        gen = self.generator()
+        tokens = json.loads((common.ROOT / "design/tokens/star-tokens.json").read_text(encoding="utf-8"))
+        changed = json.loads(json.dumps(tokens))
+        changed["darkColor"]["canvas"] = "#0B1221"
+        self.assertNotEqual(gen.render_swift(tokens), gen.render_swift(changed))
+        self.assertIn("canvas: rgb(0x0B1221)", gen.render_swift(changed))
+        with tempfile.TemporaryDirectory() as d:
+            stale = pathlib.Path(d) / "StarTokens.swift"
+            stale.write_text(gen.render_swift(changed), encoding="utf-8")
+            saved = gen.SWIFT, gen.ROOT
+            try:
+                gen.SWIFT, gen.ROOT = stale, pathlib.Path(d)
+                with contextlib.redirect_stdout(io.StringIO()) as out, unittest.mock.patch("sys.argv", ["g", "--check"]):
+                    self.assertEqual(1, gen.main())
+                self.assertIn("Out of date", out.getvalue())
+            finally:
+                gen.SWIFT, gen.ROOT = saved
+
+    def test_a_colour_literal_in_other_swift_still_fails(self):
+        for line in ("let c = Color(red: 1, green: 0, blue: 0)", 'let c = "#0F172A"', "let c = Color.blue"):
+            with self.subTest(line=line):
+                self.assertTrue(palette_gate.literal_problems("iosApp/StarApp/ShellView.swift", ".swift", line + "\n"))
+
+    def test_the_real_project_bundles_the_seven_shared_files(self):
+        self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX))
+        for shared in manifest_gate.XCODE_SHARED_RESOURCES:
+            self.assertIn(f"path = ../{shared}; sourceTree = SOURCE_ROOT;", self.PBX)
+        self.assertEqual(7, len(set(manifest_gate.XCODE_SHARED_RESOURCES)))
+
+    def test_a_changed_shared_reference_fails(self):
+        font = "path = ../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = SOURCE_ROOT;"
+        licence = "path = ../androidApp/src/main/assets/licences/OFL-Nunito.txt; sourceTree = SOURCE_ROOT;"
+        self.assertIn(font, self.PBX)
+        res = "\t\t\t\t5A0000000000000000000B15 /* OFL-Nunito.txt in Resources */,\n"
+        self.assertIn(res, self.PBX)
+        cases = {
+            "another file from the project's folder": self.PBX.replace(
+                font, "path = ../androidApp/src/main/AndroidManifest.xml; sourceTree = SOURCE_ROOT;", 1),
+            "another font": self.PBX.replace(font, "path = ../shared/x.ttf; sourceTree = SOURCE_ROOT;", 1),
+            "the path climbed twice": self.PBX.replace(font, "path = ../../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = SOURCE_ROOT;", 1),
+            "the group's tree with ..": self.PBX.replace(font, 'path = ../../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = "<group>";', 1),
+            "an app file from the project's folder": self.PBX.replace(
+                'path = ShellView.swift; sourceTree = "<group>";', "path = StarApp/ShellView.swift; sourceTree = SOURCE_ROOT;", 1),
+            "a font typed as text": self.PBX.replace("lastKnownFileType = file; path = ../androidApp/src/main/assets/fonts/nunito.ttf",
+                                                     "lastKnownFileType = text; path = ../androidApp/src/main/assets/fonts/nunito.ttf", 1),
+            "a licence left out": self.PBX.replace(res, "", 1),
+            "a licence twice": self.PBX.replace(res, res + res, 1),
+            "a font in the sources": self.PBX.replace(
+                "\t\t\t\t5A0000000000000000000B02 /* ShellView.swift in Sources */,\n",
+                "\t\t\t\t5A0000000000000000000B02 /* ShellView.swift in Sources */,\n\t\t\t\t5A0000000000000000000B12 /* nunito.ttf */,\n", 1),
+            "a font in the tests": self.PBX.replace(
+                "\t\t\t\t5A0000000000000000000B08 /* StarDesignRenderTests.swift in Sources */,\n",
+                "\t\t\t\t5A0000000000000000000B08 /* StarDesignRenderTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B12 /* nunito.ttf */,\n", 1),
+        }
+        why = {"another file from the project's folder": "not one of the shared fonts or licences",
+               "another font": "not one of the shared fonts or licences",
+               "the path climbed twice": "not one of the shared fonts or licences",
+               "a font in the sources": "the app target's PBXSourcesBuildPhase builds androidApp/src/main/assets/fonts/nunito.ttf",
+               "a font in the tests": "the tests target's PBXSourcesBuildPhase builds androidApp/src/main/assets/fonts/nunito.ttf",
+               "a licence left out": "other than once each", "a licence twice": "other than once each"}
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(self.PBX, text)
+                found = manifest_gate.xcode_project_problems(text)
+                self.assertTrue(found, name)
+                if name in why:
+                    self.assertIn(why[name], "\n".join(found))
+        untracked = [common.rel(p) for p in common.tracked_files() if not common.rel(p).endswith("OFL-Nunito.txt")]
+        self.assertTrue(any("not a tracked file" in p for p in manifest_gate.xcode_project_problems(self.PBX, untracked)))
+        self.assertIn(licence, self.PBX)
+
+    def test_the_font_file_alone_looks_up_its_three_fonts(self):
+        self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_FONT_FILE, self.FONTS))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(privacy_gate.SWIFT_FONT_FILE, self.FONTS))
+        view = privacy_gate.swift_app_view(privacy_gate.SWIFT_FONT_FILE, self.FONTS)
+        self.assertEqual(len(self.FONTS), len(view))
+        self.assertEqual(self.FONTS.count("\n"), view.count("\n"))
+        self.assertNotIn("Bundle", view)
+        for name in privacy_gate.SWIFT_FONT_RESOURCES:
+            self.assertIn(f'Bundle.main.url(forResource: "{name}", withExtension: "ttf")', self.FONTS)
+        one = 'Bundle.main.url(forResource: "nunito", withExtension: "ttf")'
+        for bad, why in ((one.replace('"nunito"', '"tracker"'), "another file"),
+                         (one.replace('"ttf"', '"otf"'), "another extension"),
+                         (one.replace("Bundle.main.url(", "Bundle.main.path("), "another call"),
+                         (one.replace('forResource: "nunito"', 'forResource: name'), "a name, not a literal"),
+                         (one.replace(" withExtension", "withExtension"), "another spacing"),
+                         (one + '.appendingPathComponent("x")', "more after it")):
+            with self.subTest(why=why):
+                text = self.FONTS.replace(one, bad, 1)
+                self.assertNotEqual(self.FONTS, text)
+                found = (privacy_gate.swift_problems(privacy_gate.SWIFT_FONT_FILE, text)
+                         + privacy_gate.swift_allowlist_problems(privacy_gate.SWIFT_FONT_FILE, text))
+                self.assertTrue(found, why)
+        # Elsewhere, the same form, CoreText and its names fail as before.
+        own = (frozenset(), {}, frozenset({"f", "u"}))
+        for body, name in ((one, "Bundle"), (one, "forResource"), ("_ = CTFontManagerRegisterFontsForURL(u, .process, nil)",
+                           "CTFontManagerRegisterFontsForURL"), ("_ = g(u, .process)", "process"), ("let u: CFURL? = nil", "CFURL")):
+            with self.subTest(body=body, name=name):
+                src = f"import SwiftUI\nfunc f() {{ {body} }}\n"
+                found = "\n".join(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", src)
+                                  + privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src, own)) + " "
+                self.assertIn(f"outside the closed list: {name} ", found)
+        self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/ShellView.swift", "import CoreText\n"))
+        self.assertEqual([], privacy_gate.swift_problems(privacy_gate.SWIFT_FONT_FILE, "import CoreText\n"))
+        # The font file may not declare a CoreText name as its own.
+        self.assertTrue(privacy_gate.swift_allowlist_problems(
+            privacy_gate.SWIFT_FONT_FILE, "import CoreText\nenum StarFonts { static let process = 1 }\n",
+            (frozenset({"StarFonts"}), {"StarFonts": frozenset({"process"})}, frozenset())))
+
+    def test_the_tests_alone_import_the_app_and_only_as_testable(self):
+        self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarApp\n"))
+        for r, src in ((self.TESTS, "import StarApp\n"), ("iosApp/StarApp/X.swift", "@testable import StarApp\n"),
+                       ("iosApp/StarApp/X.swift", "import StarApp\n"), (self.TESTS, "@testable import StarAppX\n"),
+                       (self.TESTS, "@testable import CoreText\n")):
+            with self.subTest(r=r, src=src):
+                self.assertTrue(privacy_gate.swift_problems(r, src))
+
+    def test_a_case_patterns_type_is_no_declaration(self):
+        src = ("enum StarRole { case a, b }\nfunc f(r: StarRole) -> Int {\n    switch r {\n"
+               "    case StarRole.a, StarRole.b:\n        return 1\n    }\n}\n")
+        names = {(n, k) for n, k, _ in privacy_gate.swift_declarations(src)}
+        self.assertEqual({("StarRole", "type"), ("a", "member"), ("b", "member"), ("f", "local"), ("r", "local")}, names)
+        # A plain `case` still declares, a comma list and a backticked name too.
+        for src, name in (("enum StarE { case x }\n", "x"), ("enum StarE { case x, y }\n", "y"),
+                          ("enum StarE { case `z` }\n", "z"), ("enum StarE { case w(Int) }\n", "w")):
+            with self.subTest(src=src):
+                self.assertIn(name, {n for n, _, _ in privacy_gate.swift_declarations(src)})
+
+    def test_a_memberwise_label_is_its_types_member(self):
+        head = "import SwiftUI\nstruct StarBox { let width: Int }\nenum StarMake {\n    static func box() -> StarBox { "
+        names = (frozenset({"StarBox", "StarMake"}), {"StarBox": frozenset({"width"}), "StarMake": frozenset({"box"})},
+                 frozenset({"x", "y"}))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + "StarBox(width: 1) }\n}\n", names))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/X.swift", head + "StarBox(\n            width: 1) }\n}\n", names))
+        for body, name in (("StarBox(height: 1)", "height"), ("StarMake(width: 1)", "width"), ("Text(width: 1)", "width"),
+                           ("x.StarBox(width: 1)", "width"), ("StarBox(width: x ? width : y)", "width"),
+                           ("StarBox(Int(width: 1))", "width"),
+                           ("f(StarBox, width: 1)", "width")):
+            with self.subTest(body=body):
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + body + " }\n}\n", names)
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)

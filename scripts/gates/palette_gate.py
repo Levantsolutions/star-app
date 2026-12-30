@@ -28,6 +28,7 @@ from name_gate import BINARY_SUFFIXES
 GENERATED = {
     "androidApp/src/main/java/com/starucation/app/ui/theme/StarTokens.kt",
     "androidApp/src/main/res/values/star_colors.xml",
+    "iosApp/StarApp/StarTokens.swift",  # D-340: the iOS app's tokens, written by the same generator, checked with it
 }
 UI_ROOTS = ("androidApp/src/", "iosApp/")
 HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b|#[0-9A-Fa-f]{3}\b")

@@ -278,7 +278,7 @@ Failed (HANDOFF "Report for each PR").
   with Tink's vectors; I5c the Darwin transport; after the owner's answers, I5d the Keychain store, I5e encrypted
   files and I5f the app lock with LocalAuthentication (Q6).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes).
-- **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML.
+- **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts).
 - **I8** Onboarding: welcome, sign-in, two-step, set-up, refusals, update required, demo picker.
   Before the first modal screen holding a pupil's data, the cover (D-321) must reach presentations too: a sheet,
   full-screen cover, popover or alert sits above the root's overlay (#259 review Z3), so cover at the window level or
@@ -324,7 +324,8 @@ Failed (HANDOFF "Report for each PR").
 13. **Network calls:** no new call by the app; it calls the same platform routes. The system itself fetches
     `apple-app-site-association` from `starucation.com` for Universal Links (**Unverified**). Any refused host met during the Mac work
     is listed here, not added by a session.
-14. **Fonts in the iOS app:** bundling the three OFL fonts in `iosApp/` means changing `fonts.yml` and
-    `scripts/fonts/` (today they write only `androidApp/src/main/assets/fonts`), a workflow change.
+14. **Fonts in the iOS app:** answered without a workflow change (D-340): the Xcode project copies the three OFL
+    fonts and their licences from `androidApp/src/main/assets/`, the one copy `fonts.yml` writes, so neither `fonts.yml`
+    nor `scripts/fonts/` changes.
 15. **Further build files:** `PrivacyInfo.xcprivacy`, the entitlements file, and a Data Protection entitlement if
     file protection complete needs one (**Unverified**).
