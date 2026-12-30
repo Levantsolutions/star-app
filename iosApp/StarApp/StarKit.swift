@@ -480,11 +480,12 @@ struct StarListRow: View {
     var friendly = false
     var onTap: (() -> Void)? = nil
 
-    /// Explicit, so the screens' files can build a row (the memberwise labels are the kit's file's alone, D-341).
-    init(title: String, detail: String = "", eyebrow: String = "", friendly: Bool = false, onTap: (() -> Void)? = nil) {
-        self.title = title
-        self.detail = detail
-        self.eyebrow = eyebrow
+    /// Explicit, so the screens' files can build a row; its labels are no member's name, so the memberwise labels stay
+    /// the kit file's alone (D-341, the I9b1 review's M4).
+    init(heading: String, note: String = "", above: String = "", friendly: Bool = false, onTap: (() -> Void)? = nil) {
+        self.title = heading
+        self.detail = note
+        self.eyebrow = above
         self.friendly = friendly
         self.onTap = onTap
     }

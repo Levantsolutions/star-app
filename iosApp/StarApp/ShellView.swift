@@ -18,7 +18,9 @@ struct ShellView: View {
         let amount: StarTextStyle = StarType.style(StarTextRole.titleMedium, friendly: false, arabic: false)
         if held.screen == ScreenKind.demoPicker {
             // I9b1 (D-346): the demo picker; the demo itself and the other screens keep the wordmark until I9b2 and I8b.
+            // One picker per step: the reset notice is the step's own, as Android keys it to the school (Demo.kt:66).
             StarDemoPicker(app: held.app, chosenSchool: held.pickerSchool)
+                .id(held.pickerSchool ?? "")
         } else {
             ShellWordmark(colors: colors, wordmark: wordmark, amount: amount, sample: sample)
         }
@@ -34,11 +36,11 @@ struct ShellWordmark: View {
 
     var body: some View {
         let paint: StarColorSet = colors
-        let title: StarTextStyle = wordmark
+        let mark: StarTextStyle = wordmark
         let figure: StarTextStyle = amount
         VStack(spacing: StarSpace.lg) {
             Text(verbatim: "STARUCATION")
-                .font(title.starFont)
+                .font(mark.starFont)
                 .foregroundColor(paint.ink)
             Text(verbatim: sample)
                 .font(figure.starFont)

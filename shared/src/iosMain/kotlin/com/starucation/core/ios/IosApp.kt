@@ -61,8 +61,12 @@ class IosApp(
 
     fun demoSchool(schoolId: String): DemoSchoolRow? = if (model.demoEnabled) model.demoDataset().pickerSchool(schoolId) else null
 
-    /** Each screen the model moves to, on the main thread, until the returned [Watch] is cancelled. */
-    fun watchScreen(onEach: (ScreenKind) -> Unit): Watch = watch(model.screen) { onEach(it.kind()) }
+    /**
+     * Each screen the model moves to, on the main thread, until the returned [Watch] is cancelled: its kind, and the
+     * demo picker's school (a role step) from the same screen value, so the two never disagree (I9b1 review L2).
+     */
+    fun watchScreen(onEach: (ScreenKind, String?) -> Unit): Watch =
+        watch(model.screen) { onEach(it.kind(), (it as? Screen.DemoPicker)?.schoolId) }
 
     /** Read and written on the main thread only. */
     private var windowEnded = false

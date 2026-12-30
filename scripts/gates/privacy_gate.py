@@ -1459,7 +1459,31 @@ SWIFT_COUNT_CALL = "String(format: pattern, locale: digits, tally)"
 # verbatim literal fails, a count included (`Text(verbatim: "\(n) new")`); a count goes through StarCounts, words
 # through the catalogue, and `verbatim:` takes a literal's fixed text or a value whole. Read on the code with the
 # strings' text blanked, so any literal (multi-line, raw, escaped) reads the same.
-SWIFT_VERBATIM_VALUE = re.compile(r"(?<![\w$])verbatim\s*:\s*#*\"(?:\"\")?[^\"]*?\\#*\(")
+SWIFT_VERBATIM_LABEL = re.compile(r"(?<![\w$])verbatim\s*:")
+SWIFT_INTERPOLATION = re.compile(r"\\#*\(")
+
+
+def swift_verbatim_values(plain: str) -> list:
+    """The positions of each `verbatim:` argument (in [plain]: strings' text blanked, delimiters and interpolations
+    kept) that holds an interpolation anywhere in it, to its own top-level `,` or the call's `)` (the I9b1 review's
+    M3: `"a" + "\\(n)"`, a ternary, parentheses, `String("\\(n)")` and a cast all hold one)."""
+    out = []
+    for m in SWIFT_VERBATIM_LABEL.finditer(plain):
+        depth, j = 0, m.end()
+        while j < len(plain):
+            c = plain[j]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == "," and depth == 0:
+                break
+            j += 1
+        if SWIFT_INTERPOLATION.search(plain, m.end(), j):
+            out.append(m.start())
+    return out
 
 
 # D-346 (I9b1, the liaison's G8 terms): the app's one reader of the wording catalogue, StarWords.swift, reads a key's
@@ -1470,6 +1494,22 @@ SWIFT_WORDS_LOOKUPS = (
     "folder.flatMap { place in Bundle(path: place) }?.localizedString(forKey: key.rawValue, value: nil, table: nil)",
     'Bundle.main.path(forResource: tongue, ofType: "lproj")',
     "Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)",
+)
+# The I9b1 review's L1: the forms are excused only inside these two functions, exactly as written, so what feeds them
+# (the language's code from the closed enum, the table's folder from the one look-up) cannot be changed around them.
+SWIFT_WORDS_BLOCK = (
+    "    static func inLanguage(_ key: StarWordKey, _ pick: StarLanguage) -> String? {\n"
+    "        let tongue: String = pick.rawValue\n"
+    f"        let folder: String? = {SWIFT_WORDS_LOOKUPS[1]}\n"
+    f"        let found: String? = {SWIFT_WORDS_LOOKUPS[0]}\n"
+    "        return answer(found, key.rawValue)\n"
+    "    }\n"
+    "\n"
+    "    /// The words in the app's own language, or nil.\n"
+    "    static func own(_ key: StarWordKey) -> String? {\n"
+    f"        let found: String = {SWIFT_WORDS_LOOKUPS[2]}\n"
+    "        return answer(found, key.rawValue)\n"
+    "    }\n"
 )
 
 
@@ -1484,10 +1524,12 @@ def swift_app_view(r: str, source: str) -> str:
     form, as written."""
     if r == SWIFT_PRIVATE_MENU_FILE and source.count(SWIFT_PRIVATE_MENU) == 1:
         return source.replace(SWIFT_PRIVATE_MENU, _blanked(SWIFT_PRIVATE_MENU))
-    if r == SWIFT_WORDS_FILE and all(source.count(form) == 1 for form in SWIFT_WORDS_LOOKUPS):
+    if r == SWIFT_WORDS_FILE and source.count(SWIFT_WORDS_BLOCK) == 1 and all(
+            source.count(form) == 1 for form in SWIFT_WORDS_LOOKUPS):
+        block = SWIFT_WORDS_BLOCK
         for form in SWIFT_WORDS_LOOKUPS:
-            source = source.replace(form, _blanked(form))
-        return source
+            block = block.replace(form, _blanked(form))
+        return source.replace(SWIFT_WORDS_BLOCK, block)
     if r == SWIFT_COUNT_FILE and source.count(SWIFT_COUNT_LOOKUP) == 1:
         return source.replace(SWIFT_COUNT_LOOKUP, _blanked(SWIFT_COUNT_LOOKUP))
     if r != SWIFT_FONT_FILE:
@@ -1597,18 +1639,17 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarWords": frozenset({"answer", "inLanguage", "own", "phrase", "settle",}),
 }
 SWIFT_APP_LOCALS = frozenset({
-    "accent", "after", "amount", "app", "appWords", "arabic", "asked", "at", "axis", "before", "bytes", "caret",
-    "chosen", "chosenSchool", "closed", "closer", "code", "colors", "configuration", "content", "context", "core",
-    "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong", "described", "detail", "digits",
-    "editMenuForCharactersIn", "entry", "extra", "eyebrow", "face", "family", "field", "figure", "file", "files",
-    "folder", "found", "friendly", "heading", "heft", "held", "here", "hex", "ink", "isDark", "keeper", "kept",
-    "key", "kind", "known", "letters", "lilac", "line", "look", "made", "make", "marked", "message", "middle",
-    "mint", "n", "next", "now", "offered", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern",
-    "pick", "picked", "place", "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows",
-    "scalar", "scheme", "school", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky",
-    "soft", "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions", "tally", "theme",
-    "tick", "title", "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "who", "wordmark",
-    "words",
+    "above", "accent", "after", "amount", "app", "appWords", "arabic", "asked", "at", "axis", "before", "bytes",
+    "caret", "chosen", "chosenSchool", "closed", "closer", "code", "colors", "configuration", "content", "context",
+    "core", "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong", "described", "digits",
+    "editMenuForCharactersIn", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder",
+    "found", "friendly", "heading", "heft", "held", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind",
+    "known", "letters", "lilac", "line", "look", "made", "make", "mark", "marked", "message", "middle", "mint", "n",
+    "next", "note", "now", "offered", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "pick",
+    "picked", "place", "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar",
+    "scheme", "school", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft",
+    "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions", "tally", "theme", "tick",
+    "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "who", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2037,8 +2078,8 @@ def swift_problems(r: str, source: str) -> list:
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a count or plural formatted outside StarCounts ({m.group(1) or m.group(2)}): the "
                        f"one helper gives the language's plural form with Western digits (D-050, D-344)")
-        for m in SWIFT_VERBATIM_VALUE.finditer(plain):
-            line = plain.count("\n", 0, m.start()) + 1
+        for at in swift_verbatim_values(plain):
+            line = plain.count("\n", 0, at) + 1
             out.append(f"{r}:{line}: a value interpolated into verbatim text, which skips a count's plural form: a count "
                        f"goes through StarCounts, words through the catalogue (D-344, D-346)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read

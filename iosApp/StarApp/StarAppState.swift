@@ -26,9 +26,9 @@ final class StarAppState: ObservableObject {
         screen = made.screenKind()
         pickerSchool = made.pickerSchoolId()
         // Weakly, so the state can go with its window; the watch runs on the main queue.
-        closer.watch = made.watchScreen { [weak self] next in
+        closer.watch = made.watchScreen { [weak self] next, school in
             self?.screen = next
-            self?.pickerSchool = made.pickerSchoolId()
+            self?.pickerSchool = school
         }
     }
 

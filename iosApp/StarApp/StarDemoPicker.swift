@@ -1,7 +1,8 @@
 import StarCore
 import SwiftUI
 
-/// "Explore a demo school" (I9b1, D-346): Android's `DemoPickerContent` (Demo.kt:62-90). The school list, or the role
+/// "Explore a demo school" (I9b1, D-346): Android's `DemoPickerContent` (Demo.kt:62-90), in the family face as Android's
+/// picker is (no role yet, MainActivity.kt:374-390). The school list, or the role
 /// step of one school: every role with its demo persona, and Reset demo. The school list is in the app's language;
 /// the role step is in the school's (D-107, Android's `InLanguage`), laid out in that language's direction with its
 /// font. Demo data only: no email, password, profile or account screen (owner decision).
@@ -42,12 +43,12 @@ struct StarDemoPickerPage: View {
 
     var body: some View {
         let core: IosApp = app
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         ScrollView {
             VStack(alignment: .leading, spacing: StarSpace.lg) {
-                StarQuietButton(words: StarWords.phrase(StarWordKey.cdBack, shown: words)) {
+                StarQuietButton(words: StarWords.phrase(StarWordKey.cdBack, shown: words), friendly: true) {
                     if chosenSchool == nil {
                         core.model.endDemo()
                     } else {
@@ -58,12 +59,12 @@ struct StarDemoPickerPage: View {
                                                  shown: words),
                          which: StarTextRole.headlineSmall, paint: colors.ink, look: look)
                     .accessibilityAddTraits(.isHeader)
-                StarNotice(words: StarWords.phrase(StarWordKey.demoIntro, shown: words), tone: StarTone.info)
+                StarNotice(words: StarWords.phrase(StarWordKey.demoIntro, shown: words), tone: StarTone.info, friendly: true)
                 if let picked = chosenSchool {
                     StarDemoRoleStep(app: core, chosenSchool: picked, shown: words, wasReset: $wasReset)
                 } else {
                     ForEach(core.demoSchools(), id: \.id) { school in
-                        StarListRow(title: school.name, eyebrow: StarWords.phrase(StarWordKey.demoBadge, shown: words)) {
+                        StarListRow(heading: school.name, above: StarWords.phrase(StarWordKey.demoBadge, shown: words), friendly: true) {
                             core.model.openDemo(schoolId: school.id)
                         }
                     }
@@ -72,6 +73,8 @@ struct StarDemoPickerPage: View {
             .padding(.horizontal, 20)
             .padding(.top, StarSpace.lg)
             .padding(.bottom, StarSpace.xl)
+            .frame(maxWidth: 640)  // Android's readable width (FormScreen, D-159), centred on a wide screen
+            .frame(maxWidth: .infinity)
         }
         .background(colors.canvas.ignoresSafeArea())
     }
@@ -88,7 +91,7 @@ struct StarDemoRoleStep: View {
 
     var body: some View {
         let core: IosApp = app
-        let look: StarLook = StarLook.reading(scheme, region, friendly: false)
+        let look: StarLook = StarLook.reading(scheme, region, friendly: true)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
         if let school = core.demoSchool(schoolId: chosenSchool) {
@@ -97,15 +100,15 @@ struct StarDemoRoleStep: View {
         }
         ForEach(core.demoRoles(schoolId: chosenSchool), id: \.personaId) { row in
             if let key = StarDemoRoleStep.roleKey(row.role) {
-                StarListRow(title: StarWords.phrase(key, shown: words), detail: row.name) {
+                StarListRow(heading: StarWords.phrase(key, shown: words), note: row.name, friendly: true) {
                     core.model.startDemo(personaId: row.personaId)
                 }
             }
         }
         if wasReset {
-            StarNotice(words: StarWords.phrase(StarWordKey.demoResetDone, shown: words), tone: StarTone.success)
+            StarNotice(words: StarWords.phrase(StarWordKey.demoResetDone, shown: words), tone: StarTone.success, friendly: true)
         }
-        StarQuietButton(words: StarWords.phrase(StarWordKey.demoReset, shown: words)) {
+        StarQuietButton(words: StarWords.phrase(StarWordKey.demoReset, shown: words), friendly: true) {
             core.model.resetDemoProgress()
             wasReset = true
         }
@@ -127,7 +130,7 @@ struct StarDemoRoleStep: View {
 }
 
 /// A part of the app shown in another language than the app's (Android's `InLanguage`, Language.kt:85-100): its
-/// locale, so the type scale takes that language's face (Arabic's, StarLook), and its direction (Arabic right to
+/// locale with Western digits (Android's `withLatinDigits`), so the type scale takes that language's face (Arabic's, StarLook), and its direction (Arabic right to
 /// left). Nil leaves the app's own.
 struct StarShownLanguage: ViewModifier {
     let shown: StarLanguage?
@@ -135,7 +138,7 @@ struct StarShownLanguage: ViewModifier {
     func body(content: Content) -> some View {
         if let spoken = shown {
             content
-                .environment(\.locale, Locale(identifier: spoken.rawValue))
+                .environment(\.locale, Locale(identifier: spoken.rawValue + "@numbers=latn"))
                 .environment(\.layoutDirection, spoken == StarLanguage.arabic ? .rightToLeft : .leftToRight)
         } else {
             content

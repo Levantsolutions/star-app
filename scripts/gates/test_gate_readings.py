@@ -5921,7 +5921,7 @@ class D345AppModelTest(unittest.TestCase):
     def test_a_weak_self_reaches_only_its_own_types_members(self):
         r = "iosApp/StarApp/StarAppState.swift"
         state = common.read_text(common.ROOT / r)
-        self.assertIn("[weak self] next in\n            self?.screen = next", state)
+        self.assertIn("[weak self] next, school in\n            self?.screen = next", state)
         self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state))
         self.assertEqual([], privacy_gate.swift_allowlist_problems(r, state.replace("self?.screen = next", "_ = self?.app")))
         # In another type, a weak self reaches that type's members only: ShellView has no `screen`.
@@ -6058,11 +6058,15 @@ class D346ShellViewsTest(unittest.TestCase):
     def test_a_value_interpolated_into_verbatim_text_fails(self):
         for body in ('Text(verbatim: "\\(n)")', 'Text(verbatim: "\\(n) new")', 'Text(verbatim: "New: \\(n)")',
                      'Text(verbatim:"\\(n)")', 'Text(verbatim: #"\\#(n) new"#)',
+                     # the I9b1 review's M3: the interpolation later in the argument
+                     'Text(verbatim: "a" + "\\(n)")', 'Text(verbatim: true ? "\\(n)" : "")', 'Text(verbatim: ("\\(n)"))',
+                     'Text(verbatim: String("\\(n)"))', 'Text(verbatim: "x" as String + "\\(n)")',
                      'Text(verbatim: """\n            \\(n) new\n            """)', 'Text(verbatim: "\\"x\\" \\(n)")'):
             with self.subTest(body=body):
                 self.assertTrue(self._count_findings(body))
         for body in ('Text(verbatim: "STARUCATION")', "Text(verbatim: sample)", 'Text(verbatim: #"\\(n)"#)',
-                     'Text(verbatim: "C:\\\\(n)")', 'Text(verbatim: "a") + Text(verbatim: "b")'):
+                     'Text(verbatim: "C:\\\\(n)")', 'Text(verbatim: "a") + Text(verbatim: "b")',
+                     'Text(verbatim: "a").accessibilityLabel(Text(verbatim: "b"))', 'Text(verbatim: sample, other: "\\(n)")'):
             with self.subTest(body=body):
                 self.assertEqual([], self._count_findings(body))
         # The app's own Swift passes as it stands.
@@ -6088,6 +6092,7 @@ class D346WordsTest(unittest.TestCase):
         self.assertEqual([], self._found(r, self.WORDS))
         for form in privacy_gate.SWIFT_WORDS_LOOKUPS:
             self.assertEqual(1, self.WORDS.count(form), form)
+        self.assertEqual(1, self.WORDS.count(privacy_gate.SWIFT_WORDS_BLOCK))
 
     def test_another_look_up_or_a_second_copy_fails(self):
         r = privacy_gate.SWIFT_WORDS_FILE
@@ -6102,6 +6107,11 @@ class D346WordsTest(unittest.TestCase):
                                                 'forKey: key.rawValue, value: nil, table: "Other")\n        return answer(found, key.rawValue)\n    }\n\n', 1),
             "a key from text": self.WORDS.replace("Bundle.main.localizedString(forKey: key.rawValue,",
                                                   'Bundle.main.localizedString(forKey: "x" + key.rawValue,', 1),
+            # the I9b1 review's L1: what feeds the forms changed around them
+            "a code from text": self.WORDS.replace("let tongue: String = pick.rawValue", 'let tongue: String = "../../tmp/x"', 1),
+            "a folder from text": self.WORDS.replace("        return answer(found, key.rawValue)\n    }\n\n",
+                                                     "        return answer(found, key.rawValue)\n    }\n\n", 1).replace(
+                "        let found: String? = folder.flatMap", "        let known: String? = folder\n        let found: String? = folder.flatMap", 1),
         }
         for name, text in cases.items():
             with self.subTest(name=name):
@@ -6117,6 +6127,22 @@ class D346WordsTest(unittest.TestCase):
         second = cases["a second look-up"]
         self.assertIn(lookup, "\n".join(privacy_gate.swift_problems(r, second)))
         self.assertNotIn(lookup, "\n".join(privacy_gate.swift_problems(r, self.WORDS)))
+
+    def test_memberwise_labels_stay_their_files(self):
+        # The I9b1 review's M4: the row's explicit init takes labels no member is named, so another file still cannot
+        # build a kit type by its stored properties' names.
+        shell = "iosApp/StarApp/ShellView.swift"
+        view = common.read_text(common.ROOT / shell)
+        for body in ('StarEmptyState(title: "x", detail: "y")', 'StarListRow(title: "x")', 'StarListRow(heading: "x", eyebrow: "y")',
+                     'StarConfirm(title: "x", shown: .constant(false), cancelWords: "a", actionWords: "b", removes: false, onAction: {})'):
+            with self.subTest(body=body):
+                planted = view.replace("        let held: StarAppState = state\n",
+                                       "        let held: StarAppState = state\n        let probe = " + body + "\n", 1)
+                self.assertNotEqual(view, planted)
+                self.assertTrue([p for p in privacy_gate.swift_allowlist_problems(shell, planted) if "closed list" in p], body)
+        ok = view.replace("        let held: StarAppState = state\n",
+                          '        let held: StarAppState = state\n        let probe = StarListRow(heading: "x", note: "y", above: "z")\n', 1)
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(shell, ok) if "closed list" in p and "probe" not in p])
 
     def test_the_language_is_a_closed_enum_by_a_switch(self):
         cases = re.findall(r'^    case (\w+) = "(\w+)"$', self.WORDS.split("enum StarWordKey")[0], re.M)
