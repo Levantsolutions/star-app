@@ -112,6 +112,13 @@ SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$]
                            # an unapplied FileHandle initializer (`let mk: (Int32) -> FileHandle = FileHandle.init`)
                            r"\bFileHandle\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|"
                            r"/dev/(?:fd/|tty|stderr|stdout|console))")
+# D-318: Swift's open end (D-316), closed for files and run-time look-up: the app's Swift does no file I/O, keeps
+# nothing by key and finds nothing by name until a decision (I5) gives its platform I/O one reviewed file. A path
+# built at run time then reaches no API that writes it.
+SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|OutputStream|InputStream|fopen|fileURLWithPath|"
+                      r"contentsOfFile|toFile|atomically|createFile|objc_\w+|class_\w+|method_\w+|sel_\w+|"
+                      r"NSStringFromClass|Selector|unsafeBitCast|forKey|forKeyPath|setValue|UserDefaults)(?![\w$])|"
+                      r"(?<![\w.$])(open)\s*\(|(#selector)\b")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1064,9 +1071,21 @@ ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "Fun
                                   "UNUSED_VARIABLE"})
 SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
 # `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
-EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:(?:private|internal|public|protected|inline|override|suspend|actual|"
-                      r"expect|final|open|abstract|operator|infix|tailrec|data|inner|value|annotation|enum|sealed)\s+)*"
+EXTERNAL_MODIFIERS = (r"(?:private|internal|public|protected|inline|override|suspend|actual|expect|final|open|abstract|"
+                      r"operator|infix|tailrec|data|inner|value|annotation|enum|sealed)")
+EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:" + EXTERNAL_MODIFIERS + r"\s+)*"
                       r"(?:fun|val|var|class|interface|object|constructor|get|set)\b")
+
+
+# D-318 (G2): where tracked Kotlin may stand: a module's src/, a build script at the root or a module's root, and the two
+# local test-runner files (scripts/local-core, docs/RUNBOOK.md), which never ship. Anywhere else fails closed.
+KOTLIN_TOOLING = frozenset({"scripts/local-core/TestRunner.kt", "scripts/local-core/kotlin-test-shim.kt"})
+
+
+def kotlin_place_ok(r: str, modules) -> bool:
+    if r in KOTLIN_TOOLING or r.endswith(".gradle.kts"):  # a build script, read by the build-file rules
+        return True
+    return any(r.startswith(m + "/src/") and r.endswith(".kt") or r == m + "/build.gradle.kts" for m in modules)
 
 
 def suppression_problems(r: str, code: str, plain: str) -> list:
@@ -1094,6 +1113,13 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
             if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
                 out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
     for m in EXTERNAL.finditer(plain):
+        # D-318 (G1): a modifier only where a declaration can start: at a line's start, after `{`, `}`, `;` or an
+        # annotation's `)`, after an annotation or another modifier; never after `=`, `(`, `.` or an operator, where
+        # `external` is a name and the declaration after it is the next line's.
+        before = plain[plain.rfind("\n", 0, m.start()) + 1:m.start()].rstrip()
+        if not (before == "" or before[-1] in "{};)" or re.search(r"@[\w.]+\s*$", before)
+                or re.search(r"(?<![\w.$])" + EXTERNAL_MODIFIERS + r"$", before)):
+            continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
     return out
@@ -1135,6 +1161,12 @@ def swift_problems(r: str, source: str) -> list:
         for m in SWIFT_LOGGING.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: logging in app code: {(m.group(1) or m.group(2)).strip()} (no logs, so no pupil data in logs; D-316)")
+    if not r.startswith(SWIFT_TESTS):
+        for m in SWIFT_IO.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            name = next(g for g in m.groups() if g)
+            out.append(f"{r}:{line}: file I/O, storage by key or a look-up by name in app code: {name}; it waits for I5's "
+                       f"decision (D-318)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
@@ -1279,6 +1311,9 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if path.suffix.lower() in (".kt", ".kts") and not kotlin_place_ok(r, modules):
+            problems.append(f"{r}: Kotlin outside a module's src/ and the build scripts, which no gate reads as app code; it "
+                            f"compiles only if a build script adds the folder (D-318, G2)")
         if UNREAD_CODE.search(r) or path.suffix.lower() == ".swift" and (path.suffix != ".swift" or not r.startswith("iosApp/")) \
                 or path.suffix.lower() == ".java" and shipped_source(r, modules):
             problems.append(f"{r}: code no gate reads (Objective-C, C, C++, assembly, Metal, JavaScript, TypeScript, Swift "
