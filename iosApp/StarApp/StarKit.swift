@@ -32,7 +32,7 @@ struct StarLook {
 }
 
 /// Text in one role of the type scale, with Android's letter spacing and line height (the gap the font's own line
-/// leaves to Android's line height is added between lines).
+/// leaves to Android's line height is added between lines, and grows with Dynamic Type).
 struct StarText: View {
     let words: String
     let which: StarTextRole
@@ -42,6 +42,8 @@ struct StarText: View {
     var ownDirection = false
     @Environment(\.layoutDirection) var layout
     @Environment(\.multilineTextAlignment) var aligned
+    /// 1 at the default text size, growing with Dynamic Type, so the gap between lines grows with the text (R2 on #262).
+    @ScaledMetric var scale: CGFloat = 1
 
     var body: some View {
         let here: StarLook = look
@@ -51,7 +53,7 @@ struct StarText: View {
         Text(shown)
             .font(style.starFont)
             .tracking(style.letterSpacing)
-            .lineSpacing(max(0, style.rowHeight - (UIFont(name: style.fontName, size: style.pointSize)?.lineHeight ?? style.pointSize)))
+            .lineSpacing(max(0, style.rowHeight - StarFonts.naturalLine(style.fontName, points: style.pointSize)) * scale)
             .foregroundColor(paint)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(ownDirection ? .leading : aligned)  // a centred label stays centred

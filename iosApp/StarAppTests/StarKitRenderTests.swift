@@ -169,6 +169,15 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertEqual("note", kept)
     }
 
+    /// I7c (D-342, R2 on #262): a face's own line height is read once and kept; the same face and size give the same
+    /// height, and the face's is a real one (the fonts are registered on first use).
+    func testAFacesLineHeightIsReadOnceAndKept() {
+        let first = StarFonts.naturalLine(StarFonts.familyName, points: 16)
+        XCTAssertGreaterThan(first, 16)
+        XCTAssertEqual(first, StarFonts.naturalLine(StarFonts.familyName, points: 16))
+        XCTAssertNotEqual(first, StarFonts.naturalLine(StarFonts.familyName, points: 24))
+    }
+
     func testTextGrowsWithDynamicType() throws {
         let row = StarListRow(title: "Maths homework", detail: "3 questions", onTap: {})
         XCTAssertGreaterThan(try height(row, size: .accessibility3), try height(row) + 20)
