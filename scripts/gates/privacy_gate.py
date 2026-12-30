@@ -141,7 +141,7 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"NSPredicate|NSSortDescriptor|NSProtocolFromString|execv|execve|execvp|execvP|execl|execlp|execle|fexecve|UIImageWriteToSavedPhotosAlbum|"
                       r"UIDocumentPickerViewController|UIDocumentInteractionController|UIPrintInteractionController|"
                       r"draggable|URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|CFSocket\w*|"
-                      r"CFHTTPMessage\w*)(?![\w$])|(?<![\w$.])(socket|connect|connectx|send|sendfile|recv|bind|listen|accept)(?![\w$])|\b(?:Darwin|Glibc|Foundation)\s*\.\s*(socket|connect|send|recv|bind|listen|accept|sendto|sendmsg|recvfrom|recvmsg|getaddrinfo|gethostbyname\w*|res_query)\b|(?<![\w$])(Link)\b|\b(AttributedString|NSAttributedString)\s*\(\s*(markdown)\b|\.\s*(link)\b|(?<![\w$])(LinkAttribute|LocalizedStringKey)(?![\w$])|\b(Text)\s*\(\s*\.\s*init\b|\b(AttributedString|NSAttributedString)\s*\(\s*(localized)|\b(NSAttributedString|NSMutableAttributedString|AttributedString|NSData|Data)\s*\(\s*url\b|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
+                      r"CFHTTPMessage\w*)(?![\w$])|(?<![\w$.])(socket|connect|connectx|send|sendfile|recv|bind|listen|accept)(?![\w$])|\b(?:Darwin|Glibc|Foundation)\s*\.\s*(socket|connect|send|recv|bind|listen|accept|sendto|sendmsg|recvfrom|recvmsg|getaddrinfo|gethostbyname\w*|res_query)\b|(?<![\w$])(Link)\b|\b(AttributedString|NSAttributedString)\s*\(\s*(markdown)\b|\.\s*(link)\b|(?<![\w$])(LinkAttribute|LocalizedStringKey|LocalizedStringResource|tableName)(?![\w$])|\b(Text)\s*\(\s*\.\s*init\b|\b(AttributedString|NSAttributedString)\s*\(\s*(localized)|\b(NSAttributedString|NSMutableAttributedString|AttributedString|NSData|Data)\s*\(\s*url\b|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
                       # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
                       r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
                       r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
@@ -152,7 +152,7 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
                       r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
 SWIFT_LINK_TEXT = re.compile(r"\]\(|<[A-Za-z][\w+.-]*:")
-SWIFT_ESCAPE = re.compile(r"\\u\{0*([0-9A-Fa-f]{1,6})\}")
+SWIFT_ESCAPE = re.compile(r"\\#*u\{0*([0-9A-Fa-f]{1,6})\}")  # a raw string's `\#u{...}` too (re-verify at 696ae5fd)
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
 SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
@@ -1216,11 +1216,11 @@ def swift_problems(r: str, source: str) -> list:
         # link's characters decoded (the re-verify at 5c2c0a82).
         strings = SWIFT_ESCAPE.sub(lambda e: chr(int(e.group(1), 16)) if int(e.group(1), 16) in (0x28, 0x29, 0x3A, 0x3C, 0x5B, 0x5D)
                                    else e.group(0), swift_string_text(source, joined=True))
-        # A multi-line literal's backslash-newline joins its lines (`[a]\` then `(url)`): read joined, the newline moved
-        # to the line's end so the lines after keep their numbers.
-        strings = re.sub(r"\\[ \t]*\n([^\n]*)", lambda c: c.group(1) + "\n", strings)
+        # A multi-line literal's backslash-newline joins its lines (`[a]\` then `(url)`), a raw one's `\#` too.
+        # Every continuation is taken out, so any number in a row joins; a line after one is reported a line or so early.
+        strings = re.sub(r"\\#*[ \t]*\n", "", strings)
         # An escape the reader cannot decode fails, closed (a `\u{` that is not 1 to 8 hex digits and `}`).
-        for m in re.finditer(r"\\u(?!\{[0-9A-Fa-f]{1,8}\})", strings):
+        for m in re.finditer(r"\\#*u(?!\{[0-9A-Fa-f]{1,8}\})", strings):
             line = strings.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: a string escape the gate cannot read, so it cannot see past it (D-318)")
         for m in SWIFT_LINK_TEXT.finditer(strings):
@@ -1371,6 +1371,11 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if r.startswith("iosApp/") and path.suffix == ".strings":  # D-318: the app's strings files carry no link either
+            text = text_of(path, problems, unreadable)
+            for m in SWIFT_LINK_TEXT.finditer(text):
+                problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: a link in the app's strings, which a tap "
+                                f"opens: {m.group(0)!r} (D-318)")
         if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
             problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
                             f"for a decision that gives it rules (D-318)")

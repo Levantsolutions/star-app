@@ -4071,3 +4071,21 @@ class D318LiaisonP1Test(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f(u: String, s: String) {{\n{body}\n}}\n"))
         self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", 'import SwiftUI\nfunc f() { Text("caf\\u{E9}") }\n'))
+
+
+class D318ReviewQ1Test(unittest.TestCase):
+    """D-318, the re-verify at 696ae5fd (Q1): a raw string's escape, two continuations in a row, the app's strings
+    files and a table lookup, LocalizedStringResource; Q2's `verbatim:` fails closed."""
+
+    def test_the_q1_routes_fail(self):
+        for body in ('Text(#"[a]\\#u{28}https://x)"#)', 'let m = """\n[a]\\\n\\\n(https://x)\n"""',
+                     'Text("CFBundleDisplayName", tableName: "InfoPlist")', 'let r = LocalizedStringResource("k")',
+                     'Text(#"a \\#u{zz} b"#)'):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{\n{body}\n}}\n"))
+        self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", 'import SwiftUI\nfunc f() { Text(verbatim: "[a](https://x)") }\n'))  # Q2, closed
+        code, out = run_main(privacy_gate, {"iosApp/StarApp/en.lproj/InfoPlist.strings": '"CFBundleDisplayName" = "[a](https://x)";\n'})
+        self.assertEqual(1, code, out)
+        self.assertIn("a link in the app's strings", out)
+        real = common.read_text(common.ROOT / "iosApp/StarApp/en.lproj/InfoPlist.strings")
+        self.assertEqual([], list(privacy_gate.SWIFT_LINK_TEXT.finditer(real)))
