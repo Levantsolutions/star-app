@@ -3076,7 +3076,8 @@ class D316Round2Test(unittest.TestCase):
                "STDERR_FILENO", "STDOUT_FILENO", "dlsym", "dlopen", "CFBundleGetFunctionPointerForName", "NSFileHandle",
                "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
                "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
-               "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException")
+               "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException",
+               "GCUnsafeCall", "SymbolName", "INVISIBLE_REFERENCE")
     IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
     APP = "iosApp/StarApp/X.swift"
 
@@ -3383,3 +3384,20 @@ class D316Reverify5Test(unittest.TestCase):
         src = ("package com.starucation.app\nimport kotlin.math.max\nimport com.starucation.core .state.Load\n"
                "fun f(a: Int, b: Int) = max(a, b) .let { it + 1 }\nval logs = listOf(1) .map { it }\n")
         self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if "log" in p])
+
+
+class D316PrReviewTest(unittest.TestCase):
+    """D-316, the PR review (F1): a C symbol bound by a string through kotlin.native.internal fails both gates."""
+
+    def test_a_c_symbol_bound_by_a_string_fails_kotlin(self):
+        import child_safety_gate
+        for src in ('@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER", "OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'
+                    '@kotlin.native.internal.GCUnsafeCall("getpid") external fun pid(): Int\n',
+                    'package com.starucation.core\nimport kotlin.native.internal.GCUnsafeCall as G\n@G("NS" + "Log") external fun s(): Int\n',
+                    'package com.starucation.core\nimport kotlin.native.internal.*\n',
+                    "package com.starucation.core\n@kotlin . native . internal . GCUnsafeCall(N) external fun w(): Int\n"):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+                self.assertEqual(1, code, out)
+                code, out = run_main(child_safety_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+                self.assertEqual(1, code, out)
