@@ -1181,17 +1181,19 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
 
 
 # D-319 (I4c's first commit; the liaison's G8): the app's Swift (not its tests) names only what this closed list holds:
-# Swift's keywords and attributes, the SwiftUI, Foundation and StarCore names the app uses today, and the names the
+# Swift's reserved words and two attributes, the SwiftUI and StarCore names the app uses today, and the names the
 # app's own Swift declares. Any other name fails until a decision adds it with its review, so an API no denylist
 # names stays out. The denylists above stay beside it. A test pins the API list to what the app uses.
 SWIFT_KEYWORDS = frozenset("""
-    associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private
+    associatedtype class deinit enum extension fileprivate func import init inout internal let operator private
     precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default
     defer do else fallthrough for guard if in repeat return throw switch where while as false is nil self Self super
-    throws true try async await some any final lazy mutating nonmutating override required weak unowned convenience
-    dynamic get set willSet didSet
-""".split())
+    throws true try
+""".split())  # #257 (the denylist move): Swift's reserved words only; a contextual one (`open`, `get`, `some`, ...) can
+# name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
 SWIFT_ALLOWED_API = frozenset({
+    # Swift's contextual keywords the app uses
+    "some",
     # SwiftUI
     "App", "Scene", "WindowGroup", "View", "VStack", "Text", "verbatim", "font", "largeTitle", "bold", "title2",
     "environment", "layoutDirection", "leftToRight", "padding", "spacing",
@@ -1199,23 +1201,29 @@ SWIFT_ALLOWED_API = frozenset({
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
 SWIFT_ATTRIBUTES = frozenset({"main", "MainActor"})  # only as an attribute: @main, not Bundle.main or DispatchQueue.main
-SWIFT_DECLARED = re.compile(r"\b(?:struct|class|enum|protocol|actor|typealias|func|var|let|case)\s+(\w+)")
-SWIFT_NAME = re.compile(r"(?<![\w$#@])@?([A-Za-z_]\w*)")
+SWIFT_DIRECTIVES = frozenset()  # `#name`: a compiler directive, literal or macro (#selector, #if, #Preview); none yet
+SWIFT_DECLARED = re.compile(r"\b(?:struct|class|enum|protocol|actor|typealias|func|var|let|case)\s+`?(\w+)")
+SWIFT_NAME = re.compile(r"(?<!\w)([@#$]?)(`?)([A-Za-z_]\w*)")
 
 
 def swift_allowlist_problems(r: str, source: str, declared: set) -> list:
     """The app's Swift file [r]: every name in its code outside the closed list (D-319). [declared]: the names the
-    app's own Swift declares. Text takes only a literal, `verbatim:` or a name (a String value)."""
-    code = swift_code_text(source).replace("`", "")
+    app's own Swift declares. A `#name` is judged whole; a backtick name is a name, never a keyword; `$name` is the
+    name. Text takes only a literal, `verbatim:` or a name (a String value)."""
+    code = swift_code_text(source)
     out = []
     for m in SWIFT_NAME.finditer(code):
-        name = m.group(1)
-        if name in SWIFT_KEYWORDS or name in SWIFT_ALLOWED_API or name in declared or name in SWIFT_IMPORTS:  # imports: their rule
-            continue
-        if name in SWIFT_ATTRIBUTES and m.group(0).startswith("@"):
-            continue
-        line = code.count("\n", 0, m.start()) + 1
-        out.append(f"{r}:{line}: a Swift name outside the closed list: {name} (a decision adds it, D-319)")
+        sigil, tick, name = m.groups()
+        if sigil == "#":
+            ok = f"#{name}" in SWIFT_DIRECTIVES
+        elif sigil == "@" and name in SWIFT_ATTRIBUTES:
+            ok = True
+        else:
+            ok = (name in SWIFT_KEYWORDS and not tick) or name in SWIFT_ALLOWED_API or name in declared or name in SWIFT_IMPORTS  # imports: their rule
+        if not ok:
+            line = code.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
+    code = code.replace("`", "")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
         line = code.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: Text with something other than a literal, verbatim: or a String value (D-319)")

@@ -4110,10 +4110,13 @@ class D319SwiftAllowlistTest(unittest.TestCase):
         used = set()
         for r, s in app:
             self.assertEqual([], privacy_gate.swift_allowlist_problems(r, s, declared), r)
-            used |= {m.group(1) for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s).replace("`", ""))
-                     if not (m.group(1) in privacy_gate.SWIFT_ATTRIBUTES and m.group(0).startswith("@"))}
-        self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API),
-                         used - privacy_gate.SWIFT_KEYWORDS - declared - privacy_gate.SWIFT_IMPORTS)
+            for m in privacy_gate.SWIFT_NAME.finditer(palette_gate.swift_code_text(s)):
+                sigil, tick, name = m.groups()
+                self.assertNotEqual("#", sigil)
+                if not (sigil == "@" and name in privacy_gate.SWIFT_ATTRIBUTES or name in privacy_gate.SWIFT_KEYWORDS and not tick):
+                    used.add(name)
+        self.assertEqual(set(privacy_gate.SWIFT_ALLOWED_API), used - declared - privacy_gate.SWIFT_IMPORTS)
+        self.assertEqual(frozenset(), privacy_gate.SWIFT_DIRECTIVES)
 
     def test_a_name_outside_the_list_fails(self):
         for body, name in (("UIApplication.shared.canOpenURL(u)", "canOpenURL"),
@@ -4123,10 +4126,17 @@ class D319SwiftAllowlistTest(unittest.TestCase):
                            ("let n = ProcessInfo.processInfo.environment", "ProcessInfo"), ("let d = Date()", "Date"),
                            ('Text("x").onTapGesture { }', "onTapGesture"), ("UNUserNotificationCenter.current()", "current"),
                            ('Image(systemName: "x")', "Image"), ("let u = `URL`(string: s)", "URL"),
-                           ("@Environment(\\.openURL) var o", "openURL")):
+                           ("@Environment(\\.openURL) var o", "openURL"),
+                           # #257 (the denylist move): a directive or macro, a contextual keyword as a value, a
+                           # backticked keyword, a projected value
+                           ("let s = #selector(f)", "#selector"), ("let k = #keyPath(a.b)", "#keyPath"),
+                           ("#Preview { }", "#Preview"), ("#if DEBUG\nlet a = 1\n#endif", "#if"),
+                           ("let o = open", "open"), ("let g = get", "get"), ("x.`default`", "default"),
+                           ("let p = $FileManager", "$FileManager"), ("@objc func g() { }", "@objc"),
+                           ("@_silgen_name(\"x\") func g()", "@_silgen_name")):
             with self.subTest(body=body):
                 found = self.problems(f"import SwiftUI\nfunc f() {{ {body} }}\n")
-                self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ")
+                self.assertIn(f"a Swift name outside the closed list: {name} ", "\n".join(found) + " ", found)
 
     def test_strings_comments_and_own_names_are_no_api(self):
         self.assertEqual([], self.problems('import SwiftUI\nstruct Card: View {\n    let label = "FileManager"\n'
@@ -4167,3 +4177,13 @@ class D319SwiftAllowlistTest(unittest.TestCase):
             with self.subTest(value=value):
                 code, out = run_main(privacy_gate, {"iosApp/StarApp/en.lproj/InfoPlist.strings": f'"K" = "{value}";\n'})
                 self.assertNotIn("an escape in the app's strings", out)
+
+    def test_the_allowlist_admits_no_name_the_denylists_refuse(self):
+        # #257 (the denylist move): the allowlist is the rule for the app's names; the D-316 and D-318 denylists stay
+        # beside it as the names no decision may add, so a name on both fails here first.
+        names = set(privacy_gate.SWIFT_ALLOWED_API) | set(privacy_gate.SWIFT_KEYWORDS) | set(privacy_gate.SWIFT_ATTRIBUTES)
+        for name in sorted(names):
+            for rule in (privacy_gate.SWIFT_IO, privacy_gate.SWIFT_LOGGING, privacy_gate.SWIFT_BINDING):
+                with self.subTest(name=name, rule=rule.pattern[:30]):
+                    self.assertIsNone(rule.search(f" {name}(x) "))
+                    self.assertIsNone(rule.search(f" a.{name} "))
