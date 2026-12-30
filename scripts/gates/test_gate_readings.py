@@ -3907,7 +3907,17 @@ class D318PrReviewTest(unittest.TestCase):
                      'NSProtocolFromString("P")', "execv(p, a)", "UIImageWriteToSavedPhotosAlbum(i, nil, nil, nil)",
                      "UIDocumentPickerViewController(forExporting: [u])", "UIDocumentInteractionController(url: u)",
                      "UIPrintInteractionController.shared", "Text(s).draggable(s)", "URLSession.shared.dataTask(with: r).resume()",
-                     "var r = URLRequest(url: u)", "NWConnection(host: h, port: p, using: .tcp)"):
+                     "var r = URLRequest(url: u)", "NWConnection(host: h, port: p, using: .tcp)",
+                     # the liaison's families
+                     "unlinkat(fd, p, 0)", "mkdirat(fd, p, 0)", "linkat(a, p, b, q, 0)", "symlinkat(p, fd, q)", "fchmodat(fd, p, 0, 0)",
+                     "fchownat(fd, p, 0, 0, 0)", "faccessat(fd, p, 0, 0)", "fstatat(fd, p, &st, 0)", "readlinkat(fd, p, b, n)",
+                     "mkfifoat(fd, p, 0)", "utimensat(fd, p, t, 0)", "renameatx_np(a, p, b, q, 0)", "execve(p, a, e)", "execvp(p, a)",
+                     "execl(p, a)", "execlp(p, a)", "execle(p, a)", "fexecve(fd, a, e)", "Bundle(identifier: i)?.load()",
+                     "Bundle(for: C.self)", "try Bundle.main.loadAndReturnError()", "Bundle.main.load()",
+                     'NSPredicate(format: "x == %@", y).evaluate(with: o)', 'o.value(forKeyPath: "a.b")', "#keyPath(A.b)",
+                     'let a = NSUserActivity(activityType: "x")', "WKWebView().load(r)", "SFSafariViewController(url: u)",
+                     "ASWebAuthenticationSession(url: u, callbackURLScheme: nil) { _, _ in }",
+                     "CFStreamCreatePairWithSocketToHost(nil, h, p, &r, &w)", "CFNetworkCopySystemProxySettings()"):
             with self.subTest(body=body):
                 self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
 
@@ -3923,3 +3933,24 @@ class D318PrReviewTest(unittest.TestCase):
                 code, out = run_main(privacy_gate, {name: "* text eol=crlf\n"})
                 self.assertEqual(1, code, out)
                 self.assertIn("changes what a checkout holds", out)
+
+
+class D318LiaisonK1K2Test(unittest.TestCase):
+    """D-318, the liaison's K1, K2 and K4 cases beyond the names: `import Network` and the web views' modules, the
+    bundle reads that stay, and a nested .gitattributes."""
+
+    def test_the_network_modules_are_outside_the_import_list(self):
+        for line in ("import Network", "import WebKit", "import SafariServices", "import CFNetwork", "import AuthenticationServices"):
+            with self.subTest(line=line):
+                self.assertTrue(any("closed list" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", line + "\n")))
+
+    def test_ordinary_bundle_and_key_path_code_passes(self):
+        for kept in ('let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"]', "ForEach(xs, id: \\.self) { x in Text(x) }",
+                     "let p = \\Model.name"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+    def test_a_nested_gitattributes_fails(self):
+        code, out = run_main(privacy_gate, {"iosApp/StarApp/.gitattributes": "*.swift filter=x\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("changes what a checkout holds", out)

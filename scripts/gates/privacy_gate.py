@@ -130,11 +130,14 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec[A-Z]\w*|"
                       # #256 review (K1, K2): the other file calls and look-ups by name, the ways out of the app, and the
                       # app's own networking (StarCore's transport is the app's only one)
-                      r"copyfile|clonefile|openat|renameat|unlinkat|mkdirat|NSFileCoordinator|setResourceValues|"
+                      r"copyfile|clonefile|openat|renameat|renameatx_np|unlinkat|mkdirat|linkat|symlinkat|fchmodat|"
+                      r"fchownat|faccessat|fstatat|readlinkat|mkfifoat|utimensat|NSFileCoordinator|setResourceValues|"
+                      r"loadAndReturnError|NSUserActivity|keyPath|WKWebView|SFSafariViewController|"
+                      r"ASWebAuthenticationSession|CFStreamCreatePairWith\w*|CFNetwork\w*|"
                       r"NSPredicate|NSSortDescriptor|NSProtocolFromString|execv|execve|execvp|execvP|execl|execlp|execle|fexecve|UIImageWriteToSavedPhotosAlbum|"
                       r"UIDocumentPickerViewController|UIDocumentInteractionController|UIPrintInteractionController|"
                       r"draggable|URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|CFSocket\w*|"
-                      r"CFHTTPMessage\w*)(?![\w$])|\b(Bundle)\s*\(\s*url\b|"
+                      r"CFHTTPMessage\w*)(?![\w$])|\b(Bundle)\s*\(|(?<![\w$])(Bundle)\b[^\n;]*?\.\s*(load)\b|"
                       # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
                       r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
                       r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
