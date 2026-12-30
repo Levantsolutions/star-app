@@ -917,9 +917,19 @@ class ReVerifyRound10Test(unittest.TestCase):
             strings_gate.hard_coded_lines('Text("Hello there")\n' * (6000 * k))  # every line a finding
             return time.process_time() - start
         took(1)  # warm
-        pairs = [(took(1), took(4)) for _ in range(3)]
-        small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
-        self.assertLess(large / small, 8.0, (small, large))
+        # #261 review (R3 L3), on top of D-342's: up to five tries, spaced, as the helper does for bounds in seconds
+        # (D-320); it passes on the first ratio under eight. Inputs and ratio unchanged; a quadratic reading (sixteen)
+        # fails every try.
+        ratios = []
+        for attempt in range(5):
+            if attempt:
+                time.sleep(0.25 * attempt)
+            pairs = [(took(1), took(4)) for _ in range(3)]
+            small, large = min(p[0] for p in pairs), min(p[1] for p in pairs)
+            ratios.append(large / small)
+            if ratios[-1] < 8.0:
+                break
+        self.assertLess(min(ratios), 8.0, ratios)
 
 
 class D270PluginIdTest(unittest.TestCase):
@@ -4860,6 +4870,184 @@ class D322SignatureCheckTest(unittest.TestCase):
         for name in ("testRfc8032VectorsVerify", "testAChangedSignatureMessageOrKeyFails", "testAWrongLengthFails",
                      "testASignatureWithSAboveTheOrderFails"):
             self.assertIn(f"func {name}()", tests)
+
+
+class D323DarwinSessionTest(unittest.TestCase):
+    """D-323 (I5c): the platform transport is Ktor's Darwin engine with a session that keeps nothing."""
+
+    BRIDGE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+    KTOR = "shared/src/commonMain/kotlin/com/starucation/core/net/ktor/KtorTransport.kt"
+
+    def test_the_transport_uses_the_session_that_keeps_nothing(self):
+        code = child_safety_gate.code_only(common.read_text(common.ROOT / self.BRIDGE))
+        self.assertIn("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)", code)
+        self.assertEqual(1, code.count("KtorTransport("))  # no other transport, with Darwin's defaults
+        self.assertNotIn("KtorTransport(Darwin", code)
+        for setting in ("setURLCache(null)", "setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData)",
+                        "setHTTPCookieStorage(null)", "setHTTPShouldSetCookies(false)",
+                        "setURLCredentialStorage(null)"):
+            self.assertIn(setting, code)
+        self.assertIn("configureSession(keepNothing)", code)
+        # the session's settings come after the caller's, so a caller's own session settings cannot undo them
+        self.assertLess(code.index("block()"), code.index("configureSession(keepNothing)"))
+
+    def test_no_cookie_accept_policy_names_a_guessed_constant(self):
+        # Fix attempt 1 for macOS run 52803103375 (G13): `NSHTTPCookieAcceptPolicyNever` did not resolve on Kotlin/Native.
+        # The accept policy governs a cookie storage, and the session has none, so the setting is gone, not guessed.
+        code = child_safety_gate.code_only(common.read_text(common.ROOT / self.BRIDGE))
+        self.assertNotIn("AcceptPolicy", code)
+        self.assertNotIn("Foundation.NSHTTPCookieAcceptPolicyNever", privacy_gate.IOS_PLATFORM_NAMES)
+
+    def test_the_ios_test_reads_every_setting(self):
+        test = child_safety_gate.code_only(common.read_text(
+            common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/KeepNothingDarwinTest.kt"))
+        for read in ("assertNull(config.URLCache)", "config.requestCachePolicy", "assertNull(config.HTTPCookieStorage)",
+                     "assertFalse(config.HTTPShouldSetCookies)",
+                     "assertNull(config.URLCredentialStorage)"):
+            self.assertIn(read, test)
+        # #263 review (L1, K8): the settings are applied before they are read, and (M1a) through the engine the factory
+        # makes, after a caller's block that sets cookies, its config's session block applied to a fresh configuration
+        flat = " ".join(test.split())
+        self.assertEqual(2, flat.count("assertKeepsNothing(config)"))
+        for step in ("val config = platform.Foundation.NSURLSessionConfiguration.defaultSessionConfiguration() "
+                     "KeepNothingDarwin.keepNothing(config) assertKeepsNothing(config)",
+                     "val engine = KeepNothingDarwin.create { configureSession { setHTTPShouldSetCookies(true) } } try { "
+                     "val config = platform.Foundation.NSURLSessionConfiguration.defaultSessionConfiguration() "
+                     "(engine.config as DarwinClientEngineConfig).sessionConfig(config) assertKeepsNothing(config) } "
+                     "finally { engine.close() }"):
+            self.assertEqual(1, flat.count(step), step)
+
+    def test_the_factory_is_pinned_as_written(self):
+        # #263 review (M1b): every change to KeepNothingDarwin's body fails; comments and layout do not count.
+        source = common.read_text(common.ROOT / self.BRIDGE)
+        self.assertEqual([], privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source))]))
+        relaid = source.replace("Darwin.create {\n        block()", "Darwin.create { /* the caller's */ block()")
+        self.assertNotEqual(source, relaid)
+        self.assertEqual([], privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(relaid))]))
+        for old, new in (("        block()\n        configureSession(keepNothing)\n", "        configureSession(keepNothing)\n        block()\n"),
+                         ("        configureSession(keepNothing)\n", ""),
+                         ("        block()\n", ""),
+                         ("setHTTPShouldSetCookies(false)", "setHTTPShouldSetCookies(true)"),
+                         ("        setURLCache(null)\n", ""),
+                         ("Darwin.create {\n", "Darwin.create {\n        usePreconfiguredSession(null)\n")):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(1, source.count(old))
+                problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
+                self.assertTrue(any("not exactly the pinned factory" in p for p in problems), problems)
+
+    def test_darwin_and_the_transport_stand_only_in_the_factory_and_transport(self):
+        # #263 review (M2): a second engine, client or transport in any Apple or native main set fails, in every form.
+        source = common.read_text(common.ROOT / self.BRIDGE)
+        tree = [(self.BRIDGE, self.plain(source))]
+        for r in ("shared/src/iosMain/kotlin/com/starucation/core/X.kt", "shared/src/appleMain/kotlin/X.kt",
+                  "shared/src/nativeMain/kotlin/X.kt", "shared/src/iosArm64Main/kotlin/X.kt"):
+            for body in ("import io.ktor.client.engine.darwin.Darwin\nval t = KtorTransport(Darwin)",
+                         "val e = io.ktor.client.engine.darwin.Darwin.create { }",
+                         "import io.ktor.client.engine.darwin.Darwin as D\nval e = D.create { }",
+                         "typealias D = io.ktor.client.engine.darwin.`Darwin`",
+                         "val c = io.ktor.client.HttpClient(KeepNothingDarwin)",
+                         "val c = HttpClient { }",
+                         "val t = com.starucation.core.net.ktor.KtorTransport(KeepNothingDarwin)",
+                         "val f = ::KtorTransport"):
+                with self.subTest(r=r, body=body):
+                    problems = privacy_gate.darwin_confinement_problems(tree + [(r, self.plain(f"package com.starucation.core\n{body}\n"))])
+                    self.assertTrue(problems and all(p.startswith(r) and "outside KeepNothingDarwin" in p for p in problems), problems)
+        for old, new in (("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)",
+                          "fun transport(): HttpTransport = KtorTransport(Darwin)"),
+                         ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
+                          "    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"
+                          "    fun other(): HttpTransport = KtorTransport(KeepNothingDarwin)\n"),
+                         ("import io.ktor.client.engine.darwin.Darwin\n", "import io.ktor.client.engine.darwin.Darwin as Darwin\n"),
+                         # re-check (N-L1, iOS side): transport() passes no configure block, on its line or the next
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        .also { }\n"),
+                         # re-check (P-L1): a labelled or annotated block, on the same line or the next
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin) x@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        x@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        lit@ { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin) @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Deprecated(\"x\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Suppress(\"CyclomaticComplexMethod\") { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) { followRedirects = true }\n"),
+                         # re-check (P-L2): a modifier is a soft keyword, so it can be a label
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        private@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        override@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        internal@ { followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n", "= KtorTransport(KeepNothingDarwin)\n        fun@{ followRedirects = true }\n"),
+                         ("= KtorTransport(KeepNothingDarwin)\n",
+                          "= KtorTransport(KeepNothingDarwin)\n        @Throws(IllegalArgumentException::class) public@{ followRedirects = true }\n"),
+                         ("    fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)\n",
+                          "    fun transport(): HttpTransport = run { KtorTransport(KeepNothingDarwin) }\n")):
+            with self.subTest(old=old):
+                self.assertEqual(1, source.count(old))
+                problems = privacy_gate.darwin_confinement_problems([(self.BRIDGE, self.plain(source.replace(old, new)))])
+                self.assertTrue(any("outside KeepNothingDarwin" in p for p in problems), problems)
+        # what the bridge has after transport() passes: the next declaration, annotated by @Throws, or the object's end
+        for nxt in ("\n    @Throws(IllegalArgumentException::class)\n    fun f() = 1\n}\n", "\n}\n", "\n    val x = 1\n}\n",
+                    "\n    internal fun g() = 2\n}\n", "\n    private val y = 3\n}\n", "\n    override fun toString() = \"\"\n}\n",
+                    "\n    @Throws(IllegalArgumentException::class) public fun h() = 4\n}\n"):
+            self.assertTrue(privacy_gate.PIN_NEXT.match(nxt.lstrip()), nxt)
+        # other names, comments and strings are no use of the engine; a test set is not a main set
+        kept = "package com.starucation.core\n// Darwin\nval s = \"HttpClient(Darwin)\"\nval c: DarwinClientEngineConfig? = null\n"
+        self.assertEqual([], privacy_gate.darwin_confinement_problems(tree + [("shared/src/iosMain/kotlin/Y.kt", self.plain(kept))]))
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "shared/src/androidMain/kotlin/X.kt",
+                  "shared/src/jvmMain/kotlin/X.kt"):
+            self.assertIsNone(privacy_gate.CONFINED_MAIN_SET.match(r), r)
+        self.assertTrue(privacy_gate.CONFINED_MAIN_SET.match("shared/src/commonMain/kotlin/X.kt"))
+        # and the gate reads it: a planted engine in a new set fails the run
+        code, out = run_main(privacy_gate, {self.BRIDGE: source, "shared/src/appleMain/kotlin/Z.kt":
+                                            "package com.starucation.core\nval e = io.ktor.client.engine.darwin.Darwin.create { }\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("shared/src/appleMain/kotlin/Z.kt:2: Darwin outside KeepNothingDarwin", out)
+
+    def test_common_code_builds_no_client_or_transport_of_its_own(self):
+        # #263 re-check (N-M1): a zero-argument HttpClient() in commonMain is Darwin with its default session on iOS (Ktor
+        # 3.0.3's native HttpClient(block) takes the first engine of its registry, which Darwin's eager init hook fills).
+        # (N-L1): a second KtorTransport( in commonMain, through an expect engine, could turn redirects back on.
+        tree = [(self.BRIDGE, self.plain(common.read_text(common.ROOT / self.BRIDGE))),
+                (self.KTOR, self.plain(common.read_text(common.ROOT / self.KTOR)))]
+        self.assertEqual([], privacy_gate.darwin_confinement_problems(tree))
+        other = "shared/src/commonMain/kotlin/com/starucation/core/net/Other.kt"
+        for body in ("import io.ktor.client.HttpClient\nfun other() = HttpClient()",
+                     "fun other() = io.ktor.client.HttpClient { }",
+                     "expect fun starEngine(): io.ktor.client.engine.HttpClientEngineFactory<*>\n"
+                     "fun other() = com.starucation.core.net.ktor.KtorTransport(starEngine()) { followRedirects = true }",
+                     "import com.starucation.core.net.ktor.KtorTransport\nval t = KtorTransport(starEngine())"):
+            with self.subTest(body=body):
+                problems = privacy_gate.darwin_confinement_problems(tree + [(other, self.plain(f"package com.starucation.core.net\n{body}\n"))])
+                self.assertTrue(problems and all(p.startswith(other) and "outside KeepNothingDarwin" in p for p in problems), problems)
+        # KtorTransport.kt itself: its one client and its class header, nothing more
+        source = common.read_text(common.ROOT / self.KTOR)
+        for old, new in (("    private val client = HttpClient(engine) {\n",
+                          "    private val other = HttpClient()\n    private val client = HttpClient(engine) {\n"),
+                         ("    private val client = HttpClient(engine) {\n", "    private val client = HttpClient {\n"),
+                         ("import io.ktor.client.HttpClient\n", "import io.ktor.client.HttpClient as Client\n"),
+                         ("class KtorTransport(", "fun loose() = KtorTransport(io.ktor.client.engine.darwin.Darwin)\nclass KtorTransport(")):
+            with self.subTest(old=old):
+                self.assertEqual(1, source.count(old))
+                problems = privacy_gate.darwin_confinement_problems([(self.KTOR, self.plain(source.replace(old, new)))])
+                self.assertTrue(any("outside KeepNothingDarwin" in p for p in problems), problems)
+        code, out = run_main(privacy_gate, {other: "package com.starucation.core.net\nimport io.ktor.client.HttpClient\n"
+                                                   "fun other() = HttpClient()\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn(f"{other}:2: HttpClient outside KeepNothingDarwin", out)
+
+    def test_the_tree_confines_darwin_and_the_transport(self):
+        # mutant run (a client in another iosMain file): the tests read commonMain and every Apple or native main set too
+        files = [(common.rel(p), self.plain(common.read_text(p))) for p in common.tracked_files()
+                 if p.suffix == ".kt" and privacy_gate.CONFINED_MAIN_SET.match(common.rel(p))]
+        self.assertIn(self.BRIDGE, [r for r, _ in files])
+        self.assertIn(self.KTOR, [r for r, _ in files])
+        self.assertEqual([], privacy_gate.darwin_confinement_problems(files))
+
+    @staticmethod
+    def plain(source: str) -> str:
+        return child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
 
 
 class D340TokensAndFontsTest(unittest.TestCase):
