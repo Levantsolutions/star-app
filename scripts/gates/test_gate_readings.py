@@ -3969,3 +3969,26 @@ class D318LiaisonFollowUpTest(unittest.TestCase):
         for kept in ('NavigationLink("x") { Text("y") }', "Text(s).onOpenURL { _ in }"):
             with self.subTest(kept=kept):
                 self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+
+class D318ReviewL1L2Test(unittest.TestCase):
+    """D-318, the reviewer's re-verify of #256 (L1, L2): BSD networking and DNS, remote images, CF bundles, attributed
+    strings from a URL, drag-out and item providers, `Link` by any use; `.GITATTRIBUTES` in any case."""
+
+    def test_the_l1_forms_fail(self):
+        for body in ("let s = socket(AF_INET, SOCK_STREAM, 0)", "connect(s, a, n)", "send(s, b, n, 0)", "sendto(s, b, n, 0, a, l)",
+                     "getaddrinfo(h, p, &hints, &res)", "gethostbyname(h)", "bind(s, a, n)", "AsyncImage(url: u)",
+                     "let b = CFBundleCreate(nil, u)", "CFBundleLoadExecutable(b)", 'try NSAttributedString(url: u, options: [:], documentAttributes: nil)',
+                     "Text(s).onDrag { NSItemProvider(object: s as NSString) }", "UIDragInteraction(delegate: d)",
+                     "UIActivityItemsConfiguration(objects: [s])", "typealias L = Link<Text>", 'Link("x", destination: u)'):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ("model.send(.tap)", "x.connect()", 'NavigationLink("x") { Text("y") }', 'Button("Send") { }'):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
+
+    def test_gitattributes_in_any_case_fails(self):
+        for name in (".GITATTRIBUTES", "x/.GitAttributes", ".GITMODULES"):
+            with self.subTest(name=name):
+                code, out = run_main(privacy_gate, {name: "* text\n"})
+                self.assertEqual(1, code, out)
