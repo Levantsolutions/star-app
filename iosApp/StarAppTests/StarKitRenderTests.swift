@@ -114,7 +114,9 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertFalse(typing)
         XCTAssertTrue(field.becomeFirstResponder())
         XCTAssertTrue(typing)
-        XCTAssertFalse(field.undoManager?.canUndo ?? false)  // R2's Q2: the restore leaves no undo step
+        // R2's Q2: the restore leaves no undo step; a field with no undo manager fails here rather than passing.
+        let undo = try XCTUnwrap(field.undoManager)
+        XCTAssertFalse(undo.canUndo)
         // Where the typing goes, just before it (R2's probe): the caret at the end of the kept text.
         let picked = try XCTUnwrap(field.selectedTextRange)
         XCTAssertEqual(6, field.offset(from: field.beginningOfDocument, to: picked.start))
@@ -188,6 +190,44 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertGreaterThan(try height(row, size: .accessibility3), try height(row) + 20)
         let button = StarPrimaryButton(words: "Sign in") {}
         XCTAssertGreaterThan(try height(button, size: .accessibility3), try height(button))
+    }
+
+    /// #262 review L5: the empty state's picture keeps its light colours in dark too (like Android's drawings): the
+    /// tick's round is the light emerald and the tray the light surface in both themes, and outside the soft round
+    /// the picture leaves the screen's own colour.
+    func testThePictureKeepsItsLightColoursInBothThemes() throws {
+        for isDark in [false, true] {
+            let renderer = ImageRenderer(content: StarNothingWaitingPicture(across: 100)
+                .environment(\.colorScheme, isDark ? .dark : .light))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage, "the picture did not draw")
+            XCTAssertEqual(100, image.width)
+            XCTAssertEqual(100, image.height)
+            let pixels = try rgba(image)
+            func at(_ x: Int, _ y: Int) -> [UInt8] { Array(pixels[(y * 100 + x) * 4 ..< (y * 100 + x) * 4 + 4]) }
+            let theme = isDark ? "dark" : "light"
+            func near(_ want: [UInt8], _ got: [UInt8]) -> Bool { zip(want, got).allSatisfy { abs(Int($0) - Int($1)) <= 2 } }
+            XCTAssertTrue(near([0x06, 0x5F, 0x46, 0xFF], at(50, 33)), "the tick's round, \(theme): \(at(50, 33))")
+            XCTAssertTrue(near([0xFF, 0xFF, 0xFF, 0xFF], at(50, 76)), "the tray, \(theme): \(at(50, 76))")
+            // The review's M1: a tag colour too, the pair Android's LightTag swaps back in dark.
+            XCTAssertTrue(near([0xD1, 0xFA, 0xE5, 0xFF], at(50, 20)), "the soft round, \(theme): \(at(50, 20))")
+            XCTAssertEqual(0, at(1, 1)[3], "outside the picture, \(theme)")
+        }
+    }
+
+    /// The image's pixels as 8-bit RGBA, unpremultiplied where opaque, in sRGB.
+    private func rgba(_ image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: image.width, height: image.height,
+                                          bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        XCTAssertTrue(drawn, "no bitmap to read the picture into")
+        return bytes
     }
 
     func testDrawTheKitGallery() throws {

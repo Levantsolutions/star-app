@@ -27,6 +27,7 @@
 		5A0000000000000000000B0A /* StarKitRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A09 /* StarKitRenderTests.swift */; };
 		5A0000000000000000000B0B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0A /* Localizable.xcstrings */; };
 		5A0000000000000000000B0C /* StarWordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0B /* StarWordingTests.swift */; };
+		5A0000000000000000000B0D /* StarPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000A0C /* StarPictures.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,6 +64,7 @@
 		5A0000000000000000000A09 /* StarKitRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarKitRenderTests.swift; sourceTree = "<group>"; };
 		5A0000000000000000000A0A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		5A0000000000000000000A0B /* StarWordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarWordingTests.swift; sourceTree = "<group>"; };
+		5A0000000000000000000A0C /* StarPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarPictures.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -102,6 +104,7 @@
 				5A0000000000000000000A05 /* StarType.swift */,
 				5A0000000000000000000A06 /* StarFonts.swift */,
 				5A0000000000000000000A08 /* StarKit.swift */,
+				5A0000000000000000000A0C /* StarPictures.swift */,
 				5A0000000000000000000701 /* InfoPlist.strings */,
 				5A0000000000000000000A0A /* Localizable.xcstrings */,
 				5A0000000000000000000A31 /* plus_jakarta_sans.ttf */,
@@ -252,6 +255,7 @@
 				5A0000000000000000000B06 /* StarType.swift in Sources */,
 				5A0000000000000000000B07 /* StarFonts.swift in Sources */,
 				5A0000000000000000000B09 /* StarKit.swift in Sources */,
+				5A0000000000000000000B0D /* StarPictures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -939,9 +939,12 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
 
     shared_built = []
     for target, folder in ((APP_TARGET, "iosApp/StarApp/"), (TEST_TARGET, "iosApp/StarAppTests/")):
+        compiled = set()
         for phase in (obj(target) or {}).get("buildPhases", []):
             kind_ = (obj(phase) or {}).get("isa")
             for where in built(phase):
+                if kind_ == "PBXSourcesBuildPhase" and isinstance(where, str):
+                    compiled.add(where)
                 ok = isinstance(where, str) and where.startswith(folder) and (
                     kind_ == "PBXSourcesBuildPhase" and where.endswith(".swift")
                     or kind_ == "PBXResourcesBuildPhase" and where.endswith(".strings")
@@ -952,6 +955,11 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
                 if not ok:
                     out.append(f"{label}: the {'app' if target == APP_TARGET else 'tests'} target's {kind_} builds {where}, "
                                f"outside {folder} or of the wrong kind")
+        # D-343 (I9a): every tracked Swift file under the target's folder is one its Sources phase builds, so a file
+        # the gates read and pass is never left out of the build (and its render tests) unnoticed.
+        for where in sorted(f for f in tracked if f.startswith(folder) and f.endswith(".swift") and f not in compiled):
+            out.append(f"{label}: {where} is tracked but the {'app' if target == APP_TARGET else 'tests'} target's "
+                       f"Sources phase does not build it")
 
     if sorted(shared_built) != sorted(XCODE_SHARED_RESOURCES):
         out.append(f"{label}: the app's resources hold the shared fonts and licences other than once each, all seven "
