@@ -3636,6 +3636,8 @@ class D318Round1Test(unittest.TestCase):
         text = text.replace("5A0000000000000000000A03 /* StarAppTests.swift */,", "5A0000000000000000000A03 /* StarAppTests.swift */,\n\t\t\t\t5A0000000000000000000A0F,", 1)
         good = text.replace("5A0000000000000000000B03 /* StarAppTests.swift in Sources */,", "5A0000000000000000000B03 /* StarAppTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B0F,", 1)
         bad = text.replace("5A0000000000000000000B01 /* StarApp.swift in Sources */,", "5A0000000000000000000B01 /* StarApp.swift in Sources */,\n\t\t\t\t5A0000000000000000000B0F,", 1)
+        for planted in ("5A0000000000000000000A0F", "5A0000000000000000000B0F"):  # #261: ids no project object holds
+            self.assertNotIn(planted, self.PBX)
         for t in (text, good, bad):
             self.assertIn("5A0000000000000000000A0F,", t)
         self.assertNotEqual(good, text)
@@ -4824,6 +4826,12 @@ class D322SignatureCheckTest(unittest.TestCase):
                 src = f"import SwiftUI\nlet x = {name}\n"
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src,
                                                               (frozenset(), {}, frozenset({"x"})))
+                self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
+        # #261 review (R3 L1, mutant O4): module-qualified, too, a file's own name is that file's alone.
+        for use, name in (("Foundation.Data()", "Data"), ("CryptoKit.Curve25519", "Curve25519")):
+            with self.subTest(use=use):
+                src = f"import SwiftUI\nlet x = {use}\n"
+                found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", src, (frozenset(), {}, frozenset({"x"})))
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ")
 
     def test_the_tests_may_import_the_app_testable_only(self):
