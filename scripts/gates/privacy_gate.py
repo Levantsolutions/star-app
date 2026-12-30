@@ -160,10 +160,9 @@ SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
 # Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
 SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore", "CryptoKit"})
 # I5b (D-322, the liaison's decision, reversible): CryptoKit in one file only, the signature check, and there only the
-# public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable, to reach its code.
+# public key and its check (SWIFT_FILE_API); the tests may import the app itself, @testable (D-340's import rule).
 SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
 SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE})}
-SWIFT_TESTABLE = frozenset({"StarApp"})
 SWIFT_IMPORT = re.compile(r"\bimport\b")
 SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
 # The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
@@ -1199,11 +1198,15 @@ SWIFT_KEYWORDS = frozenset("""
 SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
     "some",
-    # SwiftUI
-    "App", "Scene", "WindowGroup", "View", "VStack", "Text", "verbatim", "font", "largeTitle", "bold", "title2",
-    "environment", "layoutDirection", "leftToRight", "padding", "spacing",
-    # I5a (D-321): the cover over the shell while the scene is not active
-    "Environment", "scenePhase", "active", "overlay", "frame", "maxWidth", "maxHeight", "infinity", "background",
+    # the Swift standard library (D-340, D-341: the tokens' numbers, the components' values and the toast's wait)
+    "Bool", "CGFloat", "Double", "Int", "String",
+    # SwiftUI and UIKit (D-340: the tokens, the type scale and the shell; D-341: the components)
+    "App", "Color", "Environment", "Font", "Scene", "Text", "TextStyle", "VStack", "View", "Weight", "WindowGroup",
+    "active", "background", "blue", "bold", "callout", "caption", "colorScheme", "custom", "dark", "environment",
+    "font", "footnote", "foregroundColor", "frame", "green", "headline", "heavy", "ignoresSafeArea", "infinity",
+    "largeTitle", "layoutDirection", "leftToRight", "maxHeight", "maxWidth", "medium", "overlay", "padding", "red",
+    "regular", "relativeTo", "scenePhase", "semibold", "size", "spacing", "subheadline", "title2", "title3",
+    "verbatim", "weight",
     # StarCore (the shared core, gated as Kotlin)
     "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
 })
@@ -1212,8 +1215,53 @@ SWIFT_ALLOWED_API = frozenset({
 SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
     "Curve25519", "Signing", "PublicKey", "rawRepresentation", "isValidSignature",
     # the class and its bytes: Kotlin's array read into Foundation's Data
-    "final", "NSObject", "SignatureVerifier", "KotlinByteArray", "Bool", "Data", "UInt8", "bitPattern", "map", "size",
-    "get", "index"})}
+    "final", "NSObject", "SignatureVerifier", "KotlinByteArray", "Data", "UInt8", "bitPattern", "map", "get",
+    "index"})}  # `Bool` and `size`: every file's since D-340
+
+
+# D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
+# copies from androidApp/src/main/assets/fonts (manifest_gate's XCODE_SHARED_RESOURCES), each by the one exact form
+# `Bundle.main.url(forResource: "<file>", withExtension: "ttf")` with <file> one of the three, and CoreText's
+# registration call for this process. In that file alone, each such form is blanked before every reading (so
+# `Bundle`, `main` and `forResource` are never names the app may use) and these names, CoreText's import among them,
+# are allowed; anywhere else they fail as before. Any other form, file name or extension stays as written and fails.
+SWIFT_FONT_FILE = "iosApp/StarApp/StarFonts.swift"
+SWIFT_FONT_RESOURCES = ("plus_jakarta_sans", "nunito", "noto_sans_arabic")
+SWIFT_FONT_URL = re.compile(r'Bundle\.main\.url\(forResource: "(\w+)", withExtension: "ttf"\)')
+SWIFT_FONT_API = frozenset({"CoreText", "CTFontManagerRegisterFontsForURL", "CFURL", "process"})
+
+
+# #259 review (M1, M2, L5): names one file alone may use. The token file alone builds a colour from numbers (the
+# `Color(red:green:blue:)` labels and its `rgb` helper, fileprivate there), so `.red` or `rgb(0xFF0000)` fails in any
+# other file; the type scale alone names a font by name (`Font.custom`), so a face outside StarFonts' three fails.
+SWIFT_FILE_ONLY = {
+    "iosApp/StarApp/StarTokens.swift": frozenset({"red", "green", "blue", "rgb"}),
+    # R2 L1: a font, a system text style or a weight is named in the type scale alone, so no screen draws `.headline`
+    # or `.caption.bold()` beside it
+    "iosApp/StarApp/StarType.swift": frozenset({"custom", "Font", "TextStyle", "Weight", "title2", "title3", "callout",
+                                                "headline", "subheadline", "footnote", "caption", "regular", "medium",
+                                                "semibold", "bold", "heavy", "largeTitle", "caption2",
+                                                "light", "thin", "ultraLight", "black"}),
+}
+SWIFT_TOKEN_FILE = "iosApp/StarApp/StarTokens.swift"
+# D-321's cover, pinned whole in ShellView.swift (manifest_gate.IOS_COVER), draws the wordmark in the system's large
+# bold title, so those two names stay allowed there too; any other system style or weight stays the type scale's.
+SWIFT_COVER_FILE = "iosApp/StarApp/ShellView.swift"
+SWIFT_COVER_STYLE = frozenset({"largeTitle", "bold"})
+# R2 L1: a colour is made (`Color(...)`, `Color.init`, `Color.x`) in the token file alone, so no colour is looked up by
+# name in an asset catalogue (`Color("Brand")`) or built elsewhere; `Color` as a type stays allowed in every file.
+SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|\)\s*[(.])")  # R2 L5: `Color`(..., `Color`.init and (Color)(... too
+
+
+def swift_app_view(r: str, source: str) -> str:
+    """[source] as the Swift rules read it (D-340): in StarFonts.swift each exact font look-up of a listed file is
+    blanked (its length kept, on its one line); every other file, and every other form, as written."""
+    if r != SWIFT_FONT_FILE:
+        return source
+    return SWIFT_FONT_URL.sub(lambda m: " " * len(m.group(0)) if m.group(1) in SWIFT_FONT_RESOURCES else m.group(0),
+                              source)
+
+
 SWIFT_ATTRIBUTES = frozenset({"main", "MainActor"})  # only as an attribute: @main, not Bundle.main or DispatchQueue.main
 # #257 review (S2): a `#name` is a compiler directive, a literal or a macro. These are the conditional-compilation
 # directives and the source-location literals; any other (#selector, #keyPath, #Preview, #dsohandle, a macro) fails.
@@ -1226,10 +1274,50 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # After a `.`, an app name passes only as a member; after a module's name (`UIKit.`), only an API name does. A name
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
-SWIFT_APP_TYPES = frozenset({"ShellView", "StarApp", "ShellCover", "ShellRoot", "StarSignatureCheck"})
-SWIFT_APP_MEMBERS = {"ShellView": frozenset({"body", "sample"}), "StarApp": frozenset({"body"}), "ShellRoot": frozenset({"body", "phase"}),
-                     "ShellCover": frozenset({"body"}), "StarSignatureCheck": frozenset({"verifyEd25519", "data"})}  # by type (W1)
-SWIFT_APP_LOCALS = frozenset({"publicKey", "message", "signature", "key", "bytes"})
+SWIFT_APP_TYPES = frozenset({
+    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarColorSet",
+    "StarFonts", "StarRadius", "StarSpace", "StarTagColors", "StarTags", "StarTextRole", "StarTextStyle",
+    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarTouch", "StarType",
+    "StarSignatureCheck",  # D-322
+})
+SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
+    "ShellCover": frozenset({"body",}),
+    "ShellRoot": frozenset({"body", "phase",}),
+    "ShellView": frozenset({"body", "sample", "scheme",}),
+    "StarAccentColors": frozenset({"soft", "solid", "strong",}),
+    "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
+                              "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
+    "StarApp": frozenset({"body",}),
+    "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
+                               "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
+                               "coralSurface", "darkSet", "divider", "emerald", "emeraldBorder", "emeraldSurface",
+                               "error", "errorBorder", "errorSurface", "ink", "ldsOnBlue", "lightSet", "line", "of",
+                               "onActionText", "onDark", "onDarkMint", "onDarkSlate", "onSolid", "photoFlatten",
+                               "rgb", "sun", "sunBorder", "sunSurface", "surface", "surfaceMuted", "textFaint",
+                               "textMuted", "warning", "warningBorder", "warningSurface",}),
+    "StarFonts": frozenset({"arabicName", "familyName", "ready", "register", "uiName",}),
+    "StarRadius": frozenset({"lg", "md", "pill", "sm", "xl", "xxl", "xxxl",}),
+    "StarSpace": frozenset({"lg", "md", "sm", "xl", "xs", "xxl", "xxs", "xxxl",}),
+    "StarTagColors": frozenset({"soft", "text",}),
+    "StarTags": frozenset({"all", "amberTag", "blueTag", "cyanTag", "emeraldTag", "fuchsiaTag", "pair", "roseTag",
+                           "tealTag", "violetTag",}),
+    "StarTextRole": frozenset({"bodyLarge", "bodyMedium", "bodySmall", "headlineMedium", "headlineSmall",
+                               "labelLarge", "labelMedium", "labelSmall", "titleLarge", "titleMedium", "titleSmall",}),
+    "StarTextStyle": frozenset({"faceWeight", "fontName", "letterSpacing", "lineHeight", "pointSize", "scalesWith",
+                                "starFont",}),
+    "StarThemeAccentColors": frozenset({"brand", "brandHover", "brandSoft", "onDarkMuted",}),
+    "StarThemeName": frozenset({"classic", "graphite", "ocean", "plum",}),
+    "StarThemes": frozenset({"accents", "defaultTheme",}),
+    "StarTouch": frozenset({"minTarget",}),
+    "StarType": frozenset({"style",}),
+    "StarSignatureCheck": frozenset({"verifyEd25519", "data",}),  # D-322
+}
+SWIFT_APP_LOCALS = frozenset({
+    "amount", "arabic", "colors", "curve", "darkSoft", "darkStrong", "extra", "face", "file", "files", "friendly",
+    "heading", "heft", "isDark", "make", "points", "reading", "role", "rows", "soft", "solid", "strong", "text",
+    "theme", "track", "value", "wordmark",
+    "publicKey", "message", "signature", "key", "bytes",  # D-322
+})
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
 # own. A type the app declares starts with Star or Shell; a member or local starts with a lower-case letter, so it is
@@ -1429,18 +1517,24 @@ def swift_declarations(source: str) -> list:
         if paren:
             for name, pos in _swift_paren_names(code, paren.end() - 1):
                 add(name, pos, "local")
+    # D-340: after `case`, a name followed by a `.` is a pattern's type (`case StarTextRole.bodyLarge:`), never a
+    # declaration, as an enum case's name is never followed by a dot; any other word is read as before.
+    def a_case_pattern(keyword: str, end: int) -> bool:
+        return keyword == "case" and re.compile(r"`?\s*\.").match(code, end) is not None
+
     for m in re.finditer(r"(?<![\w.])(let|var|case)\s+(\(|`?[A-Za-z_]\w*)", code):
         if m.group(2) == "(":
             for name, pos in _swift_paren_names(code, m.start(2)):
                 add(name, pos, "local")
             continue
-        add(m.group(2).lstrip("`"), m.start(2))
+        if not a_case_pattern(m.group(1), m.end(2)):
+            add(m.group(2).lstrip("`"), m.start(2))
         for after in _swift_top_commas(code, m.end(), ":" if m.group(1) == "case" else ""):
             nxt = re.compile(r"\s*(?:(?:let|var)\s+)?(\(|`?[A-Za-z_]\w*)").match(code, after)
             if nxt and nxt.group(1) == "(":
                 for name, pos in _swift_paren_names(code, nxt.start(1)):
                     add(name, pos, "local")
-            elif nxt:
+            elif nxt and not a_case_pattern(m.group(1), nxt.end(1)):
                 add(nxt.group(1).lstrip("`"), nxt.start(1))
     for m in re.finditer(r"(?<![\w.])for\s+(?:case\s+)?(\(|`?[A-Za-z_]\w*)", code):
         if m.group(1) == "(":
@@ -1459,12 +1553,37 @@ def swift_declarations(source: str) -> list:
     return out
 
 
+def _swift_init_callee(code: str, start: int, end: int) -> str | None:
+    """D-340: when the name at [start, end) is an argument's label, `name:`, written straight after the `(` or a
+    top-level `,` of a call whose callee is one plain name (`StarTextStyle(fontName: ...)`), that name; else None. A
+    struct's memberwise initialiser takes its stored properties' names as labels, so such a label is that type's
+    member. A callee after a `.` (`x.StarFoo(`) or a ternary's `b :` is no such label."""
+    if not re.compile(r"\s*:(?!:)").match(code, end) or not re.search(r"[(,]\s*$", code[:start]):
+        return None
+    depth, j = 0, start - 1
+    while j >= 0:
+        c = code[j]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{":
+            if depth == 0:
+                break
+            depth -= 1
+        j -= 1
+    if j < 0 or code[j] != "(":
+        return None
+    callee = re.search(r"(?<![\w.$`])([A-Za-z_]\w*)\s*$", code[:j])
+    return callee.group(1) if callee else None
+
+
 def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES) -> list:
     """The app's Swift file [r]: every name in its code outside the closed list (D-319), and every name it declares
     that [names] (types, members, locals) does not hold. A `#name` is judged whole; a backtick name is a name, never
     a keyword; `$name` is the name. After a `.`, an app name passes only as a member; after a module, only an API
     name. Text takes only a literal, `verbatim:` or a name (a String value)."""
     types, members, locals_ = names
+    source = swift_app_view(r, source)
+    extra_api = SWIFT_FONT_API if r == SWIFT_FONT_FILE else frozenset()
     if not isinstance(members, dict):  # a set: the same members for every listed type (the tests' short form)
         members = {t: frozenset(members) for t in types}
     code = swift_code_text(source)
@@ -1481,7 +1600,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         owner = _swift_owner(spans, at) if kind == "member" else None
         held = {"type": types, "member": members.get(owner, frozenset()), "local": locals_}[kind]
         if (name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_ATTRIBUTES or name in SWIFT_KEYWORDS
-                or any(name in names_ for names_ in SWIFT_FILE_API.values())
+                or name in SWIFT_FONT_API or any(name in names_ for names_ in SWIFT_FILE_API.values())
                 or SWIFT_SDK_STYLE.fullmatch(name) or any(rule.fullmatch(name) for rule in (SWIFT_IO, SWIFT_LOGGING))):
             report(at, f"the app declares {name}, a name of the SDK's or Swift's own, so its uses could not be told "
                        f"apart (#257 review S1, D-319)")
@@ -1511,7 +1630,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
             ok = True
         elif module and module.group(1) in SWIFT_IMPORTS:
             ok = name in SWIFT_ALLOWED_API or name in SWIFT_FILE_API.get(r, ())  # a module-qualified name: the SDK's
-        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
+        elif name in SWIFT_ALLOWED_API or name in SWIFT_IMPORTS or name in extra_api or name in SWIFT_FILE_API.get(r, ()):  # imports: their rule
             ok = True
         elif after_dot:
             receiver = re.search(r"(?<![\w$])`?([A-Za-z_]\w*)`?\s*\.$", before)
@@ -1536,9 +1655,25 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
         else:
             here = _swift_owner(spans, m.start())
             ok = name in types or name in locals_ or name in members.get(here, frozenset())
+            if not ok:  # D-340: a memberwise initialiser's label is its type's member
+                callee = _swift_init_callee(code, m.start(), m.end())
+                # R2 M1: only in the file that declares the type, so no other file builds one with values of its own
+                # (a StarTextStyle with another face); other files take the values the type's own file makes
+                ok = callee in types and callee in declared_types and name in members.get(callee, frozenset())
+        if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
+                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE):
+            ok = False  # #259 review: a name one file alone may use
+        if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
+            ok = False  # R2 L1: a colour is made in the token file alone
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
+    # R2 L5: outside the token file, `.init(` with a string literal first (`.foregroundColor(.init("Brand"))`) makes a
+    # value by name, an asset look-up; it fails, closed, whatever type it infers to.
+    if r != SWIFT_TOKEN_FILE:
+        for m in re.finditer(r"\.\s*init\s*\(\s*#*\x22", code):
+            report(m.start(), "an initialiser from a string literal (a look-up by name, such as a colour in an asset "
+                              "catalogue), outside the token file (R2 L5, D-340)")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
         report(m.start(), "Text with something other than a literal, verbatim: or a String value (D-319)")
     return out
@@ -1547,6 +1682,7 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
 def swift_problems(r: str, source: str) -> list:
     """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
     the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
+    source = swift_app_view(r, source)  # D-340: the font file's exact look-ups, blanked
     code = re.sub(r"(?<=[\w$])`+(?=[\w$])", " ", swift_comments_blanked(source)).replace("`", "")  # a backtick name is the name (re-verify N2)
     out = []
     for m in SWIFT_IMPORT.finditer(code):
@@ -1555,10 +1691,11 @@ def swift_problems(r: str, source: str) -> list:
         plain = SWIFT_IMPORT_PLAIN.match(code, m.start())
         lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
         tests_only = plain and plain.group(1) == "XCTest" and not r.startswith(SWIFT_TESTS)  # PR review: tests only
-        one_file = plain and r not in SWIFT_IMPORT_FILES.get(plain.group(1), frozenset({r}))  # D-322
-        testable = (plain and plain.group(1) in SWIFT_TESTABLE and r.startswith(SWIFT_TESTS)
-                    and re.fullmatch(r"[ \t]*@testable[ \t]+", before))  # D-322: the app, in its tests, @testable only
-        if not (lead_ok and plain and (plain.group(1) in SWIFT_IMPORTS or testable)) or tests_only or one_file:
+        # D-340: CoreText in the font file alone; the app's own module, `@testable`, in the tests alone (render tests)
+        listed = plain and (plain.group(1) in SWIFT_IMPORTS or plain.group(1) == "CoreText" and not before.strip() and (r == SWIFT_FONT_FILE or r.startswith(SWIFT_TESTS))
+                            or plain.group(1) == "StarApp" and r.startswith(SWIFT_TESTS) and before.strip() == "@testable")
+        one_file = plain and r not in SWIFT_IMPORT_FILES.get(plain.group(1), frozenset({r}))  # D-322: CryptoKit's one file
+        if not (lead_ok and listed) or tests_only or one_file:
             line = code.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
                        f"in its plain form: a module waits for a decision (D-316)")
