@@ -2886,8 +2886,8 @@ class D316IosGatesTest(unittest.TestCase):
         for src in ("import SwiftUI\n// print(x) to debug\n", "import SwiftUI\n/* NSLog(x) /* nested print(x) */ dump(y) */\n",
                     "import SwiftUI\n/// Calls `print` never.\nlet printer = 1\nlet isPrinted = true\n",
                     "import SwiftUI\nfunc f(h: Notes) { h.write(d); file.write(3, x) }\n"):
-            with self.subTest(src=src):
-                self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
+            with self.subTest(src=src):  # logging only: a member write is D-318's file I/O finding
+                self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, src) if "logging" in p])
         self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\nfunc f() { print(1) }\n"))
         # The exclusion is that exact path: a folder whose name only begins with it, or another tests folder, is the app's.
         for r in ("iosApp/StarAppTestsX/X.swift", "iosApp/StarApp/StarAppTests/X.swift", "iosApp/Tests/X.swift"):
@@ -3135,7 +3135,8 @@ class D316Round2Test(unittest.TestCase):
                 src = f"package c\nfun f() {{\n    {kept}\n}}\n"
                 self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
         self.assertEqual([], child_safety_gate.header_problems("import platform.Foundation.NSDate\nimport java.nio.file.Files.write\n"))
-        self.assertEqual([], privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: Notes) { h.write(d); self.write(x) }\n"))
+        self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: Notes) { h.write(d); self.write(x) }\n")
+                              if "file I/O" not in p])  # D-318 refuses `write` in any place
 
     def test_a_c_symbol_bound_by_name_fails(self):
         for line in ('@_silgen_name("NSLog") func say(_ f: String)', '@_cdecl("x") func x() {}', "@_extern(c) func x()"):
@@ -3225,7 +3226,8 @@ class D316ReverifyTest(unittest.TestCase):
         for kept in ("h.write(d)", "file.write(3, x)", "self.write(x)", "let error = e", "let warning = 1", "errors.count",
                      "let isWritable = true"):
             with self.subTest(kept=kept):
-                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {kept} }}\n"))
+                self.assertEqual([], [p for p in privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {kept} }}\n")
+                                      if "file I/O" not in p])  # D-318 refuses `write` in any place
 
     def test_kotlin_handles_stderr_writers_templates_and_backticks_fail_both_gates(self):
         import child_safety_gate
@@ -3760,10 +3762,75 @@ class D318Round1Test(unittest.TestCase):
     def test_g1_is_closed(self):
         for src in ("@[Zz] external fun zzA(): Int\n", '@[Suppress("UNUSED_VARIABLE")] external fun f()\n',
                     "@get:Zz external val x: Int\n", "class A { companion external object }\n", "package c\rexternal fun f()\n",
-                    "const external val x: Int\n", "val x = f()\nexternal fun g()\n"):
+                    "const external val x: Int\n", "val x = f()\nexternal fun g()\n",
+                    # round 2 (N1): each compiles on kotlinc-native 2.0.21
+                    "import kotlin.collections.*\nexternal fun a1(): Int\n", "typealias L = List<Int>\nexternal fun b1(): Int\n",
+                    "val x = y!!\nexternal fun c1(): Int\n", "abstract val v: Int?\nexternal fun e1()\n",
+                    "val t = 1 as Int?\nexternal fun k()\n", "abstract val w: List<*>\nexternal fun f()\n",
+                    "class A(\n external val x: Int)\n", "class A(val a: Int, external val b: Int)\n",
+                    "fun f() = if (x) a else external\nfun g() = 1\n"):
             with self.subTest(src=src):
                 self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
-        for src in ("val y = external\nval z = 2\n", "fun g() = external\nobject O\n", "val l = listOf(a, external)\nfun f() = 1\n",
-                    "fun f() = if (x) a else external\nfun g() = 1\n", "fun f(): Int { return external\n}\n"):
+        for src in ("val y = external\nval z = 2\n", "fun g() = external\nobject O\n", "fun f(): Int { return external\n}\n",
+                    "fun f() { throw external\n}\nfun g() = 1\n", "val b = x is external\nfun g() = 1\n",
+                    "val l = listOf(a, external)\nfun f() = 1\n"):  # `external)`: no declaration follows it
             with self.subTest(src=src):
                 self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\n" + src)))
+
+
+class D318Round2Test(unittest.TestCase):
+    """D-318, round 2: a planted case for each rule round 2 found untested; the test plan read strictly; a file's type
+    and name tied to its path; the products group; Swift writes in any place and the collection idioms that are none."""
+
+    PBX = D318XcodePinTest.PBX
+
+    def project(self, text):
+        return manifest_gate.xcode_project_problems(text, [common.rel(p) for p in common.tracked_files()])
+
+    def test_each_rule_round_2_found_untested(self):
+        P = self.PBX
+        cases = {
+            "Swift in resources": P.replace("5A0000000000000000000B04 /* InfoPlist.strings in Resources */,", "5A0000000000000000000B01,", 1),
+            "a group reached twice": P.replace("5A0000000000000000000102 /* StarAppTests */,", "5A0000000000000000000102 /* StarAppTests */,\n\t\t\t\t5A0000000000000000000101,", 1),
+            "a stray built product": P.replace('path = ShellView.swift; sourceTree = "<group>";', 'path = ShellView.swift; sourceTree = BUILT_PRODUCTS_DIR;', 1),
+            "two file types": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = sourcecode.swift; explicitFileType = sourcecode.swift; path = ShellView.swift", 1),
+            "a $ in a path": P.replace("path = ShellView.swift;", 'path = "$(SRCROOT)/ShellView.swift";', 1),
+            "strings typed as Swift": P.replace("lastKnownFileType = text.plist.strings; name = en", "lastKnownFileType = sourcecode.swift; name = en", 1),
+            "the object version": P.replace("objectVersion = 56;", "objectVersion = 60;", 1),
+            "a strings file typed as a bundle": P.replace("lastKnownFileType = text.plist.strings; name = en", "explicitFileType = wrapper.cfbundle; name = en", 1),
+            "a name on a Swift file": P.replace("lastKnownFileType = sourcecode.swift; path = ShellView.swift", "lastKnownFileType = sourcecode.swift; name = Evil.m; path = ShellView.swift", 1),
+            "a region name not the path's": P.replace("name = en; path = en.lproj/InfoPlist.strings", "name = fr; path = en.lproj/InfoPlist.strings", 1),
+            "a second file in the products": P.replace("5A0000000000000000000A12 /* StarAppTests.xctest */,", "5A0000000000000000000A12 /* StarAppTests.xctest */,\n\t\t\t\t5A0000000000000000000A02,", 1),
+        }
+        for label, text in cases.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(text, P)
+                self.assertTrue(self.project(text))
+        for r in ("Other.xcworkspace/contents.xcworkspacedata", "x/contents.xcworkspacedata", "x/App.mobileprovision", "x/in.xcfilelist"):
+            with self.subTest(r=r):
+                self.assertTrue(manifest_gate.ios_file_problems([r]))
+
+    def test_the_test_plan_is_read_strictly(self):
+        T = D318XcodePinTest.PLAN
+        twice = T.replace('"defaultOptions" : {},', '"defaultOptions" : {"codeCoverage" : true},\n  "defaultOptions" : {},', 1)
+        self.assertNotEqual(twice, T)
+        self.assertTrue(manifest_gate.xcode_test_plan_problems(twice))
+        for text in (T.replace('"version" : 1', '"version" : 1.0'), T.replace('"version" : 1', '"version" : true')):
+            with self.subTest(text=text[-30:]):
+                self.assertNotEqual(text, T)
+                self.assertTrue(manifest_gate.xcode_test_plan_problems(text))
+
+    def test_swift_writes_in_any_place_and_the_folders_fail(self):
+        for body in ("let w: (URL, Data.WritingOptions) throws -> Void = d.write", "(d as AnyObject).write?(to: u)",
+                     "let h = NSHomeDirectory()", "let t = NSTemporaryDirectory()", "NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)",
+                     'creat("p", 0)', 'unlink("p")', 'rename("a", "b")', 'remove("p")', "s.downloadTask(with: u)", "class D: UIDocument {}",
+                     ".fileExporter(isPresented: $x, document: d, contentType: .data) { _ in }", 'NSExpression(format: "FUNCTION(x, \'y\')")',
+                     "let mk: (URL, Data.ReadingOptions) throws -> Data = Data.init", "NSKeyedUnarchiver.unarchiveObject(with: d)"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+        for kept in ("xs.append(contentsOf: ys)", "xs.insert(contentsOf: ys, at: 0)", "xs.remove(at: 0)", "let p = #filePath",
+                     "let d = Data()", "names.removeAll()"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))
+        # The tests do file work freely: the rule is the app's.
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import XCTest\nfunc f() { let m = FileManager.default }\n"))

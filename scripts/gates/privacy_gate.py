@@ -123,8 +123,13 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"forResource|download|objc_\w+|class_\w+|method_\w+|sel_\w+|NSStringFromClass|Selector|"
                       r"unsafeBitCast|forKey|forKeys|forKeyPath|setValue|setValuesForKeys|UserDefaults|AppStorage|"
                       r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
-                      r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard)(?![\w$])|"
-                      r"(?<![\w$])(write)\s*\(\s*to\s*:|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
+                      r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
+                      r"NSSearchPathForDirectoriesInDomains|downloadTask|UIDocument|fileExporter|fileImporter|"
+                      r"NSExpression|creat|unlink)(?![\w$])|"
+                      # round 2: `write` in any place (a member reference, `let w = d.write`, too); the free remove and rename
+                      # (`xs.remove(at:)` is a member and stays); an unapplied Data initializer
+                      r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)\s*\(|"
+                      r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
                       r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
 SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
@@ -1121,11 +1126,13 @@ def suppression_problems(r: str, code: str, plain: str) -> list:
             if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
                 out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
     for m in EXTERNAL.finditer(plain):
-        # D-318 (G1, closed by round 1): `external` is a name, not a modifier, only where an expression goes on: after
-        # `=`, `(`, `[`, `,`, `.`, an operator, or `return`, `in`, `is`, `as`, `else`, `throw`, read across lines. Anywhere
-        # else (a line's start, `{`, `}`, `;`, an annotation of any form, another modifier) it is a modifier and fails.
+        # D-318 (G1, closed by rounds 1 and 2): `external` is a name, not a modifier, only where nothing but an
+        # expression can follow: after `=` (not `==`'s kin, which also end in `=`, and are expressions too), `return`,
+        # `throw`, `in`, `is` or `as`, read across lines. Anywhere else, a constructor's `(` and `,` included (a
+        # property there may be `external`), and after `*`, `>`, `!`, `?` (a type's or an import's end), it is a
+        # modifier and fails, closed.
         before = plain[:m.start()].rstrip()
-        if before and (before[-1] in "=([,.+-*/%<>!&|?:" or re.search(r"(?<![\w.$])(?:return|in|is|as|else|throw)$", before)):
+        if before and (before[-1] == "=" or re.search(r"(?<![\w.$])(?:return|throw|in|is|as)$", before)):
             continue
         line = plain.count("\n", 0, m.start()) + 1
         out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
@@ -1172,6 +1179,11 @@ def swift_problems(r: str, source: str) -> list:
         for m in SWIFT_IO.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             name = next(g for g in m.groups() if g)
+            # Round 2 (N3): a collection's `append(contentsOf:)` and `insert(contentsOf:)` and the `#filePath` literal
+            # are no file reads.
+            if name == "contentsOf" and re.search(r"\b(?:append|insert)\s*\(\s*$", code[:m.start()]) \
+                    or name == "filePath" and code[:m.start()].endswith("#"):
+                continue
             out.append(f"{r}:{line}: file I/O, storage by key or a look-up by name in app code: {name}; it waits for I5's "
                        f"decision (D-318)")
     for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read

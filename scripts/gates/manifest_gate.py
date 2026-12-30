@@ -858,6 +858,10 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
                 out.append(f"{label}: {gid} lists a {c.get('isa')}")
 
     walk("5A0000000000000000000100", "iosApp")
+    # Round 2 (N6): the products group holds the two products only.
+    if sorted(objects.get("5A0000000000000000000103", {}).get("children", [])) != sorted(
+            [objects[t].get("productReference") for t in (APP_TARGET, TEST_TARGET) if t in objects]):
+        out.append(f"{label}: the products group holds something other than the two products")
     products = {t.get("productReference") for t in objects.values() if t.get("isa") == "PBXNativeTarget"}
     for oid, o in objects.items():
         if o.get("isa") != "PBXFileReference":
@@ -866,6 +870,18 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
         where = resolved.get(oid)
         if len(types) != 1 or types[0] not in XCODE_FILE_TYPES:
             out.append(f"{label}: {oid} has the file type {types}, outside the closed list")
+        # Round 2 (N6): the type goes with the name both ways, a product's type with a product only; a file's `name` is
+        # absent, or, for a localised strings file, its region (the path's .lproj).
+        path_ = str(o.get("path", ""))
+        want_type = ("sourcecode.swift" if path_.endswith(".swift") else "text.plist.strings" if path_.endswith(".strings")
+                     else "wrapper.application" if path_.endswith(".app") else "wrapper.cfbundle" if path_.endswith(".xctest")
+                     else None)
+        if types != [want_type]:
+            out.append(f"{label}: {oid} ({path_}) has the type {types}, not its name's ({want_type})")
+        if (want_type in ("wrapper.application", "wrapper.cfbundle")) != (o.get("sourceTree") == "BUILT_PRODUCTS_DIR"):
+            out.append(f"{label}: {oid} is a product kind outside the products, or the reverse")
+        if "name" in o and not (want_type == "text.plist.strings" and path_ == f"{o['name']}.lproj/InfoPlist.strings"):
+            out.append(f"{label}: {oid} has a name ({o['name']}) other than its strings file's region")
         if oid not in resolved:
             out.append(f"{label}: {oid} is a file no group lists")
         elif where is None:
@@ -942,11 +958,17 @@ def xcode_test_plan_problems(text: str | None) -> list:
     label = XCODE_TEST_PLAN
     if text is None:
         return [f"{label}: missing or not UTF-8 text, so the gate cannot check it (fail closed)"]
+    def no_twice(pairs):  # round 2 (N4): a key twice is a plan two readers may read apart
+        keys = [k for k, _ in pairs]
+        if len(keys) != len(set(keys)):
+            raise ValueError("a key twice")
+        return dict(pairs)
     try:
-        plan = json.loads(text)
+        plan = json.loads(text, object_pairs_hook=no_twice)
     except ValueError:
-        return [f"{label}: not JSON, so the gate cannot check it (fail closed)"]
-    if plan != XCODE_TEST_PLAN_PINNED:
+        return [f"{label}: not JSON, or a key twice, so the gate cannot check it (fail closed)"]
+    # Compared as written, kinds too: `1.0` or `true` is not the pinned `1`.
+    if json.dumps(plan, sort_keys=True) != json.dumps(XCODE_TEST_PLAN_PINNED, sort_keys=True):
         return [f"{label}: differs from the pinned test plan (its targets, configurations, options and environment are a "
                 f"closed value)"]
     return []
