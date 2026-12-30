@@ -3879,3 +3879,18 @@ class D318ReverifyTest(unittest.TestCase):
                 self.assertTrue(manifest_gate.xcode_project_problems(text, paths))  # a finding, never a crash
         self.assertEqual(["x:3: an external declaration binds code no gate reads (D-316)"],
                          privacy_gate.suppression_problems("x", *child_safety_gate_views("package c\r\n\r\nexternal fun f()\n")))
+
+
+class D318Reverify2Test(unittest.TestCase):
+    """D-318, the second re-verify's lows: the C file calls as values or by a module's name; the members and names
+    that are none."""
+
+    def test_c_file_calls_as_values_or_by_module_fail(self):
+        for body in ("let l = link; _ = l(a, b)", "_ = (link)(a, b)", "let s = system", 'Foundation.link("a", "b")',
+                     'Darwin.remove("p")', "let r = rename", 'Darwin.mkdir("p", 0)', "let c = chmod", "let k = kSecClass"):
+            with self.subTest(body=body):
+                self.assertTrue(any("file I/O" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {body} }}\n")))
+        for kept in ("let kSecondsPerQuestion = 30", "s.truncate(to: 3)", "xs.remove(at: 0)", "d.mkdir()", ".font(.system(size: 12))",
+                     "Font.system(.body)", 'Image(systemName: "x")', "Text(s).truncationMode(.tail)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import Foundation\nfunc f() {{ {kept} }}\n"))

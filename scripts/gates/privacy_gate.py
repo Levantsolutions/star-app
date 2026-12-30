@@ -125,13 +125,16 @@ SWIFT_IO = re.compile(r"(?<!\w)(FileManager|FileHandle|NSFileManager|FileWrapper
                       r"SceneStorage|SecItem\w*|CFPreferences\w*|NSUbiquitousKeyValueStore|NSKeyedArchiver|"
                       r"NSKeyedUnarchiver|URLCache|HTTPCookieStorage|UIPasteboard|NSHomeDirectory|NSTemporaryDirectory|"
                       r"NSSearchPathForDirectoriesInDomains|downloadTask|UIDocument|fileExporter|fileImporter|"
-                      r"NSExpression|creat|unlink|CFWriteStream\w*|CFReadStream\w*|mkstemp|tmpfile|truncate|ftruncate|"
-                      r"mmap|mkdir|rmdir|symlink|chmod|classNamed|uploadTask|homeDirectory|fileSystemRepresentation|fileURLWithFileSystemRepresentation|"
-                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec\w*)(?![\w$])|"
-                      r"(?<![\w.$])(link|system)\s*\(|\b(Bundle)\s*\(\s*path\b|"
+                      r"NSExpression|creat|unlink|CFWriteStream\w*|CFReadStream\w*|mkstemp|tmpfile|ftruncate|"
+                      r"mmap|symlink|classNamed|uploadTask|homeDirectory|fileSystemRepresentation|fileURLWithFileSystemRepresentation|"
+                      r"ShareLink|UIActivityViewController|posix_spawn\w*|kSec[A-Z]\w*)(?![\w$])|"
+                      # the C file calls: free (a call or a value) or by a module's name; a member (`s.truncate(to:)`) is none
+                      r"(?<![\w.$])(link|system|truncate|mkdir|rmdir|chmod)(?![\w$])|"
+                      r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(link|system|truncate|mkdir|rmdir|"
+                      r"chmod|remove|rename|unlink|creat)\b|\b(Bundle)\s*\(\s*path\b|"
                       # round 2: `write` in any place (a member reference, `let w = d.write`, too); the free remove and rename
                       # (`xs.remove(at:)` is a member and stays); an unapplied Data initializer
-                      r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)\s*\(|"
+                      r"(?<![\w$])(write)(?![\w$])|(?<![\w.$])(remove|rename)(?![\w$])|"
                       r"\b(Data)\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|(?<![\w$])(open)(?![\w$])(?!\s+(?:class|func|var|let|subscript|init|"
                       r"static|override|final|extension|protocol|struct|enum|actor|typealias)\b)|(#selector)\b")
 # Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
@@ -1085,12 +1088,8 @@ ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "Fun
                                   "NestedBlockDepth", "ReturnCount", "TooGenericExceptionCaught", "UNCHECKED_CAST",
                                   "UNUSED_VARIABLE"})
 SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
-# `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
+# `external`, a soft keyword: every one in code, read against the closed list of places it may be a name (D-318).
 EXTERNAL_WORD = re.compile(r"(?<![\w.$])external(?![\w$])")
-EXTERNAL_MODIFIERS = (r"(?:private|internal|public|protected|inline|override|suspend|actual|expect|final|open|abstract|"
-                      r"operator|infix|tailrec|data|inner|value|annotation|enum|sealed)")
-EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:" + EXTERNAL_MODIFIERS + r"\s+)*"
-                      r"(?:fun|val|var|class|interface|object|constructor|get|set)\b")
 
 
 # D-318 (G2): where tracked Kotlin may stand: a module's src/, a build script at the root or a module's root, and the two
