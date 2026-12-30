@@ -27,7 +27,10 @@ from common import NOT_UTF8, ROOT, finish, read_text, unreadable
 
 SHIPPED = {
     "androidApp/gradle.lockfile": {"releaseRuntimeClasspath"},
-    "shared/gradle.lockfile": {"releaseRuntimeClasspath", "androidReleaseRuntimeClasspath"},
+    # D-316: the iOS device framework's too: what it is compiled and linked from, and what it exports. The simulator's
+    # configurations are not shipped.
+    "shared/gradle.lockfile": {"releaseRuntimeClasspath", "androidReleaseRuntimeClasspath", "iosArm64CompileKlibraries",
+                               "iosArm64ReleaseFrameworkExport"},
 }
 ALL_LOCKFILES = ["gradle.lockfile", "androidApp/gradle.lockfile", "shared/gradle.lockfile", "baselineprofile/gradle.lockfile"]
 
@@ -56,6 +59,24 @@ def shipped_by_lockfile() -> dict:
             if dep != "empty" and confs & {c.strip() for c in used.split(",")}:
                 out.add(dep)
     return found
+
+
+def missing_configurations() -> list:
+    """The findings for each configuration SHIPPED names that its lockfile does not list, on an entry's line or on the
+    `empty=` line (a locked configuration with nothing in it): a configuration renamed or no longer locked would
+    otherwise be scanned as nothing (D-316, fail closed)."""
+    out = []
+    for name, confs in SHIPPED.items():
+        path = ROOT / name
+        if not path.exists() or unreadable(path):
+            continue  # shipped_by_lockfile's finding
+        listed = set()
+        for line in (read_text(path) or "").removeprefix("\ufeff").splitlines():
+            if "=" in line and not line.startswith("#"):
+                listed |= {c.strip() for c in line.split("=", 1)[1].split(",")}
+        out += [f"{name} does not lock the shipped configuration {c}, so its dependencies would not be scanned (D-316)"
+                for c in sorted(confs - listed)]
+    return out
 
 
 def empty_lockfiles() -> list:
@@ -147,6 +168,9 @@ def skipped(reason: str, strict: bool) -> None:
 def main() -> None:
     strict = "--strict" in sys.argv or os.environ.get("OSV_STRICT") == "1"
     sys.argv = [a for a in sys.argv if a != "--strict"]
+    missing = missing_configurations()  # read with or without a scanner, so a local run sees it (D-316)
+    if missing:
+        finish("OSV gate", missing)
     if len(sys.argv) == 3 and sys.argv[1] == "--write-shipped":
         if empty_lockfiles():
             finish("OSV gate", empty_lockfiles())

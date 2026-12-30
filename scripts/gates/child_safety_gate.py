@@ -54,8 +54,39 @@ from common import ROOT, finish, read_text, rel, settings_modules, shipped_sourc
 KNOWN_MODULES = {"androidApp", "shared"}
 ALLOW_FILE = ROOT / "config" / "child-safety-allow.txt"
 
+# D-316: Kotlin/Native's log and standard-stream calls, by name (a reference too), read in all of the app's Kotlin:
+# Foundation's NSLog and NSFileHandle's standard handles; os_log and its kin, the C macros' entry points too
+# (`_os_log_impl`); the system log; platform.posix's C stream and descriptor calls, the wide and `_unlocked` ones too;
+# and dlsym and dlopen, which reach any of them by a string. One list, privacy_gate reads it too.
+NATIVE_LOG_NAMES = (
+    r"NSLogv?", r"fileHandleWithStandard\w*", r"initWithFileDescriptor", r"CFShow\w*",
+    r"_*os_log\w*", r"_*os_signpost\w*", r"_*os_activity\w*", r"_*os_trace\w*", r"asl_\w*", r"syslog", r"vsyslog",
+    r"printf", r"vprintf", r"fprintf", r"vfprintf", r"dprintf", r"vdprintf", r"wprintf", r"vwprintf", r"fwprintf", r"vfwprintf",
+    r"puts", r"putchar", r"putc", r"fputc", r"fputs", r"fputws", r"putwchar", r"putwc", r"fputwc", r"\w*(?:put|write)\w*_unlocked",
+    r"fwrite", r"fdopen", r"perror", r"stderr", r"stdout", r"__stderrp", r"__stdoutp", r"STDERR_FILENO", r"STDOUT_FILENO",
+    r"dlsym", r"dlopen", r"CFBundleGet(?:Function|Data)Pointer\w*",
+    # re-verify: the other writers to a descriptor or stderr, and the handle class itself
+    r"NSFileHandle", r"psignal", r"psiginfo", r"herror", r"v?warnx", r"vwarn", r"v?errx", r"verr", r"pwritev", r"aio_write", r"syscall",
+    # re-verify 2: a stream reopened or duplicated, a class or selector found by a string, and a file write reached
+    # through a listed class's members (`...data?.writeToFile(...)`), which no import shows
+    r"freopen", r"NSClassFromString", r"NSSelectorFromString", r"writeToFile", r"writeToURL", r"createFileAtPath",
+    r"fileHandleFor\w*",
+    # re-verify 4: Kotlin/Native's own unhandled-exception printers, which write the throwable to stderr
+    r"processUnhandledException", r"terminateWithUnhandledException",
+    # PR review (F1): Kotlin/Native's twin of Swift's @_silgen_name, a C or Objective-C symbol bound by a string
+    # (kotlin.native.internal's and kotlinx.cinterop.internal's, behind InternalForKotlinNative), which needs only its
+    # opt-in error suppressed; and the suppressions that open them
+    r"GCUnsafeCall", r"SymbolName", r"CName", r"CCall", r"ObjCMethod", r"ObjCFactory", r"ObjCConstructor",
+    r"ExternalObjCClass", r"InteropStubs", r"INVISIBLE_\w+", r"OPT_IN_USAGE_ERROR",
+)
+# `(?<!\w)`: a Kotlin template's `$stderr` is a reference too (re-verify N5).
+NATIVE_LOG_FORM = (r"(?<!\w)(?:" + "|".join(NATIVE_LOG_NAMES) + r")(?![\w$])|/dev/(?:fd/|tty|stderr|stdout|console)|"
+                   # a descriptor write: platform.posix's or platform.darwin's by its package, or to 1 or 2 by number;
+                   # by a bare name it needs an import, which header_problems refuses (STATIC_LOG)
+                   r"\bplatform\s*\.\s*(?:posix|darwin)\s*(?:\.|::)\s*(?:write|pwrite|writev|\*)|\bwrite\s*\(\s*[12]\s*,|"
+                   r"\bNSFileHandle\b|\bkotlinx?\s*\.\s*(?:native|cinterop)\s*\.\s*internal\b")
 LOGGING = re.compile(r"\b(android\.util\.Log\b|Log\.[dviwe]\s*\(|Log\.wtf\s*\(|println\s*\(|print\s*\(|printStackTrace\s*\(|"
-                     r"System\.(out|err)\b|Timber\.)")
+                     r"System\.(out|err)\b|Timber\.)|" + NATIVE_LOG_FORM)
 
 LOGGING_OVER_LINES = re.compile(r"\b(?:android\s*\.\s*util\s*\.\s*Log\b|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|"
                                 r"Timber\s*\.\s*\w|System\s*\.\s*(?:out|err)\b|\.\s*printStackTrace\s*\()")
@@ -586,7 +617,11 @@ SINK_NAMES = (r"println|print|printStackTrace|Log|Timber|System|File|Files|creat
 IMPORT = re.compile(r"\bimport\s+([\w`]+(?:\.[\w`]+)*(?:\.\*)?)(?:\s+as\s+(\w+))?")
 # A static import that brings a log call in by a bare name (`import java.lang.System.out`, then `out.println(x)`;
 # `import android.util.Log.d`; `import timber.log.Timber.Forest.d`): item 15.
-STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.")
+STATIC_LOG = re.compile(r"(?:^|\.)System\.(?:out|err|\*)$|^android\.util\.Log\.|(?:^|\.)Timber\.|"
+                        # D-316: Kotlin/Native's by name, a descriptor write, and platform.posix's or platform.darwin's
+                        # whole package (which would bring `write` in by its bare name)
+                        r"(?:^|\.)(?:" + "|".join(NATIVE_LOG_NAMES) + r")$|^platform\.\w+\.(?:write|pwrite|writev)$|"
+                        r"^platform\.(?:posix|darwin)\.\*$|^kotlinx?\.(?:native|cinterop)\.internal\.")
 # A static import of a checked call by its bare name (`import java.io.File.createTempFile`, `java.nio.file.Files.*`,
 # `kotlin.io.path.*`): review M3.
 # `Path.of` and `Path.*` only as java.nio.file's, as the alias check reads `Path` (D-271, L2: Compose's
@@ -609,6 +644,10 @@ REFERENCE = re.compile(r"(?:\b(?:Log|Timber|System\s*\.\s*(?:out|err))\s*::)|\b(
 # A backtick keyword stays a name (`` x `fun` File(...) `` is an infix call): Kotlin's hard keywords (re-verify round 2).
 HARD_KEYWORDS = frozenset("as break class continue do else false for fun if in interface is null object package "
                           "return super this throw true try typealias typeof val var when while".split())
+
+
+def _word_char(c):
+    return c.isalnum() or c in "_$"
 
 
 def unwrap_names(code: str) -> tuple:
@@ -634,7 +673,20 @@ def unwrap_names(code: str) -> tuple:
         if "\n" not in inner and re.fullmatch(NAME, inner) and inner not in HARD_KEYWORDS:
             keep[a] = keep[b] = False
             shown[a + 1:b] = inner  # the blanked view had blanked the name
-    return ("".join(c for c, k in zip(code, keep) if k), "".join(c for c, k in zip(shown, keep) if k))
+    # A run of removed backticks between two name characters (``return`x` ``, ``A`package``, ``n`to``println` ``, two
+    # names back to back) ends a token: it reads as one space. Decided on [code] alone, so both views stay in step.
+    space_before, last, run = set(), "", False
+    for i, (c, k) in enumerate(zip(code, keep)):
+        if not k:
+            run = True
+            continue
+        if run and _word_char(last) and _word_char(c):
+            space_before.add(i)
+        run, last = False, c
+
+    def joined(chars):
+        return "".join((" " if i in space_before else "") + c for i, (c, k) in enumerate(zip(chars, keep)) if k)
+    return joined(code), joined(shown)
 
 
 def header_problems(plain: str, pattern=IMPORT) -> list:
@@ -3047,8 +3099,10 @@ def check_source(text: str) -> list:
     # A log call cut at its dot over lines (`Log\n    .d(`, `Timber.\n    d(`): read on the whole blanked text, reported
     # where it begins (D-247 review, M4); one on a line is the line checks'.
     whole_plain = "\n".join(plain_lines)
+    # Re-verify 5: a blank or a block comment at a dot on one line (`Log .d(`, `Log/**/.d(`, `import kotlin .io.println`)
+    # is no line check's either, so the whole-text reading takes every match with any blank in it, not only a newline.
     for m in LOGGING_OVER_LINES.finditer(whole_plain):
-        if "\n" in m.group(0):
+        if any(ch.isspace() for ch in m.group(0)):
             n = whole_plain.count("\n", 0, m.start()) + 1
             out.append((n, shown(n), "logging (no logs, so no pupil data can reach one)"))
     out += [(n, shown(n), p) for n, p in url_over_lines(code, code_lines, plain_lines, line_starts,
@@ -3062,7 +3116,7 @@ def check_source(text: str) -> list:
     out += [(n, shown(n), p) for n, p in d301_problems(code, plain_code, builders)]  # D-301: only adds findings
     for pattern, read in ((IMPORT_OVER_LINES, header_problems), (TYPEALIAS_OVER_LINES, alias_problems), (REFERENCE, None)):
         for m in pattern.finditer(whole_plain):
-            if "\n" in m.group(0):
+            if any(ch.isspace() for ch in m.group(0)):  # re-verify 5, as above
                 n = whole_plain.count("\n", 0, m.start()) + 1
                 found = read(m.group(0), pattern) if read else alias_problems(" ".join(m.group(0).split()))
                 out += [(n, shown(n), p) for p in found]

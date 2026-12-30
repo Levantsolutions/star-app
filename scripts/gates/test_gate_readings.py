@@ -2850,3 +2850,666 @@ class D273ReadingsTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertNotIn("must call SecureWindow()", " ".join(
                     manifest_gate.signed_shell_problems(self.shell("        " + body + "\n        SecureWindow()"))))
+
+
+class D316IosGatesTest(unittest.TestCase):
+    """D-316 (I4a): the gates read the iOS app's Swift, Kotlin/Native's logging and the device framework's lock. Each
+    rule against a planted form (caught, and failing the gate's main) and against the real tree (passes, no allow entry)."""
+
+    APP = "iosApp/StarApp/X.swift"
+    TESTS = "iosApp/StarAppTests/X.swift"
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+
+    def privacy(self, files: dict) -> tuple:
+        return run_main(privacy_gate, files)
+
+    def test_swift_logging_in_the_app_fails_in_every_form(self):
+        for body in ('print("x")', 'Swift.print("x")', "debugPrint(x)", "dump(x)", 'NSLog("%@", x)', "NSLogv(f, a)",
+                     'os_log("x")', "os_signpost(.begin, log: l, name: n)", 'let l = Logger(subsystem: "s", category: "c")',
+                     "let log = OSLog.default", 'fputs("x", stderr)', 'fprintf(stdout, "x")', 'printf("x")', 'puts("x")',
+                     'perror("x")', "write(STDERR_FILENO, p, n)", "write(STDOUT_FILENO, p, n)", "let say = print",
+                     "`print`(x)", "let s = \"\\(print(x))\"",
+                     # round 1: Foundation brings Darwin's streams and the system log with it
+                     "FileHandle.standardError.write(d)", "FileHandle.standardOutput.write(contentsOf: d)",
+                     'syslog(LOG_ERR, "x")', "vsyslog(p, f, a)", "vprintf(f, a)", "vfprintf(f, s, a)", "putchar(65)",
+                     "putc(65, f)", "fputc(65, f)", "fwrite(p, 1, n, f)", "let e = __stderrp", "let o = __stdoutp",
+                     "write(2, p, n)", "write( 1 , p, n)", "CFShow(x)", "let s = OSSignposter()", "asl_log(c, m, l, f)",
+                     'let f = fdopen(2, "w")'):
+            with self.subTest(body=body):
+                problems = privacy_gate.swift_problems(self.APP, f"import SwiftUI\n\nfunc f() {{\n    {body}\n}}\n")
+                self.assertTrue(any(":4: logging in app code" in p for p in problems), problems)
+                code, out = self.privacy({self.APP: f"import SwiftUI\nfunc f() {{ {body} }}\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{self.APP}:2: logging in app code", out)
+
+    def test_swift_logging_in_a_comment_or_the_tests_passes(self):
+        for src in ("import SwiftUI\n// print(x) to debug\n", "import SwiftUI\n/* NSLog(x) /* nested print(x) */ dump(y) */\n",
+                    "import SwiftUI\n/// Calls `print` never.\nlet printer = 1\nlet isPrinted = true\n",
+                    "import SwiftUI\nfunc f(h: FileHandle) { h.write(d); file.write(3, x) }\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
+        self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\nfunc f() { print(1) }\n"))
+        # The exclusion is that exact path: a folder whose name only begins with it, or another tests folder, is the app's.
+        for r in ("iosApp/StarAppTestsX/X.swift", "iosApp/StarApp/StarAppTests/X.swift", "iosApp/Tests/X.swift"):
+            with self.subTest(r=r):
+                self.assertTrue(privacy_gate.swift_problems(r, "import SwiftUI\nfunc f() { print(1) }\n"))
+
+    def test_the_swift_import_list_is_closed(self):
+        for line in ("import Sentry", "import OSLog", "import os", "import os.log", "import FirebaseCore", "import Darwin",
+                     "import struct Foundation.Date", "import func Darwin.printf", "import Foundation.NSString",
+                     "@_exported import SwiftUI", "@preconcurrency import Foundation", "@testable import StarCore",
+                     "import SwiftUI; import Sentry", "import\nSentry", "import `Sentry`", "let a = 1; import Foundation"):
+            with self.subTest(line=line):
+                problems = privacy_gate.swift_problems(self.APP, line + "\n")
+                self.assertTrue(any("Swift import outside the closed list" in p for p in problems), problems)
+                code, out = self.privacy({self.APP: line + "\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn("Swift import outside the closed list", out)
+        self.assertTrue(privacy_gate.swift_problems(self.TESTS, "import Sentry\n"))  # the tests' imports are read too
+        self.assertTrue(privacy_gate.swift_problems(self.TESTS, "@_exported import StarCore\n"))
+        for src in ("import SwiftUI\nimport Foundation\nimport UIKit\nimport StarCore\n", "import SwiftUI // the views\n",
+                    "  import SwiftUI\n", "// import Sentry\nimport SwiftUI\n", "/* import Sentry */\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, src))
+        self.assertEqual([], privacy_gate.swift_problems(self.TESTS, "import XCTest\n@testable import StarCore\n"))
+        self.assertEqual({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"}, privacy_gate.SWIFT_IMPORTS)
+
+    def test_code_no_gate_reads_fails_closed(self):
+        for name in ("iosApp/StarApp/Bridge.m", "iosApp/StarApp/Bridge.mm", "iosApp/StarApp/Bridge.h", "shared/src/x.c",
+                     "shared/src/x.cc", "shared/src/x.cpp", "shared/src/x.cxx", "shared/src/x.hpp", "shared/src/x.hh",
+                     "iosApp/StarApp/Shade.metal", "docs/site/app.js", "iosApp/StarApp/X.JS", "shared/src/iosMain/X.swift",
+                     "scripts/X.swift", "X.swift", "iosApp/StarApp/X.Swift", "iosApp/StarApp/X.SWIFT", "shared/src/x.s",
+                     "shared/src/x.S", "shared/src/x.hxx", "shared/src/x.c++", "docs/a.mjs", "docs/a.cjs", "docs/a.ts",
+                     "androidApp/src/main/java/com/starucation/app/A.java", "shared/src/androidMain/java/A.java"):
+            with self.subTest(name=name):
+                code, out = self.privacy({name: "int x;\n"})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{name}: code no gate reads", out)
+        # A test set's Java is no app code (three are tracked today).
+        code, out = self.privacy({"androidApp/src/test/java/com/starucation/app/A.java": "class A {}\n"})
+        self.assertIn("Privacy gate: passed", out)
+
+    def test_an_apple_library_or_framework_in_the_repo_fails(self):
+        for name in ("iosApp/libSentry.a", "iosApp/Frameworks/Sentry.framework/Sentry",
+                     "iosApp/Frameworks/Sentry.xcframework/Info.plist", "iosApp/X.XCFramework/ios-arm64/X.framework/X",
+                     "iosApp/libx.tbd", "iosApp/x.o", "iosApp/X.swiftmodule/arm64.swiftinterface", "iosApp/X.bundle/Info.plist"):
+            with self.subTest(name=name):
+                code, out = self.privacy({name: b"\xcf\xfa\xed\xfe"})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"library file in the repo, outside the approved catalogue: {name}", out)
+        for name in ("iosApp/StarApp/data.json", "docs/frameworks.md", "iosApp/aframework/x.txt"):
+            with self.subTest(name=name):
+                self.assertFalse(privacy_gate.LIBRARY_FILE.search(name))
+
+    NATIVE_LOGS = ('NSLog("%@", x)', 'platform.Foundation.NSLog("%@", x)', "NSLogv(f, a)", 'platform.posix.printf("x")',
+                   'printf("x")', 'fprintf(stderr, "x")', 'puts("x")', 'perror("x")', 'fputs("x", stdout)', "os_log(l, t)",
+                   "val say = ::NSLog", "`NSLog`(x)",
+                   # round 1
+                   "platform.posix.write(2, p, n.convert())", 'fwrite(p, 1u, n, fdopen(2, "w"))', 'vprintf("x", a)',
+                   "putchar(65)", "fputc(65, __stderrp)", 'platform.posix.syslog(3, "x")',
+                   "NSFileHandle.fileHandleWithStandardError().writeData(d)")
+
+    def test_kotlin_native_logging_fails_both_gates(self):
+        import child_safety_gate
+        for body in self.NATIVE_LOGS:
+            with self.subTest(body=body):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {body}\n}}\n"
+                code, out = self.privacy({self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(f"{self.IOS_KT}: logging in app code", out)
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+                code, out = run_main(child_safety_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn("logging", out)
+        for target in ("platform.Foundation.NSLog", "platform.posix.printf", "platform.posix.fprintf", "platform.posix.puts",
+                       "platform.posix.perror", "platform.posix.fputs", "platform.posix.stderr", "platform.posix.stdout",
+                       "platform.darwin.os_log_create", "platform.Foundation.NSLogv", "platform.posix.fwrite",
+                       "platform.posix.syslog", "platform.posix.putchar", "platform.posix.__stderrp",
+                       "platform.Foundation.NSFileHandle.Companion.fileHandleWithStandardError"):
+            for alias in ("", " as say"):
+                with self.subTest(target=target, alias=alias):
+                    self.assertTrue(child_safety_gate.header_problems(f"import {target}{alias}\n"))
+        for kept in ("import platform.Foundation.NSDate", "import platform.posix.memcpy", "import platform.Foundation.NSLocale"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], child_safety_gate.header_problems(kept + "\n"))
+
+    def test_kotlin_native_names_in_a_comment_or_a_longer_name_pass(self):
+        import child_safety_gate
+        src = ("package com.starucation.core\n\n// NSLog(x) and puts(x) would log; this puts nothing anywhere.\n"
+               "/* printf(\"x\") */\nfun f(inputs: List<Int>, outputs: Int, sprintfLike: Int) = inputs.size + outputs\n")
+        code, out = self.privacy({self.IOS_KT: src})
+        self.assertIn(code, (0, None), out)
+        self.assertIn("Privacy gate: passed", out)
+        self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+
+    def test_the_real_tree_passes_the_new_rules(self):
+        files = [p for p in common.tracked_files()]
+        swift = [p for p in files if p.suffix == ".swift"]
+        self.assertTrue(swift)
+        for p in swift:
+            with self.subTest(p=common.rel(p)):
+                self.assertEqual([], privacy_gate.swift_problems(common.rel(p), common.read_text(p)))
+        import child_safety_gate
+        for p in files:
+            r = common.rel(p)
+            with self.subTest(r=r):
+                self.assertFalse(privacy_gate.UNREAD_CODE.search(r))
+                self.assertFalse(r.endswith(".swift") and not r.startswith("iosApp/"))
+                self.assertFalse(privacy_gate.LIBRARY_FILE.search(r) and r != privacy_gate.WRAPPER)
+                if p.suffix == ".kt" and common.shipped_source(r):
+                    self.assertFalse(privacy_gate.NATIVE_LOGGING.search(child_safety_gate.code_only(common.read_text(p))))
+        allow = (common.ROOT / "config/child-safety-allow.txt").read_text(encoding="utf-8")
+        self.assertNotIn("iosMain", allow)
+        self.assertNotIn("iosApp", allow)
+
+    def test_the_device_framework_is_scanned(self):
+        self.assertEqual({"releaseRuntimeClasspath", "androidReleaseRuntimeClasspath", "iosArm64CompileKlibraries",
+                          "iosArm64ReleaseFrameworkExport"}, osv_gate.SHIPPED["shared/gradle.lockfile"])
+        self.assertEqual([], osv_gate.missing_configurations())
+        shipped = osv_gate.shipped_by_lockfile()["shared/gradle.lockfile"]
+        self.assertIn("io.ktor:ktor-client-darwin:3.0.3", shipped)
+        self.assertIn("io.ktor:ktor-client-darwin-iosarm64:3.0.3", shipped)
+        self.assertEqual([], [e for e in shipped if "iossimulatorarm64" in e])
+        # The Ktor the device framework ships is the catalogue's, as the Android app's is.
+        catalogue = tomllib.loads((common.ROOT / "gradle/libs.versions.toml").read_text(encoding="utf-8"))
+        self.assertEqual("3.0.3", catalogue["versions"]["ktor"])
+
+    def test_a_shipped_configuration_the_lockfile_does_not_list_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = pathlib.Path(d) / "gradle.lockfile"
+            saved_shipped, saved_scanner, saved_argv = osv_gate.SHIPPED, osv_gate.scanner, osv_gate.sys.argv
+            osv_gate.SHIPPED = {str(lock): {"releaseRuntimeClasspath", "iosArm64CompileKlibraries", "iosArm64ReleaseFrameworkExport"}}
+            osv_gate.scanner = lambda: None  # no scanner: the finding is read all the same
+            try:
+                for text, missing in (("a:b:1=releaseRuntimeClasspath\nempty=iosArm64ReleaseFrameworkExport\n", ["iosArm64CompileKlibraries"]),
+                                      ("a:b:1=releaseRuntimeClasspath,iosArm64CompileKlibraries\nempty=\n", ["iosArm64ReleaseFrameworkExport"]),
+                                      ("a:b:1=releaseRuntimeClasspath,iosArm64CompileKlibraries2\nempty=x\n",
+                                       ["iosArm64CompileKlibraries", "iosArm64ReleaseFrameworkExport"]),
+                                      ("# iosArm64CompileKlibraries\na:b:1=releaseRuntimeClasspath\nempty=iosArm64ReleaseFrameworkExport\n",
+                                       ["iosArm64CompileKlibraries"]),
+                                      # a comment line with "=" names nothing (round 1)
+                                      ("# x=iosArm64CompileKlibraries\na:b:1=releaseRuntimeClasspath\nempty=iosArm64ReleaseFrameworkExport\n",
+                                       ["iosArm64CompileKlibraries"])):
+                    with self.subTest(text=text):
+                        lock.write_text(text, encoding="utf-8")
+                        found = osv_gate.missing_configurations()
+                        self.assertEqual(len(missing), len(found), found)
+                        for c in missing:
+                            self.assertTrue(any(c in f for f in found), found)
+                        for argv in (["osv_gate.py"], ["osv_gate.py", "--write-shipped", str(pathlib.Path(d) / "out.lockfile")]):
+                            osv_gate.sys.argv = list(argv)
+                            with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(io.StringIO()) as shown:
+                                osv_gate.main()
+                            self.assertEqual(1, stop.exception.code)
+                            self.assertIn("does not lock the shipped configuration", shown.getvalue())
+                # Listed on an entry's line, or as empty (with blanks around it), it is present.
+                lock.write_text("a:b:1= releaseRuntimeClasspath , iosArm64CompileKlibraries\nempty= iosArm64ReleaseFrameworkExport\n",
+                                encoding="utf-8")
+                self.assertEqual([], osv_gate.missing_configurations())
+            finally:
+                osv_gate.SHIPPED, osv_gate.scanner, osv_gate.sys.argv = saved_shipped, saved_scanner, saved_argv
+
+    def test_the_xcode_project_and_carthage_files_are_dependency_files(self):
+        ai = no_ai_gate.decode(no_ai_gate.DEPENDENCY_PATTERNS_B64)[0]
+        for r in ("iosApp/StarApp.xcodeproj/project.pbxproj", "Cartfile", "iosApp/Cartfile.resolved"):
+            with self.subTest(r=r):
+                name = r.rsplit("/", 1)[-1]
+                self.assertTrue(no_ai_gate.is_dependency_file(r, name))
+                self.assertIn(f"{r}: dependency looks like an AI/LLM SDK",
+                              no_ai_gate.file_problems(r, name, f'repositoryURL = "https://github.com/x/{ai}";\n'))
+                code, out = run_main(no_ai_gate, {r: f'repositoryURL = "https://github.com/x/{ai}";\n'})
+                self.assertEqual(1, code, out)
+        pbx = common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj"
+        self.assertEqual([], no_ai_gate.file_problems(common.rel(pbx), pbx.name, common.read_text(pbx)))
+
+
+class D316Round2Test(unittest.TestCase):
+    """D-316 round 2: each name of the one Kotlin/Native and Swift list planted alone, in both gates and as an import;
+    a descriptor write in every form; a bound C symbol."""
+
+    # One concrete name per entry of child_safety_gate.NATIVE_LOG_NAMES, in its order.
+    SAMPLES = ("NSLog", "fileHandleWithStandardError", "initWithFileDescriptor", "CFShowStr", "_os_log_internal",
+               "_os_signpost_emit_with_name_impl", "os_activity_create", "_os_trace_with_buffer", "asl_log", "syslog",
+               "vsyslog", "printf", "vprintf", "fprintf", "vfprintf", "dprintf", "vdprintf", "wprintf", "vwprintf",
+               "fwprintf", "vfwprintf", "puts", "putchar", "putc", "fputc", "fputs", "fputws", "putwchar", "putwc", "fputwc",
+               "putchar_unlocked", "fwrite", "fdopen", "perror", "stderr", "stdout", "__stderrp", "__stdoutp",
+               "STDERR_FILENO", "STDOUT_FILENO", "dlsym", "dlopen", "CFBundleGetFunctionPointerForName", "NSFileHandle",
+               "psignal", "psiginfo", "herror", "vwarnx", "vwarn", "errx", "verr", "pwritev", "aio_write", "syscall",
+               "freopen", "NSClassFromString", "NSSelectorFromString", "writeToFile", "writeToURL", "createFileAtPath",
+               "fileHandleForWritingAtPath", "processUnhandledException", "terminateWithUnhandledException",
+               "GCUnsafeCall", "SymbolName", "CName", "CCall", "ObjCMethod", "ObjCFactory", "ObjCConstructor",
+               "ExternalObjCClass", "InteropStubs", "INVISIBLE_REFERENCE", "OPT_IN_USAGE_ERROR")
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_every_name_has_its_sample(self):
+        import child_safety_gate
+        names = child_safety_gate.NATIVE_LOG_NAMES
+        self.assertEqual(len(names), len(self.SAMPLES))
+        for fragment, sample in zip(names, self.SAMPLES):
+            with self.subTest(fragment=fragment):
+                self.assertRegex(sample, "^(?:" + fragment + ")$")
+
+    def test_each_name_alone_fails_kotlin_in_both_gates_and_as_an_import(self):
+        import child_safety_gate
+        for name in self.SAMPLES:
+            with self.subTest(name=name):
+                src = f"package com.starucation.core\n\nfun f() {{\n    val x = {name}\n}}\n"
+                self.assertTrue(privacy_gate.NATIVE_LOGGING.search(child_safety_gate.code_only(src)))
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+                for alias in ("", " as say"):
+                    self.assertTrue(child_safety_gate.header_problems(f"import platform.posix.{name}{alias}\n"))
+
+    def test_each_name_alone_fails_swift(self):
+        for name in self.SAMPLES + ("print", "debugPrint", "dump", "NSLogv", "OSSignposter", "Logger", "OSLog",
+                                    "standardError", "standardOutput", "dup", "dup2"):
+            with self.subTest(name=name):
+                problems = privacy_gate.swift_problems(self.APP, f"import Foundation\nlet x = {name}\n")
+                self.assertTrue(any(":2: logging in app code" in p for p in problems), problems)
+
+    def test_a_descriptor_write_fails_in_every_form(self):
+        import child_safety_gate
+        for body in ("write(2, p, n)", "write(0x2, p, n)", "write(Int32(2), p, n)", "write(fd, p, n)", "pwrite(fd, p, n, 0)",
+                     "writev(fd, v, 1)", "Darwin.write(fd, p, n)", "FileHandle(fileDescriptor: 2).write(d)", "_ = write (fd, p, n)"):
+            with self.subTest(swift=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {body} }}\n"))
+        for body in ("platform.posix.write(fd, p, n)", "platform.posix.pwrite(fd, p, n, 0)", "platform.darwin.writev(fd, v, 1)",
+                     "write(2, p, n)", "NSFileHandle(fileDescriptor = 2).writeData(d)", "val w = platform.posix::write"):
+            with self.subTest(kotlin=body):
+                src = f"package c\nfun f() {{\n    {body}\n}}\n"
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(3, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        # By a bare name, Kotlin needs an import: of it, aliased or not, or of the whole package; each is refused.
+        for line in ("import platform.posix.write", "import platform.posix.write as w", "import platform.posix.pwrite",
+                     "import platform.darwin.writev", "import platform.posix.*", "import platform.darwin.*"):
+            with self.subTest(line=line):
+                self.assertTrue(child_safety_gate.header_problems(line + "\n"))
+                code, out = run_main(privacy_gate, {self.IOS_KT: f"package c\n{line}\n"})
+                self.assertEqual(1, code, out)
+        # The app's own `write` (a store's, a member) is no descriptor write.
+        for kept in ("store.write(name, value)", "write(name, value)", "fun write(name: String, value: String) = Unit"):
+            with self.subTest(kept=kept):
+                src = f"package c\nfun f() {{\n    {kept}\n}}\n"
+                self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        self.assertEqual([], child_safety_gate.header_problems("import platform.Foundation.NSDate\nimport java.nio.file.Files.write\n"))
+        self.assertEqual([], privacy_gate.swift_problems(self.APP, "import Foundation\nfunc f(h: FileHandle) { h.write(d); self.write(x) }\n"))
+
+    def test_a_c_symbol_bound_by_name_fails(self):
+        for line in ('@_silgen_name("NSLog") func say(_ f: String)', '@_cdecl("x") func x() {}', "@_extern(c) func x()"):
+            for r in (self.APP, "iosApp/StarAppTests/X.swift"):
+                with self.subTest(line=line, r=r):
+                    self.assertTrue(any("a C symbol bound by name" in p
+                                        for p in privacy_gate.swift_problems(r, "import Foundation\n" + line + "\n")))
+
+    def test_more_library_kinds_and_java_in_any_case(self):
+        for name in ("iosApp/X.ipa", "iosApp/X.swiftinterface"):
+            with self.subTest(name=name):
+                self.assertTrue(privacy_gate.LIBRARY_FILE.search(name))
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/A.JAVA": "class A {}\n"})
+        self.assertEqual(1, code, out)
+        self.assertIn("code no gate reads", out)
+
+
+class D316ReverifyTest(unittest.TestCase):
+    """D-316 re-verify of round 2: the app's Kotlin reaches a platform API only by a closed list and in the app's
+    package; Swift's descriptor writes by any module, bare or backticked; the other stderr writers; device paths."""
+
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def privacy_fails(self, files: dict, message: str):
+        code, out = run_main(privacy_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn(message, out)
+
+    def test_a_platform_package_or_any_other_package_fails(self):
+        for package in ("platform.posix", "platform.darwin", "platform", "android.util", "com.starucationx", "com .starucation2"):
+            with self.subTest(package=package):
+                self.privacy_fails({self.IOS_KT: f"package {package}\n\nfun f(fd: Int) = write(fd, null, 0u)\n"},
+                                   "the app's Kotlin must be in the app's package")
+        for package in ("com.starucation.core", "com.starucation.core.platform", "com.starucation"):
+            with self.subTest(package=package):
+                self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, f"package {package}\n"))
+        self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, "fun f() = 1\n"))  # the default package
+        # Every set, tests too (the liaison's condition 2).
+        for r in ("shared/src/iosTest/kotlin/X.kt", "shared/src/commonTest/kotlin/X.kt", "androidApp/src/test/java/X.kt",
+                  "shared/src/androidMain/kotlin/X.kt", "shared/src/commonMain/kotlin/X.kt", "baselineprofile/src/main/java/X.kt"):
+            for src, message in (("package platform.posix\n", "the app's Kotlin must be in the app's package"),
+                                 ("package com.starucation.x\nimport platform.posix.write\n", "platform API outside the closed list")):
+                with self.subTest(r=r, src=src):
+                    self.privacy_fails({r: src, "settings.gradle.kts": 'include(":androidApp", ":shared", ":baselineprofile")\n'}, message)
+
+    def test_a_platform_name_outside_the_closed_list_fails_in_every_form(self):
+        for line in ("import platform.posix.write", "import platform.posix.write as w", "import platform.posix.*",
+                     "import platform.Foundation.*", "import platform.Foundation.NSFileHandle", "import platform.Foundation.NSLog",
+                     "import platform.UIKit.UIPasteboard", "import platform .posix .write", "import platform.`posix`.`write`",
+                     "import platform.Security.SecItemAdd", "val x = platform.posix.getenv(\"HOME\")",
+                     "val r = platform.posix::write", "val y = platform\n    .Foundation\n    .NSUserDefaults",
+                     "val z = \"${platform.posix.getpid()}\""):
+            with self.subTest(line=line):
+                self.privacy_fails({self.IOS_KT: f"package com.starucation.core\n{line}\n"}, "platform API outside the closed list")
+        for name in sorted(privacy_gate.IOS_PLATFORM_NAMES):
+            with self.subTest(name=name):
+                for line in (f"import platform.{name}", f"import platform.{name} as n", f"val v = platform.{name}"):
+                    self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, f"package com.starucation.core\n{line}\n"))
+        # Text is no reference, and the app's own `...platform` package is not the platform.
+        for kept in ('val s = "platform.posix.write"', "import com.starucation.core.platform.PlatformLock",
+                     "val v = com.starucation.app.platform.SignView.sweep"):
+            with self.subTest(kept=kept):
+                plain = common_plain(f"package com.starucation.core\n{kept}\n")
+                self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, plain))
+
+    def test_the_closed_list_is_what_the_tree_uses(self):
+        import child_safety_gate
+        used = set()
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if p.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in common.settings_modules() | {"androidApp", "shared"})):
+                plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))[1]
+                self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
+                used |= {f"{m.group(1)}.{m.group(2)}" for m in privacy_gate.PLATFORM_REF.finditer(plain)}
+        self.assertEqual(privacy_gate.IOS_PLATFORM_NAMES, used)  # no name listed that nothing uses
+
+    def test_swift_writes_by_any_module_bare_or_backticked_fail(self):
+        for body in ("Foundation.write(2, p, n)", "UIKit.write(1, p, n)", "SwiftUI.write(fd, p, n)", "Foundation.pwrite(fd, p, n, 0)",
+                     "Swift.print(x)", "`write`(2, p, n)", "`pwrite`(fd, p, n, 0)", "let w = write; w(2, p, n)", "(write)(2, p, n)",
+                     "FileHandle.init(fileDescriptor: 2).write(d)", "FileHandle ( fileDescriptor: 2)", "pwritev(fd, v, 1, 0)",
+                     'err(1, "x")', 'warn("x")', 'warnx("x")', 'psignal(1, "x")', "herror(m)", "syscall(4, 2, p, n)",
+                     'try d.write(to: URL(fileURLWithPath: "/dev/fd/2"))', 'FileHandle(forWritingAtPath: "/dev/tty")',
+                     'let u = "/dev/stdout"', 'let p = CFBundleGetFunctionPointerForName(b, n)', "let s = `stderr`"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {body} }}\n"))
+        for kept in ("h.write(d)", "file.write(3, x)", "self.write(x)", "let error = e", "let warning = 1", "errors.count",
+                     "let isWritable = true"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {kept} }}\n"))
+
+    def test_kotlin_handles_stderr_writers_templates_and_backticks_fail_both_gates(self):
+        import child_safety_gate
+        for body in ("NSFileHandle(2).writeData(d)", "NSFileHandle(2, false)", "val h = ::NSFileHandle", 'warnx("x")',
+                     'psignal(1, "x")', "herror(m)", "syscall(4, 2, p, n)", "aio_write(cb)", "pwritev(fd, v, 1, 0)",
+                     'val s = "$stderr"', 'val s = "$puts x"', 'val s = "a$printf"', 'val p = "/dev/fd/2"',
+                     "val f = CFBundleGetFunctionPointerForName(b, n)"):
+            with self.subTest(body=body):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {body}\n}}\n"
+                self.privacy_fails({self.IOS_KT: src}, "logging in app code")
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        # A backtick name is read plain by privacy, as child_safety reads it.
+        for src in ("package com.starucation.core\nimport platform.posix.`write`\n",
+                    "package com.starucation.core\nfun f() { platform.posix.`write`(2, p, n) }\n",
+                    "package com.starucation.core\nfun f() { `NSLog`(x) }\n"):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+        for kept in ("val err = e", "catch (err: Throwable) {}", "val warning = 1", "val verrors = 0"):
+            with self.subTest(kept=kept):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {kept}\n}}\n"
+                self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+
+
+def common_plain(src: str) -> str:
+    import child_safety_gate
+    return child_safety_gate.unwrap_names(child_safety_gate.code_only(src))[1]
+
+
+class D316Reverify2Test(unittest.TestCase):
+    """D-316, the second re-verify: a package header after a file annotation; a FileHandle on a descriptor in any form;
+    a class or selector by a string; `warn` is a name again."""
+
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/platform/Probe.ios.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_a_package_header_after_a_file_annotation_is_read(self):
+        for src in ('@file:Suppress("x") package platform.posix\nfun f(fd: Int) { write(fd, null, 0u) }\n',
+                    '@file:[Suppress("x")] package platform.darwin\n',
+                    '@file:Suppress(\n"x"\n) package platform.Foundation\n',
+                    '@file:JvmName("A")\n@file:Suppress("x") package platform.posix\n',
+                    "/* a */ package /* b */ platform . posix\n", "package `platform`.`posix`\n"):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn("the app's Kotlin must be in the app's package", out)
+        for src in ('@file:Suppress("x") package com.starucation.core.platform\n', 'val s = "package platform.posix"\n',
+                    "// package platform.posix\npackage com.starucation.core\n"):
+            with self.subTest(src=src):
+                self.assertEqual([], privacy_gate.kotlin_platform_problems(self.IOS_KT, common_plain(src)))
+
+    def test_a_handle_on_a_descriptor_and_a_lookup_by_string_fail_in_swift(self):
+        for body in ("let h: FileHandle = .init(fileDescriptor: 2)", "let h = FileHandle.self.init(fileDescriptor: 2)",
+                     'let c = NSClassFromString("OS" + "Log")', 'perform(NSSelectorFromString("x"))', "obj.perform(s)",
+                     "freopen(p, m, f)", "dup2(fd, 2)", "let d = dup(fd)"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f() {{ {body} }}\n"))
+        for kept in ("func show(warn: Bool) {}", "let warn = 1", "let performer = 1", "let descriptor = 2"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))
+
+    def test_a_write_through_a_listed_class_member_fails_kotlin(self):
+        import child_safety_gate
+        for body in ('NSURLComponents().URL?.dataRepresentation?.writeToFile("p", false)',
+                     'NSTimeZone.timeZoneWithName("UTC")?.data?.writeToURL(u, false)', "m.createFileAtPath(p, d, null)",
+                     "val h = NSFileHandle.fileHandleForWritingAtPath(p)"):
+            with self.subTest(body=body):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {body}\n}}\n"
+                self.assertEqual(1, run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+                self.assertIn(4, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        for kept in ("val warn = 1", "return ParcelFileDescriptor.dup(fd)"):
+            with self.subTest(kept=kept):
+                src = f"package com.starucation.core\n\nfun f() {{\n    {kept}\n}}\n"
+                self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+
+
+class D316Reverify3Test(unittest.TestCase):
+    """D-316, the third re-verify: a backtick between two name characters ends a token, so a name written straight
+    after a keyword (`return`println`(x)`, `package`platform`.posix`) is still read; an unapplied FileHandle
+    initializer and `perform` as a reference fail."""
+
+    IOS_KT = "shared/src/iosMain/kotlin/com/starucation/core/X.kt"
+    APP = "iosApp/StarApp/X.swift"
+
+    def test_a_backtick_name_after_a_keyword_is_read_in_kotlin(self):
+        import child_safety_gate
+        for src, message in (
+                ("package`platform`.posix\nfun f(fd: Int) = write(fd, null, 0u)\n", "the app's Kotlin must be in the app's package"),
+                ('@file:kotlin.`Suppress`package platform.zlib\nfun f() = zlibVersion()\n', "the app's Kotlin must be in the app's package"),
+                ('package com.starucation.x\nfun f() { return`platform`.posix.open("/tmp/y", 0) }\n', "platform API outside the closed list"),
+                ("package com.starucation.y\nimport`platform`.posix.open as o\n", "platform API outside the closed list"),
+                ("import`platform`.posix.*\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(name: String) { return`println`(name) }\n", "logging in app code"),
+                # re-verify 4: two backtick names back to back
+                ("package com.starucation.core\nfun f(name: String): Any = name`to``println`(name)\n", "logging in app code"),
+                ("package com.starucation.core\nfun f(n: Int): Any = n`to``platform`.posix.getpid()\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(fd: Int): Any = fd`to``platform`.posix.write(fd, b, 1u)\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(name: String) = @`A``println`(name)\n", "logging in app code"),
+                ('package com.starucation.core\nfun f(n: String) = "${n`to``println`(n)}"\n', "logging in app code"),
+                ("package com.starucation.core\nfun f(n: String) = n `foo``platform`.posix.open(n, 0)\n", "platform API outside the closed list"),
+                ("package com.starucation.core\nfun f(e: Throwable) = kotlin.native.processUnhandledException(e)\n", "logging in app code")):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {self.IOS_KT: src})
+                self.assertEqual(1, code, out)
+                self.assertIn(message, out)
+        src = "package com.starucation.core\nfun f(name: String) { return`println`(name) }\n"
+        self.assertIn(2, [n for n, _, p in child_safety_gate.check_source(src) if p.startswith("logging")])
+        self.assertTrue(child_safety_gate.header_problems(child_safety_gate.unwrap_names("import`platform`.posix.write as w\n")[1]))
+
+    def test_a_backtick_name_after_a_keyword_is_read_in_swift(self):
+        for body in ("return`print`(n)", "return`write`(2, d, 1)", "n`to``print`(n)", "_ = `NSLog`", "let mk: (Int32) -> FileHandle = FileHandle.init",
+                     "let mk = FileHandle.self.init", "let p: (Selector) -> Unmanaged<AnyObject>? = obj.perform"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems(self.APP, f"import Foundation\nfunc f(n: String) {{ {body} }}\n"))
+        for kept in ("let h = FileHandle(forReadingAtPath: p)", "let performer = 1"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems(self.APP, f"import Foundation\n{kept}\n"))
+
+
+class D316Reverify5Test(unittest.TestCase):
+    """D-316, the fifth re-verify (a reader high, on main too): a blank or a block comment at a dot on one line hid a
+    log call or an import alias from both gates; the whole-text readings now take any blank, not only a newline."""
+
+    FORMS = (("import android.util.*\n", 'Log .d("t", name)'), ("import android .util.Log\n", 'Log .d("t", name)'),
+             ("", 'Log/**/.d("t", name)'), ("", 'Log./* /* */ */d("t", name)'), ("", 'Log. d("t", name)'),
+             ("import android.util .Log.d as dd\n", 'dd("t", name)'), ("import kotlin .io.println as p\n", "p(name)"),
+             ("import kotlin.io./**/println as p\n", "p(name)"), ("import`kotlin`.`io`. println as p\n", "p(name)"),
+             ("", "System .out.write(1)"), ("import timber.log .Timber\n", "Timber .d(name)"),
+             ("", 'android .util.Log .d("t", name)'), ("", 'n`to``Log`/**/.d("t",name)'), ("", '@Suppress("x")Log. d("t",name)'),
+             # the sixth re-verify: a typealias with a blank or comment at a dot
+             ("typealias F = java.io /**/.File\n", 'F("x")'), ("typealias S = java.lang. System\n", "S.out.println(name)"))
+
+    def test_a_blank_or_comment_at_a_dot_fails_both_gates(self):
+        import child_safety_gate
+        for header, body in self.FORMS:
+            for r in ("androidApp/src/main/java/com/starucation/app/X.kt", "shared/src/androidMain/kotlin/X.kt",
+                      "shared/src/iosMain/kotlin/X.kt"):
+                with self.subTest(header=header, body=body, r=r):
+                    src = f"package com.starucation.app\n{header}\nfun f(name: String, n: String) {{\n    {body}\n}}\n"
+                    found = [p for _, _, p in child_safety_gate.check_source(src)]
+                    self.assertTrue(any("logging" in p or "log call" in p or "hides its calls" in p for p in found), found)
+                    code, out = run_main(child_safety_gate, {r: src})
+                    self.assertEqual(1, code, out)
+        for body in ('Log .d("t", name)', 'Log/**/.d("t", name)', "Log.wtf(\"t\", name)", 'android .util.Log .d("t", name)'):
+            with self.subTest(privacy=body):
+                src = f"package com.starucation.app\nfun f(name: String) {{\n    {body}\n}}\n"
+                self.assertEqual(1, run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/X.kt": src})[0])
+
+    def test_a_comment_with_a_blank_is_no_log_call_for_privacy(self):
+        src = ('package com.starucation.app\n/** We never println (no logs); Timber . and Log .d( are named here only. */\n'
+               'val s = 1\n')  # text is still read, closed, as before
+        code, out = run_main(privacy_gate, {"androidApp/src/main/java/com/starucation/app/X.kt": src})
+        self.assertIn("Privacy gate: passed", out)
+
+    def test_ordinary_spacing_still_passes(self):
+        import child_safety_gate
+        src = ("package com.starucation.app\nimport kotlin.math.max\nimport com.starucation.core .state.Load\n"
+               "fun f(a: Int, b: Int) = max(a, b) .let { it + 1 }\nval logs = listOf(1) .map { it }\n")
+        self.assertEqual([], [p for _, _, p in child_safety_gate.check_source(src) if "log" in p])
+
+
+class D316PrReviewTest(unittest.TestCase):
+    """D-316, the PR review (F1): a C symbol bound by a string through kotlin.native.internal fails both gates."""
+
+    def test_a_c_symbol_bound_by_a_string_fails_kotlin(self):
+        import child_safety_gate
+        for src in ('@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER", "OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'
+                    '@kotlin.native.internal.GCUnsafeCall("getpid") external fun pid(): Int\n',
+                    'package com.starucation.core\nimport kotlin.native.internal.GCUnsafeCall as G\n@G("NS" + "Log") external fun s(): Int\n',
+                    'package com.starucation.core\nimport kotlin.native.internal.*\n',
+                    "package com.starucation.core\n@kotlin . native . internal . GCUnsafeCall(N) external fun w(): Int\n"):
+            with self.subTest(src=src):
+                code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+                self.assertEqual(1, code, out)
+                code, out = run_main(child_safety_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+                self.assertEqual(1, code, out)
+
+
+class D316PrReviewClosedListsTest(unittest.TestCase):
+    """D-316, the PR review's closed lists: suppressions, `external`, cinterop .def files, XCTest in the tests only."""
+
+    KT = ("shared/src/iosMain/kotlin/X.kt", "shared/src/commonMain/kotlin/X.kt", "androidApp/src/main/java/X.kt",
+          "shared/src/commonTest/kotlin/X.kt")
+
+    def fails(self, r, src, message):
+        code, out = run_main(privacy_gate, {r: src})
+        self.assertEqual(1, code, out)
+        self.assertIn(message, out)
+
+    def test_the_reviewers_string_bound_forms_fail(self):
+        for src in (  # K44-K48 as the liaison describes them, in iosMain and commonMain
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER", "OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'
+                '@kotlin.native.internal.GCUnsafeCall("getpid") external fun pid(): Int\n',
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")\npackage com.starucation.core\n'
+                '@kotlin.native.internal.GCUnsafeCall("NS" + "Log") external fun say(f: Any)\n',
+                '@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")\npackage com.starucation.core\nconst val W = "wri" + "te"\n'
+                '@kotlin.native.internal.GCUnsafeCall(W) external fun w(fd: Int, p: Long, n: Long): Long\nfun f() = w(2, 0, 0)\n',
+                'package com.starucation.core\n@CName("star_export") fun exported() = 1\n'):
+            for r in self.KT[:2]:
+                with self.subTest(src=src, r=r):
+                    code, out = run_main(privacy_gate, {r: src})
+                    self.assertEqual(1, code, out)
+
+    def test_suppressions_are_a_closed_list(self):
+        for line in ('@file:Suppress("INVISIBLE_REFERENCE")', '@Suppress("INVISIBLE_MEMBER") fun f() = 1',
+                     '@Suppress("OPT_IN_USAGE_ERROR") fun f() = 1', '@Suppress("DEPRECATION", "NOTHING_TO_INLINE") fun f() = 1',
+                     '@Suppress(N) fun f() = 1', '@Suppress("INVISIBLE_" + "MEMBER") fun f() = 1', '@Suppress("$X") fun f() = 1',
+                     '@kotlin.Suppress("INVISIBLE_REFERENCE") fun f() = 1', '@file:[Suppress("INVISIBLE_REFERENCE")]',
+                     '@Suppress(\n    "UNCHECKED_CAST",\n    "INVISIBLE_MEMBER",\n) fun f() = 1',
+                     "import kotlin.Suppress as S", "typealias S = Suppress", '@`Suppress`("INVISIBLE_MEMBER") fun f() = 1'):
+            for r in self.KT:
+                with self.subTest(line=line, r=r):
+                    self.fails(r, f"package com.starucation.core\n{line}\n", "uppress")
+        for line in sorted(privacy_gate.ALLOWED_SUPPRESSIONS):
+            with self.subTest(allowed=line):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+                    f'package com.starucation.core\n@Suppress("{line}", "UNCHECKED_CAST",) fun f() = 1\n')))
+        self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+            'val s = "Suppress(\\"INVISIBLE_MEMBER\\")"\n// @Suppress("INVISIBLE_MEMBER")\n')))
+
+    def test_the_allowed_suppressions_are_what_the_tree_uses(self):
+        import child_safety_gate
+        used = set()
+        for p in common.tracked_files():
+            r = common.rel(p)
+            if p.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in common.settings_modules() | {"androidApp", "shared"})):
+                code, plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))
+                self.assertEqual([], privacy_gate.suppression_problems(r, code, plain), r)
+                for m in privacy_gate.SUPPRESS.finditer(plain):
+                    used |= set(re.findall(r'"(\w+)"', code[m.end():code.index(")", m.end())]))
+        self.assertEqual(privacy_gate.ALLOWED_SUPPRESSIONS, used)
+
+    def test_external_and_cname_fail(self):
+        for line in ("external fun f(): Int", "private external fun f(): Int", "@kotlin.native.internal.GCUnsafeCall(\"x\")\nexternal fun f()",
+                     "external val x: Int", "class A { external fun f() }"):
+            for r in self.KT:
+                with self.subTest(line=line, r=r):
+                    self.fails(r, f"package com.starucation.core\n{line}\n", "external declaration")
+        self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(
+            "package com.starucation.core\nval externalId = 1\nval s = \"external fun\"\n// external fun\n")))
+
+    def test_a_cinterop_def_file_fails_closed(self):
+        for name in ("shared/src/nativeInterop/cinterop/log.def", "shared/X.DEF"):
+            with self.subTest(name=name):
+                self.fails(name, "headers = stdio.h\n---\nstatic void say(const char* s) { puts(s); }\n", "code no gate reads")
+
+    def test_xctest_only_in_the_tests(self):
+        self.assertTrue(any("closed list" in p for p in privacy_gate.swift_problems("iosApp/StarApp/X.swift", "import XCTest\n")))
+        self.assertEqual([], privacy_gate.swift_problems("iosApp/StarAppTests/X.swift", "import XCTest\n"))
+
+
+def child_safety_gate_views(src: str) -> tuple:
+    import child_safety_gate
+    return child_safety_gate.unwrap_names(child_safety_gate.code_only(src))
+
+
+class D316PrRoundTest(unittest.TestCase):
+    """D-316, the round on the PR fixes: kotlinx.cinterop.internal's bindings and the opt-in suppression fail both gates;
+    a constant named like an allowed suppression fails; `external` as a name passes."""
+
+    def test_cinterop_internal_bindings_fail_both_gates(self):
+        import child_safety_gate
+        src = ('@file:Suppress("OPT_IN_USAGE_ERROR")\npackage com.starucation.core\nimport kotlinx.cinterop.internal.CCall\n'
+               '@CCall("wri" + "te") external fun w(fd: Int, p: Long, n: Long): Long\nfun f() = w(2, 0, 0)\n')
+        for module in (privacy_gate, child_safety_gate):
+            with self.subTest(module=module.__name__):
+                self.assertEqual(1, run_main(module, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+        for src in ('package com.starucation.core\n@kotlinx.cinterop.internal.CCall("x") fun g() = 1\n',
+                    "package com.starucation.core\nimport kotlinx.cinterop.internal.*\n",
+                    '@file:Suppress("OPT_IN_USAGE_ERROR")\npackage com.starucation.core\n'):
+            with self.subTest(src=src):
+                self.assertEqual(1, run_main(child_safety_gate, {"shared/src/iosMain/kotlin/X.kt": src})[0])
+
+    def test_a_constant_named_like_an_allowed_suppression_fails(self):
+        src = 'package com.starucation.core\nconst val DEPRECATION = "INVISIBLE_MEMBER"\n@Suppress(DEPRECATION) fun f() = 1\n'
+        code, out = run_main(privacy_gate, {"shared/src/iosMain/kotlin/X.kt": src})
+        self.assertEqual(1, code, out)
+        self.assertIn("a suppression outside the closed list: DEPRECATION", out)
+
+    def test_external_as_a_name_passes_and_as_a_modifier_fails(self):
+        for kept in ("fun f(external: Int) = external", "val external = 1", "val x = this.external"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.suppression_problems("x", *child_safety_gate_views(f"package c\n{kept}\n")))
+        for line in ("external fun f(): Int", "private external fun f()", "external\nfun f()", "internal external val x: Int",
+                     "@A external fun f()", "class A { external fun f() }", "public external inline fun f()"):
+            with self.subTest(line=line):
+                self.assertTrue(privacy_gate.suppression_problems("x", *child_safety_gate_views(f"package c\n{line}\n")))

@@ -20,6 +20,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 from name_gate import BINARY_SUFFIXES
+from palette_gate import swift_comments_blanked
+from child_safety_gate import NATIVE_LOG_FORM, NATIVE_LOG_NAMES, code_only, unwrap_names
 from common import ROOT, decoded, finish, properties_read, read_bytes, read_text, rel, settings_modules, shipped_source, tracked_files
 
 TOML = ROOT / "gradle/libs.versions.toml"
@@ -83,7 +85,50 @@ GROUP_KEY = re.compile(r'''\bgroup\s*[:=]\s*(["'])([^"']+)\1''')
 NAME_KEY = re.compile(r'''\bname\s*[:=]\s*(["'])([^"']+)\1''')
 BUILD_SCRIPT = re.compile(r"\.gradle(\.kts)?$")
 # A library file in the repo is used without the catalogue; only Gradle's own wrapper may be tracked (D-243).
-LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|dylib)$", re.I)
+# D-316: an Apple static library and a framework (a folder, so any file in one) too.
+LIBRARY_FILE = re.compile(r"\.(jar|aar|so|klib|dex|apk|aab|ipa|dylib|a|o|tbd|swiftinterface)$|"
+                          r"\.((xc)?framework|swiftmodule|bundle)(/|$)", re.I)
+# D-316: code no gate reads fails closed: Objective-C, C, C++, assembly, Metal, JavaScript and TypeScript anywhere, Swift
+# outside iosApp/, and Java in the app's own source (a test set's Java is no app code).
+# PR review: a cinterop .def file (it can carry C after `---`) fails closed until a decision gives it rules.
+UNREAD_CODE = re.compile(r"\.(m|mm|c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|s|metal|js|mjs|cjs|ts|def)$", re.I)
+# D-316: no logging in the iOS app's own Swift (iosApp/ but its tests), read with comments blanked: every name that
+# writes to the system log, the console or a standard stream, as a bare name, so a reference (`let say = print`) is
+# read as a call is. `Swift.print` is read as `print`.
+# Foundation brings Darwin's C calls with it, so the streams' and the system log's names are read too, and a write to
+# descriptor 1 or 2 (round 1).
+# Round 2: the C names are Kotlin/Native's list (child_safety_gate.NATIVE_LOG_NAMES), the same in Swift; a free call of
+# `write`, `pwrite` or `writev` (any descriptor; a member call, `handle.write(d)`, is none) or Darwin's by its module; a
+# FileHandle made on a descriptor. A declaration named `write` fails too, closed.
+SWIFT_LOG_NAMES = (r"print", r"debugPrint", r"dump", r"NSLog", r"NSLogv", r"OSSignposter", r"Logger", r"OSLog",
+                   r"standardError", r"standardOutput", r"dup2?") + NATIVE_LOG_NAMES  # dup: Android's ParcelFileDescriptor.dup is no stream
+# Re-verify: `write` by any module's name, or as a bare reference (`let w = write`); `err` and `warn` as calls (both
+# are common names otherwise); a handle made on a descriptor, `.init` too; a device path for a stream. Read with
+# backticks removed, so `` `write` `` is `write`.
+SWIFT_LOGGING = re.compile(r"(?<!\w)(" + "|".join(SWIFT_LOG_NAMES) + r")(?![\w$])|"
+                           r"((?<![\w.$])(?:write|pwrite|writev|pwritev)(?![\w$])|"
+                           r"\b(?:Swift|Darwin|Glibc|Foundation|UIKit|SwiftUI|StarCore)\s*\.\s*(?:write|pwrite|writev|pwritev)\b|"
+                           r"(?<![\w.$])(?:err|warn)\s*\(|\bfileDescriptor\s*:|(?<![\w$])perform(?![\w$])|"
+                           # an unapplied FileHandle initializer (`let mk: (Int32) -> FileHandle = FileHandle.init`)
+                           r"\bFileHandle\s*(?:\.\s*self\s*)?\.\s*init\b(?!\s*\()|"
+                           r"/dev/(?:fd/|tty|stderr|stdout|console))")
+# Round 2: a C symbol bound by name, outside every list (`@_silgen_name("NSLog")`, `@_cdecl`, `@_extern`).
+SWIFT_BINDING = re.compile(r"@_silgen_name\b|@_cdecl\b|@_extern\b")
+SWIFT_TESTS = "iosApp/StarAppTests/"  # the exact path, never a pattern (D-316)
+# D-316: the Swift modules the app and its tests may import, a closed list: any other import fails (a library such as
+# Sentry or Firebase, or `os` and `OSLog`, which log). Only the plain form; `@testable` before it in the tests.
+SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore"})
+SWIFT_IMPORT = re.compile(r"\bimport\b")
+SWIFT_IMPORT_PLAIN = re.compile(r"import[ \t]+(\w+)(?![\w.])")
+# The app's Kotlin: Android's and Kotlin's log calls, read as written (as before), and Kotlin/Native's (D-316): NSLog,
+# os_log and the C standard streams of platform.posix, by name, with or without their package, read with comments
+# blanked (child_safety's reading), so a comment's "puts" is no call.
+# As before, on the source as written (comments and strings too); and on the unwrapped view (comments blanked), with
+# blanks or comments at a dot or before the parenthesis, and `Log.wtf` (re-verify 5), so a comment's "println (" is none.
+KOTLIN_LOGGING_AS_WRITTEN = re.compile(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)")
+KOTLIN_LOGGING = re.compile(r"\b(android\s*\.\s*util\s*\.\s*Log|Log\s*\.\s*(?:[dviwe]|wtf)\s*\(|println\s*\(|printStackTrace\s*\(|"
+                            r"Timber\s*\.)")
+NATIVE_LOGGING = re.compile(NATIVE_LOG_FORM)  # child_safety's reading, the same list (round 2)
 WRAPPER = "gradle/wrapper/gradle-wrapper.jar"
 DIRECT = re.compile(r'"([A-Za-z0-9_.\-]+\.[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+)(?::[^"]*)?"')
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
@@ -992,6 +1037,110 @@ def library_file_problems(paths: list) -> list:
             if LIBRARY_FILE.search(r) and r != WRAPPER]
 
 
+# Re-verify (N1): the app's Kotlin reaches a platform API only by a closed list. A Kotlin file in a `platform.*` package
+# calls that package's functions with no import, so the app's own Kotlin must be in the app's package; and every
+# `platform.<module>.<name>` it names (an import, aliased or not, a qualified call, a reference) must be one of these,
+# the names iosMain uses today. A wildcard is never one. A name added here is a gate change, reviewed (D-316).
+APP_PACKAGE = "com.starucation"
+IOS_PLATFORM_NAMES = frozenset({
+    "CoreCrypto.CC_SHA256", "CoreCrypto.CC_SHA256_DIGEST_LENGTH",
+    "Foundation.NSDate", "Foundation.NSRecursiveLock", "Foundation.NSTimeZone", "Foundation.NSURLComponents",
+    "Foundation.dateWithTimeIntervalSince1970", "Foundation.localTimeZone", "Foundation.timeIntervalSince1970",
+    "Foundation.timeZoneWithName",
+    "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
+})
+# `package` is a hard keyword, so every one in code (comments and strings blanked) is the header, wherever it stands:
+# after a file annotation on its line too (`@file:Suppress("x") package platform.posix`, re-verify 2, F1).
+KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
+PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
+
+
+# PR review (the liaison's closed lists): the suppressions the app's Kotlin may name, those the tree uses today. Any other
+# fails, so an INVISIBLE_* or *_ERROR suppression (which opens kotlin.native.internal) never compiles in quietly; each
+# argument must be one plain string from this list (a constant, a template or a join fails), and `Suppress` is only ever
+# an annotation's name with its arguments (an import or typealias of it fails). `external` declarations fail.
+ALLOWED_SUPPRESSIONS = frozenset({"CyclomaticComplexMethod", "DEPRECATION", "FunctionName", "LongParameterList",
+                                  "NestedBlockDepth", "ReturnCount", "TooGenericExceptionCaught", "UNCHECKED_CAST",
+                                  "UNUSED_VARIABLE"})
+SUPPRESS = re.compile(r"(?<![\w$])Suppress(?![\w$])")
+# `external` is a soft keyword: a modifier only before a declaration (round on the PR fixes, F3); a name otherwise.
+EXTERNAL = re.compile(r"(?<![\w.$])external\s+(?:(?:private|internal|public|protected|inline|override|suspend|actual|"
+                      r"expect|final|open|abstract|operator|infix|tailrec|data|inner|value|annotation|enum|sealed)\s+)*"
+                      r"(?:fun|val|var|class|interface|object|constructor|get|set)\b")
+
+
+def suppression_problems(r: str, code: str, plain: str) -> list:
+    """[code]: comments blanked, backticks unwrapped, strings kept; [plain]: the same with strings blanked."""
+    out = []
+    for m in SUPPRESS.finditer(plain):
+        line = plain.count("\n", 0, m.start()) + 1
+        k = m.end()
+        while k < len(plain) and plain[k].isspace():
+            k += 1
+        if k >= len(plain) or plain[k] != "(":
+            out.append(f"{r}:{line}: Suppress named outside an annotation's arguments (D-316)")
+            continue
+        depth, end = 0, k
+        while end < len(plain):
+            depth += {"(": 1, ")": -1}.get(plain[end], 0)
+            if depth == 0:
+                break
+            end += 1
+        args = [a.strip() for a in code[k + 1:end].split(",")]
+        for a in args:
+            if not a:
+                continue
+            name = re.fullmatch(r'"(\w+)"', a)
+            if not name or name.group(1) not in ALLOWED_SUPPRESSIONS:
+                out.append(f"{r}:{line}: a suppression outside the closed list: {a} (D-316)")
+    for m in EXTERNAL.finditer(plain):
+        line = plain.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: an external declaration binds code no gate reads (D-316)")
+    return out
+
+
+def kotlin_platform_problems(r: str, plain: str) -> list:
+    """The app's Kotlin file [r] ([plain]: comments and strings blanked, backticks removed): its package, and every
+    platform name it uses against the closed list (D-316, re-verify N1)."""
+    out = []
+    # The default package reaches no platform API without writing its name, so it passes; any other package fails.
+    for m in KOTLIN_PACKAGE.finditer(plain):
+        package = "".join(m.group(1).split())
+        if package != APP_PACKAGE and not package.startswith(APP_PACKAGE + "."):
+            out.append(f"{r}: the app's Kotlin must be in the app's package ({APP_PACKAGE}), not {package} (D-316)")
+    for m in PLATFORM_REF.finditer(plain):
+        name = f"{m.group(1)}.{m.group(2)}"
+        if name not in IOS_PLATFORM_NAMES:
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: platform API outside the closed list: platform.{name} (D-316)")
+    return out
+
+
+def swift_problems(r: str, source: str) -> list:
+    """A Swift file's findings (D-316): an import outside the closed list, anywhere in iosApp/; a logging name, in
+    the app's own Swift (not iosApp/StarAppTests/). Read with comments blanked, so a comment that names one is none."""
+    code = re.sub(r"(?<=[\w$])`+(?=[\w$])", " ", swift_comments_blanked(source)).replace("`", "")  # a backtick name is the name (re-verify N2)
+    out = []
+    for m in SWIFT_IMPORT.finditer(code):
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        before = code[line_start:m.start()]
+        plain = SWIFT_IMPORT_PLAIN.match(code, m.start())
+        lead_ok = re.fullmatch(r"[ \t]*", before) or r.startswith(SWIFT_TESTS) and re.fullmatch(r"[ \t]*@testable[ \t]+", before)
+        tests_only = plain and plain.group(1) == "XCTest" and not r.startswith(SWIFT_TESTS)  # PR review: tests only
+        if not (lead_ok and plain and plain.group(1) in SWIFT_IMPORTS) or tests_only:
+            line = code.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: Swift import outside the closed list ({', '.join(sorted(SWIFT_IMPORTS))}), or not "
+                       f"in its plain form: a module waits for a decision (D-316)")
+    if not r.startswith(SWIFT_TESTS):
+        for m in SWIFT_LOGGING.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: logging in app code: {(m.group(1) or m.group(2)).strip()} (no logs, so no pupil data in logs; D-316)")
+    for m in SWIFT_BINDING.finditer(code):  # the tests' too: a bound symbol is no import the list can read
+        line = code.count("\n", 0, m.start()) + 1
+        out.append(f"{r}:{line}: a C symbol bound by name ({m.group(0)}), outside the import list (D-316)")
+    return out
+
+
 def deny_hit(token: str, low: str, build: bool) -> bool:
     """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
     anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
@@ -1130,6 +1279,11 @@ def main() -> None:
             for name in manifest_permissions(path):
                 if name not in allowed:
                     problems.append(f"{r}: permission not allowed: {name}")
+        if UNREAD_CODE.search(r) or path.suffix.lower() == ".swift" and (path.suffix != ".swift" or not r.startswith("iosApp/")) \
+                or path.suffix.lower() == ".java" and shipped_source(r, modules):
+            problems.append(f"{r}: code no gate reads (Objective-C, C, C++, assembly, Metal, JavaScript, TypeScript, Swift "
+                            f"outside iosApp/ or not named .swift, or Java in app code); "
+                            f"it waits for a decision that gives it rules (D-316)")
         if path.suffix in (".kts", ".kt", ".toml", ".swift", ".gradle") and r.startswith(code_roots) \
                 or BUILD_SCRIPT.search(path.name) or path.suffix == ".toml":  # every catalogue, its [plugins] too (round 3)
             source = text_of(path, problems, unreadable)
@@ -1138,9 +1292,15 @@ def main() -> None:
                 if deny_hit(d, low, build=BUILD_SCRIPT.search(path.name) is not None or path.suffix in (".toml", ".gradle")):
                     problems.append(f"{r}: tracking or analytics reference: {d}")
             # No logging at all in the app's own code, so no pupil's name or record can reach a log (D-061).
-            if shipped_source(r, modules) and path.suffix == ".kt":  # every module's every set but tests (D-270)
-                if re.search(r"\b(android\.util\.Log|Log\.[dviwe]\(|println\(|printStackTrace\(|Timber\.)", source):
-                    problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+            if path.suffix == ".kt" and r.startswith(tuple(m + "/src/" for m in modules)):
+                unwrapped, plain = unwrap_names(code_only(source))  # backtick names read plain (re-verify N6)
+                if shipped_source(r, modules):  # every module's every set but tests (D-270)
+                    if KOTLIN_LOGGING_AS_WRITTEN.search(source) or KOTLIN_LOGGING.search(unwrapped) or NATIVE_LOGGING.search(unwrapped):
+                        problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
+                # The package and the platform's closed list in every set, tests too: a test links the platform too.
+                problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
+            if path.suffix == ".swift":
+                problems += swift_problems(r, source)
             for d in NOT_YET:
                 checked = low
                 for allowed_ref in PUSH_REFERENCES:
