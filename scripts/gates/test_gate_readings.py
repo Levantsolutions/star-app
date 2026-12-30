@@ -4075,7 +4075,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(7, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit
+        self.assertEqual(8, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -5036,16 +5036,16 @@ class D340TokensAndFontsTest(unittest.TestCase):
                 self.assertIn(name, {n for n, _, _ in privacy_gate.swift_declarations(src)})
 
     def test_a_memberwise_label_is_its_types_member(self):
-        head = "import SwiftUI\nstruct StarBox { let width: Int }\nenum StarMake {\n    static func box() -> StarBox { "
-        names = (frozenset({"StarBox", "StarMake"}), {"StarBox": frozenset({"width"}), "StarMake": frozenset({"box"})},
+        head = "import SwiftUI\nstruct StarBox { let breadth: Int }\nenum StarMake {\n    static func box() -> StarBox { "
+        names = (frozenset({"StarBox", "StarMake"}), {"StarBox": frozenset({"breadth"}), "StarMake": frozenset({"box"})},
                  frozenset({"x", "y"}))
-        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + "StarBox(width: 1) }\n}\n", names))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + "StarBox(breadth: 1) }\n}\n", names))
         self.assertEqual([], privacy_gate.swift_allowlist_problems(
-            "iosApp/StarApp/X.swift", head + "StarBox(\n            width: 1) }\n}\n", names))
-        for body, name in (("StarBox(height: 1)", "height"), ("StarMake(width: 1)", "width"), ("Text(width: 1)", "width"),
-                           ("x.StarBox(width: 1)", "width"), ("StarBox(width: x ? width : y)", "width"),
-                           ("StarBox(Int(width: 1))", "width"),
-                           ("f(StarBox, width: 1)", "width")):
+            "iosApp/StarApp/X.swift", head + "StarBox(\n            breadth: 1) }\n}\n", names))
+        for body, name in (("StarBox(depth: 1)", "depth"), ("StarMake(breadth: 1)", "breadth"), ("Text(breadth: 1)", "breadth"),
+                           ("x.StarBox(breadth: 1)", "breadth"), ("StarBox(breadth: x ? breadth : y)", "breadth"),
+                           ("StarBox(Int(breadth: 1))", "breadth"),
+                           ("f(StarBox, breadth: 1)", "breadth")):
             with self.subTest(body=body):
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/X.swift", head + body + " }\n}\n", names)
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
@@ -5511,3 +5511,88 @@ class D342WordingCatalogueTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(manifest_gate.ios_file_problems([path]))
         self.assertEqual([], manifest_gate.ios_file_problems([self.CATALOGUE]))
+
+
+class D343ShellFirstPartTest(unittest.TestCase):
+    """D-343 (I9a): every tracked Swift file is built by its own target, and the empty state's picture keeps Android's
+    drawing's numbers (#262 review L5)."""
+
+    PBX = common.read_text(common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj")
+    KOTLIN = common.read_text(common.ROOT / "androidApp/src/main/java/com/starucation/app/ui/components/Illustrations.kt")
+    SWIFT = common.read_text(common.ROOT / "iosApp/StarApp/StarPictures.swift")
+
+    def test_a_tracked_swift_file_no_target_builds_fails(self):
+        paths = [common.rel(p) for p in common.tracked_files()]
+        self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX, paths))
+        for extra in ("iosApp/StarApp/ShellLeftOut.swift", "iosApp/StarApp/Parts/StarLeftOut.swift",
+                      "iosApp/StarAppTests/StarLeftOutTests.swift"):
+            with self.subTest(extra=extra):
+                found = "\n".join(manifest_gate.xcode_project_problems(self.PBX, paths + [extra]))
+                self.assertIn(f"{extra} is tracked but the", found)
+        # The picture's own line out of the app's Sources phase: the file is still tracked, so it fails.
+        line = "\t\t\t\t5A0000000000000000000B0D /* StarPictures.swift in Sources */,\n"
+        self.assertIn(line, self.PBX)
+        found = "\n".join(manifest_gate.xcode_project_problems(self.PBX.replace(line, "", 1), paths))
+        self.assertIn("iosApp/StarApp/StarPictures.swift is tracked but the app target's Sources phase", found)
+        # A test file built by the app instead of the tests fails both ways.
+        tests_line = "\t\t\t\t5A0000000000000000000B0C /* StarWordingTests.swift in Sources */,\n"
+        self.assertIn(tests_line, self.PBX)
+        moved = self.PBX.replace(tests_line, "", 1).replace(line, line + tests_line, 1)
+        found = "\n".join(manifest_gate.xcode_project_problems(moved, paths))
+        self.assertIn("iosApp/StarAppTests/StarWordingTests.swift is tracked but the tests target's", found)
+
+    @staticmethod
+    def _numbers(text: str) -> list:
+        return [float(n) for n in re.findall(r"(?<![\w.])(\d+(?:\.\d+)?)f?(?![\w.])", text)]
+
+    def _kotlin_body(self) -> str:
+        start = self.KOTLIN.index("fun NothingWaitingPicture(")
+        return self.KOTLIN[self.KOTLIN.index("{", self.KOTLIN.index("Canvas(", start)):self.KOTLIN.index("\n}\n", start)]
+
+    def _swift_body(self) -> str:
+        start = self.SWIFT.index("static func nothingWaiting(")
+        return self.SWIFT[start:self.SWIFT.index("\n    }\n", start)]
+
+    def _figures(self, kotlin: str, swift: str):
+        """Each figure's numbers, in drawing order, from both: rounds as (cx, cy, r), sparkles as (cx, cy, r), the two
+        paths' corners, and the two stroke widths."""
+        k_rounds = [(float(cx), float(cy), float(r)) for r, cx, cy in
+                    re.findall(r"drawCircle\([^,]+, u\(([\d.]+)f\), p\(([\d.]+)f, ([\d.]+)f\)\)", kotlin)]
+        s_rounds = [tuple(float(v) for v in m) for m in re.findall(r"disc\(([\d.]+), ([\d.]+), ([\d.]+), unit\)", swift)]
+        k_sparks = [tuple(float(v) for v in m) for m in re.findall(r"sparkle\(([\d.]+)f, ([\d.]+)f, ([\d.]+)f,", kotlin)]
+        s_sparks = [tuple(float(v) for v in m) for m in re.findall(r"sparkle\(([\d.]+), ([\d.]+), ([\d.]+), unit\)", swift)]
+        k_paths = [[(float(x), float(y)) for x, y in re.findall(r"(?:moveTo|lineTo)\(u\(([\d.]+)f\), u\(([\d.]+)f\)\)", p)]
+                   for p in re.findall(r"Path\(\)\.apply \{(.*?)\n?\s*\}", kotlin, re.S)]
+        s_paths = [[(float(x), float(y)) for x, y in re.findall(r"\(([\d.]+), ([\d.]+)\)", p)]
+                   for p in re.findall(r"outline\(\[(.*?)\]", swift, re.S)]
+        k_widths = [float(w) for w in re.findall(r"Stroke\(u\(([\d.]+)f\)", kotlin)]
+        s_widths = [float(w) for w in re.findall(r"lineWidth: ([\d.]+) \* unit", swift)]
+        return (k_rounds, k_sparks, k_paths, k_widths), (s_rounds, s_sparks, s_paths, s_widths)
+
+    def test_the_picture_keeps_androids_numbers(self):
+        kotlin, swift = self._figures(self._kotlin_body(), self._swift_body())
+        self.assertEqual(2, len(kotlin[0]))
+        self.assertEqual(2, len(kotlin[1]))
+        self.assertEqual([8, 3], [len(p) for p in kotlin[2]])
+        self.assertEqual(2, len(kotlin[3]))
+        self.assertEqual(kotlin, swift)
+        # The same numbers in all, so a figure moved or a number changed on either side fails.
+        self.assertEqual(sorted(self._numbers(self._kotlin_body().replace("100f", ""))),
+                         sorted(n for n in self._numbers(self._swift_body()) if n not in (0,)))
+        for old, new in (("disc(50, 52, 44, unit)", "disc(50, 52, 40, unit)"), ("(74, 80)", "(74, 81)"),
+                         ("2.6 * unit", "3 * unit"), ("sparkle(80, 30, 3.5, unit)", "sparkle(80, 30, 4, unit)")):
+            with self.subTest(old=old):
+                self.assertIn(old, self.SWIFT)
+                _, moved = self._figures(self._kotlin_body(), self._swift_body().replace(old, new, 1))
+                self.assertNotEqual(kotlin, moved)
+
+    def test_the_picture_draws_light_colours_and_is_hidden_from_voiceover(self):
+        body = self._swift_body()
+        self.assertIn("StarColorSet.lightSet", body)
+        self.assertEqual(3, body.count("(isDark: false)"))
+        self.assertNotIn("isDark: true", self.SWIFT)
+        self.assertNotIn("scheme", self.SWIFT)
+        self.assertIn(".accessibilityHidden(true)", self.SWIFT)
+        kit = common.read_text(common.ROOT / "iosApp/StarApp/StarKit.swift")
+        empty = kit[kit.index("struct StarEmptyState"):kit.index("struct StarErrorState")]
+        self.assertIn("StarNothingWaitingPicture()", empty)

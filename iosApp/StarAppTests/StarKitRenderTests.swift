@@ -192,6 +192,41 @@ final class StarKitRenderTests: XCTestCase {
         XCTAssertGreaterThan(try height(button, size: .accessibility3), try height(button))
     }
 
+    /// #262 review L5: the empty state's picture keeps its light colours in dark too (like Android's drawings): the
+    /// tick's round is the light emerald and the tray the light surface in both themes, and outside the soft round
+    /// the picture leaves the screen's own colour.
+    func testThePictureKeepsItsLightColoursInBothThemes() throws {
+        for isDark in [false, true] {
+            let renderer = ImageRenderer(content: StarNothingWaitingPicture(across: 100)
+                .environment(\.colorScheme, isDark ? .dark : .light))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage, "the picture did not draw")
+            XCTAssertEqual(100, image.width)
+            let pixels = try rgba(image)
+            func at(_ x: Int, _ y: Int) -> [UInt8] { Array(pixels[(y * 100 + x) * 4 ..< (y * 100 + x) * 4 + 4]) }
+            let theme = isDark ? "dark" : "light"
+            func near(_ want: [UInt8], _ got: [UInt8]) -> Bool { zip(want, got).allSatisfy { abs(Int($0) - Int($1)) <= 2 } }
+            XCTAssertTrue(near([0x06, 0x5F, 0x46, 0xFF], at(50, 33)), "the tick's round, \(theme): \(at(50, 33))")
+            XCTAssertTrue(near([0xFF, 0xFF, 0xFF, 0xFF], at(50, 76)), "the tray, \(theme): \(at(50, 76))")
+            XCTAssertEqual(0, at(1, 1)[3], "outside the picture, \(theme)")
+        }
+    }
+
+    /// The image's pixels as 8-bit RGBA, unpremultiplied where opaque, in sRGB.
+    private func rgba(_ image: CGImage) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: image.width, height: image.height,
+                                          bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        XCTAssertTrue(drawn, "no bitmap to read the picture into")
+        return bytes
+    }
+
     func testDrawTheKitGallery() throws {
         let language = arabic ? "ar" : "en"
         for isDark in [false, true] {
