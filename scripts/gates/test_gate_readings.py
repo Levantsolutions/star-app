@@ -3997,3 +3997,19 @@ class D318ReviewL1L2Test(unittest.TestCase):
             with self.subTest(name=name):
                 code, out = run_main(privacy_gate, {name: "* text\n"})
                 self.assertEqual(1, code, out)
+
+
+class D318ReviewM1M4Test(unittest.TestCase):
+    """D-318, the reviewer's re-verify at cdf084e3 (M1 to M4): the socket calls as values, connectx and sendfile, CF URL
+    resource reads, links that open the browser on a tap, the document browser."""
+
+    def test_the_m_forms_fail(self):
+        for body in ("let mk = socket; let s = mk(AF_INET, SOCK_STREAM, 0)", "let dial = connect", "let tx = send", "let rx = recv",
+                     "connectx(s, &e, 0, 0, nil, 0, nil, nil)", "sendfile(fd, s, 0, &n, nil, 0)",
+                     "CFURLCreateDataAndPropertiesFromResource(nil, u, &d, nil, nil, nil)", 'Text("[a](https://example.org)")',
+                     'try AttributedString(markdown: s)', "v.dataDetectorTypes = .link", "UIDocumentBrowserViewController(forOpening: [])"):
+            with self.subTest(body=body):
+                self.assertTrue(privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {body} }}\n"))
+        for kept in ("model.send(.tap)", "s.recv(x)", "let sent = true", 'Text("[a] (b)")', "let a = xs[i](y)"):
+            with self.subTest(kept=kept):
+                self.assertEqual([], privacy_gate.swift_problems("iosApp/StarApp/X.swift", f"import SwiftUI\nfunc f() {{ {kept} }}\n"))
