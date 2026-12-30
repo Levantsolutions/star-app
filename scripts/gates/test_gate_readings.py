@@ -5324,3 +5324,143 @@ class D341ComponentsTest(unittest.TestCase):
         self.assertEqual([], privacy_gate.swift_allowlist_problems(palette_gate.SWIFT_KIT, kit))
         for name in ("UIPasteboard", "openURL", "Link", "UserDefaults", "URLSession"):
             self.assertNotIn(name, privacy_gate.SWIFT_ALLOWED_API)
+
+
+class D342WordingCatalogueTest(unittest.TestCase):
+    """D-342 (I7c): the iOS wording catalogue is generated from the Android XML, every key, all six Arabic plural forms
+    and the format arguments mapped in place; a disagreement fails; the catalogue carries no link and ships in the app."""
+
+    CATALOGUE = "iosApp/StarApp/Localizable.xcstrings"
+
+    @staticmethod
+    def generator():
+        if str(common.ROOT / "scripts/strings") not in sys.path:
+            sys.path.insert(0, str(common.ROOT / "scripts/strings"))
+        import generate_ios_strings
+        return generate_ios_strings
+
+    def catalogue(self) -> dict:
+        return json.loads(common.read_text(common.ROOT / self.CATALOGUE))["strings"]
+
+    def test_the_catalogue_is_the_generators_output(self):
+        gen = self.generator()
+        self.assertEqual(gen.render(), common.read_text(common.ROOT / self.CATALOGUE))
+        self.assertEqual([], strings_gate.ios_catalogue_problems())
+
+    def test_every_android_entry_is_there_in_both_languages(self):
+        gen, cat = self.generator(), self.catalogue()
+        res = common.ROOT / "androidApp/src/main/res"
+        seen = set()
+        for lang, path in (("en", res / "values/strings.xml"), ("ar", res / "values-ar/strings.xml")):
+            for key, value in strings_gate.catalogue(path).items():  # the strings gate's own reader
+                kind, name = key.split(":", 1)
+                with self.subTest(lang=lang, key=key):
+                    if kind == "string":
+                        seen.add(name)
+                        self.assertEqual(gen.ios_format(value), cat[name]["localizations"][lang]["stringUnit"]["value"])
+                    elif kind == "plurals":
+                        seen.add(name)
+                        forms = cat[name]["localizations"][lang]["variations"]["plural"]
+                        self.assertEqual(set(value), set(forms))
+                        if lang == "ar":
+                            self.assertEqual({"zero", "one", "two", "few", "many", "other"}, set(forms))
+                        for q, t in value.items():
+                            self.assertEqual(gen.ios_format(t), forms[q]["stringUnit"]["value"])
+                    else:
+                        for i, item in enumerate(value):
+                            seen.add(f"{name}.{i}")
+                            self.assertEqual(gen.ios_format(item), cat[f"{name}.{i}"]["localizations"][lang]["stringUnit"]["value"])
+        untranslated = {k for k, v in cat.items() if v.get("shouldTranslate") is False}
+        self.assertEqual(set(cat) - untranslated, seen)
+        for key in untranslated:
+            self.assertEqual({"en"}, set(cat[key]["localizations"]))
+        self.assertEqual(11, sum(1 for v in cat.values() if "variations" in v["localizations"]["en"]))
+
+    def test_format_arguments_keep_their_place(self):
+        gen = self.generator()
+        for android, ios in (("%s", "%@"), ("%1$s", "%1$@"), ("%d", "%lld"), ("%2$d", "%2$lld"), ("%3$s and %1$d", "%3$@ and %1$lld"),
+                             ("%%", "%%"), ("%1$d%%", "%1$lld%%"), ("{d} {m} {y}", "{d} {m} {y}"), ("%f", "%f"), ("%%s", "%%s")):
+            with self.subTest(android=android):
+                self.assertEqual(ios, gen.ios_format(android))
+        for bad in ("100%", "50% off", "%x", "%1$x"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    gen.ios_format(bad)
+
+    def test_a_disagreement_fails(self):
+        gen = self.generator()
+        res = common.ROOT / "androidApp/src/main/res"
+        sources = {lang: gen.entries(path) for lang, path in (("en", res / "values/strings.xml"), ("ar", res / "values-ar/strings.xml"))}
+        good = gen.render(sources)
+        changed = json.loads(json.dumps(sources))
+        changed = {lang: {k: tuple(v) for k, v in found.items()} for lang, found in changed.items()}
+        changed["ar"]["sign_in_button"] = ("string", "دخول", True)
+        self.assertNotEqual(good, gen.render(changed))
+        for why, edit in (
+                ("an Arabic plural with five forms", lambda c: c["ar"].__setitem__("two_step_wrong", (
+                    "plural", {q: t for q, t in c["ar"]["two_step_wrong"][1].items() if q != "many"}, True))),
+                ("a key in English only", lambda c: c["ar"].pop("sign_in_button")),
+                ("a key in Arabic only", lambda c: c["ar"].__setitem__("only_here", ("string", "x", True))),
+                ("a kind that differs", lambda c: c["ar"].__setitem__("sign_in_button", ("array", ["x"], True))),
+                ("a stray %", lambda c: c["en"].__setitem__("sign_in_button", ("string", "100% in", True))),
+                ("an array item and a string on one key", lambda c: (c["en"].__setitem__("months_short.0", ("string", "x", True)),
+                                                                      c["ar"].__setitem__("months_short.0", ("string", "س", True))))):
+            with self.subTest(why=why):
+                planted = {lang: dict(found) for lang, found in changed.items()}
+                edit(planted)
+                with self.assertRaises(ValueError):
+                    gen.render(planted)
+        with tempfile.TemporaryDirectory() as d:
+            stale = pathlib.Path(d) / "Localizable.xcstrings"
+            stale.write_text(good.replace("تسجيل الدخول", "دخول", 1), encoding="utf-8")
+            saved = gen.CATALOGUE, gen.ROOT
+            try:
+                gen.CATALOGUE, gen.ROOT = stale, pathlib.Path(d)
+                with contextlib.redirect_stdout(io.StringIO()) as out, unittest.mock.patch("sys.argv", ["g", "--check"]):
+                    self.assertEqual(1, gen.main())
+                self.assertIn("Out of date", out.getvalue())
+            finally:
+                gen.CATALOGUE, gen.ROOT = saved
+
+    def test_the_strings_gate_runs_the_catalogue_check(self):
+        with unittest.mock.patch.object(strings_gate, "ios_catalogue_problems", lambda: ["iOS wording catalogue: stale (D-342)"]):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                try:
+                    strings_gate.main()
+                except SystemExit:
+                    pass
+        self.assertIn("iOS wording catalogue: stale", out.getvalue())
+
+    def test_the_catalogue_carries_no_link(self):
+        r = self.CATALOGUE
+        self.assertEqual([], privacy_gate.xcstrings_link_problems(r, common.read_text(common.ROOT / r)))
+        def one(value):
+            return json.dumps({"sourceLanguage": "en", "strings": {"k": {"localizations": {"en": {"stringUnit": {
+                "state": "translated", "value": value}}}}}, "version": "1.0"})
+        for value in ("[here](https://x.example)", "see <https:x>", "[a]\u0028b)"):
+            with self.subTest(value=value):
+                self.assertTrue(privacy_gate.xcstrings_link_problems(r, one(value)))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, one("a").replace('"x"', '"x"') + "}"))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, '{"strings": {"k": 1, "k": 2}}'))
+        self.assertEqual([], privacy_gate.xcstrings_link_problems(r, one("Attendance %1$@%%")))
+        self.assertTrue(privacy_gate.xcstrings_link_problems(r, json.dumps({"strings": {"k": [{"value": "[a](b)"}]}})))
+        code, out = run_main(privacy_gate, {r: one("[a](b)")})
+        self.assertIn("a link in the wording catalogue", out)
+
+    def test_the_catalogue_ships_in_the_app_only(self):
+        pbx = D340TokensAndFontsTest.PBX
+        self.assertEqual([], manifest_gate.xcode_project_problems(pbx))
+        build = "\t\t\t\t5A0000000000000000000B0B /* Localizable.xcstrings in Resources */,\n"
+        tests_res = ("\t\t5A0000000000000000000402 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n"
+                     "\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n")
+        self.assertIn(build, pbx)
+        moved = pbx.replace(build, "", 1).replace(tests_res, tests_res + build, 1)
+        self.assertIn("the tests target's PBXResourcesBuildPhase builds iosApp/StarApp/Localizable.xcstrings",
+                      "\n".join(manifest_gate.xcode_project_problems(moved)))
+        typed = pbx.replace("lastKnownFileType = text.json.xcstrings;", "lastKnownFileType = text;", 1)
+        self.assertTrue(manifest_gate.xcode_project_problems(typed))
+        for path in ("iosApp/StarApp/Other.xcstrings", "iosApp/StarAppTests/Localizable.xcstrings", "docs/Localizable.xcstrings"):
+            with self.subTest(path=path):
+                self.assertTrue(manifest_gate.ios_file_problems([path]))
+        self.assertEqual([], manifest_gate.ios_file_problems([self.CATALOGUE]))

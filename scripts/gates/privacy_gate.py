@@ -14,6 +14,7 @@ import argparse
 import bisect
 import itertools
 import pathlib
+import json
 import re
 import tomllib
 import unicodedata
@@ -1828,6 +1829,33 @@ def swift_problems(r: str, source: str) -> list:
     return out
 
 
+def xcstrings_link_problems(r: str, text: str) -> list:
+    """D-342: every value of the app's string catalogue (JSON, read strictly, so its escapes are decoded), read for a
+    link a tap opens, as the app's Swift strings and .strings files are (D-318). A catalogue the reader cannot read
+    fails, closed."""
+    def no_twice(pairs):
+        keys = [k for k, _ in pairs]
+        if len(keys) != len(set(keys)):
+            raise ValueError("a key twice")
+        return dict(pairs)
+    try:
+        doc = json.loads(text, object_pairs_hook=no_twice)
+    except ValueError:
+        return [f"{r}: not JSON, or a key twice, so the link check cannot read it (fail closed, D-342)"]
+    out, stack = [], [((), doc)]
+    while stack:
+        where, value = stack.pop()
+        if isinstance(value, dict):
+            stack += [(where + (k,), v) for k, v in value.items()]
+        elif isinstance(value, list):
+            stack += [(where + (str(i),), v) for i, v in enumerate(value)]
+        elif isinstance(value, str) and where[-1:] == ("value",):
+            for m in SWIFT_LINK_TEXT.finditer(value):
+                out.append(f"{r}: a link in the wording catalogue ({'/'.join(where[1:3])}), which a tap opens: "
+                           f"{m.group(0)!r} (D-342)")
+    return out
+
+
 def deny_hit(token: str, low: str, build: bool) -> bool:
     """Whether [low] (lower case) names the tracker [token]. In build scripts, catalogues, properties and lockfiles,
     anywhere it stands alone: a dotted plugin id or group (`io.sentry.android.gradle`), a map's value, a [plugins]
@@ -1977,6 +2005,8 @@ def main() -> None:
                     continue
                 problems.append(f"{r}:{text.count(chr(10), 0, m.start()) + 1}: an escape in the app's strings other than "
                                 f"\\\" \\\\ \\n \\t, which the link check does not decode (D-319)")
+        if r.startswith("iosApp/") and path.suffix == ".xcstrings":  # D-342: the wording catalogue carries no link either
+            problems += xcstrings_link_problems(r, text_of(path, problems, unreadable))
         if path.name.lower() in (".gitattributes", ".gitmodules"):  # #256 review (K4): they change what a checkout holds
             problems.append(f"{r}: a {path.name} changes what a checkout holds (line ends, filters, submodules); it waits "
                             f"for a decision that gives it rules (D-318)")
