@@ -275,7 +275,7 @@ Failed (HANDOFF "Report for each PR").
   and lock state machine, `SchoolClock`, `Now`, `RandomBytes`, the SHA-256 seam, `minAppVersion.ios`; `commonTest` green on iOS.
 - **I4** Gates learn Swift (section 6), before the first screen: I4a is D-316 (Swift logging and imports, Kotlin/Native logging, unread code kinds, the device framework's lock); I4b is D-318 (the Xcode project, scheme, test plan and `iosApp/`'s files pinned by closed lists); I4c comes with the first screen.
 - **I5** Platform layer, one PR per part (the liaison's order): I5a the cover view (D-321); I5b the CryptoKit verifier
-  with Tink's vectors; I5c the Darwin transport; after the owner's answers, I5d the Keychain store, I5e encrypted
+  with Tink's vectors (D-322); I5c the Darwin transport, its session keeping nothing (D-323); after the owner's answers, I5d the Keychain store, I5e encrypted
   files and I5f the app lock with LocalAuthentication (Q6).
 - **I6** Nightly and launch-time update (`BGTaskScheduler` only if Q5 is yes).
 - **I7** Design system: tokens, fonts, components, wording catalogue generated from the Android XML. I7a is D-340 (tokens, the type scale and the fonts).

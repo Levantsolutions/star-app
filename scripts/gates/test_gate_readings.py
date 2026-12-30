@@ -4865,6 +4865,32 @@ class D322SignatureCheckTest(unittest.TestCase):
             self.assertIn(f"func {name}()", tests)
 
 
+class D323DarwinSessionTest(unittest.TestCase):
+    """D-323 (I5c): the platform transport is Ktor's Darwin engine with a session that keeps nothing."""
+
+    BRIDGE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+
+    def test_the_transport_uses_the_session_that_keeps_nothing(self):
+        code = child_safety_gate.code_only(common.read_text(common.ROOT / self.BRIDGE))
+        self.assertIn("fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)", code)
+        self.assertEqual(1, code.count("KtorTransport("))  # no other transport, with Darwin's defaults
+        self.assertNotIn("KtorTransport(Darwin", code)
+        for setting in ("setURLCache(null)", "setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData)",
+                        "setHTTPCookieStorage(null)", "setHTTPShouldSetCookies(false)",
+                        "setHTTPCookieAcceptPolicy(platform.Foundation.NSHTTPCookieAcceptPolicyNever)", "setURLCredentialStorage(null)"):
+            self.assertIn(setting, code)
+        self.assertIn("configureSession(keepNothing)", code)
+        # the session's settings come after the caller's, so a caller's own session settings cannot undo them
+        self.assertLess(code.index("block()"), code.index("configureSession(keepNothing)"))
+
+    def test_the_ios_test_reads_every_setting(self):
+        test = common.read_text(common.ROOT / "shared/src/iosTest/kotlin/com/starucation/core/ios/KeepNothingDarwinTest.kt")
+        for read in ("assertNull(config.URLCache)", "config.requestCachePolicy", "assertNull(config.HTTPCookieStorage)",
+                     "assertFalse(config.HTTPShouldSetCookies)", "config.HTTPCookieAcceptPolicy",
+                     "assertNull(config.URLCredentialStorage)"):
+            self.assertIn(read, test)
+
+
 class D340TokensAndFontsTest(unittest.TestCase):
     """D-340 (I7a): the iOS tokens come from the same generator and token file as Android's and are checked with them;
     the app bundles the Android app's three fonts and their licences from the one copy, by exact paths; the font file
