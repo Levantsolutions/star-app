@@ -1093,6 +1093,8 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.NSDate", "Foundation.NSRecursiveLock", "Foundation.NSTimeZone", "Foundation.NSURLComponents",
     "Foundation.dateWithTimeIntervalSince1970", "Foundation.localTimeZone", "Foundation.timeIntervalSince1970",
     "Foundation.timeZoneWithName",
+    # I5c (D-323): the Darwin session that keeps nothing (no cache, cookie or credential)
+    "Foundation.NSURLSessionConfiguration", "Foundation.NSURLRequestReloadIgnoringLocalCacheData",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
 })
 # D-345 (I8a): names one Kotlin file alone may use. The bundled demo dataset is read from the app's own bundle in
@@ -1150,6 +1152,81 @@ def kotlin_demo_read_problems(r: str, code: str) -> list:
 # after a file annotation on its line too (`@file:Suppress("x") package platform.posix`, re-verify 2, F1).
 KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
 PLATFORM_REF = re.compile(r"(?<![\w.$])platform\s*\.\s*(\w+)\s*(?:\.|::)\s*(\w+|\*)")
+
+
+# D-323 (#263 review M1b, M2; re-check N-M1, N-L1): the Darwin engine is reached only through the factory whose session
+# keeps nothing, as written here (comments blanked, whitespace collapsed); the platform transport only through
+# StarCoreBridge's transport(); and a Ktor client only through KtorTransport's own. In commonMain and in every Apple or
+# native main set of every module (iosMain, appleMain, nativeMain, iosArm64Main, ...: any `<set>Main` but android and
+# jvm), `Darwin`, `KtorTransport` and `HttpClient` as names (backticks unwrapped; `DarwinClientEngineConfig`,
+# `HttpClientEngine` and `HttpClientConfig` are other names) stand only at these places: the bridge's two imports,
+# `Darwin.create` in the pinned factory and `KtorTransport(` in transport(); KtorTransport.kt's import of HttpClient, its
+# class header and its `HttpClient(engine)`. So no zero-argument `HttpClient()` (on iOS Ktor picks Darwin from its engine
+# registry, with the default session) and no second `KtorTransport(` whose `configure` could turn redirects back on, in
+# common code. An alias, a typealias, a reference, a second engine or a client of its own fails. (The bridge and
+# KtorTransport.kt are read from the tree by D323DarwinSessionTest, so their loss fails there; the gate also runs on
+# trees with no iOS code.) Android's sets are not read here: AppGraph's `KtorTransport(OkHttp)` has no gate rule.
+DARWIN_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/StarCoreBridge.kt"
+KTOR_FILE = "shared/src/commonMain/kotlin/com/starucation/core/net/ktor/KtorTransport.kt"
+KEEP_NOTHING_DARWIN = (
+    "internal object KeepNothingDarwin : HttpClientEngineFactory<DarwinClientEngineConfig> { "
+    "override fun create(block: DarwinClientEngineConfig.() -> Unit): HttpClientEngine = Darwin.create { "
+    "block() configureSession(keepNothing) } "
+    "internal val keepNothing: platform.Foundation.NSURLSessionConfiguration.() -> Unit = { "
+    "setURLCache(null) setRequestCachePolicy(platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData) "
+    "setHTTPCookieStorage(null) setHTTPShouldSetCookies(false) setURLCredentialStorage(null) } }")
+DARWIN_CREATE = "HttpClientEngine = Darwin.create {"
+DARWIN_TRANSPORT = "fun transport(): HttpTransport = KtorTransport(KeepNothingDarwin)"
+DARWIN_IMPORTS = frozenset({"import io.ktor.client.engine.darwin.Darwin", "import com.starucation.core.net.ktor.KtorTransport"})
+KTOR_CLASS = "class KtorTransport(engine: HttpClientEngineFactory<*>, configure: HttpClientConfig<*>.() -> Unit = {}) : HttpTransport {"
+KTOR_CLIENT = "private val client = HttpClient(engine) {"
+# file: (the import lines it may hold, (pin, name) pairs: the one place each name may stand in that pin)
+CONFINED_PLACES = {
+    DARWIN_FILE: (DARWIN_IMPORTS, ((DARWIN_CREATE, "Darwin"), (DARWIN_TRANSPORT, "KtorTransport"))),
+    KTOR_FILE: (frozenset({"import io.ktor.client.HttpClient"}), ((KTOR_CLASS, "KtorTransport"), (KTOR_CLIENT, "HttpClient"))),
+}
+# #263 re-check (P-L1): what may follow a pin that stands alone, an allowlist: the end of its object, or the start of the
+# next declaration as the bridge has them (an annotation only `@Throws(...)` before `fun`), so no block, labelled
+# (`x@{`) or annotated (`@Deprecated("x") {`), and no continuation can pass the transport its own `configure`.
+# P-L2: the modifiers are soft keywords, so Kotlin takes them as labels too (`private@{`); each must be followed by blank.
+PIN_NEXT = re.compile(r"\}|(?:fun|val|var|internal|private|public|override)(?=\s)"
+                      r"|@Throws\(\s*\w+::class\s*\)\s*(?:fun|internal|private|public|override)(?=\s)")
+DARWIN_NAME = re.compile(r"(?<![\w$])(?:Darwin|KtorTransport|HttpClient)(?![\w$])")
+CONFINED_MAIN_SET = re.compile(r"^[^/]+/src/(?!(?:android|jvm)Main/)\w+Main/")
+
+
+def darwin_confinement_problems(files: list) -> list:
+    """[files]: (path, text with comments and strings blanked, backticks unwrapped) of commonMain and every Apple or
+    native main set."""
+    out = []
+    for r, plain in files:
+        allowed = set()
+        imports, pins = CONFINED_PLACES.get(r, (frozenset(), ()))
+        if r == DARWIN_FILE and " ".join(plain.split()).count(KEEP_NOTHING_DARWIN) != 1:
+            out.append(f"{r}: KeepNothingDarwin is not exactly the pinned factory, its session keeping nothing (D-323)")
+        for pin, name in pins:
+            if plain.count(pin) != 1:
+                continue
+            at = plain.index(pin)
+            # the pin is its whole line, and the next code neither continues the expression nor passes a block: so no
+            # `{ followRedirects = true }` after transport()'s KtorTransport(KeepNothingDarwin), on its line or the next
+            line_start = plain.rfind("\n", 0, at) + 1
+            line_end = plain.find("\n", at + len(pin))
+            rest = plain[at + len(pin):len(plain) if line_end < 0 else line_end].strip()
+            after = plain[at + len(pin):].lstrip()
+            if not pin.endswith("{") and (plain[line_start:at].strip() or rest or after and not PIN_NEXT.match(after)):
+                continue  # a pin that opens a block is part of a longer pinned body or the class's own; the others stand alone
+            allowed.add(at + pin.index(name))
+        for m in DARWIN_NAME.finditer(plain):
+            line_start = plain.rfind("\n", 0, m.start()) + 1
+            line_end = plain.find("\n", m.end())
+            line_text = plain[line_start:len(plain) if line_end < 0 else line_end].strip()
+            if m.start() in allowed or line_text in imports:
+                continue
+            line = plain.count("\n", 0, m.start()) + 1
+            out.append(f"{r}:{line}: {m.group(0)} outside KeepNothingDarwin, transport() and KtorTransport's own client: an "
+                       f"engine or client that may keep answers, cookies or credentials, or follow redirects (D-323)")
+    return out
 
 
 # PR review (the liaison's closed lists): the suppressions the app's Kotlin may name, those the tree uses today. Any other
@@ -2093,6 +2170,7 @@ def main() -> None:
     modules = settings_modules() | {"androidApp", "shared"}  # D-270: every module settings includes, read
     code_roots = tuple(m + "/" for m in sorted(modules)) + ("iosApp/", "gradle/")
     app_swift: list = []
+    darwin_files: list = []
     for path in tracked_files():
         r = rel(path)
         if SECRET_NAMES.search(r):
@@ -2140,6 +2218,8 @@ def main() -> None:
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
                 problems += kotlin_demo_read_problems(r, code_only(source))
+                if CONFINED_MAIN_SET.match(r):
+                    darwin_files.append((r, plain))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
                 if not r.startswith(SWIFT_TESTS):
@@ -2154,6 +2234,7 @@ def main() -> None:
 
     for r, src in app_swift:
         problems += swift_allowlist_problems(r, src)
+    problems += darwin_confinement_problems(darwin_files)
 
     # Every lockfile and gradle.properties: a tracker that comes only as a library of a library (transitive) fails
     # too (review A6). DENY only: the approved firebase-messaging brings com.google.firebase and Play services
