@@ -5534,6 +5534,13 @@ class D343ShellFirstPartTest(unittest.TestCase):
         self.assertIn(line, self.PBX)
         found = "\n".join(manifest_gate.xcode_project_problems(self.PBX.replace(line, "", 1), paths))
         self.assertIn("iosApp/StarApp/StarPictures.swift is tracked but the app target's Sources phase", found)
+        # Copied as a resource instead of compiled: the file is in no Sources phase, so it fails as not built too.
+        app_res = ("\t\t5A0000000000000000000401 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n"
+                   "\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n")
+        self.assertIn(app_res, self.PBX)
+        copied = self.PBX.replace(line, "", 1).replace(app_res, app_res + line.replace("in Sources", "in Resources"), 1)
+        found = "\n".join(manifest_gate.xcode_project_problems(copied, paths))
+        self.assertIn("iosApp/StarApp/StarPictures.swift is tracked but the app target's Sources phase", found)
         # A test file built by the app instead of the tests fails both ways.
         tests_line = "\t\t\t\t5A0000000000000000000B0C /* StarWordingTests.swift in Sources */,\n"
         self.assertIn(tests_line, self.PBX)
@@ -5585,6 +5592,34 @@ class D343ShellFirstPartTest(unittest.TestCase):
                 self.assertIn(old, self.SWIFT)
                 _, moved = self._figures(self._kotlin_body(), self._swift_body().replace(old, new, 1))
                 self.assertNotEqual(kotlin, moved)
+
+    def test_each_figure_keeps_androids_colour_and_the_tick_its_round_cap(self):
+        # The review's L2: the colours in drawing order, read through one fixed map from Android's names to the Swift.
+        tags = {"emerald": "mint", "violet": "lilac", "blue": "sky"}
+        paper = {"surface": "paper.surface", "emerald": "paper.emerald"}
+
+        def kotlin_colours(body):
+            out = []
+            for tag, part, plain in re.findall(r"LightTag\.(\w+)\.(text|soft)|\bL\.(\w+)", body):
+                out.append(f"{tags[tag]}.{'ink' if part == 'text' else 'soft'}" if tag else paper[plain])
+            return out
+
+        def swift_colours(body):
+            return re.findall(r"\.color\((\w+\.\w+)\)", body)
+
+        kotlin, swift = kotlin_colours(self._kotlin_body()), swift_colours(self._swift_body())
+        self.assertEqual(7, len(kotlin))
+        self.assertEqual(kotlin, swift)
+        for old, new in (("mint.soft", "mint.ink"), ("lilac.ink))", "sky.ink))"), ("with: .color(paper.surface))\n",
+                                                                                  "with: .color(paper.emerald))\n")):
+            with self.subTest(old=old):
+                self.assertIn(old, self._swift_body())
+                self.assertNotEqual(kotlin, swift_colours(self._swift_body().replace(old, new, 1)))
+        # Each local is the tag Android names, at the light pair.
+        for tag, local in tags.items():
+            self.assertIn(f"let {local}: StarTagColors = StarTags.{tag}Tag(isDark: false)", self._swift_body())
+        self.assertEqual(self._kotlin_body().count("StrokeCap.Round"), self._swift_body().count("lineCap: .round"))
+        self.assertEqual(1, self._swift_body().count("lineCap: .round"))
 
     def test_the_picture_draws_light_colours_and_is_hidden_from_voiceover(self):
         body = self._swift_body()

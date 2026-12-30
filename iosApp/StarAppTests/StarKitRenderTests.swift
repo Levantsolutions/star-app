@@ -202,12 +202,15 @@ final class StarKitRenderTests: XCTestCase {
             renderer.scale = 1
             let image = try XCTUnwrap(renderer.cgImage, "the picture did not draw")
             XCTAssertEqual(100, image.width)
+            XCTAssertEqual(100, image.height)
             let pixels = try rgba(image)
             func at(_ x: Int, _ y: Int) -> [UInt8] { Array(pixels[(y * 100 + x) * 4 ..< (y * 100 + x) * 4 + 4]) }
             let theme = isDark ? "dark" : "light"
             func near(_ want: [UInt8], _ got: [UInt8]) -> Bool { zip(want, got).allSatisfy { abs(Int($0) - Int($1)) <= 2 } }
             XCTAssertTrue(near([0x06, 0x5F, 0x46, 0xFF], at(50, 33)), "the tick's round, \(theme): \(at(50, 33))")
             XCTAssertTrue(near([0xFF, 0xFF, 0xFF, 0xFF], at(50, 76)), "the tray, \(theme): \(at(50, 76))")
+            // The review's M1: a tag colour too, the pair Android's LightTag swaps back in dark.
+            XCTAssertTrue(near([0xD1, 0xFA, 0xE5, 0xFF], at(50, 20)), "the soft round, \(theme): \(at(50, 20))")
             XCTAssertEqual(0, at(1, 1)[3], "outside the picture, \(theme)")
         }
     }
