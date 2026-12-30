@@ -1,0 +1,59 @@
+package com.starucation.core.ios
+
+import com.starucation.core.state.AppModel
+import com.starucation.core.state.AppPlatform
+import com.starucation.core.state.MINIMAL_DEMO
+import com.starucation.core.state.ScreenKind
+import com.starucation.core.state.kind
+import com.starucation.core.state.testPlatform
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** I8a (D-344): the iOS graph opens on Welcome with nothing saved, runs the demo, and keeps nothing on the phone. */
+class IosAppGraphTest {
+    private fun model(graph: IosAppGraph) = AppModel(
+        graph, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), Dispatchers.Unconfined,
+        testPlatform().let { AppPlatform(it.storeThread, it.clearConcern, it.schoolDay, demoEnabled = graph.offersDemo, now = it.now) },
+    )
+
+    @Test
+    fun aStartFindsNoSessionAndTheDemoRuns() {
+        val graph = IosAppGraph(MINIMAL_DEMO, MemoryDemoProgressStore(), "0.1.0")
+        assertNull(graph.savedSession())
+        assertFalse(graph.updateRequiredByConfig())
+        val m = model(graph)
+        assertEquals(ScreenKind.WELCOME, m.screen.value.kind())
+        m.openDemo()
+        assertEquals(ScreenKind.DEMO_PICKER, m.screen.value.kind())
+        m.startDemo("arabic-guardian")
+        assertEquals(ScreenKind.DEMO, m.screen.value.kind())
+    }
+
+    @Test
+    fun aBuildWithoutTheDemoNeverOpensIt() {
+        val graph = IosAppGraph(null, MemoryDemoProgressStore(), "0.1.0")
+        assertFalse(graph.offersDemo)
+        val m = model(graph)
+        m.openDemo()
+        assertEquals(ScreenKind.WELCOME, m.screen.value.kind())
+    }
+
+    @Test
+    fun theDemoProgressLivesInMemoryOnly() {
+        val store = MemoryDemoProgressStore()
+        assertNull(store.load())
+        store.save("{}")
+        assertEquals("{}", store.load())
+        store.clear()
+        assertNull(store.load())
+        // A new store (the next launch) starts empty: nothing was written anywhere.
+        assertNull(MemoryDemoProgressStore().load())
+        assertTrue(IosAppGraph(MINIMAL_DEMO, store, "0.1.0").offersDemo)
+    }
+}

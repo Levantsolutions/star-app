@@ -1,0 +1,43 @@
+@testable import StarApp
+import StarCore
+import XCTest
+
+/// I8a (D-344): the shared core's app model runs in the app on iOS. With nothing saved a start opens on Welcome, the
+/// bundled demo dataset is found and read, and the demo path moves through its screens, each told through the watch.
+@MainActor
+final class StarAppStateTests: XCTestCase {
+    /// Runs the main run loop until [done] or five seconds: the start reads off the main thread, then tells the screen.
+    private func waitFor(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(5)
+        while !done() && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    func testTheBundledDemoIsFoundAndRead() throws {
+        let text = try XCTUnwrap(DemoBundleKt.bundledDemoText(), "demo-v1.json is not in the app's bundle")
+        XCTAssertTrue(text.contains("\"personas\""))
+    }
+
+    func testAStartOpensOnWelcomeAndTheDemoRuns() {
+        let state = StarAppState()
+        defer { state.stop() }
+        waitFor { state.screen != .starting }
+        XCTAssertEqual(.welcome, state.screen)
+        XCTAssertTrue(state.app.model.demoEnabled)
+        state.app.model.openDemo(schoolId: nil)
+        waitFor { state.screen == .demoPicker }
+        XCTAssertEqual(.demoPicker, state.screen)
+        state.app.model.startDemo(personaId: "arabic-guardian")
+        waitFor { state.screen == .demo }
+        XCTAssertEqual(.demo, state.screen)
+        state.app.model.endDemo()
+        waitFor { state.screen == .welcome }
+        XCTAssertEqual(.welcome, state.screen)
+    }
+
+    func testTheVersionIsTheProjects() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                       StarAppState.marketingVersion)
+    }
+}

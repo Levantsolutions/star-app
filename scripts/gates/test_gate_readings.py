@@ -3174,7 +3174,10 @@ class D316ReverifyTest(unittest.TestCase):
                 plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(common.read_text(p)))[1]
                 self.assertEqual([], privacy_gate.kotlin_platform_problems(r, plain), r)
                 used |= {f"{m.group(1)}.{m.group(2)}" for m in privacy_gate.PLATFORM_REF.finditer(plain)}
-        self.assertEqual(privacy_gate.IOS_PLATFORM_NAMES, used)  # no name listed that nothing uses
+        # D-344: the demo file's own names are its alone, so neither list holds a name that nothing uses
+        own = set().union(*privacy_gate.IOS_PLATFORM_FILE_NAMES.values())
+        self.assertEqual(privacy_gate.IOS_PLATFORM_NAMES | own, used)
+        self.assertFalse(privacy_gate.IOS_PLATFORM_NAMES & own)
 
     def test_swift_writes_by_any_module_bare_or_backticked_fail(self):
         for body in ("Foundation.write(2, p, n)", "UIKit.write(1, p, n)", "SwiftUI.write(fd, p, n)", "Foundation.pwrite(fd, p, n, 0)",
@@ -4075,7 +4078,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(8, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures
+        self.assertEqual(9, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the app state
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -4934,7 +4937,7 @@ class D340TokensAndFontsTest(unittest.TestCase):
         self.assertEqual([], manifest_gate.xcode_project_problems(self.PBX))
         for shared in manifest_gate.XCODE_SHARED_RESOURCES:
             self.assertIn(f"path = ../{shared}; sourceTree = SOURCE_ROOT;", self.PBX)
-        self.assertEqual(7, len(set(manifest_gate.XCODE_SHARED_RESOURCES)))
+        self.assertEqual(8, len(set(manifest_gate.XCODE_SHARED_RESOURCES)))  # D-344: the demo dataset too
 
     def test_a_changed_shared_reference_fails(self):
         font = "path = ../androidApp/src/main/assets/fonts/nunito.ttf; sourceTree = SOURCE_ROOT;"
@@ -4961,9 +4964,9 @@ class D340TokensAndFontsTest(unittest.TestCase):
                 "\t\t\t\t5A0000000000000000000B08 /* StarDesignRenderTests.swift in Sources */,\n",
                 "\t\t\t\t5A0000000000000000000B08 /* StarDesignRenderTests.swift in Sources */,\n\t\t\t\t5A0000000000000000000B12 /* nunito.ttf */,\n", 1),
         }
-        why = {"another file from the project's folder": "not one of the shared fonts or licences",
-               "another font": "not one of the shared fonts or licences",
-               "the path climbed twice": "not one of the shared fonts or licences",
+        why = {"another file from the project's folder": "not one of the shared fonts, licences or demo dataset",
+               "another font": "not one of the shared fonts, licences or demo dataset",
+               "the path climbed twice": "not one of the shared fonts, licences or demo dataset",
                "a font in the sources": "the app target's PBXSourcesBuildPhase builds androidApp/src/main/assets/fonts/nunito.ttf",
                "a font in the tests": "the tests target's PBXSourcesBuildPhase builds androidApp/src/main/assets/fonts/nunito.ttf",
                "a licence left out": "other than once each", "a licence twice": "other than once each"}
@@ -5631,3 +5634,88 @@ class D343ShellFirstPartTest(unittest.TestCase):
         kit = common.read_text(common.ROOT / "iosApp/StarApp/StarKit.swift")
         empty = kit[kit.index("struct StarEmptyState"):kit.index("struct StarErrorState")]
         self.assertIn("StarNothingWaitingPicture()", empty)
+
+
+class D344AppModelTest(unittest.TestCase):
+    """D-344 (I8a): the bundled demo dataset read by its one fixed name in one Kotlin file, the dataset copied into the
+    app once, the Swift version pinned to the project's, and the Swift-facing screen kinds covering every screen."""
+
+    DEMO = common.read_text(common.ROOT / privacy_gate.IOS_DEMO_FILE)
+    PBX = common.read_text(common.ROOT / "iosApp/StarApp.xcodeproj/project.pbxproj")
+
+    def _found(self, r, source):
+        import child_safety_gate
+        plain = child_safety_gate.unwrap_names(child_safety_gate.code_only(source))[1]
+        return privacy_gate.kotlin_platform_problems(r, plain) + privacy_gate.kotlin_demo_read_problems(
+            r, child_safety_gate.code_only(source))
+
+    def test_the_demo_file_passes(self):
+        self.assertEqual([], self._found(privacy_gate.IOS_DEMO_FILE, self.DEMO))
+        self.assertIn(privacy_gate.IOS_DEMO_LOOKUP, self.DEMO)
+        self.assertIn(privacy_gate.IOS_DEMO_READ, self.DEMO)
+
+    def test_another_read_or_name_in_the_demo_file_fails(self):
+        r = privacy_gate.IOS_DEMO_FILE
+        look, read = privacy_gate.IOS_DEMO_LOOKUP, privacy_gate.IOS_DEMO_READ
+        cases = {
+            "another name": self.DEMO.replace('"demo-v1"', '"other"', 1),
+            "another kind": self.DEMO.replace('ofType = "json"', 'ofType = "plist"', 1),
+            "a second look-up": self.DEMO.replace(look, look + " ?: " + look.replace("demo-v1", "x"), 1),
+            "the look-up in a comment, another in code": self.DEMO.replace(
+                "    val path = " + look, "    // " + look + "\n    val path = " + look.replace("demo-v1", "x"), 1),
+            "the read in a comment, another in code": self.DEMO.replace(
+                "    return " + read, "    // " + read + "\n    return NSString.stringWithContentsOfFile(\"/etc/x\", "
+                "encoding = NSUTF8StringEncoding, error = null)", 1),
+            "a second read": self.DEMO.replace("    return " + read, "    " + read + "\n    return " + read, 1),
+            "a bundle by path": self.DEMO.replace("NSBundle.mainBundle", "NSBundle.bundleWithPath(\"/\")!!", 1),
+            "the file's data": self.DEMO.replace("    return " + read, "    NSData.dataWithContentsOfFile(path)\n    return " + read, 1),
+            "the bundle's folder": self.DEMO.replace("    return " + read, "    NSBundle.mainBundle.resourcePath\n    return " + read, 1),
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(self.DEMO, text)
+                self.assertTrue(self._found(r, text))
+        # The same names in any other Kotlin file of the app are outside the closed list.
+        other = "shared/src/iosMain/kotlin/com/starucation/core/ios/Other.kt"
+        self.assertTrue(self._found(other, self.DEMO))
+        self.assertEqual([], privacy_gate.kotlin_demo_read_problems(other, ""))
+
+    def test_the_gate_reads_the_demo_file_when_it_runs(self):
+        settings = common.read_text(common.ROOT / "settings.gradle.kts")
+        bad = self.DEMO.replace('"demo-v1"', '"other"', 1)
+        code, out = run_main(privacy_gate, {"settings.gradle.kts": settings, privacy_gate.IOS_DEMO_FILE: bad})
+        self.assertIn("the demo dataset is read only as", out)
+        code, out = run_main(privacy_gate, {"settings.gradle.kts": settings, privacy_gate.IOS_DEMO_FILE: self.DEMO})
+        self.assertNotIn("the demo dataset is read only as", out)
+
+    def test_the_dataset_ships_once_in_the_apps_resources(self):
+        ref = "path = ../shared/demo/demo-v1.json; sourceTree = SOURCE_ROOT;"
+        self.assertEqual(1, self.PBX.count(ref))
+        build = "\t\t\t\t5A0000000000000000000B18 /* demo-v1.json in Resources */,\n"
+        self.assertEqual(1, self.PBX.count(build))
+        self.assertIn("lastKnownFileType = text.json; path = ../shared/demo/demo-v1.json", self.PBX)
+        found = "\n".join(manifest_gate.xcode_project_problems(self.PBX.replace(build, "", 1)))
+        self.assertIn("all eight", found)
+        moved = self.PBX.replace(ref, "path = ../shared/demo/other.json; sourceTree = SOURCE_ROOT;", 1)
+        self.assertIn("not one of the shared fonts, licences or demo dataset", "\n".join(manifest_gate.xcode_project_problems(moved)))
+        typed = self.PBX.replace("lastKnownFileType = text.json; path = ../shared/demo/demo-v1.json",
+                                 "lastKnownFileType = text; path = ../shared/demo/demo-v1.json", 1)
+        self.assertTrue(manifest_gate.xcode_project_problems(typed))
+
+    def test_the_swift_version_is_the_projects(self):
+        state = common.read_text(common.ROOT / "iosApp/StarApp/StarAppState.swift")
+        swift = re.search(r'static let marketingVersion = "([\d.]+)"', state).group(1)
+        project = set(re.findall(r"MARKETING_VERSION = ([\d.]+);", self.PBX))
+        self.assertEqual({swift}, project)
+
+    def test_every_screen_has_its_kind(self):
+        screens = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/Screen.kt")
+        kinds = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/state/ScreenKind.kt")
+        declared = set(re.findall(r"^    data (?:object|class) (\w+)", screens, re.M))
+        self.assertEqual(14, len(declared))
+        mapped = set(re.findall(r"^    (?:is )?Screen\.(\w+) -> ScreenKind\.\w+$", kinds, re.M))
+        self.assertEqual(declared, mapped)
+        targets = re.findall(r"-> ScreenKind\.(\w+)$", kinds, re.M)
+        self.assertEqual(len(targets), len(set(targets)))
+        entries = re.search(r"enum class ScreenKind \{(.*?)\}", kinds, re.S).group(1)
+        self.assertEqual(sorted(targets), sorted(e.strip() for e in entries.split(",") if e.strip()))

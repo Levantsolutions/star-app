@@ -539,7 +539,7 @@ XCODE_KEYS = {
     "XCConfigurationList": {"isa", "buildConfigurations", "defaultConfigurationIsVisible", "defaultConfigurationName"},
 }
 XCODE_FILE_TYPES = {"sourcecode.swift", "text.plist.strings", "wrapper.application", "wrapper.cfbundle", "file", "text",
-                    "text.json.xcstrings"}  # D-342: the wording catalogue
+                    "text.json.xcstrings", "text.json"}  # D-342: the wording catalogue; D-344: the demo dataset
 XCODE_SOURCE_TREES = {"<group>", "BUILT_PRODUCTS_DIR", "SOURCE_ROOT"}
 # D-340 (I7a): the app bundles the three fonts the Android app bundles, from the same files, with their licences, so
 # the repository holds one copy (the "Import fonts" workflow writes it). Each is a file reference from the project's
@@ -555,6 +555,8 @@ XCODE_SHARED_RESOURCES = (
     "androidApp/src/main/assets/licences/OFL-Nunito.txt",
     "androidApp/src/main/assets/licences/OFL-NotoSansArabic.txt",
     "androidApp/src/main/assets/licences/FONTS-SOURCE.txt",
+    # D-344 (I8a): the demo dataset, the one copy Android's assets read (demo data only), read by DemoBundle.kt
+    "shared/demo/demo-v1.json",
 )
 # Round 1 (1, 6): every object that is not a file, a built file, or a phase's or group's list of them, pinned whole as
 # it is today: the project (its attributes, regions, targets), both targets (their phases, configuration lists,
@@ -864,8 +866,8 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
             if c.get("sourceTree") == "SOURCE_ROOT":  # D-340: a shared font or licence, by its exact path
                 shared = sub[3:] if isinstance(sub, str) and sub.startswith("../") else None
                 if c.get("isa") != "PBXFileReference" or shared not in XCODE_SHARED_RESOURCES:
-                    out.append(f"{label}: {child} is from the project's folder but not one of the shared fonts or "
-                               f"licences: {sub} (D-340)")
+                    out.append(f"{label}: {child} is from the project's folder but not one of the shared fonts, "
+                               f"licences or demo dataset: {sub} (D-340, D-344)")
                     continue
                 if child in resolved:
                     out.append(f"{label}: {child} is listed twice")
@@ -904,6 +906,7 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
                      else "wrapper.application" if path_.endswith(".app") else "wrapper.cfbundle" if path_.endswith(".xctest")
                      else "file" if path_.endswith(".ttf") else "text" if path_.endswith(".txt")
                      else "text.json.xcstrings" if path_.endswith(".xcstrings")
+                     else "text.json" if path_.endswith(".json")
                      else None)
         if types != [want_type]:
             out.append(f"{label}: {oid} ({path_}) has the type {types}, not its name's ({want_type})")
@@ -962,8 +965,8 @@ def xcode_project_problems(text: str | None, paths: list | None = None) -> list:
                        f"Sources phase does not build it")
 
     if sorted(shared_built) != sorted(XCODE_SHARED_RESOURCES):
-        out.append(f"{label}: the app's resources hold the shared fonts and licences other than once each, all seven "
-                   f"(a font never ships without its licence, D-340)")
+        out.append(f"{label}: the app's resources hold the shared fonts, licences and demo dataset other than "
+                   f"once each, all eight (a font never ships without its licence, D-340; the demo dataset, D-344)")
 
     settings = {oid: (o.get("name"), o.get("buildSettings")) for oid, o in objects.items() if o.get("isa") == "XCBuildConfiguration"}
     for oid in sorted(set(settings) | set(XCODE_BUILD_SETTINGS)):

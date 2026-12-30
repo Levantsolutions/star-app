@@ -1095,6 +1095,32 @@ IOS_PLATFORM_NAMES = frozenset({
     "Foundation.timeZoneWithName",
     "Security.SecRandomCopyBytes", "Security.errSecSuccess", "Security.kSecRandomDefault",
 })
+# D-344 (I8a): names one Kotlin file alone may use. The bundled demo dataset is read from the app's own bundle in
+# DemoBundle.kt, by its one fixed name: these Foundation names pass there and nowhere else, and that file's look-up
+# must be exactly IOS_DEMO_LOOKUP, once, with exactly one read (IOS_DEMO_READ) of the path it gives.
+IOS_DEMO_FILE = "shared/src/iosMain/kotlin/com/starucation/core/ios/DemoBundle.kt"
+IOS_PLATFORM_FILE_NAMES = {IOS_DEMO_FILE: frozenset({
+    "Foundation.NSBundle", "Foundation.NSString", "Foundation.NSUTF8StringEncoding", "Foundation.stringWithContentsOfFile"})}
+IOS_DEMO_LOOKUP = 'NSBundle.mainBundle.pathForResource("demo-v1", ofType = "json")'
+IOS_DEMO_READ = "NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)"
+
+
+def kotlin_demo_read_problems(r: str, code: str) -> list:
+    """D-344: in DemoBundle.kt ([code]: comments blanked, strings kept), the bundle is read by its one fixed name: the
+    exact look-up and the exact read, once each, and no other bundle, file or resource name. Elsewhere, nothing."""
+    if r != IOS_DEMO_FILE:
+        return []
+    others = re.findall(r"(?<![\w$])(pathForResource|URLForResource|pathsForResources\w*|URLsForResources\w*|resourcePath|"
+                        r"resourceURL|bundlePath|bundleURL|bundleWithPath|bundleWithURL|bundleWithIdentifier|allBundles|"
+                        r"allFrameworks|\w*[Cc]ontentsOf\w*|NSFileManager|NSData|NSFileHandle|fopen|readText|readBytes|"
+                        r"NSInputStream|mainBundle)(?![\w$])", code)
+    want = sorted(["pathForResource", "mainBundle", "stringWithContentsOfFile", "stringWithContentsOfFile"])
+    if code.count(IOS_DEMO_LOOKUP) != 1 or code.count(IOS_DEMO_READ) != 1 or sorted(others) != want:
+        return [f"{r}: the demo dataset is read only as {IOS_DEMO_LOOKUP} and {IOS_DEMO_READ}, once each, and nothing "
+                f"else of the bundle or the files (D-344)"]
+    return []
+
+
 # `package` is a hard keyword, so every one in code (comments and strings blanked) is the header, wherever it stands:
 # after a file annotation on its line too (`@file:Suppress("x") package platform.posix`, re-verify 2, F1).
 KOTLIN_PACKAGE = re.compile(r"(?<![\w.$])package\s+(\w+(?:\s*\.\s*\w+)*)")
@@ -1179,7 +1205,7 @@ def kotlin_platform_problems(r: str, plain: str) -> list:
             out.append(f"{r}: the app's Kotlin must be in the app's package ({APP_PACKAGE}), not {package} (D-316)")
     for m in PLATFORM_REF.finditer(plain):
         name = f"{m.group(1)}.{m.group(2)}"
-        if name not in IOS_PLATFORM_NAMES:
+        if name not in IOS_PLATFORM_NAMES and name not in IOS_PLATFORM_FILE_NAMES.get(r, ()):
             line = plain.count("\n", 0, m.start()) + 1
             out.append(f"{r}:{line}: platform API outside the closed list: platform.{name} (D-316)")
     return out
@@ -1198,7 +1224,7 @@ SWIFT_KEYWORDS = frozenset("""
 # name a value (`let o = open`), so it is a name of the closed list below, added when the app uses it
 SWIFT_ALLOWED_API = frozenset({
     # Swift's contextual keywords the app uses
-    "some",
+    "some", "set",
     # the Swift standard library (D-340, D-341: the tokens' numbers, the components' values and the toast's wait)
     "Bool", "CGFloat", "Double", "Int", "String", "Task", "Void", "hasPrefix", "identifier", "isEmpty", "max", "min",
     "nanoseconds", "sleep", "toggle", "wrappedValue",
@@ -1206,16 +1232,17 @@ SWIFT_ALLOWED_API = frozenset({
     "App", "AttributeName", "Binding", "Button", "ButtonStyle", "CGPoint", "CGRect", "Canvas", "Color",
     "ColorScheme", "Configuration", "Content", "Context", "Environment", "FocusState", "Font", "GeneralCategory",
     "GraphicsContext", "HStack", "Identifier", "Image", "LayoutDirection", "Locale", "NSObject", "NSRange",
-    "NSString", "Notification", "Path", "Rectangle", "RoundedRectangle", "ScaledMetric", "Scene", "State",
-    "StrokeStyle", "Text", "TextField", "TextStyle", "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor",
-    "UIFontMetrics", "UIMenu", "UIMenuElement", "UITextContentType", "UITextField", "UITextFieldDelegate",
-    "UIViewRepresentable", "Unicode", "VStack", "View", "ViewModifier", "Weight", "WindowGroup", "_scale",
-    "accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "accessibilityLabel", "active",
-    "addLine", "addQuadCurve", "addingAttributes", "adjustsFontForContentSizeCategory", "alert", "alignment",
-    "announcement", "argument", "async", "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType",
-    "await", "background", "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel",
-    "caption", "center", "children", "closeSubpath", "color", "colorScheme", "combine", "contains", "contentShape",
-    "control", "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor",
+    "NSString", "Notification", "ObservableObject", "Path", "Published", "Rectangle", "RoundedRectangle",
+    "ScaledMetric", "Scene", "State", "StateObject", "StrokeStyle", "Text", "TextField", "TextStyle",
+    "UIAccessibility", "UIColor", "UIFont", "UIFontDescriptor", "UIFontMetrics", "UIMenu", "UIMenuElement",
+    "UITextContentType", "UITextField", "UITextFieldDelegate", "UIViewRepresentable", "Unicode", "VStack", "View",
+    "ViewModifier", "Weight", "WindowGroup", "_scale", "accessibilityAddTraits", "accessibilityElement",
+    "accessibilityHidden", "accessibilityLabel", "active", "addLine", "addQuadCurve", "addingAttributes",
+    "adjustsFontForContentSizeCategory", "alert", "alignment", "announcement", "argument", "async",
+    "autocapitalizationType", "autocorrectionDisabled", "autocorrectionType", "await", "background",
+    "beginningOfDocument", "blue", "bold", "bottom", "buttonStyle", "callout", "cancel", "caption", "center",
+    "children", "closeSubpath", "color", "colorScheme", "combine", "contains", "contentShape", "control",
+    "coordinator", "cornerRadius", "custom", "dark", "defaultLow", "delegate", "describing", "descriptor",
     "destructive", "disabled", "ellipseIn", "end", "enumerated", "environment", "fill", "filter", "final",
     "fixedSize", "focused", "font", "footnote", "forTextStyle", "foregroundColor", "frame", "from",
     "generalCategory", "green", "headline", "heavy", "height", "horizontal", "iOS", "id", "ignoresSafeArea",
@@ -1233,7 +1260,7 @@ SWIFT_ALLOWED_API = frozenset({
     "top", "tracking", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
     "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
@@ -1331,22 +1358,23 @@ SWIFT_DIRECTIVES = frozenset({"#if", "#elseif", "#else", "#endif", "#available",
 # on SWIFT_ALLOWED_API, a keyword, an attribute, a module, a denylisted name or one in Apple's own naming (UIDevice,
 # NSString) is never the app's own.
 SWIFT_APP_TYPES = frozenset({
-    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarCardFrame",
-    "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState", "StarFieldKind", "StarFonts",
-    "StarListRow", "StarLook", "StarNothingWaitingPicture", "StarNotice", "StarPressStyle", "StarPrimaryButton",
-    "StarPrivateField", "StarQuietButton", "StarRadius", "StarSecondaryButton", "StarSecretEntry",
-    "StarSecretKeeper", "StarSignatureCheck", "StarSketch", "StarSpace", "StarTagColors", "StarTags", "StarText",
-    "StarTextField", "StarTextRole", "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes",
-    "StarToastHost", "StarTone", "StarTouch", "StarType",
+    "ShellCover", "ShellRoot", "ShellView", "StarAccentColors", "StarAccents", "StarApp", "StarAppState",
+    "StarCardFrame", "StarColorSet", "StarConfirm", "StarDirection", "StarEmptyState", "StarErrorState",
+    "StarFieldKind", "StarFonts", "StarListRow", "StarLook", "StarNothingWaitingPicture", "StarNotice",
+    "StarPressStyle", "StarPrimaryButton", "StarPrivateField", "StarQuietButton", "StarRadius",
+    "StarSecondaryButton", "StarSecretEntry", "StarSecretKeeper", "StarSignatureCheck", "StarSketch", "StarSpace",
+    "StarTagColors", "StarTags", "StarText", "StarTextField", "StarTextRole", "StarTextStyle",
+    "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone", "StarTouch", "StarType",
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
     "ShellRoot": frozenset({"body", "phase",}),
-    "ShellView": frozenset({"body", "sample", "scheme",}),
+    "ShellView": frozenset({"body", "sample", "scheme", "state",}),
     "StarAccentColors": frozenset({"soft", "solid", "strong",}),
     "StarAccents": frozenset({"all", "blueAccent", "greenAccent", "oliveAccent", "orangeAccent", "pick",
                               "pinkAccent", "purpleAccent", "redAccent", "skyAccent", "slateAccent", "tealAccent",}),
     "StarApp": frozenset({"body",}),
+    "StarAppState": frozenset({"app", "marketingVersion", "screen", "stop", "watching",}),
     "StarCardFrame": frozenset({"body", "friendly", "region", "scheme",}),
     "StarColorSet": frozenset({"action", "actionBorder", "actionHover", "actionInk", "actionPressed", "actionSoft",
                                "actionText", "brandOrange", "brandOrangeHover", "canvas", "coral", "coralBorder",
@@ -1405,11 +1433,12 @@ SWIFT_APP_LOCALS = frozenset({
     "configuration", "content", "context", "corner", "corners", "curve", "cx", "cy", "darkSoft", "darkStrong",
     "described", "editMenuForCharactersIn", "entry", "extra", "face", "field", "file", "files", "friendly",
     "heading", "heft", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind", "known", "letters", "lilac",
-    "line", "look", "make", "marked", "message", "middle", "mint", "n", "name", "now", "offered", "onRetry", "onTap",
-    "ownDirection", "pad", "paint", "paper", "picked", "place", "points", "publicKey", "r", "range", "reading",
-    "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade", "shouldChangeCharactersIn", "shown",
-    "side", "signature", "sky", "soft", "solid", "span", "star", "string", "strong", "style", "suggestedActions",
-    "theme", "tick", "tone", "track", "tray", "typing", "unit", "wght", "which", "wordmark", "words",
+    "line", "look", "made", "make", "marked", "message", "middle", "mint", "n", "name", "next", "now", "offered",
+    "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "picked", "place", "points", "publicKey", "r",
+    "range", "reading", "replacementString", "row", "rows", "scalar", "scheme", "secret", "shade",
+    "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft", "solid", "span", "star", "string",
+    "strong", "style", "suggestedActions", "theme", "tick", "tone", "track", "tray", "typing", "unit", "wght",
+    "which", "wordmark", "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
@@ -2043,6 +2072,7 @@ def main() -> None:
                         problems.append(f"{r}: logging in app code (no logs, so no pupil data in logs)")
                 # The package and the platform's closed list in every set, tests too: a test links the platform too.
                 problems += kotlin_platform_problems(r, plain) + suppression_problems(r, unwrapped, plain)
+                problems += kotlin_demo_read_problems(r, code_only(source))
             if path.suffix == ".swift":
                 problems += swift_problems(r, source)
                 if not r.startswith(SWIFT_TESTS):
