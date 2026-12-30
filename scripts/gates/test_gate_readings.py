@@ -5023,7 +5023,8 @@ class D340R2Test(unittest.TestCase):
         names = (frozenset(), {}, frozenset({"f", "c"}))
         for body, name in (('let c = Color("Brand")', "Color"), ("let c = Color.init(white: 1)", "Color"),
                            ('let c = `Color`("Brand")', "Color"), ('let c = `Color`.init("Brand")', "Color"),
-                           ('let c = (Color)("Brand")', "Color"),
+                           ('let c = (Color)("Brand")', "Color"), ('let c = ((Color))("Brand")', "Color"),
+                           ('let c = ( ( Color ) ).init("Brand")', "Color"),
                            ('Text("a").font(.headline)', "headline"), ('Text("a").font(.caption.bold())', "caption"),
                            ('Text("a").font(.caption.bold())', "bold"), ('Text("a").font(.headline.weight(.heavy))', "heavy"),
                            ("let c: Font = f", "Font")):
@@ -5032,17 +5033,31 @@ class D340R2Test(unittest.TestCase):
                                                               f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
                 self.assertIn(f"outside the closed list: {name} ", "\n".join(found) + " ", found)
         # R2 L5: a value made from a string literal by `.init(`, whatever its type, outside the token file
-        for body in ('Text("a").foregroundColor(.init("Brand"))', 'let c = f(.init(#"Brand"#))', 'Text("a").foregroundColor(. init ( "B"))'):
+        for body in ('Text("a").foregroundColor(.init("Brand"))', 'let c = f(.init(#"Brand"#))', 'Text("a").foregroundColor(. init ( "B"))',
+                     # R2 N1: a value made at run time or a nested literal, by any implicit initialiser
+                     'Text("a").foregroundColor(.init(c))', 'Text("a").foregroundColor(.init(("Brand")))'):
             with self.subTest(body=body):
                 found = privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellScreen.swift",
                                                               f"import SwiftUI\nfunc f() {{ {body} }}\n", names)
-                self.assertIn("an initialiser from a string literal", "\n".join(found))
+                self.assertIn("an implicit initialiser", "\n".join(found))
         self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(
-            "iosApp/StarApp/StarTokens.swift", 'import SwiftUI\nfunc f() { let c = Color.init("x") }\n', names)
-            if "string literal" in p])
+            "iosApp/StarApp/StarTokens.swift", 'import SwiftUI\nfunc f() { let c = f(.init("x")) }\n', names)
+            if "implicit initialiser" in p])
+        # An initialiser with its type written (`StarLook.init(`) is no implicit one.
+        self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellScreen.swift", 'import SwiftUI\nfunc f() { let c = ShellView.init() }\n', names)
+            if "implicit initialiser" in p])
         # D-321's pinned cover keeps the system's large bold title in ShellView.swift, and nothing else there.
-        cover = 'import SwiftUI\nfunc f() { Text("a").font(.largeTitle.bold()) }\n'
-        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, names))
+        cover = 'import SwiftUI\nstruct ShellCover {\n    func f() { Text("a").font(.largeTitle.bold()) }\n}\n'
+        cover_names = (frozenset({"ShellCover"}), {"ShellCover": frozenset({"f"})}, frozenset())
+        self.assertEqual([], privacy_gate.swift_allowlist_problems("iosApp/StarApp/ShellView.swift", cover, cover_names))
+        # R2 N2: only inside the cover's body; elsewhere in ShellView.swift the two names fail as anywhere else
+        outside = cover + 'struct ShellView {\n    func g() { Text("a").font(.largeTitle.bold()) }\n}\n'
+        found = "\n".join(privacy_gate.swift_allowlist_problems(
+            "iosApp/StarApp/ShellView.swift", outside, (frozenset({"ShellCover", "ShellView"}),
+                                                        {"ShellCover": frozenset({"f"}), "ShellView": frozenset({"g"})}, frozenset())))
+        self.assertIn(":6: a Swift name outside the closed list: largeTitle ", found + " ")
+        self.assertNotIn(":3: a Swift name outside the closed list: largeTitle ", found + " ")
         self.assertTrue(privacy_gate.swift_allowlist_problems("iosApp/StarApp/StarKit.swift", cover, names))
         self.assertTrue(privacy_gate.swift_allowlist_problems(
             "iosApp/StarApp/ShellView.swift", 'import SwiftUI\nfunc f() { Text("a").font(.headline) }\n', names))

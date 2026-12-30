@@ -1249,7 +1249,20 @@ SWIFT_COVER_FILE = "iosApp/StarApp/ShellView.swift"
 SWIFT_COVER_STYLE = frozenset({"largeTitle", "bold"})
 # R2 L1: a colour is made (`Color(...)`, `Color.init`, `Color.x`) in the token file alone, so no colour is looked up by
 # name in an asset catalogue (`Color("Brand")`) or built elsewhere; `Color` as a type stays allowed in every file.
-SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|\)\s*[(.])")  # R2 L5: `Color`(..., `Color`.init and (Color)(... too
+SWIFT_COLOR_MADE = re.compile(r"`?\s*(?:\(|\.|(?:\)\s*)+[(.])")  # R2 L5, N1: `Color`(, `Color`.init, ((Color))( too
+
+
+def _swift_in_cover(code: str, at: int) -> bool:
+    """R2 N2: whether [at] is inside the body of `struct ShellCover`, the cover manifest_gate pins whole (IOS_COVER), so
+    its system large bold title is allowed there and nowhere else in ShellView.swift."""
+    head = re.search(r"(?<![\w.])struct\s+ShellCover\b[^{]*\{", code)
+    if not head:
+        return False
+    depth, j = 1, head.end()
+    while j < len(code) and depth:
+        depth += {"{": 1, "}": -1}.get(code[j], 0)
+        j += 1
+    return head.end() <= at < j
 
 
 def swift_app_view(r: str, source: str) -> str:
@@ -1678,19 +1691,20 @@ def swift_allowlist_problems(r: str, source: str, names: tuple = SWIFT_APP_NAMES
                 # (a StarTextStyle with another face); other files take the values the type's own file makes
                 ok = callee in types and callee in declared_types and name in members.get(callee, frozenset())
         if ok and any(name in only and r != where for where, only in SWIFT_FILE_ONLY.items()) \
-                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE):
+                and not (r == SWIFT_COVER_FILE and name in SWIFT_COVER_STYLE and _swift_in_cover(code, m.start())):
             ok = False  # #259 review: a name one file alone may use
         if ok and name == "Color" and r != SWIFT_TOKEN_FILE and SWIFT_COLOR_MADE.match(code, m.end()):
             ok = False  # R2 L1: a colour is made in the token file alone
         if not ok:
             report(m.start(), f"a Swift name outside the closed list: {sigil}{name} (a decision adds it, D-319)")
     code = code.replace("`", "")
-    # R2 L5: outside the token file, `.init(` with a string literal first (`.foregroundColor(.init("Brand"))`) makes a
-    # value by name, an asset look-up; it fails, closed, whatever type it infers to.
+    # R2 L5 and N1: outside the token file, an implicit `.init(` (no type written before the dot) fails whatever it
+    # holds: from a literal it is a look-up by name (`.foregroundColor(.init("Brand"))`, `.init(("Brand"))`), and from a
+    # value (`.init(sample)`) it is one made at run time; the type it infers to cannot be read here, so it is closed.
     if r != SWIFT_TOKEN_FILE:
-        for m in re.finditer(r"\.\s*init\s*\(\s*#*\x22", code):
-            report(m.start(), "an initialiser from a string literal (a look-up by name, such as a colour in an asset "
-                              "catalogue), outside the token file (R2 L5, D-340)")
+        for m in re.finditer(r"(?<![\w$)\]?!>`])\s*\.\s*init\s*\(", code):
+            report(m.start(), "an implicit initialiser (`.init(` with no type before it), outside the token file: it may "
+                              "look a value up by name, such as a colour in an asset catalogue (R2 L5, N1, D-340)")
     for m in re.finditer(r"(?<![\w$.])Text\s*\(\s*(?!verbatim\s*:|\x22|#+\x22|[A-Za-z_]\w*\s*[),])", code):
         report(m.start(), "Text with something other than a literal, verbatim: or a String value (D-319)")
     return out
