@@ -47,46 +47,27 @@ final class StarDemoPickerRenderTests: XCTestCase {
         XCTAssertEqual(.french, StarDemoPicker.shownLanguage(core, "lycee"))
         XCTAssertNil(StarDemoPicker.shownLanguage(core, nil), "the school list keeps the app's language")
         XCTAssertNil(StarDemoPicker.shownLanguage(core, "nowhere"))
-        // An Arabic school in an English app, and an English school in an Arabic app.
-        for (shown, context, direction) in [(StarLanguage.arabic, "en", LayoutDirection.rightToLeft),
-                                            (StarLanguage.english, "ar", LayoutDirection.leftToRight)] {
-            let seen = StarSeen()
-            let probe = StarProbe(seen: seen)
-                .modifier(StarShownLanguage(shown: shown))
-                .environment(\.locale, Locale(identifier: context))
-                .environment(\.layoutDirection, context == "ar" ? .rightToLeft : .leftToRight)
-            _ = ImageRenderer(content: probe).uiImage
-            XCTAssertEqual(direction, seen.direction, "\(shown.rawValue) in a \(context) app")
-            // The shown language with Western digits (Android's withLatinDigits): "ar@numbers=latn".
-            XCTAssertEqual(shown.rawValue + "@numbers=latn", seen.place)
-            XCTAssertEqual(shown == .arabic, seen.arabicFace, "\(shown.rawValue)'s face in a \(context) app")
+        // R2's L1 on #268: on the real picker, as drawn. An Arabic school's role step in an English app, an English
+        // school's in an Arabic app, and the school list, which keeps the app's.
+        for (school, context, direction, place) in [("arabic", "en", LayoutDirection.rightToLeft, "ar@numbers=latn"),
+                                                    ("river", "ar", LayoutDirection.leftToRight, "en@numbers=latn"),
+                                                    (nil, "ar", LayoutDirection.rightToLeft, "ar"),
+                                                    (nil, "en", LayoutDirection.leftToRight, "en")] as [(String?, String, LayoutDirection, String)] {
+            var drawnDirection: LayoutDirection?
+            var drawnPlace: Locale?
+            let picker = StarDemoPicker(app: core, chosenSchool: school) { side, region in
+                drawnDirection = side
+                drawnPlace = region
+            }
+            .frame(width: 390, height: 800)
+            .environment(\.locale, Locale(identifier: context))
+            .environment(\.layoutDirection, context == "ar" ? .rightToLeft : .leftToRight)
+            _ = ImageRenderer(content: picker).uiImage
+            let named = "\(school ?? "the list") in a \(context) app"
+            XCTAssertEqual(direction, drawnDirection, named)
+            XCTAssertEqual(place, drawnPlace?.identifier, named)
+            let region = try XCTUnwrap(drawnPlace, named)
+            XCTAssertEqual(place.hasPrefix("ar"), StarLook.reading(.light, region, friendly: true).arabic, "the face, \(named)")
         }
-        // Nil leaves the app's own.
-        let seen = StarSeen()
-        _ = ImageRenderer(content: StarProbe(seen: seen).modifier(StarShownLanguage(shown: nil))
-            .environment(\.locale, Locale(identifier: "ar")).environment(\.layoutDirection, .rightToLeft)).uiImage
-        XCTAssertEqual(.rightToLeft, seen.direction)
-        XCTAssertEqual("ar", seen.place)
-    }
-}
-
-/// What a probe saw of its environment when it drew.
-private final class StarSeen {
-    var direction: LayoutDirection?
-    var place: String?
-    var arabicFace: Bool?
-}
-
-private struct StarProbe: View {
-    let seen: StarSeen
-    @Environment(\.layoutDirection) private var direction
-    @Environment(\.locale) private var region
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        seen.direction = direction
-        seen.place = region.identifier
-        seen.arabicFace = StarLook.reading(scheme, region, friendly: false).arabic
-        return Color.clear.frame(width: 1, height: 1)
     }
 }

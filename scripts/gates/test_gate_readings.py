@@ -6144,6 +6144,18 @@ class D346WordsTest(unittest.TestCase):
                           '        let held: StarAppState = state\n        let probe = StarListRow(heading: "x", note: "y", above: "z")\n', 1)
         self.assertFalse([p for p in privacy_gate.swift_allowlist_problems(shell, ok) if "closed list" in p and "probe" not in p])
 
+    def test_every_roles_key_is_a_listed_word(self):
+        # R2's L3 on #268: the shared core's exhaustive role keys are each one of StarWordKey's, so no role shows no row.
+        kotlin = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/demo/DemoPickerRows.kt")
+        keys = re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin)
+        self.assertEqual(7, len(keys))
+        models = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/model/Models.kt")
+        body = models[models.index("enum class Role("):]
+        roles = re.findall(r"^    ([A-Z_]+)\(", body[:body.index("\n}")], re.M)
+        self.assertEqual(sorted(roles), sorted(re.findall(r"Role\.(\w+) -> \"role_", kotlin)))
+        listed = set(re.findall(r'^    case \w+ = "(\w+)"$', self.WORDS, re.M))
+        self.assertLessEqual(set(keys), listed)
+
     def test_the_language_is_a_closed_enum_by_a_switch(self):
         cases = re.findall(r'^    case (\w+) = "(\w+)"$', self.WORDS.split("enum StarWordKey")[0], re.M)
         self.assertEqual({"en", "ar", "fr", "de"}, {code for _, code in cases})
@@ -6171,5 +6183,8 @@ class D346WordsTest(unittest.TestCase):
         app = "".join(common.read_text(p) for p in common.tracked_files()
                       if common.rel(p).startswith("iosApp/StarApp/") and common.rel(p).endswith(".swift")
                       and common.rel(p) != privacy_gate.SWIFT_WORDS_FILE)
-        unused = [n for n in names if not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
+        # A role's key reaches the screen through the shared core's exhaustive `nameKey` (R2's L3 on #268).
+        kotlin = common.read_text(common.ROOT / "shared/src/commonMain/kotlin/com/starucation/core/demo/DemoPickerRows.kt")
+        through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
+        unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)

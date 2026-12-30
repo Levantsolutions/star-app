@@ -28,6 +28,14 @@ class DemoPickerRowsTest {
     }
 
     @Test
+    fun everyRoleHasItsOwnNameKey() {
+        val keys = Role.entries.map { it.nameKey() }
+        assertEquals(Role.entries.size, keys.toSet().size)
+        assertTrue(keys.all { it.startsWith("role_") })
+        assertEquals("role_vice_principal", Role.VICE_PRINCIPAL.nameKey())
+    }
+
+    @Test
     fun anUnknownSchoolHasNoRows() {
         assertTrue(data.pickerRoles("nowhere").isEmpty())
         assertNull(data.pickerSchool("nowhere"))

@@ -10,18 +10,22 @@ struct StarDemoPicker: View {
     let app: IosApp
     /// The school whose role step shows, or nil for the school list.
     let chosenSchool: String?
+    /// Told the direction and locale the page is drawn in, each time it draws; nil in the app (a render test's probe,
+    /// R2's L1 on #268, so the cross cases are checked on the real page).
+    let onDrawn: ((LayoutDirection, Locale) -> Void)?
     @State private var wasReset = false
 
     /// Explicit, so the shell's file can build it (memberwise labels are this file's alone, D-341).
-    init(app: IosApp, chosenSchool: String?) {
+    init(app: IosApp, chosenSchool: String?, onDrawn: ((LayoutDirection, Locale) -> Void)? = nil) {
         self.app = app
         self.chosenSchool = chosenSchool
+        self.onDrawn = onDrawn
     }
 
     var body: some View {
         let core: IosApp = app
         let shown: StarLanguage? = StarDemoPicker.shownLanguage(core, chosenSchool)
-        StarDemoPickerPage(app: core, chosenSchool: chosenSchool, shown: shown, wasReset: $wasReset)
+        StarDemoPickerPage(app: core, chosenSchool: chosenSchool, shown: shown, onDrawn: onDrawn, wasReset: $wasReset)
             .modifier(StarShownLanguage(shown: shown))
     }
 
@@ -37,15 +41,18 @@ struct StarDemoPickerPage: View {
     let app: IosApp
     let chosenSchool: String?
     let shown: StarLanguage?
+    let onDrawn: ((LayoutDirection, Locale) -> Void)?
     @Binding var wasReset: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var region
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         let core: IosApp = app
         let look: StarLook = StarLook.reading(scheme, region, friendly: true)
         let colors: StarColorSet = look.colors
         let words: StarLanguage? = shown
+        let _ = onDrawn?(direction, region)
         ScrollView {
             VStack(alignment: .leading, spacing: StarSpace.lg) {
                 StarQuietButton(words: StarWords.phrase(StarWordKey.cdBack, shown: words), friendly: true) {
@@ -99,7 +106,7 @@ struct StarDemoRoleStep: View {
                 .accessibilityAddTraits(.isHeader)
         }
         ForEach(core.demoRoles(schoolId: chosenSchool), id: \.personaId) { row in
-            if let key = StarDemoRoleStep.roleKey(row.role) {
+            if let key = StarDemoRoleStep.roleKey(row) {
                 StarListRow(heading: StarWords.phrase(key, shown: words), note: row.name, friendly: true) {
                     core.model.startDemo(personaId: row.personaId)
                 }
@@ -114,18 +121,10 @@ struct StarDemoRoleStep: View {
         }
     }
 
-    /// A role's name in the catalogue (Android's `roleName`, Demo.kt:160-170); a role the app does not know shows no row.
-    static func roleKey(_ who: Role) -> StarWordKey? {
-        switch who {
-        case Role.principal: return StarWordKey.rolePrincipal
-        case Role.vicePrincipal: return StarWordKey.roleVicePrincipal
-        case Role.board: return StarWordKey.roleBoard
-        case Role.staff: return StarWordKey.roleStaff
-        case Role.teacher: return StarWordKey.roleTeacher
-        case Role.guardian: return StarWordKey.roleGuardian
-        case Role.student: return StarWordKey.roleStudent
-        default: return nil
-        }
+    /// A role's name in the catalogue: the shared core's exhaustive key (Android's `roleName`, Demo.kt:160-170), one of
+    /// the closed keys, or no row (a key the app does not list; a test holds every role's key to the list).
+    static func roleKey(_ row: DemoRoleRow) -> StarWordKey? {
+        StarWordKey(rawValue: row.nameKey)
     }
 }
 

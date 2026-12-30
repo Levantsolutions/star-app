@@ -1362,7 +1362,7 @@ SWIFT_ALLOWED_API = frozenset({
     "top", "tracking", "undoManager", "unicodeScalars", "uppercaseLetter", "username", "value", "verbatim",
     "vertical", "weight", "width", "with", "writingToolsBehavior", "x", "y",
     # StarCore (the shared core, gated as Kotlin)
-    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "Role", "principal", "vicePrincipal", "board", "staff", "teacher", "guardian", "student", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag",
+    "StarCoreBridge", "shared", "formatMoney", "minor", "currency", "IosApp", "DemoBundleKt", "bundledDemoText", "MemoryDemoProgressStore", "ScreenKind", "Watch", "watchScreen", "screenKind", "close", "demoText", "appVersion", "demoStore", "DemoRoleRow", "nameKey", "demoPicker", "demoRoles", "demoSchool", "demoSchools", "pickerSchoolId", "endDemo", "openDemo", "startDemo", "resetDemoProgress", "model", "schoolId", "personaId", "role", "name", "id", "languageTag",
 })
 # I5b (D-322): names one file alone may use. CryptoKit's Ed25519 public key and its check, nothing else from CryptoKit:
 # no private key and no signing (the liaison's terms).
@@ -1585,8 +1585,9 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
                                "staffWaitSeconds", "todayApprovals", "todayUnreadMessages",
                                "todayUnreadNotifications", "twoStepWrong", "unreadBadge",}),
     "StarCounts": frozenset({"latin", "words",}),
-    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "shownLanguage", "wasReset",}),
-    "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "region", "scheme", "shown", "wasReset",}),
+    "StarDemoPicker": frozenset({"app", "body", "chosenSchool", "onDrawn", "shownLanguage", "wasReset",}),
+    "StarDemoPickerPage": frozenset({"app", "body", "chosenSchool", "direction", "onDrawn", "region", "scheme",
+                                     "shown", "wasReset",}),
     "StarDemoRoleStep": frozenset({"app", "body", "chosenSchool", "region", "roleKey", "scheme", "shown", "wasReset",}),
     "StarDirection": frozenset({"plain", "resolved",}),
     "StarEmptyState": frozenset({"body", "detail", "friendly", "region", "scheme", "title",}),
@@ -1645,11 +1646,12 @@ SWIFT_APP_LOCALS = frozenset({
     "editMenuForCharactersIn", "entry", "extra", "face", "family", "field", "figure", "file", "files", "folder",
     "found", "friendly", "heading", "heft", "held", "here", "hex", "ink", "isDark", "keeper", "kept", "key", "kind",
     "known", "letters", "lilac", "line", "look", "made", "make", "mark", "marked", "message", "middle", "mint", "n",
-    "next", "note", "now", "offered", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper", "pattern", "pick",
-    "picked", "place", "points", "publicKey", "r", "range", "reading", "replacementString", "row", "rows", "scalar",
-    "scheme", "school", "secret", "shade", "shouldChangeCharactersIn", "shown", "side", "signature", "sky", "soft",
-    "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions", "tally", "theme", "tick",
-    "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "who", "wordmark", "words",
+    "next", "note", "now", "offered", "onDrawn", "onRetry", "onTap", "ownDirection", "pad", "paint", "paper",
+    "pattern", "pick", "picked", "place", "points", "publicKey", "r", "range", "reading", "replacementString", "row",
+    "rows", "scalar", "scheme", "school", "secret", "shade", "shouldChangeCharactersIn", "shown", "side",
+    "signature", "sky", "soft", "solid", "span", "spoken", "star", "string", "strong", "style", "suggestedActions",
+    "tally", "theme", "tick", "tone", "tongue", "track", "tray", "typing", "unit", "wght", "which", "wordmark",
+    "words",
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's
