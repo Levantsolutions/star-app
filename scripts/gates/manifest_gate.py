@@ -1068,6 +1068,7 @@ def main() -> None:
     problems += ios_cover_problems({name: read_text(path) for name, path in files.items()
                                     if name.startswith("iosApp/StarApp/") and name.endswith(".swift")})
     problems += ios_store_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
+    problems += ios_cover_window_problems({name: read_text(path) for name, path in files.items() if name.startswith("iosApp/")})
     finish("Manifest gate", problems)
 
 
@@ -1077,7 +1078,7 @@ def main() -> None:
 # pinned as written (comments blanked, white space collapsed), so a change to either is a reviewed change here.
 IOS_APP = "iosApp/StarApp/StarApp.swift"
 IOS_COVER_FILE = "iosApp/StarApp/ShellView.swift"
-IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare() } "
+IOS_APP_SCENE = ("@main struct StarApp: App { init() { StarSecureStore.prepare() StarCoverWindow.install() } "
                  "var body: some Scene { WindowGroup { ShellRoot() } } } "
                  "struct ShellRoot: View { @Environment(\\.scenePhase) private var phase var body: some View { "
                  "ShellView() .overlay { if phase != .active { ShellCover() } } } }")
@@ -1165,6 +1166,105 @@ def ios_store_problems(files: dict) -> list:
     if store != IOS_STORE_SOURCE:
         at = next((k for k, (x, y) in enumerate(zip(store, IOS_STORE_SOURCE)) if x != y), min(len(store), len(IOS_STORE_SOURCE)))
         out.append(f"{IOS_STORE_FILE}: must hold, as pinned, the whole store; it differs at: {store[max(0, at - 30):at + 40]!r} (D-324)")
+    return out
+
+
+# Z3 (D-327): the cover as a window of its own, above the alert level, so a view presented over the shell (StarConfirm's
+# alert) is covered too; ShellRoot's overlay stays as the second layer. One reviewed file, pinned whole as written
+# (comments blanked, whitespace collapsed), as the store is. Besides the pin, each of the owner's terms has its own rule
+# and message, so a change to the pin cannot hide one: the one level, the one root (ShellCover alone), never key, no
+# look-up of the app's windows, and the window's names in its file and its test file alone. The app's init alone calls
+# install, once; the test file posts the scene's three notifications and nothing else.
+IOS_COVER_WINDOW_FILE = "iosApp/StarApp/Platform/CoverWindow.swift"
+IOS_COVER_WINDOW_TESTS = "iosApp/StarAppTests/StarCoverWindowTests.swift"
+IOS_COVER_WINDOW_SOURCE = (
+    'import SwiftUI import UIKit enum StarCoverWindow { @MainActor private static var covers: '
+    '[ObjectIdentifier: UIWindow] = [:] @MainActor static func install() { '
+    'NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, '
+    'queue: OperationQueue.main) { note in let scene = note.object as? UIWindowScene '
+    'MainActor.assumeIsolated { cover(scene) } } NotificationCenter.default.addObserver(forName: '
+    'UIScene.didActivateNotification, object: nil, queue: OperationQueue.main) { note in let scene = '
+    'note.object as? UIWindowScene MainActor.assumeIsolated { uncover(scene) } } '
+    'NotificationCenter.default.addObserver(forName: UIScene.didDisconnectNotification, object: nil, '
+    'queue: OperationQueue.main) { note in let scene = note.object as? UIWindowScene '
+    'MainActor.assumeIsolated { drop(scene) } } } @MainActor private static func cover(_ scene: '
+    'UIWindowScene?) { guard let scene else { return } if covers[ObjectIdentifier(scene)] == nil { let '
+    'window = UIWindow(windowScene: scene) window.windowLevel = UIWindow.Level.alert + 1 '
+    'window.rootViewController = UIHostingController(rootView: ShellCover()) '
+    'covers[ObjectIdentifier(scene)] = window } covers[ObjectIdentifier(scene)]?.isHidden = false } '
+    '@MainActor private static func uncover(_ scene: UIWindowScene?) { guard let scene else { return } '
+    'covers[ObjectIdentifier(scene)]?.isHidden = true } @MainActor private static func drop(_ scene: '
+    'UIWindowScene?) { guard let scene else { return } covers[ObjectIdentifier(scene)]?.isHidden = true '
+    'covers[ObjectIdentifier(scene)] = nil } }'
+)
+IOS_COVER_WINDOW_NAMES = re.compile(
+    r"(?<![\w$])(UIWindow|UIWindowScene|UIHostingController|windowLevel|rootViewController|isHidden|NotificationCenter|"
+    r"addObserver|willDeactivateNotification|didActivateNotification|didDisconnectNotification|StarCoverWindow)(?![\w$])")
+IOS_COVER_WINDOW_TEST_HELD = frozenset({"UIWindow", "UIWindowScene", "UIHostingController", "windowLevel",
+                                        "rootViewController", "isHidden"})
+IOS_COVER_WINDOW_KEY = re.compile(r"(?<![\w$])(makeKeyAndVisible|makeKey|becomeKey|UIApplication|connectedScenes|"
+                                  r"windows|keyWindow|isKeyWindow)(?![\w$])")
+IOS_COVER_WINDOW_LEVEL = "window.windowLevel = UIWindow.Level.alert + 1"
+IOS_COVER_WINDOW_ROOT = "window.rootViewController = UIHostingController(rootView: ShellCover())"
+IOS_COVER_WINDOW_INIT = re.compile(r"(?<![\w$])init\(\) \{ StarSecureStore\.prepare\(\) StarCoverWindow\.install\(\) \}")
+IOS_COVER_WINDOW_POST = re.compile(r"NotificationCenter\.default\.post\(name: UIScene\.(?:willDeactivate|didActivate|"
+                                   r"didDisconnect)Notification, object: scene\)")
+
+
+def ios_cover_window_problems(files: dict) -> list:
+    """The cover window holds the owner's terms (Z3, D-327). [files]: path to text for iosApp/'s files."""
+    swift = {name: text for name, text in files.items() if name.endswith(".swift") and text is not None}
+    if IOS_APP not in files and IOS_COVER_WINDOW_FILE not in files:
+        return []  # no iOS app in this tree
+    out = []
+    window = swift.get(IOS_COVER_WINDOW_FILE)
+    if window is None:
+        return [f"{IOS_COVER_WINDOW_FILE}: missing; the cover window lies over what is presented above the shell (D-327)"]
+    code = " ".join(swift_code_text(window).split())
+    if IOS_PINNED_SWIFT_DIRECTIVE.search(code):
+        out.append(f"{IOS_COVER_WINDOW_FILE}: conditional compilation in a pinned file, so the pinned text may not be "
+                   f"what is built (D-327)")
+    if code.count("windowLevel") != 1 or code.count(IOS_COVER_WINDOW_LEVEL) != 1:
+        out.append(f"{IOS_COVER_WINDOW_FILE}: the cover's one level is UIWindow.Level.alert + 1, set once, above the "
+                   f"window holding an alert (D-327)")
+    if code.count("rootViewController") != 1 or code.count("rootView:") != 1 or code.count(IOS_COVER_WINDOW_ROOT) != 1:
+        out.append(f"{IOS_COVER_WINDOW_FILE}: the cover's one root hosts ShellCover() alone, so it shows the wordmark and "
+                   f"no pupil's data (D-327)")
+    for m in IOS_COVER_WINDOW_KEY.finditer(code):
+        out.append(f"{IOS_COVER_WINDOW_FILE}: names {m.group(1)}; the cover is never made key and looks up no window "
+                   f"of the app's, so input and focus stay with the scene's own (D-327)")
+    collapsed = _swift_collapsed(window)
+    if collapsed != IOS_COVER_WINDOW_SOURCE:
+        at = next((k for k, (x, y) in enumerate(zip(collapsed, IOS_COVER_WINDOW_SOURCE)) if x != y),
+                  min(len(collapsed), len(IOS_COVER_WINDOW_SOURCE)))
+        out.append(f"{IOS_COVER_WINDOW_FILE}: must hold, as pinned, the whole cover window; it differs at: "
+                   f"{collapsed[max(0, at - 30):at + 40]!r} (D-327)")
+    for name, text in sorted(swift.items()):
+        if name == IOS_COVER_WINDOW_FILE:
+            continue
+        other = swift_code_text(text).replace("`", "")
+        flat = " ".join(other.split())
+        if name == IOS_APP:
+            if not IOS_COVER_WINDOW_INIT.search(flat) or flat.count("install") != 1 or flat.count("StarCoverWindow") != 1:
+                out.append(f"{IOS_APP}: the scene's init() alone calls StarCoverWindow.install(), once, after the launch "
+                           f"wipe (D-327)")
+            continue
+        if re.search(r"(?<![\w$])install(?![\w$])", other):
+            out.append(f"{name}: names install; the scene's init() alone installs the cover window, once (D-327)")
+        if name == IOS_COVER_WINDOW_TESTS:
+            for m in IOS_COVER_WINDOW_KEY.finditer(other):
+                if m.group(1) in ("makeKeyAndVisible", "makeKey", "becomeKey"):
+                    out.append(f"{name}: names {m.group(1)}; no window is made key here (D-327)")
+            if len(re.findall(r"(?<![\w$])NotificationCenter(?![\w$])", flat)) != len(IOS_COVER_WINDOW_POST.findall(flat)) \
+                    or re.search(r"(?<![\w$])(?:addObserver|StarCoverWindow)(?![\w$])", flat):
+                out.append(f"{name}: the tests post the scene's will-deactivate, did-activate and did-disconnect "
+                           f"notifications for the scene and nothing else (D-327)")
+            continue
+        for m in IOS_COVER_WINDOW_NAMES.finditer(other):
+            # Another test may host a view in a window of its own (StarKitRenderTests, D-341), so in the tests the
+            # cover's own names alone are confined: the scene's notifications, an observer and the cover's type.
+            if name.startswith("iosApp/StarApp/") or m.group(1) not in IOS_COVER_WINDOW_TEST_HELD:
+                out.append(f"{name}: names {m.group(1)}, which the cover window's file and its tests alone may (D-327)")
     return out
 
 

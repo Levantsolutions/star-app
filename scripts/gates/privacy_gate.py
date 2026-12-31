@@ -165,6 +165,7 @@ SWIFT_IMPORTS = frozenset({"SwiftUI", "Foundation", "UIKit", "XCTest", "StarCore
 SWIFT_SIGNATURE_FILE = "iosApp/StarApp/SignatureCheck.swift"
 # I5d (D-324, the owner's approval of 2026-12-30): Security in the store alone, the one reviewed file for the Keychain.
 SWIFT_STORE_FILE = "iosApp/StarApp/Platform/SecureStore.swift"
+SWIFT_COVER_WINDOW_FILE = "iosApp/StarApp/Platform/CoverWindow.swift"  # Z3 (D-327): the cover window's one file
 SWIFT_IMPORT_FILES = {"CryptoKit": frozenset({SWIFT_SIGNATURE_FILE}), "Security": frozenset({SWIFT_STORE_FILE})}
 # The denylist's names (D-318) the store may use, there alone: the Keychain's item calls and keys, and the one file
 # it writes, the set-up marker in Application Support. Every other refusal holds there too.
@@ -1511,7 +1512,15 @@ SWIFT_FILE_API = {SWIFT_SIGNATURE_FILE: frozenset({
         "userDomainMask", "appropriateFor", "create", "URL", "appendingPathComponent", "fileExists", "atPath", "path",
         "createFile", "contents", "URLResourceValues", "isExcludedFromBackup", "setResourceValues", "Equatable"}),  # `Bool`, `String`, `final`: every file's
     # D-346: the catalogue reader's closed enums and its optional look-up
-    SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"})}
+    SWIFT_WORDS_FILE: frozenset({"CaseIterable", "flatMap"}),
+    # Z3 (D-327): the cover as a window of its own above the alert level, one per scene, shown on the scene's
+    # will-deactivate and hidden on its did-activate, dropped when it closes; its root hosts ShellCover alone. Never
+    # made key, and no look-up of the app's windows: manifest_gate pins the file whole (IOS_COVER_WINDOW).
+    SWIFT_COVER_WINDOW_FILE: frozenset({
+        "UIScene", "willDeactivateNotification", "didActivateNotification", "didDisconnectNotification",
+        "UIWindowScene", "UIWindow", "windowScene", "windowLevel", "Level", "rootViewController", "isHidden",
+        "UIHostingController", "rootView", "NotificationCenter", "addObserver", "forName", "object", "queue",
+        "OperationQueue", "main", "MainActor", "assumeIsolated", "ObjectIdentifier"})}
 
 
 # D-340 (I7a): the one place the app reads its own bundle. StarFonts.swift registers the three fonts the Xcode project
@@ -1696,6 +1705,7 @@ SWIFT_APP_TYPES = frozenset({
     "StarTextStyle", "StarThemeAccentColors", "StarThemeName", "StarThemes", "StarToastHost", "StarTone",
     "StarTouch", "StarType", "StarWindowEnd", "StarWordKey", "StarWords",
     "StarSecureStore", "StarStoreEntry", "StarStoreName", "StarStoreRead",  # D-324
+    "StarCoverWindow",  # D-327
 })
 SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's and the fonts', D-341 the components'
     "ShellCover": frozenset({"body",}),
@@ -1781,6 +1791,7 @@ SWIFT_APP_MEMBERS = {  # by type (W1); D-340 adds the tokens', the type scale's 
     "StarStoreEntry": frozenset({"appLock", "appLockEarlierOwner", "appLockOwner", "checkoutHeld", "demoProgress",
                                  "expiredTryAt", "held", "lockInfo", "owner", "pendingSignOut", "sessionKey", "sessions",}),
     "StarStoreName": frozenset({"checkout", "demo", "lock", "offline", "pending", "pending2", "session",}),
+    "StarCoverWindow": frozenset({"cover", "covers", "drop", "install", "uncover",}),  # D-327: the cover window's own
 }
 SWIFT_APP_LOCALS = frozenset({
     "above", "accent", "after", "amount", "app", "appWords", "arabic", "asked", "at", "axis", "before", "bytes",
@@ -1797,6 +1808,7 @@ SWIFT_APP_LOCALS = frozenset({
     "words",
     "base", "search", "data", "item", "added", "change", "status", "marker", "values", "store",  # D-324
     "wipe", "cleared",  # D-324, #269 review
+    "scene", "window",  # D-327
 })
 SWIFT_APP_NAMES = (SWIFT_APP_TYPES, SWIFT_APP_MEMBERS, SWIFT_APP_LOCALS)
 # #257 delta review (U1): an SDK name without Apple's prefix (Calendar, NotificationCenter) must not become the app's

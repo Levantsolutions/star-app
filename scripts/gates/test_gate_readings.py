@@ -4089,7 +4089,7 @@ class D319SwiftAllowlistTest(unittest.TestCase):
     def test_the_real_app_passes_and_the_lists_are_what_it_uses(self):
         app = [(common.rel(p), common.read_text(p)) for p in common.tracked_files()
                if common.rel(p).startswith("iosApp/StarApp/") and p.suffix == ".swift"]
-        self.assertEqual(13, len(app))  # D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker
+        self.assertEqual(14, len(app))  # D-327: Platform/CoverWindow; D-340: the tokens, the type scale and the fonts; D-322: SignatureCheck; D-341: the kit; D-343: the pictures; D-344: the counts; D-345: the app state; D-324: Platform/SecureStore; D-346: the words and the demo picker
         used, kinds, owners, per_file = set(), {"type": set(), "member": set(), "local": set()}, {}, {}
         font_api = set()
         for r, s in app:
@@ -4391,12 +4391,13 @@ class D319AppNamesTest(unittest.TestCase):
                 self.assertIn(f"closed list does not hold: {name} ", found)
 
     def test_the_u1_routes_fail_with_their_names_listed(self):
-        # #257 delta review (U1): an SDK name without Apple's prefix put on the app's lists still fails.
+        # #257 delta review (U1): an SDK name without Apple's prefix put on the app's lists still fails. (Timer since
+        # D-327, which lists NotificationCenter for the cover window's file, so that name now fails as the SDK's own.)
         for src, names, why in (
-                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
-                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "starts with a lower-case letter"),
-                ("struct M { var NotificationCenter = 0; var post = 0 }\nlet n = NotificationCenter.default\n",
-                 (frozenset({"M"}), frozenset({"NotificationCenter", "post"}), frozenset({"n"})), "a type M; an app type's name starts with Star or Shell"),
+                ("struct M { var Timer = 0; var post = 0 }\nlet n = Timer.default\n",
+                 (frozenset({"M"}), frozenset({"Timer", "post"}), frozenset({"n"})), "starts with a lower-case letter"),
+                ("struct M { var Timer = 0; var post = 0 }\nlet n = Timer.default\n",
+                 (frozenset({"M"}), frozenset({"Timer", "post"}), frozenset({"n"})), "a type M; an app type's name starts with Star or Shell"),
                 ("struct Calendar { }\nlet c = Calendar.current\n",
                  (frozenset({"Calendar"}), frozenset({"current"}), frozenset({"c"})), "a type Calendar; an app type's name starts"),
                 ("struct ShellView { var userActivity = 0 }\nlet v = Text(verbatim: \"x\").userActivity(\"a\") { act in }\n",
@@ -6492,3 +6493,155 @@ class D346WordsTest(unittest.TestCase):
         through_core = set(re.findall(r'Role\.\w+ -> "(role_\w+)"', kotlin))
         unused = [n for n, k in names.items() if k not in through_core and not re.search(rf"StarWordKey\.{n}\b|\.{n}\b", app)]
         self.assertEqual([], unused)
+
+
+class D327CoverWindowTest(unittest.TestCase):
+    """Z3 (D-327): the cover as a window of its own above the alert level, one per scene, ShellCover alone, never key;
+    installed once from the scene's init. Each planted change asserts its own rule's message, not only the whole pin."""
+
+    WINDOW = "iosApp/StarApp/Platform/CoverWindow.swift"
+    TESTS = "iosApp/StarAppTests/StarCoverWindowTests.swift"
+    APP = "iosApp/StarApp/StarApp.swift"
+    SHELL = "iosApp/StarApp/ShellView.swift"
+    PIN = "must hold, as pinned, the whole cover window"
+
+    def files(self):
+        return {common.rel(p): common.read_text(p) for p in common.tracked_files() if common.rel(p).startswith("iosApp/")}
+
+    def changed(self, name, old, new):
+        files = self.files()
+        self.assertEqual(1, files[name].count(old), old)
+        files[name] = files[name].replace(old, new)
+        return files
+
+    def found(self, name, old, new):
+        return "\n".join(manifest_gate.ios_cover_window_problems(self.changed(name, old, new)))
+
+    def test_the_real_files_pass(self):
+        files = self.files()
+        self.assertEqual([], manifest_gate.ios_cover_window_problems(files))
+        self.assertEqual([], manifest_gate.ios_cover_problems(files))
+        self.assertEqual([], manifest_gate.ios_store_problems(files))
+        self.assertEqual([], privacy_gate.swift_problems(self.WINDOW, files[self.WINDOW]))
+        self.assertEqual([], privacy_gate.swift_allowlist_problems(self.WINDOW, files[self.WINDOW]))
+        self.assertEqual([], manifest_gate.ios_cover_window_problems({}))  # a tree with no iOS app
+
+    def test_the_one_level(self):
+        level = "window.windowLevel = UIWindow.Level.alert + 1"
+        for new in ("window.windowLevel = UIWindow.Level.normal", "window.windowLevel = UIWindow.Level.alert",
+                    "window.windowLevel = UIWindow.Level.normal + 1", "window.windowLevel = UIWindow.Level.alert - 1"):
+            with self.subTest(new=new):
+                found = self.found(self.WINDOW, level, new)
+                self.assertIn("the cover's one level is UIWindow.Level.alert + 1", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)]?.isHidden = false\n",
+                           "        covers[ObjectIdentifier(scene)]?.windowLevel = UIWindow.Level.normal\n"
+                           "        covers[ObjectIdentifier(scene)]?.isHidden = false\n")
+        self.assertIn("the cover's one level is UIWindow.Level.alert + 1", found)
+
+    def test_the_one_root_is_shell_cover(self):
+        root = "UIHostingController(rootView: ShellCover())"
+        for new in ("UIHostingController(rootView: ShellView())", "UIHostingController(rootView: ShellCover().overlay { ShellView() })",
+                    "UIViewController()"):
+            with self.subTest(new=new):
+                found = self.found(self.WINDOW, root, new)
+                self.assertIn("the cover's one root hosts ShellCover() alone", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.WINDOW, "        covers[ObjectIdentifier(scene)]?.isHidden = false\n",
+                           "        covers[ObjectIdentifier(scene)]?.rootViewController = UIHostingController(rootView: ShellView())\n"
+                           "        covers[ObjectIdentifier(scene)]?.isHidden = false\n")
+        self.assertIn("the cover's one root hosts ShellCover() alone", found)
+
+    def test_never_key_and_no_window_look_up(self):
+        shown = "        covers[ObjectIdentifier(scene)]?.isHidden = false\n"
+        for line in ("        covers[ObjectIdentifier(scene)]?.makeKeyAndVisible()\n",
+                     "        covers[ObjectIdentifier(scene)]?.makeKey()\n",
+                     "        _ = UIApplication.shared.connectedScenes\n", "        _ = scene.windows\n"):
+            with self.subTest(line=line):
+                found = self.found(self.WINDOW, shown, shown + line)
+                self.assertIn("the cover is never made key and looks up no window", found)
+                self.assertIn(self.PIN, found)
+        found = self.found(self.TESTS, "        let scene = try scene()\n        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)\n        let shown",
+                           "        let scene = try scene()\n        scene.windows.first?.makeKeyAndVisible()\n        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)\n        let shown")
+        self.assertIn("names makeKeyAndVisible; no window is made key here", found)
+
+    def test_the_whole_file_is_pinned(self):
+        window = self.files()[self.WINDOW]
+        for why, old, new in (("shown no more", "        covers[ObjectIdentifier(scene)]?.isHidden = false\n", ""),
+                              ("never hidden", "        covers[ObjectIdentifier(scene)]?.isHidden = true\n    }\n\n    @MainActor private static func drop",
+                               "    }\n\n    @MainActor private static func drop"),
+                              ("a recased letter", "enum StarCoverWindow {", "enum StarCoverwindow {"),
+                              ("another notification", "UIScene.didActivateNotification", "UIScene.didEnterBackgroundNotification"),
+                              ("one window for all", "covers[ObjectIdentifier(scene)] == nil", "covers.isEmpty")):
+            with self.subTest(why=why):
+                self.assertIn(self.PIN, self.found(self.WINDOW, old, new))
+        # a comment and the layout are no change
+        relaid = window.replace("        guard let scene else { return }\n", "        guard let scene else {  // no scene, no cover\n            return\n        }\n", 1)
+        self.assertNotEqual(window, relaid)
+        self.assertEqual([], manifest_gate.ios_cover_window_problems({**self.files(), self.WINDOW: relaid}))
+        files = self.files()
+        del files[self.WINDOW]
+        self.assertIn("missing", "\n".join(manifest_gate.ios_cover_window_problems(files)))
+        # no conditional compilation in the pinned file
+        found = self.found(self.WINDOW, "enum StarCoverWindow {", "#if true\nenum StarCoverWindow {")
+        self.assertIn("conditional compilation in a pinned file", found)
+
+    def test_install_once_from_the_scenes_init(self):
+        call = "        StarCoverWindow.install()\n"
+        found = self.found(self.APP, call, call + call)
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", found)
+        moved = self.changed(self.APP, call, "")
+        moved[self.APP] = moved[self.APP].replace("            ShellRoot()\n", "            ShellRoot().onAppear { StarCoverWindow.install() }\n", 1)
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", "\n".join(manifest_gate.ios_cover_window_problems(moved)))
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(moved)))  # the scene pin holds it too
+        gone = self.found(self.APP, call, "")
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", gone)
+        before = self.found(self.APP, "        StarSecureStore.prepare()\n" + call, call + "        StarSecureStore.prepare()\n")
+        self.assertIn("the scene's init() alone calls StarCoverWindow.install(), once", before)  # after the launch wipe
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for new in (sample + "    private let once: Void = StarCoverWindow.install()\n", sample + "    private let i = StarCoverWindow.`install`\n"):
+            with self.subTest(new=new):
+                self.assertIn("names install; the scene's init() alone installs the cover window", self.found(self.SHELL, sample, new))
+
+    def test_both_layers_stay(self):
+        # the scene's overlay is the first layer, the window the second: taking out either fails
+        files = self.changed(self.APP, "            .overlay {\n", "            .background {\n")
+        self.assertIn("must lay ShellCover()", "\n".join(manifest_gate.ios_cover_problems(files)))
+        files = self.files()
+        del files[self.WINDOW]
+        self.assertTrue(manifest_gate.ios_cover_window_problems(files))
+
+    def test_the_names_stay_in_their_two_files(self):
+        sample = '    private let sample = (try? StarCoreBridge.shared.formatMoney(minor: 125_000, currency: "QAR")) ?? ""\n'
+        for line in ("    private let w: UIWindow? = nil\n", "    private let s: UIWindowScene? = nil\n",
+                     "    private let c = NotificationCenter.default\n", "    private let n = UIScene.willDeactivateNotification\n",
+                     "    private let h = UIHostingController(rootView: ShellCover())\n", "    private let k = StarCoverWindow.self\n"):
+            with self.subTest(line=line):
+                self.assertIn("which the cover window's file and its tests alone may", self.found(self.SHELL, sample, sample + line))
+        other = "iosApp/StarAppTests/StarAppTests.swift"
+        files = self.files()
+        files[other] = files[other] + "\nlet observed = NotificationCenter.default\n"
+        found = "\n".join(manifest_gate.ios_cover_window_problems(files))
+        self.assertIn(f"{other}: names NotificationCenter, which the cover window's file and its tests alone may", found)
+        files = self.files()
+        files[other] = files[other] + "\nlet held: UIWindow? = nil\n"  # a test may host a view in a window of its own
+        self.assertEqual([], manifest_gate.ios_cover_window_problems(files))
+
+    def test_the_tests_post_the_three_notifications_alone(self):
+        post = "NotificationCenter.default.post(name: UIScene.didDisconnectNotification, object: scene)"
+        for new in ("NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: scene)",
+                    "NotificationCenter.default.post(name: UIScene.didDisconnectNotification, object: nil)",
+                    "NotificationCenter.default.addObserver(forName: UIScene.didDisconnectNotification, object: nil, queue: nil) { _ in }",
+                    post + "; StarCoverWindow.install()"):
+            with self.subTest(new=new):
+                found = self.found(self.TESTS, post, new)
+                self.assertTrue("the tests post the scene's will-deactivate" in found or "names install" in found, found)
+        # the cover's type alone, with no post and no install: its own message
+        found = self.found(self.TESTS, post, post + "; _ = StarCoverWindow.self")
+        self.assertIn("the tests post the scene's will-deactivate, did-activate and did-disconnect notifications", found)
+
+    def test_through_main(self):
+        files = self.changed(self.WINDOW, "window.windowLevel = UIWindow.Level.alert + 1", "window.windowLevel = UIWindow.Level.normal")
+        code, out = run_main(manifest_gate, files)
+        self.assertEqual(1, code, out)
+        self.assertIn("the cover's one level is UIWindow.Level.alert + 1", out)
