@@ -16,13 +16,18 @@ final class StarCoverWindowTests: XCTestCase {
         scene.windows.filter { $0.windowLevel.rawValue == UIWindow.Level.alert.rawValue + 1 }
     }
 
+    /// What the scene holds, for a failure's message: each window's kind, level and whether it is hidden.
+    private func windowsSeen(_ scene: UIWindowScene) -> String {
+        scene.windows.map { "\(type(of: $0)) \($0.windowLevel.rawValue) hidden=\($0.isHidden)" }.joined(separator: ", ")
+    }
+
     /// Runs the main run loop until [done] holds, or five seconds pass.
-    private func wait(_ what: String, until done: () -> Bool) {
+    private func wait(_ what: @autoclosure () -> String, until done: () -> Bool) {
         let end = Date(timeIntervalSinceNow: 5)
         while !done() && Date() < end {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
-        XCTAssertTrue(done(), what)
+        XCTAssertTrue(done(), what())
     }
 
     override func tearDown() {
@@ -56,7 +61,11 @@ final class StarCoverWindowTests: XCTestCase {
         let host = UIHostingController(rootView: Color.clear.modifier(StarConfirm(
             title: "Sign out?", shown: .constant(true), cancelWords: "Cancel", actionWords: "Sign out", onAction: {})))
         root.present(host, animated: false)
-        wait("the confirmation's alert is shown") { host.presentedViewController is UIAlertController }
+        defer { root.dismiss(animated: false) }  // run 53047351953: a failed step left the alert presented
+        // Run 53047351953: presentedViewController is set before the alert's view joins a window, so wait for both.
+        wait("the confirmation's alert is shown in a window; the scene's windows: \(windowsSeen(scene))") {
+            host.presentedViewController is UIAlertController && host.presentedViewController?.view.window != nil
+        }
         let alert = try XCTUnwrap(host.presentedViewController)
         let holder = try XCTUnwrap(alert.view.window, "the alert is in no window")
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
@@ -65,18 +74,20 @@ final class StarCoverWindowTests: XCTestCase {
         XCTAssertGreaterThan(cover.windowLevel.rawValue, holder.windowLevel.rawValue)
         XCTAssertFalse(cover.isKeyWindow, "the cover never becomes key")
         NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
-        root.dismiss(animated: false)
-        wait("the confirmation is gone") { root.presentedViewController == nil }
     }
 
-    /// Last by name: a scene that closes drops its cover window; the next deactivation makes a new one.
+    /// A scene that closes drops its cover window: it is hidden, and the next deactivation shows a new one. Run
+    /// 53047351953 showed UIKit still lists a dropped window in a live scene's windows (a real closed scene goes with
+    /// them), so the test asserts it hidden, as the liaison's ruling allows, not gone.
     func testZDidDisconnectDropsTheCoverWindow() throws {
         let scene = try scene()
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
-        XCTAssertEqual(1, covers(scene).count)
+        let dropped = try XCTUnwrap(covers(scene).first { !$0.isHidden })
         NotificationCenter.default.post(name: UIScene.didDisconnectNotification, object: scene)
-        wait("the cover window is dropped") { covers(scene).isEmpty }
+        XCTAssertTrue(dropped.isHidden, "the dropped cover is hidden")
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
-        XCTAssertEqual(1, covers(scene).count, "a new cover after the next deactivation")
+        let shown = covers(scene).filter { !$0.isHidden }
+        XCTAssertEqual(1, shown.count, "one cover shown after the next deactivation")
+        XCTAssertFalse(shown.first === dropped, "a new cover, not the dropped one")
     }
 }
